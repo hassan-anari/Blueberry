@@ -834,5 +834,10 @@
  "kit.fact_timing": "Duration",
  "kit.timeline": "Timeline",
  "kit.section_collapse": "Collapse section",
- "kit.section_expand": "Expand section"
+ "kit.section_expand": "Expand section",
+ "diag.publisher": "Publisher",
+ "diag.build": "Build",
+ "kit.editor_layout": "Editor canvas and inspector",
+ "kit.canvas": "Canvas",
+ "kit.board_layout": "Board columns"
 }

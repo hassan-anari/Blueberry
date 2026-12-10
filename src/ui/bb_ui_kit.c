@@ -329,3 +329,108 @@ float bb_layout_board_column(float avail, int n, float gap) {
     w = (avail - gap * (float)(n - 1)) / (float)n;
     return w < 240.0f ? 240.0f : w > 320.0f ? 320.0f : w;
 }
+
+/* ------------------------------------------------------------------ page context (S-06) */
+void bb_shell_context(bb_shell *sh, const bb_crumb *c, int n) {
+    int i;
+    if (n > BB_CTX_MAX) n = BB_CTX_MAX;
+    sh->ctx.route = bb_router_current(&sh->st->router)->index;
+    sh->ctx.n = n < 0 ? 0 : n;
+    sh->ctx.fresh = 1;
+    for (i = 0; i < sh->ctx.n; i++) {
+        snprintf(sh->ctx.label[i], sizeof sh->ctx.label[i], "%s", c[i].label ? c[i].label : "");
+        snprintf(sh->ctx.route_id[i], sizeof sh->ctx.route_id[i], "%s", c[i].route ? c[i].route : "");
+        snprintf(sh->ctx.param[i], sizeof sh->ctx.param[i], "%s", c[i].param ? c[i].param : "");
+    }
+}
+
+int bb_route_is_focused_editor(const char *id) {
+    static const char *const editors[] = { "DIR-03", "SUB-02" };
+    size_t i;
+    if (!id) return 0;
+    for (i = 0; i < sizeof editors / sizeof editors[0]; i++)
+        if (!strcmp(id, editors[i])) return 1;
+    return 0;
+}
+
+/* ------------------------------------------------------------------ inspector pane (S-07) */
+static int pane_mode[4], pane_depth;   /* 0 column, 1 sheet open, 2 strip only (UI thread only) */
+
+bool bb_inspector_pane_begin(bb_shell *sh, const char *id, const char *title, float width) {
+    cui_ctx *ui = sh->ui;
+    int d = pane_depth < 4 ? pane_depth : 3;
+    char pid[64];
+    pane_depth++;
+    if (bb_layout_breakpoint((float)sh->width) != BB_BP_COMPACT) {
+        pane_mode[d] = 0;
+        cui_push_id(ui, id);
+        cui_scroll_begin(ui, &(cui_scroll_opts){ .id = "insp-pane", .width = CUI_PX(width), .height = CUI_FILL });
+        cui_column_begin(ui, &(cui_box){ .width = CUI_FILL, .gap = 12 });
+        return true;
+    }
+    snprintf(pid, sizeof pid, "%s-sheet", id);
+    cui_push_id(ui, id);
+    cui_column_begin(ui, &(cui_box){ .width = CUI_PX(44), .height = CUI_FILL, .align = CUI_ALIGN_CENTER, .pad_top = 4,
+                                     .id = "insp-strip" });
+    {
+        bool open = cui_popover_is_open(ui, pid);
+        char bid[80];
+        snprintf(bid, sizeof bid, "%s-toggle", id);
+        if (bb_icon_btn(sh, bid, CUI_ICON_SLIDERS_HORIZONTAL, title ? title : bb_t(sh, "kit.inspector"), NULL, false, open))
+            cui_popover_toggle(ui, pid);
+        /* the sheet opens toward the canvas: start side of the strip */
+        if (cui_popover_begin(ui, pid, &(cui_popover_opts){ .placement = bb_rtl(sh) ? CUI_PLACE_RIGHT_START : CUI_PLACE_LEFT_START,
+                                                             .width = width, .pad = 12, .gap = 6 })) {
+            pane_mode[d] = 1;
+            cui_scroll_begin(ui, &(cui_scroll_opts){ .id = "insp-sheet", .width = CUI_FILL,
+                                                     .height = CUI_PX((float)sh->height - 120.0f) });
+            cui_column_begin(ui, &(cui_box){ .width = CUI_FILL, .gap = 12 });
+            return true;
+        }
+    }
+    pane_mode[d] = 2;
+    return false;
+}
+
+void bb_inspector_pane_end(bb_shell *sh) {
+    cui_ctx *ui = sh->ui;
+    int d;
+    if (pane_depth <= 0) return;
+    pane_depth--;
+    d = pane_depth < 4 ? pane_depth : 3;
+    if (pane_mode[d] == 0) { cui_box_end(ui); cui_scroll_end(ui); }
+    else if (pane_mode[d] == 1) { cui_box_end(ui); cui_scroll_end(ui); cui_popover_end(ui); cui_box_end(ui); }
+    else cui_box_end(ui);
+    cui_pop_id(ui);
+}
+
+/* ------------------------------------------------------------------ board columns (S-07) */
+static int board_scroll[4], board_depth;
+bb_board_layout bb_board_measure(float avail, int n, float gap) {
+    bb_board_layout l;
+    l.column_w = bb_layout_board_column(avail, n, gap);
+    l.content_w = n > 0 ? l.column_w * (float)n + gap * (float)(n - 1) : 0.0f;
+    l.scroll = l.content_w > avail + 0.5f;
+    return l;
+}
+
+void bb_board_begin(bb_shell *sh, const char *id, const bb_board_layout *l, float gap) {
+    cui_ctx *ui = sh->ui;
+    cui_push_id(ui, id);
+    board_scroll[board_depth < 4 ? board_depth : 3] = l->scroll;
+    board_depth++;
+    if (l->scroll) cui_scroll_begin(ui, &(cui_scroll_opts){ .id = "board", .width = CUI_FILL, .height = CUI_FIT, .horizontal = true });
+    cui_row_begin(ui, &(cui_box){ .width = CUI_PX(l->content_w), .gap = gap, .align = CUI_ALIGN_START });
+}
+void bb_board_column_begin(bb_shell *sh, int index, const bb_board_layout *l) {
+    cui_push_id_int(sh->ui, index);
+    cui_column_begin(sh->ui, &(cui_box){ .width = CUI_PX(l->column_w), .gap = 10 });   /* content height: no clipping */
+}
+void bb_board_column_end(bb_shell *sh) { cui_box_end(sh->ui); cui_pop_id(sh->ui); }
+void bb_board_end(bb_shell *sh) {
+    int sc = 0;
+    if (board_depth > 0) { board_depth--; sc = board_scroll[board_depth < 4 ? board_depth : 3]; }
+    cui_box_end(sh->ui);
+    if (sc) cui_scroll_end(sh->ui);
+    cui_pop_id(sh->ui);
+}

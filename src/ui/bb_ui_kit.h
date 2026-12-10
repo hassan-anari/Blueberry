@@ -11,6 +11,9 @@
  *   bb_breadcrumb          context breadcrumb for focused editors (P3, S-06)
  *   bb_timeline_*          timeline presentation primitives: ruler, track, block, playhead (P4)
  *   bb_layout_*            responsive rules (P5, S-07)
+ *   bb_shell_context       page context breadcrumb shown in the shell top bar (P3, S-06)
+ *   bb_inspector_pane      editor inspector column that becomes a side sheet below 1366 px (P5, S-07)
+ *   bb_board_*             flexible board column layout primitives (P5, S-07; PLAN-01 page logic stays with its owner)
  *
  * Feature owners: call these from your own branch after rebasing on the shared foundation. Do not copy them. */
 #ifndef BB_UI_KIT_H
@@ -118,5 +121,41 @@ int bb_layout_calendar_month_fits(float cell_w, float cell_h);
 float bb_layout_board_column(float avail_w, int ncolumns, float gap);
 /* form pages (Auth, Settings) cap their content width so wide windows do not leave a stranded narrow column */
 #define BB_FORM_MAX_WIDTH 1120.0f
+
+/* ------------------------------------------------------------------ page context in the top bar (P3, S-06)
+ * A page with a content identity (an editor opened for a content item) calls this every frame it is shown. The top
+ * bar draws the crumbs under the page title on the next frame; ancestors are links that navigate to their route.
+ * Labels are display names (never ids, never route templates); at most BB_CTX_MAX crumbs; the last is the current
+ * page and is not a link. A page that stops calling it loses its crumbs on the following frame. */
+#define BB_CTX_MAX 4
+typedef struct bb_crumb {
+    const char *label;     /* display name, user content allowed (isolated on draw) */
+    const char *route;     /* route id to open (e.g. "PLAN-04"), NULL for the current page */
+    const char *param;     /* one route parameter (e.g. the content id), NULL when none */
+} bb_crumb;
+void bb_shell_context(bb_shell *sh, const bb_crumb *crumbs, int n);
+/* 1 when the current route is a focused editor (Director scene editor, Subtitle studio): auto rail below 1600 px */
+int bb_route_is_focused_editor(const char *route_id);
+
+/* ------------------------------------------------------------------ editor inspector pane (P5, S-07)
+ * >= 1366 px logical: a fixed column of `width` beside the canvas (scrolls on its own).
+ * <  1366 px: a 44 px edge strip with a toggle; open, the inspector is a side sheet over the canvas edge, never stacked
+ * below the canvas. Returns true when the inspector body should be drawn now; always call bb_inspector_pane_end. */
+bool bb_inspector_pane_begin(bb_shell *sh, const char *id, const char *title, float width);
+void bb_inspector_pane_end(bb_shell *sh);
+
+/* ------------------------------------------------------------------ board columns (P5, S-07)
+ * Columns flex between 240 and 320 px and fill the canvas; a horizontal scroll appears only when n * 240 + gaps
+ * exceeds it. Columns size to their content height (no fixed-height column clipping its last cards). */
+typedef struct bb_board_layout {
+    float column_w;        /* width of each column */
+    float content_w;       /* total width of all columns and gaps */
+    int scroll;            /* 1 when content_w exceeds the available width */
+} bb_board_layout;
+bb_board_layout bb_board_measure(float avail_w, int ncolumns, float gap);
+void bb_board_begin(bb_shell *sh, const char *id, const bb_board_layout *l, float gap);
+void bb_board_column_begin(bb_shell *sh, int index, const bb_board_layout *l);
+void bb_board_column_end(bb_shell *sh);
+void bb_board_end(bb_shell *sh);
 
 #endif

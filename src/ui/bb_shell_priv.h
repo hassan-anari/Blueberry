@@ -126,6 +126,10 @@ struct bb_shell {
     cui_id back_id;                  /* the shared Back control drawn this frame */
     unsigned back_controls;          /* Back controls drawn in the current frame (UI-POLISH-06: exactly one) */
     unsigned back_controls_last;     /* ... in the previous complete frame (tests) */
+    /* BB-UX02 S-06: page context crumbs set by the page (bb_shell_context), drawn by the next frame's top bar */
+    struct { int route, n, fresh; char label[4][128]; char route_id[4][16]; char param[4][64]; } ctx;
+    /* BB-UX02 S-07: focused editors collapse the sidebar to a rail below 1600 px; the user's expand wins (session) */
+    int rail_auto, rail_override;
     /* Phase 03 workspace / brand / account (bb_shell_workspace.c) */
     struct bb_ws_view *ws;
 };
@@ -245,7 +249,8 @@ int bb_content_header(bb_shell *sh, int screen, char *title, size_t tcap, char *
 void bb_content_header_actions(bb_shell *sh, int screen);   /* PLAN-01: Stage settings (unavailable), New content */
 /* Windows engineering evidence (tests only): replace the BB_UI_SELFTEST route list for this process. route is a screen
  * id ("PLAN-01") or a route path ("work/content/<uuid>"); label (may be NULL) names the screenshot. NULL restores. */
-typedef struct bb_selftest_shot { const char *route; int light, fa, w, h, collapsed, jobs, uia; const char *label; } bb_selftest_shot;
+/* scroll_y (BB-UX02, appended): the page's content scroll offset for the capture (0 = top) */
+typedef struct bb_selftest_shot { const char *route; int light, fa, w, h, collapsed, jobs, uia; const char *label; float scroll_y; } bb_selftest_shot;
 void bb_shell_selftest_shots(const bb_selftest_shot *shots, int n);
 /* F-22 local-path guidance; returns 1 when "Try again" was pressed (the caller classifies again) */
 int bb_path_guidance(bb_shell *sh, int verdict);

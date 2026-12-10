@@ -533,6 +533,8 @@ void bb_view_updates(bb_shell *sh) {
             bb_details_row(sh, bb_t(sh, "diag.jobs"), raw);
             snprintf(raw, sizeof raw, "%s (%d)", bbf_status_name(sh->st->settings_status), sh->st->settings_status);
             bb_details_row(sh, bb_t(sh, "diag.settings"), raw);
+            bb_details_row(sh, bb_t(sh, "diag.publisher"), bb_identity_publisher(sh->st->locale));
+            bb_details_row(sh, bb_t(sh, "diag.build"), bb_identity_about(sh->st->locale));
             bb_details_end(sh);
         }
     }

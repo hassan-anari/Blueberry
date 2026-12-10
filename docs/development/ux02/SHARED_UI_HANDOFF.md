@@ -55,3 +55,19 @@ Rebase note: the foundation touches `assets/i18n/{en,fa}.json` (append-only keys
 
 ## 3. Owner proposals (not adopted)
 UX-P01…UX-P09 remain proposals. The AUTH-01/02 restoration keeps the existing action order (UX-P01 not applied).
+
+## Wave 2 checkpoint 3 (2026-12-11) — shell context, responsive editor rail, inspector pane, board columns
+
+All additions are append-only in `src/ui/bb_ui_kit.h`. No contract, engine, route or saved-state format changes.
+
+| Finding | Shared change | Owner adoption |
+|---|---|---|
+| S-06 editor identity | `bb_shell_context(sh, crumbs, n)`: a page with a content identity sets up to 4 crumbs every frame it is shown; the top bar draws them under the title (ancestors are links to their route + one parameter; last crumb is the current page). Crumbs drop on the next frame if the page stops setting them. | Director (#86): `{content title → PLAN-04 id}, {"Director"}, {scene name}`. Subtitle (#93): `{content title → PLAN-04 id}, {"Subtitles"}, {project name}`. Labels are display names, never ids. |
+| S-06 naming drift | Page title follows the nav label for Packages (nav "Packages" → title "Packages"). | none |
+| S-06 back / search | Unchanged by design: Back stays the first control and is disabled without history (UI-POLISH-06); Search stays the 38 px icon + Ctrl K (UI-POLISH-05). A labelled search field would revise an approved polish rule — owner decision, not applied. | owner decision |
+| S-07 editor rail | Focused editors (`bb_route_is_focused_editor`: DIR-03, SUB-02) show the sidebar as the rail below 1600 px logical. The saved `ui.sidebar_collapsed` preference is never written by this; the user's expand wins for the rest of the visit. | automatic (shell) |
+| S-07 inspector | `bb_inspector_pane_begin/end(sh, id, title, width)`: ≥ 1366 px a fixed scrolling column; < 1366 px a 44 px edge strip whose toggle opens the inspector as a side sheet over the canvas edge (never stacked below the canvas). | Director (#86) DM6, Subtitle (#93), Media (#101) replace their stacked inspector with the pane. |
+| S-07 / PLAN-01 board | `bb_board_measure(avail, n, gap)` + `bb_board_begin / column_begin / column_end / end`: columns flex 240–320 px, horizontal scroll only when n × 240 + gaps exceeds the canvas, columns size to their content (no fixed-height scroll clipping the last cards). | PLAN-01 page logic stays in PR #108: replace the fixed-height `cnt-board` scroll and fixed column width in `bb_shell_content.c` with these primitives. Not changed here, to avoid two implementations of the page. |
+| S-01 SET-05 footer | Settings sub-navigation footer shows product name + version only; publisher placeholder and "Phase 02 engineering build — not a release" moved to Updates & diagnostics › Details (still disclosed). | none |
+
+Evidence: `test_ui_foundation` (headless, 47 checks, EN + FA) and Windows self-test shots `LIB-01-kit`, `LIB-01-kit-compact`, `DIR-03-rail`, `SET-05-footer`, `SET-02-title`.

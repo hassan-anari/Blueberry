@@ -834,5 +834,10 @@
  "kit.fact_timing": "مدت",
  "kit.timeline": "خط زمان",
  "kit.section_collapse": "بستن بخش",
- "kit.section_expand": "باز کردن بخش"
+ "kit.section_expand": "باز کردن بخش",
+ "diag.publisher": "ناشر",
+ "diag.build": "ساخت",
+ "kit.editor_layout": "بوم ویرایشگر و بازرس",
+ "kit.canvas": "بوم",
+ "kit.board_layout": "ستون‌های بورد"
 }

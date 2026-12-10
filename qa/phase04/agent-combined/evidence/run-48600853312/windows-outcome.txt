@@ -1,0 +1,3 @@
+author_agent_ui rc=0 pass=True
+qa03_connected rc=1
+qa_sending_probe rc=0

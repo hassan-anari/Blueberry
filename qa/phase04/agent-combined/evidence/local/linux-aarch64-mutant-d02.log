@@ -1,0 +1,2 @@
+/workspace/work/cand/tests/ui/agent/test_agent_core.c:382: CHECK failed: strcmp(bb_agent_run(a)->id, failed_run) != 0
+test_agent_core: 201 checks, 1 failed

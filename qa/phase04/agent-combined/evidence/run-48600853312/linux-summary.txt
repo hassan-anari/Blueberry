@@ -1,0 +1,12 @@
+test_agent_core rc=0 test_agent_core: 201 checks, 0 failed
+test_bridge rc=0 test_bridge: 671 checks, 0 failed
+test_bridge_ctl rc=0 test_bridge_ctl: 101 checks, 0 failed
+test_bridge_lifetime rc=0 test_bridge_lifetime: 20 checks, 0 failed
+test_ui_agent rc=0 PASS test_ui_agent: 70 passed, 0 failed
+test_ui_agent_l02 rc=0 PASS test_ui_agent_l02: 181 passed, 0 failed
+test_ui_local_action rc=0 PASS test_ui_local_action: 70 passed, 0 failed
+test_online_link_lifetime rc=0 PASS test_online_link_lifetime: 15 passed, 0 failed
+qa_sending_probe rc=0
+D01 mutant: test_bridge: 671 checks, 24 failed
+D02 mutant: test_agent_core: 201 checks, 1 failed
+tree restored

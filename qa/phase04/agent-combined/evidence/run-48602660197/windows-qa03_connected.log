@@ -1,0 +1,250 @@
+qa03 origin=https://localhost:8443 shots=D:\a\Blueberry\Blueberry\out\qa03-connected
+qa03 ok nav AUTH-01
+qa03 ok server
+qa03 ok server save
+qa03 ok mode new
+qa03 ok register accepted
+qa03 ok verify accepted
+qa03 ok sign in (UI)
+qa03 ok nav AUTH-03
+qa03 ok nav AUTH-03 (link)
+qa03 ok link (UI)
+qa03 ok linked
+qa03 STEP Q0 send before the linked brand is synced (INT01-O1)
+qa03 ok nav AGENT-01
+qa03 q0 agent_ready_before_sync=1
+qa03 q0 notice=11 problem=not_found pending_echoes=1 sending_visible=1 busy=0 draft_len=0 sel=(new)
+  shot Q0_int01-o1/refused-before-sync_en-light_1600x1000
+  shot Q0_int01-o1/refused-before-sync_en-dark_1600x1000
+  shot Q0_int01-o1/refused-before-sync_fa-light_1600x1000
+  shot Q0_int01-o1/refused-before-sync_fa-dark_1600x1000
+qa03 ok nav AUTH-03 (sync)
+qa03 ok synced
+qa03 ok nav AGENT-01 (ready)
+qa03 ok agent ready
+qa03 q0 after_sync pending_echoes=1 sending_visible=1
+  shot Q0_int01-o1/after-sync-still-sending_en-light_1600x1000
+  shot Q0_int01-o1/after-sync-still-sending_en-dark_1600x1000
+  shot Q0_int01-o1/after-sync-still-sending_fa-light_1600x1000
+  shot Q0_int01-o1/after-sync-still-sending_fa-dark_1600x1000
+qa03 ok Q0 next send settles
+qa03 q0 after_next_send pending_echoes=1 sending_visible=1 msgs=3 sel=b9517eb1-bbf9-42f8-9a08-0be61d7d69fc
+  shot Q0_int01-o1/after-next-send_en-light_1600x1000
+  shot Q0_int01-o1/after-next-send_en-dark_1600x1000
+  shot Q0_int01-o1/after-next-send_fa-light_1600x1000
+  shot Q0_int01-o1/after-next-send_fa-dark_1600x1000
+qa03 STEP Q1 bidi conversation
+qa03 ok Q1 new chat
+qa03 ok Q1 settled
+qa03 ok Q1 completed
+qa03 q1 reply_tokens filename=1 url=1 code=1 a11y_filename=1
+qa03 ok Q1 MockProvider bidi reply (filename, URL, code block) arrived byte-exact
+qa03 q1 rtl_nodes_fa=64
+qa03 q1 rtl_nodes_en=0
+  shot Q1_bidi/bidi-conversation_en-light_1600x1000
+  shot Q1_bidi/bidi-conversation_en-light_1600x1000_125
+  shot Q1_bidi/bidi-conversation_en-light_1600x1000_150
+  shot Q1_bidi/bidi-conversation_en-light_1280x720
+  shot Q1_bidi/bidi-conversation_en-light_1280x720_125
+  shot Q1_bidi/bidi-conversation_en-light_1280x720_150
+  shot Q1_bidi/bidi-conversation_en-dark_1600x1000
+  shot Q1_bidi/bidi-conversation_en-dark_1600x1000_125
+  shot Q1_bidi/bidi-conversation_en-dark_1600x1000_150
+  shot Q1_bidi/bidi-conversation_en-dark_1280x720
+  shot Q1_bidi/bidi-conversation_en-dark_1280x720_125
+  shot Q1_bidi/bidi-conversation_en-dark_1280x720_150
+  shot Q1_bidi/bidi-conversation_fa-light_1600x1000
+  shot Q1_bidi/bidi-conversation_fa-light_1600x1000_125
+  shot Q1_bidi/bidi-conversation_fa-light_1600x1000_150
+  shot Q1_bidi/bidi-conversation_fa-light_1280x720
+  shot Q1_bidi/bidi-conversation_fa-light_1280x720_125
+  shot Q1_bidi/bidi-conversation_fa-light_1280x720_150
+  shot Q1_bidi/bidi-conversation_fa-dark_1600x1000
+  shot Q1_bidi/bidi-conversation_fa-dark_1600x1000_125
+  shot Q1_bidi/bidi-conversation_fa-dark_1600x1000_150
+  shot Q1_bidi/bidi-conversation_fa-dark_1280x720
+  shot Q1_bidi/bidi-conversation_fa-dark_1280x720_125
+  shot Q1_bidi/bidi-conversation_fa-dark_1280x720_150
+qa03 q10 search en=291..527 fa=1073..1309 composer en=579..1234 fa=366..1021 width=1600
+qa03 ok Q10 chat rail (search field) mirrored about the window centre
+qa03 ok Q10 composer column mirrored about the window centre
+qa03 STEP Q1b bidi order probe
+qa03 ok Q1b new chat
+qa03 ok Q1b completed
+  shot Q1_bidi/bidi-order-probe_en-light_1600x1000
+  shot Q1_bidi/bidi-order-probe_en-light_1280x720
+  shot Q1_bidi/bidi-order-probe_en-dark_1600x1000
+  shot Q1_bidi/bidi-order-probe_en-dark_1280x720
+  shot Q1_bidi/bidi-order-probe_fa-light_1600x1000
+  shot Q1_bidi/bidi-order-probe_fa-light_1280x720
+  shot Q1_bidi/bidi-order-probe_fa-dark_1600x1000
+  shot Q1_bidi/bidi-order-probe_fa-dark_1280x720
+qa03 STEP Q8 composer
+qa03 ok Q8 composer found
+qa03 ok Q8 Shift+Enter inserts a newline (multiline draft, not sent)
+qa03 ok Q8 nothing sent by Shift+Enter
+qa03 q8 draft_after_caret='سلام ABC
+line2 Xabc'
+qa03 ok Q8 caret Left x3 (LTR second line) then insert lands before abc
+qa03 q8 draft_after_selection='سلام ABC
+Yabc'
+qa03 ok Q8 Shift+Home selection replaced by typing
+  shot Q8_composer/draft-multiline_en-light_1600x1000
+  shot Q8_composer/draft-multiline_en-dark_1600x1000
+  shot Q8_composer/draft-multiline_fa-light_1600x1000
+  shot Q8_composer/draft-multiline_fa-dark_1600x1000
+qa03 ok Q8 draft kept across 4 runtime language/theme switches
+qa03 FAIL Q8 conversation state kept across switches (D:/a/Blueberry/Blueberry/qa-branch/qa/phase04/agent-combined/qa_combined_connected.c:379)
+qa03 STEP Q9 focus order
+qa03 focus en: [Attach files|579,889] [Send|1202,888] [Auto|572,939] [Answer only|629,939] [Plan|734,939] [Collapse sidebar|202,16] [Overview|14,62] [AI Agent|14,104] [Brand|14,146] [Discovery|14,188] [Content Board|14,230] [Calendar|14,272] [Director Studio|14,314] [Media Library|14,356] [Subtitle Studio|14,398] [Publishing|14,482] [Automation|14,524] [Inbox|14,566] [Analytics|14,608] [Templates|14,669] [Packages|14,711] [Settings|14,753] [Switch workspace: QA03 works|190,910] [Back|275,18] [New chat|1233,19] [Search|1372,18] [Job center|1414,18] [Notifications|1456,18] [Account|1540,18] [Search chats|291,90] [Recent|294,139] [Archived|409,139] [ترتیب order probe|295,176] [Conversation actions|487,176] [برنامهٔ انتشار |295,214] [Conversation actions|487,214] [QA03 Q0 after sync|295,252] [Conversation actions|487,252] [Conversation actions|1208,90] [Copy|1138,339] [Edit (new version)|1170,339] [Link in the answer (opens on|707,489] [Copy|615,544] [Regenerate|647,544] [Ask about this brand...|579,851]
+qa03 focus fa: [ارسال|366,888] [خودکار|965,939] [فقط پاسخ|884,939] [برنامه|827,939] [جمع کردن نوار ک�|1368,16] [نمای کلی|1362,62] [دستیار هوشمند|1362,104] [برند|1362,146] [کشف|1362,188] [بورد محتوا|1362,230] [تقویم|1362,272] [استودیو کارگرد�|1362,314] [کتابخانه رسانه|1362,356] [استودیو زیرنوی�|1362,398] [انتشار|1362,482] [اتوماسیون|1362,524] [صندوق پیام|1362,566] [تحلیل|1362,608] [قالب‌ها|1362,669] [بسته‌ها|1362,711] [تنظیمات|1362,753] [تغییر فضای کار: |1372,910] [بازگشت|1287,18] [گفتگوی تازه|254,19] [جستجو|190,18] [مرکز کارها|148,18] [اعلان‌ها|106,18] [حساب|22,18] [جستجوی گفتگوها|1073,90] [اخیر|1191,139] [بایگانی‌شده|1076,139] [ترتیب order probe|1117,176] [کارهای گفتگو|1077,176] [برنامهٔ انتشار |1117,214] [کارهای گفتگو|1077,214] [QA03 Q0 after sync|1117,252] [کارهای گفتگو|1077,252] [کارهای گفتگو|356,90] [رونوشت|432,339] [ویرایش (نسخهٔ ت�|400,339] [پیوند در پاسخ (ف|456,489] [رونوشت|955,544] [تولید دوباره|923,544] [دربارهٔ این برن|366,851] [پیوست فایل|991,889]
+qa03 q9 stops_en=45 stops_fa=45 unnamed_en=0 unnamed_fa=0
+qa03 ok Q9 Tab reaches named stops in both languages
+qa03 ok Q9 same focus stop count EN vs FA
+qa03 STEP Q2 streaming
+qa03 ok Q2 new chat
+qa03 ok Q2 mid-stream with the run RUNNING
+  shot Q2_streaming/mid-stream_en-light_1600x1000
+  shot Q2_streaming/mid-stream_en-dark_1600x1000
+  shot Q2_streaming/mid-stream_fa-light_1600x1000
+  shot Q2_streaming/mid-stream_fa-dark_1600x1000
+  shot Q2_streaming/mid-stream_fa-dark_1280x720
+qa03 q2 mid_len_start=97 after_switches=473 running=1
+qa03 ok Q2 stream text never lost across runtime switches
+qa03 ok Q2 stream completes after switching
+qa03 ok Q2 conversation kept
+  shot Q2_streaming/complete-long-scrolled_en-light_1600x1000
+  shot Q2_streaming/complete-long-scrolled_en-light_1280x720
+  shot Q2_streaming/complete-long-scrolled_en-dark_1600x1000
+  shot Q2_streaming/complete-long-scrolled_en-dark_1280x720
+  shot Q2_streaming/complete-long-scrolled_fa-light_1600x1000
+  shot Q2_streaming/complete-long-scrolled_fa-light_1280x720
+  shot Q2_streaming/complete-long-scrolled_fa-dark_1600x1000
+  shot Q2_streaming/complete-long-scrolled_fa-dark_1280x720
+qa03 STEP Q3 versions
+qa03 ok Q3 Regenerate offered
+qa03 ok Q3 settled
+qa03 ok Q3 version selector shown
+  shot Q3_versions/versions-2of2_en-light_1600x1000
+  shot Q3_versions/versions-2of2_en-light_1280x720
+  shot Q3_versions/versions-2of2_en-dark_1600x1000
+  shot Q3_versions/versions-2of2_en-dark_1280x720
+  shot Q3_versions/versions-2of2_fa-light_1600x1000
+  shot Q3_versions/versions-2of2_fa-light_1280x720
+  shot Q3_versions/versions-2of2_fa-dark_1600x1000
+  shot Q3_versions/versions-2of2_fa-dark_1280x720
+qa03 ok Q3 select other conversation
+qa03 ok Q3 version isolation: the other conversation shows no selector
+qa03 STEP Q4 failed + Retry
+qa03 ok Q4 new chat
+qa03 ok Q4 failed after partial output
+qa03 ok Q4 Retry offered
+  shot Q4_retry/failed-partial-retry-offered_en-light_1600x1000
+  shot Q4_retry/failed-partial-retry-offered_en-light_1280x720
+  shot Q4_retry/failed-partial-retry-offered_en-dark_1600x1000
+  shot Q4_retry/failed-partial-retry-offered_en-dark_1280x720
+  shot Q4_retry/failed-partial-retry-offered_fa-light_1600x1000
+  shot Q4_retry/failed-partial-retry-offered_fa-light_1280x720
+  shot Q4_retry/failed-partial-retry-offered_fa-dark_1600x1000
+  shot Q4_retry/failed-partial-retry-offered_fa-dark_1280x720
+qa03 q4 run a70c949f-9320-40d0-81a2-f4f38e94fa03 -> 4db29218-6b74-4bca-881e-b83932ec8d62 attempt_of=a70c949f-9320-40d0-81a2-f4f38e94fa03 state=6
+qa03 ok Q4 D02: Retry follows the NEW run identity
+qa03 ok Q4 the new attempt fails again and is shown failed (never success)
+  shot Q4_retry/after-retry-failed-again_en-light_1600x1000
+  shot Q4_retry/after-retry-failed-again_en-dark_1600x1000
+  shot Q4_retry/after-retry-failed-again_fa-light_1600x1000
+  shot Q4_retry/after-retry-failed-again_fa-dark_1600x1000
+qa03 STEP Q5 stop
+qa03 ok Q5 new chat
+  shot Q5_stop/running-stop-offered_en-light_1600x1000
+  shot Q5_stop/running-stop-offered_en-dark_1600x1000
+  shot Q5_stop/running-stop-offered_fa-light_1600x1000
+  shot Q5_stop/running-stop-offered_fa-dark_1600x1000
+qa03 ok Q5 stopped: cancelled
+  shot Q5_stop/stopped-cancelled_en-light_1600x1000
+  shot Q5_stop/stopped-cancelled_en-dark_1600x1000
+  shot Q5_stop/stopped-cancelled_fa-light_1600x1000
+  shot Q5_stop/stopped-cancelled_fa-dark_1600x1000
+qa03 STEP Q6 local action
+qa03 ok Q6 select
+qa03 ok Q6 action requested
+qa03 ok Q6 awaiting confirmation (nothing ran)
+qa03 ok Q6 no navigation before confirmation
+  shot Q6_local-action/awaiting-confirmation_en-light_1600x1000
+  shot Q6_local-action/awaiting-confirmation_en-light_1280x720
+  shot Q6_local-action/awaiting-confirmation_en-dark_1600x1000
+  shot Q6_local-action/awaiting-confirmation_en-dark_1280x720
+  shot Q6_local-action/awaiting-confirmation_fa-light_1600x1000
+  shot Q6_local-action/awaiting-confirmation_fa-light_1280x720
+  shot Q6_local-action/awaiting-confirmation_fa-dark_1600x1000
+  shot Q6_local-action/awaiting-confirmation_fa-dark_1280x720
+qa03 ok Q6 Open (UI)
+qa03 ok Q6 real router navigated
+qa03 ok Q6 succeeded and reported
+  server 15925ef7-e5a6-418f-997b-c5ffe9302486: http=200 {"request":{"op":"ui.navigate","args":{"params":{},"route_id":"HOME-01"},"scope":{"brand_id":"a1836bfa-8369-4c75-9f63-3a7cd8f487be","workspace_id":"c489bd3d-735e-4bf1-be6c-310d5de2d4bb"},"digest":"25694f5f8dd053667ed42a950513abbce8ac0d21ce5bed4ce3dc53b6b2ebd27b","inputs":[],"run_id":"d2bccd6a-cb9e-4
+qa03 ok Q6 server records succeeded
+qa03 ok Q6 ledger outcome body
+qa03 q6 conflicting_outcome http=409 {"type":"urn:blueberry:problem:revision_conflict","title":"Revision conflict","status":409,"code":"revision_conflict","trace_id":"8a214914bcf8a60635887e88f314d7e3","retryable":false,"detail":"terminal
+qa03 ok Q6 contradicting outcome answered 409 revision_conflict
+  server 15925ef7-e5a6-418f-997b-c5ffe9302486: http=200 {"request":{"op":"ui.navigate","args":{"params":{},"route_id":"HOME-01"},"scope":{"brand_id":"a1836bfa-8369-4c75-9f63-3a7cd8f487be","workspace_id":"c489bd3d-735e-4bf1-be6c-310d5de2d4bb"},"digest":"25694f5f8dd053667ed42a950513abbce8ac0d21ce5bed4ce3dc53b6b2ebd27b","inputs":[],"run_id":"d2bccd6a-cb9e-4
+qa03 ok Q6 the first committed outcome stays the winner
+qa03 q6 identical_repeat http=200
+qa03 ok Q6 identical repeat is idempotent (200)
+qa03 q6 device_mismatch http=409 {"type":"urn:blueberry:problem:revision_conflict","title":"Revision conflict","status":409,"code":"revision_conflict","trace_id":"1fad0f56ece77cb8b8c6343b205bdb
+qa03 ok Q6 report bound to another device refused (409 device_mismatch)
+qa03 ok Q6 back
+qa03 ok Q6 recorded shown
+  shot Q6_local-action/succeeded-reported_en-light_1600x1000
+  shot Q6_local-action/succeeded-reported_en-dark_1600x1000
+  shot Q6_local-action/succeeded-reported_fa-light_1600x1000
+  shot Q6_local-action/succeeded-reported_fa-dark_1600x1000
+qa03 STEP Q7 refusal
+qa03 ok Q7 action requested
+qa03 ok Q7 unavailable route_not_available, reported
+  server e249b547-86f1-471b-8d2b-01848f68284f: http=200 {"request":{"op":"ui.navigate","args":{"params":{},"route_id":"PLAN-04"},"scope":{"brand_id":"a1836bfa-8369-4c75-9f63-3a7cd8f487be","workspace_id":"c489bd3d-735e-4bf1-be6c-310d5de2d4bb"},"digest":"a0fd761d03350475437bd5bc81fa05a1d017d1bdd292bed25e82451e92a76bd1","inputs":[],"run_id":"5f7fce2c-ae48-4
+qa03 ok Q7 server refused
+qa03 ok Q7 (Open not offered checked by the author C8)
+  shot Q7_refusal/refused-unavailable_en-light_1600x1000
+  shot Q7_refusal/refused-unavailable_en-light_1280x720
+  shot Q7_refusal/refused-unavailable_en-dark_1600x1000
+  shot Q7_refusal/refused-unavailable_en-dark_1280x720
+  shot Q7_refusal/refused-unavailable_fa-light_1600x1000
+  shot Q7_refusal/refused-unavailable_fa-light_1280x720
+  shot Q7_refusal/refused-unavailable_fa-dark_1600x1000
+  shot Q7_refusal/refused-unavailable_fa-dark_1280x720
+qa03 STEP Q11 menus/dialogs/tooltips
+qa03 names (agent-page): [Collapse sidebar|202,16] [Overview|14,62] [AI Agent|14,104] [Brand|14,146] [Discovery|14,188] [Content Board|14,230] [Calendar|14,272] [Director Studio|14,314] [Media Library|14,356] [Subtitle Studio|14,398] [Publishing|14,482] [Automation|14,524] [Inbox|14,566] [Analytics|14,608] [Templates|14,669] [Packages|14,711] [Settings|14,753] [Switch workspace: QA03 workspa|190,910] [Back|275,18] [New chat|1233,19] [Search|1372,18] [Job center|1414,18] [Notifications|1456,18] [Account|1540,18] [Search chats|291,90] [Recent|294,139] [Archived|409,139] [برنامهٔ انتشار ه|295,176] [Conversation actions|487,176] [QA03 stop|295,214] [Conversation actions|487,214] [QA03 retry آزمایش|295,252] [Conversation actions|487,252] [برنامهٔ انتشار ه|295,290] [Conversation actions|487,290] [ترتیب order probe|295,328] [Conversation actions|487,328] [QA03 Q0 after sync|295,366] [Conversation actions|487,366] [Conversation actions|1208,90] [Copy|1138,-798] [Edit (new version)|1170,-798] [Link in the answer (opens only|862,-699] [Copy code|1194,-637] [Copy|615,-498] [Regenerate|647,-498] [Copy|1138,-384] [Edit (new version)|1170,-384] [Copy|615,122] [Regenerate|647,122] [Copy|1138,236] [Edit (new version)|1170,236] [Copy|615,790] [Regenerate|647,790] [Ask about this brand...|579,851] [Attach files|579,889] [Send|1202,888] [Auto|572,939] [Answer only|629,939] [Plan|734,939]
+  shot Q11_menus/conversation-menu-open_en-light_1600x1000
+qa03 names (menu-open): [Collapse sidebar|202,16] [Overview|14,62] [AI Agent|14,104] [Brand|14,146] [Discovery|14,188] [Content Board|14,230] [Calendar|14,272] [Director Studio|14,314] [Media Library|14,356] [Subtitle Studio|14,398] [Publishing|14,482] [Automation|14,524] [Inbox|14,566] [Analytics|14,608] [Templates|14,669] [Packages|14,711] [Settings|14,753] [Switch workspace: QA03 workspa|190,910] [Back|275,18] [New chat|1233,19] [Search|1372,18] [Job center|1414,18] [Notifications|1456,18] [Account|1540,18] [Search chats|291,90] [Recent|294,139] [Archived|409,139] [برنامهٔ انتشار ه|295,176] [Conversation actions|487,176] [QA03 stop|295,214] [Conversation actions|487,214] [QA03 retry آزمایش|295,252] [Conversation actions|487,252] [برنامهٔ انتشار ه|295,290] [Conversation actions|487,290] [ترتیب order probe|295,328] [Conversation actions|487,328] [QA03 Q0 after sync|295,366] [Conversation actions|487,366] [Conversation actions|1208,90] [Copy|1138,-798] [Edit (new version)|1170,-798] [Link in the answer (opens only|862,-699] [Copy code|1194,-637] [Copy|615,-498] [Regenerate|647,-498] [Copy|1138,-384] [Edit (new version)|1170,-384] [Copy|615,122] [Regenerate|647,122] [Copy|1138,236] [Edit (new version)|1170,236] [Copy|615,790] [Regenerate|647,790] [Ask about this brand...|579,851] [Attach files|579,889] [Send|1202,888] [Auto|572,939] [Answer only|629,939] [Plan|734,939]
+  shot Q11_menus/tooltip-hover_en-light_1600x1000
+  shot Q11_menus/conversation-menu-open_en-dark_1600x1000
+  shot Q11_menus/tooltip-hover_en-dark_1600x1000
+  shot Q11_menus/conversation-menu-open_fa-light_1600x1000
+  shot Q11_menus/conversation-menu-open_fa-dark_1600x1000
+qa03 STEP Q12 restart reconciliation
+qa03 ok Q12 action requested
+qa03 ok Q12 awaiting
+qa03 ok Q12 ledger PENDING
+qa03 ok Q12 ledger DISPATCHING
+qa03 ok Q12 attempt 1
+qa03 ok Q12 shell again
+qa03 ok Q12 sign in again
+qa03 ok Q12 same workspace (durable ledger binding)
+qa03 ok Q12 ready
+qa03 ok Q12 select
+qa03 ok Q12 conversation restored from the server
+qa03 ok Q12 effect_unknown reported
+qa03 ok Q12 never re-run (no navigation)
+qa03 ok Q12 'May have run', no Open offered
+  server c2ce157b-25bb-4709-b37e-6cd1d714f573: http=200 {"request":{"op":"ui.navigate","args":{"params":{},"route_id":"HOME-01"},"scope":{"brand_id":"a1836bfa-8369-4c75-9f63-3a7cd8f487be","workspace_id":"c489bd3d-735e-4bf1-be6c-310d5de2d4bb"},"digest":"2c24789a4f164fe645371b8bd0c01ff419171e72579a72bea0c703973a1c632a","inputs":[],"run_id":"b7fc9b81-55e9-4
+qa03 ok Q12 server effect_unknown
+qa03 ok Q12 ledger effect_unknown attempt 1 (no redispatch)
+  shot Q12_effect-unknown/recovered-effect-unknown-not-repeated_en-light_1600x1000
+  shot Q12_effect-unknown/recovered-effect-unknown-not-repeated_en-light_1280x720
+  shot Q12_effect-unknown/recovered-effect-unknown-not-repeated_en-dark_1600x1000
+  shot Q12_effect-unknown/recovered-effect-unknown-not-repeated_en-dark_1280x720
+  shot Q12_effect-unknown/recovered-effect-unknown-not-repeated_fa-light_1600x1000
+  shot Q12_effect-unknown/recovered-effect-unknown-not-repeated_fa-light_1280x720
+  shot Q12_effect-unknown/recovered-effect-unknown-not-repeated_fa-dark_1600x1000
+  shot Q12_effect-unknown/recovered-effect-unknown-not-repeated_fa-dark_1280x720
+qa03_connected=checked failures=1 shots=123

@@ -1,0 +1,6 @@
+test_agent_core: 201 checks, 0 failed
+test_bridge: 671 checks, 0 failed
+test_bridge_ctl: 101 checks, 0 failed
+test_bridge_lifetime: 20 checks, 0 failed
+PASS test_ui_local_action: 70 passed, 0 failed
+PASS test_online_link_lifetime: 15 passed, 0 failed

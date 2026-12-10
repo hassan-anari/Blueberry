@@ -1,0 +1,18 @@
+qa03 q0 agent_ready_before_sync=1
+qa03 q0 notice=11 problem=not_found pending_echoes=1 sending_visible=1 busy=0 draft_len=0 sel=(new)
+qa03 q0 after_sync pending_echoes=1 sending_visible=1
+qa03 q0 after_next_send pending_echoes=1 sending_visible=1 msgs=3 sel=3f98d8a3-c557-44f6-9770-639d5473234b
+qa03 q1 reply_tokens filename=1 url=1 code=0 a11y_filename=1
+qa03 FAIL Q1 MockProvider bidi reply (filename, URL, code block) arrived byte-exact (D:/a/Blueberry/Blueberry/qa-branch/qa/phase04/agent-combined/qa_combined_connected.c:293)
+qa03 q1 rtl_nodes_fa=64
+qa03 q1 rtl_nodes_en=0
+qa03 q10 search en=291..527 fa=1073..1309 composer en=579..1234 fa=366..1021 width=1600
+qa03 q8 draft_after_caret='سلام ABC
+qa03 q8 draft_after_selection='سلام ABC
+qa03 q9 stops_en=44 stops_fa=44 unnamed_en=0 unnamed_fa=0
+qa03 q2 mid_len_start=79 after_switches=560 running=1
+qa03 q4 run a409e317-de36-49c3-b4ed-bb443e35a3ad -> 9857a834-55d6-48ae-a20e-9c792ed5542a attempt_of=a409e317-de36-49c3-b4ed-bb443e35a3ad state=6
+qa03 q6 conflicting_outcome http=409 {"type":"urn:blueberry:problem:revision_conflict","title":"Revision conflict","status":409,"code":"revision_conflict","trace_id":"befbf9909fa0b350b45023a343aeeaef","retryable":false,"detail":"terminal
+qa03 q6 identical_repeat http=200
+qa03 q6 device_mismatch http=409 {"type":"urn:blueberry:problem:revision_conflict","title":"Revision conflict","status":409,"code":"revision_conflict","trace_id":"1966af4cb0af4bf785204afebb0638
+qa03_connected=checked failures=1 shots=115

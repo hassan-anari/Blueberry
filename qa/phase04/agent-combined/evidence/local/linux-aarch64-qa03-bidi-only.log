@@ -1,0 +1,82 @@
+qa03 origin=http://127.0.0.1:8000 shots=/workspace/work/out/qa03-bidi
+qa03 ok nav AUTH-01
+qa03 ok server
+qa03 ok server save
+qa03 ok mode new
+qa03 ok register accepted
+qa03 ok verify accepted
+qa03 ok sign in (UI)
+qa03 ok nav AUTH-03
+qa03 ok nav AUTH-03 (link)
+qa03 ok link (UI)
+qa03 ok linked
+qa03 STEP Q0 send before the linked brand is synced (INT01-O1)
+qa03 ok nav AGENT-01
+qa03 q0 agent_ready_before_sync=1
+qa03 q0 notice=11 problem=not_found pending_echoes=1 sending_visible=1 busy=0 draft_len=0 sel=(new)
+  shot Q0_int01-o1/refused-before-sync_en-light_1600x1000
+  shot Q0_int01-o1/refused-before-sync_en-dark_1600x1000
+  shot Q0_int01-o1/refused-before-sync_fa-light_1600x1000
+  shot Q0_int01-o1/refused-before-sync_fa-dark_1600x1000
+qa03 ok nav AUTH-03 (sync)
+qa03 ok synced
+qa03 ok nav AGENT-01 (ready)
+qa03 ok agent ready
+qa03 q0 after_sync pending_echoes=1 sending_visible=1
+  shot Q0_int01-o1/after-sync-still-sending_en-light_1600x1000
+  shot Q0_int01-o1/after-sync-still-sending_en-dark_1600x1000
+  shot Q0_int01-o1/after-sync-still-sending_fa-light_1600x1000
+  shot Q0_int01-o1/after-sync-still-sending_fa-dark_1600x1000
+qa03 ok Q0 next send settles
+qa03 q0 after_next_send pending_echoes=1 sending_visible=1 msgs=3 sel=4d0ef946-67f6-4bd8-ac8f-5811ca95e6e1
+  shot Q0_int01-o1/after-next-send_en-light_1600x1000
+  shot Q0_int01-o1/after-next-send_en-dark_1600x1000
+  shot Q0_int01-o1/after-next-send_fa-light_1600x1000
+  shot Q0_int01-o1/after-next-send_fa-dark_1600x1000
+qa03 STEP Q1 bidi conversation
+qa03 ok Q1 new chat
+qa03 ok Q1 settled
+qa03 ok Q1 completed
+qa03 q1 reply_tokens filename=1 url=1 code=1 a11y_filename=1
+qa03 ok Q1 MockProvider bidi reply (filename, URL, code block) arrived byte-exact
+qa03 q1 rtl_nodes_fa=64
+qa03 q1 rtl_nodes_en=0
+  shot Q1_bidi/bidi-conversation_en-light_1600x1000
+  shot Q1_bidi/bidi-conversation_en-light_1600x1000_125
+  shot Q1_bidi/bidi-conversation_en-light_1600x1000_150
+  shot Q1_bidi/bidi-conversation_en-light_1280x720
+  shot Q1_bidi/bidi-conversation_en-light_1280x720_125
+  shot Q1_bidi/bidi-conversation_en-light_1280x720_150
+  shot Q1_bidi/bidi-conversation_en-dark_1600x1000
+  shot Q1_bidi/bidi-conversation_en-dark_1600x1000_125
+  shot Q1_bidi/bidi-conversation_en-dark_1600x1000_150
+  shot Q1_bidi/bidi-conversation_en-dark_1280x720
+  shot Q1_bidi/bidi-conversation_en-dark_1280x720_125
+  shot Q1_bidi/bidi-conversation_en-dark_1280x720_150
+  shot Q1_bidi/bidi-conversation_fa-light_1600x1000
+  shot Q1_bidi/bidi-conversation_fa-light_1600x1000_125
+  shot Q1_bidi/bidi-conversation_fa-light_1600x1000_150
+  shot Q1_bidi/bidi-conversation_fa-light_1280x720
+  shot Q1_bidi/bidi-conversation_fa-light_1280x720_125
+  shot Q1_bidi/bidi-conversation_fa-light_1280x720_150
+  shot Q1_bidi/bidi-conversation_fa-dark_1600x1000
+  shot Q1_bidi/bidi-conversation_fa-dark_1600x1000_125
+  shot Q1_bidi/bidi-conversation_fa-dark_1600x1000_150
+  shot Q1_bidi/bidi-conversation_fa-dark_1280x720
+  shot Q1_bidi/bidi-conversation_fa-dark_1280x720_125
+  shot Q1_bidi/bidi-conversation_fa-dark_1280x720_150
+qa03 q10 search en=291..527 fa=1073..1309 composer en=579..1234 fa=366..1021 width=1600
+qa03 ok Q10 chat rail (search field) mirrored about the window centre
+qa03 ok Q10 composer column mirrored about the window centre
+qa03 STEP Q1b bidi order probe
+qa03 ok Q1b new chat
+qa03 ok Q1b completed
+  shot Q1_bidi/bidi-order-probe_en-light_1600x1000
+  shot Q1_bidi/bidi-order-probe_en-light_1280x720
+  shot Q1_bidi/bidi-order-probe_en-dark_1600x1000
+  shot Q1_bidi/bidi-order-probe_en-dark_1280x720
+  shot Q1_bidi/bidi-order-probe_fa-light_1600x1000
+  shot Q1_bidi/bidi-order-probe_fa-light_1280x720
+  shot Q1_bidi/bidi-order-probe_fa-dark_1600x1000
+  shot Q1_bidi/bidi-order-probe_fa-dark_1280x720
+qa03_connected=checked failures=0 shots=44 (bidi only)

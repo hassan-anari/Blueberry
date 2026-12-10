@@ -1,0 +1,18 @@
+qa03 q0 agent_ready_before_sync=1
+qa03 q0 notice=11 problem=not_found pending_echoes=1 sending_visible=1 busy=0 draft_len=0 sel=(new)
+qa03 q0 after_sync pending_echoes=1 sending_visible=1
+qa03 q0 after_next_send pending_echoes=1 sending_visible=1 msgs=3 sel=b9517eb1-bbf9-42f8-9a08-0be61d7d69fc
+qa03 q1 reply_tokens filename=1 url=1 code=1 a11y_filename=1
+qa03 q1 rtl_nodes_fa=64
+qa03 q1 rtl_nodes_en=0
+qa03 q10 search en=291..527 fa=1073..1309 composer en=579..1234 fa=366..1021 width=1600
+qa03 q8 draft_after_caret='سلام ABC
+qa03 q8 draft_after_selection='سلام ABC
+qa03 FAIL Q8 conversation state kept across switches (D:/a/Blueberry/Blueberry/qa-branch/qa/phase04/agent-combined/qa_combined_connected.c:379)
+qa03 q9 stops_en=45 stops_fa=45 unnamed_en=0 unnamed_fa=0
+qa03 q2 mid_len_start=97 after_switches=473 running=1
+qa03 q4 run a70c949f-9320-40d0-81a2-f4f38e94fa03 -> 4db29218-6b74-4bca-881e-b83932ec8d62 attempt_of=a70c949f-9320-40d0-81a2-f4f38e94fa03 state=6
+qa03 q6 conflicting_outcome http=409 {"type":"urn:blueberry:problem:revision_conflict","title":"Revision conflict","status":409,"code":"revision_conflict","trace_id":"8a214914bcf8a60635887e88f314d7e3","retryable":false,"detail":"terminal
+qa03 q6 identical_repeat http=200
+qa03 q6 device_mismatch http=409 {"type":"urn:blueberry:problem:revision_conflict","title":"Revision conflict","status":409,"code":"revision_conflict","trace_id":"1fad0f56ece77cb8b8c6343b205bdb
+qa03_connected=checked failures=1 shots=123

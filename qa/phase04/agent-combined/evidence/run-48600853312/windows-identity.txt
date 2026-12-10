@@ -1,0 +1,19 @@
+source_sha=e28d3307f6b7a9254b90aaacabbc882fd0e08f4f qa_branch_sha=3b6ac44f39c4cb16c934b4daf36899788bcc22ab runner=windows-2025 runner_name=GitHub Actions 1000006780
+
+Name                        : Microsoft Hyper-V Video
+CurrentHorizontalResolution : 1024
+CurrentVerticalResolution   : 768
+
+
+Algorithm : SHA256
+Hash      : 6E403CA135996E383D5C4E19778FA4BDA0443FD9B29A6609A751B91F080D316B
+Path      : D:\a\Blueberry\Blueberry\build\tests\e2e\test_e2e_agent_ui.exe
+
+Algorithm : SHA256
+Hash      : DA90E4088E1857E5794771BA00F247BF8AE9139370008676C8C02F74584686A6
+Path      : D:\a\Blueberry\Blueberry\build\qa_combined_connected.exe
+
+Algorithm : SHA256
+Hash      : 0CDE2811D660188A5624D0C981B4616F2C67D15A7C70EB34ED46AED9600097B9
+Path      : D:\a\Blueberry\Blueberry\build\qa_sending_probe.exe
+

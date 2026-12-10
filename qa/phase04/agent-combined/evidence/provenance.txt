@@ -1,0 +1,10 @@
+PH04-AB-QA03 provenance checks (GitHub API + local clone, 2026-12-10)
+run 48586268189 phase04-m1-r01 push head_sha=e28d3307f6b7a9254b90aaacabbc882fd0e08f4f branch=phase04/agent-bridge-m1 attempt=1 success; 12 jobs all success on e28d3307f6b7
+run 48586301407 phase04-agent-ui workflow_dispatch head_sha=e28d3307f6b7a9254b90aaacabbc882fd0e08f4f success; 1 job
+artifact 16424077926 blueberry-ph04-m1r01-win64-e28d3307f6b7 size=2695941 digest=sha256:55983cd42f60d92414f611190cc959996abe70e1b89cbf2a2959b9ff8a6bd74b downloaded sha256=55983cd42f60d92414f611190cc959996abe70e1b89cbf2a2959b9ff8a6bd74b MATCH run=48586268189 head=e28d330
+artifact 16426620660 blueberry-ph04-agent-ui-review-win64-e28d3307f6b7 size=90150622 digest=sha256:7bdc0845538d486026d4bdcac3faf734a15efd4aeaba342d54c6d1218b7dd449 downloaded sha256=7bdc0845538d486026d4bdcac3faf734a15efd4aeaba342d54c6d1218b7dd449 MATCH run=48586301407 head=e28d330
+artifact 16424668846 m1r01-evidence-windows-e2e-run1 digest=sha256:c8db2550a5c07d928b7172fbdfcd73054aef1ef2d95a5b9c9017d34f73f0b2e9 downloaded MATCH
+PR #67 head 4710517 (docs-only over e28d330: INTEGRATION.md, HANDOFF, windows-run1 evidence); PR #70 head caa985e; PR #72 head b2279be; PR #76 closed head 161fa36 (incorporated by c2909ad)
+1876d22 ancestor of e28d330; bb_online__link_body byte-identical in 1876d22, e28d330, 1b9270d; test_online_link_lifetime.c identical
+QA run 48600853312 (qa branch 3b6ac44): windows artifact 16430754492 sha256:ff7562ebc7c61d9e4cc1ae6cddff2a1e60424941c8e1b78242818b495584239a; linux 16430778141 sha256:261f20cec83e224063425221a8e2ae1663594439e5b6dbe494f0dfe7914d8626
+QA run 48602660197 (qa branch 7f4955c): windows artifact 16433378223 sha256:4ce1bf2de24c01bb803bbf93dcc2acace3da5567037e85463aabdddea550a9e6; linux 16433246288 sha256:6fd2a72ff99a53312e4a0cf039482f0f3d74f8f4ae6321272a1e37e29fbb0561

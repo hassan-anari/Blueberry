@@ -141,6 +141,7 @@ int main(void) {
         bbf_rev_ref r, out;
         char op[37], appr[37];
         ref_of(wa, &s1, rooftops, &r);
+        BBF_STRUCT_INIT_HEADER(out, bbf_rev_ref, 1);   /* the out ref is size/abi-gated (N-7..N-13) */
         CHECK_EQ_INT(bbf_content_approve(wa, &s1, rooftops, &r, "Hassan (local owner)", &out, appr, op, &e), BBF_OK);   /* approved with its media */
     }
     {   /* restore provenance on the promo: a title change, then the earlier title restored as a new revision */

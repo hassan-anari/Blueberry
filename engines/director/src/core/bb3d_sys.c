@@ -17,6 +17,66 @@
 #include <time.h>
 #include <unistd.h>
 #endif
+#include <pthread.h>
+
+/* ---- verified-bytes mounts (see bb3d_sys.h) */
+#define VFS_MAX 128
+static struct { unsigned seq; bb3d_vfs_read_fn fn; void *ctx; } g_vfs[VFS_MAX];
+static unsigned g_vfs_seq;
+static pthread_mutex_t g_vfs_mu = PTHREAD_MUTEX_INITIALIZER;
+int bb3d_vfs_is_path(const char *path) { return path && !strncmp(path, BB3D_VFS_PREFIX, sizeof BB3D_VFS_PREFIX - 1); }
+int bb3d_vfs_mount(bb3d_vfs_read_fn fn, void *ctx, char *root, size_t cap) {
+    int i, r = -1;
+    if (!fn || !root || cap < 24) return -1;
+    pthread_mutex_lock(&g_vfs_mu);
+    for (i = 0; i < VFS_MAX; i++) if (!g_vfs[i].fn) {
+        if (++g_vfs_seq == 0) g_vfs_seq = 1;          /* sequences are not reused while the process lives (2^32) */
+        g_vfs[i].seq = g_vfs_seq; g_vfs[i].fn = fn; g_vfs[i].ctx = ctx;
+        snprintf(root, cap, "%s%u", BB3D_VFS_PREFIX, g_vfs_seq);
+        r = 0; break;
+    }
+    pthread_mutex_unlock(&g_vfs_mu);
+    return r;
+}
+static unsigned vfs_seq_of(const char *p, const char **rel) {
+    unsigned long v = 0; const char *q = p + sizeof BB3D_VFS_PREFIX - 1;
+    if (*q < '1' || *q > '9') return 0;
+    while (*q >= '0' && *q <= '9') { v = v * 10 + (unsigned long)(*q - '0'); if (v > 0xFFFFFFFFul) return 0; q++; }
+    if (rel) { if (*q != '/' && *q != '\\') return 0; *rel = q + 1; }
+    else if (*q) return 0;
+    return (unsigned)v;
+}
+void bb3d_vfs_unmount(const char *root) {
+    unsigned s; int i;
+    if (!bb3d_vfs_is_path(root) || !(s = vfs_seq_of(root, NULL))) return;
+    pthread_mutex_lock(&g_vfs_mu);
+    for (i = 0; i < VFS_MAX; i++) if (g_vfs[i].fn && g_vfs[i].seq == s) { g_vfs[i].fn = NULL; g_vfs[i].ctx = NULL; g_vfs[i].seq = 0; }
+    pthread_mutex_unlock(&g_vfs_mu);
+}
+int bb3d_vfs_count(void) {
+    int i, n = 0;
+    pthread_mutex_lock(&g_vfs_mu);
+    for (i = 0; i < VFS_MAX; i++) if (g_vfs[i].fn) n++;
+    pthread_mutex_unlock(&g_vfs_mu);
+    return n;
+}
+/* -1: not a mount path (use the file system); 0: served; 1: mount path that failed (missing / refused / unsafe) */
+static int vfs_read(const char *path, size_t max, char **data, size_t *len) {
+    const char *rel = NULL; char r[600]; unsigned s; int i, rc; bb3d_vfs_read_fn fn = NULL; void *ctx = NULL; size_t k;
+    if (!bb3d_vfs_is_path(path)) return -1;
+    *data = NULL; *len = 0;
+    if (!(s = vfs_seq_of(path, &rel)) || strlen(rel) >= sizeof r) return 1;
+    for (k = 0; rel[k]; k++) r[k] = rel[k] == '\\' ? '/' : rel[k];
+    r[k] = 0;
+    if (!bb3d_safe_relpath(r)) return 1;
+    pthread_mutex_lock(&g_vfs_mu);
+    for (i = 0; i < VFS_MAX; i++) if (g_vfs[i].fn && g_vfs[i].seq == s) { fn = g_vfs[i].fn; ctx = g_vfs[i].ctx; }
+    pthread_mutex_unlock(&g_vfs_mu);
+    if (!fn) return 1;
+    rc = fn(ctx, r, max, data, len);
+    if (rc) { free(*data); *data = NULL; *len = 0; return 1; }
+    return 0;
+}
 
 /* ---- UTF-8 paths (PH05-M02 F1). Every path crossing the module ABI is UTF-8 (bbf_contract.h). On Windows the narrow CRT /
  * Win32 "A" functions interpret char strings in the ANSI code page, so non-ANSI names (Persian user profiles, packages
@@ -99,7 +159,9 @@ void *bb3d_dl_open(const char *path) {
 }
 
 char *bb3d_read_file(const char *path, size_t *len, size_t max_bytes) {
-    FILE *f = bb3d_fopen(path, "rb"); long n; char *buf;
+    FILE *f; long n; char *buf; size_t vn;
+    switch (vfs_read(path, max_bytes, &buf, &vn)) { case 0: if (len) *len = vn; return buf; case 1: return NULL; default: break; }
+    f = bb3d_fopen(path, "rb");
     if (!f) return NULL;
     if (fseek(f, 0, SEEK_END) || (n = ftell(f)) < 0 || fseek(f, 0, SEEK_SET)) { fclose(f); return NULL; }
     if ((size_t)n > max_bytes) { fclose(f); return NULL; }
@@ -121,7 +183,9 @@ int bb3d_write_file(const char *path, const void *data, size_t len) {
     return 0;
 }
 long long bb3d_file_size(const char *path) {
-    FILE *f = bb3d_fopen(path, "rb"); long n;
+    FILE *f; long n; char *vb; size_t vn;
+    switch (vfs_read(path, (size_t)1 << 30, &vb, &vn)) { case 0: free(vb); return (long long)vn; case 1: return -1; default: break; }
+    f = bb3d_fopen(path, "rb");
     if (!f) return -1;
     if (fseek(f, 0, SEEK_END)) { fclose(f); return -1; }
     n = ftell(f); fclose(f); return n;
@@ -224,7 +288,9 @@ static void sha_final(sha_ctx *c, char hex[65]) {
 }
 void bb3d_sha256(const void *data, size_t n, char hex_out[65]) { sha_ctx c; sha_init(&c); sha_update(&c, data, n); sha_final(&c, hex_out); }
 int bb3d_sha256_file(const char *path, char hex_out[65]) {
-    FILE *f = bb3d_fopen(path, "rb"); unsigned char buf[65536]; size_t n; sha_ctx c;
+    FILE *f; unsigned char buf[65536]; size_t n; sha_ctx c; char *vb; size_t vn;
+    switch (vfs_read(path, (size_t)1 << 30, &vb, &vn)) { case 0: bb3d_sha256(vb, vn, hex_out); free(vb); return 0; case 1: return -1; default: break; }
+    f = bb3d_fopen(path, "rb");
     if (!f) return -1;
     sha_init(&c);
     while ((n = fread(buf, 1, sizeof buf, f)) > 0) sha_update(&c, buf, n);

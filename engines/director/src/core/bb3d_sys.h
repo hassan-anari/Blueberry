@@ -29,4 +29,17 @@ int bb3d_sha256_file(const char *path, char hex_out[65]);
 int bb3d_safe_relpath(const char *rel);
 void bb3d_join(char *out, size_t cap, const char *dir, const char *rel);
 void bb3d_dirname(char *out, size_t cap, const char *path);
+
+/* ---- PH05-M-ADOPT01: verified-bytes mounts (CR-002 asset services, ASSET_RESOLUTION principle 3).
+ * A mount is a virtual pack root "bbf-lease:<n>" whose files are served by a provider (the engine's host asset lease:
+ * asset_file_open -> verified view, copied). bb3d_read_file / bb3d_file_size / bb3d_sha256_file resolve
+ * "bbf-lease:<n>/<rel>" through the provider and never touch the file system for it; <rel> must be a safe relative path.
+ * A mount root never names a real directory, so file-system paths cannot alias it. Mounts are owned by the caller that
+ * created them (one request or one session) and are removed with bb3d_vfs_unmount before the provider is released. */
+#define BB3D_VFS_PREFIX "bbf-lease:"
+typedef int (*bb3d_vfs_read_fn)(void *ctx, const char *rel, size_t max_bytes, char **data, size_t *len);  /* 0 ok, *data malloc'd (+NUL) */
+int bb3d_vfs_mount(bb3d_vfs_read_fn fn, void *ctx, char *root_out, size_t cap);   /* 0 ok */
+void bb3d_vfs_unmount(const char *root);
+int bb3d_vfs_count(void);                                                         /* live mounts (lifecycle checks) */
+int bb3d_vfs_is_path(const char *path);
 #endif

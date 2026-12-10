@@ -173,70 +173,26 @@ int dir_catalog_add_root(dir_catalog *c, const char *root) {
     return added;
 }
 
-/* PH05-M02 F3: the real package-manager store. bbf_pkg installs <packages_root>/store/<id>/<version>/{manifest.json,
- * manifest.sig, payload/}, and the Core host passes package_dir = <store>/bb.director/<version>/payload. A version is
- * indexed only when (a) the directory names are a package id and a SemVer-shaped version, (b) the signed manifest the
- * package manager committed (manifest.json + manifest.sig) is present and names exactly that id and version, and (c)
- * payload/pack.json agrees with both. This index makes nothing usable by itself: a pack is used only for a scene pin with
- * the exact id, version and SHA-256(pack.json), and every file it loads is re-verified against pack.json (size + SHA-256).
- * Whether a store version is the package manager's ACTIVE / verified version cannot be asked through the accepted host
- * table; that is IR-05 (INTERFACE_REQUIREMENTS.md) and a product-activation gate (REMEDIATION_M02.md). */
-static int semver_shaped(const char *v) {
-    int dots = 0, digits = 0; const char *p;
-    if (!v || !v[0] || strlen(v) > 64) return 0;
-    for (p = v; *p && *p != '-' && *p != '+'; p++) {
-        if (*p == '.') { if (!digits) return 0; dots++; digits = 0; }
-        else if (*p >= '0' && *p <= '9') digits++;
-        else return 0;
-    }
-    return dots == 2 && digits > 0 && bb3d_safe_relpath(v);
-}
-static int store_manifest_matches(const char *vdir, const char *id, const char *ver) {
-    char p[700], *txt; size_t len; bj_doc d; bj_limits lim; const bj_node *r; const char *a, *b; int ok = 0;
-    bb3d_join(p, sizeof p, vdir, "manifest.sig");
-    if (bb3d_file_size(p) <= 0) return 0;
-    bb3d_join(p, sizeof p, vdir, "manifest.json");
-    if (!(txt = bb3d_read_file(p, &len, 4u << 20))) return 0;
-    memset(&d, 0, sizeof d); bj_default_limits(&lim); lim.max_bytes = 4u << 20; lim.max_string = 1 << 16;
-    if (!bj_parse(&d, txt, len, &lim)) {
-        r = bj_root(&d); a = jstr(&d, r, "id"); b = jstr(&d, r, "version");
-        ok = a && b && !strcmp(a, id) && !strcmp(b, ver);
-    }
-    bj_free(&d); free(txt);
-    return ok;
-}
-int dir_catalog_add_store(dir_catalog *c, const char *store) {
-    static char ids[256][260], vers[64][260];
-    int ni, nv, i, j, added = 0;
-    char p1[600], p2[600], pl[700], pj[760];
-    if (!c || !store || !store[0]) return 0;
-    ni = list_dir(store, ids, 256);
-    qsort(ids, (size_t)ni, sizeof ids[0], cmp_name);
-    for (i = 0; i < ni; i++) {
-        if (!dir_is_package_id(ids[i])) continue;
-        bb3d_join(p1, sizeof p1, store, ids[i]);
-        nv = list_dir(p1, vers, 64);
-        qsort(vers, (size_t)nv, sizeof vers[0], cmp_name);
-        for (j = 0; j < nv; j++) {
-            if (!semver_shaped(vers[j])) continue;
-            bb3d_join(p2, sizeof p2, p1, vers[j]);
-            bb3d_join(pl, sizeof pl, p2, "payload");
-            bb3d_join(pj, sizeof pj, pl, "pack.json");
-            if (bb3d_file_size(pj) < 0 || !store_manifest_matches(p2, ids[i], vers[j])) continue;
-            if (index_pack(c, pl) == 0) {
-                cat_pack *pk = &c->packs[c->n_packs - 1];
-                if (strcmp(pk->id, ids[i]) || strcmp(pk->version, vers[j])) {
-                    int k = c->n_packs - 1;
-                    while (c->n_assets && c->assets[c->n_assets - 1].pack == k) c->n_assets--;
-                    c->n_packs--;
-                    continue;
-                }
-                added++;
-            }
-        }
+/* PH05-M-ADOPT01: one pack root that the caller already selected (a host asset lease mounted at a bb3d "bbf-lease:<n>"
+ * root, or an explicit engineering directory). Indexed only when its pack.json names exactly id@version. The PH05-M02
+ * F3 store scan (dir_catalog_add_store) is removed: engines never index the package store (CR-002 R-6 / T5, OD-10). */
+int dir_catalog_add_pack(dir_catalog *c, const char *dir, const char *id, const char *version) {
+    cat_pack *pk; int k;
+    if (!c || !dir || !id || !version || index_pack(c, dir) != 0) return -1;
+    pk = &c->packs[c->n_packs - 1];
+    if (strcmp(pk->id, id) || strcmp(pk->version, version)) {
+        k = c->n_packs - 1;
+        while (c->n_assets && c->assets[c->n_assets - 1].pack == k) c->n_assets--;
+        c->n_packs--;
+        rebuild_index(c);
+        return -1;
     }
     rebuild_index(c);
-    return added;
+    return 0;
+}
+const char *dir_catalog_pack_dep(const dir_catalog *c, int pack, int k) {
+    if (!c || pack < 0 || pack >= c->n_packs || k < 0 || k >= c->packs[pack].n_deps) return NULL;
+    return c->packs[pack].deps[k];
 }
 
 static int find_pack(const dir_catalog *c, const char *id, const char *ver) {

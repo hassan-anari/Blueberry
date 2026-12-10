@@ -23,9 +23,10 @@ typedef struct dir_catalog dir_catalog;
 dir_catalog *dir_catalog_create(void);
 void dir_catalog_free(dir_catalog *c);
 int dir_catalog_add_root(dir_catalog *c, const char *root);    /* scans root now; returns packs indexed */
-/* PH05-M02 F3: indexes a bbf_pkg store, <store>/<id>/<version>/payload/pack.json, only where the committed signed
- * manifest (manifest.json + manifest.sig) names that id@version. Exact pins (version + SHA-256) still decide use. */
-int dir_catalog_add_store(dir_catalog *c, const char *store);
+/* PH05-M-ADOPT01: index one already-selected pack root (host asset lease mount or explicit engineering directory);
+ * 0 when its pack.json is a Director asset pack naming exactly id@version. (The PH05-M02 F3 store scan is removed.) */
+int dir_catalog_add_pack(dir_catalog *c, const char *dir, const char *id, const char *version);
+const char *dir_catalog_pack_dep(const dir_catalog *c, int pack, int k);   /* "id@version" or NULL */
 int dir_catalog_pack_count(const dir_catalog *c);
 int dir_catalog_asset_count(const dir_catalog *c);             /* distinct (pack, asset) entries indexed */
 

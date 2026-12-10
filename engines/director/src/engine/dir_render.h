@@ -38,6 +38,13 @@ typedef struct dir_session dir_session;
 typedef enum { DIR_BACKEND_CPU = 0, DIR_BACKEND_GPU = 1 } dir_backend;
 
 dir_session *dir_session_open(const dir_catalog *cat, const char *scene_json, size_t len, dir_issues *issues);
+/* PH05-M-ADOPT01: product-host session. Pins resolved through the generation's asset services (dir_assets.h); the
+ * session owns its leases until close. OD-9: *status = BBF_E_NOT_FOUND / BBF_E_VERIFY for an unusable pin, or the
+ * service status; BBF_E_FORMAT for an invalid scene (issues filled). Call on a host job / worker thread. */
+struct dir_asset_src;
+dir_session *dir_session_open_src(const struct dir_asset_src *src, const char *scene_json, size_t len, dir_issues *issues,
+                                  int *status, char *msg, size_t mc);
+int dir_session_lease_count(const dir_session *ss);
 void dir_session_close(dir_session *ss);
 const dir_scene *dir_session_scene(const dir_session *ss);
 const dir_resolution *dir_session_resolution(const dir_session *ss);

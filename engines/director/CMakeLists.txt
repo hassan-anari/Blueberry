@@ -13,7 +13,7 @@ option(DIR_BUILD_R3D "Build the optional R3D/raylib GPU backend (needs D3_R3D_DI
 option(DIR_BUILD_TESTS "Build the Director test harnesses" ON)
 set(D3_R3D_DIR "" CACHE PATH "R3D source checkout (with external/raylib submodule)")
 set(DIR_BUILD_INFO "local" CACHE STRING "build identifier embedded in the module")
-set(DIR_ENGINE_VERSION "0.5.0" CACHE STRING "bb.director module version (SemVer)")
+set(DIR_ENGINE_VERSION "0.6.0" CACHE STRING "bb.director module version (SemVer)")
 
 get_filename_component(BB_REPO ${CMAKE_CURRENT_SOURCE_DIR}/../.. ABSOLUTE)
 include(cmake/DirectorDeps.cmake)
@@ -26,7 +26,7 @@ endif()
 set(DIR_CORE_SOURCES
   src/core/bb3d_json.c src/core/bb3d_sys.c src/core/bb3d_scene.c src/core/bb3d_mesh.c src/core/bb3d_assets.c
   src/core/bb3d_render.c src/core/bb3d_glb.c src/core/bb3d_proc.c src/core/bb3d_material.c
-  src/engine/dir_buf.c src/engine/dir_scene.c src/engine/dir_catalog.c src/engine/dir_render.c src/engine/dir_gpu.c)
+  src/engine/dir_buf.c src/engine/dir_scene.c src/engine/dir_catalog.c src/engine/dir_assets.c src/engine/dir_render.c src/engine/dir_gpu.c)
 add_library(bb3d_core STATIC ${DIR_CORE_SOURCES})
 set_target_properties(bb3d_core PROPERTIES ${DIR_C99} POSITION_INDEPENDENT_CODE ON)
 target_include_directories(bb3d_core PUBLIC src/core src/engine gpu ${D3_THIRD_PARTY_INCLUDE} ${BB_REPO}/include ${BB_REPO}/contracts/v1/native)
@@ -40,12 +40,12 @@ else()
 endif()
 
 # engine object compiled twice: into the DLL (exported entry) and into a static lib for in-process harnesses
-add_library(bb_director SHARED src/engine/dir_engine.c)
+add_library(bb_director SHARED src/engine/dir_engine.c src/engine/dir_view.c)
 set_target_properties(bb_director PROPERTIES ${DIR_C99} C_VISIBILITY_PRESET hidden PREFIX "")
 target_compile_definitions(bb_director PRIVATE BBF_BUILDING_MODULE DIR_BUILD_INFO="${DIR_BUILD_INFO}" DIR_ENGINE_VERSION="${DIR_ENGINE_VERSION}")
 target_compile_options(bb_director PRIVATE ${DIR_WARN})
 target_link_libraries(bb_director PRIVATE bb3d_core)
-add_library(bb_director_static STATIC src/engine/dir_engine.c)
+add_library(bb_director_static STATIC src/engine/dir_engine.c src/engine/dir_view.c)
 set_target_properties(bb_director_static PROPERTIES ${DIR_C99})
 target_compile_definitions(bb_director_static PRIVATE DIR_BUILD_INFO="${DIR_BUILD_INFO}" DIR_ENGINE_VERSION="${DIR_ENGINE_VERSION}")
 target_compile_options(bb_director_static PRIVATE ${DIR_WARN})

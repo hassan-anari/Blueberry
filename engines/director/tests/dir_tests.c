@@ -749,14 +749,18 @@ static void test_m02(void) {
     snprintf(pkgdir, sizeof pkgdir, "%s/bb.director/0.5.1/payload", store);
     snprintf(p, sizeof p, "%s/m02_store.png", OUTDIR);
     st = m02_render(NULL, pkgdir, NULL, scene, p, &ph, hex);
-    t_case("m02.f3_store_layout_resolves_pinned_packs", st == BBF_OK && ph == 0 && !strcmp(hex, ref), "st %d placeholder %d, image %s reference", st, ph, strcmp(hex, ref) ? "differs from" : "byte-identical to");
+    /* PH05-M-ADOPT01 (CR-002 R-6/T5, OD-10): the F3 interim store scan is REMOVED. A pre-1.5 (legacy) host table no longer
+     * finds packs in the package store by layout; products resolve packs only through host asset leases (dir_host). */
+    t_case("adopt.f3_store_scan_removed_legacy_host", st == BBF_OK && ph == 1, "st %d placeholder %d (store layout not indexed)", st, ph);
     {   char pd2[1400]; snprintf(pd2, sizeof pd2, "%s\\", pkgdir);   /* trailing separator, Windows style */
         snprintf(p, sizeof p, "%s/m02_store_sep.png", OUTDIR); st = m02_render(NULL, pd2, NULL, scene, p, &ph, hex);
-        t_case("m02.f3_store_layout_trailing_separator", st == BBF_OK && ph == 0 && !strcmp(hex, ref), "st %d placeholder %d", st, ph); }
+        t_case("adopt.f3_store_scan_removed_trailing_separator", st == BBF_OK && ph == 1, "st %d placeholder %d", st, ph); }
     snprintf(g_host_pkgroot, sizeof g_host_pkgroot, "%s", base); m02_host(&host);
     snprintf(p, sizeof p, "%s/m02_hostroot.png", OUTDIR);
     st = m02_render(&host, "", NULL, scene, p, &ph, hex);
-    t_case("m02.f3_host_packages_root_resolves", st == BBF_OK && ph == 0 && !strcmp(hex, ref), "host path(BBF_ROOT_PACKAGES) = %s: st %d placeholder %d", base, st, ph);
+    /* a native contract 1.5.0 host table without services (old trust gate): pinned packs are UNAVAILABLE, never searched
+     * through path(BBF_ROOT_PACKAGES) */
+    t_case("adopt.v15_host_without_services_pinned_unavailable", st == BBF_E_UNAVAILABLE && !t_exists(p), "host size %u services NULL: st %d", (unsigned)host.size, st);
     {   /* never substituted: an unsigned (uncommitted) store version, or one whose committed manifest names another
          * version, is not indexed; a pin for a version that is not in the store is never served by another one */
         char s2[1100], pd2[1300];
@@ -787,11 +791,13 @@ static void test_m02(void) {
         static const char *const files[] = { "out.png", "\xD8\xAE\xD8\xB1\xD9\x88\xD8\xAC\xDB\x8C.png", "\xD8\xB5\xD8\xAD\xD9\x86\xD9\x87-\xC3\xBC-\xE2\x9C\x93.png" };
         int i;
         for (i = 0; i < 3; i++) {
-            char root[1100], st2[1200], pd[1400], tag[64];
-            snprintf(root, sizeof root, "%s/%s", OUTDIR, names[i]); snprintf(st2, sizeof st2, "%s/packages/store", root);
-            m02_store_version(st2, "bb.materials.core", DIR_TEST_PACK_VER, DIR_TEST_PACK_VER, 1);
-            m02_store_version(st2, "bb.assets.interior", DIR_TEST_PACK_VER, DIR_TEST_PACK_VER, 1);
-            snprintf(pd, sizeof pd, "%s/bb.director/0.5.1/payload", st2);
+            char root[1100], st2[1200], pd[1400], tag[64], src[900], dst[1400];
+            /* PH05-M-ADOPT01: legacy development layout <root>/packages/<id>/<version>/ under the Unicode root (the store
+             * scan is removed; the installed-store Unicode case runs through the real package manager + host in dir_host) */
+            snprintf(root, sizeof root, "%s/%s", OUTDIR, names[i]); snprintf(st2, sizeof st2, "%s/packages", root);
+            snprintf(src, sizeof src, "%s/bb.materials.core/%s", PACKS, DIR_TEST_PACK_VER); snprintf(dst, sizeof dst, "%s/bb.materials.core/%s", st2, DIR_TEST_PACK_VER); t_copy_tree(src, dst);
+            snprintf(src, sizeof src, "%s/bb.assets.interior/%s", PACKS, DIR_TEST_PACK_VER); snprintf(dst, sizeof dst, "%s/bb.assets.interior/%s", st2, DIR_TEST_PACK_VER); t_copy_tree(src, dst);
+            snprintf(pd, sizeof pd, "%s/bb.director/0.6.0", st2); bb3d_mkdirs(pd);
             snprintf(p, sizeof p, "%s/%s", root, files[i]); bb3d_remove(p);
             st = m02_render(NULL, pd, NULL, scene, p, &ph, hex);
             snprintf(tag, sizeof tag, "m02.f1_u00%d_%s", i + 1, i == 0 ? "ascii_control" : i == 1 ? "persian_dir_and_file" : "mixed_unicode_dir_and_file");
@@ -799,7 +805,7 @@ static void test_m02(void) {
         }
         {   /* invalid UTF-8 path is refused like an unwritable path (BBF_E_IO), never written under a mangled name */
             char bad[1200]; snprintf(bad, sizeof bad, "%s/bad\xC3(\xFF.png", OUTDIR);
-            snprintf(p, sizeof p, "%s/u002 \xD9\xBE\xD9\x88\xD8\xB4\xD9\x87/packages/store/bb.director/0.5.1/payload", OUTDIR);
+            snprintf(p, sizeof p, "%s/u002 \xD9\xBE\xD9\x88\xD8\xB4\xD9\x87/packages/bb.director/0.6.0", OUTDIR);
             st = m02_render(NULL, p, NULL, scene, bad, &ph, hex);
 #if defined(_WIN32)
             t_case("m02.f1_invalid_utf8_path_refused", st == BBF_E_IO, "st %d", st);

@@ -1,4 +1,5 @@
 #include "dir_render.h"
+#include "dir_assets.h"
 #include "../core/bb3d_material.h"
 #include "../core/bb3d_math.h"
 #include "../core/bb3d_sys.h"
@@ -159,6 +160,7 @@ int dir_png_encode(const bb3d_frame *f, unsigned char **png, size_t *len) {
 /* ------------------------------------------------------------------ session */
 struct dir_session {
     const dir_catalog *cat;
+    dir_leases *ls;                /* PH05-M-ADOPT01: session-owned verified asset leases (released by close) */
     dir_scene scene; dir_resolution res; dir_render_ctx rc;
     float yaw, pitch, dist;
     bb3d_view last_view; int last_w, last_h; uint32_t *last_ids; size_t ids_cap;
@@ -203,8 +205,27 @@ dir_session *dir_session_open(const dir_catalog *cat, const char *json, size_t l
 }
 void dir_session_close(dir_session *ss) {
     if (!ss) return;
-    dir_render_free(&ss->rc); dir_resolution_free(&ss->res); dir_scene_free(&ss->scene); free(ss->last_ids); free(ss);
+    dir_render_free(&ss->rc); dir_resolution_free(&ss->res); dir_scene_free(&ss->scene); free(ss->last_ids);
+    dir_leases_release(ss->ls);    /* after the renderer that read through the mounts is gone */
+    free(ss);
 }
+dir_session *dir_session_open_src(const struct dir_asset_src *src, const char *json, size_t len, dir_issues *is, int *status, char *msg, size_t mc) {
+    dir_session *ss = (dir_session *)calloc(1, sizeof *ss); dir_resolution r; int st;
+    if (status) *status = BBF_E_INTERNAL;
+    if (msg && mc) msg[0] = 0;
+    if (!ss) return NULL;
+    ss->yaw = 35; ss->pitch = 32; ss->dist = 0;
+    if (dir_scene_parse(&ss->scene, json, len, is) != 0) { if (status) *status = BBF_E_FORMAT; dir_session_close(ss); return NULL; }
+    if ((st = dir_leases_resolve(src, &ss->scene, &ss->ls, &r, msg, mc)) != BBF_OK) { if (status) *status = st; dir_session_close(ss); return NULL; }
+    st = dir_leases_pin_status(ss->ls, &r, msg, mc);      /* OD-9: a pinned pack that is missing or different fails */
+    dir_resolution_free(&r);
+    if (st != BBF_OK) { if (status) *status = st; dir_session_close(ss); return NULL; }
+    ss->cat = dir_leases_catalog(ss->ls);
+    if (session_rebuild(ss)) { if (status) *status = BBF_E_INTERNAL; dir_session_close(ss); return NULL; }
+    if (status) *status = BBF_OK;
+    return ss;
+}
+int dir_session_lease_count(const dir_session *ss) { return ss ? dir_leases_count(ss->ls) : 0; }
 const dir_scene *dir_session_scene(const dir_session *ss) { return &ss->scene; }
 const dir_resolution *dir_session_resolution(const dir_session *ss) { return &ss->res; }
 dir_render_ctx *dir_session_render_ctx(dir_session *ss) { return &ss->rc; }

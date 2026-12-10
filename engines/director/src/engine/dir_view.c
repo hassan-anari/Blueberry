@@ -1,0 +1,210 @@
+/* PH05-M-ADOPT01 — director_view@1 (CONTRACT_DELTA §9 declarations) over the engine-internal interactive session.
+ * See dir_view.h. */
+#include "dir_view.h"
+#include "dir_engine.h"
+#include "dir_assets.h"
+#include "dir_render.h"
+#include "../core/bb3d_json.h"
+#include "../core/bb3d_sys.h"
+#include <pthread.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define VIEW_MAGIC 0x44564931u   /* "DVI1" */
+
+struct bbf_director_session {
+    uint32_t magic;
+    bbf_module_inst *owner;
+    dir_session *ss;
+    struct bbf_director_session *next;
+};
+
+static pthread_mutex_t g_mu = PTHREAD_MUTEX_INITIALIZER;
+static struct bbf_director_session *g_sessions;
+static int g_frames;   /* producer-owned frames not yet released */
+
+static void put_err(char *err, size_t cap, const char *m) { if (err && cap) snprintf(err, cap, "%s", m); }
+static int session_ok(const bbf_director_session *s) {
+    const bbf_director_session *p; int ok = 0;
+    if (!s) return 0;
+    pthread_mutex_lock(&g_mu);
+    for (p = g_sessions; p; p = p->next) if (p == s && p->magic == VIEW_MAGIC) { ok = 1; break; }
+    pthread_mutex_unlock(&g_mu);
+    return ok;
+}
+static char *dupstr(const char *s) { size_t n = strlen(s) + 1; char *d = (char *)malloc(n); if (d) memcpy(d, s, n); return d; }
+static int parse(bj_doc *d, const char *json) {
+    bj_limits lim; bj_default_limits(&lim); lim.max_bytes = 64u << 10; memset(d, 0, sizeof *d);
+    if (!json || bj_parse(d, json, strlen(json), &lim) || bj_root(d)->type != BJ_OBJ) { bj_free(d); return -1; }
+    return 0;
+}
+static const char *jstr(const bj_doc *d, const char *k) { const bj_node *n = bj_get(d, bj_root(d), k); return n && n->type == BJ_STR ? n->str : NULL; }
+static int jnum(const bj_doc *d, const char *k, double *v) { const bj_node *n = bj_get(d, bj_root(d), k); if (!n || n->type != BJ_NUM) return -1; *v = n->num; return 0; }
+static int jvec3(const bj_doc *d, const char *k, double v[3]) {
+    const bj_node *a = bj_get(d, bj_root(d), k), *e; int i;
+    if (!a || a->type != BJ_ARR || a->count != 3) return -1;
+    for (i = 0; i < 3; i++) { if (!(e = bj_child(d, a, i)) || e->type != BJ_NUM) return -1; v[i] = e->num; }
+    return 0;
+}
+
+/* ------------------------------------------------------------------ open / close */
+static int v_open(bbf_module_inst *m, const char *scene_json, bbf_director_session **out, char *err, size_t errcap) {
+    const struct dir_asset_src *src; dir_issues is; bbf_director_session *s; int st = BBF_E_INTERNAL; char msg[300] = "";
+    if (out) *out = NULL;
+    if (!m || !scene_json || !out) { put_err(err, errcap, "NULL argument"); return BBF_E_ARG; }
+    if (!(src = dir_engine_asset_src(m))) { put_err(err, errcap, "host offers no asset services (director_view@1 needs a native contract 1.5.0 host)"); return BBF_E_UNAVAILABLE; }
+    if (!(s = (bbf_director_session *)calloc(1, sizeof *s))) return BBF_E_INTERNAL;
+    if (dir_issues_init(&is)) { free(s); return BBF_E_INTERNAL; }
+    s->ss = dir_session_open_src(src, scene_json, strlen(scene_json), &is, &st, msg, sizeof msg);
+    if (!s->ss) {
+        if (st == BBF_E_FORMAT && is.n) snprintf(msg, sizeof msg, "scene invalid: %.200s %.48s", is.v[0].pointer, is.v[0].code);
+        put_err(err, errcap, msg[0] ? msg : "session open failed");
+        dir_issues_free(&is); free(s); return st;
+    }
+    dir_issues_free(&is);
+    s->magic = VIEW_MAGIC; s->owner = m;
+    pthread_mutex_lock(&g_mu); s->next = g_sessions; g_sessions = s; pthread_mutex_unlock(&g_mu);
+    *out = s;
+    return BBF_OK;
+}
+static void v_close(bbf_director_session *s) {
+    bbf_director_session **pp; int found = 0;
+    if (!s) return;
+    pthread_mutex_lock(&g_mu);
+    for (pp = &g_sessions; *pp; pp = &(*pp)->next) if (*pp == s && s->magic == VIEW_MAGIC) { *pp = s->next; found = 1; break; }
+    pthread_mutex_unlock(&g_mu);
+    if (!found) return;                       /* unknown / already closed: never touched */
+    s->magic = 0;
+    dir_session_close(s->ss);                 /* releases the session's leases and mounts */
+    free(s);
+}
+int dir_view_open_sessions(bbf_module_inst *m) {
+    const bbf_director_session *p; int n = 0;
+    pthread_mutex_lock(&g_mu);
+    for (p = g_sessions; p; p = p->next) if (p->owner == m) n++;
+    pthread_mutex_unlock(&g_mu);
+    return n;
+}
+void dir_view_close_all(bbf_module_inst *m) {
+    for (;;) {
+        bbf_director_session *p, *hit = NULL;
+        pthread_mutex_lock(&g_mu);
+        for (p = g_sessions; p; p = p->next) if (p->owner == m) { hit = p; break; }
+        pthread_mutex_unlock(&g_mu);
+        if (!hit) return;
+        v_close(hit);
+    }
+}
+
+/* ------------------------------------------------------------------ frames */
+typedef struct { bbf_video_frame f; uint8_t *px; } view_frame;
+static void frame_release(bbf_video_frame *f) {
+    view_frame *vf = f ? (view_frame *)f->producer : NULL;
+    if (!vf) return;
+    f->producer = NULL; f->planes[0] = NULL;
+    free(vf->px); free(vf);
+    pthread_mutex_lock(&g_mu); g_frames--; pthread_mutex_unlock(&g_mu);
+}
+static void frame_retain(bbf_video_frame *f) { (void)f; }   /* single delivery; retain is not offered (no-op) */
+int dir_view_live_frames(void) { int n; pthread_mutex_lock(&g_mu); n = g_frames; pthread_mutex_unlock(&g_mu); return n; }
+
+static int v_render(bbf_director_session *s, const char *view_json, int32_t w, int32_t h, int32_t pf, const bbf_progress *pg, bbf_video_frame *out) {
+    bj_doc d; const char *kind; bb3d_frame fr; int rc = -1, i; view_frame *vf;
+    if (!session_ok(s) || !out || !view_json) return BBF_E_ARG;
+    if (out->size < (uint32_t)sizeof(bbf_video_frame)) return BBF_E_ARG;
+    if (pf != BBF_PIX_BGRA8_PREMUL) return BBF_E_UNSUPPORTED;
+    if (w < 16 || h < 16 || w > 8192 || h > 8192) return BBF_E_ARG;
+    if (pg && pg->cancel && *pg->cancel) return BBF_CANCELLED;
+    if (parse(&d, view_json) || !(kind = jstr(&d, "view"))) { bj_free(&d); return BBF_E_FORMAT; }
+    memset(&fr, 0, sizeof fr);
+    if (!strcmp(kind, "orbit")) {
+        double yaw = 35, pitch = 32, dist = 0;
+        jnum(&d, "yaw_deg", &yaw); jnum(&d, "pitch_deg", &pitch); jnum(&d, "dist_m", &dist);
+        if (!(yaw >= -720 && yaw <= 720 && pitch >= -89 && pitch <= 89 && dist >= 0 && dist <= 1000)) { bj_free(&d); return BBF_E_ARG; }
+        dir_session_set_orbit(s->ss, (float)yaw, (float)pitch, (float)dist);
+        rc = dir_session_render_viewport(s->ss, w, h, &fr, NULL);
+    } else if (!strcmp(kind, "shot")) {
+        const char *shot = jstr(&d, "shot_id"); double q = 0;
+        jnum(&d, "quality", &q);
+        if (!shot || dir_scene_find_shot(dir_session_scene(s->ss), shot) < 0) { bj_free(&d); bb3d_frame_free(&fr); return BBF_E_NOT_FOUND; }
+        rc = dir_session_render_preview(s->ss, shot, w, h, q != 0, &fr, NULL);
+    } else { bj_free(&d); return BBF_E_FORMAT; }
+    bj_free(&d);
+    if (rc == 1) { bb3d_frame_free(&fr); return BBF_CANCELLED; }
+    if (rc != 0 || !fr.rgba) { bb3d_frame_free(&fr); return BBF_E_INTERNAL; }
+    if (pg && pg->cancel && *pg->cancel) { bb3d_frame_free(&fr); return BBF_CANCELLED; }
+    if (!(vf = (view_frame *)calloc(1, sizeof *vf)) || !(vf->px = (uint8_t *)malloc((size_t)w * (size_t)h * 4))) { free(vf); bb3d_frame_free(&fr); return BBF_E_INTERNAL; }
+    for (i = 0; i < w * h; i++) {               /* RGBA (opaque renderer output) -> BGRA premultiplied */
+        const uint8_t *p = (const uint8_t *)fr.rgba + (size_t)i * 4; uint8_t *q = vf->px + (size_t)i * 4; unsigned a = p[3];
+        q[0] = (uint8_t)((p[2] * a + 127) / 255); q[1] = (uint8_t)((p[1] * a + 127) / 255); q[2] = (uint8_t)((p[0] * a + 127) / 255); q[3] = (uint8_t)a;
+    }
+    bb3d_frame_free(&fr);
+    {   uint32_t abi = out->abi, size = out->size;
+        memset(out, 0, sizeof *out); out->abi = abi ? abi : 1; out->size = size; }
+    out->width = w; out->height = h; out->pixel_format = BBF_PIX_BGRA8_PREMUL;
+    out->planes[0] = vf->px; out->strides[0] = w * 4;
+    out->time.timebase.num = 1; out->time.timebase.den = 1; out->duration.timebase.num = 1; out->duration.timebase.den = 1;
+    out->retain = frame_retain; out->release = frame_release; out->producer = vf;
+    vf->f = *out;
+    pthread_mutex_lock(&g_mu); g_frames++; pthread_mutex_unlock(&g_mu);
+    return BBF_OK;
+}
+
+static int v_pick(bbf_director_session *s, const char *view_json, int32_t x, int32_t y, char **out_json) {
+    int obj; char buf[160];
+    (void)view_json;                              /* picking refers to the last orbit frame rendered by this session */
+    if (out_json) *out_json = NULL;
+    if (!session_ok(s) || !out_json) return BBF_E_ARG;
+    obj = dir_session_pick(s->ss, x, y);
+    if (obj >= 0) {
+        dir_buf b; dir_buf_init(&b);
+        dir_buf_printf(&b, "{\"object_index\":%d,\"object_id\":", obj); dir_buf_jstr(&b, dir_session_scene(s->ss)->objects[obj].id); dir_buf_put(&b, "}");
+        *out_json = dir_buf_take(&b);
+    } else { snprintf(buf, sizeof buf, "{\"object_index\":-1,\"object_id\":null}"); *out_json = dupstr(buf); }
+    return *out_json ? BBF_OK : BBF_E_INTERNAL;
+}
+
+static int v_edit(bbf_director_session *s, const char *edit_json, char **out_json) {
+    bj_doc d; const char *op; int st = BBF_OK; char buf[160];
+    if (out_json) *out_json = NULL;
+    if (!session_ok(s) || !out_json || !edit_json) return BBF_E_ARG;
+    if (parse(&d, edit_json) || !(op = jstr(&d, "op"))) { bj_free(&d); return BBF_E_FORMAT; }
+    if (!strcmp(op, "move_object")) {
+        const char *id = jstr(&d, "object_id"); double p[3], r[3]; int i = id ? dir_scene_find_object(dir_session_scene(s->ss), id) : -1;
+        if (i < 0) st = BBF_E_NOT_FOUND;
+        else if (jvec3(&d, "pos", p) || jvec3(&d, "rot", r) || dir_session_move_object(s->ss, i, p, r)) st = BBF_E_ARG;
+    } else if (!strcmp(op, "set_shot_camera")) {
+        const char *id = jstr(&d, "shot_id"); double p[3], t[3], fov;
+        if (!id || dir_scene_find_shot(dir_session_scene(s->ss), id) < 0) st = BBF_E_NOT_FOUND;
+        else if (jvec3(&d, "pos", p) || jvec3(&d, "target", t) || jnum(&d, "fov_deg", &fov) || dir_session_set_shot_camera(s->ss, id, p, t, fov)) st = BBF_E_ARG;
+    } else if (!strcmp(op, "set_light")) {
+        double idx, p[3], inten, cct; const bj_node *en = bj_get(&d, bj_root(&d), "enabled"); float fp[3];
+        if (jnum(&d, "index", &idx) || idx != (double)(int)idx || jvec3(&d, "pos", p) || jnum(&d, "intensity", &inten) || jnum(&d, "color_temp_k", &cct) || !en || en->type != BJ_BOOL) st = BBF_E_ARG;
+        else { fp[0] = (float)p[0]; fp[1] = (float)p[1]; fp[2] = (float)p[2];
+               if (dir_session_light_set(s->ss, (int)idx, fp, (float)inten, (float)cct, en->boolean)) st = BBF_E_ARG; }
+    } else st = BBF_E_UNSUPPORTED;
+    if (st == BBF_OK) { snprintf(buf, sizeof buf, "{\"applied\":true,\"op\":\"%s\",\"dirty\":true}", op); *out_json = dupstr(buf); if (!*out_json) st = BBF_E_INTERNAL; }
+    bj_free(&d);
+    return st;
+}
+
+static int v_commit(bbf_director_session *s, const char *base_ref_json, char **out_scene_json) {
+    bj_doc d; const char *sid; double rev; const dir_scene *sc;
+    if (out_scene_json) *out_scene_json = NULL;
+    if (!session_ok(s) || !out_scene_json || !base_ref_json) return BBF_E_ARG;
+    if (parse(&d, base_ref_json) || !(sid = jstr(&d, "scene_id")) || jnum(&d, "revision", &rev) || rev != (double)(long long)rev) { bj_free(&d); return BBF_E_FORMAT; }
+    sc = dir_session_scene(s->ss);
+    if (strcmp(sid, sc->scene_id)) { bj_free(&d); return BBF_E_ARG; }
+    if ((long long)rev != (long long)sc->revision) { bj_free(&d); return BBF_E_CONFLICT; }   /* stale base revision */
+    bj_free(&d);
+    *out_scene_json = dir_session_commit(s->ss);
+    return *out_scene_json ? BBF_OK : BBF_E_INTERNAL;
+}
+
+static void v_free(void *p) { free(p); }
+
+static const bbf_director_view_v1 VIEW = {
+    1, (uint32_t)sizeof(bbf_director_view_v1), v_open, v_render, v_pick, v_edit, v_commit, v_close, v_free
+};
+const bbf_director_view_v1 *dir_view_v1(void) { return &VIEW; }

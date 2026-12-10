@@ -8,8 +8,9 @@
  * 8 instances), well under the 250 ms contract bound for the supported sizes (measured, TEST_EVIDENCE.md). A cancelled
  * render leaves nothing under the final output name. */
 #include "dir_engine.h"
+#include "dir_assets.h"
+#include "dir_view.h"
 #include "dir_render.h"
-#include "bbf/bbf_platform.h"   /* bbf_root_kind (BBF_ROOT_PACKAGES) */
 #include "../core/bb3d_json.h"
 #include "../core/bb3d_sys.h"
 #include <math.h>
@@ -22,7 +23,7 @@
 #endif
 
 #ifndef DIR_ENGINE_VERSION
-#define DIR_ENGINE_VERSION "0.5.0"
+#define DIR_ENGINE_VERSION "0.6.0"
 #endif
 #ifndef DIR_BUILD_INFO
 #define DIR_BUILD_INFO "dev"
@@ -45,7 +46,9 @@ static volatile int g_outstanding_buffers;
 struct bbf_module_inst {
     const bbf_host_api *host;
     char package_dir[520];
-    dir_catalog *cat;
+    dir_catalog *cat;               /* DIR_HOST_LEGACY only: explicit development pack roots */
+    int mode;                       /* DIR_HOST_* (fixed at create) */
+    dir_asset_src src;              /* DIR_HOST_SERVICES: this load generation's services + module_ctx */
     volatile int running;           /* calls in flight (active_work) */
     volatile int cancel_all_flag;   /* set by cancel_all(), cleared when no call runs */
 };
@@ -56,10 +59,10 @@ static char *make_manifest(void) {
     dir_buf b; dir_buf_init(&b);
     dir_buf_printf(&b, "{\"schema\":\"blueberry.engine_manifest.v1\",\"module_id\":\"%s\",\"version\":\"%s\",\"module_abi\":1,"
                        "\"core_api\":{\"min\":%d,\"max\":%d},\"provides\":[{\"id\":\"%s\",\"table_abi\":%d,\"table_min_size\":%d,"
-                       "\"features\":[\"preview\",\"shot_list\",\"cancel\",\"progress\"],\"operations\":[\"%s\",\"%s\",\"%s\"]}],"
+                       "\"features\":[\"preview\",\"shot_list\",\"cancel\",\"progress\",\"preview_warnings\"],\"operations\":[\"%s\",\"%s\",\"%s\"]}],"
                        "\"requires\":[],\"optional_packages\":[{\"package_id\":\"bb.materials.core\",\"purpose\":\"assets\"},"
                        "{\"package_id\":\"bb.assets.interior\",\"purpose\":\"assets\"},{\"package_id\":\"bb.director.gpu.r3d\",\"purpose\":\"runtime\"}],"
-                       "\"threading\":{\"max_concurrent_jobs\":2,\"uses_gpu\":false},\"license\":\"MIT\"}",
+                       "\"threading\":{\"max_concurrent_jobs\":2,\"uses_gpu\":false},\"license\":\"MIT\",\"consumes\":[\"asset-pack\"]}",
                    DIR_MODULE_ID, DIR_ENGINE_VERSION, BBF_CORE_API_VERSION, BBF_CORE_API_VERSION, BBF_CAP_DIRECTOR_V1, BBF_INTEROP_ABI,
                    (int)BBF_ENGINE_V1_MIN_SIZE, OPS[0], OPS[1], OPS[2]);
     return dir_buf_take(&b);
@@ -95,13 +98,17 @@ static char *make_result(const req_ident *id, int status, const char *output_jso
     return dir_buf_take(&b);
 }
 
-const char *dir_status_name(int st) {
+const char *dir_status_name(int st) {   /* every bbf_status (bbf_core.h): the result's status must name the returned code */
     switch (st) {
     case BBF_OK: return "BBF_OK"; case BBF_CANCELLED: return "BBF_CANCELLED"; case BBF_E_ARG: return "BBF_E_ARG";
     case BBF_E_IO: return "BBF_E_IO"; case BBF_E_NOT_FOUND: return "BBF_E_NOT_FOUND"; case BBF_E_FORMAT: return "BBF_E_FORMAT";
-    case BBF_E_VERIFY: return "BBF_E_VERIFY"; case BBF_E_INCOMPATIBLE: return "BBF_E_INCOMPATIBLE"; case BBF_E_BUSY: return "BBF_E_BUSY";
-    case BBF_E_STATE: return "BBF_E_STATE"; case BBF_E_UNSUPPORTED: return "BBF_E_UNSUPPORTED"; case BBF_E_TIMEOUT: return "BBF_E_TIMEOUT";
-    case BBF_E_DISK_FULL: return "BBF_E_DISK_FULL"; case BBF_E_UNAVAILABLE: return "BBF_E_UNAVAILABLE"; default: return "BBF_E_INTERNAL";
+    case BBF_E_VERIFY: return "BBF_E_VERIFY"; case BBF_E_UNTRUSTED: return "BBF_E_UNTRUSTED"; case BBF_E_INCOMPATIBLE: return "BBF_E_INCOMPATIBLE";
+    case BBF_E_DEPENDENCY: return "BBF_E_DEPENDENCY"; case BBF_E_UNSAFE: return "BBF_E_UNSAFE"; case BBF_E_BUSY: return "BBF_E_BUSY";
+    case BBF_E_STATE: return "BBF_E_STATE"; case BBF_E_NETWORK: return "BBF_E_NETWORK"; case BBF_E_INTERRUPTED: return "BBF_E_INTERRUPTED";
+    case BBF_E_CONFLICT: return "BBF_E_CONFLICT"; case BBF_E_FORBIDDEN: return "BBF_E_FORBIDDEN"; case BBF_E_OFFLINE: return "BBF_E_OFFLINE";
+    case BBF_E_UNKNOWN_OUTCOME: return "BBF_E_UNKNOWN_OUTCOME"; case BBF_E_DB: return "BBF_E_DB"; case BBF_E_MODULE: return "BBF_E_MODULE";
+    case BBF_E_UNSUPPORTED: return "BBF_E_UNSUPPORTED"; case BBF_E_TIMEOUT: return "BBF_E_TIMEOUT"; case BBF_E_DISK_FULL: return "BBF_E_DISK_FULL";
+    case BBF_E_NOT_IMPLEMENTED: return "BBF_E_NOT_IMPLEMENTED"; case BBF_E_UNAVAILABLE: return "BBF_E_UNAVAILABLE"; default: return "BBF_E_INTERNAL";
     }
 }
 
@@ -153,6 +160,19 @@ static int input_schema(const bj_doc *d, const bj_node *in, const char *want, ch
     return 0;
 }
 
+/* ------------------------------------------------------------------ asset resolution (PH05-M-ADOPT01) */
+/* request-scoped: leases (DIR_HOST_SERVICES) are released by the caller with dir_leases_release before run() returns */
+static int resolve_assets(run_ctx *c, const dir_scene *s, dir_resolution *r, dir_leases **ls, char *msg, size_t mc) {
+    *ls = NULL;
+    if (c->m->mode == DIR_HOST_SERVICES) return dir_leases_resolve(&c->m->src, s, ls, r, msg, mc);
+    if (c->m->mode == DIR_HOST_NO_SERVICES && s->n_packages) {
+        memset(r, 0, sizeof *r);
+        snprintf(msg, mc, "host offers no asset services: pinned asset packages cannot be resolved");
+        return BBF_E_UNAVAILABLE;
+    }
+    return dir_catalog_resolve(c->m->mode == DIR_HOST_LEGACY ? c->m->cat : NULL, s, r) ? BBF_E_INTERNAL : BBF_OK;
+}
+
 /* ------------------------------------------------------------------ operations */
 static int op_validate(run_ctx *c, const bj_doc *d, const bj_node *in, char **out_json, char *msg, size_t mc) {
     static const char *const allowed[] = { "schema", "scene", NULL };
@@ -163,8 +183,9 @@ static int op_validate(run_ctx *c, const bj_doc *d, const bj_node *in, char **ou
     progress(c, 0.1, "validate");
     dir_scene_from_node(&s, d, bj_get(d, in, "scene"), "", &is);
     if (is.n == 0) {   /* catalogue check: unknown asset ids are errors only when every pinned package is installed */
-        dir_resolution r;
-        if (dir_catalog_resolve(c->m->cat, &s, &r) == 0) {
+        dir_resolution r; dir_leases *ls = NULL; int st;
+        if ((st = resolve_assets(c, &s, &r, &ls, msg, mc)) != BBF_OK) { dir_scene_free(&s); dir_issues_free(&is); return st; }
+        {
             for (i = 0; i < s.n_objects; i++) if (r.kind[i] == DIR_ASSET_PLACEHOLDER && r.complete) {
                 char p[64]; snprintf(p, sizeof p, "/objects/%d/asset", i);
                 dir_issue_add(&is, p, "unknown_asset", "asset '%s' is not provided by the pinned packages or the built-in library", s.objects[i].asset);
@@ -174,6 +195,7 @@ static int op_validate(run_ctx *c, const bj_doc *d, const bj_node *in, char **ou
                 dir_issue_add(&is, p, "package_hash_mismatch", "installed %s@%s differs from the pinned revision", s.packages[i].package_id, s.packages[i].version);
             }
             dir_resolution_free(&r);
+            dir_leases_release(ls);          /* validation holds nothing beyond the call */
         }
     }
     dir_buf_init(&b);
@@ -244,7 +266,7 @@ static int op_shot_list(run_ctx *c, const bj_doc *d, const bj_node *in, char **o
 static int op_render_preview(run_ctx *c, const bj_doc *d, const bj_node *in, const char *const *paths, int npaths, char **out_json, char *msg, size_t mc) {
     static const char *const allowed[] = { "schema", "scene", "shot_id", "width", "height", "output", NULL };
     static const char *const out_allowed[] = { "kind", "display_name", "handle", NULL };
-    const bj_node *e, *o; dir_scene s; dir_resolution r; dir_render_ctx rc; bb3d_frame f; int w, h, si, st, rr;
+    const bj_node *e, *o; dir_scene s; dir_resolution r; dir_render_ctx rc; bb3d_frame f; int w, h, si, st, rr; dir_leases *ls = NULL;
     unsigned char *png = NULL; size_t plen = 0; char hex[65], hex2[65], handle[37], shot_id[49]; long long fsz;
     if (input_members(d, in, allowed, allowed, msg, mc) || input_schema(d, in, "blueberry.director_preview_request.v1", msg, mc)) return BBF_E_FORMAT;
     e = bj_get(d, in, "shot_id");
@@ -269,8 +291,13 @@ static int op_render_preview(run_ctx *c, const bj_doc *d, const bj_node *in, con
     if ((si = dir_scene_find_shot(&s, shot_id)) < 0) { snprintf(msg, mc, "shot '%s' not in scene", shot_id); dir_scene_free(&s); return BBF_E_NOT_FOUND; }
     if ((st = stop_reason(c)) != BBF_OK) { dir_scene_free(&s); return st; }
     progress(c, 0.15, "resolve assets");
-    if (dir_catalog_resolve(c->m->cat, &s, &r)) { dir_scene_free(&s); return BBF_E_INTERNAL; }
-    if (dir_render_build(&rc, &s, &r)) { dir_resolution_free(&r); dir_scene_free(&s); snprintf(msg, mc, "scene too large for renderer"); return BBF_E_INTERNAL; }
+    if ((st = resolve_assets(c, &s, &r, &ls, msg, mc)) != BBF_OK) { dir_scene_free(&s); return st; }
+    /* OD-9 (owner decision, Amendment B): an explicitly pinned pack that is missing or different fails the render
+     * truthfully (BBF_E_NOT_FOUND / BBF_E_VERIFY); placeholders are drawn only for unpinned content */
+    if (c->m->mode != DIR_HOST_LEGACY && (st = dir_leases_pin_status(ls, &r, msg, mc)) != BBF_OK) {
+        dir_resolution_free(&r); dir_leases_release(ls); dir_scene_free(&s); return st;
+    }
+    if (dir_render_build(&rc, &s, &r)) { dir_resolution_free(&r); dir_leases_release(ls); dir_scene_free(&s); snprintf(msg, mc, "scene too large for renderer"); return BBF_E_INTERNAL; }
     if ((st = stop_reason(c)) != BBF_OK) goto done;
     progress(c, 0.3, "render");
     memset(&f, 0, sizeof f);
@@ -298,7 +325,17 @@ static int op_render_preview(run_ctx *c, const bj_doc *d, const bj_node *in, con
     {
         dir_buf b; dir_buf_init(&b);
         dir_buf_put(&b, "{\"schema\":\"blueberry.preview_result.v1\",\"output\":{\"handle\":"); dir_buf_jstr(&b, handle);
-        dir_buf_printf(&b, ",\"sha256\":\"%s\",\"size\":%lld,\"media_type\":\"image/png\"},\"width\":%d,\"height\":%d}", hex, fsz, w, h);
+        dir_buf_printf(&b, ",\"sha256\":\"%s\",\"size\":%lld,\"media_type\":\"image/png\"},\"width\":%d,\"height\":%d", hex, fsz, w, h);
+        /* IR-08 (feature preview_warnings, signed manifest): only toward a native contract 1.5.0 host, whose result
+         * schema (operations 1.1.0) carries the member; legacy harness hosts keep the frozen 1.0.0 result shape */
+        if (c->m->mode != DIR_HOST_LEGACY && r.n_placeholder) {
+            int k, nw = 0;
+            dir_buf_put(&b, ",\"warnings\":[");
+            for (k = 0; k < r.n_objects && nw < 64; k++) if (r.kind[k] == DIR_ASSET_PLACEHOLDER)
+                dir_buf_printf(&b, "%s{\"code\":\"placeholder_drawn\",\"ref\":\"/objects/%d/asset\"}", nw++ ? "," : "", k);
+            dir_buf_put(&b, "]");
+        }
+        dir_buf_put(&b, "}");
         *out_json = dir_buf_take(&b);
         if (!*out_json) st = BBF_E_INTERNAL;
         if (r.n_placeholder) snprintf(msg, mc, "%d missing asset%s drawn as placeholder%s", r.n_placeholder, r.n_placeholder == 1 ? "" : "s", r.n_placeholder == 1 ? "" : "s");
@@ -306,7 +343,7 @@ static int op_render_preview(run_ctx *c, const bj_doc *d, const bj_node *in, con
     progress(c, 1.0, "done");
 done:
     free(png);
-    dir_render_free(&rc); dir_resolution_free(&r); dir_scene_free(&s);
+    dir_render_free(&rc); dir_resolution_free(&r); dir_leases_release(ls); dir_scene_free(&s);
     return st;
 }
 
@@ -362,6 +399,14 @@ out:
     if (st != BBF_OK) { free(output); output = NULL; }
     if (st == BBF_CANCELLED && !msg[0]) snprintf(msg, sizeof msg, "cancelled");
     if (st == BBF_E_TIMEOUT && !msg[0]) snprintf(msg, sizeof msg, "deadline_ms exceeded");
+    /* native contract 1.5.0 host (bbf_host_engine_call): a cancelled or timed-out call returns its status and NO result
+     * (a result there is an invalid result and quarantines the module); legacy harness hosts keep the 1.0.0 shape */
+    if ((st == BBF_CANCELLED || st == BBF_E_TIMEOUT) && m->mode != DIR_HOST_LEGACY) {
+        free(output); bj_free(&d);
+        if (err && errcap) snprintf(err, errcap, "%s", msg);
+        if (atomic_add(&m->running, -1) == 0) m->cancel_all_flag = 0;
+        return st;
+    }
     *out_result_json = make_result(&id, st, output, msg);
     free(output);
     bj_free(&d);
@@ -384,24 +429,6 @@ static void free_mem(void *p) { if (!p) return; free(p); atomic_add(&g_outstandi
 static const bbf_engine_v1 DIRECTOR_TABLE = { BBF_INTEROP_ABI, (uint32_t)sizeof(bbf_engine_v1), describe, run, free_mem };
 
 /* ------------------------------------------------------------------ module descriptor */
-static int is_sep(char ch) { return ch == '/' || ch == '\\'; }
-/* <store>/bb.director/<version>/payload[/] -> <store>; 0 when package_dir does not have that shape */
-static int store_from_package_dir(const char *pd, char *out, size_t cap) {
-    size_t n; int lvl; const char *seg[4]; size_t segn[4]; size_t end;
-    if (!pd || !(n = strlen(pd)) || n >= cap) return 0;
-    end = n; while (end && is_sep(pd[end - 1])) end--;
-    for (lvl = 0; lvl < 4; lvl++) {            /* payload, <version>, bb.director, store */
-        size_t b = end; while (b && !is_sep(pd[b - 1])) b--;
-        if (b == end) return 0;
-        seg[lvl] = pd + b; segn[lvl] = end - b;
-        if (lvl < 3) { end = b; while (end && is_sep(pd[end - 1])) end--; if (!end) return 0; }
-    }
-    if (segn[0] != 7 || strncmp(seg[0], "payload", 7) || segn[2] != strlen(DIR_MODULE_ID) || strncmp(seg[2], DIR_MODULE_ID, segn[2])
-        || segn[3] != 5 || strncmp(seg[3], "store", 5)) return 0;
-    snprintf(out, cap, "%.*s", (int)(seg[3] - pd + segn[3]), pd);
-    return 1;
-}
-
 static int create(const bbf_host_api *host, const char *package_dir, bbf_module_inst **out, char *err, size_t el) {
     bbf_module_inst *m; char root[600];
     if (!out) return BBF_E_ARG;
@@ -419,35 +446,37 @@ static int create(const bbf_host_api *host, const char *package_dir, bbf_module_
     snprintf(m->package_dir, sizeof m->package_dir, "%s", package_dir ? package_dir : "");
     m->cat = dir_catalog_create();
     if (!m->cat) { free(m); return BBF_E_INTERNAL; }
-    /* optional asset packs are separate packages installed by the package manager beside this one:
-     * <packages_root>/<id>/<version>/ (bbf_pkg layout). This engine's package_dir is <packages_root>/bb.director/<v>,
-     * so the catalogue indexes <package_dir>/../.. ; <package_dir>/packs is accepted for development layouts.
-     * A host-provided pack-root list is proposed as IR-05 (INTERFACE_REQUIREMENTS.md). Indexing reads pack.json and the
-     * provenance inventory only; nothing is loaded or downloaded until a scene pins a pack. */
-    if (package_dir && package_dir[0]) {
+    if (host && host->size >= (uint32_t)BBF_HOST_API_V1_1_SIZE) {
+        /* native contract 1.5.0: module_ctx/services are this load generation's own (host-owned, valid until destroy()
+         * returns). Packs come only from asset leases; package_dir is this module's own payload and is never walked;
+         * path(BBF_ROOT_PACKAGES) is not used (OD-10: NULL for signed engine modules). */
+        m->src.svc = host->services; m->src.module_ctx = host->module_ctx;
+        m->mode = dir_asset_src_usable(&m->src) ? DIR_HOST_SERVICES : DIR_HOST_NO_SERVICES;
+    } else if (package_dir && package_dir[0]) {
+        /* DIR_HOST_LEGACY (engineering harnesses of the accepted suites): development layouts <package_dir>/../.. and
+         * <package_dir>/packs. The PH05-M02 F3 package-store scan is removed (CR-002 R-6/T5). */
         bb3d_join(root, sizeof root, package_dir, "../.."); dir_catalog_add_root(m->cat, root);
         bb3d_join(root, sizeof root, package_dir, "packs"); dir_catalog_add_root(m->cat, root);
     }
-    /* F3: the real bbf_pkg layout. The Core host passes package_dir = <packages_root>/store/bb.director/<v>/payload
-     * (folder of the verified entry binary); the store is three levels up. Without that shape, the packages root from
-     * the accepted host table (path(BBF_ROOT_PACKAGES)) gives <root>/store. Only signed-manifest-backed store versions
-     * are indexed (dir_catalog_add_store) and only exact pins use them. */
-    if (store_from_package_dir(package_dir, root, sizeof root)) dir_catalog_add_store(m->cat, root);
-    else if (host && host->path) {
-        const char *pr = host->path(BBF_ROOT_PACKAGES);
-        if (pr && pr[0]) { bb3d_join(root, sizeof root, pr, "store"); dir_catalog_add_store(m->cat, root); }
-    }
-    if (host && host->log) host->log(1, DIR_MODULE_ID, "director engine created (CPU renderer; GPU backend optional, not used by director@1)");
+    if (host && host->log) host->log(1, DIR_MODULE_ID, m->mode == DIR_HOST_SERVICES ? "director engine created (CPU renderer; verified asset leases; GPU not used by director@1)" : "director engine created (CPU renderer; no host asset services; GPU not used by director@1)");
     *out = m;
     return BBF_OK;
 }
-static void destroy(bbf_module_inst *m) { if (!m) return; dir_catalog_free(m->cat); free(m); }
+static void destroy(bbf_module_inst *m) {
+    if (!m) return;
+    /* a Studio session left open is closed here (its leases are released before destroy() returns: Amendment A) */
+    if (dir_view_open_sessions(m)) {
+        if (m->host && m->host->log) m->host->log(2, DIR_MODULE_ID, "destroy() with open director_view sessions: closed (contract violation by the caller)");
+        dir_view_close_all(m);
+    }
+    dir_catalog_free(m->cat); free(m);
+}
 static const void *query(bbf_module_inst *m, const char *cap) {
     (void)m;
     if (cap && !strcmp(cap, BBF_CAP_DIRECTOR_V1)) return &DIRECTOR_TABLE;
     return NULL;
 }
-static int active_work(bbf_module_inst *m) { return m ? m->running + g_outstanding_buffers : 0; }
+static int active_work(bbf_module_inst *m) { return m ? m->running + g_outstanding_buffers + dir_view_open_sessions(m) + dir_view_live_frames() : 0; }
 static void cancel_all(bbf_module_inst *m) { if (m && m->running) m->cancel_all_flag = 1; }
 static void resources(bbf_module_inst *m, bbf_mod_resources *out) {
     if (!out) return;
@@ -455,7 +484,7 @@ static void resources(bbf_module_inst *m, bbf_mod_resources *out) {
     out->abi = 1; out->size = (uint32_t)sizeof *out;
     if (!m) return;
     out->worker_threads = 0;                 /* the engine never starts threads */
-    out->open_handles = m->running + g_outstanding_buffers;   /* running calls + result buffers the host still holds */
+    out->open_handles = m->running + g_outstanding_buffers + dir_view_open_sessions(m) + dir_view_live_frames();   /* running calls + result buffers + Studio sessions/frames */
     out->bytes_reserved = 0;                 /* frames and scenes live only for the duration of a call */
     out->rendering = 0;                      /* never renders continuously */
 }
@@ -472,3 +501,5 @@ const bbf_module_desc *dir_engine_desc(void) { return &DESC; }
 int dir_engine_add_pack_root(bbf_module_inst *m, const char *root) { return m ? dir_catalog_add_root(m->cat, root) : 0; }
 const dir_catalog *dir_engine_catalog(bbf_module_inst *m) { return m ? m->cat : NULL; }
 const char *dir_engine_build_info(void) { return DIR_BUILD_INFO; }
+int dir_engine_host_mode(bbf_module_inst *m) { return m ? m->mode : DIR_HOST_LEGACY; }
+const struct dir_asset_src *dir_engine_asset_src(bbf_module_inst *m) { return m && m->mode == DIR_HOST_SERVICES ? &m->src : NULL; }

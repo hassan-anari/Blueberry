@@ -517,7 +517,10 @@ int main(void) {
             snprintf(l, sizeof l, "%d %s", 150 - BB_HIST_MAX, bb_t(sh, "cnt.history_older"));
             CHECK(tree_has(sh, l));
         }
-        CHECK(!tree_has(sh, "b1 \xC2\xB7"));                              /* the oldest is counted, not drawn */
+        /* the oldest is counted, not drawn: no history item NAMED "b1 · ..." (a random UUID in an accessible VALUE may
+         * contain "b1 ·", so values are not searched here) */
+        CHECK(tk_find_ex(sh, "b1 \xC2\xB7 ", 0, 1, NULL) < 0);
+        CHECK(tk_find_ex(sh, "b150 \xC2\xB7 ", 0, 1, NULL) >= 0);
         snap(sh, "PLAN-04_history-150_en-dark_1600x1000");
         printf("W01B-B08 done\n");
     }

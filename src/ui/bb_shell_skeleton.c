@@ -10,6 +10,7 @@
  * timed wake at about 15 fps (cui_request_wakeup), never a redraw loop, and stops with the operation; with Reduce
  * Motion the blocks are static. Accessibility: "Thinking…" is a polite live-region status; the blocks are decoration. */
 #include "bb_shell_priv.h"
+#include "bb_ui_kit.h"
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -100,7 +101,7 @@ int bb_pending_surface(bb_shell *sh, bb_pending *p, int kind, int n, const char 
     else if (st == BB_PEND_TIMED_OUT) bb_status_line(sh, "clock", BB_ROLE_WARNING, bb_t(sh, "state.timed_out"));
     else {
         char line[200];
-        snprintf(line, sizeof line, "%.120s (%.60s)", bb_t(sh, "state.failed"), bbf_status_name(p->result));
+        snprintf(line, sizeof line, "%.120s. %.120s", bb_t(sh, "state.failed"), bb_status_sentence_s(sh, p->result));
         bb_status_line(sh, "circle-alert", BB_ROLE_ERROR, line);
     }
     return 0;

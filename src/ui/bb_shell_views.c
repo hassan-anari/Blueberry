@@ -3,6 +3,7 @@
  * what is unavailable and why ("—" with a reason, never 0; no fictional analytics, no fixture media).
  * Layout follows docs/design/layouts/HOME-01-Overview.png and SCREEN_SPECIFICATIONS.md (HOME-01). */
 #include "bb_shell_priv.h"
+#include "bb_ui_kit.h"
 #include <stdio.h>
 #include <string.h>
 #include <time.h>
@@ -232,8 +233,9 @@ void bb_view_placeholder(bb_shell *sh, int index) {
         cui_badge(ui, bb_t(sh, state == BBF_ROUTE_NEEDS_CAPABILITY ? "ph.needs_cap" : state == BBF_ROUTE_DISABLED ? "ph.disabled" : "ph.title"),
                   .tone = CUI_TONE_NEUTRAL, .icon = CUI_ICON_INFO);
         cui_text(ui, bb_t(sh, "ph.body"), .size = 14, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY));
-        cui_separator(ui);
-        if (index < BB_SCREEN_COUNT) {
+        /* BB-UX02 S-01: route template, module and context contract are technical details: kept for QA and
+         * support inside a collapsed "Details" disclosure, never on the page by default */
+        if (index < BB_SCREEN_COUNT && cui_accordion_begin(ui, bb_t(sh, "common.details"), &sh->ph_details_open)) {
             const bb_gen_screen *s = &bb_gen_screens[index];
             char iso[200];
             cui_row(ui, .gap = 12) {
@@ -250,6 +252,7 @@ void bb_view_placeholder(bb_shell *sh, int index) {
                 cui_text(ui, bb_t(sh, "ph.context"), .size = 13, .color = bb_c(sh, BB_ROLE_TEXT_MUTED), .width = CUI_PX(96));
                 cui_text(ui, s->context, .size = 13, .color = bb_c(sh, BB_ROLE_TEXT), .direction = CUI_DIRECTION_LTR);
             }
+            cui_accordion_end(ui);
         }
         cui_row(ui, .gap = 8) {
             if (cui_button(ui, bb_t(sh, "ph.go_home"), .variant = CUI_BUTTON_OUTLINE)) {

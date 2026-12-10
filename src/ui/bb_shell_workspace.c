@@ -11,6 +11,7 @@
  *    no fake workspace, no hardcoded sign-in, no synthetic "synced", no automatic upload. Local work needs neither an
  *    account nor a network. */
 #include "bb_shell_priv.h"
+#include "bb_ui_kit.h"
 #include "bb_workspace.h"
 #include "bb_services.h"
 #include <stdio.h>
@@ -59,7 +60,7 @@ static struct bb_ws_view *V(bb_shell *sh) {
 }
 
 static void err_text(bb_shell *sh, const char *key, const bbf_error *e, char *out, size_t cap) {
-    if (e && e->code) snprintf(out, cap, "%s (%s)", bb_t(sh, key), bbf_status_name(e->code));
+    if (e && e->code) snprintf(out, cap, "%s. %s", bb_t(sh, key), bb_status_text(sh->st->locale, e->code));   /* S-01: no codes */
     else snprintf(out, cap, "%s", bb_t(sh, key));
 }
 
@@ -120,20 +121,21 @@ static const bb_brand_row *brand_of(bb_shell *sh, const char *id) {
     return NULL;
 }
 
-/* display name of the open workspace: its listed name; the short id when only the context is known (honest) */
+/* display name of the open workspace: its listed name; a localized "Untitled workspace" otherwise (BB-UX02 S-02:
+ * identifiers are never display names; the id stays available in the workspace chooser details) */
 static void open_ws_label(bb_shell *sh, char *out, size_t cap) {
     const bb_ws_service *s = bb_services_ws();
     const bb_ws_row *r = row_of(sh, s->open_ws);
     if (!*s->open_ws) snprintf(out, cap, "%s", bb_t(sh, "ws.none_open"));
     else if (r && *r->name) snprintf(out, cap, "%s", r->name);
-    else snprintf(out, cap, "%s %.8s", bb_t(sh, "shell.workspace"), s->open_ws);
+    else bb_display_name(sh->st->locale, BB_NAME_WORKSPACE, NULL, out, cap);   /* S-02: never the id */
 }
 static void open_brand_label(bb_shell *sh, char *out, size_t cap) {
     const bb_ws_service *s = bb_services_ws();
     const bb_brand_row *b = brand_of(sh, s->open_brand);
     if (!*s->open_brand) out[0] = 0;
     else if (b && *b->name) snprintf(out, cap, "%s", b->name);
-    else snprintf(out, cap, "%s %.8s", bb_t(sh, "ws.brand"), s->open_brand);
+    else bb_display_name(sh->st->locale, BB_NAME_BRAND, NULL, out, cap);   /* S-02: never the id */
 }
 
 static int account_state(void) {

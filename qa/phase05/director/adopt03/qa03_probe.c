@@ -99,6 +99,13 @@ static char *scene_json(const char *mat_ver, const char *mat, const char *ast_id
 static char *pinned(void) { return scene_json(PV, PIN_MAT, "bb.assets.interior", PV, PIN_AST, NULL); }
 static char *unpinned_extra(void) { return scene_json(PV, PIN_MAT, "bb.assets.interior", PV, PIN_AST, ",{\"id\":\"mystery\",\"asset\":\"not_in_any_pack\",\"pos\":[-1.5,0.5,0],\"rot\":[0,0,0],\"scale\":[1,1,1]}"); }
 static int g_rid = 5000;
+/* a refused call: the 1.5 host returns the engine's validated ERROR result (status names the returned code, output null)
+ * - only cancel / timeout carry no result. Either no result or such an error result is accepted; never an output. */
+static int refusal_ok(const char *res, const char *status_name) {
+    char want[64]; if (!res) return 1;
+    snprintf(want, sizeof want, "\"status\":\"%s\"", status_name);
+    return strstr(res, "\"output\":null") != NULL && strstr(res, want) != NULL;
+}
 static char *request(const char *op, const char *scene, const char *shot, int w, int h, const char *deadline) {
     size_t cap = strlen(scene) + 1024; char *r = (char *)malloc(cap), id[40];
     snprintf(id, sizeof id, "b2c3d4e5-0000-4000-8000-%012d", ++g_rid);
@@ -292,7 +299,8 @@ static int mode_main(const char *ROOT, const char *CANON, const char *OLDCANON, 
         for (k = 0; k < 5; k++) {
             snprintf(p, sizeof p, "%s/qa_must_not_exist_%d.png", OUTD, k);
             rc = simple("render_preview", pc[k].sc, "wide", 320, 180, p, NULL, &res, msg, sizeof msg);
-            CHECK(pc[k].id, rc == pc[k].want && !res && !exists(p) && !quarantined() && leases(NULL) == 0, "%s -> %d (want %d) file %d result %s leases %d \"%s\"", pc[k].what, rc, pc[k].want, exists(p), res ? "PRESENT" : "none", leases(NULL), msg);
+            CHECK(pc[k].id, rc == pc[k].want && refusal_ok(res, pc[k].want == BBF_E_VERIFY ? "BBF_E_VERIFY" : "BBF_E_NOT_FOUND") && !exists(p) && !quarantined() && leases(NULL) == 0,
+                  "%s -> %d (want %d) file %d leases %d result %.400s", pc[k].what, rc, pc[k].want, exists(p), leases(NULL), res ? res : msg);
             bbf_free(res); res = NULL; free(pc[k].sc);
         }
         /* lease ownership: a scene that names the engine package itself as an asset pack must not be granted */
@@ -413,7 +421,7 @@ static void tamper_render(const char *ROOT, const char *CANON, const char *OUTD,
     rc = host_load(msg, sizeof msg);
     sc = pinned(); snprintf(p, sizeof p, "%s/qa_tamper_%s.png", OUTD, id);
     rc = rc == BBF_OK ? simple("render_preview", sc, "wide", 320, 180, p, NULL, &res, msg, sizeof msg) : rc;
-    CHECK(id, t == 0 && rc == BBF_E_VERIFY && !res && !exists(p) && !quarantined() && leases(NULL) == 0, "%s: tamper %d -> render %d (want %d BBF_E_VERIFY), file %d, result %s, leases %d \"%s\"", what, t, rc, BBF_E_VERIFY, exists(p), res ? "PRESENT" : "none", leases(NULL), msg);
+    CHECK(id, t == 0 && rc == BBF_E_VERIFY && refusal_ok(res, "BBF_E_VERIFY") && !exists(p) && !quarantined() && leases(NULL) == 0, "%s: tamper %d -> render %d (want %d BBF_E_VERIFY), file %d, leases %d, result %.420s", what, t, rc, BBF_E_VERIFY, exists(p), leases(NULL), res ? res : msg);
     bbf_free(res); free(sc);
     { bbf_error ue; memset(&ue, 0, sizeof ue); bbf_host_unload(E.h, "bb.director", 5000, &ue); }
     env_close();

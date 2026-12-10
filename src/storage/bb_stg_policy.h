@@ -4,11 +4,16 @@
 #define BB_STG_POLICY_H
 #include "bb_storage_sync.h"
 
-/* permission_cache_max_age: PROPOSED, owner decision D-1 open (30 days as in I02; a 7-day ceiling is a separate proposal,
- * OWNER_DECISION_D1.md, not admitted here). One constant so the decision is a one-line, separately reviewable change. */
-#ifndef BB_AUTHORITY_MAX_AGE_MS
-#define BB_AUTHORITY_MAX_AGE_MS (30LL * 24 * 3600 * 1000)
+/* permission_cache_max_age: owner decision D-1 APPROVED (2026-12-10, OWNER_DECISION_D1.md): a cached linked-workspace
+ * authority is valid for at most seven days (604800 s) after its last server confirmation; older -> unknown/read-only
+ * ("stale") until /me confirms the role again. Pinned: no build may override it (O-8; enforced here and by
+ * tests/storage/test_storage_d1.c D1-01). Applies only to linked workspace operations that need verified membership:
+ * never-linked local workspaces are the device owner with no authority record and no expiry (local-first boundary). */
+#if defined(BB_AUTHORITY_MAX_AGE_MS) || defined(BB_AUTHORITY_MAX_AGE_S)
+#error "BB_AUTHORITY_MAX_AGE is pinned by owner decision D-1 (604800 s); compile-time overrides are not permitted"
 #endif
+#define BB_AUTHORITY_MAX_AGE_S 604800LL
+#define BB_AUTHORITY_MAX_AGE_MS (BB_AUTHORITY_MAX_AGE_S * 1000LL)
 /* R01 B-2: tolerated backwards clock step (NTP correction) before a cached authority fails closed as clock_rollback */
 #define BB_AUTHORITY_CLOCK_SKEW_MS (5LL * 60 * 1000)
 /* R01 B-2: the reserved workspace_setting namespace (trusted internal authority management only; refused by the public

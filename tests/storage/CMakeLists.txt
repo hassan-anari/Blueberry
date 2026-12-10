@@ -52,6 +52,8 @@ bb_storage_test(test_storage_stage)       # PH03-W02-I02: stage policy vectors, 
 target_compile_definitions(test_storage_stage PRIVATE BB_STG_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures" BB_REPO_ROOT="${CMAKE_SOURCE_DIR}")
 bb_storage_test(test_storage_i02r01)      # PH03-W02-I02-R01: QA02 B-1..B-3 regressions (QP-01..QP-03), resolution vectors
 target_compile_definitions(test_storage_i02r01 PRIVATE BB_STG_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures" BB_REPO_ROOT="${CMAKE_SOURCE_DIR}")
+bb_storage_test(test_storage_d1)          # PH03-W02-INT01: owner decision D-1 7-day authority ceiling, local-first boundary, live restore
+target_compile_definitions(test_storage_d1 PRIVATE BB_REPO_ROOT="${CMAKE_SOURCE_DIR}")
 # PH03-W02-QA01 independent R-01/R-02 regression set (QA PR #83 @ 9a9802f, reused unchanged except the QN-04
 # characterisation that PH03-W02-I02 D-02/D-03 intentionally supersedes; see W02-I02 HANDOFF)
 bb_storage_test(test_qa_w02_r01r02)

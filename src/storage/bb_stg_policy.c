@@ -17,6 +17,9 @@
 #include <stdlib.h>
 #include <string.h>
 
+/* D-1 (owner, 2026-12-10): the cached-authority ceiling is exactly seven days; a build that changes it does not compile */
+typedef char bb_d1_authority_ceiling_is_7_days[(BB_AUTHORITY_MAX_AGE_MS == 604800000LL) ? 1 : -1];
+
 /* ------------------------------------------------------------------ the content_stage machine (policy file verbatim) */
 typedef struct { const char *from, *to, *on; } edge_t;
 static const edge_t EDGES[] = {

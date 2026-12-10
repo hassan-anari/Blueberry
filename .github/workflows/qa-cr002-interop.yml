@@ -28,7 +28,7 @@ env:
 jobs:
   abi-linux:
     name: ABI probes Linux x64 (gcc + clang, executed)
-    if: ${{ !contains(github.event.head_commit.message, '[qa-dll13-d2d3-only]') && !contains(github.event.head_commit.message, '[qa-close-wait-only]') }}
+    if: ${{ !contains(github.event.head_commit.message, '[qa-followup:') && !contains(github.event.head_commit.message, '[qa-dll13-d2d3-only]') && !contains(github.event.head_commit.message, '[qa-close-wait-only]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -68,7 +68,7 @@ jobs:
 
   abi-windows:
     name: ABI probes + N-12 S4 Windows x64 (UCRT64 locked toolchain)
-    if: ${{ !contains(github.event.head_commit.message, '[qa-dll13-d2d3-only]') && !contains(github.event.head_commit.message, '[qa-close-wait-only]') }}
+    if: ${{ !contains(github.event.head_commit.message, '[qa-followup:') && !contains(github.event.head_commit.message, '[qa-dll13-d2d3-only]') && !contains(github.event.head_commit.message, '[qa-close-wait-only]') }}
     runs-on: windows-2025
     timeout-minutes: 90
     defaults:
@@ -142,7 +142,7 @@ jobs:
   abi-compare:
     name: ABI comparison (all executed platforms)
     needs: [abi-linux, abi-windows]
-    if: ${{ always() && !contains(github.event.head_commit.message, '[qa-dll13-d2d3-only]') && !contains(github.event.head_commit.message, '[qa-close-wait-only]') }}
+    if: ${{ always() && !contains(github.event.head_commit.message, '[qa-followup:') && !contains(github.event.head_commit.message, '[qa-dll13-d2d3-only]') && !contains(github.event.head_commit.message, '[qa-close-wait-only]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -164,7 +164,7 @@ jobs:
 
   n12-linux:
     name: N-12 strata S2/S3 + DLL-13 D4/D5 (Linux x64 gcc Debug)
-    if: ${{ !contains(github.event.head_commit.message, '[qa-dll13-d2d3-only]') && !contains(github.event.head_commit.message, '[qa-close-wait-only]') }}
+    if: ${{ !contains(github.event.head_commit.message, '[qa-followup:') && !contains(github.event.head_commit.message, '[qa-dll13-d2d3-only]') && !contains(github.event.head_commit.message, '[qa-close-wait-only]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
@@ -203,7 +203,7 @@ jobs:
 
   dll13-asan:
     name: DLL-13 D1-D3 (Linux gcc ASan+UBSan, as phase03-cr002-linux)
-    if: ${{ !contains(github.event.head_commit.message, '[qa-dll13-d2d3-only]') && !contains(github.event.head_commit.message, '[qa-close-wait-only]') }}
+    if: ${{ !contains(github.event.head_commit.message, '[qa-followup:') && !contains(github.event.head_commit.message, '[qa-dll13-d2d3-only]') && !contains(github.event.head_commit.message, '[qa-close-wait-only]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -243,7 +243,7 @@ jobs:
   # It runs only on a commit whose message carries [qa-dll13-d2d3-only]; every other job is skipped on that commit.
   dll13-asan-d2d3:
     name: DLL-13 D2-D3 follow-up (never executed in 48503920295; D1 not repeated)
-    if: ${{ contains(github.event.head_commit.message, '[qa-dll13-d2d3-only]') && !contains(github.event.head_commit.message, '[qa-close-wait-only]') }}
+    if: ${{ contains(github.event.head_commit.message, '[qa-dll13-d2d3-only]') && !contains(github.event.head_commit.message, '[qa-followup:') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -284,7 +284,7 @@ jobs:
   # a commit marked [qa-close-wait-only]; every other job is skipped on that commit (nothing else is repeated).
   close-wait-linux:
     name: Owner close-wait probe Linux x64 (gcc Debug; fixed + pre-fix mutation)
-    if: ${{ contains(github.event.head_commit.message, '[qa-close-wait-only]') }}
+    if: ${{ contains(github.event.head_commit.message, '[qa-close-wait-only]') && !contains(github.event.head_commit.message, '[qa-followup:') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
@@ -316,7 +316,9 @@ jobs:
 
   close-wait-windows:
     name: Owner close-wait probe Windows x64 (locked UCRT64, release flags; fixed + pre-fix mutation)
-    if: ${{ contains(github.event.head_commit.message, '[qa-close-wait-only]') }}
+    # Run 48506881223 stopped this job in the pwsh preparation step (git archive -o wrote the zip inside cand/), before
+    # any build or probe run; it is executed once on a commit marked [qa-followup:close-wait-windows] (only this job).
+    if: ${{ (contains(github.event.head_commit.message, '[qa-close-wait-only]') && !contains(github.event.head_commit.message, '[qa-followup:')) || contains(github.event.head_commit.message, '[qa-followup:close-wait-windows]') }}
     runs-on: windows-2025
     timeout-minutes: 60
     defaults:
@@ -335,8 +337,10 @@ jobs:
         run: |
           if ((git -C cand rev-parse HEAD).Trim() -ne $env:CAND_SHA) { throw "cand SHA" }
           git -C cand show d7cfd438ee37f474c301dd285fd3487ec6a6ec0d:src/packages/pkg_owner.c | Out-File -FilePath pkg_owner_prefix.c -Encoding ascii
-          git -C cand archive --format=zip -o scratch.zip HEAD
-          Expand-Archive scratch.zip -DestinationPath scratch
+          $zip = Join-Path (Get-Location).Path "scratch.zip"
+          git -C cand archive --format=zip -o "$zip" HEAD
+          if (-not (Test-Path $zip)) { throw "scratch archive missing" }
+          Expand-Archive $zip -DestinationPath scratch
       - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c   # v2.34.0, as phase03-build
         with: { msystem: UCRT64, release: true, update: false }
       - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3

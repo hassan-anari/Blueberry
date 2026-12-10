@@ -1,0 +1,5 @@
+qa_close_wait=CW-1:303.9:PASS
+qa_close_wait=CW-2:304.0:PASS
+   waiter: done=1 ok=1 code=0
+qa_close_wait=CW-3:304.0:PASS
+QA-SUMMARY suite=close_wait fail=0 verdict=PASS

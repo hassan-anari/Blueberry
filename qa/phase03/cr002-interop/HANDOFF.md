@@ -22,4 +22,5 @@ candidate stays a later, separate obligation.
 | 2 | DLL-13 PROTOCOL (predeclared), QA workflow `qa-cr002-interop.yml` (ABI W/L executed, N-12 S2-S4, DLL-13 D1-D5) | `b54d276cebee58e94255c332a6d89ec87c2dca3c` (QA run 48503920295) |
 | 3 | N-12 stratum S1 results (20/20 runs kept) + recorded deviation (S1 is aarch64) | `9dcd77a06c4ac6ff2a4d935475178ac2e7deb24a` |
 | 4 | results of QA run 48503920295 (ABI W/L, N-12 S2-S4, DLL-13 D1/D4/D5); DLL-13 deviation; follow-up job for the never-executed D2/D3 only | `a389ebbd6cdf407051fdf9b1f920e2a73f21ea35` (D2/D3 run 48506139973) |
-| 5 | DLL-13 D2/D3 results; N-12 RESULTS.md; owner close-wait probe + predeclared protocol + W/L job (fixed + pre-fix mutation) | see git log |
+| 5 | DLL-13 D2/D3 results; N-12 RESULTS.md; owner close-wait probe + predeclared protocol + W/L job (fixed + pre-fix mutation) | `1a6eb79499c0e6e97fa91239036fe44addd97346` (run 48506881223) |
+| 6 | close-wait Linux x64 results; Windows preparation fix (follow-up runs only the never-executed W job); GUARD_AMENDMENTS, RECONCILIATION_1_5_0 drafts | see git log |

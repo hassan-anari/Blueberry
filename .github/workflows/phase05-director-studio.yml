@@ -56,12 +56,12 @@ env:
   #   0.7.0  produced once by run 48607030589 (source 5b5bdbcf50dd078c9dd5e5b313017fc96d88ae7a; archive 7db530c5aab4808b...,
   #          manifest b25abea23acf74dc..., sig 1b491fb125e45b4c...) - SUPERSEDED, not for use: on Windows each load/unload
   #          cycle leaked the 3 static winpthreads mutexes of the DLL (L005, 3 handles per cycle).
-  #   0.7.1  the same engine plus dir_dllmain.c (mutexes destroyed at FreeLibrary): produced once by the run of this
-  #          workflow with CANON_070_RUN_ID empty; designate it here afterwards (run id + archive prefix + source).
-  CANON_070_RUN_ID: ""
-  CANON_070_ZIP_PREFIX: ""
-  CANON_070_SOURCE: ""
-  CANON_070_SUMS: ""            # optional "sha file;..." full digests (recorded in HANDOFF.md); verified when set
+  #   0.7.1  the same engine plus dir_dllmain.c (mutexes destroyed at FreeLibrary): produced ONCE by run 48618151558
+  #          (source bca282f0f01b0e170c4dce3cdd807faab9ff38cc); every later run downloads and verifies exactly those bytes.
+  CANON_070_RUN_ID: "48618151558"
+  CANON_070_ZIP_PREFIX: "23a3efa5b46f89"
+  CANON_070_SOURCE: "bca282f0f01b0e170c4dce3cdd807faab9ff38cc"
+  CANON_070_SUMS: "23a3efa5b46f897fcb07d08ffb5f88d62185f1852d6dc7e9e59a4621b5d756b6 bb.director-0.7.1.zip;8955e228029a8b0a9636a055fb0df5621cd567aa309f3656b9137148883d7820 bb.director-0.7.1.manifest.json;7b97929ea821aca776de85ec472a25c0abf69e626c7ce8d3f2ffcb85efd63f38 bb.director-0.7.1.manifest.json.sig"
 
 jobs:
   windows-engine:

@@ -132,7 +132,7 @@ static void dbg_dump(const char *tag) {
     t = cui_a11y_tree_get(tk_ui(g_sh));
     printf("DBG %s focus=%llx\n", tag, (unsigned long long)cui_focused_id(tk_ui(g_sh)));
     for (i = 0; t && i < t->count; i++)
-        printf("DBG  [%d] id=%llx role=%d name='%s' value='%s' rect=%.0f,%.0f %.0fx%.0f\n", i, (unsigned long long)t->nodes[i].id, (int)t->nodes[i].role,
+        printf("DBG  [%d] id=%llx role=%d st=%x name='%s' value='%s' rect=%.0f,%.0f %.0fx%.0f\n", i, (unsigned long long)t->nodes[i].id, (int)t->nodes[i].role, t->nodes[i].state,
                t->nodes[i].name ? t->nodes[i].name : "", t->nodes[i].value ? t->nodes[i].value : "", t->nodes[i].rect.x, t->nodes[i].rect.y, t->nodes[i].rect.w, t->nodes[i].rect.h);
 }
 /* text overflow: every named text node lies horizontally inside the window (the content scroll area may clip vertically,
@@ -144,6 +144,15 @@ static int text_escapes(const char *tag) {
         if (x->role != CUI_A11Y_TEXT || !x->name || !x->name[0] || x->rect.w <= 0) continue;
         if (x->rect.x < -0.5f || x->rect.x + x->rect.w > vs.x + 0.5f) { if (n++ < 4) logf_("INFO %s text outside the window: '%s' x %.0f w %.0f (window %.0f)\n", tag, x->name, x->rect.x, x->rect.w, vs.x); }
     }
+    return n;
+}
+/* accessibility: every focusable element carries a name (the Win32 UIA walk's criterion, checked here headless too) */
+static int unnamed_focusable(const char *tag) {
+    const cui_a11y_tree *t = cui_a11y_tree_get(tk_ui(g_sh)); int i, n = 0;
+    for (i = 0; t && i < t->count; i++)
+        if ((t->nodes[i].state & CUI_A11Y_FOCUSABLE) && t->nodes[i].rect.w > 0 && (!t->nodes[i].name || !t->nodes[i].name[0])) {
+            if (n++ < 3) logf_("INFO %s unnamed focusable element: role %d at %.0f,%.0f %.0fx%.0f\n", tag, (int)t->nodes[i].role, t->nodes[i].rect.x, t->nodes[i].rect.y, t->nodes[i].rect.w, t->nodes[i].rect.h);
+        }
     return n;
 }
 static char *doc_json(bbf_store *s, const bbf_scope *sc, const char *id) { bbf_error e; return bbf_entity_get_json(s, sc, "document", id, &e); }
@@ -439,6 +448,7 @@ int main(int argc, char **argv) {
             STEP(k == 0 ? "U050.studio_variant_rendered" : "U05x.studio_variant_rendered", d->state == BB_DS_READY && d->vp_w > 0 && d->frames_released == d->frames_received,
                  "%s viewport frame %dx%d (was %d) frames %u/%u", nm, d->vp_w, d->vp_h, w0, d->frames_released, d->frames_received);
             STEP("U05y.no_text_escapes_the_window", text_escapes(nm) == 0, "%s", nm);
+            STEP("U05z.every_focusable_element_named", unnamed_focusable(nm) == 0, "%s", nm);
         }
         /* supported DPI scales (headless shell at the scale a 120 / 144 / 192 DPI window uses): the viewport renders at
          * device pixels (frame = canvas points x scale, capped by the engine's render limit) and nothing escapes */
@@ -456,7 +466,8 @@ int main(int argc, char **argv) {
                      "%s canvas %.0fx%.0f pt frame %dx%d px", nm, vr.w, vr.h, d->vp_w, d->vp_h);
             }
         }
-        bb_shell_resize(g_sh, 1600, 1000, 1.0f); g_st.sidebar_collapsed = 0; theme(0, 0); settle(60); }
+        bb_shell_resize(g_sh, 1600, 1000, 1.0f); g_st.sidebar_collapsed = 0; theme(0, 0); settle(60);
+        dbg_dump("variants_done"); }
 
     /* ---- refusals: a pinned version that is not installed (NOT_FOUND) and a mismatched identity (VERIFY) */
     {   static const struct { const char *ver, *sha, *name, *key; int want; } R[] = {

@@ -309,6 +309,7 @@ static void inspector(bb_shell *sh, const bb_ds *d) {
             g_dv.light_for = g_dv.light_sel + 1;
         }
         cui_slider(sh->ui, bb_t(sh, "ds.intensity"), &g_dv.lint, 0, 3, .step = 0.05f, .show_value = true, .format = "%.2f");
+        {   char v[24]; snprintf(v, sizeof v, "%.2f", g_dv.lint); bb_a11y(sh, 0, CUI_A11Y_SLIDER, bb_t(sh, "ds.intensity"), v, CUI_A11Y_FOCUSABLE); }   /* the slider track is the focusable element: give it the label's name (UIA) */
         ds_number(sh, "ds-lcct", &g_dv.lcct, 1800, 12000, bb_t(sh, "ds.color_temp"), bb_t(sh, "ds.color_temp"), 100, 0, "K");
         cui_switch(sh->ui, bb_t(sh, "ds.light_on"), &g_dv.len, .disabled = false);
         if (cui_button(sh->ui, bb_t(sh, "ds.apply_light"), .size = CUI_SIZE_SM))

@@ -213,7 +213,7 @@ for f, clean, pts, gap in QA:
         got = f32(os.path.join(A.out, "pcm", nm + ".f32"))
         exp = array.array("f", clean)
         if gap:
-            for k in range(int(gap[0] * SR), int(gap[1] * SR)):
+            for k in range(int(gap[0] * SR), min(int(gap[1] * SR), len(exp))):
                 exp[k] = 0.0
         excl = set()
         for t in pts:

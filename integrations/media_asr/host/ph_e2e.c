@@ -46,9 +46,9 @@
 #define UUID_T "7d1f2a10-0000-4000-8000-00000000a002"
 #define UUID_C "7d1f2a10-0000-4000-8000-00000000a003"
 #define UUID_A "7d1f2a10-0000-4000-8000-00000000a004"
-#define MOD_MEDIA "bb.media"
+#define MOD_MEDIA "module.media"   /* module id = package id (1.5.0) */
 #define PKG_MEDIA "module.media"
-#define MOD_ASR "bb.asr"
+#define MOD_ASR "module.asr"
 #define PKG_ASR "module.asr"
 #define RT_ID "runtime.ffmpeg-min"
 

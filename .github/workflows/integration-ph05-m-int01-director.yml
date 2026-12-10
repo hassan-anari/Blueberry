@@ -1,0 +1,575 @@
+name: integration-ph05-m-int01-director
+# PH05-M-INT01 Phase 1 (integration; prepare and validate, NOT promote): exact-candidate integration CI of the Director CPU
+# integration candidate `integration/director-cpu-int01` (no-ff merge of PR #49 head af8f555d into phase03/integration
+# 21c995f5 + docs-only closure commits). This file lives ONLY on the CI branch ci/ph05-m-int01-harness so the candidate tree
+# stays identical to the QA03 trial merge tree e4eca8fe outside docs; every job checks the candidate out by full SHA.
+# Package rule (QA03 Q3-01): bb.director 0.6.0 = archive 1dde7de8 / manifest 060b8ea6 / DLL 0ba9d9e3 (run 48560765718,
+# artifact 16411857682) ONLY. CI rebuilds of the engine are compared by digest and NEVER uploaded; the runnable artifact is
+# the accepted, digest-verified package. No GPU, no memory experiment (F4 frozen NO-GO), no release, no production signing,
+# no activation, no deployment.
+on:
+  workflow_dispatch:
+  push:
+    branches: [ci/ph05-m-int01-harness]
+    paths: [".github/workflows/integration-ph05-m-int01-director.yml"]
+
+concurrency:
+  group: integration-ph05-m-int01-director-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  PYTHONIOENCODING: utf-8
+  CANDIDATE: "1b9270d0e1011bf7f86df5ca2b210d786cdddd20"       # integration/director-cpu-int01 head under test
+  CANDIDATE_BRANCH: "integration/director-cpu-int01"
+  MERGE_COMMIT: "e6e678500c20e216d89dec074c4be4bbdf35cbae"
+  BASELINE: "21c995f507a5d31a1eed7c4160638daf6d445de3"
+  PR49_HEAD: "af8f555d5f159dfce52b3540d9d3e296a4045b22"
+  ACCEPTED_EXE: "9ee3102bff6e389f37aa240519d51ba1d9009756"
+  TRIAL_TREE: "e4eca8fe1ca1b0afe1e1a746ff7b307d616ca5b2"
+  DOCS_DIR: "docs/development/phase05/agents/M-DIRECTOR/"
+  ACC_RUN: "48560765718"
+  ACC_ARTIFACT: "16411857682"
+  ACC_ZIP_SHA: "8175e1812b98c5ddb01ab955ce1ae45014aaede9087738c3391bebb8320a1e7d"
+  ACC_ARCHIVE: "1dde7de82d338cf3ed073a1b1af94b2f2047c06702a234027a5005b58ce30d9a"
+  ACC_MANIFEST: "060b8ea62ff79d522fc4c897c2bfaa7cec27213390c540a4d43a4d4126e08d27"
+  ACC_DLL: "0ba9d9e37cbb1965fca8cd5348e78f8b68da76254ed473286df3483ae5b5233f"
+  ACC_ENGINE_MANIFEST: "05a1d232e3f9be856f715c411a367f9289a7de96ac456893001d0154f45c67b9"
+  LINK_FLAGS: "-static-libgcc -Wl,-Bstatic -lwinpthread -Wl,-Bdynamic"
+  DIR_VERSION: "0.6.0"
+  PACK_VERSION: "1.0.1"
+  PACK_SOURCE_SHA: 0f17e0b3abd540a715f055a57aecc098a82a8bdd
+  PACK_CANONICAL_SUMS: "37ef1d9c0dfdf04ff25a0de96f523f3b9dba14e864dc00550f2cc40a7473f12c bb.assets.interior-1.0.1.zip;10c10a91168b69f717a17d77482f922af2b1b1112e116c1f791005ad4fb7640a bb.assets.interior-1.0.1.manifest.json;ba0cf722554c133dcc1599e20568243800423091a439c1a0f724aef1b9025693 bb.assets.interior-1.0.1.manifest.json.sig;8f97d808b2f63b9c68c9900f95ec55cd9fa855cc238b8889badfa7a9a5543e4f bb.materials.core-1.0.1.zip;796add12ca0a6136a53bc60af8a36d5a20a8df3bc172151f3c135ba33b5ba0fa bb.materials.core-1.0.1.manifest.json;fb9d6d55229390251f374c9dcd086104114b9049f1039e962e183bf1da1d0ca7 bb.materials.core-1.0.1.manifest.json.sig"
+
+jobs:
+  identity:
+    name: Identity - candidate head, merge parents, trial tree e4eca8fe re-computed, executable paths identical
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          ref: ${{ env.CANDIDATE }}
+          fetch-depth: 0
+          path: cand
+      - name: Identity checks
+        run: |
+          set -euo pipefail
+          mkdir -p ev; L=ev/identity.txt; cd cand
+          say(){ echo "$*" | tee -a ../$L; }
+          say "run=${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }} attempt=${{ github.run_attempt }} harness=${{ github.sha }}"
+          git fetch -q origin "+refs/heads/${CANDIDATE_BRANCH}:refs/remotes/origin/cand" "+refs/heads/phase03/integration:refs/remotes/origin/p3i" "+refs/pull/49/head:refs/remotes/origin/pr49"
+          say "checked_out=$(git rev-parse HEAD) tree=$(git rev-parse HEAD^{tree})"
+          test "$(git rev-parse HEAD)" = "$CANDIDATE"
+          say "remote ${CANDIDATE_BRANCH}=$(git rev-parse origin/cand)"; test "$(git rev-parse origin/cand)" = "$CANDIDATE"
+          say "remote phase03/integration=$(git rev-parse origin/p3i) (baseline $BASELINE: $([ "$(git rev-parse origin/p3i)" = "$BASELINE" ] && echo UNMOVED || echo MOVED))"
+          say "remote PR #49 head=$(git rev-parse origin/pr49) (expected $PR49_HEAD)"
+          say "merge $MERGE_COMMIT parents: $(git rev-list --parents -n1 $MERGE_COMMIT | cut -d' ' -f2-)"
+          test "$(git rev-list --parents -n1 $MERGE_COMMIT | cut -d' ' -f2-)" = "$BASELINE $PR49_HEAD"
+          git merge-base --is-ancestor $MERGE_COMMIT $CANDIDATE
+          git merge-base --is-ancestor $ACCEPTED_EXE $PR49_HEAD
+          say "merge tree $(git rev-parse $MERGE_COMMIT^{tree}); merge-tree(baseline, PR49 head) $(git merge-tree --write-tree $BASELINE $PR49_HEAD)"
+          test "$(git rev-parse $MERGE_COMMIT^{tree})" = "$(git merge-tree --write-tree $BASELINE $PR49_HEAD)"
+          T=$(git merge-tree --write-tree $BASELINE $ACCEPTED_EXE); say "re-computed trial tree merge-tree($BASELINE, $ACCEPTED_EXE) = $T (expected $TRIAL_TREE)"
+          test "$T" = "$TRIAL_TREE"
+          say "closure commits $MERGE_COMMIT..$CANDIDATE:"; git log --format='  %H %s' $MERGE_COMMIT..$CANDIDATE | tee -a ../$L
+          bad=$(git diff --name-only $MERGE_COMMIT $CANDIDATE | grep -v "^$DOCS_DIR" || true); say "closure paths outside $DOCS_DIR: [${bad}]"; test -z "$bad"
+          bad=$(git diff --name-only $ACCEPTED_EXE $PR49_HEAD | grep -v "^$DOCS_DIR" || true); say "9ee3102..af8f555 paths outside $DOCS_DIR: [${bad}]"; test -z "$bad"
+          say "== git diff --name-status $TRIAL_TREE $CANDIDATE (all paths)"; git diff --name-status $TRIAL_TREE $CANDIDATE | tee -a ../$L
+          bad=$(git diff --name-only $TRIAL_TREE $CANDIDATE | grep -v "^$DOCS_DIR" || true); say "candidate vs trial tree, paths outside $DOCS_DIR: [${bad}]"; test -z "$bad"
+          say "== top-level tree entries (trial | candidate)"
+          diff <(git ls-tree $TRIAL_TREE) <(git ls-tree $CANDIDATE^{tree}) | tee -a ../$L || true
+          for p in .github/workflows CMakeLists.txt cmake contracts include src engines tools tests assets server packaging qa; do
+            a=$(git rev-parse "$TRIAL_TREE:$p" 2>/dev/null || echo absent); b=$(git rev-parse "$CANDIDATE:$p" 2>/dev/null || echo absent)
+            say "path $p trial=$a candidate=$b $([ "$a" = "$b" ] && echo IDENTICAL || echo DIFFER)"; test "$a" = "$b"
+          done
+          d1=$(git rev-parse "$TRIAL_TREE:docs"); d2=$(git rev-parse "$CANDIDATE:docs"); say "path docs trial=$d1 candidate=$d2 (differs only under $DOCS_DIR, see above)"
+          say "PASS identity"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with: { name: int01-part-identity, path: ev, retention-days: 30 }
+
+  engine:
+    name: Windows x64 - author engine suites at the candidate (rebuild compared by digest, never published)
+    needs: identity
+    runs-on: windows-2025
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - name: Git line endings
+        shell: pwsh
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          ref: ${{ env.CANDIDATE }}
+          fetch-depth: 1
+      - name: Source SHA
+        shell: pwsh
+        run: |
+          $sha = (git rev-parse HEAD).Trim(); if ($sha -ne $env:CANDIDATE) { throw "checked out $sha" }
+          "BB_SHA=$sha" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c   # v2.34.0
+        with: { msystem: UCRT64, release: true, update: false }
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: msys2-pkg-cache
+          key: msys2-ucrt64-${{ hashFiles('tools/ci/msys2-ucrt64.lock') }}
+      - name: Locked toolchain
+        run: |
+          mkdir -p evidence
+          bash tools/ci/msys2_install_locked.sh tools/ci/msys2-ucrt64.lock msys2-pkg-cache 2>&1 | tail -3
+          { echo "source_sha=$BB_SHA"; echo "runner=windows-2025 msystem=$MSYSTEM"; echo "lock_sha256=$(sha256sum tools/ci/msys2-ucrt64.lock | cut -d' ' -f1)";
+            gcc --version | head -1; cmake --version | head -1; echo "ninja $(ninja --version)"; python --version; } | tee evidence/toolchain.txt
+      - name: Reproducibility probe - rebuild with the accepted build identity (9ee3102) from the candidate tree; digests only
+        id: t_repro
+        continue-on-error: true
+        run: |
+          set -eo pipefail
+          A=${ACCEPTED_EXE}; R=evidence/repro; mkdir -p $R
+          cmake -S engines/director -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DDIR_BUILD_INFO="ph05-adopt ${A::12} windows-x64 mingw-ucrt" \
+            -DDIR_ENGINE_VERSION=$DIR_VERSION -DCMAKE_EXE_LINKER_FLAGS="$LINK_FLAGS" -DCMAKE_SHARED_LINKER_FLAGS="$LINK_FLAGS" > $R/configure.log 2>&1
+          cmake --build build -j4 > $R/build.log 2>&1
+          ./build/dir_describe.exe $R/engine.manifest.json
+          python tools/director/package.py --engine-dll build/bb_director.dll --engine-manifest $R/engine.manifest.json --packs engines/director/packs --version $DIR_VERSION --out repro-dist \
+            --source-sha $A --packs-source-sha $PACK_SOURCE_SHA --licenses engines/director/licenses/THIRD_PARTY_NOTICES.txt docs/development/phase05/agents/M-DIRECTOR/DEPENDENCY_LICENSE_INVENTORY.md > $R/package.log 2>&1
+          cp repro-dist/SHA256SUMS.txt $R/repro_SHA256SUMS.txt
+          c(){ [ "$1" = "$2" ] && echo IDENTICAL || echo DIFFER; }
+          d=$(sha256sum build/bb_director.dll | cut -d' ' -f1); e=$(sha256sum $R/engine.manifest.json | cut -d' ' -f1)
+          z=$(sha256sum repro-dist/bb.director-0.6.0.zip | cut -d' ' -f1); m=$(sha256sum repro-dist/bb.director-0.6.0.manifest.json | cut -d' ' -f1)
+          { echo "repro (candidate tree, build info + provenance of $A) vs accepted 0.6.0:"
+            echo "dll $d accepted $ACC_DLL $(c $d $ACC_DLL)"; echo "engine.manifest $e accepted $ACC_ENGINE_MANIFEST $(c $e $ACC_ENGINE_MANIFEST)"
+            echo "archive $z accepted $ACC_ARCHIVE $(c $z $ACC_ARCHIVE)"; echo "manifest $m accepted $ACC_MANIFEST $(c $m $ACC_MANIFEST)"
+            echo "note: these bytes are a probe only; they are deleted on the runner and never uploaded"; } | tee $R/repro_compare.txt
+          rm -rf build repro-dist
+      - name: Configure + build at the candidate (author recipe, candidate SHA embedded)
+        run: |
+          cmake -S engines/director -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DDIR_BUILD_INFO="ph05-adopt ${BB_SHA::12} windows-x64 mingw-ucrt" \
+            -DDIR_ENGINE_VERSION=$DIR_VERSION -DCMAKE_EXE_LINKER_FLAGS="$LINK_FLAGS" -DCMAKE_SHARED_LINKER_FLAGS="$LINK_FLAGS" 2>&1 | tee evidence/configure.log
+          cmake --build build -j4 2>&1 | tee evidence/build.log
+          test ${PIPESTATUS[0]} -eq 0
+          ls -la build/*.dll build/*.exe | tee evidence/build_listing.txt
+      - name: Test - module export surface + DLL dependency closure
+        id: t_closure
+        continue-on-error: true
+        run: |
+          set -e
+          objdump -p build/bb_director.dll | awk '/\[Ordinal\/Name Pointer\] Table/{f=1;next} f&&/\[ *[0-9]+\]/{print $NF} f&&/^$/{if(f)exit}' | tee evidence/bb_director_exports.txt
+          test "$(cat evidence/bb_director_exports.txt)" = "bbf_module_entry"
+          for f in build/bb_director.dll build/*.exe; do echo "== $f"; ldd "$f"; done > evidence/dll_dependencies.txt
+          if grep -vi "/c/windows" evidence/dll_dependencies.txt | grep -E "=> /" ; then echo "non-system dependency"; exit 1; fi
+          echo "closure=system-only" | tee -a evidence/dll_dependencies.txt
+      - name: Test - dir_tests
+        id: t_unit
+        continue-on-error: true
+        run: |
+          set +e
+          ./build/dir_tests.exe "$PWD" build/bb_director.dll evidence/dir_tests > evidence/dir_tests.log 2>&1; rc=$?
+          grep -E "FAIL|SUMMARY|adopt\.|m02.f1_" evidence/dir_tests.log; echo "exit=$rc" | tee -a evidence/dir_tests.log
+          test $rc -eq 0 && grep -qE "SUMMARY dir_tests pass=[0-9]+ fail=0" evidence/dir_tests.log
+      - name: Test - interaction harness
+        id: t_interact
+        continue-on-error: true
+        run: |
+          set +e
+          ./build/dir_interact.exe "$PWD" evidence/interact 90 > evidence/interact.log 2>&1; rc=$?
+          cat evidence/interact.log; echo "exit=$rc" | tee -a evidence/interact.log
+          test $rc -eq 0
+      - name: Test - GPU backend absent / incompatible / failing / stalling -> bounded CPU fallback (test doubles; GPU not activated)
+        id: t_gpu_fallback
+        continue-on-error: true
+        run: |
+          set +e; rc=0; E=evidence/gpu_fallback; mkdir -p $E
+          ./build/dir_gpu_harness.exe "$PWD" $E - missing > $E/missing.log 2>&1 || rc=1
+          ./build/dir_gpu_harness.exe "$PWD" $E build/bb3d_gpu_incompatible.dll incompatible > $E/incompatible.log 2>&1 || rc=1
+          for m in precheck_fail create_fail render_fail ok; do BB3D_FAKE_MODE=$m ./build/dir_gpu_harness.exe "$PWD" $E build/bb3d_gpu_fake.dll $m 6 2000 > $E/$m.log 2>&1 || rc=1; done
+          BB3D_FAKE_MODE=hang BB3D_FAKE_HANG_AT=3 BB3D_FAKE_HANG_MS=6000 ./build/dir_gpu_harness.exe "$PWD" $E build/bb3d_gpu_fake.dll hang 1 1500 > $E/hang.log 2>&1 || rc=1
+          grep -hE "FAIL|SUMMARY|stall|refused" $E/*.log
+          test $rc -eq 0
+      - name: Package on the runner (digests only - NOT a 0.6.0 publication) + canonical pack identity
+        id: t_package
+        continue-on-error: true
+        run: |
+          set -e
+          ./build/dir_describe.exe evidence/engine.manifest.json && cat evidence/engine.manifest.json && echo
+          python tools/director/package.py --engine-dll build/bb_director.dll --engine-manifest evidence/engine.manifest.json --packs engines/director/packs --version $DIR_VERSION --out dist/cpu \
+            --source-sha $BB_SHA --packs-source-sha $PACK_SOURCE_SHA --licenses engines/director/licenses/THIRD_PARTY_NOTICES.txt docs/development/phase05/agents/M-DIRECTOR/DEPENDENCY_LICENSE_INVENTORY.md | tee evidence/packages.txt
+          cp dist/cpu/SHA256SUMS.txt evidence/candidate_build_SHA256SUMS.txt
+          echo "$PACK_CANONICAL_SUMS" | tr ';' '\n' | sed 's/ /  /' > evidence/pack_canonical_sums.txt
+          (cd dist/cpu && sha256sum -c ../../evidence/pack_canonical_sums.txt) | tee evidence/pack_identity_check.txt
+          c(){ [ "$1" = "$2" ] && echo IDENTICAL || echo DIFFER; }
+          d=$(sha256sum build/bb_director.dll | cut -d' ' -f1); e=$(sha256sum evidence/engine.manifest.json | cut -d' ' -f1)
+          z=$(sha256sum dist/cpu/bb.director-0.6.0.zip | cut -d' ' -f1); m=$(sha256sum dist/cpu/bb.director-0.6.0.manifest.json | cut -d' ' -f1)
+          { echo "candidate-SHA build (build info + provenance $BB_SHA) vs accepted 0.6.0:"
+            echo "dll $d accepted $ACC_DLL $(c $d $ACC_DLL)"; echo "engine.manifest $e accepted $ACC_ENGINE_MANIFEST $(c $e $ACC_ENGINE_MANIFEST)"
+            echo "archive $z accepted $ACC_ARCHIVE $(c $z $ACC_ARCHIVE)"; echo "manifest $m accepted $ACC_MANIFEST $(c $m $ACC_MANIFEST)"
+            echo "rule (Q3-01): these runner bytes are NOT bb.director 0.6.0; they are not uploaded; the runnable artifact is the accepted package"; } | tee evidence/candidate_build_compare.txt
+      - name: Test - packaging rules
+        id: t_pkgrules
+        continue-on-error: true
+        run: |
+          set -eo pipefail
+          python tools/director/test_packaging.py "$PWD" | tee evidence/test_packaging.txt
+      - name: Remove runner-built packages (never uploaded)
+        if: always()
+        run: rm -rf dist build/*.dll
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with: { name: int01-part-engine, path: evidence/, retention-days: 30 }
+      - name: Gate
+        if: always()
+        run: |
+          echo "repro=${{ steps.t_repro.outcome }} (informative) closure=${{ steps.t_closure.outcome }} unit=${{ steps.t_unit.outcome }} interact=${{ steps.t_interact.outcome }} gpu_fallback=${{ steps.t_gpu_fallback.outcome }} package=${{ steps.t_package.outcome }} pkgrules=${{ steps.t_pkgrules.outcome }}"
+          for o in "${{ steps.t_closure.outcome }}" "${{ steps.t_unit.outcome }}" "${{ steps.t_interact.outcome }}" "${{ steps.t_gpu_fallback.outcome }}" "${{ steps.t_package.outcome }}" "${{ steps.t_pkgrules.outcome }}"; do
+            test "$o" = success || { echo "GATE FAIL"; exit 1; }
+          done
+          echo "GATE PASS"
+
+  host:
+    name: Windows x64 - author product-host suite dir_host on the candidate tree with the ACCEPTED bb.director 0.6.0
+    needs: identity
+    runs-on: windows-2025
+    timeout-minutes: 75
+    defaults:
+      run:
+        shell: msys2 {0}
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Git line endings
+        shell: pwsh
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          ref: ${{ env.CANDIDATE }}
+          fetch-depth: 1
+      - name: Accepted package - artifact digest, run head/conclusion, per-file sums, pinned identities
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ((git rev-parse HEAD).Trim() -ne $env:CANDIDATE) { throw "checkout" }
+          New-Item -ItemType Directory -Force evidence_host, canon | Out-Null; $L = 'evidence_host/accepted_package_verification.txt'
+          $H = @{ Authorization = "Bearer $env:GH_TOKEN"; Accept = 'application/vnd.github+json' }
+          $run = Invoke-RestMethod -Headers $H "https://api.github.com/repos/${{ github.repository }}/actions/runs/$env:ACC_RUN"
+          if ($run.head_sha -ne $env:ACCEPTED_EXE -or $run.conclusion -ne 'success') { throw "run $($run.head_sha) $($run.conclusion)" }
+          $a = Invoke-RestMethod -Headers $H "https://api.github.com/repos/${{ github.repository }}/actions/artifacts/$env:ACC_ARTIFACT"
+          if ($a.name -ne 'director-adopt-packages' -or $a.workflow_run.id -ne [int64]$env:ACC_RUN -or $a.expired) { throw "artifact meta" }
+          Invoke-WebRequest -Headers $H -Uri "https://api.github.com/repos/${{ github.repository }}/actions/artifacts/$env:ACC_ARTIFACT/zip" -OutFile accepted.zip
+          $d = (Get-FileHash accepted.zip -Algorithm SHA256).Hash.ToLower()
+          "artifact $env:ACC_ARTIFACT run $env:ACC_RUN head $($run.head_sha) conclusion $($run.conclusion) zip $d github $($a.digest) pinned $env:ACC_ZIP_SHA" | Tee-Object -Append $L
+          if ("sha256:$d" -ne $a.digest -or $d -ne $env:ACC_ZIP_SHA) { throw "zip digest" }
+          Expand-Archive accepted.zip canon -Force
+      - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c   # v2.34.0
+        with: { msystem: UCRT64, release: true, update: false }
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: msys2-pkg-cache
+          key: msys2-ucrt64-${{ hashFiles('tools/ci/msys2-ucrt64.lock') }}
+      - name: Locked toolchain + accepted package identity
+        run: |
+          set -eo pipefail
+          bash tools/ci/msys2_install_locked.sh tools/ci/msys2-ucrt64.lock msys2-pkg-cache 2>&1 | tail -3
+          L=evidence_host/accepted_package_verification.txt
+          (cd canon && sha256sum -c SHA256SUMS.txt) | tee -a $L
+          chk(){ h=$(sha256sum "$1" | cut -d' ' -f1); echo "pinned $1 $h $([ "$h" = "$2" ] && echo OK || echo MISMATCH)" | tee -a $L; [ "$h" = "$2" ]; }
+          chk canon/bb.director-0.6.0.zip $ACC_ARCHIVE; chk canon/bb.director-0.6.0.manifest.json $ACC_MANIFEST
+          python -c "import zipfile; zipfile.ZipFile('canon/bb.director-0.6.0.zip').extractall('x')"
+          chk x/bb_director.dll $ACC_DLL; chk x/engine.manifest.json $ACC_ENGINE_MANIFEST
+          python - <<'PY' | tee -a evidence_host/accepted_package_verification.txt
+          import json; m = json.load(open("canon/bb.director-0.6.0.manifest.json", encoding="utf-8"))
+          print("manifest id", m["id"], "version", m["version"], "source_sha", m["provenance"]["source_sha"], "capabilities", m["capabilities"])
+          assert m["version"] == "0.6.0" and m["provenance"]["source_sha"] == "9ee3102bff6e389f37aa240519d51ba1d9009756" and m["capabilities"] == ["director@1"]
+          PY
+          echo "$PACK_CANONICAL_SUMS" | tr ';' '\n' | sed 's/ /  /' > pack_sums.txt; (cd canon && sha256sum -c ../pack_sums.txt) | tee -a $L
+          echo "PASS accepted package" | tee -a $L
+      - name: Build dir_host against the candidate tree (real bb_packages_testtrust + bbf_core + bbf_pkg_gate.c)
+        run: |
+          set -eo pipefail
+          cmake -S . -B corebuild -G Ninja -DCMAKE_BUILD_TYPE=Release -DBB_FETCH_DEPS=ON -DBB_BUILD_TESTS=ON -DBB_WERROR=OFF \
+            -DBB_DEPS_DIR="$PWD/deps-cache" -DCMAKE_EXE_LINKER_FLAGS="-static" \
+            -DCMAKE_PROJECT_INCLUDE="$PWD/engines/director/tests/host/dir_host_inject.cmake" > evidence_host/configure.txt 2>&1 || { tail -40 evidence_host/configure.txt; exit 1; }
+          cmake --build corebuild --target dir_host -j4 2>&1 | tail -3
+          ldd corebuild/dir_host.exe | tee evidence_host/dir_host_dependencies.txt
+          sha256sum corebuild/dir_host.exe | tee -a evidence_host/dir_host_dependencies.txt
+      - name: Test - product host suite under an ASCII root
+        id: t_ascii
+        continue-on-error: true
+        run: |
+          set +e
+          R="C:/bb int01 ascii"; rm -rf "/c/bb int01 ascii"
+          ./corebuild/dir_host.exe "$R/root" "$(cygpath -m "$PWD/canon")" "$(cygpath -m "$PWD/engines/director/packs")" "$R/out" "$DIR_VERSION" "$PACK_VERSION" > evidence_host/dir_host_ascii.txt 2>&1; rc=$?
+          cat evidence_host/dir_host_ascii.txt; echo "exit=$rc" | tee -a evidence_host/dir_host_ascii.txt
+          mkdir -p evidence_host/ascii && cp "/c/bb int01 ascii/out/"*.png "/c/bb int01 ascii/out/"*.json evidence_host/ascii/ 2>/dev/null
+          test $rc -eq 0 && grep -qE "SUMMARY dir_host pass=[0-9]+ fail=0" evidence_host/dir_host_ascii.txt
+      - name: Test - product host suite under a Persian / mixed-Unicode root
+        id: t_unicode
+        continue-on-error: true
+        run: |
+          set +e
+          U="/c/bb int01 پوشه‌ها ü ✓"; rm -rf "$U"
+          ./corebuild/dir_host.exe "$(cygpath -m "$U")/root" "$(cygpath -m "$PWD/canon")" "$(cygpath -m "$PWD/engines/director/packs")" "$(cygpath -m "$U")/خروجی" "$DIR_VERSION" "$PACK_VERSION" > evidence_host/dir_host_unicode.txt 2>&1; rc=$?
+          cat evidence_host/dir_host_unicode.txt; echo "exit=$rc" | tee -a evidence_host/dir_host_unicode.txt
+          mkdir -p evidence_host/unicode && cp "$U/خروجی/"*.png "$U/خروجی/"*.json evidence_host/unicode/ 2>/dev/null
+          ls "$U/root/packages/store" | tee -a evidence_host/dir_host_unicode.txt
+          test $rc -eq 0 && grep -qE "SUMMARY dir_host pass=[0-9]+ fail=0" evidence_host/dir_host_unicode.txt
+      - name: Test - ASCII and Unicode installations render byte-identical images
+        id: t_compare
+        continue-on-error: true
+        run: |
+          set +e; rc=0
+          for f in host_wide.png host_vertical_9x16.png host_unpinned_placeholder.png legacy_dev_wide.png studio_shot_wide.png studio_orbit.png studio_vertical_9x16.png; do
+            a=$(sha256sum "evidence_host/ascii/$f" 2>/dev/null | cut -d' ' -f1); b=$(sha256sum "evidence_host/unicode/$f" 2>/dev/null | cut -d' ' -f1)
+            echo "$f ascii=$a unicode=$b $([ -n "$a" ] && [ "$a" = "$b" ] && echo IDENTICAL || echo DIFFER)" | tee -a evidence_host/compare.txt
+            [ -n "$a" ] && [ "$a" = "$b" ] || rc=1
+          done
+          for d in ascii unicode; do test -f evidence_host/$d/host_report.json && grep -q '"fail":0' evidence_host/$d/host_report.json || { echo "$d host_report.json missing or failing"; rc=1; }; done
+          python tools/director/png_stats.py evidence_host/ascii/host_wide.png evidence_host/ascii/host_unpinned_placeholder.png | tee evidence_host/png_stats.txt
+          python tools/director/png_stats.py --expect-no-placeholder evidence_host/ascii/host_wide.png evidence_host/ascii/host_vertical_9x16.png --expect-placeholder evidence_host/ascii/host_unpinned_placeholder.png >> evidence_host/png_stats.txt 2>&1 || rc=1
+          echo "golden host_wide (accepted, run 48560765718) fdb66729d0911ad3b88f24a1e1ff7c5cdd76f72636a8d92d9dc87e3302756941; this run $(sha256sum evidence_host/ascii/host_wide.png | cut -d' ' -f1)" | tee -a evidence_host/compare.txt
+          test "$(sha256sum evidence_host/ascii/host_wide.png | cut -d' ' -f1)" = fdb66729d0911ad3b88f24a1e1ff7c5cdd76f72636a8d92d9dc87e3302756941 || rc=1
+          test $rc -eq 0
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with: { name: int01-part-host, path: evidence_host/, retention-days: 30 }
+      - name: Gate
+        if: always()
+        run: |
+          echo "ascii=${{ steps.t_ascii.outcome }} unicode=${{ steps.t_unicode.outcome }} compare=${{ steps.t_compare.outcome }}"
+          for o in "${{ steps.t_ascii.outcome }}" "${{ steps.t_unicode.outcome }}" "${{ steps.t_compare.outcome }}"; do test "$o" = success || { echo "GATE FAIL"; exit 1; }; done
+          echo "GATE PASS"
+
+  qa03-probe:
+    name: Windows x64 - QA03 probe (real pm + host, accepted package) on the candidate tree
+    needs: identity
+    runs-on: windows-2025
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: msys2 {0}
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Git line endings
+        shell: pwsh
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          path: qa-src
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          ref: ${{ env.CANDIDATE }}
+          path: impl
+          fetch-depth: 1
+      - name: Provenance
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force ev | Out-Null
+          $h = (git -C impl rev-parse HEAD).Trim()
+          "harness=$((git -C qa-src rev-parse HEAD).Trim()) qa03_sources=PR #54 2510791 run=${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }} tree_under_test=$h tree=$((git -C impl rev-parse 'HEAD^{tree}').Trim())" | Tee-Object ev/provenance.txt
+          if ($h -ne $env:CANDIDATE) { throw "candidate checkout $h" }
+      - name: Exact artifacts (digest, run, head SHA, per-file sums, identities)
+        shell: pwsh
+        run: ./qa-src/qa/phase05/director/adopt03/fetch_qa03.ps1 -Repo ${{ github.repository }}
+      - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c   # v2.34.0
+        with: { msystem: UCRT64, release: true, update: false }
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: msys2-pkg-cache
+          key: msys2-ucrt64-${{ hashFiles('impl/tools/ci/msys2-ucrt64.lock') }}
+      - name: Locked toolchain
+        run: |
+          set -eo pipefail
+          bash impl/tools/ci/msys2_install_locked.sh impl/tools/ci/msys2-ucrt64.lock msys2-pkg-cache 2>&1 | tail -3
+          { echo "lock_sha256=$(sha256sum impl/tools/ci/msys2-ucrt64.lock | cut -d' ' -f1)"; gcc --version | head -1; cmake --version | head -1; python --version; } | tee ev/toolchain.txt
+      - name: Build qa03_probe against the candidate tree
+        run: |
+          set -eo pipefail
+          cmake -S impl -B qb -G Ninja -DCMAKE_BUILD_TYPE=Release -DBB_FETCH_DEPS=ON -DBB_BUILD_TESTS=ON -DBB_WERROR=OFF \
+            -DBB_DEPS_DIR="$PWD/deps-cache" -DCMAKE_EXE_LINKER_FLAGS="-static" \
+            -DCMAKE_PROJECT_INCLUDE="$PWD/qa-src/qa/phase05/director/adopt03/qa03_inject.cmake" > ev/configure.txt 2>&1 || { tail -40 ev/configure.txt; exit 1; }
+          cmake --build qb --target qa03_probe -j4 2>&1 | tee ev/build.txt | tail -5
+          test ${PIPESTATUS[0]} -eq 0
+          ldd qb/qa03_probe.exe | tee ev/qa03_probe_dependencies.txt
+          sha256sum qb/qa03_probe.exe | tee -a ev/toolchain.txt
+      - name: Candidate tree unmodified by the build
+        shell: pwsh
+        run: |
+          $s = git -C impl status --porcelain --untracked-files=no; "tracked changes in impl: [$($s -join '; ')]" | Tee-Object ev/impl_status.txt
+          if ($s) { throw "candidate tree modified" }
+      - name: Legacy layout (accepted 0.5.2 and 0.6.0 DLLs, canonical packs, no package manager)
+        run: |
+          set -eo pipefail
+          python - <<'PY'
+          import zipfile, os
+          L = "C:/qa03 legacy"
+          for z, d in [("art/accepted052/bb.director-0.5.2.zip", "bb.director/0.5.2"), ("art/canon/bb.director-0.6.0.zip", "bb.director/0.6.0"),
+                       ("art/canon/bb.materials.core-1.0.1.zip", "bb.materials.core/1.0.1"), ("art/canon/bb.assets.interior-1.0.1.zip", "bb.assets.interior/1.0.1")]:
+              os.makedirs(os.path.join(L, d), exist_ok=True); zipfile.ZipFile(z).extractall(os.path.join(L, d))
+          print("legacy layout ready")
+          PY
+      - name: Probe - main under an ASCII root
+        id: t_main_ascii
+        continue-on-error: true
+        run: |
+          set +e
+          C="$(cygpath -m "$PWD/art/canon")"; O="$(cygpath -m "$PWD/art/oldcanon")"
+          timeout 1500 ./qb/qa03_probe.exe main "C:/qa03 ascii/root" "$C" "$O" "C:/qa03 ascii/out" > ev/main_ascii.txt 2>&1; rc=$?
+          cat ev/main_ascii.txt; echo "exit=$rc" | tee -a ev/main_ascii.txt
+          mkdir -p ev/ascii; cp "/c/qa03 ascii/out/"*.png "/c/qa03 ascii/out/"*.json ev/ascii/ 2>/dev/null
+          test $rc -eq 0 && grep -qE "SUMMARY qa03 - main pass=[0-9]+ fail=0" ev/main_ascii.txt
+      - name: Probe - main under a mixed Unicode root
+        id: t_main_unicode
+        continue-on-error: true
+        run: |
+          set +e
+          U="/c/qa03 مسیرِ‌نصب 東京 ü 😀"; rm -rf "$U"
+          C="$(cygpath -m "$PWD/art/canon")"; O="$(cygpath -m "$PWD/art/oldcanon")"
+          timeout 1500 ./qb/qa03_probe.exe main "$(cygpath -m "$U")/ریشه" "$C" "$O" "$(cygpath -m "$U")/خروجی 出力" > ev/main_unicode.txt 2>&1; rc=$?
+          cat ev/main_unicode.txt; echo "exit=$rc" | tee -a ev/main_unicode.txt
+          mkdir -p ev/unicode; cp "$U/خروجی 出力/"*.png "$U/خروجی 出力/"*.json ev/unicode/ 2>/dev/null
+          ls "$U/ریشه/packages/store" | tee -a ev/main_unicode.txt
+          test $rc -eq 0 && grep -qE "SUMMARY qa03 - main pass=[0-9]+ fail=0" ev/main_unicode.txt
+      - name: Probe - tamper refusal
+        id: t_tamper
+        continue-on-error: true
+        run: |
+          set +e
+          U="/c/qa03 مسیرِ‌نصب 東京 ü 😀/tamper"; rm -rf "$U"
+          timeout 1500 ./qb/qa03_probe.exe tamper "$(cygpath -m "$U")" "$(cygpath -m "$PWD/art/canon")" "$(cygpath -m "$U")/out" > ev/tamper.txt 2>&1; rc=$?
+          cat ev/tamper.txt; echo "exit=$rc" | tee -a ev/tamper.txt
+          test $rc -eq 0 && grep -qE "SUMMARY qa03 - tamper pass=[0-9]+ fail=0" ev/tamper.txt
+      - name: Probe - preservation, accepted 0.5.2 vs 0.6.0
+        id: t_legacy
+        continue-on-error: true
+        run: |
+          set +e
+          timeout 1500 ./qb/qa03_probe.exe legacy "C:/qa03 legacy" "C:/qa03 legacy-out" > ev/legacy.txt 2>&1; rc=$?
+          cat ev/legacy.txt; echo "exit=$rc" | tee -a ev/legacy.txt
+          mkdir -p ev/legacy; cp "/c/qa03 legacy-out/"*.png ev/legacy/ 2>/dev/null
+          test $rc -eq 0 && grep -qE "SUMMARY qa03 - legacy pass=[0-9]+ fail=0" ev/legacy.txt
+      - name: Compare - ASCII vs Unicode installations byte-identical
+        id: t_compare
+        continue-on-error: true
+        run: |
+          set +e; rc=0
+          for f in qa_host_wide.png qa_unpinned_placeholder.png qa_busy.png qa_deadline_ok.png qa_conc_0.png qa_after_reload.png; do
+            a=$(sha256sum "ev/ascii/$f" 2>/dev/null | cut -d' ' -f1); b=$(sha256sum "ev/unicode/$f" 2>/dev/null | cut -d' ' -f1)
+            echo "$f ascii=$a unicode=$b $([ -n "$a" ] && [ "$a" = "$b" ] && echo IDENTICAL || echo DIFFER)" | tee -a ev/compare.txt
+            [ -n "$a" ] && [ "$a" = "$b" ] || rc=1
+          done
+          test $rc -eq 0
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with: { name: int01-part-qa03, path: ev, retention-days: 30 }
+      - name: Gate
+        if: always()
+        run: |
+          echo "main_ascii=${{ steps.t_main_ascii.outcome }} main_unicode=${{ steps.t_main_unicode.outcome }} tamper=${{ steps.t_tamper.outcome }} legacy=${{ steps.t_legacy.outcome }} compare=${{ steps.t_compare.outcome }}"
+          for o in "${{ steps.t_main_ascii.outcome }}" "${{ steps.t_main_unicode.outcome }}" "${{ steps.t_tamper.outcome }}" "${{ steps.t_legacy.outcome }}" "${{ steps.t_compare.outcome }}"; do
+            test "$o" = success || { echo "GATE FAIL"; exit 1; }
+          done
+          echo "GATE PASS"
+
+  contract-validate:
+    name: Contract validation of every engine output at the candidate (hash-pinned contract toolchain)
+    needs: engine
+    if: always() && needs.engine.result != 'skipped'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          ref: ${{ env.CANDIDATE }}
+          fetch-depth: 1
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
+        with: { name: int01-part-engine, path: evidence }
+      - name: Validate outputs + engine manifest
+        run: |
+          set -eo pipefail
+          mkdir -p cv
+          python3 -m venv .venv
+          .venv/bin/pip install --disable-pip-version-check --no-deps --require-hashes --only-binary=:all: -r tools/contracts/requirements.txt > /dev/null
+          .venv/bin/python tools/director/validate_outputs.py evidence/dir_tests --report cv/contract_outputs.json | tee cv/contract_outputs.txt
+          .venv/bin/python tools/director/ed25519_test.py | tee cv/ed25519_test.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with: { name: int01-part-contract, path: cv, retention-days: 30 }
+
+  publish:
+    name: Publish - runnable (accepted bb.director 0.6.0 + packs 1.0.1) and evidence (logs, SHA256SUMS, identity)
+    needs: [identity, engine, host, qa03-probe, contract-validate]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Runnable - accepted package, digest-verified (no CI-built bytes)
+        run: |
+          set -euo pipefail
+          A="https://api.github.com/repos/${{ github.repository }}"; H=(-H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json")
+          mkdir -p ev run/director-cpu-0.6.0; L=ev/runnable_identity.txt
+          curl -fsS "${H[@]}" "$A/actions/runs/$ACC_RUN" > r.json; curl -fsS "${H[@]}" "$A/actions/artifacts/$ACC_ARTIFACT" > a.json
+          test "$(jq -r .head_sha r.json)" = "$ACCEPTED_EXE"; test "$(jq -r .conclusion r.json)" = success
+          test "$(jq -r .name a.json)" = director-adopt-packages; test "$(jq -r .workflow_run.id a.json)" = "$ACC_RUN"
+          curl -fsSL "${H[@]}" -o accepted.zip "$A/actions/artifacts/$ACC_ARTIFACT/zip"
+          z=$(sha256sum accepted.zip | cut -d' ' -f1)
+          echo "source artifact $ACC_ARTIFACT (run $ACC_RUN @ $ACCEPTED_EXE) zip $z github $(jq -r .digest a.json) pinned $ACC_ZIP_SHA" | tee $L
+          test "sha256:$z" = "$(jq -r .digest a.json)"; test "$z" = "$ACC_ZIP_SHA"
+          R=run/director-cpu-0.6.0; (cd $R && unzip -q ../../accepted.zip && sha256sum -c SHA256SUMS.txt) | tee -a $L
+          chk(){ h=$(sha256sum "$1" | cut -d' ' -f1); echo "pinned $(basename $1) $h $([ "$h" = "$2" ] && echo OK || echo MISMATCH)" | tee -a $L; [ "$h" = "$2" ]; }
+          chk $R/bb.director-0.6.0.zip $ACC_ARCHIVE; chk $R/bb.director-0.6.0.manifest.json $ACC_MANIFEST
+          mkdir -p x && (cd x && unzip -q ../$R/bb.director-0.6.0.zip); chk x/bb_director.dll $ACC_DLL; chk x/engine.manifest.json $ACC_ENGINE_MANIFEST
+          echo "$PACK_CANONICAL_SUMS" | tr ';' '\n' | sed 's/ /  /' > ps.txt; (cd $R && sha256sum -c ../../ps.txt) | tee -a $L
+          { echo "PH05-M-INT01 runnable artifact - bb.director 0.6.0 + asset packs 1.0.1 (TEST signatures only; engineering, not a release)"
+            echo "integration candidate ${CANDIDATE_BRANCH} @ ${CANDIDATE} (merge ${MERGE_COMMIT})"
+            echo "accepted package: run ${ACC_RUN} @ ${ACCEPTED_EXE}, artifact ${ACC_ARTIFACT} zip ${ACC_ZIP_SHA} (bytes carried unchanged)"
+            echo "bb.director 0.6.0 archive ${ACC_ARCHIVE} manifest ${ACC_MANIFEST} dll ${ACC_DLL} engine.manifest ${ACC_ENGINE_MANIFEST}"
+            echo "SUPERSEDED, NOT FOR USE: 0.6.0 build of run 48558976976 @ 3a30ac845d4ff112a875b6d17c75b6a0c0fa6ab2, archive ab3ec3c8f85f828c62d244c43a988d1e4b662e5ee0402b8629ce02e237642ae7"; } > $R/INT01_IDENTITY.txt
+          echo "PASS runnable = accepted bytes" | tee -a $L
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        id: up_run
+        with:
+          name: int01-director-cpu-runnable-bb.director-0.6.0
+          path: run/
+          retention-days: 90
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
+        with: { pattern: int01-part-*, path: parts }
+      - name: Evidence - identity record, job results, SHA256SUMS
+        run: |
+          set -euo pipefail
+          mkdir -p evidence; cp -r parts/* evidence/ 2>/dev/null || true; cp ev/runnable_identity.txt evidence/
+          { echo "PH05-M-INT01 exact-candidate integration CI"
+            echo "run=${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }} attempt=${{ github.run_attempt }} harness=${{ github.sha }}"
+            echo "candidate=${CANDIDATE} branch=${CANDIDATE_BRANCH} merge=${MERGE_COMMIT} parents=${BASELINE},${PR49_HEAD} trial_tree=${TRIAL_TREE}"
+            echo "jobs: identity=${{ needs.identity.result }} engine=${{ needs.engine.result }} host=${{ needs.host.result }} qa03-probe=${{ needs.qa03-probe.result }} contract-validate=${{ needs.contract-validate.result }}"
+            echo "runnable artifact id=${{ steps.up_run.outputs.artifact-id }} digest=sha256:${{ steps.up_run.outputs.artifact-digest }}"
+            echo "bb.director 0.6.0 bound: archive ${ACC_ARCHIVE} manifest ${ACC_MANIFEST} dll ${ACC_DLL}"; } > evidence/INT01_IDENTITY.txt
+          (cd evidence && find . -type f ! -name SHA256SUMS.txt -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS.txt)
+          cat evidence/INT01_IDENTITY.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        id: up_ev
+        with:
+          name: int01-director-cpu-evidence
+          path: evidence/
+          retention-days: 90
+      - name: Remove intermediate part artifacts (only runnable + evidence remain)
+        run: |
+          A="https://api.github.com/repos/${{ github.repository }}"
+          for id in $(curl -fsS -H "Authorization: Bearer $GH_TOKEN" "$A/actions/runs/${{ github.run_id }}/artifacts?per_page=100" | jq -r '.artifacts[] | select(.name|startswith("int01-part-")) | .id'); do
+            curl -fsS -X DELETE -H "Authorization: Bearer $GH_TOKEN" "$A/actions/artifacts/$id" && echo "deleted part $id"
+          done
+          echo "runnable id=${{ steps.up_run.outputs.artifact-id }} digest=${{ steps.up_run.outputs.artifact-digest }}; evidence id=${{ steps.up_ev.outputs.artifact-id }} digest=${{ steps.up_ev.outputs.artifact-digest }}"
+      - name: Gate - every job must have succeeded
+        run: |
+          for r in "${{ needs.identity.result }}" "${{ needs.engine.result }}" "${{ needs.host.result }}" "${{ needs.qa03-probe.result }}" "${{ needs.contract-validate.result }}"; do
+            test "$r" = success || { echo "GATE FAIL"; exit 1; }
+          done
+          echo "GATE PASS"

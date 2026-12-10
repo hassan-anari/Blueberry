@@ -236,6 +236,7 @@ jobs:
             echo "$f ascii=$a unicode=$b $([ -n "$a" ] && [ "$a" = "$b" ] && echo IDENTICAL || echo DIFFER)" | tee -a evidence_host/compare.txt
             [ -n "$a" ] && [ "$a" = "$b" ] || rc=1
           done
+          for d in ascii unicode; do test -f evidence_host/$d/host_report.json && grep -q '"fail":0' evidence_host/$d/host_report.json || { echo "$d host_report.json missing or failing"; rc=1; }; done
           python tools/director/png_stats.py evidence_host/ascii/host_wide.png evidence_host/ascii/host_unpinned_placeholder.png | tee evidence_host/png_stats.txt
           python tools/director/png_stats.py --expect-no-placeholder evidence_host/ascii/host_wide.png evidence_host/ascii/host_vertical_9x16.png --expect-placeholder evidence_host/ascii/host_unpinned_placeholder.png >> evidence_host/png_stats.txt 2>&1 || rc=1
           tail -3 evidence_host/png_stats.txt

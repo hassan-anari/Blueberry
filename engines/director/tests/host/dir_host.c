@@ -318,7 +318,7 @@ static void run_studio(void) {
     th = bbf_thread_start(studio_thread, &t); bbf_thread_join(th);
     t_case("S022.destroy_closes_open_session_and_releases", t.ok && (dir_engine_desc()->destroy(g_sm), 1) && bbf_pkg_lease_count(g_pm, "bb.assets.interior") == 0 && dir_assets_live() == 0 && bb3d_vfs_count() == 0,
            "leases %d live %d mounts %d", bbf_pkg_lease_count(g_pm, "bb.assets.interior"), dir_assets_live(), bb3d_vfs_count());
-    {   FILE *f; char p[1300]; snprintf(p, sizeof p, "%s/studio_shot_wide.sha256", OUT); if ((f = fopen(p, "wb"))) { fputs(t.note, f); fclose(f); } }
+    {   char p[1300]; snprintf(p, sizeof p, "%s/studio_shot_wide.sha256", OUT); bbf_write_file_atomic(p, t.note, strlen(t.note)); }   /* UTF-8 path */
 }
 
 /* legacy development-layout reference (static engine, explicit pack root, no host): the accepted pre-adoption path */
@@ -474,8 +474,9 @@ int main(int argc, char **argv) {
     t_case("H028.nothing_leased_at_exit", bbf_pkg_lease_count(g_pm, NULL) == 0 && dir_assets_live() == 0 && bb3d_vfs_count() == 0, NULL);
     bbf_pkg_close(g_pm);
     bbf_jobs_free(g_js);
-    {   FILE *f; snprintf(p, sizeof p, "%s/host_report.json", OUT);
-        if ((f = fopen(p, "wb"))) { fprintf(f, "{\"host_wide_sha256\":\"%s\",\"legacy_wide_sha256\":\"%s\",\"studio_wide_sha256\":\"%s\",\"pass\":%d,\"fail\":%d}\n", hhost, hlegacy, hstudio, t_pass, t_fail); fclose(f); } }
+    {   char rep[600]; snprintf(p, sizeof p, "%s/host_report.json", OUT);   /* UTF-8 path (bbf platform wide API) */
+        snprintf(rep, sizeof rep, "{\"host_wide_sha256\":\"%s\",\"legacy_wide_sha256\":\"%s\",\"studio_wide_sha256\":\"%s\",\"pass\":%d,\"fail\":%d}\n", hhost, hlegacy, hstudio, t_pass, t_fail);
+        bbf_write_file_atomic(p, rep, strlen(rep)); }
     (void)hcross;
     return t_summary("dir_host");
 }

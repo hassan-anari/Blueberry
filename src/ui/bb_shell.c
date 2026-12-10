@@ -872,10 +872,10 @@ static const selftest_shot selftest_shots_default[] = {   /* uia = 1: an in-proc
     { "PLAN-01", 0, 1, 1280, 720, 0, 0, 0, NULL },  { "PLAN-04", 0, 0, 1600, 1000, 0, 0, 1, NULL },
     /* BB-UX02 wave 2: shared kit specimens scrolled into view (inspector column at 1600, edge strip below 1366), the
      * focused-editor rail below 1600 px (saved preference: expanded), and the Settings footer (name + version) */
-    { "LIB-01", 0, 0, 1600, 1000, 0, 0, 0, "LIB-01-kit", 1350.0f }, { "LIB-01", 1, 1, 1600, 1000, 0, 0, 0, "LIB-01-kit", 1350.0f },
-    { "LIB-01", 0, 0, 1280, 720, 0, 0, 0, "LIB-01-kit-compact", 5000.0f }, { "LIB-01", 1, 1, 1280, 720, 0, 0, 0, "LIB-01-kit-compact", 5000.0f },
-    { "DIR-03", 0, 0, 1280, 720, 0, 0, 0, "DIR-03-rail", 0 }, { "DIR-03", 1, 1, 1366, 768, 0, 0, 0, "DIR-03-rail", 0 },
-    { "SET-05", 0, 0, 1600, 1000, 0, 0, 0, "SET-05-footer", 0 }, { "SET-02", 1, 1, 1600, 1000, 0, 0, 0, "SET-02-title", 0 },
+    { "LIB-01", 0, 0, 1600, 1000, 0, 0, 0, "LIB-01-kit" }, { "LIB-01", 1, 1, 1600, 1000, 0, 0, 0, "LIB-01-kit" },
+    { "LIB-01", 0, 0, 1280, 720, 0, 0, 0, "LIB-01-kit-compact" }, { "LIB-01", 1, 1, 1280, 720, 0, 0, 0, "LIB-01-kit-compact" },
+    { "DIR-03", 0, 0, 1280, 720, 0, 0, 0, "DIR-03-rail" }, { "DIR-03", 1, 1, 1366, 768, 0, 0, 0, "DIR-03-rail" },
+    { "SET-05", 0, 0, 1600, 1000, 0, 0, 0, "SET-05-footer" }, { "SET-02", 1, 1, 1600, 1000, 0, 0, 0, "SET-02-title" },
 };
 static const selftest_shot *selftest_shots = selftest_shots_default;
 static int selftest_nshots = (int)(sizeof selftest_shots_default / sizeof selftest_shots_default[0]);
@@ -1013,6 +1013,14 @@ static void selftest_open(selftest_cap *c) {
     }
 }
 
+/* BB-UX02: content scroll offset for labelled captures that show a part of a long page (shot struct unchanged) */
+static float selftest_scroll(const char *label) {
+    if (!label) return 0.0f;
+    if (!strcmp(label, "LIB-01-kit")) return 1350.0f;
+    if (!strcmp(label, "LIB-01-kit-compact")) return 5000.0f;   /* clamps to the end of the page */
+    return 0.0f;
+}
+
 static void selftest_step(bb_shell *sh, cui_app *app, selftest_cap *c, int frames_run) {
     const selftest_shot *s;
     bbf_error e;
@@ -1028,7 +1036,7 @@ static void selftest_step(bb_shell *sh, cui_app *app, selftest_cap *c, int frame
     bb_ui_state_set_locale(sh->st, s->fa ? BBF_LOCALE_FA : BBF_LOCALE_EN);
     sh->st->sidebar_collapsed = s->collapsed;
     bb_overlay_set(sh, s->jobs ? BB_OV_JOBS : BB_OV_NONE, 0);
-    cui_scroll_to(sh->ui, "content", s->scroll_y);   /* every shot sets it: 0 returns to the top */
+    cui_scroll_to(sh->ui, "content", selftest_scroll(s->label));   /* every shot sets it: 0 returns to the top */
 }
 
 /* returns 1 when the self-test is finished */

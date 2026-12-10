@@ -17,6 +17,7 @@
  *    ending never withdraws the network from another still running; the legacy process-wide bbf_net_authorize() is no
  *    longer used by the UI. */
 #include "bb_shell_priv.h"
+#include "bb_ui_kit.h"
 #include "bb_services.h"
 #ifdef BB_ENG_DIRECTOR_STUDIO
 #include "bb_director.h"
@@ -491,6 +492,10 @@ static void diag_row(bb_shell *sh, const char *name_key, int ok, const char *val
         cui_text(sh->ui, value, .size = 13, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY), .width = CUI_FILL);
     }
 }
+/* SET-05 component health (BB-UX02 S-01): a human state on the row; the technical code only in the Details list */
+static void diag_status_row(bb_shell *sh, const char *name_key, int code) {
+    diag_row(sh, name_key, code == BBF_OK, bb_health_text(sh->st->locale, code));
+}
 
 void bb_view_updates(bb_shell *sh) {
     cui_ctx *ui = sh->ui;
@@ -524,14 +529,38 @@ void bb_view_updates(bb_shell *sh) {
     }
     bb_panel_end(sh);
     bb_panel_begin(sh, bb_t(sh, "diag.title"), "activity");
-    diag_row(sh, "diag.jobs", sh->st->jobs_status == BBF_OK, bbf_status_name(sh->st->jobs_status));
-    diag_row(sh, "diag.settings", sh->st->settings_status == BBF_OK, bbf_status_name(sh->st->settings_status));
-    diag_row(sh, "diag.packages", p->pm != NULL, p->pm ? (p->quarantined ? bb_t(sh, "pkg.quarantined") : "BBF_OK") : bb_t(sh, p->why_key ? p->why_key : "svc.unavailable"));
-    diag_row(sh, "diag.updates", u->u != NULL, u->u ? "BBF_OK" : bb_t(sh, u->why_key ? u->why_key : "svc.unavailable"));
+    diag_status_row(sh, "diag.jobs", sh->st->jobs_status);
+    diag_status_row(sh, "diag.settings", sh->st->settings_status);
+    diag_row(sh, "diag.packages", p->pm != NULL, p->pm ? (p->quarantined ? bb_t(sh, "pkg.quarantined") : bb_t(sh, "health.ok")) : bb_t(sh, p->why_key ? p->why_key : "svc.unavailable"));
+    diag_row(sh, "diag.updates", u->u != NULL, u->u ? bb_t(sh, "health.ok") : bb_t(sh, u->why_key ? u->why_key : "svc.unavailable"));
     diag_row(sh, "diag.network", 1, bb_t(sh, bbf_net_authorized() ? "diag.net_authorized" : "diag.net_none"));
+    {   /* BB-UX02 S-01: SET-05 is the home of technical detail, behind a disclosure in human-first form */
+        static bool diag_details;
+        if (bb_details_begin(sh, "diag-details", &diag_details)) {
+            char raw[80];
+            snprintf(raw, sizeof raw, "%s (%d)", bbf_status_name(sh->st->jobs_status), sh->st->jobs_status);
+            bb_details_row(sh, bb_t(sh, "diag.jobs"), raw);
+            snprintf(raw, sizeof raw, "%s (%d)", bbf_status_name(sh->st->settings_status), sh->st->settings_status);
+            bb_details_row(sh, bb_t(sh, "diag.settings"), raw);
+            bb_details_end(sh);
+        }
+    }
     cui_button(ui, bb_t(sh, "diag.export"), .variant = CUI_BUTTON_OUTLINE, .disabled = true, .tooltip = bb_t(sh, "diag.export_na"));
     bb_a11y(sh, 0, CUI_A11Y_BUTTON, bb_t(sh, "diag.export"), "", CUI_A11Y_DISABLED);
     bb_panel_end(sh);
+    /* BB-UX02 (SET-05-2): approved "What's new" and "Update history" regions kept in place with truthful states */
+    cui_row(ui, .width = CUI_FILL, .gap = 16, .align = CUI_ALIGN_START) {
+        cui_column(ui, .width = CUI_GROW(1)) {
+            bb_notice n = { .kind = BB_NOTICE_LIMITATION, .title = bb_t(sh, "upd.notes_none"), .body = bb_t(sh, "upd.notes_none_desc"),
+                            .status = BBF_OK };
+            bb_region_unavailable(sh, "upd-notes", bb_t(sh, "upd.notes_title"), "file-text", &n, 64.0f);
+        }
+        cui_column(ui, .width = CUI_GROW(1)) {
+            bb_notice n = { .kind = BB_NOTICE_UNAVAILABLE, .title = bb_t(sh, "upd.history_na"), .body = bb_t(sh, "upd.history_na_desc"),
+                            .status = BBF_OK };
+            bb_region_unavailable(sh, "upd-history", bb_t(sh, "upd.history_title"), "history", &n, 64.0f);
+        }
+    }
 }
 
 /* ------------------------------------------------------------------ OV-05 */

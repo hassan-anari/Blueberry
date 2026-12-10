@@ -466,6 +466,8 @@ int main(int argc, char **argv) {
     opts o;
     int i, rc;
     memset(&o, 0, sizeof o);
+    setvbuf(stdout, NULL, _IONBF, 0);
+    bbf_platform_init(NULL);
     if (argc < 2) return 2;
     o.mode = argv[1];
     for (i = 2; i + 1 < argc; i += 2) {

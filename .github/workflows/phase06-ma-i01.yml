@@ -41,7 +41,9 @@ jobs:
           echo "source_sha=$(git rev-parse HEAD) run=${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" | tee ev/run.txt
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBB_FETCH_DEPS=ON -DBB_BUILD_TESTS=ON -DBB_WERROR=ON -DBB_ENG_MEDIA_WORKFLOW=ON > ev/configure_on.txt
           cmake --build build -j4 2>&1 | tee ev/build_on.txt
-          ctest --test-dir build --output-on-failure -LE heavy -j4 2>&1 | tee ev/ctest_on.txt
+          # the engineering configuration is TEST trust by construction (F-04 lifted in this build only): the production-trust
+          # suites below are expected to refuse it and run in the default configuration (next step), where they must pass
+          ctest --test-dir build --output-on-failure -LE heavy -j4 -E "^(test_pkg_production|test_pkg_f04_artifacts|test_pkg_production_cr002|qa_packages|qa_pkg_isolation)$" 2>&1 | tee ev/ctest_on.txt
           cat build/stage/Blueberry/BUILD_CONFIG.txt | tee ev/build_config_on.txt
       - name: Default configuration unchanged (BB_ENG_MEDIA_WORKFLOW=OFF builds no Media workflow code)
         run: |
@@ -149,6 +151,7 @@ jobs:
           set -eo pipefail
           ctest --test-dir build -R ma_core_test --output-on-failure -V 2>&1 | tee ev/ma_core_test.txt
       - name: ma_func (real package manager + exact issued bytes + host jobs + engines + persisted records)
+        if: always()
         run: |
           set -o pipefail
           ./build/ma_func.exe run --root "$(cygpath -m "$PWD/la/Blueberry")" --pins integrations/media_asr/tests/pins.json \
@@ -177,9 +180,10 @@ jobs:
           python tests/media_workflow/validate_handoff.py ev/handoff.transcript.json 2>&1 | Tee-Object ev\handoff_schema.txt
           if ($LASTEXITCODE -ne 0) { throw "handoff transcript does not validate" }
       - name: Shared regression (ctest, heavy excluded)
+        if: always()
         run: |
           set -o pipefail
-          ctest --test-dir build --output-on-failure -LE heavy -j2 2>&1 | tee ev/ctest.txt
+          ctest --test-dir build --output-on-failure -LE heavy -j2 -E "^(test_pkg_production|test_pkg_f04_artifacts|test_pkg_production_cr002|qa_packages|qa_pkg_isolation)$" 2>&1 | tee ev/ctest.txt
       - name: Engineering deliverable (separate from evidence) - portable engineering build, no packages, no weights
         if: always()
         run: |

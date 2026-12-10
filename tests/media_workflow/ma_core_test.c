@@ -156,7 +156,7 @@ static void m03(void) {
     }
 }
 
-typedef struct env { char root[1024], user[1100], backups[1100], ws[37], brand[37], cid[37], aid[37], sha[65], media_path[1200]; bbf_store_config cfg; bbf_store *s; bbf_scope sc; } env;
+typedef struct env { char root[1024], user[1100], backups[1100], temp[1100], ws[37], brand[37], cid[37], aid[37], sha[65], media_path[1200]; bbf_store_config cfg; bbf_store *s; bbf_scope sc; } env;
 
 static int env_open(env *v) {
     bbf_error e;
@@ -169,10 +169,13 @@ static int env_open(env *v) {
     snprintf(v->user, sizeof v->user, "%s/user", v->root);
     snprintf(v->backups, sizeof v->backups, "%s/backups", v->root);
     bbf_mkdirs(v->user);
+    snprintf(v->temp, sizeof v->temp, "%s/temp", v->root);
     bbf_mkdirs(v->backups);
+    bbf_mkdirs(v->temp);
     BBF_STRUCT_INIT_HEADER(v->cfg, bbf_store_config, 1);
     v->cfg.user_root = v->user;
     v->cfg.backups_root = v->backups;
+    v->cfg.temp_root = v->temp;
     if (bbf_store_create_workspace(&v->cfg, "Media \xd8\xb1\xd8\xb3\xd8\xa7\xd9\x86\xd9\x87", v->ws, &e)) { printf("create: %s\n", e.message); return 0; }
     if (!(v->s = bbf_store_open(&v->cfg, v->ws, &e))) { printf("open: %s\n", e.message); return 0; }
     if (bbf_brand_create(v->s, "\xd8\xa8\xd8\xb1\xd9\x86\xd8\xaf", "fa", v->brand, &e) || bbf_scope_for(v->s, v->brand, &v->sc, &e)) return 0;
@@ -359,17 +362,19 @@ static void m08(void) {
 }
 
 int main(void) {
-    env v;
+    static env v;
+    setvbuf(stdout, NULL, _IONBF, 0);   /* a crash still shows the last stage */
+    bbf_platform_init(NULL);
     memset(&v, 0, sizeof v);
-    m01();
-    m02();
-    m03();
-    CHECK(env_open(&v));
+    printf("stage M01\n"); m01();
+    printf("stage M02\n"); m02();
+    printf("stage M03\n"); m03();
+    printf("stage env\n"); CHECK(env_open(&v));
     if (v.s) {
-        m04_m05(&v);
-        m06_m07(&v);
+        printf("stage M04/M05\n"); m04_m05(&v);
+        printf("stage M06/M07\n"); m06_m07(&v);
         bbf_store_close(v.s);
     }
-    m08();
+    printf("stage M08\n"); m08();
     return CHECK_DONE("ma_core_test");
 }

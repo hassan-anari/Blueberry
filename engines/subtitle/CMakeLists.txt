@@ -12,7 +12,7 @@
 #   bb_subtitle_compositor     static library: the shared compositor (bbsc.h) for subtitle@1 and a future render@1
 #   bbsub_harness(.exe)        engineering host + regression suite + timing/preview harness (never in the module package)
 cmake_minimum_required(VERSION 3.24)
-project(bb_subtitle_engine VERSION 1.0.2 LANGUAGES C)   # 1.0.2: PH06-I02 F2-R1 (SRT literal "-->"); 1.0.1: PH06-I02 F1-F8 (new immutable engine package version per executable change)
+project(bb_subtitle_engine VERSION 1.1.0 LANGUAGES C)   # 1.1.0: PH06-IJ-ADOPT01 (native 1.5.0 asset services, private Rules semantic_rules, F7-R1, O1); 1.0.2: PH06-I02 F2-R1 (SRT literal "-->"); 1.0.1: PH06-I02 F1-F8 (new immutable engine package version per executable change)
 
 set(BBS_REPO_ROOT ${CMAKE_CURRENT_SOURCE_DIR}/../.. CACHE PATH "repository root")
 set(BB_TEXTDEPS_DIR "" CACHE PATH "static text stack prefix (deps/build_textdeps.sh)")
@@ -64,19 +64,35 @@ target_compile_options(bb_subtitle_compositor PRIVATE ${_bbs_warn} -Wno-misleadi
 target_link_libraries(bb_subtitle_compositor PUBLIC bbs_cjson)
 set_target_properties(bb_subtitle_compositor PROPERTIES POSITION_INDEPENDENT_CODE ON C_VISIBILITY_PRESET hidden)
 
+# ---------------------------------------------------------------- private Semantic, Rules-only (PH06-IJ-ADOPT01)
+# engines/semantic (PR #52 component, reviewed a308d232) compiled in its Rules-only variant: bbsem_model_none.c replaces
+# the model provider, BBSEM_RULES_ONLY removes dynamic loading and process-memory counters (no new DLL import). The
+# component sources are used as reviewed; its own warning set applies (not this engine's -Werror set).
+set(BBS_SEM_DIR ${BBS_REPO_ROOT}/engines/semantic)
+add_library(bbs_semantic_rules STATIC ${BBS_SEM_DIR}/src/bbsem_core.c ${BBS_SEM_DIR}/src/bbsem_input.c ${BBS_SEM_DIR}/src/bbsem_rules.c
+  ${BBS_SEM_DIR}/src/bbsem_text.c ${BBS_SEM_DIR}/src/bbsem_sha256.c ${BBS_SEM_DIR}/src/bbsem_plat.c ${BBS_SEM_DIR}/src/bbsem_model_none.c)
+target_include_directories(bbs_semantic_rules PUBLIC ${BBS_SEM_DIR}/include PRIVATE ${BBS_SEM_DIR}/src)
+target_compile_definitions(bbs_semantic_rules PRIVATE BBSEM_RULES_ONLY)
+target_compile_options(bbs_semantic_rules PRIVATE -Wall -Wextra -Wno-unused-parameter)
+target_link_libraries(bbs_semantic_rules PUBLIC bbs_cjson)
+set_target_properties(bbs_semantic_rules PROPERTIES POSITION_INDEPENDENT_CODE ON C_VISIBILITY_PRESET hidden)
+if(NOT WIN32)
+  target_link_libraries(bbs_semantic_rules PUBLIC pthread)
+endif()
+
 # ---------------------------------------------------------------- module
 add_library(bb_subtitle SHARED
   src/bbs_module.c src/bbs_json.c src/bbs_text.c src/bbs_model.c src/bbs_compose.c src/bbs_preview.c src/bbs_interchange.c src/bbs_fs.c
-  src/bbs_resources.c)
+  src/bbs_resources.c src/bbs_assets.c src/bbs_semantic.c)
 set_target_properties(bb_subtitle PROPERTIES PREFIX "" OUTPUT_NAME bb_subtitle C_VISIBILITY_PRESET hidden)
 target_include_directories(bb_subtitle PRIVATE src ${BBS_REPO_ROOT}/include ${BBS_REPO_ROOT}/contracts/v1/native)
 target_compile_options(bb_subtitle PRIVATE ${_bbs_warn})
 target_compile_definitions(bb_subtitle PRIVATE BBS_SOURCE_SHA="${BBS_SOURCE_SHA}" BBS_VERSION="${PROJECT_VERSION}")
 if(BB_TEXTDEPS_DIR)
   # static text stack (+ libstdc++ for HarfBuzz) linked into the DLL; no MinGW runtime DLLs
-  target_link_libraries(bb_subtitle PRIVATE bb_subtitle_compositor ${BBS_TXT_STATIC_LDFLAGS})
+  target_link_libraries(bb_subtitle PRIVATE bb_subtitle_compositor bbs_semantic_rules ${BBS_TXT_STATIC_LDFLAGS})
 else()
-  target_link_libraries(bb_subtitle PRIVATE bb_subtitle_compositor ${BBS_TXT_LDFLAGS})
+  target_link_libraries(bb_subtitle PRIVATE bb_subtitle_compositor bbs_semantic_rules ${BBS_TXT_LDFLAGS})
 endif()
 if(WIN32)
   target_link_options(bb_subtitle PRIVATE -static-libgcc -static -Wl,--no-undefined -Wl,--dynamicbase -Wl,--nxcompat -Wl,--high-entropy-va)
@@ -94,9 +110,9 @@ target_compile_definitions(bbsub_harness PRIVATE BBS_SOURCE_SHA="${BBS_SOURCE_SH
 # the harness links the compositor statically for direct (in-process) determinism/seek/layout tests and libass for
 # ASS export validation; the module under test is loaded dynamically through bbf_module_entry
 if(BB_TEXTDEPS_DIR)
-  target_link_libraries(bbsub_harness PRIVATE bb_subtitle_compositor ${BBS_ASS_STATIC_LDFLAGS} ${BBS_TXT_STATIC_LDFLAGS})
+  target_link_libraries(bbsub_harness PRIVATE bb_subtitle_compositor bbs_semantic_rules ${BBS_ASS_STATIC_LDFLAGS} ${BBS_TXT_STATIC_LDFLAGS})
 else()
-  target_link_libraries(bbsub_harness PRIVATE bb_subtitle_compositor ${BBS_ASS_LDFLAGS} ${BBS_TXT_LDFLAGS})
+  target_link_libraries(bbsub_harness PRIVATE bb_subtitle_compositor bbs_semantic_rules ${BBS_ASS_LDFLAGS} ${BBS_TXT_LDFLAGS})
 endif()
 if(WIN32)
   target_link_libraries(bbsub_harness PRIVATE psapi)

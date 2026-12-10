@@ -83,7 +83,14 @@ typedef struct bbsc_scene_desc {
      * resolved Style always wins for typography, colours, outline, shadow, background, highlight colour and anchor. */
     const char *template_json; const char *template_dir; const char *template_params_json;
     const char *const *font_dirs; int nfont_dirs;   /* searched in order for font files */
+    /* PH06-IJ-ADOPT01 (CR-002 IR-04): verified font bytes by file name (host asset service views of the leased font
+     * package, ASSET_RESOLUTION §2.3 "verified bytes, not verified paths"). Searched before font_dirs. Unlike every
+     * other descriptor member these bytes are NOT copied: they must stay valid until bbsc_scene_free (the module keeps
+     * its asset leases for the scene's lifetime). NULL/0 = none. */
+    const struct bbsc_font_mem *font_mems; int nfont_mems;
 } bbsc_scene_desc;
+
+typedef struct bbsc_font_mem { const char *file; const unsigned char *data; size_t len; } bbsc_font_mem;
 
 typedef struct bbsc_scene bbsc_scene;
 typedef struct bbsc_stats { int words_drawn, glyphs, lines, cues_shaped, missing_glyphs, font_fallbacks; } bbsc_stats;

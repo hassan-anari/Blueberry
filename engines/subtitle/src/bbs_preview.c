@@ -72,8 +72,10 @@ static int scene_from_doc(const cJSON *doc, scene_in *si, char *err, size_t cap)
 static void scene_in_free(scene_in *si) { free(si->cues); free(si->words); }
 
 /* Opens a scene for a validated document at an output size; used by render_preview and the engineering harness. */
-int bbs_scene_open(bbf_module_inst *m, const cJSON *doc, int W, int H, bbsc_scene **out, char *err, size_t cap);
-int bbs_scene_open(bbf_module_inst *m, const cJSON *doc, int W, int H, bbsc_scene **out, char *err, size_t cap) {
+/* PH06-IJ-ADOPT01: `a` (initialised by the caller) receives the asset leases the scene uses; the caller releases it with
+ * bbs_assets_release AFTER bbsc_scene_free (the scene references the verified font views). */
+int bbs_scene_open(bbf_module_inst *m, const cJSON *doc, int W, int H, bbs_assets *a, bbsc_scene **out, char *err, size_t cap);
+int bbs_scene_open(bbf_module_inst *m, const cJSON *doc, int W, int H, bbs_assets *a, bbsc_scene **out, char *err, size_t cap) {
     scene_in si; *out = NULL;
     int st = scene_from_doc(doc, &si, err, cap);
     if (st) { scene_in_free(&si); return st; }
@@ -93,11 +95,13 @@ int bbs_scene_open(bbf_module_inst *m, const cJSON *doc, int W, int H, bbsc_scen
         if (cJSON_GetArraySize(cJSON_GetObjectItemCaseSensitive(sr, "params")) > 0) { scene_in_free(&si); bbs_err(err, cap, "template %s@%s has no parameters", tid, tver); return BBF_E_ARG; }
         found = 2;
     } else {
-        found = bbs_find_template(m, tid, tver, tsha, &tjson, tdir, sizeof tdir, err, cap);
-        if (found < 0) { scene_in_free(&si); return BBF_E_VERIFY; }
         /* PH06-I02 (F3): a pinned template that is not installed (removed, other version, other id) is an error; it was
-         * rendered with the default style before. */
-        if (!found) { scene_in_free(&si); bbs_err(err, cap, "template %s@%s pinned by style_ref is not installed", tid, tver); return BBF_E_NOT_FOUND; }
+         * rendered with the default style before. PH06-IJ-ADOPT01: resolved through the host's verified asset services
+         * (exact content pin) when offered; NOT_FOUND / VERIFY semantics unchanged (bbs_assets.c). */
+        int ts = bbs_assets_template(a, tid, tver, tsha, &tjson, err, cap);
+        if (ts != BBF_OK) { scene_in_free(&si); return ts; }
+        if (!a->services) snprintf(tdir, sizeof tdir, "%s", a->tpl_dir);
+        found = 1;
     }
     if (found == 1) {
         const cJSON *p = cJSON_GetObjectItemCaseSensitive(sr, "params"), *x;
@@ -105,9 +109,9 @@ int bbs_scene_open(bbf_module_inst *m, const cJSON *doc, int W, int H, bbsc_scen
             free(tjson); scene_in_free(&si); bbs_err(err, cap, "style_ref.params.%s: template parameters are strings, numbers or booleans", x->string); return BBF_E_ARG; }
         params = cJSON_PrintUnformatted(p);
     }
-    char fdirs[4][1100]; int nf = bbs_font_dirs(m, fdirs, 4);
-    const char *fd[4]; for (int i = 0; i < nf; i++) fd[i] = fdirs[i];
-    if (!nf) { free(tjson); free(params); scene_in_free(&si); bbs_err(err, cap, "font package %s@%s is not installed", BBS_FONT_PACKAGE, BBS_FONT_PACKAGE_VERSION); return BBF_E_UNAVAILABLE; }
+    int fs = bbs_assets_fonts(a, err, cap);
+    if (fs != BBF_OK) { free(tjson); cJSON_free(params); scene_in_free(&si); return fs; }
+    const char *fd[4]; int nf = a->services ? 0 : a->ndirs; for (int i = 0; i < nf; i++) fd[i] = a->dirs[i];
     bbsc_scene_desc d; memset(&d, 0, sizeof d);
     { double mw = num(media, "width"), mh = num(media, "height");   /* schema: >= 1, no upper bound */
       d.ref_w = mw > 1e6 ? 1000000 : (int)mw; d.ref_h = mh > 1e6 ? 1000000 : (int)mh; }
@@ -115,6 +119,7 @@ int bbs_scene_open(bbf_module_inst *m, const cJSON *doc, int W, int H, bbsc_scen
     d.cues = si.cues; d.ncues = si.ncues; d.words = si.words; d.nwords = si.nwords;
     d.template_json = tjson; d.template_dir = tdir; d.template_params_json = params;
     d.font_dirs = fd; d.nfont_dirs = nf;
+    d.font_mems = a->services ? a->fonts : NULL; d.nfont_mems = a->services ? a->nfonts : 0;
     bbsc_err e; memset(&e, 0, sizeof e);
     int rc = bbsc_scene_new(&d, W, H, out, &e);
     free(tjson); cJSON_free(params); scene_in_free(&si);
@@ -148,15 +153,17 @@ int bbs_op_render_preview(bbs_ctx *c, const cJSON *in, const char *path, bbs_out
     if ((st = bbs_ctx_stop(c))) return o->status = st;
     bbs_ctx_progress(c, 0.1, "layout");
     bbsc_scene *scene = NULL;
-    if ((st = bbs_scene_open(c->m, doc, (int)W, (int)H, &scene, err, sizeof err))) { snprintf(o->msg, sizeof o->msg, "%s", err); return o->status = st; }
+    bbs_assets as; bbs_assets_init(&as, c->m);
+    if ((st = bbs_scene_open(c->m, doc, (int)W, (int)H, &as, &scene, err, sizeof err))) { bbs_assets_release(&as); snprintf(o->msg, sizeof o->msg, "%s", err); return o->status = st; }
     size_t stride = (size_t)W * 4;   /* W, H <= 8192 (validated): at most 256 MiB, no size_t overflow */
     uint8_t *px = (uint8_t *)malloc(stride * (size_t)H);
-    if (!px) { bbsc_scene_free(scene); snprintf(o->msg, sizeof o->msg, "out of memory for a %lldx%lld frame", (long long)W, (long long)H); return o->status = BBF_E_INTERNAL; }
+    if (!px) { bbsc_scene_free(scene); bbs_assets_release(&as); snprintf(o->msg, sizeof o->msg, "out of memory for a %lldx%lld frame", (long long)W, (long long)H); return o->status = BBF_E_INTERNAL; }
     bbsc_stats stats; bbsc_err re; memset(&re, 0, sizeof re);
     const volatile int *cf = c->progress && c->progress->cancel ? c->progress->cancel : &c->cancel_flag;
     /* PH06-I02 (F6): the compositor polls the host flag, cancel_all and the deadline inside rasterisation/blur/compositing */
     int rc = bbsc_scene_render_ex(scene, at, px, stride, cf, poll_ctx, c, &stats, &re);
     bbsc_scene_free(scene);
+    bbs_assets_release(&as);   /* after the scene: it referenced the verified font views */
     if (rc == BBSC_CANCELLED || (st = bbs_ctx_stop(c))) { free(px); st = st ? st : bbs_ctx_stop(c); return o->status = st ? st : BBF_CANCELLED; }
     if (rc == BBSC_E_UNSUPPORTED) { free(px); snprintf(o->msg, sizeof o->msg, "%s", re.msg); return o->status = BBF_E_UNSUPPORTED; }
     if (rc) { free(px); snprintf(o->msg, sizeof o->msg, "compositor failed (%d)%s%s", rc, re.msg[0] ? ": " : "", re.msg); return o->status = BBF_E_INTERNAL; }

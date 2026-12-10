@@ -129,7 +129,7 @@ static int e_describe(bbf_module_inst *m, char **out_json) {
     cJSON_AddNumberToObject(p, "table_abi", BBF_INTEROP_ABI);
     cJSON_AddNumberToObject(p, "table_min_size", (double)BBF_ENGINE_V1_MIN_SIZE);
     cJSON *fe = cJSON_AddArrayToObject(p, "features");
-    static const char *const F[] = {"bidi", "word_highlight", "ass_export", "preview", "cancel", "progress", 0};
+    static const char *const F[] = {"bidi", "word_highlight", "ass_export", "preview", "cancel", "progress", "semantic_rules", 0};
     for (int i = 0; F[i]; i++) cJSON_AddItemToArray(fe, cJSON_CreateString(F[i]));
     cJSON *ops = cJSON_AddArrayToObject(p, "operations");
     for (size_t i = 0; i < sizeof k_ops / sizeof k_ops[0]; i++) cJSON_AddItemToArray(ops, cJSON_CreateString(k_ops[i]));
@@ -140,6 +140,10 @@ static int e_describe(bbf_module_inst *m, char **out_json) {
     x = cJSON_CreateObject(); cJSON_AddStringToObject(x, "package_id", BBS_TEMPLATE_PACK); cJSON_AddStringToObject(x, "purpose", "templates"); cJSON_AddItemToArray(op, x);
     cJSON *th = cJSON_AddObjectToObject(r, "threading"); cJSON_AddNumberToObject(th, "max_concurrent_jobs", 4); cJSON_AddBoolToObject(th, "uses_gpu", 0);
     cJSON_AddStringToObject(r, "license", "LicenseRef-Blueberry-pending");
+    /* 1.5.0 (CR-002): package kinds this module leases through the host asset services (engine_manifest.json) */
+    cJSON *cs = cJSON_AddArrayToObject(r, "consumes");
+    cJSON_AddItemToArray(cs, cJSON_CreateString("font")); cJSON_AddItemToArray(cs, cJSON_CreateString("template-pack"));
+    cJSON_AddItemToArray(cs, cJSON_CreateString("subtitle-template"));
     bbs_buf b = {0};
     int rc = bbs_json_write(&b, r, 0);
     cJSON_Delete(r);
@@ -263,7 +267,14 @@ static int m_create(const bbf_host_api *host, const char *package_dir, bbf_modul
         const char *pr = host->path(BBF_ROOT_PACKAGES);
         if (pr) snprintf(m->packages_root, sizeof m->packages_root, "%s", pr);
     }
+    /* PH06-IJ-ADOPT01: native contract 1.5.0 host services (size-gated; every asset member used must be present) */
+    if (host->size >= BBF_HOST_API_V1_1_SIZE && host->services && host->services->abi == 1 &&
+        BBF_TABLE_HAS(host->services, bbf_host_services_v1, asset_release) && host->services->asset_acquire && host->services->asset_file_open &&
+        host->services->asset_file_read && host->services->asset_file_close && host->services->asset_inventory_json && host->services->asset_release) {
+        m->svc = host->services; m->module_ctx = host->module_ctx;
+    }
     BBS_ASTORE(&g_inst, m);
+    bbs_log(1, "subtitle@1 asset resolution: %s", m->svc ? "host verified asset services (native 1.5.0)" : m->packages_root[0] ? "engineering packages layout (host without asset services)" : "none (no asset service)");
     bbs_log(1, "subtitle@1 ready: %s %s (source %s), compositor %s", BBS_MODULE_ID, BBS_VERSION, BBS_SOURCE_SHA, bbsc_renderer_version());
     *out = m;
     return BBF_OK;

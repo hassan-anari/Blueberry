@@ -84,6 +84,9 @@ typedef struct bbsi_render_stats { int words_drawn, glyphs, lines, phrases_shape
 bbsi_renderer *bbsi_render_new(bbsi_err *e);
 void bbsi_render_free(bbsi_renderer *r);
 int bbsi_render_add_font_dir(bbsi_renderer *r, const char *dir);
+struct bbsc_font_mem;
+/* PH06-IJ-ADOPT01: verified in-memory fonts (not copied; must outlive the renderer), searched before the font dirs */
+void bbsi_render_set_font_mems(bbsi_renderer *r, const struct bbsc_font_mem *mems, int n);
 /* binds a document + template at an output size; shaping is lazy (a cue is shaped the first time a frame needs it) */
 int bbsi_render_prepare(bbsi_renderer *r, const bbsi_doc *d, const bbsi_tpl *t, int w, int h, bbsi_err *e);
 /* cancel: polled between cues; returns BBSI_ECANCEL when set */

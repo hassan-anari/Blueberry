@@ -3,7 +3,7 @@
  * Never part of the module package. */
 #ifndef BBSUB_HOST_H
 #define BBSUB_HOST_H
-#include "bbf_interop_v1.h"
+#include "bbf/bbf_interop.h"   /* native contract 1.5.0: frozen v1 prefix + interop minor 1 (host services); PH06-IJ-ADOPT01 */
 #include <stddef.h>
 #include <stdint.h>
 

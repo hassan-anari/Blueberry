@@ -25,7 +25,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define ENGINE_PKG_VERSION "1.0.2"
+#define ENGINE_PKG_VERSION "1.1.0"
 
 static int g_pass, g_fail;
 static FILE *g_rep;

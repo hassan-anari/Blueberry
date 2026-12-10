@@ -50,6 +50,7 @@ typedef struct phrase_t { int first, last; int64_t start, end, vis_start, vis_en
 
 struct bbsi_renderer {
     char dirs[4][1024]; int ndirs;
+    const struct bbsc_font_mem *mems; int nmems;   /* PH06-IJ-ADOPT01: verified font bytes (asset views) */
     FT_Library ft; face_slot faces[MAX_FACES]; int nfaces;
     int chain[TPL_MAX_FONTS + 3]; int nchain;
     const bbsi_tpl *t; const bbsi_doc *d; int W, H; float em;
@@ -77,7 +78,7 @@ static int fail(bbsi_renderer *r, int code, const char *fmt, double v) {
 /* effect radius in output pixels, checked before any conversion to int (F1: non-finite or huge values never reach lroundf) */
 static int effect_px(bbsi_renderer *r, float v, const char *what, int *out) {   /* float: same rounding as before (golden frames) */
     if (!(v >= 0) || v > BBSC_MAX_EFFECT_PX + 0.49f) {
-        char fmt[160]; snprintf(fmt, sizeof fmt, "%s radius %%.0f px at this output size exceeds the engine limit %d px", what, BBSC_MAX_EFFECT_PX);
+        char fmt[160]; snprintf(fmt, sizeof fmt, "%s radius %%.2f px at this output size exceeds the engine limit %d px", what, BBSC_MAX_EFFECT_PX);   /* #68 O1: never prints the limit itself */
         return fail(r, BBSI_ELIMIT, fmt, v != v ? -1.0 : (double)v);
     }
     *out = (int)lroundf(v);
@@ -91,6 +92,8 @@ static int load_face(bbsi_renderer *r, const char *file, const char *pkg_dir) {
     if (r->nfaces >= MAX_FACES) return -1;
     char p[1300]; FT_Face f = NULL;
     if (pkg_dir && pkg_dir[0]) { bb_path_join(p, sizeof p, pkg_dir, file); if (bb_file_exists(p) && !FT_New_Face(r->ft, p, 0, &f)) goto ok; }
+    for (int i = 0; i < r->nmems; i++) if (r->mems[i].file && !strcmp(r->mems[i].file, file) && r->mems[i].data && r->mems[i].len <= 0x7fffffff &&
+        !FT_New_Memory_Face(r->ft, r->mems[i].data, (FT_Long)r->mems[i].len, 0, &f)) goto ok;
     for (int i = 0; i < r->ndirs; i++) { bb_path_join(p, sizeof p, r->dirs[i], file); if (bb_file_exists(p) && !FT_New_Face(r->ft, p, 0, &f)) goto ok; }
     return -1;
 ok:;
@@ -109,6 +112,7 @@ bbsi_renderer *bbsi_render_new(bbsi_err *e) {
     if (FT_Init_FreeType(&r->ft)) { bbsi_seterr(e, BBSI_EIO, "FreeType init failed"); free(r); return NULL; }
     return r;
 }
+void bbsi_render_set_font_mems(bbsi_renderer *r, const struct bbsc_font_mem *mems, int n) { r->mems = mems; r->nmems = n > 0 ? n : 0; }
 int bbsi_render_add_font_dir(bbsi_renderer *r, const char *dir) { if (r->ndirs >= 4) return -1; snprintf(r->dirs[r->ndirs++], 1024, "%s", dir); return 0; }
 static void free_layout(bbsi_renderer *r) {
     for (int i = 0; i < r->nws; i++) {
@@ -395,9 +399,15 @@ static void phrase_ink(const bbsi_renderer *r, const phrase_t *P, float *top, fl
         if (r0 < 0) continue;
         float oyc = c->oy - (s->asc_px - s->desc_px) / 2.f, em = s->size_px;
         float a = s->y - oyc + r0 - 1, b = s->y - oyc + r1 + 2, ex_t = 0, ex_b = 0;
-        if (t->base.stroke.a > 0 && t->base.stroke_w > 0) { ex_t = ex_b = t->base.stroke_w * em; }
+        float sw = 0;
+        if (t->base.stroke.a > 0 && t->base.stroke_w > 0) { sw = t->base.stroke_w * em; ex_t = ex_b = sw; }
+        /* PH06-IJ-ADOPT01 (#68 F7-R1): the drop shadow is the box-blurred OUTLINED coverage (draw_word: blur of
+         * stroke_cov when an outline is drawn) moved by (dx, dy), so its extent composes outline + blur + offset. The
+         * I02 fit took the larger of outline and blur + offset, which left the shadow of an outlined word 9 px above the
+         * safe top (QA #57 F7-R1: outline 10 + dy -12 + blur 8). Plain outline, plain shadow and no-shadow cues are
+         * unchanged (same numbers as before), so frames without this combination keep their bytes. */
         if (t->base.shadow.a > 0) { float bl = t->base.shadow_blur * em * 0.5f, dy = t->base.shadow_dy * em;
-            float st = bl - (dy < 0 ? dy : 0), sb = bl + (dy > 0 ? dy : 0); if (st > ex_t) ex_t = st; if (sb > ex_b) ex_b = sb; }
+            float st = sw + bl - (dy < 0 ? dy : 0), sb = sw + bl + (dy > 0 ? dy : 0); if (st > ex_t) ex_t = st; if (sb > ex_b) ex_b = sb; }
         a -= ex_t; b += ex_b;
         if (t->bg.kind == BG_LINE_BOX) { float py = t->bg.pad_y * r->em; if (s->y - em * 0.62f - py < a) a = s->y - em * 0.62f - py; if (s->y + em * 0.62f + py > b) b = s->y + em * 0.62f + py; }
         else if (t->bg.kind == BG_WORD_PILL) { float py = t->bg.pad_y * em; if (s->y - em * 0.6f - py < a) a = s->y - em * 0.6f - py; if (s->y + em * 0.6f + py > b) b = s->y + em * 0.6f + py; }
@@ -408,8 +418,11 @@ static void phrase_ink(const bbsi_renderer *r, const phrase_t *P, float *top, fl
 }
 /* top_center: moves a cue down so its ink top is at or below the safe-area top. The line box is placed at the safe top
  * (unchanged), but marks above the nominal ascent (dots, kasra/fatha/shadda, tanwin, hamza, the outline and shadow
- * margins) used to reach up to ~6 px above it (QA F7). bottom_center and center keep their placement (their ink was
- * inside the safe area in every QA and golden frame; the golden frames are unchanged); custom positions are as given. */
+ * margins) used to reach up to ~6 px above it (QA F7). PH06-IJ-ADOPT01 (#68 F7-R1): the ink estimate now composes
+ * outline + shadow offset + shadow blur (phrase_ink), which is what closes F7-R1; the fit rule itself is unchanged.
+ * bottom_center and center keep their placement (their ink was inside the safe area in every QA and golden frame; the
+ * golden frames are unchanged; extending this fit to the bottom edge was measured to move 9 of 18 golden frames because
+ * the estimate is conservative there, so it was not adopted); custom positions are as given. */
 static void ink_fit(bbsi_renderer *r, phrase_t *P, float safe_y0, float safe_y1) {
     (void)safe_y1;
     if (r->d->anchor != BBSI_ANCHOR_TOP) return;

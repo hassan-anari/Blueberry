@@ -10,7 +10,8 @@
  *     clipped to the next cue's start but never before its own last word end; cues never overlap and always have a
  *     positive duration (words that start at the same instant as the cue they would follow are kept in that cue);
  *   - Cue.lines = wrapped line count; Cue.direction from the transcript direction and the cue text's strong characters;
- *   - emphasis = 0 and highlight = false: the contract carries no semantic annotation (INTERFACE_REQUIREMENTS IR-01).
+ *   - emphasis = 0 and highlight = false when the request carries no `semantic` member (unchanged I01/I02 output);
+ *     with `semantic` (native 1.5.0, feature semantic_rules) the private Rules semantic sets them (bbs_semantic.c).
  * Identity: document_id/content_id from the request; transcript {transcript_id, sha256 = verified SHA-256(JCS)};
  * media/language/style_ref/style/rules copied verbatim from the request. */
 #include "bbs_internal.h"
@@ -37,7 +38,8 @@ int bbs_op_compose(bbs_ctx *c, const cJSON *in, bbs_out *o) {
     bbs_v V = {err, sizeof err, 0}, *v = &V;
     static const char *const K[] = {"schema", "document_id", "content_id", "transcript", "transcript_sha256", "media", "language",
                                     "style_ref", "style", "rules", 0};
-    if (bbs_v_keys(v, in, "input", K, NULL)) goto bad;
+    static const char *const KO[] = {"semantic", 0};   /* 1.5.0, feature semantic_rules (PH06-IJ-ADOPT01) */
+    if (bbs_v_keys(v, in, "input", K, KO)) goto bad;
     const char *sc = bbs_v_str(v, in, "input", "schema", 1, 64, NULL);
     if (sc && strcmp(sc, "blueberry.subtitle_compose_request.v1")) bbs_v_fail(v, "input", "schema must be blueberry.subtitle_compose_request.v1");
     const char *doc_id = bbs_v_str(v, in, "input", "document_id", 36, 36, bbs_pat_uuid);
@@ -68,6 +70,17 @@ int bbs_op_compose(bbs_ctx *c, const cJSON *in, bbs_out *o) {
         snprintf(o->msg, sizeof o->msg, "input.media (asset_id/asset_sha256) does not match transcript.source"); return o->status = BBF_E_ARG; }
     if (bbs_ctx_stop(c)) return o->status = bbs_ctx_stop(c);
 
+    /* private Rules semantic (PH06-IJ-ADOPT01): recommendations + user overrides per transcript word, before grouping */
+    const cJSON *sem = cJSON_GetObjectItemCaseSensitive(in, "semantic");
+    double *s_emph = NULL; int *s_hl = NULL; unsigned char *s_brk = NULL;
+    if (sem) {
+        int nws = cJSON_GetArraySize(cJSON_GetObjectItemCaseSensitive(tr, "words"));
+        s_emph = (double *)calloc((size_t)nws + 1, sizeof *s_emph); s_hl = (int *)calloc((size_t)nws + 1, sizeof *s_hl);
+        s_brk = (unsigned char *)calloc((size_t)nws + 1, 1);
+        if (!s_emph || !s_hl || !s_brk) { free(s_emph); free(s_hl); free(s_brk); snprintf(o->msg, sizeof o->msg, "out of memory"); return o->status = BBF_E_INTERNAL; }
+        int ss = bbs_semantic_apply(c, sem, tr, hex, doc_id, nws, s_emph, s_hl, s_brk, o->msg, sizeof o->msg, err, sizeof err);
+        if (ss != BBF_OK) { free(s_emph); free(s_hl); free(s_brk); o->msg[0] = 0; snprintf(o->msg, sizeof o->msg, "%s", err); return o->status = ss; }
+    }
     int64_t L = (int64_t)cJSON_GetObjectItemCaseSensitive(rules, "max_chars_per_line")->valuedouble;
     int64_t N = (int64_t)cJSON_GetObjectItemCaseSensitive(rules, "max_lines")->valuedouble;
     int64_t min_cue = (int64_t)cJSON_GetObjectItemCaseSensitive(rules, "min_cue_us")->valuedouble;
@@ -77,7 +90,7 @@ int bbs_op_compose(bbs_ctx *c, const cJSON *in, bbs_out *o) {
     int nw = cJSON_GetArraySize(words);
     wref *w = (wref *)calloc((size_t)nw + 1, sizeof(wref));
     int *cstart = (int *)calloc((size_t)nw + 2, sizeof(int));
-    if (!w || !cstart) { free(w); free(cstart); snprintf(o->msg, sizeof o->msg, "out of memory"); return o->status = BBF_E_INTERNAL; }
+    if (!w || !cstart) { free(w); free(cstart); free(s_emph); free(s_hl); free(s_brk); snprintf(o->msg, sizeof o->msg, "out of memory"); return o->status = BBF_E_INTERNAL; }
     { int i = 0; const cJSON *x;
       cJSON_ArrayForEach(x, words) {
         w[i].id = cJSON_GetObjectItemCaseSensitive(x, "id")->valuestring; w[i].text = cJSON_GetObjectItemCaseSensitive(x, "text")->valuestring;
@@ -100,12 +113,13 @@ int bbs_op_compose(bbs_ctx *c, const cJSON *in, bbs_out *o) {
                     if (n >= 64) break;
                     if (strcmp(w[j].seg, w[j - 1].seg)) break;
                     if (ends_sentence(w[j - 1].text)) break;
+                    if (s_brk && s_brk[j - 1]) break;   /* user break_after override (semantic) */
                     int64_t gap = w[j].s - w[j - 1].e;
                     if (gap >= BBS_PAUSE_BREAK_US) break;
                     lw[n] = w[j].text;
                     if (bbs_wrap(lw, n + 1, (int)L, NULL) > N) break;
                 } else if (n >= 64) {   /* >64 words at one instant: cannot be represented without a zero-length cue */
-                    free(w); free(cstart);
+                    free(w); free(cstart); free(s_emph); free(s_hl); free(s_brk);
                     snprintf(o->msg, sizeof o->msg, "more than 64 transcript words overlap at %lld us: not representable as non-overlapping cues", (long long)cue_start);
                     return o->status = BBF_E_UNSUPPORTED;
                 }
@@ -113,11 +127,11 @@ int bbs_op_compose(bbs_ctx *c, const cJSON *in, bbs_out *o) {
                 lw[n++] = w[j].text; j++;
             }
             i = j;
-            if ((ncue & 1023) == 0 && bbs_ctx_stop(c)) { int st = bbs_ctx_stop(c); free(w); free(cstart); return o->status = st; }
+            if ((ncue & 1023) == 0 && bbs_ctx_stop(c)) { int st = bbs_ctx_stop(c); free(w); free(cstart); free(s_emph); free(s_hl); free(s_brk); return o->status = st; }
         }
         cstart[ncue] = nw;
     }
-    if (ncue > 20000) { free(w); free(cstart); snprintf(o->msg, sizeof o->msg, "transcript needs %d cues, the document holds at most 20000", ncue); return o->status = BBF_E_UNSUPPORTED; }
+    if (ncue > 20000) { free(w); free(cstart); free(s_emph); free(s_hl); free(s_brk); snprintf(o->msg, sizeof o->msg, "transcript needs %d cues, the document holds at most 20000", ncue); return o->status = BBF_E_UNSUPPORTED; }
     bbs_ctx_progress(c, 0.5, "compose");
     /* document */
     cJSON *doc = cJSON_CreateObject(), *cues = NULL;
@@ -150,13 +164,13 @@ int bbs_op_compose(bbs_ctx *c, const cJSON *in, bbs_out *o) {
          * BBF_E_UNSUPPORTED (no clamping: the rule end >= start + min_cue_us would silently not hold) instead of failing the
          * self-check with BBF_E_INTERNAL. Transcript words and their timings are untouched either way. */
         if (e > BBS_MAX_US) {
-            cJSON_Delete(doc); free(w); free(cstart);
+            cJSON_Delete(doc); free(w); free(cstart); free(s_emph); free(s_hl); free(s_brk);
             snprintf(o->msg, sizeof o->msg, "cue c%06d would end at %.0f us (start + rules.min_cue_us / reading time), beyond the maximum media time %lld us",
                      k + 1, (double)e, (long long)BBS_MAX_US);
             return o->status = BBF_E_UNSUPPORTED;
         }
         if (k + 1 < ncue && e > w[cstart[k + 1]].s) { /* defensive: cannot happen (next cue starts after s, see must_join) */
-            cJSON_Delete(doc); free(w); free(cstart); snprintf(o->msg, sizeof o->msg, "internal: overlapping cue"); return o->status = BBF_E_INTERNAL; }
+            cJSON_Delete(doc); free(w); free(cstart); free(s_emph); free(s_hl); free(s_brk); snprintf(o->msg, sizeof o->msg, "internal: overlapping cue"); return o->status = BBF_E_INTERNAL; }
         char id[16]; snprintf(id, sizeof id, "c%06d", k + 1);
         cJSON *cue = cJSON_CreateObject();
         cJSON_AddStringToObject(cue, "id", id);
@@ -179,16 +193,16 @@ int bbs_op_compose(bbs_ctx *c, const cJSON *in, bbs_out *o) {
             cJSON_AddStringToObject(cw, "text", w[i].text);
             cJSON_AddNumberToObject(cw, "start_us", (double)w[i].s);
             cJSON_AddNumberToObject(cw, "end_us", (double)w[i].e);
-            cJSON_AddNumberToObject(cw, "emphasis", 0);
-            cJSON_AddFalseToObject(cw, "highlight");
+            cJSON_AddNumberToObject(cw, "emphasis", s_emph ? s_emph[i] : 0);
+            cJSON_AddBoolToObject(cw, "highlight", s_hl ? s_hl[i] : 0);
             cJSON_AddStringToObject(cw, "origin", "asr");
             cJSON_AddItemToArray(ws, cw);
         }
         cJSON_AddNullToObject(cue, "style_override");
         cJSON_AddItemToArray(cues, cue);
-        if ((k & 511) == 0) { int st = bbs_ctx_stop(c); if (st) { cJSON_Delete(doc); free(w); free(cstart); return o->status = st; } }
+        if ((k & 511) == 0) { int st = bbs_ctx_stop(c); if (st) { cJSON_Delete(doc); free(w); free(cstart); free(s_emph); free(s_hl); free(s_brk); return o->status = st; } }
     }
-    free(w); free(cstart);
+    free(w); free(cstart); free(s_emph); free(s_hl); free(s_brk);
     /* self-check: the produced document satisfies the SubtitleDocument schema and semantic rules */
     if (bbs_validate_document(doc, err, sizeof err)) {
         cJSON_Delete(doc); snprintf(o->msg, sizeof o->msg, "internal: composed document invalid: %s", err); return o->status = BBF_E_INTERNAL; }

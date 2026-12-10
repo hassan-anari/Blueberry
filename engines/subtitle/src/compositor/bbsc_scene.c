@@ -42,6 +42,7 @@ static rgba_f col(bbsc_color c) { rgba_f o; o.r = c.r / 255.f; o.g = c.g / 255.f
 static const char *weight_name(int w) { return w < 450 ? "Regular" : w < 550 ? "Medium" : w < 650 ? "SemiBold" : "Bold"; }
 static int font_in_dirs(const bbsc_scene_desc *d, const char *file) {
     char p[1400];
+    for (int i = 0; i < d->nfont_mems; i++) if (d->font_mems[i].file && !strcmp(d->font_mems[i].file, file) && d->font_mems[i].data) return 1;
     for (int i = 0; i < d->nfont_dirs; i++) { bb_path_join(p, sizeof p, d->font_dirs[i], file); if (bb_file_exists(p)) return 1; }
     return 0;
 }
@@ -61,11 +62,19 @@ static int apply_style(bbsi_tpl *t, const bbsc_scene_desc *d, int W, int H, bbsc
     { char m[200];
       if (!(em <= BBSC_MAX_EM_PX)) { snprintf(m, sizeof m, "Style.font_size_px scaled to this output is %.0f px; the engine limit is %d px", (double)em, BBSC_MAX_EM_PX);
           seterr(e, BBSC_E_UNSUPPORTED, "%s", m); return -1; }
-      if (st->has_outline > 0 && !(st->outline_px * scale <= BBSC_MAX_EFFECT_PX)) { snprintf(m, sizeof m, "Style.outline.width_px scaled to this output is %.0f px; the engine limit is %d px",
-          (double)(st->outline_px * scale), BBSC_MAX_EFFECT_PX); seterr(e, BBSC_E_UNSUPPORTED, "%s", m); return -1; }
+      /* PH06-IJ-ADOPT01 (#68 O1): the effect-radius limits are checked at their mathematical value. The output scale is
+       * computed in double from the integer sizes (a float scale such as 8192/1920 = 4.2667 made blur 120 a radius of
+       * 256.00002 and refused it with "radius of 256 px ... limit is 256 px"), and a relative tolerance of 1e-9 absorbs
+       * the binary representation error of the product only (far below any pixel: exact 256 is accepted, 256.0001 and
+       * above refused). The limit itself is unchanged (BBSC_MAX_EFFECT_PX); the message prints the refused value with
+       * enough digits that it never equals the limit. */
+      const double sd = fmin((double)W / (double)d->ref_w, (double)H / (double)d->ref_h), lim = (double)BBSC_MAX_EFFECT_PX * (1.0 + 1e-9);
+      if (st->has_outline > 0 && !((double)st->outline_px * sd <= lim)) { snprintf(m, sizeof m, "Style.outline.width_px scaled to this output is %.7g px; the engine limit is %d px",
+          (double)st->outline_px * sd, BBSC_MAX_EFFECT_PX); seterr(e, BBSC_E_UNSUPPORTED, "%s", m); return -1; }
       if (st->has_shadow > 0) {
-          double br = (double)st->shadow_blur * scale * 0.5, ox = fabs((double)st->shadow_dx * scale), oy = fabs((double)st->shadow_dy * scale);
-          if (!(br <= BBSC_MAX_EFFECT_PX)) { snprintf(m, sizeof m, "Style.shadow.blur gives a blur radius of %.3g px at this output size; the engine limit is %d px", br, BBSC_MAX_EFFECT_PX);
+          double br = (double)st->shadow_blur * sd * 0.5, ox = fabs((double)st->shadow_dx * scale), oy = fabs((double)st->shadow_dy * scale);
+          if (!(br <= lim)) { if (br < 1e30) snprintf(m, sizeof m, "Style.shadow.blur gives a blur radius of %.7g px at this output size; the engine limit is %d px", br, BBSC_MAX_EFFECT_PX);
+              else snprintf(m, sizeof m, "Style.shadow.blur is far beyond the engine limit of a %d px blur radius at this output size", BBSC_MAX_EFFECT_PX);
               seterr(e, BBSC_E_UNSUPPORTED, "%s", m); return -1; }
           if (!(ox <= BBSC_MAX_OFFSET_PX) || !(oy <= BBSC_MAX_OFFSET_PX)) { snprintf(m, sizeof m, "Style.shadow offset of %.3g px at this output size exceeds the engine limit %d px",
               ox > oy || oy != oy ? ox : oy, BBSC_MAX_OFFSET_PX); seterr(e, BBSC_E_UNSUPPORTED, "%s", m); return -1; }
@@ -177,6 +186,7 @@ int bbsc_scene_new(const bbsc_scene_desc *d, int W, int H, bbsc_scene **out, bbs
     if (apply_style(s->t, d, W, H, e)) { int code = e ? e->code : BBSC_E_ARG; bbsc_scene_free(s); return code; }
     s->r = bbsi_render_new(&te);
     if (!s->r) { bbsc_scene_free(s); seterr(e, BBSC_E_NOMEM, "renderer: %s", te.msg); return BBSC_E_NOMEM; }
+    bbsi_render_set_font_mems(s->r, d->font_mems, d->nfont_mems);
     for (int i = 0; i < d->nfont_dirs; i++) bbsi_render_add_font_dir(s->r, d->font_dirs[i]);
     if (bbsi_render_prepare(s->r, &s->doc, s->t, W, H, &te)) { bbsc_scene_free(s); seterr(e, BBSC_E_FONT, "%s", te.msg); return BBSC_E_FONT; }
     *out = s;

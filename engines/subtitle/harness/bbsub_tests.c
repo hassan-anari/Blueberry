@@ -3,6 +3,7 @@
  * (tests/validate_outputs.py) and for owner review. Module tests go through the real ABI (bbf_module_entry ->
  * subtitle@1 table); compositor tests call the shared compositor (bbsc.h) in-process. */
 #include "bbsub_tests.h"
+#include "bbsem.h"   /* PH06-IJ-ADOPT01: independent projection digest cross-check (SEM1) */
 #include "bbs_internal.h"
 #include "bbs_sha256.h"
 #include "compositor/bbsc.h"
@@ -54,6 +55,7 @@ static const cJSON *G(const cJSON *o, const char *k) { return cJSON_GetObjectIte
 static const char *GS(const cJSON *o, const char *k) { const cJSON *x = G(o, k); return cJSON_IsString(x) ? x->valuestring : ""; }
 static double GN(const cJSON *o, const char *k) { const cJSON *x = G(o, k); return cJSON_IsNumber(x) ? x->valuedouble : NAN; }
 static int status_is(const char *json, const char *st) { cJSON *j = cJSON_Parse(json ? json : ""); int ok = j && !strcmp(GS(j, "status"), st); cJSON_Delete(j); return ok; }
+static char *bbs_strdup_or_empty(const char *s) { size_t n = s ? strlen(s) : 0; char *d = (char *)malloc(n + 1); if (d) { if (n) memcpy(d, s, n); d[n] = 0; } return d; }
 static cJSON *result_output(const char *json) { cJSON *j = cJSON_Parse(json ? json : ""); if (!j) return NULL; cJSON *o = cJSON_DetachItemFromObjectCaseSensitive(j, "output"); cJSON_Delete(j); return o; }
 static void save(const bbsub_env *e, const char *sub, const char *name, const char *text) {
     char d[1100], p[1300]; bbsub_join(d, sizeof d, e->out, sub); bbsub_mkdir(d); bbsub_join(p, sizeof p, d, name);
@@ -1300,6 +1302,178 @@ static void t_remediation(T *x) {
     }
     REC(ok7, "%s", d7);
     free(tc);
+    END;
+    /* ---- PH06-IJ-ADOPT01 #68 F7-R1: outline + shadow offset + shadow blur TOGETHER (QA #57 delta: outline 10, dy -12,
+     * blur 8 ended 9 px above the safe top in both orientations). Combined effects, every anchor, upward and downward
+     * shadow; the measured ink (alpha > 0 of the real PNG, shadow included) must stay inside the safe area. */
+    BEGIN("Q7b", "F7-R1: combined outline + upward/downward shadow + blur: ink top inside the safe area for every anchor, whole cue inside for top_center/center (portrait and landscape); bottom_center bottom edge reported");
+    { static const char *const TW2[] = {"کِتابِ", "پُژوهشگاه‌چی", "واقعاً", "سؤال", "إنَّ", "آیا", "می‌خواهم", "بخوانیم؟"};
+      char *tc2 = rd_cue(TW2, 8, -1, NULL); int ok7b = 1; char d7b[1400] = "";
+      for (int sh = 0; sh < 2; sh++) for (int o = 0; o < 2; o++) for (int a = 0; a < 3; a++) {
+        int W = o ? 1920 : 1080, H = o ? 1080 : 1920; const char *an = a == 0 ? "top_center" : a == 1 ? "center" : "bottom_center";
+        int dy = sh ? 12 : -12;
+        char s7[600]; snprintf(s7, sizeof s7, "{\"font_family\":\"Vazirmatn\",\"font_size_px\":72,\"weight\":400,\"fill\":\"#ffffffff\",\"anchor\":\"%s\","
+            "\"outline\":{\"color\":\"#000000ff\",\"width_px\":10},\"shadow\":{\"color\":\"#000000ff\",\"dx\":0,\"dy\":%d,\"blur\":8},"
+            "\"safe_area\":{\"top\":0.1,\"bottom\":0.12,\"left\":0.08,\"right\":0.08}}", an, dy);
+        cJSON *d7d = rd_doc(s7, NULL, tc2, W, H); cJSON_ReplaceItemInObjectCaseSensitive((cJSON *)G(d7d, "rules"), "max_chars_per_line", cJSON_CreateNumber(22));
+        char nm[80]; snprintf(nm, sizeof nm, "ink_combined_%s_%dx%d_%s.png", sh ? "down" : "up", W, H, an);
+        int st = rd_preview(x, d7d, 1500000, W, H, nm, path, sizeof path, NULL, msg, sizeof msg); int w = 0, h = 0; uint8_t *px = st == BBF_OK ? png_decode(path, &w, &h) : NULL;
+        bbox b = {0, 0, -1, -1, 0}; if (px) { b.x0 = w; b.y0 = h; for (int y = 0; y < h; y++) for (int xx = 0; xx < w; xx++) if (px[((size_t)y * w + xx) * 4 + 3] > 0) { b.n++; if (xx < b.x0) b.x0 = xx; if (xx > b.x1) b.x1 = xx; if (y < b.y0) b.y0 = y; if (y > b.y1) b.y1 = y; } }
+        int sy0 = (int)(0.1 * H), sy1 = (int)(H - 0.12 * H);
+        /* F7-R1 scope: the top edge for every anchor (the overshoot QA measured), the whole cue for top_center and center.
+         * bottom_center keeps its I02 placement (golden frames unchanged); its bottom edge is measured and reported
+         * (BOTTOM+n = rows past the last whole safe row), not gated: residual observation, see REMEDIATION_ADOPT01. */
+        int top_ok = px && b.n > 0 && b.y0 >= sy0, bot_in = px && b.y1 < sy1;
+        int good = top_ok && (a == 2 || bot_in); ok7b &= good;
+        size_t l = strlen(d7b); snprintf(d7b + l, sizeof d7b - l, "%s %dx%d %s %d..%d/%d..%d%s", sh ? "dn" : "up", W, H, an, b.y0, b.y1, sy0, sy1, good ? "" : " OUT");
+        l = strlen(d7b); if (a == 2 && px && !bot_in) snprintf(d7b + l, sizeof d7b - l, " BOTTOM+%d", b.y1 - sy1 + 1);
+        l = strlen(d7b); snprintf(d7b + l, sizeof d7b - l, "; ");
+        free(px); cJSON_Delete(d7d);
+      }
+      REC(ok7b, "%s", d7b);
+      free(tc2); }
+    END;
+    /* ---- PH06-IJ-ADOPT01 #68 O1/O2: limit at the mathematical boundary (non-binary scale) and the documented status split */
+    BEGIN("Q1c", "O1: effect limits at a non-binary scale: exact 256 px accepted, just above refused with a message that never equals the limit; O2: Style numbers beyond the model range (1e300) are BBF_E_ARG, within it beyond the engine limit BBF_E_UNSUPPORTED");
+    { static const char *const OW[] = {"آزمون", "مرز"};
+      char *oc = rd_cue(OW, 2, -1, NULL); char d1[1400] = ""; int ok1 = 1;
+      /* media 1920x1080; output 4096x4096 -> s = 4096/1920 = 2.1333 (not a binary fraction); 8192x8192 -> s = 4.2667 (QA O1) */
+      struct { int W; const char *more; int want; const char *what; } c[] = {
+        {4096, "\"shadow\":{\"color\":\"#000000ff\",\"dx\":0,\"dy\":0,\"blur\":240}", BBF_OK, "blur 240 @2.1333 = radius 256 exactly"},
+        {4096, "\"shadow\":{\"color\":\"#000000ff\",\"dx\":0,\"dy\":0,\"blur\":240.001}", BBF_E_UNSUPPORTED, "blur 240.001 @2.1333 = 256.001"},
+        {8192, "\"outline\":{\"color\":\"#000000ff\",\"width_px\":60}", BBF_OK, "outline 60 @4.2667 = 256 exactly"},
+        {8192, "\"outline\":{\"color\":\"#000000ff\",\"width_px\":60.001}", BBF_E_UNSUPPORTED, "outline 60.001 @4.2667 = 256.004"},
+        {8192, "\"shadow\":{\"color\":\"#000000ff\",\"dx\":0,\"dy\":0,\"blur\":120}", BBF_OK, "QA O1: blur 120 @8192 (s 4.2667) = 256 exactly"},
+        {8192, "\"shadow\":{\"color\":\"#000000ff\",\"dx\":0,\"dy\":0,\"blur\":121}", BBF_E_UNSUPPORTED, "blur 121 @8192 = 258.13"},
+        {1080, "\"shadow\":{\"color\":\"#000000ff\",\"dx\":0,\"dy\":0,\"blur\":1e300}", BBF_E_UNSUPPORTED, "O2: blur 1e300 (model max) -> engine limit"},
+        {1080, "\"shadow\":{\"color\":\"#000000ff\",\"dx\":0,\"dy\":0,\"blur\":1e301}", BBF_E_ARG, "O2: blur 1e301 (beyond model range) -> ARG"},
+        {1080, "\"shadow\":{\"color\":\"#000000ff\",\"dx\":0,\"dy\":0,\"blur\":1e308}", BBF_E_ARG, "O2: blur 1e308 -> ARG"},
+      };
+      for (int i = 0; i < (int)(sizeof c / sizeof c[0]); i++) {
+        char *sty1 = rd_style(c[i].more); cJSON *dd = rd_doc(sty1, NULL, oc, 1920, 1080); free(sty1);
+        cJSON_ReplaceItemInObjectCaseSensitive((cJSON *)G(dd, "style"), "font_size_px", cJSON_CreateNumber(20));
+        char nm[48]; snprintf(nm, sizeof nm, "o1_%d.png", i); double ms = 0;
+        int st = rd_preview(x, dd, 1500000, c[i].W, c[i].W, nm, path, sizeof path, &ms, msg, sizeof msg);
+        int good = st == c[i].want;
+        /* a refusal names the refused value, never "256 px ... limit is 256 px" */
+        if (st == BBF_E_UNSUPPORTED && (strstr(msg, " 256 px at") || strstr(msg, "is 256 px;") || strstr(msg, "radius of 256 px"))) good = 0;
+        if (st == BBF_E_UNSUPPORTED && ms > 1000) good = 0;   /* refusals stay cheap (F1) */
+        ok1 &= good;
+        size_t l = strlen(d1); snprintf(d1 + l, sizeof d1 - l, "%s -> %d%s [%.90s]; ", c[i].what, st, good ? "" : " UNEXPECTED", st == BBF_OK ? "" : msg);
+        cJSON_Delete(dd);
+      }
+      REC(ok1, "%s", d1); free(oc); }
+    END;
+    /* ---- PH06-IJ-ADOPT01 #69: private Rules semantic inside compose (feature semantic_rules; no semantic@1) */
+    BEGIN("SEM1", "private Rules semantic: compose with semantic {rules} is deterministic, sets emphasis/highlight from the Rules provider, keeps every word/timing, reports projection digest v2 equal to the component's own digest of the same transcript; no semantic member = unchanged document");
+    { cJSON *in0 = base_compose_input(e); set_transcript(in0, load_transcript(e, "synthetic_creator_fa"));
+      char *rq = bbsub_envelope("compose", cJSON_Duplicate(in0, 1), 0); bbsub_res r; int s0 = bbsub_run(&x->h, rq, NULL, 0, NULL, &r);
+      cJSON *d0 = s0 == BBF_OK ? result_output(r.json) : NULL; bbsub_res_free(&r); free(rq);
+      cJSON *in1 = cJSON_Duplicate(in0, 1); cJSON *sm = cJSON_AddObjectToObject(in1, "semantic"); cJSON_AddStringToObject(sm, "provider", "rules"); cJSON_AddArrayToObject(sm, "overrides");
+      char *m1 = NULL, *m1b = NULL; cJSON *d1 = NULL, *d1b = NULL; int s1, s1b;
+      rq = bbsub_envelope("compose", cJSON_Duplicate(in1, 1), 0); s1 = bbsub_run(&x->h, rq, NULL, 0, NULL, &r); d1 = s1 == BBF_OK ? result_output(r.json) : NULL;
+      { cJSON *j = cJSON_Parse(r.json ? r.json : ""); m1 = bbs_strdup_or_empty(GS(j, "message")); cJSON_Delete(j); } bbsub_res_free(&r); free(rq);
+      rq = bbsub_envelope("compose", cJSON_Duplicate(in1, 1), 0); s1b = bbsub_run(&x->h, rq, NULL, 0, NULL, &r); d1b = s1b == BBF_OK ? result_output(r.json) : NULL;
+      { cJSON *j = cJSON_Parse(r.json ? r.json : ""); m1b = bbs_strdup_or_empty(GS(j, "message")); cJSON_Delete(j); } bbsub_res_free(&r); free(rq);
+      char why[200] = ""; int kept = d1 && words_preserved(G(in1, "transcript"), d1, why, sizeof why);
+      char *p1 = d1 ? bbsub_print(d1) : NULL, *p1b = d1b ? bbsub_print(d1b) : NULL;
+      int det = p1 && p1b && !strcmp(p1, p1b) && m1 && m1b && !strcmp(m1, m1b);
+      int nhl = 0, nem = 0, nw0 = 0; const cJSON *cu, *wd;
+      if (d1) cJSON_ArrayForEach(cu, G(d1, "cues")) cJSON_ArrayForEach(wd, G(cu, "words")) { nw0++; nhl += cJSON_IsTrue(G(wd, "highlight")); nem += GN(wd, "emphasis") > 0; }
+      /* same cue grouping as without semantic (no break overrides) */
+      int same_grouping = d0 && d1 && cJSON_GetArraySize(G(d0, "cues")) == cJSON_GetArraySize(G(d1, "cues"));
+      /* projection digest v2: recomputed by the component from the transcript JSON (independent entry point) */
+      char *tj = bbsub_print(G(in1, "transcript")); bbsem_err se; memset(&se, 0, sizeof se);
+      bbsem_input *bi = bbsem_input_from_transcript_json(tj, strlen(tj), GS(in1, "transcript_sha256"), GS(in1, "document_id"), &se); free(tj);
+      char want[200] = ""; if (bi) { snprintf(want, sizeof want, "%s %s", BBSEM_PROJECTION_DIGEST_TAG, bbsem_input_projection_sha256(bi)); bbsem_input_release(bi); }
+      int dig = want[0] && m1 && strstr(m1, want) != NULL && strstr(m1, "bbsem-projection-v2") != NULL;
+      /* semantic absent: emphasis 0 / highlight false everywhere (unchanged I01/I02 output) */
+      int abs0 = 1; if (d0) cJSON_ArrayForEach(cu, G(d0, "cues")) cJSON_ArrayForEach(wd, G(cu, "words")) abs0 &= !cJSON_IsTrue(G(wd, "highlight")) && GN(wd, "emphasis") == 0;
+      save(e, "semantic", "compose_rules.json", p1);
+      REC(s0 == BBF_OK && s1 == BBF_OK && kept && det && nhl > 0 && nem > 0 && same_grouping && dig && abs0,
+          "absent -> %d (all 0/false=%d); rules -> %d words=%d highlighted=%d emphasised=%d preserved=%d %s deterministic=%d same-grouping=%d digest-v2-match=%d :: %.300s",
+          s0, abs0, s1, nw0, nhl, nem, kept, why, det, same_grouping, dig, m1 ? m1 : "");
+      free(p1); free(p1b); free(m1); free(m1b); cJSON_Delete(d0); cJSON_Delete(d1); cJSON_Delete(d1b); cJSON_Delete(in1); cJSON_Delete(in0); }
+    END;
+    BEGIN("SEM2", "semantic overrides (manual decisions) win over Rules and are never overwritten; approved flag accepted; break_after override closes the cue; provider off applies overrides only; orphan override reported, not fatal");
+    { cJSON *in0 = base_compose_input(e); set_transcript(in0, load_transcript(e, "synthetic_creator_fa"));
+      const cJSON *tws = G(G(in0, "transcript"), "words"); int ntw = cJSON_GetArraySize(tws);
+      const char *w1 = GS(cJSON_GetArrayItem(tws, 1), "id"), *w2 = GS(cJSON_GetArrayItem(tws, 2), "id"), *w3 = GS(cJSON_GetArrayItem(tws, 3), "id");
+      char ovj[1400]; snprintf(ovj, sizeof ovj, "[{\"word_id\":\"%s\",\"field\":\"emphasis\",\"value\":0.9,\"approved\":true},{\"word_id\":\"%s\",\"field\":\"highlight\",\"value\":true,\"approved\":true},"
+                     "{\"word_id\":\"%s\",\"field\":\"highlight\",\"value\":false,\"approved\":false},{\"word_id\":\"%s\",\"field\":\"break_after\",\"value\":true,\"approved\":true},"
+                     "{\"word_id\":\"w999999\",\"field\":\"emphasis\",\"value\":0.5,\"approved\":false}]", w1, w1, w2, w3);
+      int okv[2] = {0, 0}; char d2[900] = "";
+      for (int mode = 0; mode < 2; mode++) {
+        cJSON *in1 = cJSON_Duplicate(in0, 1); cJSON *sm = cJSON_AddObjectToObject(in1, "semantic"); cJSON_AddStringToObject(sm, "provider", mode ? "off" : "rules");
+        cJSON_AddItemToObject(sm, "overrides", cJSON_Parse(ovj));
+        char *rq = bbsub_envelope("compose", in1, 0); bbsub_res r; int st = bbsub_run(&x->h, rq, NULL, 0, NULL, &r); cJSON *d = st == BBF_OK ? result_output(r.json) : NULL;
+        cJSON *j = cJSON_Parse(r.json ? r.json : ""); char mm[300]; snprintf(mm, sizeof mm, "%s", GS(j, "message")); cJSON_Delete(j); bbsub_res_free(&r); free(rq);
+        double e1 = -1; int h1 = -1, h2 = -1, brk = 0, other_hl = 0, other_em = 0; const cJSON *cu, *wd, *prev = NULL;
+        if (d) cJSON_ArrayForEach(cu, G(d, "cues")) { const cJSON *last = NULL; cJSON_ArrayForEach(wd, G(cu, "words")) {
+            const char *id = GS(wd, "word_id"); last = wd;
+            if (!strcmp(id, w1)) { e1 = GN(wd, "emphasis"); h1 = cJSON_IsTrue(G(wd, "highlight")); }
+            else if (!strcmp(id, w2)) h2 = cJSON_IsTrue(G(wd, "highlight"));
+            else { other_hl += cJSON_IsTrue(G(wd, "highlight")); other_em += GN(wd, "emphasis") > 0; } }
+          if (last && !strcmp(GS(last, "word_id"), w3)) brk = 1; prev = cu; }
+        (void)prev;
+        int orphan = strstr(mm, "1 orphan") != NULL;
+        okv[mode] = st == BBF_OK && e1 == 0.9 && h1 == 1 && h2 == 0 && brk && orphan && (mode == 0 || (other_hl == 0 && other_em == 0));
+        size_t l = strlen(d2); snprintf(d2 + l, sizeof d2 - l, "%s: st=%d w1 emphasis=%.2f highlight=%d w2 highlight=%d cue-ends-at-w3=%d others hl=%d em=%d orphan-reported=%d; ",
+                 mode ? "off" : "rules", st, e1, h1, h2, brk, other_hl, other_em, orphan);
+        cJSON_Delete(d);
+      }
+      (void)ntw;
+      REC(okv[0] && okv[1], "%s", d2);
+      cJSON_Delete(in0); }
+    END;
+    BEGIN("SEM3", "provider/pin/override refusals: model -> BBF_E_UNAVAILABLE (Rules-only module), auto -> Rules with reason, model_pin with rules -> BBF_E_ARG, bad override value/field/duplicate -> BBF_E_ARG; nothing written");
+    { cJSON *in0 = base_compose_input(e); set_transcript(in0, load_transcript(e, "synthetic_creator_fa"));
+      const char *w1 = GS(cJSON_GetArrayItem(G(G(in0, "transcript"), "words"), 1), "id");
+      char o_bad1[300], o_bad2[300], o_dup[400];
+      snprintf(o_bad1, sizeof o_bad1, "[{\"word_id\":\"%s\",\"field\":\"emphasis\",\"value\":1.5,\"approved\":true}]", w1);
+      snprintf(o_bad2, sizeof o_bad2, "[{\"word_id\":\"%s\",\"field\":\"colour\",\"value\":1,\"approved\":true}]", w1);
+      snprintf(o_dup, sizeof o_dup, "[{\"word_id\":\"%s\",\"field\":\"highlight\",\"value\":true,\"approved\":true},{\"word_id\":\"%s\",\"field\":\"highlight\",\"value\":false,\"approved\":true}]", w1, w1);
+      static const char *PIN = "{\"package_id\":\"bb.semantic.model\",\"version\":\"1.0.0\",\"manifest_sha256\":\"0000000000000000000000000000000000000000000000000000000000000000\"}";
+      struct { const char *prov; const char *pin; const char *ovs; int want; const char *what; } c3[] = {
+        {"model", NULL, "[]", BBF_E_UNAVAILABLE, "model"}, {"auto", NULL, "[]", BBF_OK, "auto"}, {"auto", PIN, "[]", BBF_OK, "auto+pin"},
+        {"rules", PIN, "[]", BBF_E_ARG, "rules+pin"}, {"rules", NULL, o_bad1, BBF_E_ARG, "emphasis 1.5"}, {"rules", NULL, o_bad2, BBF_E_ARG, "field colour"},
+        {"rules", NULL, o_dup, BBF_E_ARG, "duplicate"}, {"semantic", NULL, "[]", BBF_E_ARG, "provider semantic"},
+      };
+      int ok3 = 1; char d3[1200] = "";
+      for (int i = 0; i < (int)(sizeof c3 / sizeof c3[0]); i++) {
+        cJSON *in1 = cJSON_Duplicate(in0, 1); cJSON *sm = cJSON_AddObjectToObject(in1, "semantic"); cJSON_AddStringToObject(sm, "provider", c3[i].prov);
+        if (c3[i].pin) cJSON_AddItemToObject(sm, "model_pin", cJSON_Parse(c3[i].pin));
+        cJSON_AddItemToObject(sm, "overrides", cJSON_Parse(c3[i].ovs));
+        char *rq = bbsub_envelope("compose", in1, 0); bbsub_res r; int st = bbsub_run(&x->h, rq, NULL, 0, NULL, &r);
+        cJSON *j = cJSON_Parse(r.json ? r.json : ""); char mm[200]; snprintf(mm, sizeof mm, "%.120s", GS(j, "message")); int nullout = cJSON_IsNull(G(j, "output"));
+        cJSON_Delete(j); bbsub_res_free(&r); free(rq);
+        int good = st == c3[i].want && (st == BBF_OK || nullout) && (strcmp(c3[i].prov, "auto") || strstr(mm, "auto: model not part of this module"));
+        ok3 &= good; size_t l = strlen(d3); snprintf(d3 + l, sizeof d3 - l, "%s -> %d%s [%.70s]; ", c3[i].what, st, good ? "" : " UNEXPECTED", mm);
+      }
+      REC(ok3, "%s", d3); cJSON_Delete(in0); }
+    END;
+    BEGIN("SEM4", "Active Word animation and Semantic Emphasis stay independent (owner D1): emphasis on another word leaves the active word identical; the active-word animation persists on an emphasised active word; the emphasis colour appears only with CueWord.highlight");
+    { char osha[65] = ""; free(read_template(e, "bb.outline", "1.0.0", osha));
+      static const char *const W4[] = {"سلام", "دنیا", "خوب"};
+      int act[3] = {-1, -1, -1}; int ok4 = 1;
+      for (int k = 0; k < 3; k++) {   /* k = 0: no highlight; 1: highlight on the active word (index 1 at 1.5 s); 2: on word 2 */
+        char *c4 = rd_cue(W4, 3, k == 0 ? -1 : k == 1 ? 1 : 2, NULL);
+        cJSON *rf = cJSON_CreateObject(); cJSON_AddStringToObject(rf, "template_id", "bb.outline"); cJSON_AddStringToObject(rf, "template_version", "1.0.0");
+        cJSON_AddStringToObject(rf, "template_sha256", osha); cJSON_AddObjectToObject(rf, "params");
+        char *st4 = rd_style("\"highlight\":\"#00ff00ff\""); cJSON *d4 = rd_doc(st4, rf, c4, 1080, 1920); free(st4);
+        cJSON_ReplaceItemInObjectCaseSensitive((cJSON *)G(d4, "style"), "font_size_px", cJSON_CreateNumber(80));
+        char nm[64]; snprintf(nm, sizeof nm, "d1_active_%d.png", k);
+        int st = rd_preview(x, d4, 1500000, 1080, 1920, nm, path, sizeof path, NULL, msg, sizeof msg); int w = 0, h = 0; uint8_t *px = st == BBF_OK ? png_decode(path, &w, &h) : NULL;
+        act[k] = px ? rd_count_colour(px, w, h, 0xFF, 0x4D, 0x6D, 24) : -1;
+        int green = px ? rd_count_colour(px, w, h, 0, 255, 0, 40) : -1;
+        if (k == 0) ok4 &= green == 0; else ok4 &= green > 0;
+        free(px); cJSON_Delete(d4); free(c4);
+      }
+      /* independence: emphasis on another word never changes the active word; on the active word itself the active-word
+       * animation is still drawn (bb.outline: accent stroke) while the emphasis fill is layered over the active fill
+       * (compositor state order: timing state, then highlight; unchanged since I02, QA #57 §5) */
+      ok4 &= act[0] > 0 && act[0] == act[2] && act[1] > 0;
+      REC(ok4, "active-word colour px (bb.outline #FF4D6D): none=%d highlight-on-other=%d (identical) highlight-on-active=%d (active stroke kept, emphasis fill layered)", act[0], act[2], act[1]); }
     END;
     /* ---- F8: Style vs template precedence */
     BEGIN("Q8a", "F8: absent = template, null = off (with coherent foreground), value = override: background (word pill), highlight, outline");

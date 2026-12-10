@@ -1,0 +1,64 @@
+{
+"HOME-01_en-dark_win32": {"img":"base-cdi/ui-selftest/HOME-01_en-dark_1600x1000.png","marks":[
+ [[275,20,320,60],"Back arrow rendered on the root page with no history (shell-wide pattern S-01).","HIGH"],
+ [[1205,140,1575,180],"'Workspace storage is not available in this build' repeated twice; real condition is 'no workspace open' (misleading copy).","HIGH"],
+ [[1210,18,1345,58],"Primary 'New content' disabled with no reason or next step.","MEDIUM"],
+ [[280,880,1580,995],"December plan / Recently published regions of the approved layout absent; lower third unused.","DESIGN-BLOCKER"],
+ [[1370,20,1400,58],"Global search collapsed to an icon; approved header shows a labelled search field with Ctrl K.","MEDIUM"]]},
+"PLAN-01_en-dark_win32": {"img":"base-cdi/ui-window-w01/W01-PLAN-01_populated_en-dark_1600x1000.png","marks":[
+ [[320,48,620,70],"Engineering copy in the page subtitle: 'Operations waiting to sync: 30'.","HIGH"],
+ [[285,205,1460,650],"Text-only cards: no thumbnail, due date, assignee or channel. Approved board uses visual cards.","HIGH"],
+ [[1465,205,1580,280],"Fixed-width columns clip 'Scheduled' off-screen while ~45% of the canvas below is empty; no drag between columns.","HIGH"],
+ [[840,160,1000,190],"'Pillar · Assignee · Due' shown as a disabled pseudo-chip without explanation.","MEDIUM"],
+ [[15,890,240,985],"Raw identifiers in the workspace switcher (Workspace 768bf…, Brand 82a86b65).","HIGH"]]},
+"PLAN-02_en-dark_win32": {"img":"cal-w03a/ui-window-w03a/W03A-PLAN-02_populated_en-dark_1600x1000.png","marks":[
+ [[285,190,1225,880],"Entry chips truncated to ~8 characters ('Film: Baza…') although cells have room for two lines; spec requires week/list fallback below 120×96 cells.","HIGH"],
+ [[1245,630,1575,860],"Limitation paragraphs written in engineering language dominate the inspector.","MEDIUM"],
+ [[1245,180,1575,290],"Day panel: entry shows no stage colour/thumbnail/owner; 'Add entry' is the only action.","MEDIUM"],
+ [[15,890,240,985],"Raw workspace/brand identifiers (shared S-03).","HIGH"]]},
+"DIR-03_en-dark_win32": {"img":"dir-win/studio/window/DS-WIN_studio_en-dark_1600x1000.png","marks":[
+ [[280,120,770,145],"Engineering badges in product chrome ('Engineering build · test signatures', 'admission candidate').","HIGH"],
+ [[295,260,520,740],"Objects listed by snake_case technical ids (coffee_table / table_coffee_round), not localized display names.","HIGH"],
+ [[1245,615,1575,800],"Approved 9:16 portrait shot preview replaced by a small landscape still.","DESIGN-BLOCKER"],
+ [[540,212,710,245],"Orbit buttons use rotate/refresh glyphs that read as Undo/Redo; the editor itself has no undo/redo.","HIGH"],
+ [[540,920,1240,985],"Diagnostics status bar (BGRA8, package ids, frame counters) in user chrome.","MEDIUM"],
+ [[295,770,520,1000],"No shot strip / asset library; shots only as a list under the hierarchy.","HIGH"]]},
+"SUB-02_en-dark_win32": {"img":"sub-win/ss-ev/window/SS-WIN_studio_en-dark_1600x1000.png","marks":[
+ [[280,125,890,150],"Engineering badges (TEST signatures, engine ids).","HIGH"],
+ [[295,280,785,440],"Transcript rendered as a grid of word chips; reading and editing sentences is slow. Approved: editable transcript lines with word timing on demand.","HIGH"],
+ [[280,860,800,1000],"No bottom timeline (cue blocks, waveform, playhead); only a preview-time slider.","DESIGN-BLOCKER"],
+ [[1255,265,1350,290],"Raw word id exposed (ID w000008).","MEDIUM"],
+ [[1255,710,1575,950],"Style choice as text chips with no visual template preview.","HIGH"],
+ [[810,910,1240,1000],"Render diagnostics (render_preview 540x960 · hash) under the preview.","MEDIUM"]]},
+"SUB-03_en-dark_headless": {"img":"sub-win/ss-ev/SS12_templates_en-dark_1600x1000.png","marks":[
+ [[295,300,1560,990],"Template catalog is a text list; approved catalog is a preview-first grid with categories.","DESIGN-BLOCKER"],
+ [[325,330,620,350],"Package ids and content hashes as the secondary line.","HIGH"],
+ [[1380,320,1475,345],"Capability badges in engineering terms ('No active word', 'Shared accent').","MEDIUM"],
+ [[280,180,800,205],"Catalog nested inside Studio with 'Back to Studio'; no search, category or filter.","MEDIUM"]]},
+"SUB-04_en-dark_win32": {"img":"sub-win/ss-ev/window/SS-WIN_export_en-dark_1600x1000.png","marks":[
+ [[300,370,1000,420],"Mixed-script output path is bidi-reordered (segments and separators scrambled). Paths must render as an isolated LTR run.","HIGH"]]},
+"MEDIA-01_en-dark_win32": {"img":"media-win/ui-media/MA-LIB_en-dark_1600x1000.png","marks":[
+ [[280,88,1180,125],"No search, type filters, sort, storage summary or multi-select actions from the approved library.","DESIGN-BLOCKER"],
+ [[280,130,1000,650],"No poster thumbnails; identical waveform placeholders; two 'sp_long.mkv' cards indistinguishable.","HIGH"],
+ [[555,545,750,575],"User filename altered on display: '(1)' rendered as '(۱)' and reordered in an EN UI.","HIGH"],
+ [[1180,745,1560,780],"Raw error code BBF_E_INTERRUPTED shown to users.","HIGH"],
+ [[1155,215,1560,350],"Engineering metadata (pcm_s16le, matroska,webm, SHA-256) as primary asset facts.","MEDIUM"],
+ [[1180,490,1270,520],"Job names/states truncated ('sp_off....', 'Complet...') despite available width.","MEDIUM"]]},
+"AGENT-01_en-dark_win32": {"img":"agent-qa03/qa03-connected/Q0_int01-o1/after-next-send_en-dark_1600x1000.png","marks":[
+ [[1060,85,1205,115],"Raw scope id chip ('Scope: 76af5fd2').","HIGH"],
+ [[1280,125,1575,150],"Raw context UUID instead of brand name.","HIGH"],
+ [[600,355,980,385],"Mixed FA/EN reply fragmented in an EN paragraph (missing paragraph-direction detection / isolation).","HIGH"],
+ [[1275,390,1575,410],"Large numbers without grouping ('2000000').","MEDIUM"],
+ [[1275,470,1575,980],"Approved permissions / approval-scope region and referenced-context list absent.","DESIGN-BLOCKER"],
+ [[300,20,540,55],"Title 'Agent workspace' vs navigation 'AI Agent'.","LOW"]]},
+"SET-05_fa-dark_win32": {"img":"base-cdi/ui-selftest/SET-05_fa-dark_1600x1000.png","marks":[
+ [[740,305,830,450],"Raw status codes (BBF_OK) shown as values.","HIGH"],
+ [[1050,325,1185,395],"Engineering version / 'not a release' copy in About block.","MEDIUM"],
+ [[1360,915,1595,990],"Workspace switcher text truncated in Persian ('هیچ فضای کاری ب…').","HIGH"],
+ [[25,520,1050,990],"Lower half unused; approved shows release notes, update history and diagnostic export.","MEDIUM"]]},
+"AUTH-01_en-dark_win32": {"img":"base-cdi/ui-selftest/AUTH-01_en-dark_1600x1000.png","marks":[
+ [[40,80,590,810],"Approved split layout (brand panel, local-vs-account explanation, language/theme) replaced by stacked utility forms.","DESIGN-BLOCKER"],
+ [[600,80,1590,990],"~65% of the window unused.","HIGH"],
+ [[25,20,70,60],"Back arrow and app header on a pre-shell page.","MEDIUM"],
+ [[40,315,140,355],"Disabled primary 'Sign in' has low affordance and no inline reason.","MEDIUM"]]}
+}

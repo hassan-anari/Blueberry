@@ -139,7 +139,7 @@ jobs:
           done
           ls -la "$P/lib" | tee ev/ffmpeg_import_libs.txt
           sha256sum "$P"/bin/*.dll | tee ev/accepted_runtime_dlls_sha256.txt
-      - name: Build bb_media.dll 1.1.1 (C99, -Werror, no PE timestamp: reproducible bytes) against the accepted runtime
+      - name: Build bb_media.dll 1.1.1 (C99, -Werror, no PE timestamp, reproducible bytes) against the accepted runtime
         run: |
           set -eo pipefail
           cmake -S engines/media -B build-media -G Ninja -DCMAKE_BUILD_TYPE=Release -DBB_FFMPEG_DIR="$(cygpath -m "$PWD/ffprefix")" \

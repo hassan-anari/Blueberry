@@ -1,0 +1,5 @@
+qa_close_wait=CW-1:62.5:FAIL
+qa_close_wait=CW-2:52.5:FAIL
+   waiter: done=1 ok=0 code=-1
+qa_close_wait=CW-3:66.1:FAIL
+QA-SUMMARY suite=close_wait fail=3 verdict=FAIL

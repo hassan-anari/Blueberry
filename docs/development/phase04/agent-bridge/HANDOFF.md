@@ -1,3 +1,25 @@
+# PH04-AB-INT01-R02 (latest): READY-FOR-AGENT-C03-C05-DELTA-ACCEPTANCE
+
+Candidate `37aa7c7c2a07374aa3c2b1cbc343d3cb1e19c5d0`. Status:
+- C-03 (QA04-F01) FIXED: BB-CUI-008 draws RTL pieces through the shaper, with no byte-wise UTF-8 reversal.
+- C-04 (QA04-F02) FIXED: unsent text is retained with its origin until copied, dismissed or reconciled.
+- C-05 (QA04-F03) FIXED: a scope change or sign-out settles the work in flight, and the create identity is kept per
+  origin.
+
+Record: `int01/r02/R02.md`. It covers the negative controls, the in-memory-only restart limitation (§6), CI (§7) and
+the integration preparation against the baseline `3e549f73` (§8; 7 conflicted files, IP-1..IP-8 unchanged).
+
+CI: phase04-m1-r01 48650302293 (12/12), phase04-agent-ui 48650416461. Runnable ZIP: artifact 16459127277.
+
+Open:
+- targeted QA recheck;
+- integration PR after acceptance;
+- BB-UX01 review of the Dismiss and Not confirmed controls;
+- physical IME/Narrator/DPI pass;
+- F09 §12.1 owner approval.
+
+PLAN-04 guide admission, Agent Undo and live providers stay separately gated. PR #81 is untouched.
+
 # PH04-AB-INT01-R01 (latest): READY-FOR-COMBINED-AGENT-DELTA-ACCEPTANCE
 
 Candidate `9997bde0e25673197db1563f4072fd29aa33fb3c`. C-01 (QA03-F01) FIXED, C-02 (QA03-F02) FIXED via shared CUI

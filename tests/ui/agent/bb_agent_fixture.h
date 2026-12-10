@@ -28,6 +28,7 @@ typedef enum fx_script {
     FX_SCRIPT_SLOW,            /* long Persian stream (for cancel tests) */
     FX_SCRIPT_LOCAL_ACTION     /* PH04-L02: a short answer carrying the local_action block set by fx_set_local_action (1.1.0
                                 * candidate block kind, as the M1 server sends it) */
+    , FX_SCRIPT_TEXT = 100     /* C-02: one markdown answer with the text set by fx_set_text (bidi goldens) */
 } fx_script;
 
 /* faults the next events subscription (or the next request) suffers; each fires once */
@@ -60,6 +61,12 @@ void fx_set_faults(fx_server *s, unsigned faults);
 void fx_set_caps_state(fx_server *s, const char *state);
 /* the next send/edit/regenerate answers with this Problem (code, http status, retry_after_s or -1) */
 void fx_fail_next_send(fx_server *s, const char *code, int http, int retry_after_s);
+/* C-01: the next POST /conversations is refused with this Problem (nothing is created) */
+void fx_fail_next_create(fx_server *s, const char *code, int http);
+/* C-01: the next POST /conversations IS applied, but its answer is lost (no response, outcome_unknown) */
+void fx_lose_next_create_reply(fx_server *s);
+/* C-02: the markdown FX_SCRIPT_TEXT answers with (copied; at most 8 KiB) */
+void fx_set_text(fx_server *s, const char *markdown);
 /* auto: every poll advances each active run by one step (preview). manual: fx_advance (tests). */
 void fx_set_auto(fx_server *s, int auto_advance, int polls_per_step);
 /* advance every active run by n script steps; returns how many steps happened */
@@ -82,7 +89,7 @@ const fx_la_stats *fx_get_la_stats(const fx_server *s);
  * the same conversation / branch ids (the Agent model remembers device-local versions per conversation id) */
 void fx_set_id_base(fx_server *s, int base);
 /* counters for assertions */
-typedef struct fx_stats { int subscribes, subscribes_with_lei, snapshots_run, cancels, retries, decisions, sends, uploads, intents; int64_t last_lei; char last_digest[65]; char last_decision[16]; } fx_stats;
+typedef struct fx_stats { int subscribes, subscribes_with_lei, snapshots_run, cancels, retries, decisions, sends, uploads, intents, conv_posts, convs_created; int64_t last_lei; char last_digest[65]; char last_decision[16]; } fx_stats;
 const fx_stats *fx_get_stats(const fx_server *s);
 /* id of the newest run (for O11 checks), and the job state the Job Center would show for it */
 const char *fx_last_run_id(const fx_server *s);

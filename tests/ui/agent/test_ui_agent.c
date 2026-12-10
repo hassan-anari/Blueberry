@@ -286,6 +286,39 @@ int main(void) {
         }
     }
 
+    /* ---- C-01 (QA03-F01): a refused / uncertain new-chat create never leaves "Sending..." and gives the text back */
+    {
+        char prev[64];
+        static const int L4[4][2] = { { 0, 0 }, { 0, 1 }, { 1, 0 }, { 1, 1 } };
+        int k;
+        snprintf(prev, sizeof prev, "%s", bb_agent_selected_id(m));
+        CHECK(bb_agent_new_chat(m) == BBF_OK);
+        tk_frames(sh, 4);
+        fx_fail_next_create(s, "not_found", 404);
+        send_text(sh, "C-01 refused \xD8\xB3\xD9\x84\xD8\xA7\xD9\x85");
+        tk_frames(sh, 6);
+        CHECK(!bb_agent_busy(m));
+        CHECK(!strcmp(bb_agent_draft(m), "C-01 refused \xD8\xB3\xD9\x84\xD8\xA7\xD9\x85"));
+        for (k = 0; k < 4; k++) {
+            char nm[96];
+            set_look(sh, &st, L4[k][0], L4[k][1], 1600, 1000);
+            CHECK(!find_text(sh, "Sending...") && !find_text(sh, "\xD8\xAF\xD8\xB1 \xD8\xAD\xD8\xA7\xD9\x84 \xD8\xA7\xD8\xB1\xD8\xB3\xD8\xA7\xD9\x84"));
+            snprintf(nm, sizeof nm, "C01_new-chat-create-refused_%s-%s_1600x1000", L4[k][0] ? "fa" : "en", L4[k][1] ? "light" : "dark");
+            snap(sh, nm);
+        }
+        set_look(sh, &st, 0, 0, 1600, 1000);
+        bb_agent_draft(m)[0] = 0;
+        fx_lose_next_create_reply(s);
+        send_text(sh, "C-01 uncertain");
+        tk_frames(sh, 6);
+        CHECK(!find_text(sh, "Sending..."));
+        CHECK(bb_agent_notice(m, NULL) == BB_AGN_UNKNOWN_OUTCOME && !strcmp(bb_agent_draft(m), "C-01 uncertain"));
+        snap(sh, "C01_new-chat-create-uncertain_en-dark_1600x1000");
+        bb_agent_draft(m)[0] = 0;
+        bb_agent_select(m, prev);
+        tk_frames(sh, 6);
+    }
+
     /* ---- 8. OV-07 states: rate limited with Retry-After, quota, capability unavailable, unknown, failed partial */
     fx_fail_next_send(s, "rate_limited", 429, 42);
     send_text(sh, "one more");

@@ -692,6 +692,93 @@ static void test_unknown_blocks(void) {
     fx_free(s);
 }
 
+/* C-01 (QA03-F01): a send whose conversation create is refused or uncertain never leaves a "Sending..." echo, never
+ * loses text, never re-tags anything but its own echo, and never creates a second conversation for an uncertain one */
+static int pending_echoes(const bb_agent *a) {
+    int i, n = 0;
+    for (i = 0; i < bb_agent_msg_count(a); i++) if (bb_agent_msg(a, i)->local_pending) n++;
+    return n;
+}
+static int user_msgs(const bb_agent *a) {
+    int i, n = 0;
+    for (i = 0; i < bb_agent_msg_count(a); i++) if (bb_agent_msg(a, i)->role == BB_AGR_USER) n++;
+    return n;
+}
+static void test_c01_create_refused(void) {
+    fx_server *s = fx_new();
+    bb_agent *a;
+    const bb_ag_problem *p = NULL;
+    int created0, posts0, sends0;
+    fx_seed(s);
+    a = client(s);
+    created0 = fx_get_stats(s)->convs_created;
+    /* P1: definitive refusal (404 not_found: the brand not yet synced) */
+    CHECK(bb_agent_new_chat(a) == BBF_OK);
+    pump(a, 2);
+    fx_fail_next_create(s, "not_found", 404);
+    CHECK(bb_agent_send(a, "hello P1", NULL) == BBF_OK);
+    pump(a, 4);
+    CHECK(pending_echoes(a) == 0);
+    CHECK(user_msgs(a) == 0);
+    CHECK(!strcmp(bb_agent_draft(a), "hello P1"));
+    CHECK(!bb_agent_busy(a));
+    CHECK(bb_agent_notice(a, &p) != BB_AGN_NONE && p && !strcmp(p->code, "not_found"));
+    CHECK(bb_agent_selected_id(a)[0] == 0);   /* still the new chat: no conversation invented */
+    CHECK(fx_get_stats(s)->convs_created == created0);
+    pump(a, 600);   /* stays truthful: nothing turns back into "Sending..." */
+    CHECK(pending_echoes(a) == 0);
+    /* newer composer edits typed while the create was in flight are kept after the restored text */
+    fx_fail_next_create(s, "not_found", 404);
+    CHECK(bb_agent_send(a, "first", NULL) == BBF_OK);
+    CHECK(bb_agent_draft(a)[0] == 0);
+    snprintf(bb_agent_draft(a), BB_AG_TEXT_MAX + 1, "%s", "newer");
+    pump(a, 4);
+    CHECK(pending_echoes(a) == 0);
+    CHECK(!strcmp(bb_agent_draft(a), "first\nnewer"));
+    /* the next send succeeds: one conversation, one user message, only its own echo re-tagged */
+    bb_agent_draft(a)[0] = 0;
+    CHECK(bb_agent_send(a, "second", NULL) == BBF_OK);
+    pump_until_idle(a, s);
+    CHECK(bb_agent_selected_id(a)[0] != 0);
+    CHECK(fx_get_stats(s)->convs_created == created0 + 1);
+    CHECK(pending_echoes(a) == 0);
+    CHECK(user_msgs(a) == 1);
+    {
+        int i;
+        for (i = 0; i < bb_agent_msg_count(a); i++) CHECK(!strcmp(bb_agent_msg(a, i)->conversation_id, bb_agent_selected_id(a)));
+    }
+    /* P2 (control): an existing conversation's send refused: echo gone, text back */
+    fx_fail_next_send(s, "not_found", 404, -1);
+    CHECK(bb_agent_send(a, "p2 text", NULL) == BBF_OK);
+    pump(a, 4);
+    CHECK(pending_echoes(a) == 0);
+    CHECK(!strcmp(bb_agent_draft(a), "p2 text"));
+    bb_agent_draft(a)[0] = 0;
+    /* P3: the create is applied but its answer is lost (outcome unknown) */
+    CHECK(bb_agent_new_chat(a) == BBF_OK);
+    pump(a, 2);
+    posts0 = fx_get_stats(s)->conv_posts;
+    created0 = fx_get_stats(s)->convs_created;
+    sends0 = fx_get_stats(s)->sends;
+    fx_lose_next_create_reply(s);
+    CHECK(bb_agent_send(a, "p3 text", NULL) == BBF_OK);
+    pump(a, 4);
+    CHECK(pending_echoes(a) == 0);
+    CHECK(!strcmp(bb_agent_draft(a), "p3 text"));
+    CHECK(bb_agent_notice(a, NULL) == BB_AGN_UNKNOWN_OUTCOME);
+    CHECK(!bb_agent_busy(a));
+    CHECK(fx_get_stats(s)->convs_created == created0 + 1);   /* it does exist server-side */
+    /* sending again replays the same create (same client_request_id): the uncertain conversation is reused */
+    CHECK(bb_agent_send(a, "p3 text", NULL) == BBF_OK);
+    pump_until_idle(a, s);
+    CHECK(fx_get_stats(s)->conv_posts == posts0 + 2);
+    CHECK(fx_get_stats(s)->convs_created == created0 + 1);   /* at most one server conversation */
+    CHECK(fx_get_stats(s)->sends == sends0 + 1);             /* the message was sent once */
+    CHECK(user_msgs(a) == 1 && pending_echoes(a) == 0);
+    bb_agent_free(a);
+    fx_free(s);
+}
+
 int main(void) {
     test_jcs();
     test_utf8();
@@ -701,6 +788,7 @@ int main(void) {
     test_persian_offsets();
     test_cancel_terminal();
     test_problems();
+    test_c01_create_refused();
     test_scope_drafts_branches();
     test_proposals();
     test_downloads();

@@ -33,7 +33,7 @@ typedef struct fx_msg {
     int64_t revision;
 } fx_msg;
 
-typedef struct fx_conv { char id[37], ws[37], brand[37], title[200], active[37]; int64_t rev; int archived, deleted; } fx_conv;
+typedef struct fx_conv { char id[37], ws[37], brand[37], title[200], active[37], creq[40]; int64_t rev; int archived, deleted; } fx_conv;
 typedef struct fx_branch { char id[37], conv[37], head[37]; } fx_branch;
 
 typedef struct fx_run {
@@ -66,6 +66,7 @@ struct fx_server {
     unsigned faults;
     char caps_state[20];
     char fail_code[48]; int fail_http, fail_ra;
+    char create_fail_code[48]; int create_fail_http, create_lose_reply;
     fx_stats stats;
     int uuid_n;
     char art_id[37]; char art_bytes[512]; size_t art_len; char art_sha[65];
@@ -279,8 +280,11 @@ typedef struct fx_step { int kind; const char *s; } fx_step;   /* 0 md piece, 1 
                                                                   11 error block, 12 local_action (PH04-L02), 20 complete,
                                                                   21 fail, 22 unknown */
 
+static char g_fx_text[8192] = "";
+void fx_set_text(fx_server *s, const char *markdown) { (void)s; snprintf(g_fx_text, sizeof g_fx_text, "%s", markdown ? markdown : ""); }
+
 static int script_len(int sc_, const fx_step **steps) {
-    static fx_step rich[32], shrt[8], fail[8], unk[8], unkb[8], slow[64], la[8];
+    static fx_step rich[32], shrt[8], fail[8], unk[8], unkb[8], slow[64], la[8], txt[4];
     static int init = 0;
     int i, n;
     if (!init) {
@@ -329,10 +333,15 @@ static int script_len(int sc_, const fx_step **steps) {
         la[n++] = (fx_step){ 12, NULL };
         la[n++] = (fx_step){ 20, NULL };
         la[n] = (fx_step){ -1, NULL };
+        txt[0] = (fx_step){ 0, g_fx_text };
+        txt[1] = (fx_step){ 1, NULL };
+        txt[2] = (fx_step){ 20, NULL };
+        txt[3] = (fx_step){ -1, NULL };
         init = 1;
     }
     *steps = sc_ == FX_SCRIPT_SHORT ? shrt : sc_ == FX_SCRIPT_FAIL_PARTIAL ? fail : sc_ == FX_SCRIPT_UNKNOWN ? unk
-           : sc_ == FX_SCRIPT_UNKNOWN_BLOCKS ? unkb : sc_ == FX_SCRIPT_SLOW ? slow : sc_ == FX_SCRIPT_LOCAL_ACTION ? la : rich;
+           : sc_ == FX_SCRIPT_UNKNOWN_BLOCKS ? unkb : sc_ == FX_SCRIPT_SLOW ? slow : sc_ == FX_SCRIPT_LOCAL_ACTION ? la
+           : sc_ == FX_SCRIPT_TEXT ? txt : rich;
     for (n = 0; (*steps)[n].kind >= 0; n++) {}
     return n;
 }
@@ -570,6 +579,8 @@ const fx_la_stats *fx_get_la_stats(const fx_server *s) { return &s->la; }
 void fx_set_id_base(fx_server *s, int base) { s->uuid_n = base; }
 void fx_set_faults(fx_server *s, unsigned f) { s->faults = f; }
 void fx_set_caps_state(fx_server *s, const char *st) { sc(s->caps_state, sizeof s->caps_state, st); }
+void fx_fail_next_create(fx_server *s, const char *code, int http) { sc(s->create_fail_code, sizeof s->create_fail_code, code); s->create_fail_http = http; }
+void fx_lose_next_create_reply(fx_server *s) { s->create_lose_reply = 1; }
 void fx_fail_next_send(fx_server *s, const char *code, int http, int ra) { sc(s->fail_code, sizeof s->fail_code, code); s->fail_http = http; s->fail_ra = ra; }
 void fx_set_auto(fx_server *s, int a, int pps) { s->autoadv = a; s->ppstep = pps > 0 ? pps : 1; }
 void fx_set_tamper(fx_server *s, int t) { s->tamper = t; }
@@ -812,6 +823,27 @@ static int fx_submit(void *ctx, const bbf_api_request *q, uint64_t *out_id, bbf_
     }
     if (!strcmp(p, "/conversations") && q->method == BBF_API_POST) {
         fx_conv *c;
+        char creq[40] = "";
+        int k;
+        s->stats.conv_posts++;
+        if (s->create_fail_code[0]) {
+            reply_problem(s, rq, s->create_fail_code, s->create_fail_http, -1);
+            s->create_fail_code[0] = 0;
+            return BBF_OK;
+        }
+        jget(q->body, "client_request_id", creq, sizeof creq);
+        /* like the server: client_request_id is deduplicated per account; a replay returns the same conversation */
+        for (k = 0; creq[0] && k < s->nconvs; k++)
+            if (!strcmp(s->convs[k].creq, creq)) {
+                if (s->create_lose_reply) {
+                    fx_out *o = out_push(s, rq, BBF_API_EV_DONE);
+                    s->create_lose_reply = 0;
+                    if (o) { o->ev.response.status = BBF_E_NETWORK; o->ev.response.http_status = 0; o->ev.response.outcome_unknown = 1; }
+                    return BBF_OK;
+                }
+                reply(s, rq, 201, conv_json(&s->convs[k]));
+                return BBF_OK;
+            }
         if (s->nconvs >= FX_CONVS) { reply_problem(s, rq, "payload_too_large", 413, -1); return BBF_OK; }
         c = &s->convs[s->nconvs++];
         memset(c, 0, sizeof *c);
@@ -822,6 +854,14 @@ static int fx_submit(void *ctx, const bbf_api_request *q, uint64_t *out_id, bbf_
         fxid(s, c->active, 0x2);
         c->rev = 1;
         branch_set(s, c->active, c->id, "");
+        sc(c->creq, sizeof c->creq, creq);
+        s->stats.convs_created++;
+        if (s->create_lose_reply) {   /* applied, but the answer never arrives */
+            fx_out *o = out_push(s, rq, BBF_API_EV_DONE);
+            s->create_lose_reply = 0;
+            if (o) { o->ev.response.status = BBF_E_NETWORK; o->ev.response.http_status = 0; o->ev.response.outcome_unknown = 1; }
+            return BBF_OK;
+        }
         reply(s, rq, 201, conv_json(c));
         return BBF_OK;
     }

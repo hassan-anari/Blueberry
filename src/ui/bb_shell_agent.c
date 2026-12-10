@@ -882,7 +882,11 @@ static void user_message(bb_shell *sh, const bb_ag_message *m, int idx, float ma
             }
             cui_row(sh->ui, .gap = 2, .align = CUI_ALIGN_CENTER) {
                 cui_spacer(sh->ui);
-                if (m->local_pending) muted(sh, T(sh, "sending"), 12);
+                if (m->local_pending == 1) muted(sh, T(sh, "sending"), 12);
+                if (m->local_pending == 2) {   /* C-01: refused and its text did not fit back into the draft */
+                    muted(sh, T(sh, "not_sent"), 12);
+                    if (ibtn(sh, "copy", CUI_ICON_COPY, T(sh, "copy"), false)) { cui_set_clipboard_text(sh->ui, text); v->copied_frames = 90; }
+                }
                 versions_row(sh, idx);
                 if (!m->local_pending && !editing) {
                     if (ibtn(sh, "copy", CUI_ICON_COPY, T(sh, "copy"), false)) { cui_set_clipboard_text(sh->ui, text); v->copied_frames = 90; }

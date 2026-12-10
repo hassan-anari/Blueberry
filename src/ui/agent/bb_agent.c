@@ -96,6 +96,10 @@ struct bb_agent {
     int pend_nattach;
     char pend_attach[BB_AG_MAX_ATTACH][BB_AG_ID];
     char pend_client_id[BB_AG_ID];
+    /* C-01: a conversation create whose outcome is unknown (it may exist on the server). The next create in the same
+     * scope reuses its client_request_id and Idempotency-Key, which the server deduplicates durably per account
+     * (contracts/v1 CreateConversation.client_request_id), so an uncertain create is never duplicated. */
+    char conv_key[BB_AG_ID], conv_key_ws[BB_AG_ID], conv_key_brand[BB_AG_ID];
     /* drafts */
     bb_ag_draft drafts[BB_AG_DRAFTS];
     int ndrafts;
@@ -437,6 +441,54 @@ static bb_ag_draft *draft_for(bb_agent *a, int create) {
     scpy(a->drafts[a->ndrafts].conv_id, BB_AG_ID, a->sel);
     return &a->drafts[a->ndrafts++];
 }
+/* C-01: the pending echo of the send in flight (client_id == pend_client_id), or NULL */
+static bb_ag_message *pending_echo(bb_agent *a) {
+    int i;
+    for (i = 0; a->pend_client_id[0] && i < a->nmsgs; i++)
+        if (a->msgs[i].local_pending == 1 && !strcmp(a->msgs[i].client_id, a->pend_client_id)) return &a->msgs[i];
+    return NULL;
+}
+
+/* C-01: a send that did not become a server message: its echo leaves the transcript and its text goes back to the
+ * draft of the conversation it was sent from ("" = new chat), ahead of anything typed since (newer edits are kept).
+ * When both no longer fit in one draft, the echo stays, labelled "not sent" (local_pending 2) with its text
+ * copyable, and the newer draft is untouched: nothing the user wrote is lost. */
+static void echo_restore(bb_agent *a) {
+    bb_ag_message *m = pending_echo(a);
+    bb_ag_draft *d = NULL;
+    const char *t;
+    size_t tl, dl;
+    int i;
+    if (!m) return;
+    t = m->nblocks && m->blocks[0].text ? m->blocks[0].text : "";
+    tl = strlen(t);
+    if (a->ws[0] && a->brand[0]) {
+        char keep[BB_AG_ID];
+        scpy(keep, sizeof keep, a->sel);
+        scpy(a->sel, sizeof a->sel, m->conversation_id);
+        d = draft_for(a, 1);
+        scpy(a->sel, sizeof a->sel, keep);
+    }
+    {
+        char *dr = d ? d->text : a->scratch_draft;
+        dl = strlen(dr);
+        if (dl && !strcmp(dr, t)) {
+            /* the same text is already back in the composer */
+        } else if (tl + (dl ? 1 + dl : 0) > BB_AG_TEXT_MAX) {
+            m->local_pending = 2;
+            m->status = BB_AGM_FAILED;
+            return;
+        } else {
+            if (dl) { memmove(dr + tl + 1, dr, dl + 1); dr[tl] = '\n'; memcpy(dr, t, tl); }
+            else memcpy(dr, t, tl + 1);
+        }
+    }
+    i = (int)(m - a->msgs);
+    bb_ag_message_free(m);
+    memmove(&a->msgs[i], &a->msgs[i + 1], (size_t)(a->nmsgs - i - 1) * sizeof a->msgs[0]);
+    a->nmsgs--;
+}
+
 char *bb_agent_draft(bb_agent *a) {
     bb_ag_draft *d;
     if (!a->ws[0] || !a->brand[0]) return a->scratch_draft;
@@ -615,7 +667,7 @@ static void replace_message(bb_agent *a, bb_ag_message *in) {   /* takes ownersh
     if (!m) {   /* pending local message acknowledged under its server id? match client id */
         int i;
         for (i = 0; in->client_id[0] && i < a->nmsgs; i++)
-            if (a->msgs[i].local_pending && !strcmp(a->msgs[i].client_id, in->client_id)) { m = &a->msgs[i]; break; }
+            if (a->msgs[i].local_pending == 1 && !strcmp(a->msgs[i].client_id, in->client_id)) { m = &a->msgs[i]; break; }
     }
     if (!m) {
         if (a->nmsgs == BB_AG_MAX_MSGS) { bb_ag_message_free(&a->msgs[0]); memmove(&a->msgs[0], &a->msgs[1], (size_t)(BB_AG_MAX_MSGS - 1) * sizeof a->msgs[0]); a->nmsgs--; }
@@ -948,18 +1000,7 @@ static void on_send_accepted(bb_agent *a, const bbf_api_response *rs, int kind) 
             return;
         }
         notice_from_done(a, rs);
-        {   /* the local pending message did not reach the server: drop it, keep the text as the draft */
-            int i;
-            for (i = 0; i < a->nmsgs; i++)
-                if (a->msgs[i].local_pending) {
-                    char *dr = bb_agent_draft(a);
-                    if (!dr[0] && a->msgs[i].nblocks && a->msgs[i].blocks[0].text) scpy(dr, BB_AG_TEXT_MAX + 1, a->msgs[i].blocks[0].text);
-                    bb_ag_message_free(&a->msgs[i]);
-                    memmove(&a->msgs[i], &a->msgs[i + 1], (size_t)(a->nmsgs - i - 1) * sizeof a->msgs[0]);
-                    a->nmsgs--;
-                    break;
-                }
-        }
+        if (kind == RQ_SEND) echo_restore(a);   /* the local pending message did not reach the server: its text back to the draft */
         return;
     }
     d = bj_parse(rs->body, rs->body_len, 16, &e);
@@ -998,11 +1039,18 @@ static int do_send(bb_agent *a);
 static void on_conv_create(bb_agent *a, const bbf_api_response *rs) {
     bb_ag_conv c;
     if (rs->status != BBF_OK || !rs->body || bb_ag_parse_conv(rs->body, rs->body_len, &c) != 0) {
+        /* C-01: no conversation to send into. A definitive answer (4xx except 408) created nothing: forget the key.
+         * Otherwise it may exist: keep the key for the next create in this scope (idempotent replay). Either way the
+         * message was never sent: its echo leaves and its text returns to the new-chat draft. */
+        int definitive = rs->status != BBF_OK && !rs->outcome_unknown && rs->http_status >= 400 && rs->http_status < 500 && rs->http_status != 408;
+        if (definitive) a->conv_key[0] = 0;
         a->inflight_mut = 0;
         notice_from_done(a, rs);
+        echo_restore(a);
         return;
     }
-    if (strcmp(c.workspace_id, a->ws) || strcmp(c.brand_id, a->brand)) { a->inflight_mut = 0; return; }
+    a->conv_key[0] = 0;   /* the create is settled: this conversation is the one the key names */
+    if (strcmp(c.workspace_id, a->ws) || strcmp(c.brand_id, a->brand)) { a->inflight_mut = 0; echo_restore(a); return; }
     if (a->nconvs < BB_AG_MAX_CONVS) { memmove(&a->convs[1], &a->convs[0], (size_t)a->nconvs * sizeof c); a->convs[0] = c; a->nconvs++; }
     {   /* the new-chat draft moves to the conversation it created */
         bb_ag_draft *dr = draft_for(a, 0);
@@ -1012,9 +1060,9 @@ static void on_conv_create(bb_agent *a, const bbf_api_response *rs) {
     a->nbranches = 0;   /* L02-N1: a conversation just created knows only its own branch */
     scpy(a->branch, sizeof a->branch, c.active_branch);
     known_branch(a, a->branch);
-    {   /* the local echo belongs to this conversation now */
-        int i;
-        for (i = 0; i < a->nmsgs; i++) { scpy(a->msgs[i].conversation_id, BB_AG_ID, c.id); scpy(a->msgs[i].branch_id, BB_AG_ID, c.active_branch); }
+    {   /* C-01: only the pending echo of this send belongs to this conversation now */
+        bb_ag_message *e = pending_echo(a);
+        if (e) { scpy(e->conversation_id, BB_AG_ID, c.id); scpy(e->branch_id, BB_AG_ID, c.active_branch); }
     }
     do_send(a);
 }
@@ -1392,7 +1440,7 @@ static int do_send(bb_agent *a) {
     rc = post(a, RQ_SEND, a->sel, 0, path, body, NULL, 0);
     free(txt);
     free(body);
-    if (rc != BBF_OK) a->inflight_mut = 0;
+    if (rc != BBF_OK) { a->inflight_mut = 0; echo_restore(a); }
     return rc;
 }
 
@@ -1455,7 +1503,14 @@ static int send_after_uploads(bb_agent *a) {
     a->natt = 0;   /* the composer's chips are consumed by this message */
     if (!a->sel[0]) {   /* new chat: create the conversation in the active scope, then send */
         char body[512], key[BB_AG_ID];
-        uuid4(key);
+        if (a->conv_key[0] && !strcmp(a->conv_key_ws, a->ws) && !strcmp(a->conv_key_brand, a->brand)) {
+            scpy(key, sizeof key, a->conv_key);   /* C-01: replay the uncertain create, never a second one */
+        } else {
+            uuid4(key);
+            scpy(a->conv_key, sizeof a->conv_key, key);
+            scpy(a->conv_key_ws, sizeof a->conv_key_ws, a->ws);
+            scpy(a->conv_key_brand, sizeof a->conv_key_brand, a->brand);
+        }
         snprintf(body, sizeof body, "{\"client_request_id\":\"%s\",\"scope\":{\"workspace_id\":\"%s\",\"brand_id\":\"%s\"},\"title\":null,\"content_id\":null}",
                  key, a->ws, a->brand);
         {
@@ -1468,7 +1523,7 @@ static int send_after_uploads(bb_agent *a) {
             r.body_len = strlen(body);
             r.idempotency_key = key;
             r.if_none_match = "*";
-            if (submit(a, RQ_CONV_CREATE, "", 0, &r, NULL) != BBF_OK) { a->inflight_mut = 0; return BBF_E_STATE; }
+            if (submit(a, RQ_CONV_CREATE, "", 0, &r, NULL) != BBF_OK) { a->inflight_mut = 0; echo_restore(a); return BBF_E_STATE; }
         }
         return BBF_OK;
     }

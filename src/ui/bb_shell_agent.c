@@ -1014,6 +1014,13 @@ static unsigned long content_sig(const bb_agent *m) {
  * view (OV-01 dock <-> AGENT-01) opens on it, so a full-page / dock transition keeps the reader's place. */
 #define AG_NEAR 48.0f
 
+static void id_copy(char dst[BB_AG_ID], const char *src) {   /* ids of this view: never overlapping, always bounded */
+    size_t n = strlen(src);
+    if (n >= BB_AG_ID) n = BB_AG_ID - 1;
+    memmove(dst, src, n);
+    dst[n] = 0;
+}
+
 static int msg_index(bb_agent *m, const char *id) {
     int i;
     for (i = 0; id[0] && i < bb_agent_msg_count(m); i++) if (!strcmp(bb_agent_msg(m, i)->id, id)) return i;
@@ -1041,7 +1048,7 @@ static void follow_pre(bb_shell *sh, int c, unsigned long sig) {
         const int o = !c;
         if (v->seen_frame[o] > prev_seen) {   /* the other view was read since this one: same intent, same place */
             v->fol[c] = v->fol[o];
-            snprintf(v->anchor[c], sizeof v->anchor[c], "%s", v->anchor[o]);
+            id_copy(v->anchor[c], v->anchor[o]);
         }
         if (v->fol[c] || !v->anchor[c][0]) { v->fol[c] = 1; v->pin_frames[c] = 3; }
         else v->reveal[c] = 2;   /* this view's rectangles are known one frame from now */
@@ -1078,7 +1085,7 @@ static void follow_pre(bb_shell *sh, int c, unsigned long sig) {
             if (ar.y >= vr.y - 1.0f && ar.y < vr.y + vr.h) { first_top = i; break; }
         }
         i = first_top >= 0 ? first_top : first_partial;
-        if (i >= 0) snprintf(v->anchor[c], sizeof v->anchor[c], "%s", v->msg_key[c][i]);
+        if (i >= 0) id_copy(v->anchor[c], v->msg_key[c][i]);
     }
     if (v->fol[c]) v->anchor[c][0] = 0;
     v->last_off[c] = off;

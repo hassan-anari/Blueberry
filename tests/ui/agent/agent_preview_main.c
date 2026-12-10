@@ -121,11 +121,11 @@ static void fresh_fixture(bb_shell *sh, int host_bound) {
 /* one local-action conversation; the card's state is what the shell's own controller and ledger make of it */
 static void la_state(bb_shell *sh, int index, const char *account, const char *route, const char *expires, int open_ws, int decline) {
     bb_agent *m = bb_shell_agent_model(sh);
-    char js[4096], id[37];
+    char js[4096], id[48];
     int i;
     bb_brc_card cd;
     bbf_error e;
-    snprintf(id, sizeof id, "b%07d-0000-4000-8000-000000000000", ++g_la_n);
+    snprintf(id, sizeof id, "b%07d-0000-4000-8000-000000000000", (++g_la_n) % 10000000);
     fresh_fixture(sh, 1);
     la_open_workspace(&g_la, open_ws && g_la_ready);
     for (i = 0; i < 4; i++) bb_shell_agent_tick(sh);

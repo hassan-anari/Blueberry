@@ -14,6 +14,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#if defined(BBSEM_TESTS_RULES_ONLY) && defined(__GNUC__)
+#pragma GCC diagnostic ignored "-Wunused-function"   /* model tests are compiled but not run in the Rules-only build */
+#endif
 #ifdef _WIN32
 #include <windows.h>
 static void setenv_(const char *k, const char *v) { SetEnvironmentVariableA(k, v && *v ? v : NULL); }
@@ -280,6 +283,7 @@ static void t_no_model(void) {
     rec("T10", "no model/runtime installed: Rules works, MODEL -> UNAVAILABLE, AUTO -> rules with fallback reason", ok, "%s", ok ? "ok" : why);
     bbsem_result_release(r); bbsem_input_release(in); bbsem_ctx_destroy(c);
 }
+#ifndef BBSEM_TESTS_RULES_ONLY
 static void t_model_alignment(void) {
     /* words chosen to exercise ZWNJ, Arabic variants, diacritics, digits, punctuation, mixed script, unknown pieces */
     const char *t[] = {"سلام", "به", "کافه‌ی", "بلوبری!", "مَن", "كتاب", "iPhone", "۱۵", "15", "abc", "؟", "\xE2\x80\x8C", "خوش", "آمدید"};
@@ -305,6 +309,8 @@ static void t_model_alignment(void) {
     bbsem_wp_free(wp); bbsem_result_release(r); bbsem_input_release(in);
     CHECK(bbsem_ctx_unload_if_idle(c) == 0, "unload"); bbsem_ctx_destroy(c);
 }
+#endif
+#ifndef BBSEM_TESTS_RULES_ONLY
 static void t_windows(void) {
     /* long input: 300 words; every word scored exactly once from a window where it is not left context */
     const char *base[] = {"سلام", "به", "کافه", "بلوبری", "خوش", "آمدید", "قیمت", "این", "گوشی", "abc"}; const char *t[300];
@@ -330,6 +336,7 @@ static void t_windows(void) {
     rec("T12", "window boundaries: 300 words, <=62 sub-words/window, 16 context, each word scored once; long-word plan terminates", ok, "%s", ok ? "ok" : why);
     bbsem_wp_free(wp); bbsem_result_release(r); bbsem_input_release(in); bbsem_ctx_unload_if_idle(c); bbsem_ctx_destroy(c);
 }
+#endif
 static void t_bad_resources(void) {
     char dir[1024], p[1100], why[512] = ""; bbsem_err e; int ok = 1, rc; size_t n; char *s;
     struct { const char *name; int expect; } exp[11];
@@ -620,9 +627,26 @@ int main(int argc, char **argv) {
     mkdir_(TMP);
     if (CFIX) t_projection(); else rec("T01", "projection of the contract transcript fixture", 0, "NOT RUN: contract fixtures dir not given");
     t_invalid_inputs(); t_rules_basic(); t_rules_indicators(); t_breaks(); t_determinism(); t_asr_conf_independent(); t_timing_independent();
-    t_overrides(); t_no_model(); t_model_alignment(); t_windows(); t_bad_resources(); t_model_failure(); t_cancel(); t_concurrency(); t_stale();
+    t_overrides(); t_no_model();
+#ifdef BBSEM_TESTS_RULES_ONLY
+    /* PH06-J-MODEL02 (#51 x #82 consolidation): the Rules-only build (bbsem_model_none.c + BBSEM_RULES_ONLY, compiled as
+     * bb.subtitle compiles it) runs the Rules, override, digest and strict-input tests unchanged, and every model entry
+     * point - path route and Foundation services route - reports BBSEM_E_UNAVAILABLE without loading anything. */
+    t_j02_segments(); t_j02_nul(); t_j02_digest();
+    { bbsem_ctx *c = ctx_n(1); bbsem_err e; bbsem_model_spec sp; bbsem_model_services_spec ss; int r1, r2, ok = 1; char why[512] = "";
+      sp.model_dir = FIX; sp.plugin_path = PLUGIN; sp.threads = 1; memset(&e, 0, sizeof e);
+      r1 = bbsem_ctx_load_model(c, &sp, NULL, &e);
+      memset(&ss, 0, sizeof ss); ss.struct_size = (int)sizeof ss; ss.model_package_id = "bb.semantic.shenavasanj-int8w"; ss.model_package_version = "1.0.0";
+      ss.runtime_id = "runtime.semantic-ort"; ss.plugin_library = "bbss_ort.dll"; ss.runtime_library = "onnxruntime.dll"; ss.threads = 1;
+      r2 = bbsem_ctx_load_model_services(c, &ss, NULL, &e);
+      CHECK(r1 == BBSEM_E_UNAVAILABLE && r2 == BBSEM_E_UNAVAILABLE && !bbsem_ctx_model_loaded(c), "path %d services %d loaded %d", r1, r2, bbsem_ctx_model_loaded(c));
+      rec("R01", "Rules-only build: path route and services route report BBSEM_E_UNAVAILABLE, nothing loaded, Rules unaffected", ok, "%s", ok ? "path/services -> E_UNAVAILABLE" : why);
+      bbsem_ctx_destroy(c); }
+#else
+    t_model_alignment(); t_windows(); t_bad_resources(); t_model_failure(); t_cancel(); t_concurrency(); t_stale();
     t_ui_thread(); t_cycles();
     t_j02_segments(); t_j02_nul(); t_j02_digest(); t_j02_unavailable(); t_j02_runtime_bundle();
+#endif
     printf("bbsem_tests: %d PASS, %d FAIL\n", g_pass, g_fail);
     return g_fail ? 1 : 0;
 }

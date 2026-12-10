@@ -14,6 +14,15 @@ int bbsem_model_open(const bbsem_model_spec *spec, bbsem_cancel *cancel, bbsem_m
     bbsem_seterr(e, BBSEM_E_UNAVAILABLE, "Rules-only build: the optional semantic model provider is not part of this module");
     return BBSEM_E_UNAVAILABLE;
 }
+/* PH06-J-MODEL02 compatibility (#51 x #82 consolidation): bbsem_core.c also exposes the Foundation services route
+ * (bbsem_ctx_load_model_services); in the Rules-only build it reports BBSEM_E_UNAVAILABLE exactly like the path route,
+ * touches no host service, acquires no runtime and loads nothing. */
+int bbsem_model_open_services(const bbsem_model_services_spec *spec, bbsem_cancel *cancel, bbsem_model **out, bbsem_err *e) {
+    (void)spec; (void)cancel;
+    if (out) *out = NULL;
+    bbsem_seterr(e, BBSEM_E_UNAVAILABLE, "Rules-only build: the optional semantic model provider is not part of this module");
+    return BBSEM_E_UNAVAILABLE;
+}
 void bbsem_model_close(bbsem_model *m) { (void)m; }
 int bbsem_model_score(bbsem_model *m, const char *const *words, int n, double *out, int *truncated, bbsem_cancel *cancel,
                       bbsem_err *e) {

@@ -19,6 +19,11 @@ typedef struct {
     const char *model_name;     /* informational (file name inside the verified model package) */
     int threads;                /* intra-op threads */
     void *runtime_module;       /* host-loaded, hash-verified runtime library (HMODULE / dlopen handle) or NULL */
+    /* PH06-J-MODEL01 (additive; present when struct_size covers it): the runtime's entry point resolved by the
+     * Foundation host from the verified, leased runtime package (bbf runtime_symbol). When set, the plugin uses it
+     * instead of runtime_module (the module handle is not exposed by the Foundation services). */
+    void *runtime_entry;        /* ONNX Runtime: OrtGetApiBase */
 } bbss_open_args;
+#define BBSS_OPEN_ARGS_V3_SIZE ((int)offsetof(bbss_open_args, runtime_entry))
 typedef void *(*bbss_open3_fn)(const bbss_open_args *args, char *err, int errlen);
 #endif

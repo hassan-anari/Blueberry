@@ -1,0 +1,1 @@
+{"alg": "ed25519", "key_id": "test-director-ci", "sig": "d4308aa79d18268e3557abd5c52241a0d89c505eb53e66bbe123309fd846ba0e44b7551bb4154b41ed0b838d95b50e880959b20f7e53f5895e39e0dda75fcc04"}

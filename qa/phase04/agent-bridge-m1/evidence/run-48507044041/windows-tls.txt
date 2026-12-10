@@ -1,0 +1,24 @@
+
+Subject    : CN=Blueberry QA throw-away CA
+Thumbprint : 1C7DC43CF5F763E48B59D2D82AAB27B91DE91D4A
+
+subject=CN=srv
+issuer=CN=Blueberry QA throw-away CA
+serial=1000
+X509v3 Subject Alternative Name: 
+    DNS:localhost, IP Address:127.0.0.1
+subject=CN=rev
+issuer=CN=Blueberry QA throw-away CA
+serial=1001
+X509v3 Subject Alternative Name: 
+    DNS:localhost, IP Address:127.0.0.1
+subject=CN=wrong
+issuer=CN=Blueberry QA throw-away CA
+serial=1002
+X509v3 Subject Alternative Name: 
+    DNS:wrong.example.test
+subject=CN=localhost
+issuer=CN=localhost
+serial=2618957F326EF5AEA0D152EB6FCFE92336AA178E
+X509v3 Subject Alternative Name: 
+    DNS:localhost

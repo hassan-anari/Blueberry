@@ -1,0 +1,79 @@
+-- step 1: offline startup: compose mode, no network, signed out, local workspace usable
+-- step 2: sign-in while the server is unreachable: ERROR offline, local work unaffected, grant released
+-- step 3: negative control: a server with an untrusted certificate is refused (no sign-in, no grant)
+  untrusted server: state 5, last error 'offline'
+-- step 4: register two accounts through the account ops (operator invitations, verification mail)
+-- step 5: wrong password: credentials_invalid, nothing kept
+-- step 6: sign in account A
+-- step 7: M1 Agent transport: the composition's own client, request-id routing, owned bodies, UI wake, device identity
+-- step 8: workspace and two brands through the workspace ops; content in each brand
+-- step 9: explicit link -> sync round: durable outbox, every op exactly acknowledged
+  sync: {"mode":"online","state":"idle","pending_ops":0,"conflicts":0,"last_sync":"2026-12-10T08:49:44.938Z","reason":""}
+-- step 10: second device updates an item; the next round pulls it (fast-forward, exact)
+-- step 11: approval bound to the displayed RevisionRef; a pulled revision makes it stale
+-- step 12: concurrent edit: conflict kept, local data untouched, explicit keep_local resolution syncs
+-- step 13: a push cancelled in flight is `unknown`, never obsolete; /sync/reconcile settles it exactly
+  after cancel: unknown=1
+-- step 14: server retention passes the cursor: 409 snapshot_required -> snapshot, data converges
+  sync state after snapshot: {"workspace_id":"821fe727-3b8f-4989-aad2-8b34450d04cd","link_state":"linked","account_id":"3ee43079-b47f-42f2-8825-e5c6d2d8dee5","tenant_id":"e21fde88-a36f-44d3-b6b9-4a81cbccb38e","device_id":"fb56cfab-56b4-41df-b7a6-cd8884a170ef","cursor":"RxxJLXkiTk_OV8LztFIh-nsiYiI6IjM3ZGY1MjlkMDNjYWJmMmI4YWYxYjdhMyIsInMiOnsic2VxIjoxMSwiYXQiOjE3OTY4OTI2NDN9fQ","snapshot_state":"none","snapshot_watermark":11,"paused_reason":null,"outbox":{"failed":1,"succeeded":7},"quarantined":0,"remote_cached":1}
+-- step 15: scope event stream: live after the snapshot; a second-device change arrives as sync.changed and is pulled
+  stream: {"mode":"live","on":true,"last_seq":11,"resets":0,"snapshots":1,"applied":0,"reason":""}
+-- step 16: M1 local action end to end: request -> mock tool decision -> local_action -> ledger -> ack -> router -> outcome -> server receipt
+  agent availability: 3
+FAIL D:/a/Blueberry/Blueberry/tests/e2e/test_e2e_backend.c:713 r7_request(x, "HOME-01", id, 1)
+  local action (success path): 
+FAIL D:/a/Blueberry/Blueberry/tests/e2e/test_e2e_backend.c:715 r7_until(x, id, BB_BRC_AWAITING, 1, 0, 30, &cd)
+FAIL D:/a/Blueberry/Blueberry/tests/e2e/test_e2e_backend.c:716 r7_server(x, id, st, body, sizeof body) && !strcmp(st, "acknowledged")
+FAIL D:/a/Blueberry/Blueberry/tests/e2e/test_e2e_backend.c:717 has(body, "\"route_id\":\"HOME-01\"") || has(body, "\"route_id\": \"HOME-01\"")
+FAIL D:/a/Blueberry/Blueberry/tests/e2e/test_e2e_backend.c:719 bb_brc_confirm(x->c, x->m, id, &e) == BBF_OK
+FAIL D:/a/Blueberry/Blueberry/tests/e2e/test_e2e_backend.c:720 x->navigations == 1 && !strcmp(bb_router_id(bb_router_current(&x->router)->index), "HOME-01")
+FAIL D:/a/Blueberry/Blueberry/tests/e2e/test_e2e_backend.c:722 r7_until(x, id, BB_BRC_SUCCEEDED, 1, 1, 30, &cd)
+FAIL D:/a/Blueberry/Blueberry/tests/e2e/test_e2e_backend.c:723 r7_server(x, id, st, body, sizeof body) && !strcmp(st, "succeeded") && (has(body, "\"navigated\":true") || has(body, "\"navigated\": true"))
+  succeeded: {"type":"urn:blueberry:problem:not_found","title":"Not found","status":404,"code":"not_found","trace_id":"84b30e07f2139a6520a27aa96c3be468","retryable":false}
+FAIL D:/a/Blueberry/Blueberry/tests/e2e/test_e2e_backend.c:727 r7_request(x, "PLAN-04", id, 1)
+FAIL D:/a/Blueberry/Blueberry/tests/e2e/test_e2e_backend.c:728 r7_until(x, id, BB_BRC_UNAVAILABLE, 0, 1, 30, &cd) && !strcmp(cd.reason, "route_not_available")
+FAIL D:/a/Blueberry/Blueberry/tests/e2e/test_e2e_backend.c:729 r7_server(x, id, st, body, sizeof body) && !strcmp(st, "refused") && has(body, "route_not_available")
+FAIL D:/a/Blueberry/Blueberry/tests/e2e/test_e2e_backend.c:730 x->navigations == 1
+FAIL D:/a/Blueberry/Blueberry/tests/e2e/test_e2e_backend.c:737 bb_brc_card_get(c2, id, &cd) == BBF_OK && cd.ui == BB_BRC_UNAVAILABLE && cd.reported
+FAIL D:/a/Blueberry/Blueberry/tests/e2e/test_e2e_backend.c:738 bb_brc_stats_get(c2)->duplicates >= 1 && bb_brc_stats_get(c2)->outcomes_sent == 0 && x->navigations == 1
+FAIL D:/a/Blueberry/Blueberry/tests/e2e/test_e2e_backend.c:744 r7_request(x, "SET-01", id, 1)
+FAIL D:/a/Blueberry/Blueberry/tests/e2e/test_e2e_backend.c:745 r7_until(x, id, BB_BRC_AWAITING, 1, 0, 30, &cd)
+FAIL D:/a/Blueberry/Blueberry/tests/e2e/test_e2e_backend.c:746 bb_brc_cancel(x->c, x->m, id, &e) == BBF_OK
+FAIL D:/a/Blueberry/Blueberry/tests/e2e/test_e2e_backend.c:747 r7_until(x, id, BB_BRC_CANCELLED, 1, 1, 30, &cd)
+FAIL D:/a/Blueberry/Blueberry/tests/e2e/test_e2e_backend.c:748 r7_server(x, id, st, NULL, 0) && !strcmp(st, "cancelled") && x->navigations == 1
+FAIL D:/a/Blueberry/Blueberry/tests/e2e/test_e2e_backend.c:752 r7_request(x, "SET-01", id, 1)
+FAIL D:/a/Blueberry/Blueberry/tests/e2e/test_e2e_backend.c:753 r7_until(x, id, BB_BRC_AWAITING, 1, 0, 30, &cd)
+FAIL D:/a/Blueberry/Blueberry/tests/e2e/test_e2e_backend.c:759 bb_br_ledger_set(&ls, id, BB_BRL_PENDING, "", &e) == BBF_OK
+FAIL D:/a/Blueberry/Blueberry/tests/e2e/test_e2e_backend.c:760 bb_br_ledger_set(&ls, id, BB_BRL_DISPATCHING, "", &e) == BBF_OK
+FAIL D:/a/Blueberry/Blueberry/tests/e2e/test_e2e_backend.c:763 r7_until(x, id, BB_BRC_EFFECT_UNKNOWN, 0, 1, 30, &cd)
+FAIL D:/a/Blueberry/Blueberry/tests/e2e/test_e2e_backend.c:764 bb_br_ledger_get(&ls, id, &rec) == BBF_OK && rec.state == BB_BRL_EFFECT_UNKNOWN && rec.reported
+FAIL D:/a/Blueberry/Blueberry/tests/e2e/test_e2e_backend.c:765 r7_server(x, id, st, NULL, 0) && !strcmp(st, "effect_unknown") && x->navigations == 1
+FAIL D:/a/Blueberry/Blueberry/tests/e2e/test_e2e_backend.c:771 r7_request(x, "SET-01", id, 0)
+  before the desktop took it: 
+FAIL D:/a/Blueberry/Blueberry/tests/e2e/test_e2e_backend.c:779 !strcmp(st, "delivery_uncertain")
+FAIL D:/a/Blueberry/Blueberry/tests/e2e/test_e2e_backend.c:780 r7_until(x, id, BB_BRC_EXPIRED, 0, 1, 30, &cd)
+FAIL D:/a/Blueberry/Blueberry/tests/e2e/test_e2e_backend.c:781 r7_server(x, id, st, NULL, 0) && !strcmp(st, "timed_out") && x->navigations == 1
+FAIL D:/a/Blueberry/Blueberry/tests/e2e/test_e2e_backend.c:782 bb_brc_confirm(x->c, x->m, id, &e) != BBF_OK && x->navigations == 1
+  controller: recorded 0 duplicates 0 acks 0/0 outcomes 0/0 reads 0 recovered 0 navigations 0
+-- step 17: M1 proposal round trip: proposal -> review -> exact-digest approval -> revision -> sync -> navigation (truthful) -> undo
+  item before: local edit
+FAIL D:/a/Blueberry/Blueberry/tests/e2e/test_e2e_backend.c:833 pid[0] && dg[0]
+FAIL D:/a/Blueberry/Blueberry/tests/e2e/test_e2e_backend.c:841 r7_post(x, path, "{\"digest\":\"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\",\"decision\":\"approve\",\"op_indexes\":null}", NULL, 0) == 409
+FAIL D:/a/Blueberry/Blueberry/tests/e2e/test_e2e_backend.c:844 r7_approve(x, pid, dg)
+FAIL D:/a/Blueberry/Blueberry/tests/e2e/test_e2e_backend.c:848 has(j, "r6 approved")
+FAIL D:/a/Blueberry/Blueberry/tests/e2e/test_e2e_backend.c:852 r7_request(x, "PLAN-04", id, 1)
+FAIL D:/a/Blueberry/Blueberry/tests/e2e/test_e2e_backend.c:855 r7_until(x, id, BB_BRC_UNAVAILABLE, 0, 1, 30, &cd) && !strcmp(cd.reason, "route_not_available")
+FAIL D:/a/Blueberry/Blueberry/tests/e2e/test_e2e_backend.c:856 r7_server(x, id, st, NULL, 0) && !strcmp(st, "refused") && x->navigations == 0
+FAIL D:/a/Blueberry/Blueberry/tests/e2e/test_e2e_backend.c:863 r7_post(x, path, NULL, body, sizeof body) == 201
+FAIL D:/a/Blueberry/Blueberry/tests/e2e/test_e2e_backend.c:866 has(body, "proposal.revert") && rid[0] && rdg[0]
+FAIL D:/a/Blueberry/Blueberry/tests/e2e/test_e2e_backend.c:867 r7_approve(x, rid, rdg)
+-- step 18: account export: server job -> download intent -> size/sha256-verified download
+  export: {"state":"running","job_id":"8e59b039-08ed-4ea0-a002-346e9a681b97","path":"","sha256":"","size":0,"error":""}
+FAIL D:/a/Blueberry/Blueberry/tests/e2e/test_e2e_backend.c:894 has(j, "\"state\":\"verified\"")
+-- step 19: server-side session revocation: the stream ends (stream.reset / 401), the account becomes EXPIRED
+  stream after revoke: {"mode":"disconnected","on":true,"last_seq":12,"resets":1,"snapshots":2,"applied":1,"reason":"stream.reset"}
+FAIL D:/a/Blueberry/Blueberry/tests/e2e/test_e2e_backend.c:924 s == BBF_ACCT_EXPIRED
+-- step 20: sign out: grant released, the online workspace of A closed, local data kept
+-- step 21: account B signs in; A's workspace opens locally but never syncs for B
+e2e_backend=checked steps=21 failures=43
+FAIL test_e2e_backend: 129 passed, 43 failed

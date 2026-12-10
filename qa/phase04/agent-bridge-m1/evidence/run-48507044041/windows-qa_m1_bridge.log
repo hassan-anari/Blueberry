@@ -1,0 +1,61 @@
+QA INFO ID-00 source 4c78929fd10433dd25cfae8f3fc672ef6302a4bb
+QA PASS CX-01 context JSON while signed in
+  op ui.navigate                  ready          
+  op director.render_preview      blocked        engine_activation_gate
+  op asr.transcribe               blocked        engine_activation_gate
+  op subtitle.draft_from_media    blocked        engine_activation_gate
+  op render.export                blocked        engine_activation_gate
+QA PASS CX-02 with every capability reporting READY, engine ops stay not-ready (gate closed), ui.navigate ready (5 ops)
+QA PASS CX-03 context carries the originating device and not the account id
+QA PASS CX-04 signed out: no context (nothing advertised)
+QA PASS CB-00 real workspace store opened (rc 0)
+QA PASS CB-01a awaiting the user's confirmation, nothing navigated (ui 1)
+QA PASS CB-01 confirm under another signed-in account is refused and navigates nothing (rc -11, navigations 0)
+QA PASS CB-01b nothing about the first account's action is sent while the second is signed in (0 requests)
+QA INFO CB-01c back under the original account the card is ui 0 ledger '' reason ''
+QA PASS CB-02 confirm while signed out is refused, nothing navigated (rc -11)
+QA PASS CB-03 route no longer available at confirmation: refused (route_not_available), nothing navigated
+QA PASS CB-03b the refusal is reported once
+QA PASS CB-04a an action expiring in 60 s is awaiting (ui 1)
+QA PASS CB-04 confirm after expiry is refused; card expired; nothing navigated (rc -15 ui 4)
+QA PASS CB-04b timed_out reported once
+QA PASS CB-05 confirm after a workspace switch is refused, nothing navigated (rc -11)
+QA PASS CB-05b the second workspace's ledger has no row for the first workspace's action
+QA PASS CB-05c the first workspace's row is untouched (state received)
+QA PASS CB-06 50 ticks after an acknowledged request: still awaiting, nothing navigated
+QA PASS CB-06b Confirm navigates exactly once to the requested route
+QA PASS CB-06c after success: cancel and a second confirm are refused (navigations 1)
+QA PASS CR-01 block bound to another device: not recorded, not acknowledged, nothing sent (ui 2 reason 'device_mismatch')
+QA PASS CR-02 block for another brand of the open workspace: not recorded, nothing sent (reason 'scope_changed')
+QA PASS CR-03 block of another account: not recorded, nothing sent
+QA PASS CR-04 an action id re-used with another (valid) digest never replaces the recorded request (route SET-01)
+QA PASS CR-05 request bound to a catalogue the desktop did not advertise: refused (catalogue_changed)
+QA FINDING CR-05b after a rebind with no new send, a request bound to an unknown catalogue digest is offered for confirmation (ui 1 reason ''); the op is still gated by the current catalogue
+  route 'HOME-01;SET-01' -> ui 2 reason 'invalid_args'
+  route '../HOME-01' -> ui 2 reason 'invalid_args'
+  route 'home-01' -> ui 2 reason 'invalid_args'
+  route 'HOME-01 ' -> ui 2 reason 'invalid_args'
+  route 'PLAN-04/../HOME-01' -> ui 2 reason 'invalid_args'
+QA PASS CR-06 malformed / injected route ids are never offered for confirmation and never navigate
+QA PASS CR-07 asr.transcribe with a valid digest: ui 3 reason 'op_not_ready' (never runnable in M1)
+QA PASS CR-08 shell.exec with a valid digest: ui 3 reason 'op_unknown' (never runnable in M1)
+QA PASS CO-00a ack Idempotency-Key 'la.f0000001-0000-4000-8000-0000000000ee.ack'
+QA PASS CO-01 outcome 'succeeded' answered 200 with server state 'failed' is NOT marked reported (reported 0 conflict 1)
+QA INFO CO-01b after a 2xx with another state: card conflict 1 reporting 0; outcome POSTs 1, record reads 0
+QA PASS CO-02 uncertain outcome delivery: record read (request #4) before any resend (#-1)
+QA PASS CO-02b not arrived -> resent with the SAME Idempotency-Key ('la.f0000002-0000-4000-8000-0000000000ee.1.succeeded' / 'la.f0000002-0000-4000-8000-0000000000ee.1.succeeded')
+QA PASS CO-02c accepted -> reported; never re-navigated (navigations 2)
+QA INFO CO-03i after ack 404: ui 1 ledger 'received' reason '' ack_reported 0
+QA PASS CO-03 after ack 404 no further requests for the action and no navigation (0)
+QA PASS CO-04 409 on the outcome: conflict shown, local record kept (cancelled), no further sends
+QA PASS CO-05 outcome Idempotency-Key 'la.f0000004-0000-4000-8000-0000000000ee.1.cancelled'
+QA PASS LG-01 RECEIVED -> SUCCEEDED (skipping dispatch) is refused
+QA PASS LG-02 a user cancel of a DISPATCHING action does not rewrite it (only the executor's cancel flag decides before B3) (cancel rc 0, now dispatching)
+QA PASS LG-03 EFFECT_UNKNOWN never returns to PENDING / DISPATCHING (rc 0/-11/-11, now effect_unknown)
+QA PASS LG-04 EFFECT_UNKNOWN resolved by evidence to FAILED; terminal is final (rc 0/-11, now failed)
+QA PASS LG-05 a full ledger of open rows refuses new actions with BUSY (after 63) and keeps the oldest open row
+QA INFO LG-05i ledger capacity BB_BR_LEDGER_MAX = 64 rows; EFFECT_UNKNOWN / unreported rows are never evicted, so 64 unresolved rows stop all new local actions in that workspace until resolved
+QA PASS BX-01 child exited at the store commit of the B3+B4 transaction (exit 77)
+QA PASS BX-02 after the crash: no revision (rev 1 -> 1) and the ledger still DISPATCHING (dispatching): neither half committed
+QA PASS BX-03 reconcile without evidence: EFFECT_UNKNOWN (effect_unknown), never re-executed (rev 1)
+QA-SUMMARY pass=44 fail=0 finding=1 info=5

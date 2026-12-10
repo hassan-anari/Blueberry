@@ -1,0 +1,2 @@
+test_bridge rc=0
+test_bridge_ctl rc=-1073741819

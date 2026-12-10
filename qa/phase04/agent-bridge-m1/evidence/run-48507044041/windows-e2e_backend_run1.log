@@ -1,0 +1,21 @@
+-- step 1: offline startup: compose mode, no network, signed out, local workspace usable
+-- step 2: sign-in while the server is unreachable: ERROR offline, local work unaffected, grant released
+-- step 3: negative control: a server with an untrusted certificate is refused (no sign-in, no grant)
+  untrusted server: state 5, last error 'offline'
+-- step 4: register two accounts through the account ops (operator invitations, verification mail)
+-- step 5: wrong password: credentials_invalid, nothing kept
+-- step 6: sign in account A
+-- step 7: M1 Agent transport: the composition's own client, request-id routing, owned bodies, UI wake, device identity
+-- step 8: workspace and two brands through the workspace ops; content in each brand
+-- step 9: explicit link -> sync round: durable outbox, every op exactly acknowledged
+  sync: {"mode":"online","state":"idle","pending_ops":0,"conflicts":0,"last_sync":"2026-12-10T08:45:07.334Z","reason":""}
+-- step 10: second device updates an item; the next round pulls it (fast-forward, exact)
+-- step 11: approval bound to the displayed RevisionRef; a pulled revision makes it stale
+-- step 12: concurrent edit: conflict kept, local data untouched, explicit keep_local resolution syncs
+-- step 13: a push cancelled in flight is `unknown`, never obsolete; /sync/reconcile settles it exactly
+  after cancel: unknown=1
+-- step 14: server retention passes the cursor: 409 snapshot_required -> snapshot, data converges
+  sync state after snapshot: {"workspace_id":"291a1a70-2e28-44fe-9d18-1efbd75fc3f4","link_state":"linked","account_id":"3e1cbed9-b7d3-41c8-b2bc-a8d285a855e2","tenant_id":"0c13f7d8-527b-407c-9c5c-7bc636917c53","device_id":"40e03d97-fa77-46d9-8d65-b1b785ae49bd","cursor":"asxSPAOwr-IN6TUNYNpQLHsiYiI6IjM3MjZiZDUwZDA2ODg4NTY1MTE0ZGZiYiIsInMiOnsic2VxIjoxMSwiYXQiOjE3OTY4OTIzNjZ9fQ","snapshot_state":"none","snapshot_watermark":11,"paused_reason":null,"outbox":{"failed":1,"succeeded":7},"quarantined":0,"remote_cached":1}
+-- step 15: scope event stream: live after the snapshot; a second-device change arrives as sync.changed and is pulled
+  stream: {"mode":"live","on":true,"last_seq":11,"resets":0,"snapshots":1,"applied":0,"reason":""}
+-- step 16: M1 local action end to end: request -> mock tool decision -> local_action -> ledger -> ack -> router -> outcome -> server receipt

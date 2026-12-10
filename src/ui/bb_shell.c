@@ -853,6 +853,9 @@ static const selftest_shot selftest_shots_default[] = {   /* uia = 1: an in-proc
     { "PLAN-01", 0, 1, 1280, 720, 0, 0, 0, NULL },  { "PLAN-04", 0, 0, 1600, 1000, 0, 0, 1, NULL },
 };
 static const selftest_shot *selftest_shots = selftest_shots_default;
+static bb_selftest_before_fn selftest_before;
+static bb_selftest_after_fn selftest_after_obs;
+static void *selftest_obs_user;
 static int selftest_nshots = (int)(sizeof selftest_shots_default / sizeof selftest_shots_default[0]);
 #define SELFTEST_SHOTS selftest_nshots
 #define SELFTEST_SETTLE 45     /* frames per state: gliding highlights and fades settle */
@@ -1003,6 +1006,7 @@ static void selftest_step(bb_shell *sh, cui_app *app, selftest_cap *c, int frame
     bb_ui_state_set_locale(sh->st, s->fa ? BBF_LOCALE_FA : BBF_LOCALE_EN);
     sh->st->sidebar_collapsed = s->collapsed;
     bb_overlay_set(sh, s->jobs ? BB_OV_JOBS : BB_OV_NONE, 0);
+    if (selftest_before) selftest_before(selftest_obs_user, c->shot, cui_app_ui(app));
 }
 
 /* returns 1 when the self-test is finished */
@@ -1046,6 +1050,7 @@ static int selftest_after(bb_shell *sh, cui_app *app, selftest_cap *c) {
         snprintf(path, sizeof path, "%s/%s", c->dir, name);
         if (px && cui_app_screenshot(app, px, w, h) && cui_write_png(path, px, w, h, w * 4)) {
             c->saved++;
+            if (selftest_after_obs) selftest_after_obs(selftest_obs_user, c->shot, name, cui_app_ui(app), px, w, h);
             if (c->manifest)
                 fprintf(c->manifest, "%s\t%s\t%s\t%s\t%dx%d\t%dx%d\t%.2f\t%s\n", name, s->label ? s->label : s->route, s->light ? "light" : "dark",
                         s->fa ? "fa" : "en", s->w, s->h, w, h, sh->width > 0 ? (double)w / sh->width : 0.0, cui_app_backend(app));
@@ -1068,6 +1073,14 @@ static int selftest_after(bb_shell *sh, cui_app *app, selftest_cap *c) {
     return c->shot >= SELFTEST_SHOTS;
 }
 #endif
+
+void bb_shell_selftest_observe(bb_selftest_before_fn before, bb_selftest_after_fn after, void *user) {
+#if defined(BB_UI_WIN32)
+    selftest_before = before; selftest_after_obs = after; selftest_obs_user = user;
+#else
+    (void)before; (void)after; (void)user;
+#endif
+}
 
 void bb_shell_selftest_shots(const bb_selftest_shot *shots, int n) {
 #if defined(BB_UI_WIN32)

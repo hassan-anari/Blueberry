@@ -46,6 +46,7 @@
 #endif
 
 int bbf_pkg_trust_gate(bbf_pkgmgr *pm, bbf_trust_gate *gate, bbf_error *err);   /* src/app/bbf_pkg_gate.c */
+const unsigned char *bb_shell_pixels(bb_shell *sh, int *w, int *h);              /* src/ui/bb_shell.c (tests) */
 
 static const char *EVID;
 static FILE *g_log;
@@ -85,6 +86,68 @@ static void theme(int light, int fa) {
     tk_frames(g_sh, 4);
 }
 static cui_rect node_rect(const char *name) { cui_rect r = { 0, 0, 0, 0 }; tk_find(g_sh, name, &r); return r; }
+/* ---- B1 (PH05-DS-I02): what the viewport REALLY shows. The viewport canvas is located through the accessibility tree
+ * (the IMAGE node the Studio names "viewport": the largest image on the page), converted to device pixels, and the
+ * region the frame is drawn in (aspect-fit, as the Studio paints it; rounded corners excluded by an inset) is compared
+ * with the displayed frame (bb_ds_viewport_rgba). Badges and the selection / shot text are outside the canvas (status
+ * row), so no overlay is inside the compared region. Pass: a genuinely rendered, non-uniform scene (luma spread, many
+ * colours, mostly not the empty well colour) that matches the expected frame (mean absolute difference per channel),
+ * and the frame size equals the drawable canvas in device pixels (unless capped by the engine's render limit). */
+typedef struct vp_px { int ok, found, fw, fh, cw, ch; float rx, ry, rw, rh, scale; double mad, sd, bgfrac; int colours; } vp_px;
+static int vp_canvas(cui_ctx *ui, cui_rect *out) {
+    const cui_a11y_tree *t = cui_a11y_tree_get(ui); int i, best = -1; float area = 0;
+    for (i = 0; t && i < t->count; i++) {
+        const cui_a11y_node *x = &t->nodes[i];
+        if (x->role != CUI_A11Y_IMAGE || x->rect.w * x->rect.h <= area) continue;
+        area = x->rect.w * x->rect.h; best = i;
+    }
+    if (best < 0) return 0;
+    *out = t->nodes[best].rect;
+    return 1;
+}
+static vp_px vp_pixels(cui_ctx *ui, const unsigned char *px, int W, int H) {
+    vp_px r; cui_rect c; const bb_ds *d = bb_ds_get(); int fw, fh, x, y, n = 0, bg = 0; const uint8_t *exp = bb_ds_viewport_rgba(&fw, &fh);
+    double sum = 0, sum2 = 0, diff = 0; unsigned char seen[4096]; cui_vec2 vs = cui_viewport_size(ui);
+    memset(&r, 0, sizeof r); memset(seen, 0, sizeof seen);
+    r.fw = d->vp_w; r.fh = d->vp_h; r.cw = d->canvas_px_w; r.ch = d->canvas_px_h;
+    if (!vp_canvas(ui, &c) || !px || vs.x <= 0) return r;
+    r.found = 1; r.scale = (float)W / vs.x;
+    r.rx = c.x * r.scale; r.ry = c.y * r.scale; r.rw = c.w * r.scale; r.rh = c.h * r.scale;
+    if (!exp || fw <= 0 || fh <= 0 || fw != d->vp_w || fh != d->vp_h || !d->vp_tex) return r;
+    {   float s = fminf(r.rw / fw, r.rh / fh), iw = fw * s, ih = fh * s, ix = r.rx + (r.rw - iw) / 2, iy = r.ry + (r.rh - ih) / 2;
+        int x0 = (int)ix + 8, y0 = (int)iy + 8, x1 = (int)(ix + iw) - 8, y1 = (int)(iy + ih) - 8;
+        for (y = y0; y < y1; y += 2) for (x = x0; x < x1; x += 2) {
+            const unsigned char *p; const uint8_t *e; int fx, fy, k; double l;
+            if (x < 0 || y < 0 || x >= W || y >= H) continue;
+            p = px + ((size_t)y * (size_t)W + (size_t)x) * 4;
+            fx = (int)((x + 0.5f - ix) / s); fy = (int)((y + 0.5f - iy) / s);
+            if (fx < 0) fx = 0; if (fy < 0) fy = 0; if (fx >= fw) fx = fw - 1; if (fy >= fh) fy = fh - 1;
+            e = exp + ((size_t)fy * (size_t)fw + (size_t)fx) * 4;
+            for (k = 0; k < 3; k++) diff += fabs((double)p[k] - (double)e[k]);
+            l = 0.2126 * p[0] + 0.7152 * p[1] + 0.0722 * p[2]; sum += l; sum2 += l * l; n++;
+            seen[((p[0] >> 4) << 8) | ((p[1] >> 4) << 4) | (p[2] >> 4)] = 1;
+            if (abs(p[0] - 0x1b) < 6 && abs(p[1] - 0x1d) < 6 && abs(p[2] - 0x22) < 6) bg++;
+        }
+    }
+    if (n < 1000) return r;
+    r.mad = diff / (3.0 * n); r.sd = sqrt(fmax(0, sum2 / n - (sum / n) * (sum / n))); r.bgfrac = (double)bg / n;
+    for (x = 0; x < 4096; x++) r.colours += seen[x];
+    {   int capped = r.cw > 1600 || r.ch > 1100;
+        int dims = r.cw > 0 && abs(r.cw - (int)(r.rw + 0.5f)) <= 1 && abs(r.ch - (int)(r.rh + 0.5f)) <= 1 && (capped || (r.fw == r.cw && r.fh == r.ch));
+        r.ok = dims && r.sd > 8.0 && r.colours >= 24 && r.bgfrac < 0.5 && r.mad < 16.0; }
+    return r;
+}
+#define VP_FMT "canvas %.0fx%.0f px (asked %dx%d) frame %dx%d mad %.2f sd %.1f colours %d empty %.2f"
+#define VP_ARGS(v) (v).rw, (v).rh, (v).cw, (v).ch, (v).fw, (v).fh, (v).mad, (v).sd, (v).colours, (v).bgfrac
+/* the headless shell's last frame */
+static vp_px vp_headless(void) { int w = 0, h = 0; const unsigned char *px = bb_shell_pixels(g_sh, &w, &h); return vp_pixels(tk_ui(g_sh), px, w, h); }
+static void snapv(const char *name) {
+    vp_px v;
+    snap(name);
+    v = vp_headless();
+    STEP("U100.headless_viewport_pixels_match_frame", v.ok, "%s " VP_FMT, name, VP_ARGS(v));
+}
+
 /* the nth EDIT node (a text / number field, not its visible label) with this accessible name */
 static int find_edit(const char *name, int nth, cui_rect *r) {
     const cui_a11y_tree *t = cui_a11y_tree_get(tk_ui(g_sh)); int i;
@@ -196,6 +259,37 @@ static void utf8_args(int *argc, char ***argv) {
 #endif
 }
 
+/* the stored scene's pick target found headless (U077), used by the window (same canvas size) */
+static struct { float fx, fy, yaw, pitch; int fw; char obj[72]; } g_pick;
+#ifdef BB_UI_WIN32
+typedef struct win_obs { int window, checked, failed, camera_ok, orbit_ok, pick_ok, reopened; unsigned picks0, reopen_opens; } win_obs;
+static win_obs g_win;
+static void win_before(void *user, int index, void *cui) {
+    win_obs *w = (win_obs *)user; const bb_ds *d = bb_ds_get();
+    cui_a11y_enable((cui_ctx *)cui, true);
+    if (w->window == 1) {
+        if (index == 9) bb_ds_view(1);
+        else if (index == 10) { bb_ds_view(-1); bb_ds_orbit(g_pick.yaw - d->yaw, g_pick.pitch - d->pitch, 0); }
+        else if (index == 11) {
+            float k = d->vp_w > 0 && g_pick.fw > 0 ? (float)d->vp_w / g_pick.fw : 1.0f;
+            w->picks0 = d->picks; bb_ds_select(-1);
+            bb_ds_pick(g_pick.fx * k, g_pick.fy * k);
+        }
+    } else if (w->window == 2 && index == 0) { w->reopen_opens = d->opens; bb_ds_reopen(); }
+}
+static void win_after(void *user, int index, const char *file, void *cui, const unsigned char *rgba, int wpx, int hpx) {
+    win_obs *w = (win_obs *)user; const bb_ds *d = bb_ds_get();
+    vp_px v = vp_pixels((cui_ctx *)cui, rgba, wpx, hpx);
+    w->checked++;
+    if (!v.ok) w->failed++;
+    STEP("U083.window_viewport_pixels_match_frame", v.ok, "w%d %s " VP_FMT, w->window, file, VP_ARGS(v));
+    if (w->window == 1 && index == 9) w->camera_ok = v.ok && d->view_shot == 1 && !d->vp_is_orbit;
+    if (w->window == 1 && index == 10) w->orbit_ok = v.ok && d->vp_is_orbit && fabsf(d->yaw - g_pick.yaw) < 0.01f;
+    if (w->window == 1 && index == 11) w->pick_ok = d->picks > w->picks0 && d->selected >= 0 && !strcmp(d->obj[d->selected].id, g_pick.obj) && d->stale_picks == 0;
+    if (w->window == 2 && index == 0) w->reopened = d->opens > w->reopen_opens && d->state == BB_DS_READY;
+}
+#endif
+
 int main(int argc, char **argv) {
     bbf_error e; bbf_paths p; bbf_store_config sc; bbf_pkg_config pc; bbf_jobs_config jc; bbf_trust_gate gate; bbf_host_config hc;
     bbf_ui_services svc; bbf_ui_context ctx; bbf_pkgmgr *pm; bbf_jobs *js; bbf_host *host; bbf_store *ws; bbf_scope scope;
@@ -289,7 +383,7 @@ int main(int argc, char **argv) {
     STEP("U024.leases_held_by_the_open_session", bbf_pkg_lease_count(pm, "bb.assets.interior") > 0, "leases %d", bbf_pkg_lease_count(pm, "bb.assets.interior"));
     bbf_strlcpy(first_scene, d->scene_id, sizeof first_scene);
     bbf_strlcpy(content, d->content_id, sizeof content);
-    snap("DS06_populated_en-dark_1600x1000");
+    snapv("DS06_populated_en-dark_1600x1000");
 
     /* ---- orbit: a real pointer drag on the viewport canvas */
     {   cui_rect r = node_rect(bb_t(g_sh, "ds.viewport")); float yaw0 = d->yaw; unsigned f0 = d->frames_received; cui_ctx *ui = tk_ui(g_sh); int k;
@@ -300,7 +394,7 @@ int main(int argc, char **argv) {
         cui_input_mouse_button(ui, CUI_MOUSE_LEFT, false); tk_frames(g_sh, 2);
         settle(60);
         STEP("U030.drag_orbits_and_redraws", r.w > 100 && d->yaw != yaw0 && d->frames_received > f0 && d->vp_is_orbit, "viewport %.0fx%.0f yaw %.1f -> %.1f frames %u -> %u", r.w, r.h, yaw0, d->yaw, f0, d->frames_received);
-        snap("DS07_orbited_en-dark_1600x1000");
+        snapv("DS07_orbited_en-dark_1600x1000");
         if (getenv("DS_DEBUG")) { int w, h; const uint8_t *px = bb_ds_viewport_rgba(&w, &h); char pp[1200]; snprintf(pp, sizeof pp, "%s/dbg_vp.png", EVID); if (px) cui_write_png(pp, px, w, h, w * 4); } }
     /* ---- picking: real clicks on the displayed orbit frame until an object is selected */
     {   cui_rect r = node_rect(bb_t(g_sh, "ds.viewport")); int gx, gy, hit = 0; unsigned p0 = d->picks;
@@ -310,7 +404,7 @@ int main(int argc, char **argv) {
             hit = d->selected >= 0;
         }
         STEP("U031.click_picks_object_on_displayed_frame", hit && d->picks > p0 && d->stale_picks == 0, "selected %s after %u picks", hit ? d->obj[d->selected].id : "-", d->picks - p0);
-        snap("DS08_picked_en-dark_1600x1000"); }
+        snapv("DS08_picked_en-dark_1600x1000"); }
     /* ---- object positioning through the inspector (keyboard into the number fields, Apply) */
     if (d->selected < 0) bb_ds_select(0);
     tk_frames(g_sh, 3);
@@ -326,7 +420,7 @@ int main(int argc, char **argv) {
         settle(60);
         STEP("U032.move_object_applied_and_redrawn", d->edits_ok >= 1 && d->dirty && fabs(d->obj[sel].pos[0] - 0.75) < 1e-6 && fabs(d->obj[sel].pos[1] - 0.20) < 1e-6 && d->frames_received > f0,
              "%s x %.2f -> %.2f y %.2f edits %u frames %u -> %u", d->obj[sel].id, x0, d->obj[sel].pos[0], d->obj[sel].pos[1], d->edits_ok, f0, d->frames_received);
-        snap("DS09_object-moved_en-dark_1600x1000"); }
+        snapv("DS09_object-moved_en-dark_1600x1000"); }
     /* ---- shot camera: choose a camera, change the field of view, preview, look through */
     {   char nm[120]; snprintf(nm, sizeof nm, "%s %s ", bb_t(g_sh, "ds.camera"), "close");   /* the shot LIST item ("Camera close 40° FOV"), not the toolbar segment "Camera close" */
         tk_click_ex(g_sh, nm, 1);
@@ -342,12 +436,12 @@ int main(int argc, char **argv) {
         click("ds.view_through");
         settle(60);
         STEP("U035.viewport_looks_through_shot_camera", d->view_shot == 1 && !d->vp_is_orbit, "view %d orbit %d", d->view_shot, d->vp_is_orbit);
-        snap("DS10_shot-camera_en-dark_1600x1000");
+        snapv("DS10_shot-camera_en-dark_1600x1000");
         bb_ds_view(-1); settle(60); }
     /* ---- lighting: session-only, said so. The inspector scrolls on its own (the page does not): wheel it to the control */
     STEP("U036a.inspector_scrolls_independently", reveal_in_inspector(bb_t(g_sh, "ds.apply_light")) && tk_find(g_sh, bb_t(g_sh, "ds.save"), NULL) >= 0 && node_rect(bb_t(g_sh, "ds.save")).y > 0, "apply light y %.0f, save y %.0f",
          node_rect(bb_t(g_sh, "ds.apply_light")).y, node_rect(bb_t(g_sh, "ds.save")).y);
-    snap("DS10b_inspector-scrolled_en-dark_1600x1000");
+    snapv("DS10b_inspector-scrolled_en-dark_1600x1000");
     click("ds.apply_light");
     settle(60);
     STEP("U036.light_edit_session_only_labelled", d->lights_edited && tk_find(g_sh, bb_t(g_sh, "ds.light_unsaved"), NULL) >= 0, "lights_edited %d", d->lights_edited);
@@ -360,7 +454,7 @@ int main(int argc, char **argv) {
     STEP("U039.first_save_write_failure_leaves_nothing", d->save_status == BBF_E_IO && d->dirty && d->doc_rev == 0 && stored_rev(ws, &scope, first_scene, NULL, NULL) == -1 && live_pins(ws, &scope, content) == 0 &&
                                                          tk_find(g_sh, bb_t(g_sh, "ds.save_failed"), NULL) >= 0,
          "save %d dirty %d doc_rev %lld stored %lld live pins %d", d->save_status, d->dirty, d->doc_rev, stored_rev(ws, &scope, first_scene, NULL, NULL), live_pins(ws, &scope, content));
-    snap("DS10c_save-failed_en-dark_1600x1000");
+    snapv("DS10c_save-failed_en-dark_1600x1000");
     /* ---- manual save (exact base: create), verified pins */
     click("ds.save");
     settle(60);
@@ -379,7 +473,7 @@ int main(int argc, char **argv) {
             st = bbf_pkg_remove(pm, "bb.materials.core", "1.0.1", 0, impact, sizeof impact, &e3);
             STEP("U042.pinned_or_leased_pack_cannot_be_removed", st == BBF_E_BUSY || st == BBF_E_STATE || st == BBF_E_CONFLICT, "remove -> %d (%s)", st, e3.message); }
         STEP("U043.lights_still_marked_unsaved_after_save", d->lights_edited && tk_find(g_sh, bb_t(g_sh, "ds.light_unsaved"), NULL) >= 0, "");
-        snap("DS11_saved_en-dark_1600x1000");
+        snapv("DS11_saved_en-dark_1600x1000");
         cJSON_Delete(o); bbf_free(j); cJSON_Delete(pa); bbf_free(pins); }
     /* ---- second edit + save: update against the exact base */
     {   double pz[3] = { -1.0, 0.6, 0 }, rz[3] = { 0, 0, 45 }; bb_ds_move(0, pz, rz); settle(60);
@@ -406,7 +500,7 @@ int main(int argc, char **argv) {
                                                      fabs(d->obj[0].pos[0] + 1.0) < 1e-6 && fabs(d->obj[0].rot[2] - 45) < 1e-6 && !d->dirty,
              "doc_rev %lld sha %.12s/%.12s scene_rev %lld obj0 %.2f,%.2f rot %.1f", d->doc_rev, d->doc_sha, sha_before, d->scene_rev, d->obj[0].pos[0], d->obj[0].pos[1], d->obj[0].rot[2]);
         STEP("U046.session_only_lights_not_presented_as_saved", !d->lights_edited, "lights_edited %d after reopen", d->lights_edited);
-        snap("DS12_reopened_en-dark_1600x1000");
+        snapv("DS12_reopened_en-dark_1600x1000");
         cJSON_Delete(ob); bbf_free(before); }
     /* ---- stale base: another writer changes the stored scene, the Studio's save is refused, nothing written */
     {   char *j = doc_json(ws, &scope, first_scene); cJSON *o = cJSON_Parse(j), *dat = cJSON_Duplicate(cJSON_GetObjectItem(o, "data"), 1), *body = cJSON_GetObjectItem(dat, "body");
@@ -426,7 +520,7 @@ int main(int argc, char **argv) {
                                                                tk_find(g_sh, bb_t(g_sh, "ds.conflict.title"), NULL) >= 0,
                  "save %d stored rev %lld (other writer %lld)", d->save_status, (long long)cJSON_GetObjectItem(oa, "rev")->valuedouble, (long long)ref.rev);
             cJSON_Delete(oa); bbf_free(after); }
-        snap("DS13_conflict-refused_en-dark_1600x1000");
+        snapv("DS13_conflict-refused_en-dark_1600x1000");
         cJSON_free(txt); cJSON_Delete(dat); cJSON_Delete(o); bbf_free(j); }
 
     /* ---- EN/FA x light/dark x sizes on the open scene (viewport re-renders at each size) */
@@ -444,7 +538,7 @@ int main(int argc, char **argv) {
             theme(V[k].light, V[k].fa);
             settle(90);
             snprintf(nm, sizeof nm, "DS20_studio_%s-%s_%dx%d%s", V[k].fa ? "fa" : "en", V[k].light ? "light" : "dark", V[k].w, V[k].h, V[k].collapsed ? "_collapsed" : "");
-            snap(nm);
+            snapv(nm);
             STEP(k == 0 ? "U050.studio_variant_rendered" : "U05x.studio_variant_rendered", d->state == BB_DS_READY && d->vp_w > 0 && d->frames_released == d->frames_received,
                  "%s viewport frame %dx%d (was %d) frames %u/%u", nm, d->vp_w, d->vp_h, w0, d->frames_released, d->frames_received);
             STEP("U05y.no_text_escapes_the_window", text_escapes(nm) == 0, "%s", nm);
@@ -461,7 +555,7 @@ int main(int argc, char **argv) {
                 settle(90);
                 vr = node_rect(bb_t(g_sh, "ds.viewport"));
                 snprintf(nm, sizeof nm, "DS21_studio_%s-%s_1280x720_scale%03d", fa ? "fa" : "en", fa ? "light" : "dark", (int)(SC[q] * 100 + 0.5f));
-                snap(nm);
+                snapv(nm);
                 STEP("U055.dpi_scale_viewport_in_device_pixels", d->state == BB_DS_READY && d->vp_w > 0 && (d->vp_w >= (int)(vr.w * SC[q]) - 2 || d->vp_w >= 1590) && text_escapes(nm) == 0,
                      "%s canvas %.0fx%.0f pt frame %dx%d px", nm, vr.w, vr.h, d->vp_w, d->vp_h);
             }
@@ -508,34 +602,113 @@ int main(int argc, char **argv) {
         STEP("U071.quiesce_closes_session", bb_ds_quiesce(10000) == BBF_OK && bbf_pkg_lease_count(pm, NULL) == 0, "leases %d", bbf_pkg_lease_count(pm, NULL));
     }
 
+    /* ---- B1 (PH05-DS-I02): frames and UI contexts. A frame that arrives with no UI context is released but NOT counted
+     * as displayed, nothing can be picked on it and the next context asks for its own frame; a second context (another
+     * shell) replaces the textures and gets its own frame of ITS canvas size; resize follows the drawable canvas; picking
+     * works on the displayed frame of the current context. Every populated state is checked on its real pixels. */
+    {   unsigned disp0, und0, rel0, rec0; bb_shell *sh1 = g_sh, *sh2; vp_px v; int gx, gy, hit = 0;
+        bb_ds_open_scene(first_scene);
+        disp0 = d->frames_displayed; und0 = d->frames_undisplayed;
+        bb_ds_wait_idle(NULL, 120000);
+        STEP("U072.frame_without_ui_context_not_displayed", d->state == BB_DS_READY && d->frames_undisplayed > und0 && d->frames_displayed == disp0 && d->vp_w == 0 && d->vp_seq == 0 &&
+             d->frames_released == d->frames_received && bb_ds_pick(10, 10) == BBF_E_STATE,
+             "displayed %u -> %u undisplayed %u -> %u vp %dx%d frames %u/%u", disp0, d->frames_displayed, und0, d->frames_undisplayed, d->vp_w, d->vp_h, d->frames_released, d->frames_received);
+        settle(60);
+        v = vp_headless();
+        STEP("U073.context_attached_requests_and_displays_frame", d->frames_displayed > disp0 && v.ok, VP_FMT, VP_ARGS(v));
+        snap("DS14_attached-after-no-context_en-dark_1600x1000");
+        /* context replacement: a second shell (another cui_ctx) of another size */
+        sh2 = bb_shell_create_headless(&g_st, 1280, 720, 1.0f, &e);
+        CHECK(sh2 != NULL);
+        if (sh2) {
+            unsigned att = d->ctx_attaches; disp0 = d->frames_displayed;
+            g_sh = sh2; cui_a11y_enable(tk_ui(g_sh), true); theme(1, 1);
+            settle(60);
+            v = vp_headless();
+            STEP("U074.context_replaced_textures_reset_new_frame", d->ctx_attaches > att && d->frames_displayed > disp0 && v.ok && d->frames_released == d->frames_received,
+                 "attaches %u -> %u " VP_FMT, att, d->ctx_attaches, VP_ARGS(v));
+            snap("DS15_context-replaced_fa-light_1280x720");
+            bb_shell_resize(g_sh, 1600, 1000, 1.0f); settle(60);
+            v = vp_headless();
+            STEP("U075.resize_follows_drawable_canvas", v.ok && v.fw == v.cw && v.fh == v.ch, VP_FMT, VP_ARGS(v));
+            snap("DS16_resized_fa-light_1600x1000");
+            theme(0, 0);
+            g_sh = sh1;   /* back to the first context: replaced again */
+            att = d->ctx_attaches; settle(60);
+            v = vp_headless();
+            STEP("U076.context_restored_frame_redisplayed", d->ctx_attaches > att && v.ok, VP_FMT, VP_ARGS(v));
+            /* the window picks here (same canvas size): find a pixel of an object on THIS stored scene */
+            {   cui_rect r = node_rect(bb_t(g_sh, "ds.viewport"));
+                for (gy = 3; gy <= 7 && !hit; gy++) for (gx = 2; gx <= 8 && !hit; gx++) {
+                    bb_ds_select(-1);
+                    tk_click_at(g_sh, r.x + r.w * gx / 10.0f, r.y + r.h * gy / 10.0f);
+                    settle(30);
+                    if (d->selected >= 0) {
+                        float sc = fminf(r.w / d->vp_w, r.h / d->vp_h);
+                        hit = 1; g_pick.fx = (r.w * gx / 10.0f - (r.w - d->vp_w * sc) / 2) / sc; g_pick.fy = (r.h * gy / 10.0f - (r.h - d->vp_h * sc) / 2) / sc;
+                        g_pick.yaw = d->yaw; g_pick.pitch = d->pitch; g_pick.fw = d->vp_w; bbf_strlcpy(g_pick.obj, d->obj[d->selected].id, sizeof g_pick.obj);
+                    }
+                }
+                STEP("U077.pick_on_displayed_frame_of_restored_context", hit, "%s at frame %.0f,%.0f", hit ? g_pick.obj : "-", g_pick.fx, g_pick.fy); }
+            bb_shell_destroy(sh2);   /* quiesces: the session closes */
+            rel0 = d->frames_released; rec0 = d->frames_received;
+            STEP("U078.frames_released_exactly_once", rel0 == rec0 && d->frames_displayed + d->frames_undisplayed == d->frames_received, "received %u released %u displayed %u undisplayed %u",
+                 rec0, rel0, d->frames_displayed, d->frames_undisplayed);
+        }
+    }
+
 #ifdef BB_UI_WIN32
-    /* ---- the same Studio in a REAL Win32 window (hidden self-test window; frames the Win32 backend presented) */
-    {   /* EN/LTR and FA/RTL x Light and Dark at 1600x1000 and 1280x720 (+ collapsed 1920x1080): populated, selected object,
-         * shot preview; UIA walked on one capture per locale/theme pair at 1600x1000 */
-        static bb_selftest_shot shots[] = {
+    /* ---- the same Studio in a REAL Win32 window (hidden self-test window; frames the Win32 backend presented).
+     * Window 1: EN/LTR and FA/RTL x Light and Dark at 1600x1000 and 1280x720 (+ collapsed 1920x1080), then a shot camera,
+     * an orbit, a pick and a resize. Window 2 (context replaced by a new window): reopen + two sizes. Every capture is
+     * checked on its pixels against the displayed frame (U083); the session was opened with NO context first (B1). */
+    {   static bb_selftest_shot shots[] = {
             { "DIR-03", 0, 0, 1600, 1000, 0, 0, 1, "DS-WIN_studio" }, { "DIR-03", 1, 0, 1600, 1000, 0, 0, 1, "DS-WIN_studio" },
             { "DIR-03", 0, 1, 1600, 1000, 0, 0, 1, "DS-WIN_studio" }, { "DIR-03", 1, 1, 1600, 1000, 0, 0, 1, "DS-WIN_studio" },
             { "DIR-03", 0, 0, 1280, 720, 0, 0, 0, "DS-WIN_studio" },  { "DIR-03", 1, 0, 1280, 720, 0, 0, 0, "DS-WIN_studio" },
             { "DIR-03", 0, 1, 1280, 720, 0, 0, 0, "DS-WIN_studio" },  { "DIR-03", 1, 1, 1280, 720, 0, 0, 0, "DS-WIN_studio" },
-            { "DIR-03", 1, 1, 1920, 1080, 1, 0, 0, "DS-WIN_studio" } };
-        char dir[1200]; bb_shell *wsh; int rc;
+            { "DIR-03", 1, 1, 1920, 1080, 1, 0, 0, "DS-WIN_studio" },
+            { "DIR-03", 0, 0, 1600, 1000, 0, 0, 0, "DS-WIN_camera-close" }, { "DIR-03", 0, 0, 1600, 1000, 0, 0, 0, "DS-WIN_orbit" },
+            { "DIR-03", 0, 0, 1600, 1000, 0, 0, 0, "DS-WIN_picked" },       { "DIR-03", 1, 1, 1280, 720, 0, 0, 0, "DS-WIN_resized-after-pick" } };
+        static bb_selftest_shot shots2[] = {
+            { "DIR-03", 0, 0, 1600, 1000, 0, 0, 0, "DS-WIN2_reopened" }, { "DIR-03", 1, 1, 1280, 720, 0, 0, 0, "DS-WIN2_reopened" },
+            { "DIR-03", 1, 0, 1280, 720, 0, 0, 0, "DS-WIN2_reopened" },  { "DIR-03", 0, 1, 1600, 1000, 0, 0, 0, "DS-WIN2_reopened" } };
+        char dir[1200]; bb_shell *wsh; int rc; unsigned und0;
         bb_shell_destroy(g_sh); g_sh = NULL;
         bb_ds_open_scene(first_scene);
+        und0 = d->frames_undisplayed;
         bb_ds_wait_idle(NULL, 120000);
         bb_ds_select(0); bb_ds_preview(1);
+        STEP("U079.window_harness_frame_before_context_not_displayed", d->frames_undisplayed > und0 && d->vp_w == 0, "undisplayed %u -> %u vp %dx%d", und0, d->frames_undisplayed, d->vp_w, d->vp_h);
         snprintf(dir, sizeof dir, "%s/window", EVID); bbf_mkdirs(dir);
         _putenv_s("BB_UI_SELFTEST", "1"); _putenv_s("BB_UI_SELFTEST_DIR", dir);
         bb_shell_selftest_shots(shots, (int)(sizeof shots / sizeof shots[0]));
+        memset(&g_win, 0, sizeof g_win); g_win.window = 1;
+        bb_shell_selftest_observe(win_before, win_after, &g_win);
         wsh = bb_shell_create(&g_st, &e);
         STEP("U080.real_window_created", wsh != NULL, "%s", e.message);
         if (wsh) {
             rc = bb_shell_run(wsh, &e);
             STEP("U081.real_window_selftest", rc == BBF_OK && bb_ds_get()->state == BB_DS_READY && bb_ds_get()->frames_released == bb_ds_get()->frames_received,
-                 "rc %s %s frames %u/%u dir %s", bbf_status_name(rc), e.message, bb_ds_get()->frames_released, bb_ds_get()->frames_received, dir);
+                 "rc %s %s frames %u/%u displayed %u dir %s", bbf_status_name(rc), e.message, bb_ds_get()->frames_released, bb_ds_get()->frames_received, bb_ds_get()->frames_displayed, dir);
+            STEP("U084.window_every_capture_has_real_scene_pixels", g_win.checked == (int)(sizeof shots / sizeof shots[0]) && g_win.failed == 0, "checked %d failed %d", g_win.checked, g_win.failed);
+            STEP("U085.window_camera_orbit_pick", g_win.camera_ok && g_win.orbit_ok && g_win.pick_ok, "camera %d orbit %d pick %d (%s)", g_win.camera_ok, g_win.orbit_ok, g_win.pick_ok, g_pick.obj);
             bb_shell_destroy(wsh);
         }
+        /* window 2: a NEW window context; the stored scene is reopened inside it */
+        bb_ds_open_scene(first_scene); bb_ds_wait_idle(NULL, 120000);
+        bb_shell_selftest_shots(shots2, (int)(sizeof shots2 / sizeof shots2[0]));
+        memset(&g_win, 0, sizeof g_win); g_win.window = 2;
+        wsh = bb_shell_create(&g_st, &e);
+        if (wsh) {
+            rc = bb_shell_run(wsh, &e);
+            STEP("U086.second_window_reopen_real_scene_pixels", rc == BBF_OK && g_win.checked == (int)(sizeof shots2 / sizeof shots2[0]) && g_win.failed == 0 && g_win.reopened,
+                 "rc %s checked %d failed %d reopened %d", bbf_status_name(rc), g_win.checked, g_win.failed, g_win.reopened);
+            bb_shell_destroy(wsh);
+        } else STEP("U086.second_window_reopen_real_scene_pixels", 0, "%s", e.message);
+        bb_shell_selftest_observe(NULL, NULL, NULL);
         bb_shell_selftest_shots(NULL, 0);
-        STEP("U082.window_teardown_released_everything", bbf_pkg_lease_count(pm, NULL) == 0, "leases %d", bbf_pkg_lease_count(pm, NULL));
+        STEP("U082.window_teardown_released_everything", bbf_pkg_lease_count(pm, NULL) == 0 && d->frames_released == d->frames_received, "leases %d frames %u/%u", bbf_pkg_lease_count(pm, NULL), d->frames_released, d->frames_received);
     }
 #else
     bb_shell_destroy(g_sh); g_sh = NULL;

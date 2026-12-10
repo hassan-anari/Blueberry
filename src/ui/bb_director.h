@@ -91,6 +91,11 @@ typedef struct bb_ds {
     /* counters (tests / evidence) */
     unsigned frames_received, frames_released, renders, picks, edits_ok, edits_refused, opens, closes, saves, conflicts;
     unsigned stale_picks;
+    /* PH05-DS-I02 (B1): a frame counts as DISPLAYED only once it is in a texture of a live UI context. A frame that arrives
+     * with no UI context is released (exactly once, as every frame) and counted here instead; the viewport keeps no
+     * displayed size for it and the frame is requested again as soon as a context is attached. */
+    unsigned frames_displayed, frames_undisplayed, ctx_attaches;
+    int canvas_px_w, canvas_px_h;    /* drawable viewport canvas in device pixels, as the UI last reported it */
 } bb_ds;
 
 const bb_ds *bb_ds_get(void);
@@ -104,7 +109,7 @@ int bb_ds_refresh_scenes(void);
 int bb_ds_new_scene(const char *title);           /* creates a content item + an unsaved scene and opens it */
 int bb_ds_open_scene(const char *scene_doc_id);   /* opens the stored head */
 void bb_ds_orbit(float dyaw, float dpitch, float dzoom);
-void bb_ds_viewport(int w, int h);
+void bb_ds_viewport(int w, int h);                /* drawable canvas size in DEVICE pixels (points x pixel ratio) */
 void bb_ds_view(int shot_index);                  /* -1 perspective orbit, else show that shot in the viewport */
 int bb_ds_pick(float fx, float fy);               /* coordinates in the DISPLAYED frame's pixels */
 int bb_ds_select(int obj_index);
@@ -119,8 +124,8 @@ int bb_ds_reopen(void);                           /* discard the session, open t
 int bb_ds_close(void);                            /* close the session (back to the scene list) */
 /* bounded: closes the session and waits until no Studio job runs (workspace switch, shutdown); BBF_E_BUSY on timeout */
 int bb_ds_quiesce(int timeout_ms);
-void bb_ds_forget_textures(void);
-int bb_ds_pending(void);                         /* a job runs or a request is queued */                 /* the CUI context that owned them is gone */
+void bb_ds_forget_textures(void);                /* the CUI context that owned them is gone */
+int bb_ds_pending(void);                         /* a job runs or a request is queued */
 /* tests: run polls until idle (no job, nothing queued) or timeout; returns 1 idle */
 int bb_ds_wait_idle(void *ui, int timeout_ms);
 /* tests: RGBA copy of the displayed viewport frame (borrowed until the next poll) */

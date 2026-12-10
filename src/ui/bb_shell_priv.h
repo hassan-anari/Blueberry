@@ -248,6 +248,13 @@ void bb_content_header_actions(bb_shell *sh, int screen);   /* PLAN-01: Stage se
  * id ("PLAN-01") or a route path ("work/content/<uuid>"); label (may be NULL) names the screenshot. NULL restores. */
 typedef struct bb_selftest_shot { const char *route; int light, fa, w, h, collapsed, jobs, uia; const char *label; } bb_selftest_shot;
 void bb_shell_selftest_shots(const bb_selftest_shot *shots, int n);
+/* Windows engineering evidence (tests only, PH05-DS-I02): observers of the BB_UI_SELFTEST loop. before(shot) runs on the
+ * UI thread when shot `index` is set up (a test may act on the page: change the camera, pick ...); after(shot) receives
+ * the pixels the Win32 backend presented for it (RGBA, device pixels) with the live cui_ctx, so a test can check what was
+ * really drawn. NULL removes them. Nothing is called outside BB_UI_SELFTEST. */
+typedef void (*bb_selftest_before_fn)(void *user, int index, void *cui);
+typedef void (*bb_selftest_after_fn)(void *user, int index, const char *file, void *cui, const unsigned char *rgba, int w, int h);
+void bb_shell_selftest_observe(bb_selftest_before_fn before, bb_selftest_after_fn after, void *user);
 /* F-22 local-path guidance; returns 1 when "Try again" was pressed (the caller classifies again) */
 int bb_path_guidance(bb_shell *sh, int verdict);
 #endif

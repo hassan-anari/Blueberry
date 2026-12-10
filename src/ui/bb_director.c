@@ -294,16 +294,25 @@ static int submit(int op, const char *title) {
 }
 
 /* ------------------------------------------------------------------ frames -> UI texture (exactly-once release) */
-static void take_frame(void *ui, bbf_video_frame *f, int target) {
-    int w = f->width, h = f->height, y, x;
+/* B1 (PH05-DS-I02): the textures belong to ONE cui_ctx (g_tex_ui). A frame is DISPLAYED only when it is in a texture of
+ * the live context. With no context (headless model use, or between windows) the frame is still released exactly once,
+ * but it is counted as undisplayed, the viewport keeps no displayed size / sequence for it (nothing to pick on) and the
+ * frame is requested again once a context is attached (g_need_vp / g_need_pv). */
+static void *g_tex_ui;
+static int g_need_vp, g_need_pv;
+static int take_frame(void *ui, bbf_video_frame *f, int target) {
+    int w = f->width, h = f->height, y, x, shown = 0;
     size_t need = (size_t)w * (size_t)h * 4;
-    uint8_t *dst;
+    uint8_t *dst = NULL;
+    int usable = f->pixel_format == BBF_PIX_BGRA8_PREMUL && f->planes[0] && w > 0 && h > 0;
     g.frames_received++;
-    if (target == 0) {
-        if (g_vp_cap < need) { free(g_vp_rgba); g_vp_rgba = (uint8_t *)malloc(need); g_vp_cap = g_vp_rgba ? need : 0; }
-        dst = g_vp_rgba;
-    } else dst = (uint8_t *)malloc(need);
-    if (dst && f->pixel_format == BBF_PIX_BGRA8_PREMUL && f->planes[0]) {
+    if (ui && usable) {
+        if (target == 0) {
+            if (g_vp_cap < need) { free(g_vp_rgba); g_vp_rgba = (uint8_t *)malloc(need); g_vp_cap = g_vp_rgba ? need : 0; }
+            dst = g_vp_rgba;
+        } else dst = (uint8_t *)malloc(need);
+    }
+    if (dst) {
         for (y = 0; y < h; y++) {
             const uint8_t *s = f->planes[0] + (size_t)y * (size_t)f->strides[0];
             uint8_t *d = dst + (size_t)y * (size_t)w * 4;
@@ -315,20 +324,40 @@ static void take_frame(void *ui, bbf_video_frame *f, int target) {
             }
         }
     }
-    if (f->release) { f->release(f); g.frames_released++; }   /* exactly once, right after the copy */
+    if (f->release) { f->release(f); g.frames_released++; }   /* exactly once, right after the copy (or at once: no context) */
     memset(f, 0, sizeof *f);
-    if (!dst) return;
-    if (ui) {
+    if (dst) {
         cui_ctx *c = (cui_ctx *)ui;
         uint64_t *tex = target == 0 ? &g.vp_tex : &g.pv_tex;
         int *tw = target == 0 ? &g.vp_w : &g.pv_w, *th = target == 0 ? &g.vp_h : &g.pv_h;
         if (*tex && (*tw != w || *th != h)) { cui_image_destroy(c, (cui_texture)*tex); *tex = 0; }
         if (!*tex) *tex = (uint64_t)cui_image_create(c, w, h, dst);
         else cui_image_update(c, (cui_texture)*tex, 0, 0, w, h, dst, w * 4);
-        cui_request_redraw(c);
+        shown = *tex != 0;
+        if (shown) { g_tex_ui = ui; cui_request_redraw(c); }
+        if (target != 0) free(dst);
     }
-    if (target == 0) { g.vp_w = w; g.vp_h = h; }
-    else { g.pv_w = w; g.pv_h = h; free(dst); }
+    if (shown) {
+        g.frames_displayed++;
+        if (target == 0) { g.vp_w = w; g.vp_h = h; g_need_vp = 0; } else { g.pv_w = w; g.pv_h = h; g_need_pv = 0; }
+    } else {
+        g.frames_undisplayed++;
+        if (target == 0) { g.vp_w = g.vp_h = 0; g.vp_seq = 0; g.vp_is_orbit = 0; g_need_vp = 1; }
+        else { g.pv_w = g.pv_h = 0; g_need_pv = 1; }
+    }
+    return shown;
+}
+/* the UI context the Studio draws into changed (first window, a window replacing the headless shell, a reopened window):
+ * textures of another context are never used again (they are not destroyed here: their context may be gone already);
+ * the session's frames are requested for the new context */
+static void attach_ui(void *ui) {
+    if (!ui || ui == g_tex_ui) return;
+    g.ctx_attaches++;
+    g.vp_tex = g.pv_tex = 0;
+    g.vp_w = g.vp_h = g.pv_w = g.pv_h = 0; g.vp_seq = 0; g.vp_is_orbit = 0;
+    g_tex_ui = ui;
+    if (g_sess || g.state == BB_DS_OPENING) { q_vp = 1; if (g.pv_shot[0] || g_need_pv) q_pv = 1; }
+    g_need_vp = g_need_pv = 0;
 }
 
 /* ------------------------------------------------------------------ storage (admitted document entity) */
@@ -506,10 +535,10 @@ static void complete(void *ui) {
         g.renders++;
         g.last_status = J.st;
         if (J.st == BBF_OK) {
-            take_frame(ui, &J.f, J.target);
+            int shown = take_frame(ui, &J.f, J.target);
             if (J.target == 0) {
-                g.vp_seq = J.seq; g.vp_is_orbit = J.is_orbit;
                 if (J.is_orbit) g.orbit_seq = J.seq;
+                if (shown) { g.vp_seq = J.seq; g.vp_is_orbit = J.is_orbit; }   /* only a displayed frame can be picked */
             } else cpy(g.pv_shot, sizeof g.pv_shot, J.shot_index >= 0 && J.shot_index < g.nshot ? g.shot[J.shot_index].id : "");
         } else {
             if (J.f.release) { J.f.release(&J.f); g.frames_released++; }
@@ -612,6 +641,7 @@ static void engine_resolve(void) {
 
 static void drop_session_state(void) {
     free(g_pending); g_pending = NULL;
+    g_need_vp = g_need_pv = 0;
     g.vp_w = g.vp_h = g.pv_w = g.pv_h = 0; g.vp_seq = g.orbit_seq = 0; g.vp_is_orbit = 0;
     q_vp = q_pv = q_commit = q_pick = q_open = 0; q_nedits = 0;
     free(q_open_scene); q_open_scene = NULL;
@@ -705,6 +735,8 @@ int bb_ds_poll(void *ui, void *host, void *jobs) {
     ds_init();
     g_host = (bbf_host *)host;
     g_jobs = (bbf_jobs *)jobs;
+    attach_ui(ui);
+    if (ui && (g_need_vp || g_need_pv) && g_sess) { if (g_need_vp) q_vp = 1; if (g_need_pv && g.selected_shot >= 0) q_pv = 1; g_need_vp = g_need_pv = 0; }
     if (J.op != J_NONE && J.j && bbf_job_done(J.j)) complete(ui);
     c = ctx();
     /* the live context changed (workspace switch / close, registry restore): nothing of the old scope survives */
@@ -829,6 +861,7 @@ void bb_ds_orbit(float dyaw, float dpitch, float dzoom) {
 }
 void bb_ds_viewport(int w, int h) {
     ds_init();
+    g.canvas_px_w = w; g.canvas_px_h = h;
     if (w > DS_MAX_RENDER_W) { h = (int)((double)h * DS_MAX_RENDER_W / w); w = DS_MAX_RENDER_W; }
     if (h > DS_MAX_RENDER_H) { w = (int)((double)w * DS_MAX_RENDER_H / h); h = DS_MAX_RENDER_H; }
     if (w < 16 || h < 16) return;
@@ -963,7 +996,8 @@ int bb_ds_wait_idle(void *ui, int timeout_ms) {
 const uint8_t *bb_ds_viewport_rgba(int *w, int *h) { if (w) *w = g.vp_w; if (h) *h = g.vp_h; return g_vp_rgba; }
 void bb_ds_forget_textures(void) {
     ds_init();
-    g.vp_tex = g.pv_tex = 0; g.vp_w = g.vp_h = g.pv_w = g.pv_h = 0; g.vp_seq = 0;
-    if (g_sess) { q_vp = 1; if (g.pv_shot[0]) q_pv = 1; }   /* the next window renders its own frames */
+    g.vp_tex = g.pv_tex = 0; g.vp_w = g.vp_h = g.pv_w = g.pv_h = 0; g.vp_seq = 0; g.vp_is_orbit = 0;
+    g_tex_ui = NULL;
+    if (g_sess) { g_need_vp = 1; if (g.pv_shot[0]) g_need_pv = 1; }   /* the next context renders its own frames */
 }
 int bb_ds_pending(void) { return J.op != J_NONE || q_vp || q_pv || q_nedits || q_commit || q_open || q_close || q_install || q_pick; }

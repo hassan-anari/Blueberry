@@ -155,7 +155,12 @@ static void viewport(bb_shell *sh, const bb_ds *d, float h) {
     p.bg = CUI_RGB(0x1b1d22);
     cr = cui_canvas_ex(ui, "ds-viewport", CUI_FILL, CUI_PX(h), vp_paint_fn, &p, sizeof p, &(cui_canvas_opts){ .focusable = true });
     bb_a11y(sh, 0, CUI_A11Y_IMAGE, bb_t(sh, "ds.viewport"), d->vp_w > 0 ? "frame" : "", 0);
-    if (cr.rect.w > 16 && cr.rect.h > 16) bb_ds_viewport((int)(cr.rect.w * sh->scale), (int)(cr.rect.h * sh->scale));
+    /* B1 (PH05-DS-I02): the render size is the drawable canvas in DEVICE pixels. sh->scale is the headless shell's pixel
+     * ratio and 0 in the Win32 window, where the window's own DPI scale applies; with 0 the window never asked for a
+     * frame of its own size (the empty / stale real-window viewport). */
+    {   float px = sh->scale > 0 ? sh->scale : cui_dpi_scale(ui);
+        if (!(px > 0)) px = 1.0f;
+        if (cr.rect.w > 16 && cr.rect.h > 16) bb_ds_viewport((int)(cr.rect.w * px + 0.5f), (int)(cr.rect.h * px + 0.5f)); }
     /* pointer: drag orbits (perspective view), a click without drag picks on the displayed orbit frame */
     if (cr.pressed && cui_mouse_down(ui, CUI_MOUSE_LEFT)) {
         if (!g_dv.dragging) { g_dv.dragging = true; g_dv.drag_dist = 0; }

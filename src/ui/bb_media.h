@@ -169,6 +169,8 @@ int bb_ma_poll(const bb_ma_rt *rt);
  * or -1 when not known (indeterminate; never invented). stage "open" | "decode" | "transcribe" | "". */
 double bb_ma_job_progress(const char *job_id, char *stage, size_t cap);
 int bb_ma_pending(void);
+/* engineering configuration only: inserts the pins.json engineering TEST keys into this package manager (once) */
+void bb_ma_engineering_trust(struct bbf_pkgmgr *pm);
 /* bounded shutdown: cancels this module's jobs one by one (per job) and waits; BBF_E_BUSY if one still runs */
 int bb_ma_quiesce(const bb_ma_rt *rt, int timeout_ms);
 

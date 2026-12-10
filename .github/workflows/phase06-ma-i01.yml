@@ -151,11 +151,23 @@ jobs:
       - name: ma_func (real package manager + exact issued bytes + host jobs + engines + persisted records)
         run: |
           set -o pipefail
-          ./build/ma_func.exe run --root "$(cygpath -m "$PWD/maroot")" --pins integrations/media_asr/tests/pins.json \
+          ./build/ma_func.exe run --root "$(cygpath -m "$PWD/la/Blueberry")" --pins integrations/media_asr/tests/pins.json \
             --dist "$(cygpath -m "$PWD/issued/media")" --dist "$(cygpath -m "$PWD/asrdist")" --fx "$(cygpath -m "$PWD/ghfx")" \
             --out "$(cygpath -m "$PWD/ev/ma_func.json")" 2>&1 | tee ev/ma_func.txt
           e=${PIPESTATUS[0]}
-          if [ -f maroot/handoff.path ]; then cp "$(cat maroot/handoff.path)" ev/handoff.transcript.json; fi
+          if [ -f la/Blueberry/handoff.path ]; then cp "$(cat la/Blueberry/handoff.path)" ev/handoff.transcript.json; fi
+          exit $e
+      - name: "MA-08: populated REAL product windows (blueberry.exe, Win32 backend) on the data root ma_func made: EN/FA x Light/Dark x 1600x1000 + 1280x720, UIA walks"
+        if: always()
+        run: |
+          set -o pipefail
+          mkdir -p ev/ui-media
+          export LOCALAPPDATA="$(cygpath -w "$PWD/la")"
+          BB_UI_SELFTEST=1 BB_MA_SELFTEST=1 BB_UI_SELFTEST_DIR="$(cygpath -m "$PWD/ev/ui-media")" timeout 1500 ./build/stage/Blueberry/blueberry.exe 2>&1 | tee ev/ui-media/selftest_stdout.txt
+          e=${PIPESTATUS[0]}
+          n=$(ls ev/ui-media/*.png 2>/dev/null | wc -l); echo "screenshots=$n" | tee -a ev/ui-media/selftest_stdout.txt
+          grep -c "uia:.*PASS" ev/ui-media/selftest_stdout.txt | sed 's/^/uia_pass=/' | tee -a ev/ui-media/selftest_stdout.txt || true
+          test "$n" -ge 28 || { echo "::error::expected 28 media screenshots, got $n"; exit 1; }
           exit $e
       - name: Handoff document validates against contracts/v1/schemas/native/transcript.v1.json
         if: always()

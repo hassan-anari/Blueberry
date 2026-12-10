@@ -120,6 +120,7 @@ static int open_ctx(ctx *c, const opts *o, int fresh_ws) {
             if (!(c->s = bbf_store_open(&c->scfg, c->ws, &e))) return 0;
             if (bbf_brand_create(c->s, "\xd8\xa8\xd8\xb1\xd9\x86\xd8\xaf", "fa", c->brand, &e)) return 0;
             snprintf(both, sizeof both, "%s\n%s\n", c->ws, c->brand);
+            bbf_selection_set(&c->scfg, c->ws, c->brand, &e);   /* the product window (self-test) reopens this one */
             bbf_write_file_atomic(wsf, both, strlen(both));
         }
         if (bbf_scope_for(c->s, c->brand, &c->sc, &e)) return 0;

@@ -86,6 +86,7 @@ static void refresh(bb_shell *sh, const bb_ma_rt *rt, int force) {
     char *l;
     memset(&e, 0, sizeof e);
     if (force || now - g.deps_at > 5.0) {
+        bb_ma_engineering_trust(rt->pm);
         g.deps_bad = bb_ma_deps_check(rt->pm, 0, g.dep);
         l = rt->pm ? bbf_pkg_list_json(rt->pm, &e) : NULL;
         g.nmodels = bb_ma_models_eval(l, g.model, BB_MA_MAX_MODELS);
@@ -518,4 +519,70 @@ int bb_media_view_quiesce(bb_shell *sh, int timeout_ms) {
     bb_ma_rt rt;
     rt_get(sh, &rt);
     return bb_ma_quiesce(&rt, timeout_ms);
+}
+
+/* ------------------------------------------------------------------ engineering self-test (BB_MA_SELFTEST=1)
+ * Populated REAL product windows: the workspace, assets, jobs and transcripts were made beforehand by the functional
+ * suite through the same product code on the same data root; the shell opens the last selected workspace through its
+ * own switch path. Shots: 4 configurations (EN/FA x Light/Dark) x 1600x1000 and 1280x720, of the library + detail +
+ * jobs (MA-LIB), the transcription setup dialog (MA-TX) and the expanded provenance (MA-PROV); MA-RUN starts one real
+ * transcription of the longest asset and shows its live progress (page and OV-03); MA-END cancels it per job. */
+#if defined(BB_UI_WIN32)
+static const bb_selftest_shot ma_shots[] = {
+    { "MEDIA-01", 1, 0, 1600, 1000, 0, 0, 1, "MA-LIB" },  { "MEDIA-01", 0, 0, 1600, 1000, 0, 0, 0, "MA-LIB" },
+    { "MEDIA-01", 1, 1, 1600, 1000, 0, 0, 1, "MA-LIB" },  { "MEDIA-01", 0, 1, 1600, 1000, 0, 0, 0, "MA-LIB" },
+    { "MEDIA-01", 1, 0, 1280, 720, 0, 0, 0, "MA-LIB" },   { "MEDIA-01", 0, 0, 1280, 720, 0, 0, 0, "MA-LIB" },
+    { "MEDIA-01", 1, 1, 1280, 720, 0, 0, 0, "MA-LIB" },   { "MEDIA-01", 0, 1, 1280, 720, 0, 0, 0, "MA-LIB" },
+    { "MEDIA-01", 1, 0, 1600, 1000, 0, 0, 1, "MA-TX" },   { "MEDIA-01", 0, 0, 1600, 1000, 0, 0, 0, "MA-TX" },
+    { "MEDIA-01", 1, 1, 1600, 1000, 0, 0, 1, "MA-TX" },   { "MEDIA-01", 0, 1, 1600, 1000, 0, 0, 0, "MA-TX" },
+    { "MEDIA-01", 1, 0, 1280, 720, 0, 0, 0, "MA-TX" },    { "MEDIA-01", 0, 1, 1280, 720, 0, 0, 0, "MA-TX" },
+    { "MEDIA-01", 1, 0, 1600, 1000, 0, 0, 0, "MA-PROV" }, { "MEDIA-01", 0, 0, 1600, 1000, 0, 0, 0, "MA-PROV" },
+    { "MEDIA-01", 1, 1, 1600, 1000, 0, 0, 0, "MA-PROV" }, { "MEDIA-01", 0, 1, 1600, 1000, 0, 0, 0, "MA-PROV" },
+    { "MEDIA-01", 1, 0, 1280, 720, 0, 0, 0, "MA-PROV" },  { "MEDIA-01", 0, 1, 1280, 720, 0, 0, 0, "MA-PROV" },
+    { "MEDIA-01", 1, 0, 1600, 1000, 0, 0, 0, "MA-RUN" },  { "MEDIA-01", 0, 0, 1600, 1000, 0, 0, 0, "MA-RUN" },
+    { "MEDIA-01", 1, 1, 1600, 1000, 0, 0, 0, "MA-RUN" },  { "MEDIA-01", 0, 1, 1600, 1000, 0, 0, 0, "MA-RUN" },
+    { "MEDIA-01", 1, 0, 1280, 720, 0, 1, 0, "MA-RUN" },   { "MEDIA-01", 0, 1, 1600, 1000, 0, 1, 1, "MA-RUN" },
+    { "MEDIA-01", 1, 1, 1600, 1000, 0, 0, 0, "MA-END" },  { "MEDIA-01", 0, 0, 1280, 720, 0, 0, 0, "MA-END" },
+};
+#endif
+void bb_media_selftest_begin(bb_shell *sh) {
+    const bbf_ui_context *c = bb_services_context();
+    char ws[37] = "", br[37] = "";
+#if defined(BB_UI_WIN32)
+    bb_shell_selftest_shots(ma_shots, (int)(sizeof ma_shots / sizeof ma_shots[0]));
+#endif
+    if (c && !c->workspace && BBF_STRUCT_HAS(c, bbf_ui_context, workspace_ops) && c->workspace_ops && c->workspace_ops->last_selection &&
+        c->workspace_ops->last_selection(c->workspace_ops->user, ws, br) == BBF_OK && ws[0]) {
+        int rc = bb_ws_request_switch(sh, ws, br[0] ? br : NULL);
+        fprintf(stdout, "ma selftest: opened workspace %s brand %s: %s\n", ws, br, bbf_status_name(rc));
+    } else fprintf(stdout, "ma selftest: no last workspace selection (workspace %s)\n", c && c->workspace ? "already open" : "none");
+}
+static const bb_ma_asset *asset_named(const char *needle) {
+    int i;
+    for (i = 0; i < g.nassets; i++) if (strstr(g.asset[i].name, needle) && g.asset[i].state == BB_MA_ASSET_READY) return &g.asset[i];
+    return NULL;
+}
+void bb_media_selftest_prepare(bb_shell *sh, const char *label) {
+    bb_ma_rt rt;
+    const bb_ma_asset *a;
+    int i;
+    rt_get(sh, &rt);
+    refresh(sh, &rt, 1);
+    g.tx_open = false; g.import_open = false; g.prov_open[0] = 0;
+    a = asset_named("sp_off");
+    bbf_strlcpy(g.sel, a ? a->asset_id : g.nassets ? g.asset[0].asset_id : "", sizeof g.sel);
+    if (!strcmp(label, "MA-TX")) { g.tx_open = true; g.lang = 0; g.model_sel = 0; }
+    if (!strcmp(label, "MA-PROV")) for (i = 0; i < g.njobs; i++) if (g.job[i].state == BB_MA_JOB_SUCCEEDED) { bbf_strlcpy(g.prov_open, g.job[i].job_id, sizeof g.prov_open); break; }
+    if (!strcmp(label, "MA-RUN") && !bb_ma_pending() && (a = asset_named("sp_long")) != NULL) {
+        const bb_ma_model_decl *md;
+        char jid[37];
+        bbf_error e;
+        memset(&e, 0, sizeof e);
+        bb_ma_model_decls(&md);
+        fprintf(stdout, "ma selftest: transcription of %s started: %s %s\n", a->name,
+                bbf_status_name(bb_ma_transcribe(&rt, a->asset_id, "fa", &md[0].pin, NULL, jid, &e)), e.message);
+        bbf_strlcpy(g.sel, a->asset_id, sizeof g.sel);
+    }
+    if (!strcmp(label, "MA-END")) for (i = 0; i < g.njobs; i++) if (!bb_ma_job_terminal(g.job[i].state)) bb_ma_cancel(&rt, g.job[i].job_id);
+    refresh(sh, &rt, 1);
 }

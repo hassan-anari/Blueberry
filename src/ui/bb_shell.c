@@ -996,6 +996,9 @@ static void selftest_step(bb_shell *sh, cui_app *app, selftest_cap *c, int frame
     bb_ui_state_set_locale(sh->st, s->fa ? BBF_LOCALE_FA : BBF_LOCALE_EN);
     sh->st->sidebar_collapsed = s->collapsed;
     bb_overlay_set(sh, s->jobs ? BB_OV_JOBS : BB_OV_NONE, 0);
+#ifdef BB_ENG_MEDIA_WORKFLOW
+    if (s->label && !strncmp(s->label, "MA-", 3)) bb_media_selftest_prepare(sh, s->label);   /* PH06-MA-I01 page state */
+#endif
 }
 
 /* returns 1 when the self-test is finished */
@@ -1116,6 +1119,11 @@ int bb_shell_run(bb_shell *sh, bbf_error *err) {
     }
     sh->fonts_ok = 1;
     if (selftest) selftest_open(&cap);
+#ifdef BB_ENG_MEDIA_WORKFLOW
+    /* PH06-MA-I01 engineering evidence (BB_MA_SELFTEST=1 with BB_UI_SELFTEST=1): the Media workflow shot list, after the
+     * shell opened the last selected workspace through the product's own switch path (OD-6) */
+    if (selftest && getenv("BB_MA_SELFTEST") && !strcmp(getenv("BB_MA_SELFTEST"), "1")) bb_media_selftest_begin(sh);
+#endif
     shell_subclass(sh, app, selftest);
     snprintf(sh->title_set, sizeof sh->title_set, "%s", d.title);
     if (!selftest) read_os_settings(sh);   /* the self-test sets its own themes; it never followed the OS */

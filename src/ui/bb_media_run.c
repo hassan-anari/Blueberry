@@ -59,6 +59,22 @@ static bbf_mutex *g_mu;
 static int g_unload_pending;
 
 static void init_once(void) { if (!g_mu) g_mu = bbf_mutex_new(); }
+
+/* ENGINEERING TEST TRUST ONLY (this file is compiled only with -DBB_ENG_MEDIA_WORKFLOW=ON, whose bb_packages is the
+ * BBF_PKG_TEST_TRUST build): the three engineering verification keys the issued identities are signed with
+ * (integrations/media_asr/tests/pins.json -> test_keys; public keys only). The package manager keeps fixture keys in
+ * memory, so each process inserts them once per package-manager handle; a production build has no such call (F-04). */
+void bb_ma_engineering_trust(struct bbf_pkgmgr *pm) {
+    static struct bbf_pkgmgr *done;
+    static const char *const K[3][3] = {
+        { "test-g-media-native", "e906b0e016e678e3f67e47215bf0f1abf47f3dcd8b4f64c74c7642127f25c9c2", "native" },
+        { "test-h-asr-native", "d87c98f88a745c3ac3a7a312bec420dac377fbce09be365a05263daec8e80563", "native" },
+        { "test-h-asr-model", "1ad3f8db4c185b3f49fe9b695de4b09bfec4cbabcfc3935819b10f2490d1d711", "model" } };
+    int i;
+    if (!pm || pm == done) return;
+    for (i = 0; i < 3; i++) { bbf_error e; memset(&e, 0, sizeof e); bbf_pkg_trust_add(pm, K[i][0], K[i][1], K[i][2], &e); }   /* CONFLICT = present */
+    done = pm;
+}
 static live *slot_new(void) { int i; for (i = 0; i < MAX_LIVE; i++) if (!g_live[i].used) { memset(&g_live[i], 0, sizeof g_live[i]); g_live[i].used = 1; return &g_live[i]; } return NULL; }
 static live *slot_job(const char *job_id) { int i; for (i = 0; i < MAX_LIVE; i++) if (g_live[i].used && g_live[i].kind == 2 && !strcmp(g_live[i].rec.job_id, job_id)) return &g_live[i]; return NULL; }
 static const char *STAGES[] = { "", "open", "decode", "transcribe" };
@@ -396,6 +412,7 @@ int bb_ma_pending(void) { int i; for (i = 0; i < MAX_LIVE; i++) if (g_live[i].us
 int bb_ma_poll(const bb_ma_rt *rt) {
     int i;
     init_once();
+    if (rt) bb_ma_engineering_trust(rt->pm);
     if (!rt || !rt->store) return bb_ma_pending();
     for (i = 0; i < MAX_LIVE; i++) {
         live *l = &g_live[i];

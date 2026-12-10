@@ -14,3 +14,5 @@ target_include_directories(ma_func PRIVATE ${CMAKE_SOURCE_DIR}/src/ui ${CMAKE_SO
 if(WIN32)
   target_link_libraries(ma_func PRIVATE ws2_32 psapi)
 endif()
+target_compile_options(ma_core_test PRIVATE $<$<C_COMPILER_ID:GNU>:-Wno-format-truncation>)
+target_compile_options(ma_func PRIVATE $<$<C_COMPILER_ID:GNU>:-Wno-format-truncation>)

@@ -225,6 +225,8 @@ void bb_view_media(bb_shell *sh);           /* PH06-MA-I01 MEDIA-01/02 + OV-06 +
 void bb_media_view_select(const char *asset_id, int open_tx);
 void bb_media_view_provenance(const char *job_id);
 int bb_media_view_quiesce(bb_shell *sh, int timeout_ms);
+void bb_media_selftest_begin(bb_shell *sh);                       /* BB_MA_SELFTEST: open the last workspace, install the shot list */
+void bb_media_selftest_prepare(bb_shell *sh, const char *label);   /* per shot: selection, dialog, provenance, a live job */
 #endif
 /* open PLAN-04 on an exact content id; rev > 0 = the revision the opener displayed (a mismatch is reported) */
 void bb_content_request(bb_shell *sh, const char *id, long long rev);

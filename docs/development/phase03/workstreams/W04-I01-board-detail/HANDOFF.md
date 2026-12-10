@@ -26,3 +26,15 @@ BB_WERROR=OFF only locally (zig clang flags glibc `_Generic` under -Wpedantic); 
 ## Results
 - A: `test_storage_policy_api` 36/36 PASS (Linux, local); stage/d1/i02r01/revision regression PASS (Linux, local).
   Windows: NOT RUN yet.
+
+## Issue #90 — nondeterministic `newest_item()` in `test_ui_content_bounds` (fixed on this branch)
+- Root cause (verified in source): `bbf_entity_list_json` orders by `h.created_ms, h.id` (`src/storage/bb_stg_entity.c`).
+  Two quick adds in the same millisecond tie on `created_ms` and are ordered by their random UUID, so "last list row"
+  could be the earlier emoji `t500` item instead of the `fa500` item (Windows run 48600482991, job 149344975875).
+- Fix: the page records the exact id its create returned (`bb_content_last_created()`, test hook in `bb_shell_priv.h`);
+  B05 reads that exact entity with `bbf_entity_get_json`. No delays, retries, or ordering assumptions.
+- Assertions: every original CHECK kept (title byte-exact for t500 and fa500, board card name, detail hero, refused
+  t501 / invalid UTF-8 write nothing, plain-language reason). Added: the fa500 id differs from the t500 id, and the
+  content_item count is unchanged after the two refused adds. An evidence line `W01B-B05 issue90: created=… list_last=…
+  same=0|1` records whether the old selection would have picked the right item on that run (no assertion on it).
+- Product ordering is unchanged (same-millisecond cards still tie-break by id); not in Issue #90 scope.

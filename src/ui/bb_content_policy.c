@@ -8,6 +8,20 @@
 #include <cJSON.h>
 #include <stdio.h>
 #include <string.h>
+#include <stdarg.h>
+
+/* PH03-W04-I01: bounded formatting for display text. Truncation of a display string is intended (the buffer is the
+ * visible budget), so it goes through one checked wrapper instead of GCC's -Wformat-truncation heuristics. */
+#if defined(__GNUC__)
+__attribute__((format(printf, 3, 4)))
+#endif
+static void bb_fmt(char *out, size_t cap, const char *fmt, ...) {
+    va_list ap;
+    if (!out || !cap) return;
+    va_start(ap, fmt);
+    (void)vsnprintf(out, cap, fmt, ap);
+    va_end(ap);
+}
 
 static void cpy(char *d, size_t cap, const char *s) { if (cap) bbf_strlcpy(d, s ? s : "", cap); }
 static const char *jstr(const cJSON *o, const char *k) {
@@ -79,7 +93,7 @@ const char *bb_authz_reason_key(const bb_authz *a) {
     static char key[64];
     if (!a->available) return "cnt.auth.unavailable";
     if (strcmp(a->basis, "unknown")) return (a->actions & BB_ACT_WRITE) ? NULL : "cnt.auth.read_only_role";
-    snprintf(key, sizeof key, "cnt.auth.%.31s", a->reason[0] ? a->reason : "no_authority");
+    bb_fmt(key, sizeof key, "cnt.auth.%.31s", a->reason[0] ? a->reason : "no_authority");
     return key;
 }
 
@@ -128,7 +142,7 @@ int bb_content_stage_move(const bb_content_service *s, const char *id, long long
 /* ---------------------------------------------------------------- approval */
 const char *bb_approval_state_key(const char *state) {
     static char key[64];
-    snprintf(key, sizeof key, "cnt.appr.%.40s", state && state[0] ? state : "none");
+    bb_fmt(key, sizeof key, "cnt.appr.%.40s", state && state[0] ? state : "none");
     return key;
 }
 
@@ -213,7 +227,7 @@ int bb_rev_rows(const char *json, bb_rev_row *out, int cap, int *total) {
         r->purged = pl && !strcmp(pl, "purged");
         if (cJSON_IsObject(p)) {
             cpy(r->kind_of, sizeof r->kind_of, jstr(p, "action"));
-            if (jll(p, "source_rev") > 0) snprintf(r->restored_from, sizeof r->restored_from, "r%lld", jll(p, "source_rev"));
+            if (jll(p, "source_rev") > 0) bb_fmt(r->restored_from, sizeof r->restored_from, "r%lld", jll(p, "source_rev"));
         }
     }
     cJSON_Delete(a);

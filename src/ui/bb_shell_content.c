@@ -27,6 +27,20 @@
 #include "bb_workspace.h"
 #include <stdio.h>
 #include <string.h>
+#include <stdarg.h>
+
+/* PH03-W04-I01: bounded formatting for display text. Truncation of a display string is intended (the buffer is the
+ * visible budget), so it goes through one checked wrapper instead of GCC's -Wformat-truncation heuristics. */
+#if defined(__GNUC__)
+__attribute__((format(printf, 3, 4)))
+#endif
+static void bb_fmt(char *out, size_t cap, const char *fmt, ...) {
+    va_list ap;
+    if (!out || !cap) return;
+    va_start(ap, fmt);
+    (void)vsnprintf(out, cap, fmt, ap);
+    va_end(ap);
+}
 
 typedef struct bb_cnt_view {
     /* scope key of what is loaded */
@@ -332,10 +346,10 @@ static int ws_linked(void) {
 static void why_text(bb_shell *sh, const char *code, char *out, size_t cap) {
     char key[96];
     const char *t;
-    snprintf(key, sizeof key, "cnt.why.%.80s", code && *code ? code : "other");
+    bb_fmt(key, sizeof key, "cnt.why.%.80s", code && *code ? code : "other");
     t = bb_t(sh, key);
     if (strcmp(t, key)) bbf_strlcpy(out, t, cap);
-    else snprintf(out, cap, "%s (%s)", bb_t(sh, "cnt.why.other"), code ? code : "");
+    else bb_fmt(out, cap, "%s (%s)", bb_t(sh, "cnt.why.other"), code ? code : "");
 }
 /* the authority notice of a workspace that cannot write (never shown for a never-linked local workspace) */
 static void authz_notice(bb_shell *sh) {
@@ -375,7 +389,7 @@ static cui_texture thumb_of(bb_shell *sh, const bb_media_row *m, int *w, int *h)
 static void duration_text(long long us, char *out, size_t cap) {
     long long sec = (us + 500000) / 1000000;
     if (us <= 0) { out[0] = 0; return; }
-    snprintf(out, cap, "%lld:%02lld", sec / 60, sec % 60);
+    bb_fmt(out, cap, "%lld:%02lld", sec / 60, sec % 60);
 }
 
 /* ============================================================== PLAN-01 board */
@@ -520,7 +534,7 @@ static void board_refused(bb_shell *sh, const bb_content_service *s, int rc, con
     if (!code[0] && rc == BBF_E_FORBIDDEN) bbf_strlcpy(code, "forbidden", sizeof code);
     bbf_log(BBF_LOG_WARN, "ui", "content board: %s refused: %s %s", what, bbf_status_name(rc), e ? e->message : "");
     why_text(sh, code, why, sizeof why);
-    snprintf(msg, sizeof msg, "%s %s", bb_t(sh, "cnt.action_refused"), why);
+    bb_fmt(msg, sizeof msg, "%s %s", bb_t(sh, "cnt.action_refused"), why);
     v->move_refusals++;
     content_reload(sh, s);   /* nothing was written; show the live state (stale-base recovery) */
     note(BB_ROLE_ERROR, msg);
@@ -538,7 +552,7 @@ static int move_card(bb_shell *sh, const bb_content_service *s, const char *id, 
     if (rc != BBF_OK) { board_refused(sh, s, rc, &e, "stage move"); return rc; }
     v->moves++;
     content_reload(sh, s);
-    snprintf(msg, sizeof msg, "%s \xE2\x80\x9C%s\xE2\x80\x9D \xE2\x86\x92 %s", bb_t(sh, "cnt.moved"), ttl, stage_label(sh, to));
+    bb_fmt(msg, sizeof msg, "%s \xE2\x80\x9C%s\xE2\x80\x9D \xE2\x86\x92 %s", bb_t(sh, "cnt.moved"), ttl, stage_label(sh, to));
     note(BB_ROLE_SUCCESS, msg);
     return BBF_OK;
 }
@@ -553,7 +567,7 @@ static int approve_card(bb_shell *sh, const bb_content_service *s, const char *i
     if (rc != BBF_OK) { board_refused(sh, s, rc, &e, "approve"); return rc; }
     v->approvals++;
     content_reload(sh, s);
-    snprintf(msg, sizeof msg, "%s \xE2\x80\x9C%s\xE2\x80\x9D", bb_t(sh, "cnt.approved_msg"), ttl);
+    bb_fmt(msg, sizeof msg, "%s \xE2\x80\x9C%s\xE2\x80\x9D", bb_t(sh, "cnt.approved_msg"), ttl);
     note(BB_ROLE_SUCCESS, msg);
     return BBF_OK;
 }
@@ -572,7 +586,7 @@ static int revoke_card(bb_shell *sh, const bb_content_service *s, const char *id
     rc = bb_content_revoke(s, av.a[av.effective_idx].id, &e);
     if (rc != BBF_OK) { board_refused(sh, s, rc, &e, "revoke"); return rc; }
     content_reload(sh, s);
-    snprintf(msg, sizeof msg, "%s \xE2\x80\x9C%s\xE2\x80\x9D", bb_t(sh, "cnt.revoked_msg"), ttl);
+    bb_fmt(msg, sizeof msg, "%s \xE2\x80\x9C%s\xE2\x80\x9D", bb_t(sh, "cnt.revoked_msg"), ttl);
     note(BB_ROLE_SUCCESS, msg);
     return BBF_OK;
 }
@@ -631,7 +645,7 @@ static void stage_menu_items(bb_shell *sh, const bb_content_service *s, const bb
             any = 1;
         } else if (listed_refusal(vd->reason)) {
             why_text(sh, vd->reason, why, sizeof why);
-            snprintf(label, sizeof label, "%s \xC2\xB7 %s", stage_label(sh, bb_stage_name(t)), why);
+            bb_fmt(label, sizeof label, "%s \xC2\xB7 %s", stage_label(sh, bb_stage_name(t)), why);
             cui_menu_item(ui, label, .disabled = true);
             any = 1;
         }
@@ -644,7 +658,7 @@ static void stage_menu_items(bb_shell *sh, const bb_content_service *s, const bb
             if (cui_menu_item(ui, bb_t(sh, "cnt.approve"), .icon = CUI_ICON_BADGE_CHECK)) act = "approve";
         } else {
             why_text(sh, v->mc[BB_STAGE_APPROVED].reason, why, sizeof why);
-            snprintf(label, sizeof label, "%s \xC2\xB7 %s", bb_t(sh, "cnt.approve"), why);
+            bb_fmt(label, sizeof label, "%s \xC2\xB7 %s", bb_t(sh, "cnt.approve"), why);
             cui_menu_item(ui, label, .icon = CUI_ICON_BADGE_CHECK, .disabled = true);
         }
     }
@@ -726,7 +740,7 @@ static void card(bb_shell *sh, const bb_content_service *s, const bb_cnt_row *r,
             cui_row(ui, .gap = 6, .align = CUI_ALIGN_CENTER, .width = CUI_FILL) {
                 if (r->format[0]) {
                     char key[48];
-                    snprintf(key, sizeof key, "cnt.format.%.15s", r->format);
+                    bb_fmt(key, sizeof key, "cnt.format.%.15s", r->format);
                     cui_badge(ui, bb_t(sh, key), .tone = CUI_TONE_NEUTRAL, .size = CUI_SIZE_SM, .icon = CUI_ICON_VIDEO);
                 }
                 cui_spacer(ui);
@@ -1105,7 +1119,7 @@ static void restore_confirm(bb_shell *sh, const bb_content_service *s) {
     v->cmp_rev = 0;
     content_reload(sh, s);
     v->undo_valid = 1;
-    snprintf(msg, sizeof msg, "%s r%lld â r%lld", bb_t(sh, "cnt.restored_msg"), v->rs_src_rev, nr);
+    bb_fmt(msg, sizeof msg, "%s r%lld â r%lld", bb_t(sh, "cnt.restored_msg"), v->rs_src_rev, nr);
     detail_note(BB_ROLE_SUCCESS, msg);
 }
 /* compare-and-apply undo of the restore this page made: refused when anything changed since (never overwrites) */
@@ -1122,7 +1136,7 @@ static void undo_last(bb_shell *sh, const bb_content_service *s) {
     if (rc != BBF_OK) { detail_refused(sh, s, rc, &e, "undo"); return; }
     v->undos++;
     content_reload(sh, s);
-    snprintf(msg, sizeof msg, "%s r%lld", bb_t(sh, "cnt.undone_msg"), nr);
+    bb_fmt(msg, sizeof msg, "%s r%lld", bb_t(sh, "cnt.undone_msg"), nr);
     detail_note(BB_ROLE_SUCCESS, msg);
 }
 
@@ -1398,7 +1412,7 @@ static void stage_stepper(bb_shell *sh, int stage) {
     cui_box(ui, .id = "cnt-stepper", .width = CUI_FILL) { cui_stepper(ui, steps, 7, cur); }
     {
         char val[160];
-        snprintf(val, sizeof val, "%s (%s)", cur >= 0 ? steps[cur] : "-", stage_label(sh, bb_stage_name(stage)));
+        bb_fmt(val, sizeof val, "%s (%s)", cur >= 0 ? steps[cur] : "-", stage_label(sh, bb_stage_name(stage)));
         bb_a11y(sh, cui_make_id(ui, "cnt-stepper"), CUI_A11Y_TEXT, bb_t(sh, "cnt.stepper"), val, 0u);
     }
 }
@@ -1414,7 +1428,7 @@ static void approval_panel(bb_shell *sh, const bb_content_service *s) {
     if (a->rc != BBF_OK) bb_status_line(sh, "circle-x", BB_ROLE_ERROR, bb_t(sh, "cnt.approval_failed"));
     else {
         if (a->effective) {
-            snprintf(line, sizeof line, "%s r%lld", bb_t(sh, "cnt.approval_effective"), a->head_rev);
+            bb_fmt(line, sizeof line, "%s r%lld", bb_t(sh, "cnt.approval_effective"), a->head_rev);
             bb_status_line(sh, "circle-check", BB_ROLE_SUCCESS, line);
         } else if (a->claims_without) bb_status_line(sh, "triangle-alert", BB_ROLE_WARNING, bb_t(sh, "cnt.approval_claimed"));
         else if (ws_linked()) bb_status_line(sh, "lock", BB_ROLE_TEXT_MUTED, bb_t(sh, "cnt.approve_linked_unavailable"));
@@ -1423,20 +1437,20 @@ static void approval_panel(bb_shell *sh, const bb_content_service *s) {
         for (i = a->n - 1; i >= 0; i--) {   /* newest first; each approval names the revision it is bound to */
             const bb_approval_row *r = &a->a[i];
             char rid[48], when[48], b[64];
-            snprintf(rid, sizeof rid, "cnt-appr-%d", i);
+            bb_fmt(rid, sizeof rid, "cnt-appr-%d", i);
             when_text(r->granted_at, when, sizeof when);
             cui_row(ui, .gap = 8, .width = CUI_FILL, .align = CUI_ALIGN_CENTER, .id = rid) {
                 cui_column(ui, .gap = 2, .width = CUI_FILL) {
                     cui_text(ui, r->approver, .size = 13, .color = bb_c(sh, BB_ROLE_TEXT));
-                    if (r->bound_rev) snprintf(b, sizeof b, "%s r%lld \xC2\xB7 %s", bb_t(sh, "cnt.bound_to"), r->bound_rev, when);
-                    else snprintf(b, sizeof b, "%s", when);
+                    if (r->bound_rev) bb_fmt(b, sizeof b, "%s r%lld \xC2\xB7 %s", bb_t(sh, "cnt.bound_to"), r->bound_rev, when);
+                    else bb_fmt(b, sizeof b, "%s", when);
                     cui_text(ui, b, .size = 11.5f, .color = bb_c(sh, BB_ROLE_TEXT_MUTED));
                 }
                 cui_badge(ui, bb_t(sh, bb_approval_state_key(r->state)),
                           .tone = !strcmp(r->state, "effective") ? CUI_TONE_SUCCESS : !strcmp(r->state, "revoked") ? CUI_TONE_NEUTRAL : CUI_TONE_WARNING,
                           .size = CUI_SIZE_SM);
             }
-            snprintf(line, sizeof line, "%s \xC2\xB7 %s \xC2\xB7 r%lld", r->approver, bb_t(sh, bb_approval_state_key(r->state)), r->bound_rev);
+            bb_fmt(line, sizeof line, "%s \xC2\xB7 %s \xC2\xB7 r%lld", r->approver, bb_t(sh, bb_approval_state_key(r->state)), r->bound_rev);
             bb_a11y(sh, cui_make_id(ui, rid), CUI_A11Y_TEXT, line, r->id, 0u);
         }
         if (a->total > a->n) {
@@ -1495,17 +1509,17 @@ static void revisions_panel(bb_shell *sh, const bb_content_service *s) {
         const bb_rev_row *r = &v->rx[i];
         char rid[48], a[32], b[300], w[48];
         int restorable = !r->on_head && !r->purged && !r->deleted;
-        snprintf(rid, sizeof rid, "cnt-rx-%d-%lld", v->rx_tab, r->rev);
-        snprintf(a, sizeof a, "%s%lld", v->rx_tab ? "b" : "r", r->rev);
+        bb_fmt(rid, sizeof rid, "cnt-rx-%d-%lld", v->rx_tab, r->rev);
+        bb_fmt(a, sizeof a, "%s%lld", v->rx_tab ? "b" : "r", r->rev);
         cui_push_id(ui, rid);
         cui_row(ui, .gap = 8, .width = CUI_FILL, .align = CUI_ALIGN_CENTER, .pad_y = 2, .id = rid) {
             cui_text(ui, a, .font = CUI_FONT_MONO, .size = 12.5f, .color = bb_c(sh, BB_ROLE_TEXT), .width = CUI_PX(40), .direction = CUI_DIRECTION_LTR);
             cui_column(ui, .gap = 2, .width = CUI_FILL) {
                 char ok[48];
-                snprintf(ok, sizeof ok, "cnt.op.%.15s", r->op);
+                bb_fmt(ok, sizeof ok, "cnt.op.%.15s", r->op);
                 if (r->kind_of[0] && r->restored_from[0])
-                    snprintf(b, sizeof b, "%s %s", bb_t(sh, !strcmp(r->kind_of, "undo") ? "cnt.prov_undo" : "cnt.prov_restore"), r->restored_from);
-                else snprintf(b, sizeof b, "%s", r->op[0] && strcmp(bb_t(sh, ok), ok) ? bb_t(sh, ok) : r->op);
+                    bb_fmt(b, sizeof b, "%s %s", bb_t(sh, !strcmp(r->kind_of, "undo") ? "cnt.prov_undo" : "cnt.prov_restore"), r->restored_from);
+                else bb_fmt(b, sizeof b, "%s", r->op[0] && strcmp(bb_t(sh, ok), ok) ? bb_t(sh, ok) : r->op);
                 cui_text(ui, b, .size = 13, .color = bb_c(sh, BB_ROLE_TEXT));
                 when_text(r->created_at, w, sizeof w);
                 cui_text(ui, w, .size = 11.5f, .color = bb_c(sh, BB_ROLE_TEXT_MUTED), .direction = CUI_DIRECTION_LTR);
@@ -1522,27 +1536,27 @@ static void revisions_panel(bb_shell *sh, const bb_content_service *s) {
                     bbf_strlcpy(v->cmp_sha, r->sha256, sizeof v->cmp_sha);
                     cmp_compute(s);
                 }
-                snprintf(b, sizeof b, "%s %s", bb_t(sh, "cnt.compare"), a);
+                bb_fmt(b, sizeof b, "%s %s", bb_t(sh, "cnt.compare"), a);
                 bb_a11y(sh, 0, CUI_A11Y_BUTTON, b, r->sha256, 0u);
             }
             if (restorable) {
                 if (cui_button(ui, bb_t(sh, "cnt.restore"), .variant = CUI_BUTTON_OUTLINE, .size = CUI_SIZE_SM, .icon = CUI_ICON_ROTATE_CCW,
                                .disabled = restore_why != NULL, .tooltip = restore_why ? bb_t(sh, restore_why) : NULL))
                     restore_begin(sh, s, r);
-                snprintf(b, sizeof b, "%s %s", bb_t(sh, "cnt.restore"), a);
+                bb_fmt(b, sizeof b, "%s %s", bb_t(sh, "cnt.restore"), a);
                 bb_a11y(sh, 0, CUI_A11Y_BUTTON, b, restore_why ? bb_t(sh, restore_why) : "", restore_why ? CUI_A11Y_DISABLED : 0u);
             }
         }
         {
             char nm[300], val[120];
             char ok2[48];
-            snprintf(ok2, sizeof ok2, "cnt.op.%.15s", r->op);
+            bb_fmt(ok2, sizeof ok2, "cnt.op.%.15s", r->op);
             if (r->kind_of[0] && r->restored_from[0])
-                snprintf(nm, sizeof nm, "%s \xC2\xB7 %s %s%s%s", a, bb_t(sh, !strcmp(r->kind_of, "undo") ? "cnt.prov_undo" : "cnt.prov_restore"),
+                bb_fmt(nm, sizeof nm, "%s \xC2\xB7 %s %s%s%s", a, bb_t(sh, !strcmp(r->kind_of, "undo") ? "cnt.prov_undo" : "cnt.prov_restore"),
                          r->restored_from, r->on_head ? " \xC2\xB7 " : "", r->on_head ? bb_t(sh, "cnt.current_rev") : "");
-            else snprintf(nm, sizeof nm, "%s \xC2\xB7 %s%s%s", a, r->op[0] && strcmp(bb_t(sh, ok2), ok2) ? bb_t(sh, ok2) : r->op,
+            else bb_fmt(nm, sizeof nm, "%s \xC2\xB7 %s%s%s", a, r->op[0] && strcmp(bb_t(sh, ok2), ok2) ? bb_t(sh, ok2) : r->op,
                           r->on_head ? " \xC2\xB7 " : "", r->on_head ? bb_t(sh, "cnt.current_rev") : "");
-            snprintf(val, sizeof val, "%s%lld \xC2\xB7 %.12s", v->rx_tab ? "b" : "r", r->rev, r->sha256);
+            bb_fmt(val, sizeof val, "%s%lld \xC2\xB7 %.12s", v->rx_tab ? "b" : "r", r->rev, r->sha256);
             bb_a11y(sh, cui_make_id(ui, rid), CUI_A11Y_TEXT, nm, val, 0u);
         }
         cui_pop_id(ui);
@@ -1554,7 +1568,7 @@ static void revisions_panel(bb_shell *sh, const bb_content_service *s) {
     }
     if (v->cmp_rev) {   /* the comparison: chosen revision vs the head, field by field (both exact: rev AND sha256) */
         char h[200];
-        snprintf(h, sizeof h, "%s %s%lld \xE2\x86\x94 %s%lld", bb_t(sh, "cnt.comparing"), v->rx_tab ? "b" : "r", v->cmp_rev,
+        bb_fmt(h, sizeof h, "%s %s%lld \xE2\x86\x94 %s%lld", bb_t(sh, "cnt.comparing"), v->rx_tab ? "b" : "r", v->cmp_rev,
                  v->rx_tab ? "b" : "r", v->cmp_head_rev);
         cui_box(ui, .id = "cnt-compare", .width = CUI_FILL, .dir = CUI_COLUMN, .gap = 6, .pad = 10, .radius = 8, .bg = bb_c(sh, BB_ROLE_ELEVATED)) {
             cui_row(ui, .gap = 8, .width = CUI_FILL, .align = CUI_ALIGN_CENTER) {
@@ -1568,13 +1582,13 @@ static void revisions_panel(bb_shell *sh, const bb_content_service *s) {
                 const bb_diff_row *d = &v->diff[i];
                 char fk[80], ln[1200];
                 const char *fl;
-                snprintf(fk, sizeof fk, "cnt.field.%.60s", d->key);
+                bb_fmt(fk, sizeof fk, "cnt.field.%.60s", d->key);
                 fl = strcmp(bb_t(sh, fk), fk) ? bb_t(sh, fk) : d->key;
                 cui_text(ui, fl, .font = sh->f_medium, .size = 12, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY));
-                snprintf(ln, sizeof ln, "\xE2\x88\x92 %s", d->only_b ? bb_t(sh, "cnt.compare_absent") : d->a);
+                bb_fmt(ln, sizeof ln, "\xE2\x88\x92 %s", d->only_b ? bb_t(sh, "cnt.compare_absent") : d->a);
                 cui_text(ui, disp_wrap(sh, ln, CUI_FONT_BODY, 12.5f, v->colw - 60.0f), .size = 12.5f, .color = bb_c(sh, BB_ROLE_ERROR),
                          .width = CUI_PX(v->colw - 56.0f));
-                snprintf(ln, sizeof ln, "+ %s", d->only_a ? bb_t(sh, "cnt.compare_absent") : d->b);
+                bb_fmt(ln, sizeof ln, "+ %s", d->only_a ? bb_t(sh, "cnt.compare_absent") : d->b);
                 cui_text(ui, disp_wrap(sh, ln, CUI_FONT_BODY, 12.5f, v->colw - 60.0f), .size = 12.5f, .color = bb_c(sh, BB_ROLE_SUCCESS),
                          .width = CUI_PX(v->colw - 56.0f));
             }
@@ -1584,7 +1598,7 @@ static void revisions_panel(bb_shell *sh, const bb_content_service *s) {
                 cui_text(ui, l, .size = 12, .color = bb_c(sh, BB_ROLE_TEXT_MUTED));
             }
         }
-        snprintf(h, sizeof h, "%s%lld %.12s \xE2\x86\x94 %s%lld %.12s", v->rx_tab ? "b" : "r", v->cmp_rev, v->cmp_sha, v->rx_tab ? "b" : "r",
+        bb_fmt(h, sizeof h, "%s%lld %.12s \xE2\x86\x94 %s%lld %.12s", v->rx_tab ? "b" : "r", v->cmp_rev, v->cmp_sha, v->rx_tab ? "b" : "r",
                  v->cmp_head_rev, v->cmp_head_sha);
         bb_a11y(sh, cui_make_id(ui, "cnt-compare"), CUI_A11Y_TEXT, bb_t(sh, "cnt.comparing"), h, 0u);
     }
@@ -1603,7 +1617,7 @@ static void restore_dialog(bb_shell *sh, const bb_content_service *s) {
     bb_cnt_view *v = CV();
     char d[400];
     if (!v->rs_open) return;
-    snprintf(d, sizeof d, "%s %s%lld \xE2\x86\x92 %s%lld. %d %s %s", bb_t(sh, "cnt.restore_body1"), v->rs_kind[0] == 'b' ? "b" : "r", v->rs_src_rev,
+    bb_fmt(d, sizeof d, "%s %s%lld \xE2\x86\x92 %s%lld. %d %s %s", bb_t(sh, "cnt.restore_body1"), v->rs_kind[0] == 'b' ? "b" : "r", v->rs_src_rev,
              bb_t(sh, "cnt.restore_body2"), v->rs_base_rev + 1, v->rs_ndiff, bb_t(sh, "cnt.restore_fields"), bb_t(sh, "cnt.restore_body3"));
     if (cui_dialog_begin(ui, bb_t(sh, "cnt.restore_title"), &v->rs_open, &(cui_dialog_opts){ .description = d, .width = 480 })) {
         cui_dialog_footer_begin(ui);

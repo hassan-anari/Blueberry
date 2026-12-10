@@ -567,5 +567,114 @@
     "wav_sha256": "92a98a77f717754427f10fc1aedcfc0a26c9184a80d5163d022785deac6720a6"
    }
   }
+ },
+ "issued": {
+  "note": "PH06-GH-R03 canonical ENGINEERING identities (test trust only; not a release, not production-signed). One signed manifest per (id, version), issued once and never re-issued with other bytes; every workflow must reproduce these bytes or take the issued artifact, and integrations/media_asr/packaging/check_issued.py refuses anything else under these versions. Product pins are (package_id, version, manifest_sha256).",
+  "packages": [
+   {
+    "id": "runtime.ffmpeg-min",
+    "version": "8.1.4-bb.4",
+    "manifest_sha256": "9d9eb3eef6bc64d22f837c86892b0b533f24563734ba0908f5badf251eac816f",
+    "sig_sha256": "522bc7ed0d7c77d9ee03214bc9a155cd5d3274ddfd86ab715aa0ab8576799839",
+    "archive_sha256": "6921126d7b7661fc7f3e318ce9a6fd3ff2e453e59c6bd03303cd5e8316893b50",
+    "issued_by": "run 48573437112 @ cc34052a (artifact 16417892839); reproduced by run 48585386164 (artifact 16423014801)",
+    "guard": "reissue_media.py RT_ISSUED_MANIFEST_SHA256 + ACCEPTED_FFMPEG_DLL_SHA256",
+    "rebuild": "reproducible (accepted DLL bytes + deterministic manifest)"
+   },
+   {
+    "id": "module.media",
+    "version": "1.1.1",
+    "manifest_sha256": "589837560a54d20443ad09f4d2d4350a8ed37907cafd35949ea2bb628e0ccd18",
+    "sig_sha256": "62d72ce3e2ceb62ad12048a89d562c81decb7136abe471d3d71b1070b613d603",
+    "archive_sha256": "3da78ea4d0b25781c249e17da4a8cb03fd9a2bca0fe835fb807753dfff3c5ff4",
+    "entry": "bb_media.dll",
+    "entry_sha256": "70ae9d21727ee9885c6d40f1d3656391cb81b93e28d8a64e650024f3e5efb4e3",
+    "issued_by": "run 48585386164 @ 3ed2ee57 (artifact 16423014801)",
+    "guard": "reissue_media.py MOD_ISSUED_MANIFEST_SHA256 / MOD_ISSUED_ENTRY_SHA256",
+    "rebuild": "reproducible (bb_media.dll linked without PE timestamp)"
+   },
+   {
+    "id": "module.asr",
+    "version": "1.1.0",
+    "manifest_sha256": "6459b72e6aa3d62d704e4f63a85821885382115bc96b131fd6f9931559a7020e",
+    "sig_sha256": "92e9cc244e16c39988c702596887aa421ef9de55cdeb76581e185c5a988f6c7d",
+    "archive_sha256": "a06bbf07dedc8f18f552d22edfd145a6b94d4f546e88efbee9d236129f5e21af",
+    "entry": "bb_asr.dll",
+    "entry_sha256": "cf5a769887f1b7e5ac2117860ba5c8279c52836cbb4c0b03e421179a9cba7d8b",
+    "issued_by": "run 48585386164 @ 3ed2ee57 (artifact 16425675775, ph06-gh02-asr-package-win64)",
+    "guard": "make_packages.py MODULE_ISSUED (take_issued_module; never rebuilt)",
+    "rebuild": "NOT reproducible (link timestamp + PDB GUID): always taken from the issued artifact; a new bb_asr.dll needs a new version"
+   },
+   {
+    "id": "bb.asr.fa.shenava-rizeh-v1.5",
+    "version": "1.5.0",
+    "manifest_sha256": "17bfef4a3307f8ee82a93100f76d5fb6fb9e471b4db7b4aa95ffd48d6fbcc1b9",
+    "sig_sha256": "094d35b88cf757d35906aab93d7e35fbc7d841770f69690af4cc465be74bbf62",
+    "archive_sha256": "193216658f347c4c446315454c89cdd7b09bf2f51000bd107df5f59b7b50624e",
+    "issued_by": "run 48585386164 @ 3ed2ee57 (validated 17/17); the manifest names the issuing revision 3ed2ee57; weights never uploaded",
+    "guard": "make_packages.py MODEL_ISSUED_MANIFEST_SHA256",
+    "rebuild": "reproducible from the pinned upstream weights (models.lock.json)"
+   },
+   {
+    "id": "bb.asr.fa.tinyasr-en-fa",
+    "version": "2026.12.5",
+    "manifest_sha256": "760bd60d1dc5732d9631040f9c147e31819758670a503d3952b8710702a9e10c",
+    "sig_sha256": "7a7fc9cf597e4552aba62b6d6122527d4a46246c347ed7837e7b5b5718fd0c4e",
+    "archive_sha256": "7100e39835a830de6e9466a6566d9c4167162915e8b1aa3d2a1892676b4f8343",
+    "issued_by": "run 48585386164 @ 3ed2ee57 (validated 17/17); the manifest names the issuing revision 3ed2ee57; weights never uploaded",
+    "guard": "make_packages.py MODEL_ISSUED_MANIFEST_SHA256",
+    "rebuild": "reproducible from the pinned upstream weights (models.lock.json)"
+   },
+   {
+    "id": "bb.asr.fa.shenava-rizeh-v1.6",
+    "version": "1.6.0",
+    "manifest_sha256": "7d9cd9fe10b359d555b1420b1b8e289f1367d4bba2b9395b9d73a3471848205c",
+    "sig_sha256": "624d9a126479b07c83445d74f68be36e8eba5252796edd7ee326454bba59a2d3",
+    "archive_sha256": "410e79429c46456dd8a17b702e0580969e7509d930ab4433434bdaa40118d641",
+    "issued_by": "run 48585386164 @ 3ed2ee57 (validated 17/17); the manifest names the issuing revision 3ed2ee57; weights never uploaded",
+    "guard": "make_packages.py MODEL_ISSUED_MANIFEST_SHA256",
+    "rebuild": "reproducible from the pinned upstream weights (models.lock.json)"
+   }
+  ],
+  "superseded_not_for_use": {
+   "note": "Conflicting historical test identities under issued or accepted versions. NOT FOR USE: never pin, install or publish them. Historical QA evidence that names them stays valid for the head it tested and is not deleted.",
+   "model_manifests": {
+    "bb.asr.fa.shenava-rizeh-v1.5@1.5.0": {
+     "45986541081612af88ccfb61ed10f663d325dbe2824bdaca95ebb3754bf33215": "GH01 inputs (artifact 16306003503)",
+     "4ae6b3617bf0e79b54cc03736ee3e640ea64a952fd10275e76823f55594bdd69": "ASR run 48352372352 (artifact 16307484990; accepted by QA #50/#56 for that head)"
+    },
+    "bb.asr.fa.shenava-rizeh-v1.6@1.6.0": {
+     "167c75f2b9a2049a3feb727eb96f195cce0128be33837f416ca8c04db0af665d": "GH01",
+     "699fdc7a25bc702cba5f5da56c69956b0e7a2fbc837fe06da952d8c332adb44f": "ASR run 48352372352"
+    },
+    "bb.asr.fa.tinyasr-en-fa@2026.12.5": {
+     "9c0180c57320ab1842a87ae7b0c830530743a51af71bbdb04b81bb09bc17e21a": "GH01",
+     "03ff9cb267ed90e5e9491684ae466a941e39c816c53eaf286fed77c3878fbc3c": "ASR run 48352372352"
+    }
+   },
+   "module.asr@1.1.0": {
+    "3b1d53ce (prefix)": "run 48582858417 @ ae2e0c7, artifact 16421539870 (bb_asr.dll 35672487...)"
+   },
+   "module.media@1.1.0": "all ten 1.1.0 identities (Stage 1 checkpoints, incl. 77be30a3 of artifact 16417892839 kept for the superseded checkpoint record); version retired, never reused",
+   "artifacts": {
+    "ph06-gh02-media-packages-win64": [
+     16423592588,
+     16423516060,
+     16418479840,
+     16419172523,
+     16416858929,
+     16416872695,
+     16415084414,
+     16414134887,
+     16415401433,
+     16414202267,
+     16414400645
+    ],
+    "ph06-gh02-asr-package-win64": [
+     16421539870
+    ],
+    "run 48599159398 (R03 B-3 checkpoint @ e1829389, before the identity guards)": "every package artifact of that run: module.media 1.1.1 / module.asr 1.1.0 rebuilt with the checkout revision"
+   }
+  }
  }
 }

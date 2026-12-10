@@ -12,7 +12,9 @@ D-PACKAGES test-trust build, real trust gate, real host; nothing loaded by path)
            WAV, +12.345 s start, gaps 3/15/300 s, overlap, subranges (seek), 16 kHz ramps x pulls, Media QA DA4/DB1)
   M13-M16  missing audio / truncated / unopenable / corrupt / injected I/O error
   C01-C06  cancellation: job flag, per-reader cancel inside a 30 s pull (host-gated media@1.cancel), flag-only control,
-           concurrent readers (one cancelled per reader, the other byte-identical), process-wide stop, sticky cancel
+           concurrent readers (one cancelled per reader, the other byte-identical), process-wide stop, sticky cancel;
+           C06 (PH06-GH-R03 N-1, F-GH02-1 on Windows): process-wide stop landing while media@1.open() is held inside the
+           engine's FFmpeg file open (exclusive oplock on the source) -> BBF_CANCELLED; control without cancel -> BBF_OK
   L01-L04  lifecycle: 5 load/use/unload cycles (module unmapped, process-pinned runtime kept, flat memory), unload during
            a running job (cancelled, drained, unmapped), host teardown, runtime removal refused while leased, tampered
            runtime library refused at lease (BBF_E_VERIFY) with nothing of the module mapped
@@ -287,6 +289,23 @@ ja, jb = job(r), job(r, "job_b")
 rec("C05", "process-wide stop (host unload request: job cancel + cancel_all) cancels every reader; never used for one job",
     cyc(r).get("media_cancel_all_called") == 1 and final_rc(ja) == CANCELLED and final_rc(jb) == CANCELLED and idle_ok(r),
     f"A {final_rc(ja)} B {final_rc(jb)} (B open {jb.get('rc_open_reader')} adapter {jb.get('rc_adapter')} engine {eng(jb)})")
+
+import shutil  # noqa: E402
+oc = {}
+for nm, cancel in (("c06_open_control", 0), ("c06_open_cancel", 1)):
+    src = os.path.join(A.out, nm + ".mp4")   # private copy: no other handle may be open for the oplock
+    shutil.copyfile(fx("sp_aac.mp4"), src)
+    oc[nm] = run(nm, "opencancel", src, oc_cancel=cancel)
+c0, c1 = oc["c06_open_control"], oc["c06_open_cancel"]
+held = all(x.get("oplock_granted") == 1 and x.get("oplock_break_seen") == 1 and x.get("open_done_before_release") == 0 for x in (c0, c1))
+rec("C06", "cancel during media@1.open() on Windows: the process-wide stop lands while open() is held inside the engine's file "
+    "open (oplock) -> BBF_CANCELLED (F-GH02-1), module drains and unloads; control without cancel -> BBF_OK",
+    held and c0.get("rc_open") == OK and c1.get("cancel_all_requested") == 1 and c1.get("rc_open") == CANCELLED and
+    (c1.get("unload_check") or {}).get("jobs_active") == 0 and (c1.get("unload_check") or {}).get("module_work") == 0 and
+    c1.get("rc_unload") in ("BBF_OK", "already_unloaded"),
+    f"held in open: {held}; control {c0.get('rc_open_name')} ({c0.get('ms_open')} ms); cancel {c1.get('rc_open_name')} "
+    f"(break->cancel {c1.get('ms_break_to_cancel')} ms, cancel->release {c1.get('ms_cancel_to_release')} ms, err "
+    f"{(c1.get('err') or '')[:80]}), unload {c1.get('rc_unload')}")
 
 # ================================================================== L: lifecycle
 r = run("l01_cycles", file=fx("sp_ref.wav"), compare_wav=fx("sp_ref.wav"), compare_at=0, cycles=5)

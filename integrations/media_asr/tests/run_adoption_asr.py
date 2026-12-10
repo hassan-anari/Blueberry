@@ -13,6 +13,12 @@ microsecond times on lossless paths, offsets exact, lossy WER <= 0.15 and timing
   T00-T03  install / refusal of the pre-1.5 identity / binding / list_models / pinned model identity and its errors
   T04-T09  transcript identity (WAV, +12.345 s, gaps 3/15/300 s, overlap, subranges, lossy, alternative models)
   T10-T13  cancellation (job flag, per-reader), errors, concurrent jobs, lifecycle + model lease release, quarantine
+  T03c     (PH06-GH-R03 B-1) stable model_pin: the pins are the ISSUED manifests recorded in pins.json (run 48585386164),
+           not values read from this run; this run's model packages must reproduce them and every pinned run uses them
+  T14      (N-2) model removal while the loaded asr@1 instance holds its lease: BBF_E_BUSY, version kept; after unload the
+           removal succeeds and the same exact pin is refused (never substituted)
+  T15      same-version conflicting bytes: a validly re-signed different manifest under module.media 1.1.1 / a model
+           version is refused by the 1.5.0 package manager (BBF_E_CONFLICT) and by check_issued.py
   P01      20 min performance: product-host Media->ASR vs ASR alone over the same PCM (overhead), resources
 """
 import argparse, array, difflib, hashlib, json, os, statistics, struct, subprocess, sys, time
@@ -31,6 +37,8 @@ os.makedirs(os.path.join(A.out, "runs"), exist_ok=True)
 os.makedirs(os.path.join(A.out, "pcm"), exist_ok=True)
 ROOT = os.path.join(A.out, "pkgroot")
 FX = json.load(open(os.path.join(A.fx, "fixtures.json"), encoding="utf-8"))
+PINS = json.load(open(A.pins, encoding="utf-8"))
+ISSUED = {p["id"]: p for p in PINS["issued"]["packages"]}
 results, runs = [], {}
 
 
@@ -53,7 +61,9 @@ def msha(pid):
 
 
 def pin(pid):
-    return {"model": pid, "model_version": VER[pid], "model_sha": msha(pid)}
+    """exact PackagePin from the ISSUED identity in pins.json (a pin taken by an earlier workflow), never from this run"""
+    assert ISSUED[pid]["version"] == VER[pid]
+    return {"model": pid, "model_version": VER[pid], "model_sha": ISSUED[pid]["manifest_sha256"]}
 
 
 def run(name, mode="transcribe", file=None, root=ROOT, timeout=3600, **kw):
@@ -202,6 +212,15 @@ if not (x.get("rc") == OK and same_words(words(x), words(ref["ref_sp"]))):
 rec("T03b", "pinned model identity: wrong manifest SHA-256 -> VERIFY/NOT_FOUND, missing version -> NOT_FOUND, unknown package -> "
     "UNAVAILABLE/NOT_FOUND (never substituted); unpinned uses the active version with identical output", not bad, "; ".join(bad) or "4 controls")
 
+sbad = []
+for m in (M15, M16, MEF):
+    if msha(m) != ISSUED[m]["manifest_sha256"]:
+        sbad.append(f"{m}: this run {msha(m)} != issued {ISSUED[m]['manifest_sha256']}")
+rec("T03c", "stable model_pin across independent CI executions: the three model packages of this run reproduce the issued "
+    "manifests (run 48585386164); every pinned run of this acceptance uses the pins recorded in pins.json", not sbad and
+    all(x.get("rc") == OK for x in ref.values()),
+    "; ".join(sbad) or ", ".join(f"{m.split('.')[-1]} {ISSUED[m]['manifest_sha256'][:12]}" for m in (M15, M16, MEF)))
+
 # ================================================================== T04-T09 Media -> PCM -> ASR transcript identity
 N_SP = FX["fixtures"]["sp_ref.wav"]["frames"]
 r = run("t04_wav", file=fx("sp_ref.wav"), compare_wav=fx("sp_ref.wav"), compare_at=0, duration_us=N_SP * 1000000 // SR, **pin(M15))
@@ -293,6 +312,61 @@ rec("T13b", "no quarantine: every asr@1 result of this run passed the host's sch
     all((cyc(x, i).get(k) or {}).get("quarantined", 0) == 0 for x in runs.values() for i in range(len(x.get("cycles") or []))
         for k in ("asr", "asr_after_unload"))
     and all((x.get("asr") or {}).get("quarantined", 0) == 0 for x in runs.values()), "quarantine counters 0 across all runs")
+
+# ================================================================== T14-T15 (PH06-GH-R03 targeted regressions)
+import shutil  # noqa: E402
+N2 = os.path.join(A.out, "pkgroot_n2")
+shutil.rmtree(N2, ignore_errors=True)
+shutil.copytree(ROOT, N2)
+r = run("t14_lease_remove", "leaseremove", fx("sp_ref.wav"), root=N2, **pin(M16))
+w, a2, pr = r.get("remove_while_leased") or {}, r.get("remove_after_unload") or {}, r.get("pinned_after_removal") or {}
+rec("T14", "model removal while leased: BBF_E_BUSY with the version kept and the lease held; after unload (lease 0) the removal "
+    "succeeds and the same exact pin is refused, never substituted",
+    r.get("rc_transcribe") == OK and r.get("model_leases_loaded", 0) >= 1 and w.get("rc") == "BBF_E_BUSY" and
+    w.get("active_after") == VER[M16] and r.get("model_leases_after_unload") == 0 and a2.get("rc") == "BBF_OK" and
+    pr.get("rc") in (E_NOT_FOUND, E_UNAVAILABLE, E_VERIFY) and not pr.get("has_output"),
+    f"leased {r.get('model_leases_loaded')} remove -> {w.get('rc')} (active {w.get('active_after')}); after unload leases "
+    f"{r.get('model_leases_after_unload')} remove -> {a2.get('rc')}; pinned after removal -> {pr.get('rc')}")
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "engines", "asr", "packaging"))
+import ed25519_ref  # noqa: E402
+SEEDS = {"test-g-media-native": b"blueberry.test-fixture.g-media.native.v1 (public seed, test signing only)",
+         "test-h-asr-model": b"blueberry.test-fixture.h-asr.model.v1 (public seed, test signing only)"}
+CONF = os.path.join(A.out, "conflict")
+shutil.rmtree(CONF, ignore_errors=True)
+cbad, cdet = [], []
+for pid, ver in (("module.media", "1.1.1"), (M15, VER[M15])):
+    src = None
+    for d in A.dist:
+        q = os.path.join(d, "packages", pid, f"{pid}-{ver}.manifest.json")
+        if os.path.exists(q):
+            src = os.path.dirname(q)
+    if not src:
+        cbad.append(f"{pid} not in dist")
+        continue
+    m = json.load(open(os.path.join(src, f"{pid}-{ver}.manifest.json"), encoding="utf-8"))
+    m["description"] = m.get("description", "") + " [R03 same-version conflict probe]"
+    mb = (json.dumps(m, indent=1, ensure_ascii=False) + "\n").encode("utf-8")
+    kid = json.load(open(os.path.join(src, f"{pid}-{ver}.manifest.json.sig")))["key_id"]
+    seed = hashlib.sha256(SEEDS[kid]).digest()
+    sig = (json.dumps({"alg": "ed25519", "key_id": kid, "sig": ed25519_ref.sign(seed, b"blueberry.package-manifest.v1\n" + mb).hex()}) + "\n").encode()
+    od = os.path.join(CONF, "packages", pid)
+    os.makedirs(od, exist_ok=True)
+    open(os.path.join(od, f"{pid}-{ver}.manifest.json"), "wb").write(mb)
+    open(os.path.join(od, f"{pid}-{ver}.manifest.json.sig"), "wb").write(sig)
+    shutil.copyfile(os.path.join(src, f"{pid}-{ver}.zip"), os.path.join(od, f"{pid}-{ver}.zip"))
+    r = run("t15_conflict_" + pid.split(".")[-1], "conflict", root=N2 if pid == "module.media" else ROOT, dist=CONF, pkg=pid, pkg_version=ver)
+    imp = r.get("import") or {}
+    cdet.append(f"{pid}@{ver} -> {imp.get('rc')} (active {r.get('active_after')})")
+    if imp.get("rc") != "BBF_E_CONFLICT" or r.get("active_after") != ver:
+        cbad.append(cdet[-1])
+ci = subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "packaging", "check_issued.py"),
+                     "--pins", A.pins, "--dist", CONF], capture_output=True, text=True)
+cdet.append(f"check_issued exit {ci.returncode}")
+if ci.returncode == 0:
+    cbad.append("check_issued accepted the conflicting copies")
+rec("T15", "same-version conflicting bytes (validly re-signed, different manifest) are refused: package manager BBF_E_CONFLICT "
+    "with the issued version kept, and check_issued.py refuses them", not cbad, "; ".join(cdet))
 
 # ================================================================== P01 performance (20 min)
 p = run("p01_pcm", "pcm", fx("sp_long.mkv"), dump_pcm=os.path.join(A.out, "pcm", "long.f32"))

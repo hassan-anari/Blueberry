@@ -13,6 +13,16 @@
  *   ph_e2e negative --root R --pins PINS --out J               tamper / missing-runtime / removal-in-use controls
  *   ph_e2e pcm      --root R --pins PINS --file F --out J [options]
  *   ph_e2e transcribe --root R --pins PINS --file F --model ID --out J [options]   (asr@1 via bbf_host_engine_call)
+ * PH06-GH-R03 targeted regression modes (finite; no engine change):
+ *   ph_e2e opencancel  --root R --pins PINS --file F --oc-cancel 0|1 --out J   (N-1, Windows) media@1.open() held inside
+ *                      the engine's FFmpeg file open by an exclusive oplock on F; with --oc-cancel 1 the process-wide stop
+ *                      (bbf_host_unload timeout 0: job cancel + cancel_all) lands while open() is provably blocked; then the
+ *                      oplock is released. Expected: BBF_CANCELLED (1.1.1, F-GH02-1), control BBF_OK.
+ *   ph_e2e leaseremove --root R --pins PINS --file WAV --model ID --model-version V --model-sha H --out J
+ *                      (N-2) removal of a model package while the loaded asr@1 instance holds its lease: BBF_E_BUSY and the
+ *                      version stays; after unload the removal succeeds and the same exact pin is NOT_FOUND (no substitute)
+ *   ph_e2e conflict    --root R --pins PINS --dist D --pkg ID --pkg-version V --out J   import of a same-version package
+ *                      with different signed bytes into a store that holds the issued one: BBF_E_CONFLICT
  * Options: [--range S:E] [--duration-us N] [--pull N] [--engine-pull N] [--max-gap-us N] [--ramp16 1 --ramp-offset N]
  *          [--compare-wav WAV --compare-at N] [--dump-pcm P] [--cancel-after-frames N] [--reader-cancel-after-ms N]
  *          [--flag-cancel-after-ms N] [--media-cancel-all-after-frames N] [--fail-after-calls N] [--file-b F2]
@@ -37,6 +47,7 @@
 #include <string.h>
 #ifdef _WIN32
 #include <windows.h>
+#include <winioctl.h>
 #include <psapi.h>
 #else
 #include <dlfcn.h>
@@ -54,7 +65,8 @@
 
 typedef struct opts {
     const char *mode, *root, *pins, *file, *file_b, *out, *compare_wav, *compare_wav_b, *dump_pcm, *model, *asset_sha,
-        *timing, *accepted, *accepted_asr, *model_version, *model_sha, *language;
+        *timing, *accepted, *accepted_asr, *model_version, *model_sha, *language, *pkg, *pkg_version;
+    int oc_cancel;
     int64_t start_us;
     const char *dist[8];
     int ndist;
@@ -973,6 +985,181 @@ static int do_tampered(const opts *o, jb *b) {
     return 0;
 }
 
+/* ------------------------------------------------------------------ PH06-GH-R03 N-1: cancel during media@1.open() */
+typedef struct ocjob { hostc *c; bb_mt_reader rd; const char *file; volatile int go, done; int rc; char err[512]; double ms; } ocjob;
+static int oc_fn(bbf_job *hj, void *arg) {
+    ocjob *j = (ocjob *)arg;
+    double t0;
+    (void)hj;
+    while (!j->go) bbf_sleep_ms(1);
+    t0 = bbf_now();
+    j->rc = bb_mt_reader_open(&j->rd, j->file, j->err, sizeof j->err);
+    j->ms = (bbf_now() - t0) * 1000.0;
+    bb_mt_reader_close(&j->rd);
+    j->done = 1;
+    return j->rc;
+}
+static int do_opencancel(const opts *o, jb *b) {
+#ifdef _WIN32
+    hostc c;
+    char err[1024] = "";
+    bbf_error e;
+    bbf_module_inst *mi = NULL;
+    const bbf_media_v1 *media;
+    ocjob j;
+    bbf_job *hj;
+    wchar_t w[2048];
+    HANDLE fh;
+    OVERLAPPED ov;
+    int granted = 0, broke = 0, done_at_release = -1, unload_rc = -1000, rc;
+    double t_break = 0, t_cancel = 0, t_release = 0;
+    memset(&j, 0, sizeof j);
+    rc = host_open(&c, o->root, o->pins, err, sizeof err);
+    jf(b, ",\"rc_host_open\":%d,\"oc_cancel\":%d", rc, o->oc_cancel);
+    if (rc != BBF_OK) { JL(b, ",\"err\":"); jstr(b, err); host_close(&c); return 0; }
+    memset(&e, 0, sizeof e);
+    media = (const bbf_media_v1 *)bbf_host_require(c.h, BBF_CAP_MEDIA_V1, &mi, &e);
+    jf(b, ",\"rc_require_media\":\"%s\"", media ? "BBF_OK" : bbf_status_name(e.code));
+    if (!media) { host_close(&c); return 0; }
+    /* exclusive (level 1) oplock on the source: the engine's own open of the file (FFmpeg file protocol, inside
+     * avformat_open_input) breaks it and is held by the OS until this handle is closed */
+    MultiByteToWideChar(CP_UTF8, 0, o->file, -1, w, 2048);
+    fh = CreateFileW(w, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING, FILE_FLAG_OVERLAPPED, NULL);
+    memset(&ov, 0, sizeof ov);
+    ov.hEvent = CreateEventW(NULL, TRUE, FALSE, NULL);
+    if (fh != INVALID_HANDLE_VALUE && !DeviceIoControl(fh, FSCTL_REQUEST_OPLOCK_LEVEL_1, NULL, 0, NULL, 0, NULL, &ov) &&
+        GetLastError() == ERROR_IO_PENDING)
+        granted = 1;
+    jf(b, ",\"oplock_granted\":%d", granted);
+    j.c = &c;
+    j.file = o->file;
+    memset(&e, 0, sizeof e);
+    hj = bbf_host_submit(c.h, MOD_MEDIA, "open under oplock", oc_fn, &j, &e);
+    if (!hj) { jf(b, ",\"rc_submit\":%d}", e.code); if (fh != INVALID_HANDLE_VALUE) CloseHandle(fh); host_close(&c); return 0; }
+    bb_mt_reader_init(&j.rd, c.h, media, mi, hj, bbf_job_cancel_flag(hj));
+    j.go = 1;
+    if (granted && WaitForSingleObject(ov.hEvent, 15000) == WAIT_OBJECT_0) { broke = 1; t_break = bbf_now(); }
+    if (broke) {
+        bbf_sleep_ms(50);   /* the opener now waits inside the engine's open() for the oplock acknowledgement */
+        if (o->oc_cancel == 1) {
+            memset(&e, 0, sizeof e);
+            unload_rc = bbf_host_unload(c.h, MOD_MEDIA, 0, &e);   /* process-wide stop: job cancel + cancel_all, never blocks */
+            t_cancel = bbf_now();
+            bbf_sleep_ms(50);
+        }
+    }
+    done_at_release = j.done;
+    t_release = bbf_now();
+    if (fh != INVALID_HANDLE_VALUE) CloseHandle(fh);   /* acknowledges the break: the engine's open continues */
+    bbf_job_wait(hj, 60000);
+    jf(b, ",\"oplock_break_seen\":%d,\"open_done_before_release\":%d,\"cancel_all_requested\":%d,\"rc_unload_request\":%d",
+       broke, done_at_release, t_cancel > 0, unload_rc);
+    jf(b, ",\"ms_break_to_cancel\":%.3f,\"ms_cancel_to_release\":%.3f,\"rc_open\":%d,\"rc_open_name\":\"%s\",\"ms_open\":%.3f,\"err\":",
+       t_cancel > 0 ? (t_cancel - t_break) * 1000.0 : -1.0, t_cancel > 0 ? (t_release - t_cancel) * 1000.0 : -1.0, j.rc,
+       bbf_status_name(j.rc), j.ms);
+    jstr(b, j.err);
+    jf(b, ",\"job_result\":%d", bbf_job_result(hj));
+    bb_mt_reader_free(&j.rd);
+    bbf_job_release(hj);
+    {
+        int jw = -1, mw = -1, dep = -1;
+        double tw = bbf_now();
+        while (bbf_host_is_loaded(c.h, MOD_MEDIA) && (bbf_now() - tw) < 5.0) {
+            bbf_host_unload_check(c.h, MOD_MEDIA, &jw, &mw, &dep);
+            if (!jw && !mw) break;
+            bbf_sleep_ms(2);
+        }
+        jf(b, ",\"unload_check\":{\"jobs_active\":%d,\"module_work\":%d}", jw, mw);
+    }
+    memset(&e, 0, sizeof e);
+    jf(b, ",\"rc_unload\":\"%s\"", bbf_host_is_loaded(c.h, MOD_MEDIA) ? bbf_status_name(bbf_host_unload(c.h, MOD_MEDIA, 10000, &e)) : "already_unloaded");
+    CloseHandle(ov.hEvent);
+    host_close(&c);
+    return 0;
+#else
+    (void)o;
+    JL(b, ",\"unsupported\":\"opencancel uses a Windows oplock\"");
+    (void)oc_fn;
+    return 0;
+#endif
+}
+
+/* ------------------------------------------------------------------ PH06-GH-R03 N-2: model removal while leased */
+static int do_lease_remove(const opts *o, jb *b) {
+    hostc c;
+    char err[1024] = "", impact[512] = "", ver[64] = "";
+    bbf_error e;
+    bbf_module_inst *ai = NULL;
+    acall a;
+    bbf_thread *th;
+    int rc, rm1, rm2, act;
+    rc = host_open(&c, o->root, o->pins, err, sizeof err);
+    jf(b, ",\"rc_host_open\":%d", rc);
+    if (rc != BBF_OK || !o->model || !o->model_version) { JL(b, ",\"err\":"); jstr(b, err); host_close(&c); return 0; }
+    memset(&e, 0, sizeof e);
+    if (!bbf_host_require(c.h, BBF_CAP_ASR_V1, &ai, &e)) { jf(b, ",\"rc_require_asr\":\"%s\"}", bbf_status_name(e.code)); host_close(&c); return 0; }
+    memset(&a, 0, sizeof a);
+    a.c = &c; a.o = o;
+    th = bbf_thread_start(acall_run, &a);
+    bbf_thread_join(th);
+    jf(b, ",\"rc_transcribe\":%d,\"model_leases_loaded\":%d", a.rc, bbf_pkg_lease_count(c.pm, o->model));
+    if (a.result) bbf_free(a.result);
+    memset(&e, 0, sizeof e);
+    rm1 = bbf_pkg_remove(c.pm, o->model, o->model_version, 0, impact, sizeof impact, &e);
+    act = bbf_pkg_active(c.pm, o->model, ver, sizeof ver, NULL, 0);
+    jf(b, ",\"remove_while_leased\":{\"rc\":\"%s\",\"message\":", bbf_status_name(rm1));
+    jstr(b, e.message);
+    jf(b, ",\"active_after\":\"%s\",\"leases\":%d}", act == 1 ? ver : "", bbf_pkg_lease_count(c.pm, o->model));
+    memset(&e, 0, sizeof e);
+    jf(b, ",\"rc_unload_asr\":\"%s\",\"model_leases_after_unload\":%d", bbf_status_name(bbf_host_unload(c.h, MOD_ASR, 10000, &e)),
+       bbf_pkg_lease_count(c.pm, o->model));
+    memset(&e, 0, sizeof e);
+    impact[0] = 0;
+    rm2 = bbf_pkg_remove(c.pm, o->model, o->model_version, 0, impact, sizeof impact, &e);
+    jf(b, ",\"remove_after_unload\":{\"rc\":\"%s\",\"message\":", bbf_status_name(rm2));
+    jstr(b, e.message);
+    JL(b, "}");
+    host_close(&c);
+    /* a fresh host: the same exact pin is now refused, never substituted by another installed pack */
+    rc = host_open(&c, o->root, o->pins, err, sizeof err);
+    if (rc == BBF_OK) {
+        memset(&e, 0, sizeof e);
+        if (bbf_host_require(c.h, BBF_CAP_ASR_V1, &ai, &e)) {
+            memset(&a, 0, sizeof a);
+            a.c = &c; a.o = o;
+            th = bbf_thread_start(acall_run, &a);
+            bbf_thread_join(th);
+            jf(b, ",\"pinned_after_removal\":{\"rc\":%d,\"has_output\":%d,\"err\":", a.rc,
+               a.result && strstr(a.result, "\"words\"") != NULL);
+            jstr(b, a.err);
+            JL(b, "}");
+            if (a.result) bbf_free(a.result);
+            memset(&e, 0, sizeof e);
+            bbf_host_unload(c.h, MOD_ASR, 10000, &e);
+        }
+    }
+    host_close(&c);
+    return 0;
+}
+
+/* ------------------------------------------------------------------ PH06-GH-R03: same-version conflicting bytes */
+static int do_conflict(const opts *o, jb *b) {
+    bbf_error e;
+    bbf_pkgmgr *pm;
+    char err[512] = "", dir[1200], ver[64] = "";
+    int rc;
+    memset(&e, 0, sizeof e);
+    if (!o->pkg || !o->pkg_version || o->ndist < 1 || !(pm = fx_open(o->root, &e))) { JL(b, ",\"err\":\"args/pm\""); return 0; }
+    add_keys(pm, o->pins, err, sizeof err);
+    snprintf(dir, sizeof dir, "%s/packages/%s", o->dist[0], o->pkg);
+    rc = bbf_pkg_import(pm, dir, o->pkg, o->pkg_version, NULL, &e);
+    jf(b, ",\"import\":{\"id\":\"%s\",\"version\":\"%s\",\"rc\":\"%s\",\"message\":", o->pkg, o->pkg_version, bbf_status_name(rc));
+    jstr(b, e.message);
+    jf(b, "},\"active_after\":\"%s\"", bbf_pkg_active(pm, o->pkg, ver, sizeof ver, NULL, 0) == 1 ? ver : "");
+    bbf_pkg_close(pm);
+    return 0;
+}
+
 static int64_t argi(const char *s) { return strtoll(s, NULL, 10); }
 
 int main(int argc, char **argv) {
@@ -986,6 +1173,7 @@ int main(int argc, char **argv) {
     o.cancel_after_frames = o.reader_cancel_ms = o.flag_cancel_ms = o.media_cancel_after_frames = o.unload_after_ms = -1;
     o.reader_cancel_frames = o.flag_cancel_frames = o.unload_after_frames = -1;
     o.fail_after_calls = -1;
+    o.oc_cancel = -1;
     o.cycles = 1;
     o.engine_pull = 16000;
     if (argc < 2) { fprintf(stderr, "usage: see source header\n"); return 2; }
@@ -1028,6 +1216,9 @@ int main(int argc, char **argv) {
         else if (!strcmp(k, "--cycles")) o.cycles = (int)argi(v);
         else if (!strcmp(k, "--unload-after-ms")) o.unload_after_ms = argi(v);
         else if (!strcmp(k, "--unload-after-frames")) o.unload_after_frames = argi(v);
+        else if (!strcmp(k, "--oc-cancel")) o.oc_cancel = (int)argi(v);
+        else if (!strcmp(k, "--pkg")) o.pkg = v;
+        else if (!strcmp(k, "--pkg-version")) o.pkg_version = v;
         else { fprintf(stderr, "unknown option %s\n", k); return 2; }
     }
     if (!o.out || !o.root || !o.pins) { fprintf(stderr, "missing --out/--root/--pins\n"); return 2; }
@@ -1041,6 +1232,9 @@ int main(int argc, char **argv) {
     else if (!strcmp(o.mode, "tampered")) do_tampered(&o, &b);
     else if (!strcmp(o.mode, "reference")) do_asr_alone(&o, &b, 0);
     else if (!strcmp(o.mode, "list")) do_asr_alone(&o, &b, 1);
+    else if (!strcmp(o.mode, "opencancel")) { if (!o.file) { fprintf(stderr, "missing --file\n"); return 2; } do_opencancel(&o, &b); }
+    else if (!strcmp(o.mode, "leaseremove")) { if (!o.file) { fprintf(stderr, "missing --file\n"); return 2; } do_lease_remove(&o, &b); }
+    else if (!strcmp(o.mode, "conflict")) do_conflict(&o, &b);
     else if (!strcmp(o.mode, "pcm") || !strcmp(o.mode, "transcribe")) {
         if (!o.file) { fprintf(stderr, "missing --file\n"); return 2; }
         do_run(&o, &b, !strcmp(o.mode, "transcribe"));

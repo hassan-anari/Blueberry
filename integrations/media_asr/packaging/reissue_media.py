@@ -38,6 +38,23 @@ RT_ISSUE_REVISION = "cc34052a5c1b6e07d7f718be12a8f1acde5d6732"
 RT_ISSUE_RUN = "https://github.com/hassan-anari/Blueberry/actions/runs/48573437112"
 RT_ISSUED_MANIFEST_SHA256 = "9d9eb3eef6bc64d22f837c86892b0b533f24563734ba0908f5badf251eac816f"
 OLD_MOD, NEW_MOD = "1.0.2", "1.1.1"   # 1.1.0 = the Stage 1 checkpoint identity (run 48573437112), never reused
+# PH06-GH-R03 C-1: module.media 1.1.1 was ISSUED by run 48585386164 @ 3ed2ee57 (artifact 16423014801, accepted by
+# PH06-GH-QA02). Same rule as the runtime: its manifest/NOTICE name the issuing revision and run, never the current
+# checkout, and every later build must reproduce the issued manifest bytes (bb_media.dll is linked without a PE
+# timestamp and is byte-reproducible) or the re-issue is refused.
+MOD_ISSUE_REVISION = "3ed2ee578afb430edf7382e5d774ff523a6a0c23"
+MOD_ISSUE_RUN = "https://github.com/hassan-anari/Blueberry/actions/runs/48585386164"
+MOD_ISSUED_MANIFEST_SHA256 = "589837560a54d20443ad09f4d2d4350a8ed37907cafd35949ea2bb628e0ccd18"
+MOD_ISSUED_ENTRY_SHA256 = "70ae9d21727ee9885c6d40f1d3656391cb81b93e28d8a64e650024f3e5efb4e3"
+# the six accepted FFmpeg DLLs (runtime 8.1.4-bb.3 run 48328783730 == 8.1.4-bb.4 payload); any other byte is refused
+ACCEPTED_FFMPEG_DLL_SHA256 = {
+    "bin/avcodec-62.dll": "67647544a7b46136036903df8eb3f3990dd047985c96a9d2bf270d31cf2e2253",
+    "bin/avfilter-11.dll": "6e2b482490fb5f166cda46cf3cbc44341ebfb0b63672743b8c65f434339aa2bc",
+    "bin/avformat-62.dll": "b6d657357b097537fdd8c198ad603b1a99f4dd6a00c82afb01ee4e0d972a7827",
+    "bin/avutil-60.dll": "d4edb8fab9749ed30d3721a46220a3c8e05c51b60b270ece7a4c3d9e85d9a2f2",
+    "bin/swresample-6.dll": "12cd2c247472853062c30fb15a71eac13fba7594179fc3347ebb841535c4d92a",
+    "bin/swscale-9.dll": "cb3f8e077a0d197c9b1c16c386dd41e08b89e3343361fcd14d086246f3e5caea",
+}
 DOMAIN = b"blueberry.package-manifest.v1"
 VCRT = ("vcruntime", "msvcp", "concrt", "vccorlib", "vcomp", "mfc")
 
@@ -154,6 +171,8 @@ def main():
     libs = sorted(p for p in rt_files if p.lower().endswith(".dll"))
     if [os.path.basename(p) for p in libs] != sorted(mp.RUNTIME_DLLS):
         fail(f"runtime DLL set {libs} != {mp.RUNTIME_DLLS}")
+    if {p: sha(rt_files[p]) for p in libs} != ACCEPTED_FFMPEG_DLL_SHA256:
+        fail("the six FFmpeg DLLs differ from the accepted identities")
     base = {os.path.basename(p).lower(): p for p in libs}
     imports = {p: pe_imports(rt_files[p]) for p in libs}
     order, seen = [], set()
@@ -213,6 +232,9 @@ def main():
     if eng["version"] != NEW_MOD:
         fail("engine_manifest.json version is not " + NEW_MOD)
     dll = open(a.module, "rb").read()
+    if sha(dll) != MOD_ISSUED_ENTRY_SHA256:
+        fail(f"bb_media.dll {sha(dll)} is not the issued module.media {NEW_MOD} entry {MOD_ISSUED_ENTRY_SHA256}: "
+             "a different binary needs a new module.media version")
     mimp = sorted(n.lower() for n in pe_imports(dll))
     ff = [n for n in mimp if n in base]
     others = [n for n in mimp if n not in base and not n.startswith(("api-ms-win-", "ext-ms-win-"))]
@@ -225,19 +247,23 @@ def main():
     # N-12 activation obligations); the pre-1.5 package carried it as engine_manifest.json (informational only)
     mod_new["engine.manifest.json"] = (json.dumps(eng, indent=1) + "\n").encode()
     mod_new["licenses/NOTICE.txt"] = (
-        f"module.media {NEW_MOD} - Blueberry Media Engine (media@1 minor 1, reader cancel), source revision {a.source_sha}.\n"
+        f"module.media {NEW_MOD} - Blueberry Media Engine (media@1 minor 1, reader cancel), source revision {MOD_ISSUE_REVISION}.\n"
         f"Links dynamically to runtime.ffmpeg-min {NEW_RT} (LGPL-2.1-or-later, see that package).\n"
         "Contains statically linked libgcc code (GPL-3.0 with the GCC Runtime Library Exception 3.1): licenses/toolchain/.\n").encode()
     minfo = mp.build_package(os.path.join(out, "packages", "module.media"), "module.media", NEW_MOD, "native_module",
                              "Blueberry Media Engine", mod_m["license"], "bb_media.dll", mod_new,
                              {"description": "media@1 (minor 1): probe, open, seek, read_audio, read_video, close, cancel (bbf_media_v1).",
                               "capabilities": ["media@1"], "dependencies": [{"id": "runtime.ffmpeg-min", "version": "=" + NEW_RT}],
-                              "source": src, "provenance": prov})
+                              "source": dict(src, revision=MOD_ISSUE_REVISION), "provenance": dict(prov, run=MOD_ISSUE_RUN)})
+    if minfo["manifest_sha256"] != MOD_ISSUED_MANIFEST_SHA256:
+        fail(f"module.media {NEW_MOD} would differ from the issued identity ({minfo['manifest_sha256']} != "
+             f"{MOD_ISSUED_MANIFEST_SHA256}): immutable versions are never re-issued with other bytes")
     unchanged = sorted(p for p in rt_new if p in rt_files and rt_new[p] == rt_files[p])
     rep = {"runtime.ffmpeg-min": rinfo, "module.media": minfo,
            "reissued_from": {"runtime.ffmpeg-min " + OLD_RT: rt_pin, "module.media " + OLD_MOD: mod_pin},
            "runtime_files_byte_identical_to_accepted": unchanged,
-           "runtime_files_new": sorted(set(rt_new) - set(unchanged)),
+           "runtime_files_new": sorted(set(rt_new) - set(rt_files)),          # PH06-GH-R03: added files only
+           "runtime_files_modified": sorted(p for p in rt_new if p in rt_files and rt_new[p] != rt_files[p]),
            "runtime_manifest": rtman, "module_imports": mimp, "module_ffmpeg_imports": ff, "module_system_imports": others,
            "runtime_imports": imports}
     json.dump(rep, open(os.path.join(out, "REISSUE.json"), "w"), indent=1)
@@ -246,7 +272,7 @@ def main():
             for f in sorted(fs):
                 pth = os.path.join(r, f)
                 s.write(f"{sha(open(pth, 'rb').read())}  {os.path.relpath(pth, out).replace(os.sep, '/')}\n")
-    print(json.dumps({k: rep[k] for k in ("runtime.ffmpeg-min", "module.media", "runtime_files_new")}, indent=1))
+    print(json.dumps({k: rep[k] for k in ("runtime.ffmpeg-min", "module.media", "runtime_files_new", "runtime_files_modified")}, indent=1))
     print("load order:", [os.path.basename(p) for p in order])
     print("system_imports:", sysimp)
 

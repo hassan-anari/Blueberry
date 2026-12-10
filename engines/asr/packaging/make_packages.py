@@ -32,6 +32,29 @@ KEYS = {
     "model": ("test-h-asr-model", hashlib.sha256(b"blueberry.test-fixture.h-asr.model.v1 (public seed, test signing only)").digest()),
 }
 MODULE_ID, MODULE_VERSION = "module.asr", "1.1.0"
+# ---- PH06-GH-R03 immutable issuance (B-1 / B-2). A package version is ISSUED once; every later build must either
+# reproduce exactly the issued signed manifest bytes or refuse. Nothing here ever re-signs an issued version with other
+# bytes (the 1.5.0 package manager pins (id, version, manifest_sha256): different bytes under one version break pins).
+# Model packages: the signed manifest records the ISSUING revision (the commit whose build was validated, PH06-GH02
+# run 48585386164 @ 3ed2ee57, 17/17), never the current checkout; with archive bytes unchanged (pinned weights,
+# fixed zip timestamps) the manifest is then byte-identical in every workflow.
+MODEL_ISSUE_REVISION = "3ed2ee578afb430edf7382e5d774ff523a6a0c23"
+MODEL_ISSUED_MANIFEST_SHA256 = {
+    "bb.asr.fa.shenava-rizeh-v1.5@1.5.0": "17bfef4a3307f8ee82a93100f76d5fb6fb9e471b4db7b4aa95ffd48d6fbcc1b9",
+    "bb.asr.fa.shenava-rizeh-v1.6@1.6.0": "7d9cd9fe10b359d555b1420b1b8e289f1367d4bba2b9395b9d73a3471848205c",
+    "bb.asr.fa.tinyasr-en-fa@2026.12.5": "760bd60d1dc5732d9631040f9c147e31819758670a503d3952b8710702a9e10c",
+}
+# module.asr 1.1.0 was issued by run 48585386164 (artifact ph06-gh02-asr-package-win64, id 16425675775). Its bb_asr.dll
+# (cf5a7698...) carries a link timestamp + PDB GUID, so it can never be rebuilt byte-identically: 1.1.0 is only ever
+# taken from that issued artifact (--module-package), never rebuilt. A new bb_asr.dll (linked /Brepro) needs a new version.
+MODULE_ISSUED = {
+    "module.asr@1.1.0": {"manifest_sha256": "6459b72e6aa3d62d704e4f63a85821885382115bc96b131fd6f9931559a7020e",
+                         "sig_sha256": "92e9cc244e16c39988c702596887aa421ef9de55cdeb76581e185c5a988f6c7d",
+                         "archive_sha256": "a06bbf07dedc8f18f552d22edfd145a6b94d4f546e88efbee9d236129f5e21af",
+                         "entry_sha256": "cf5a769887f1b7e5ac2117860ba5c8279c52836cbb4c0b03e421179a9cba7d8b"},
+    "module.asr@1.0.1": {"note": "accepted pre-1.5 identity (ASR run 48352372352); never rebuilt"},
+    "module.asr@1.0.0": {"note": "accepted pre-1.5 identity (ASR run 48327097364); never rebuilt"},
+}
 DESCRIPTOR = "bb-asr-model.json"
 LOCK = json.load(open(os.path.join(HERE, "models.lock.json"), encoding="utf-8"))
 
@@ -124,9 +147,22 @@ def sign(mbytes, cls):
     return (json.dumps({"alg": "ed25519", "key_id": kid, "sig": sig.hex()}) + "\n").encode()
 
 
+def issuance_guard(pid, ver, mbytes):
+    """refuse to emit an issued version with other bytes (raises SystemExit; nothing is written)"""
+    key = f"{pid}@{ver}"
+    want = MODEL_ISSUED_MANIFEST_SHA256.get(key) or MODULE_ISSUED.get(key, {}).get("manifest_sha256")
+    if key in MODULE_ISSUED and not want:
+        raise SystemExit(f"{key} is an issued identity that is never rebuilt: use a new version")
+    if want and sha256(mbytes) != want:
+        raise SystemExit(f"{key} would be re-issued with different bytes (manifest {sha256(mbytes)} != issued {want}): "
+                         "immutable versions are never re-issued; take the issued artifact or use a new version")
+
+
 def emit_package(dist, store, m, files, archive):
     pid, ver = m["id"], m["version"]
     mbytes = (json.dumps(m, indent=1, ensure_ascii=False) + "\n").encode("utf-8")
+    if archive != b"PK-not-built-for-test-packs":
+        issuance_guard(pid, ver, mbytes)
     sig = sign(mbytes, m["signing_class"])
     if dist:
         od = os.path.join(dist, "packages", pid)
@@ -168,7 +204,8 @@ def model_manifest(pk, files, archive, src):
     return manifest(pk["package_id"], pk["package_version"], "asr-model", "model", pk["model"], "LicenseRef-model-weights-unapproved",
                     files, {"description": f"asr@1 model pack ({pk['role']}) for engine tinyasr {LOCK['engine']['revision']}",
                             "locales": ["fa"], "dependencies": [{"id": MODULE_ID, "version": ">=1.0.0"}],
-                            "source": {"upstream": pk["source"], "blueberry": src},
+                            "source": {"upstream": pk["source"], "blueberry": {"repository": src["repository"],
+                                                                               "revision": MODEL_ISSUE_REVISION}},
                             "provenance": {"files": pk["files"], "license_declared": pk["license_declared"],
                                            "redistribution": "not authorised; engineering test acquisition only"}}, archive)
 
@@ -181,25 +218,77 @@ def build(a):
     src = {"repository": "https://github.com/hassan-anari/Blueberry", "revision": a.source_sha}
     prov = {"builder": "GitHub Actions windows-2025 (Rust MSVC, static CRT)", "run": a.run_url, "signing": "test fixture keys (engineering only)"}
     sizes = {"packages": {}}
-    # module package
-    em = json.load(open(os.path.join(HERE, "engine_manifest.json"), encoding="utf-8"))
-    dll = open(a.module, "rb").read()
-    mod = {"bb_asr.dll": dll, "engine.manifest.json": (json.dumps(em, indent=1) + "\n").encode(),  # 1.5.0 pm (N-12) name
-           "licenses/NOTICE.txt": open(os.path.join(HERE, "NOTICE-module.txt"), "rb").read(),
-           "licenses/LICENSE-GPL-3.0.txt": open(os.path.join(HERE, "..", "_deps", "tinyasr", "LICENSE"), "rb").read()}
-    arch = zip_payload(mod)
-    m = manifest(MODULE_ID, MODULE_VERSION, "native_module", "native", "Blueberry Persian ASR engine (tinyasr)", "GPL-3.0-or-later",
-                 mod, {"description": "asr@1 (bbf_asr_v1): describe, list_models, transcribe over host PCM. Optional; inactive until N-12/CR-002.",
-                       "module_abi": 1, "entry": "bb_asr.dll", "capabilities": ["asr@1"], "locales": ["any"],
-                       "source": src, "provenance": prov}, arch)
-    sizes["packages"][MODULE_ID] = emit_package(out, store, m, mod, arch)
-    sizes["module_dll_bytes"] = len(dll)
+    # module package: the issued artifact (verified) or a build of a NOT yet issued version
+    if a.module_package:
+        sizes["packages"][MODULE_ID] = take_issued_module(a.module_package, out, store)
+    else:
+        sizes["packages"][MODULE_ID], sizes["module_dll_bytes"] = build_module(a, out, store, src, prov)
     # model packages
     for pk in LOCK["packs"]:
         files = model_files(a.cache, pk)
         arch = zip_payload(files)
         sizes["packages"][pk["package_id"]] = emit_package(out, store, model_manifest(pk, files, arch, src), files, arch)
         sizes["packages"][pk["package_id"]]["role"] = pk["role"]
+    finish(a, out, store, src, sizes)
+
+
+def take_issued_module(d, out, store):
+    """copy the ISSUED module.asr package (e.g. artifact 16425675775) after verifying it byte for byte against
+    MODULE_ISSUED and its own signed inventory; the store image is written from the verified bytes"""
+    key = f"{MODULE_ID}@{MODULE_VERSION}"
+    iss = MODULE_ISSUED[key]
+    base = os.path.join(d, f"{MODULE_ID}-{MODULE_VERSION}")
+    mbytes, sig, arch = (open(base + x, "rb").read() for x in (".manifest.json", ".manifest.json.sig", ".zip"))
+    if (sha256(mbytes), sha256(sig), sha256(arch)) != (iss["manifest_sha256"], iss["sig_sha256"], iss["archive_sha256"]):
+        raise SystemExit(f"{key}: the given package is not the issued identity")
+    kid, seed = KEYS["native"]
+    env = json.loads(sig)
+    if env["key_id"] != kid or not ed25519_ref.verify(ed25519_ref.public_key(seed), DOMAIN + b"\n" + mbytes, bytes.fromhex(env["sig"])):
+        raise SystemExit(f"{key}: signature does not verify")
+    m = json.loads(mbytes)
+    with zipfile.ZipFile(io.BytesIO(arch)) as z:
+        files = {n: z.read(n) for n in z.namelist()}
+    inv = {f["path"]: f for f in m["files"]}
+    if set(inv) != set(files) or any(sha256(b) != inv[p]["sha256"] or len(b) != inv[p]["bytes"] for p, b in files.items()):
+        raise SystemExit(f"{key}: payload differs from the signed inventory")
+    if sha256(files[m["entry"]]) != iss["entry_sha256"]:
+        raise SystemExit(f"{key}: entry differs from the issued bb_asr.dll")
+    od = os.path.join(out, "packages", MODULE_ID)
+    os.makedirs(od, exist_ok=True)
+    for x, b in ((".manifest.json", mbytes), (".manifest.json.sig", sig), (".zip", arch)):
+        open(os.path.join(od, f"{MODULE_ID}-{MODULE_VERSION}{x}"), "wb").write(b)
+    sd = os.path.join(store, "store", MODULE_ID, MODULE_VERSION)
+    os.makedirs(os.path.join(sd, "payload"), exist_ok=True)
+    open(os.path.join(sd, "manifest.json"), "wb").write(mbytes)
+    open(os.path.join(sd, "manifest.sig"), "wb").write(sig)
+    for rel, data in files.items():
+        p = os.path.join(sd, "payload", rel)
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        open(p, "wb").write(data)
+    print(f"{key}: issued artifact verified (manifest {iss['manifest_sha256']}, bb_asr.dll {iss['entry_sha256']})")
+    return {"id": MODULE_ID, "version": MODULE_VERSION, "archive_bytes": len(arch), "archive_sha256": sha256(arch),
+            "installed_bytes": m["archive"]["unpacked_bytes"], "manifest_sha256": sha256(mbytes), "files": len(files),
+            "issued": True}
+
+
+def build_module(a, out, store, src, prov):
+    version = a.module_version or MODULE_VERSION
+    em = json.load(open(os.path.join(HERE, "engine_manifest.json"), encoding="utf-8"))
+    if version != MODULE_VERSION:
+        em["version"] = version
+    dll = open(a.module, "rb").read()
+    mod = {"bb_asr.dll": dll, "engine.manifest.json": (json.dumps(em, indent=1) + "\n").encode(),  # 1.5.0 pm (N-12) name
+           "licenses/NOTICE.txt": open(os.path.join(HERE, "NOTICE-module.txt"), "rb").read(),
+           "licenses/LICENSE-GPL-3.0.txt": open(os.path.join(HERE, "..", "_deps", "tinyasr", "LICENSE"), "rb").read()}
+    arch = zip_payload(mod)
+    m = manifest(MODULE_ID, version, "native_module", "native", "Blueberry Persian ASR engine (tinyasr)", "GPL-3.0-or-later",
+                 mod, {"description": "asr@1 (bbf_asr_v1): describe, list_models, transcribe over host PCM. Optional; inactive until N-12/CR-002.",
+                       "module_abi": 1, "entry": "bb_asr.dll", "capabilities": ["asr@1"], "locales": ["any"],
+                       "source": src, "provenance": prov}, arch)
+    return emit_package(out, store, m, mod, arch), len(dll)
+
+
+def finish(a, out, store, src, sizes):
     if a.test_store:
         test_packs(a.cache, store, src)
     for cls, (kid, seed) in KEYS.items():
@@ -263,6 +352,8 @@ def main():
     ap.add_argument("--source-sha", default="unknown")
     ap.add_argument("--run-url", default="")
     ap.add_argument("--test-store", action="store_true")
+    ap.add_argument("--module-package", help="directory holding the ISSUED module.asr package (never rebuilt)")
+    ap.add_argument("--module-version", help="version for a newly built module (must not be an issued one)")
     a = ap.parse_args()
     if a.cmd == "fetch":
         fetch(a.cache)

@@ -178,3 +178,64 @@ x64 release / debug-asserts / stubs and every PR workflow (server-ci, phase03-e2
 contracts-v1) PASS. The deliverable and the evidence are published as separate artifacts (engineering build, unsigned, not a
 release). Open, not waived: F-01, F-03, F-05..F-08 and G-01..G-06 (tracked above), the physical owner GUI test
 (G-OWNER), and the owner's independent acceptance. This is a checkpoint, not acceptance. No merge.
+
+---
+
+## R01 — Final Content Domain blocker remediation (B-1..B-3) — PH03-W02-I02-R01
+
+Inputs: executable `7f96d37`, records `90012da`, QA02 verdict PR #83 `241fa0b` (NOT ACCEPTED: B-1..B-3), Issue #79.
+Details, dispositions, G-02 check and test migrations: `R01_REMEDIATION.md`. Owner decision D-1: `OWNER_DECISION_D1.md`.
+Proposed contract text for the admitted functions whose behaviour changed: INTERFACE_DELTA.md §6 (not adopted).
+
+### Identities
+
+| Item | Value |
+|---|---|
+| **Candidate executable SHA** | **`823c1d83b73752a0319fb661964a9e5673d23b4b`** (tree `e6ba0035d7110ec9bec97c16d80c847e062376f3`; parent `8c11111`) |
+| Commits (forward only, each pushed when made, remote SHA = local SHA) | `af9111e` cp1 code+tests `[skip ci]` · `8117f73` records (superseded candidate: its push did not trigger the path-filtered Windows push build; its PR runs FAILED, fixed in `823c1d8`) · `8c11111` test R2-02b (superseded: no workflow run was created for it) · **`823c1d8`** CI migrations = candidate · records commit (this section, docs only `[skip ci]`) |
+| Latest promoted baseline | `phase03/integration` = **`ac7f57bfc85978a27d2343b7bb54ac5f97ef0c0c`** (Media/ASR GH-INT01 on Subtitle INT01 `8fbe9f6`) |
+| Combined merge ref | GitHub `refs/pull/81/merge` = **`7fe269ccd4cff4585222d9a8636f8c51fda3db29`** (parents `ac7f57b` + `823c1d8`), tree `b3dc25502df32ed1aa8803fd8c1fb5eed9adeccf` = local trial merge (`git merge-tree --write-tree ac7f57b 823c1d8`, clean) |
+
+### Dispositions
+
+| Blocker | Disposition | Regression (QA probe) |
+|---|---|---|
+| B-1 conflict resolution | **RESOLVED**: resolved stage = remote stage, or a local side's stage reachable from it by a client edge (C/Python twin, 4732 shared vectors, server agreement); refusal leaves head, outbox, conflict row, op and cached remote revision unchanged | R1-01..R1-04 (QP-01a/b), server RS-VEC/RS-AGREE/RS-PUSH (SQ-01) |
+| B-2 authority integrity | **RESOLVED**: reserved `authority/*` namespace (public writer refuses; restore drops); link = unknown until `/me`; reclaim bound to workspace+account+device with consent, re-validated; future-dated and clock rollback fail closed | R2-01..R2-06 (QP-02a/b), AU-02/AU-07 |
+| B-3 linked approvals | **RESOLVED**: legacy + 1.4.0 grant and check `linked_approval_unavailable` on sync-active stores; approval entity create refused; history kept, revoke unchanged; server-authoritative approval still unavailable pending W-5 | R3-01..R3-04 (QP-03a/b/c), e2e linked step |
+
+### CI on the candidate (Actions API, 2026-12-10; nothing cancelled, nothing unexecuted counted)
+
+| Workflow / job | Event · ref built | Result | Run / job | Artifacts (GitHub artifact digest) |
+|---|---|---|---|---|
+| phase03-build · Windows x64 **release** | push · **exact head `823c1d8`** | **PASS** ctest 147/147; PV-02 1690 rows 0 mismatches; RV-02 4732 rows 0 mismatches; `test_storage_i02r01` 107/0; `test_storage_stage` 178/0 | [run 48619648452](https://github.com/hassan-anari/Blueberry/actions/runs/48619648452) / [job 149414098832](https://github.com/hassan-anari/Blueberry/actions/runs/48619648452/job/149414098832) | **Runnable** (engineering build, unsigned) [`blueberry-ph03-win64-823c1d83b737`](https://github.com/hassan-anari/Blueberry/actions/runs/48619648452/artifacts/16444220115) `81127724496834889f16ee22a8e1397d39f77db02506934b2f4867f54b416d79`; inner zip `bdde3e8ce999ecfd10cc3fc7bca0dfc26dd1ce3736be28abe6822474259e4203`; `blueberry.exe` `cd70ca70b117c7043c1e0858672a2a962ba55c12fcb087bedaf0b095887aefb5`. **Evidence** (separate) [`blueberry-ph03-evidence-release-1`](https://github.com/hassan-anari/Blueberry/actions/runs/48619648452/artifacts/16444235118) `959efedc0708ae4d73c9e95802ed0d2e9d38df6311830f326349903f12e9de42` |
+| phase03-build · Windows x64 **debug-asserts** | push · `823c1d8` | **PASS** ctest 147/147; same vector/suite lines | [job 149414098988](https://github.com/hassan-anari/Blueberry/actions/runs/48619648452/job/149414098988) | evidence [`blueberry-ph03-evidence-debug-asserts-1`](https://github.com/hassan-anari/Blueberry/actions/runs/48619648452/artifacts/16442970928) `3a1eff430c54f313278e557c29f334c9bc21743dce569b1eae033ede294f6fdf` |
+| phase03-build · Windows x64 **stubs** | push · `823c1d8` | **PASS** ctest 65/65 | [job 149414098179](https://github.com/hassan-anari/Blueberry/actions/runs/48619648452/job/149414098179) | evidence [`blueberry-ph03-evidence-stubs-1`](https://github.com/hassan-anari/Blueberry/actions/runs/48619648452/artifacts/16441260135) `63a53ba4b84844fd15272ce3509e47a0507ddbf98c947ab5a3aa2e31853fe802` |
+| phase03-build · release / debug-asserts / stubs (**combined Windows root build**, closes QA O-5) | pull_request · merge ref `7fe269c` | **PASS** 147/147 · 147/147 · 65/65 (not cancelled) | [run 48619663143](https://github.com/hassan-anari/Blueberry/actions/runs/48619663143) / jobs 149414151566 · 149414151095 · 149414151392 | runnable [`blueberry-ph03-win64-7fe269ccd4cf`](https://github.com/hassan-anari/Blueberry/actions/runs/48619663143/artifacts/16442406962) `e59df79972be8337479a801ae244243d05e81606bcbccac45ca5e06cc6398675`; evidence release `c2a9c822…98b0e2` (16443016189), debug-asserts `d9d7d4bd…50c197` (16442381411), stubs `72703b6e…a07bd8` (16441127134) |
+| phase03-win-e2e · Windows desktop ↔ real backend over TLS | pull_request · `7fe269c` | **PASS** `test_e2e_backend` 111/0, `test_e2e_ui` 81/0 | [run 48619663191](https://github.com/hassan-anari/Blueberry/actions/runs/48619663191) / job 149414148513 | evidence [`phase03-win-e2e-evidence`](https://github.com/hassan-anari/Blueberry/actions/runs/48619663191/artifacts/16442780651) `1944edee44d29b85ca9a1e82d0e6fea0f6c42cc78cf2f4c1c52ba7ec521a6edb` |
+| phase03-e2e · backend E2E (Linux) | pull_request · `7fe269c` | **PASS** `test_e2e_backend` 111/0, `test_e2e_ui` 74/0 | [run 48619663168](https://github.com/hassan-anari/Blueberry/actions/runs/48619663168) / job 149414148607 | evidence [`phase03-e2e-evidence`](https://github.com/hassan-anari/Blueberry/actions/runs/48619663168/artifacts/16440821919) `8e2417660af9682b95a6e1104368be4d59e194838fec4436d836f2d4fed9f169` |
+| server-ci · test (real PostgreSQL 17) | pull_request · `7fe269c` | **PASS** pytest 196 passed, 1 skipped (junit 197; incl. `test_w02_resolution` ×3, `test_w02_stage_policy` 1690-row parity) | [run 48619663117](https://github.com/hassan-anari/Blueberry/actions/runs/48619663117) / job 149414148549 | evidence [`server-ci-evidence`](https://github.com/hassan-anari/Blueberry/actions/runs/48619663117/artifacts/16439208990) `e33b95ef0936046e0a0c01b8eaba1f99dc224731ec5a0ea34d0638de22dc31de` |
+| server-ci · compose | pull_request · `7fe269c` | **PASS** | job 149414149240 | [`server-compose-log`](https://github.com/hassan-anari/Blueberry/actions/runs/48619663117/artifacts/16441405855) `3403494c9fdd3a03055c179b49c93f2e5631936884e42a49fac2fddbaf00d9ef` |
+| qa-phase03-backend-validation · qa | pull_request · `7fe269c` | **PASS** pytest 50 passed | [run 48619663186](https://github.com/hassan-anari/Blueberry/actions/runs/48619663186) / job 149414148857 | evidence `2cb47af294d9548c0904004cdd44b1fe767eb3d03b8c4d0656afd74fbb92f6ea` (16438919772) |
+| contracts-v1 · contracts | pull_request · `7fe269c` / push · `823c1d8` | **PASS** 0 failed, 13 checks (both) | [run 48619663345](https://github.com/hassan-anari/Blueberry/actions/runs/48619663345) / [run 48619648542](https://github.com/hassan-anari/Blueberry/actions/runs/48619648542) | `contracts-v1-report` `74ead268…a5bd` (16438434410) / `f302ab12…7b22` (16439233802) |
+
+Historical (superseded, not counted): `8117f73` PR runs on merge ref with `8fbe9f6` — phase03-build (release/debug-asserts
+FAILED: `test_ui_content_bounds` implicit declaration), phase03-e2e and phase03-win-e2e FAILED (`test_e2e_backend` 4 checks
+of the linked RevisionRef approval step, the intended B-3 change), server-ci / qa-backend / contracts PASS; fixed in `823c1d8`.
+
+### Remaining owner decisions and open items (not waived)
+
+- **D-1** cached-authority ceiling: 30 days (I02 proposal) unchanged; 7 days proposed, not approved (`OWNER_DECISION_D1.md`).
+- **D-2**: applied in the fail-closed form required by this task (unknown/read-only until `/me`); owner confirmation of
+  the policy wording at P-01 admission.
+- Carry-forward unchanged: F-01 (N-1..N-13 proposals incl. INTERFACE_DELTA §6), F-03, F-05..F-08, G-01 (W-5), G-04..G-06,
+  QA O-1 (Phase 02 non-entity writers, local-only), O-2 server side (client `approval` entity accepted by the server,
+  never effective; W-5), O-4 (8 memberships), G-OWNER physical test.
+
+### R01 verdict
+
+**READY-FOR-CONTENT-DOMAIN-I02-DELTA-ACCEPTANCE**. Candidate executable `823c1d83b73752a0319fb661964a9e5673d23b4b`;
+exact-head Windows release / debug-asserts / stubs PASS; combined merge ref `7fe269c` on the latest promoted baseline
+`ac7f57b` PASS for the Windows root build, Windows and Linux backend E2E, server-ci (real PostgreSQL), qa-backend and
+contracts-v1; no cancelled or unexecuted job counted. Runnable and evidence artifacts are separate. Not merged, not signed,
+not deployed; no contract/ABI/wire admission and no new product control.

@@ -12,7 +12,8 @@ control, contract/ABI/wire admission (N-1..N-13, W-1..W-5, S-02 stay proposals).
 | Records head before R01 | `90012da19dc88e5d371bd5bc70e963536340d801` |
 | QA verdict | PR #83 `241fa0b76acb90de0bfe94b86b31d2958a99aefc` (B-1..B-3, O-1..O-5, D-1/D-2) |
 | Issue | #79 (approved direction, OD-PO-01..05, OD-PL-04) |
-| Promoted baseline at R01 | `phase03/integration` = `8fbe9f6da1a6635c669bf7589eaf3d89b60f6f83` (Subtitle + Rules INT01 promoted on `1b9270d` during this task) |
+| Promoted baseline during R01 | `1b9270d` → `8fbe9f6da1a6635c669bf7589eaf3d89b60f6f83` (Subtitle + Rules INT01) → **`ac7f57bfc85978a27d2343b7bb54ac5f97ef0c0c`** (Media/ASR GH-INT01); both promotions touch only `engines/`, `integrations/media_asr/`, workflows of other phases and docs (disjoint from every R01 path) |
+| **R01 candidate executable** | **`823c1d83b73752a0319fb661964a9e5673d23b4b`** (tree `e6ba0035d7110ec9bec97c16d80c847e062376f3`) |
 
 ## B-1 — Conflict resolution (QP-01): RESOLVED
 
@@ -87,4 +88,10 @@ environment, real-PostgreSQL evidence is CI `server-ci`):
 | full ctest (127 registered) | 125 PASS, `qa_ui` skipped (needs a display), `test_file` FAIL (known sandbox-only, I01/I02 HANDOFF; passes on Windows) |
 | Python twin over both vector files; RS-AGREE | 0 / 0 mismatches; 30 accepted / 1428 refused agree |
 
-CI evidence for the candidate: see the R01 section of HANDOFF.md (records commit).
+Two further reviewed migrations came from CI on the superseded `8117f73` (merge ref on `8fbe9f6`, runs 48614443616 /
+48614443756 / 48614443854, all FAILED, kept as history): `tests/e2e/test_e2e_backend.c` — the RevisionRef approval step
+runs on a LINKED workspace, so it now asserts `linked_approval_unavailable` at the displayed head and after the pulled
+revision (the binding semantics stay covered natively); `tests/ui/test_ui_content_bounds.c` — prototype moved out of the
+platform `#if` (Windows implicit declaration). Fixed in `823c1d8`.
+
+CI evidence for the candidate: HANDOFF.md, section "R01".

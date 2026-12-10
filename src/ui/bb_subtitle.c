@@ -331,7 +331,7 @@ static int path_is(const char *p, const char *prefix) { return p && !strncmp(p, 
 static int catalog_job(ss_job *jb) {
     bbf_pkg_lease *l = NULL; char *info = NULL, *inv; bbf_error e; cJSON *io, *f, *out, *arr; int st;
     memset(&e, 0, sizeof e);
-    st = bbf_pkg_lease_asset(jb->pm, "bb.subtitle-studio", SS_TPL_PACK, NULL, NULL, &l, &info, &e);
+    st = bbf_pkg_lease_asset(jb->pm, SS_MODULE, SS_TPL_PACK, NULL, NULL, &l, &info, &e);
     if (st != BBF_OK) { snprintf(jb->err, sizeof jb->err, "%s", e.message); return st; }
     inv = bbf_pkg_lease_inventory_json(jb->pm, l, &e);
     io = inv ? cJSON_Parse(inv) : NULL;

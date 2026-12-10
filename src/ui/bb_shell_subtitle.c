@@ -18,6 +18,7 @@
 enum { TAB_PROJECTS = 0, TAB_STUDIO, TAB_TEMPLATES, TAB_EXPORT };
 typedef struct ss_view {
     int tab;
+    int templates_open;              /* the Studio shows the installed template catalog (Browse templates) */
     int route_seen;                  /* route index the tab was last set from */
     char import_path[1024];
     char export_dir[1024];
@@ -49,17 +50,12 @@ static void state_page(bb_shell *sh, const char *icon, const char *title, const 
 /* the L1 disclosure (Issue #68 L1, SS-09): Editor and Export, EN and FA */
 static void l1_notice(bb_shell *sh, const char *where) {
     cui_alert(sh->ui, bb_t(sh, "ss.l1.title"), .description = bb_t(sh, "ss.l1.text"), .icon = CUI_ICON_INFO, .tone = CUI_TONE_INFO);
-    bb_a11y(sh, 0, CUI_A11Y_TEXT, bb_t(sh, "ss.l1.title"), where, 0);
 }
 static const char *tpl_name(bb_shell *sh, const bb_ss_tpl *t) { return bb_rtl(sh) && t->name_fa[0] ? t->name_fa : t->name_en; }
 
 /* ------------------------------------------------------------------ header */
 static void header(bb_shell *sh, const bb_ss *d) {
     char b[300];
-    static const char *tabs_k[4] = { "ss.tab.projects", "ss.tab.studio", "ss.tab.templates", "ss.tab.export" };
-    static const char *tabs_i[4] = { CUI_ICON_FOLDER, CUI_ICON_TYPE, CUI_ICON_LAYERS, CUI_ICON_UPLOAD };
-    const char *items[4]; int k, tab = g_sv.tab;
-    for (k = 0; k < 4; k++) items[k] = bb_t(sh, tabs_k[k]);
     cui_row(sh->ui, .gap = 8, .width = CUI_FILL, .align = CUI_ALIGN_CENTER, .wrap = true) {
         cui_badge(sh->ui, bb_t(sh, "ss.engineering"), .tone = CUI_TONE_VIOLET);
         if (d->engine_version[0]) cui_badge(sh->ui, fmt(b, sizeof b, "bb.subtitle %s · subtitle@1", d->engine_version), .tone = CUI_TONE_NEUTRAL);
@@ -77,8 +73,7 @@ static void header(bb_shell *sh, const bb_ss *d) {
         }
     }
     cui_row(sh->ui, .gap = 10, .width = CUI_FILL, .align = CUI_ALIGN_CENTER, .wrap = true) {
-        if (cui_tabs(sh->ui, "ss-tabs", items, 4, &tab, .icons = tabs_i)) g_sv.tab = tab;
-        cui_spacer(sh->ui);
+        if (g_sv.tab == TAB_TEMPLATES) { if (cui_button(sh->ui, bb_t(sh, "ss.back_to_studio"), .size = CUI_SIZE_SM, .icon = bb_dir_icon(sh, BB_SEM_BACK))) g_sv.templates_open = 0; }
         if (d->state == BB_SS_READY) {
             cui_icon(sh->ui, CUI_ICON_FILE_TEXT, 16, bb_c(sh, BB_ROLE_TEXT_SECONDARY));
             cui_text(sh->ui, d->title[0] ? d->title : d->doc_id, .font = sh->f_semibold, .size = 14, .color = bb_c(sh, BB_ROLE_TEXT), .nowrap = true, .direction = CUI_DIRECTION_AUTO);
@@ -124,7 +119,6 @@ static void projects_tab(bb_shell *sh, const bb_ss *d) {
             else if (d->import_status == BBF_OK && d->import_kind) cui_badge(sh->ui, bb_t(sh, "ss.import_ok"), .tone = CUI_TONE_SUCCESS, .dot = true);
             else if (d->import_status != 0 && d->import_status != BBF_OK) {
                 cui_alert(sh->ui, bb_t(sh, "ss.import_failed"), .description = bb_t(sh, bb_ss_status_key(d->import_status)), .tone = CUI_TONE_DANGER, .icon = CUI_ICON_CIRCLE_ALERT);
-                bb_a11y(sh, 0, CUI_A11Y_TEXT, bb_t(sh, "ss.import_failed"), bbf_status_name(d->import_status), 0);
                 if (d->import_err[0]) cui_text(sh->ui, d->import_err, .size = 11.5f, .color = bb_c(sh, BB_ROLE_TEXT_MUTED), .width = CUI_FILL, .direction = CUI_DIRECTION_AUTO);
             }
             l1_notice(sh, "import");
@@ -222,7 +216,6 @@ static void word_inspector(bb_shell *sh, const bb_ss *d) {
         }
         if (d->timing_status == BBF_E_ARG && d->timing_msg_key[0]) {
             cui_alert(sh->ui, bb_t(sh, "ss.timing.refused"), .description = bb_t(sh, d->timing_msg_key), .tone = CUI_TONE_DANGER, .icon = CUI_ICON_CIRCLE_ALERT);
-            bb_a11y(sh, 0, CUI_A11Y_TEXT, bb_t(sh, "ss.timing.refused"), d->timing_msg_key, 0);
         }
         cui_row(sh->ui, .gap = 8, .wrap = true) {
             if (cui_button(sh->ui, bb_t(sh, "ss.apply_word"), .variant = CUI_BUTTON_PRIMARY, .size = CUI_SIZE_SM, .disabled = d->busy)) {
@@ -265,11 +258,9 @@ static void analysis_panel(bb_shell *sh, const bb_ss *d) {
                                               .size = 12.5f, .color = bb_c(sh, BB_ROLE_TEXT), .width = CUI_FILL);
     else if (d->compose_status != 0) {
         cui_alert(sh->ui, bb_t(sh, "ss.compose_failed"), .description = bb_t(sh, bb_ss_status_key(d->compose_status)), .tone = CUI_TONE_DANGER, .icon = CUI_ICON_CIRCLE_ALERT);
-        bb_a11y(sh, 0, CUI_A11Y_TEXT, bb_t(sh, "ss.compose_failed"), bbf_status_name(d->compose_status), 0);
     }
     if (d->norphans > 0) {
         cui_alert(sh->ui, bb_t(sh, "ss.orphans_title"), .description = bb_t(sh, "ss.orphans_desc"), .tone = CUI_TONE_WARNING, .icon = CUI_ICON_TRIANGLE_ALERT);
-        bb_a11y(sh, 0, CUI_A11Y_TEXT, bb_t(sh, "ss.orphans_title"), fmt(b, sizeof b, "%d", d->norphans), 0);
         cui_row(sh->ui, .gap = 6, .wrap = true) { for (i = 0; i < d->norphans && i < 8; i++) cui_badge(sh->ui, fmt(b, sizeof b, "%s · %s", d->orphan[i].word_id, d->orphan[i].field), .tone = CUI_TONE_WARNING); }
         if (cui_button(sh->ui, bb_t(sh, "ss.drop_orphans"), .size = CUI_SIZE_SM, .icon = CUI_ICON_TRASH_2)) bb_ss_drop_orphans();
     }
@@ -312,7 +303,6 @@ static void preview_panel(bb_shell *sh, const bb_ss *d, float h) {
                             d->preview_status == BBF_E_BUSY ? "ss.pv.busy" : d->preview_status == BBF_E_UNAVAILABLE ? "ss.pv.unavailable" : "ss.pv.failed";
             cui_alert(sh->ui, bb_t(sh, k), .description = bb_t(sh, bb_ss_status_key(d->preview_status)), .icon = CUI_ICON_CIRCLE_ALERT,
                       .tone = d->preview_status == BBF_E_VERIFY ? CUI_TONE_DANGER : CUI_TONE_WARNING);
-            bb_a11y(sh, 0, CUI_A11Y_TEXT, bb_t(sh, k), bbf_status_name(d->preview_status), 0);
         }
         if (d->pv_doc_seq && d->pv_doc_seq != d->doc_seq) cui_badge(sh->ui, bb_t(sh, "ss.pv.updating"), .tone = CUI_TONE_INFO, .dot = true);
     }
@@ -370,10 +360,8 @@ static void template_strip(bb_shell *sh, const bb_ss *d) {
         muted(sh, fmt(b, sizeof b, "%s@%s · sha256 %.12s… · %s", d->pin_id, d->pin_version, d->pin_sha, bb_t(sh, "ss.pinned")));
     else if (d->pin_state == BB_PIN_NOT_FOUND) {
         cui_alert(sh->ui, bb_t(sh, "ss.tpl.not_installed"), .description = fmt(b, sizeof b, "%s@%s — %s", d->pin_id, d->pin_version, bb_t(sh, "ss.tpl.no_substitute")), .tone = CUI_TONE_WARNING, .icon = CUI_ICON_PACKAGE);
-        bb_a11y(sh, 0, CUI_A11Y_TEXT, bb_t(sh, "ss.tpl.not_installed"), "NOT_FOUND", 0);
     } else if (d->pin_state == BB_PIN_VERIFY) {
         cui_alert(sh->ui, bb_t(sh, "ss.tpl.verify"), .description = fmt(b, sizeof b, "%s@%s — %s", d->pin_id, d->pin_version, bb_t(sh, "ss.tpl.no_substitute")), .tone = CUI_TONE_DANGER, .icon = CUI_ICON_SHIELD);
-        bb_a11y(sh, 0, CUI_A11Y_TEXT, bb_t(sh, "ss.tpl.verify"), "VERIFY", 0);
     }
 }
 static void style_panel(bb_shell *sh, const bb_ss *d) {
@@ -390,7 +378,7 @@ static void style_panel(bb_shell *sh, const bb_ss *d) {
     cui_row(sh->ui, .gap = 8, .width = CUI_FILL, .align = CUI_ALIGN_CENTER) {
         section_title(sh, bb_t(sh, "ss.style"));
         cui_spacer(sh->ui);
-        if (cui_link(sh->ui, bb_t(sh, "ss.browse_templates"))) g_sv.tab = TAB_TEMPLATES;
+        if (cui_link(sh->ui, bb_t(sh, "ss.browse_templates"))) g_sv.templates_open = 1;
     }
     template_strip(sh, d);
     cui_separator(sh->ui);
@@ -422,7 +410,6 @@ static void style_panel(bb_shell *sh, const bb_ss *d) {
         } else {
             cui_text(sh->ui, bb_t(sh, "ss.active_word"), .size = 12.5f, .color = bb_c(sh, BB_ROLE_TEXT));
             muted(sh, bb_t(sh, !t ? "ss.active_no_template" : t->active_shared ? "ss.active_shared" : t->has_active ? "ss.active_fixed" : "ss.active_none"));
-            bb_a11y(sh, 0, CUI_A11Y_TEXT, bb_t(sh, "ss.active_word"), "UNSUPPORTED", 0);
         }
     }
     /* SS-05 Emphasis: Style.highlight absent / null / value (FA: "تأکید" accent terminology, D1) */
@@ -450,7 +437,6 @@ static void templates_tab(bb_shell *sh, const bb_ss *d) {
     else if (d->catalog_status != 0) {
         cui_alert(sh->ui, bb_t(sh, d->catalog_status == BBF_E_VERIFY ? "ss.tpl.verify" : d->catalog_status == BBF_E_NOT_FOUND ? "ss.catalog_missing" : "ss.catalog_failed"),
                   .description = bb_t(sh, bb_ss_status_key(d->catalog_status)), .tone = d->catalog_status == BBF_E_VERIFY ? CUI_TONE_DANGER : CUI_TONE_WARNING, .icon = CUI_ICON_PACKAGE);
-        bb_a11y(sh, 0, CUI_A11Y_TEXT, bb_t(sh, "ss.catalog"), bbf_status_name(d->catalog_status), 0);
     }
     for (i = 0; i < d->ntpl; i++) {
         const bb_ss_tpl *t = &d->tpl[i];
@@ -499,7 +485,6 @@ static void export_tab(bb_shell *sh, const bb_ss *d) {
                                          .color = bb_c(sh, BB_ROLE_TEXT_MUTED), .width = CUI_FILL, .direction = CUI_DIRECTION_LTR);
                             else if (d->exp_status[f] != 0 && d->exp_status[f] != BBF_OK) {
                                 cui_text(sh->ui, bb_t(sh, bb_ss_status_key(d->exp_status[f])), .size = 12, .color = bb_c(sh, BB_ROLE_ERROR), .width = CUI_FILL);
-                                bb_a11y(sh, 0, CUI_A11Y_TEXT, bb_t(sh, "ss.export_failed"), bbf_status_name(d->exp_status[f]), 0);
                             }
                         }
                         if (d->exp_status[f] == BBF_OK && d->exp_path[f][0]) cui_badge(sh->ui, bb_t(sh, "ss.exported"), .tone = CUI_TONE_SUCCESS, .dot = true);
@@ -554,14 +539,13 @@ void bb_view_subtitles(bb_shell *sh) {
     bb_ss_poll(sh->ui, sh->st->svc.host, sh->st->svc.jobs);
     d = bb_ss_get();
     if (bb_ss_pending()) sh->pending_wake = sh->pending_wake > 0 && sh->pending_wake < 0.05f ? sh->pending_wake : 0.05f;
-    if (loc->index != g_sv.route_seen) {   /* the route chooses the tab: SUB-01 projects, SUB-02 studio, SUB-04 export */
+    {   /* the shell's module tabs choose the page: SUB-01 projects, SUB-02 studio (or its template catalog), SUB-04 export */
         const char *id = bb_router_id(loc->index);
-        g_sv.route_seen = loc->index;
-        if (!strcmp(id, "SUB-02")) {
-            g_sv.tab = TAB_STUDIO;
-            if (loc->nparams > 0 && loc->val[0][0] && strcmp(loc->val[0], d->doc_id) && d->state == BB_SS_LIST) bb_ss_open(loc->val[0]);
-        } else if (!strcmp(id, "SUB-04")) g_sv.tab = TAB_EXPORT;
-        else g_sv.tab = d->state == BB_SS_READY ? TAB_STUDIO : TAB_PROJECTS;
+        if (loc->index != g_sv.route_seen) {
+            g_sv.route_seen = loc->index;
+            if (!strcmp(id, "SUB-02") && loc->nparams > 0 && loc->val[0][0] && strcmp(loc->val[0], d->doc_id) && d->state == BB_SS_LIST) bb_ss_open(loc->val[0]);
+        }
+        g_sv.tab = !strcmp(id, "SUB-02") ? (g_sv.templates_open ? TAB_TEMPLATES : TAB_STUDIO) : !strcmp(id, "SUB-04") ? TAB_EXPORT : TAB_PROJECTS;
     }
     switch (d->state) {
     case BB_SS_NO_HOST: state_page(sh, CUI_ICON_CPU, bb_t(sh, "ss.nohost.title"), bb_t(sh, "ss.nohost.desc"), NULL, NULL); return;
@@ -575,7 +559,6 @@ void bb_view_subtitles(bb_shell *sh) {
     }
     case BB_SS_ENGINE_UNAVAILABLE:
         state_page(sh, CUI_ICON_CIRCLE_ALERT, bb_t(sh, "ss.unavail.title"), bb_t(sh, bb_ss_status_key(d->last_status)), NULL, NULL);
-        bb_a11y(sh, 0, CUI_A11Y_TEXT, bb_t(sh, "ss.unavail.title"), bbf_status_name(d->last_status), 0);
         return;
     case BB_SS_NO_WORKSPACE: state_page(sh, CUI_ICON_FOLDER_OPEN, bb_t(sh, "ss.nows.title"), bb_t(sh, "ss.nows.desc"), NULL, NULL); return;
     default: break;
@@ -587,4 +570,4 @@ void bb_view_subtitles(bb_shell *sh) {
     else export_tab(sh, d);
 }
 int bb_ss_view_tab(void) { return g_sv.tab; }
-void bb_ss_view_set_tab(int tab) { if (tab >= 0 && tab <= 3) g_sv.tab = tab; }
+void bb_ss_view_set_tab(int tab) { g_sv.templates_open = tab == TAB_TEMPLATES; }

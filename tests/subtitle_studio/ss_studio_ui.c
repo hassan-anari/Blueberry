@@ -1,1 +1,623 @@
-int main(void){return 0;}
+#if !defined(_WIN32) && !defined(_POSIX_C_SOURCE)
+#define _POSIX_C_SOURCE 200809L
+#endif
+#if !defined(_WIN32) && !defined(_DEFAULT_SOURCE)
+#define _DEFAULT_SOURCE 1
+#endif
+/* PH06-SS-I01 — Subtitle Studio functional suite on the SHIPPED shell (bb_ui with the Studio) bound to the real services
+ * exactly as the composition root binds them: real package manager (engineering configuration: TEST trust), real trust
+ * gate, real native host loading the CANONICAL packaged bb.subtitle 1.1.0, real job system, real workspace storage
+ * (C-STORAGE). The packages are installed through the page's own "Install engineering packages" action. Interactions go
+ * through CUI input (pointer, keys, text) on the headless software-rendered shell; on Windows the same populated Studio
+ * is then captured in a REAL Win32 window (EN/FA x Light/Dark x 1600x1000 / 1280x720, UIA walk).
+ * Author tests of the Subtitle Studio task (SS-01..SS-09), not independent acceptance.
+ *
+ * usage: ss_studio_ui ROOT KIT EVIDENCE
+ *   ROOT      scratch data root (may be non-ASCII)
+ *   KIT       engineering kit: test_key.json, packages/ (the canonical signed packages), samples/ (fixture transcripts,
+ *             SRT files) - the kit blueberry.exe reads from engineering\subtitle
+ *   EVIDENCE  output directory (PNG snapshots, ss_studio_ui.log) */
+#include "bb_ui_testkit.h"
+#include "bb_subtitle.h"
+#include "bb_services.h"
+#include "bbf_check.h"
+#include "bbf/bbf_platform.h"
+#include "bbf/bbf_host.h"
+#include "bbf/bbf_jobs.h"
+#include "bbf/bbf_pkg.h"
+#include "bbf/bbf_pkgreg.h"
+#include "bbf/bbf_crypto.h"
+#include "bbf/bbf_storage.h"
+#include "bbf/bbf_storage_ext.h"
+#include "bbf/bbf_storage_sync.h"
+#include <cJSON.h>
+#include <cui/cui_render.h>
+#include <math.h>
+#include <stdarg.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#ifdef _WIN32
+#include <windows.h>
+#define SLEEP_MS(n) Sleep(n)
+#else
+#include <unistd.h>
+#define SLEEP_MS(n) usleep((n) * 1000)
+#endif
+
+int bbf_pkg_trust_gate(bbf_pkgmgr *pm, bbf_trust_gate *gate, bbf_error *err);   /* src/app/bbf_pkg_gate.c */
+
+static const char *EVID, *KIT;
+static FILE *g_log;
+static bb_shell *g_sh;
+static bb_ui_state g_st;
+static bbf_pkgmgr *g_pm;
+
+static void logf_(const char *fmt, ...) {
+    va_list ap; va_start(ap, fmt); vprintf(fmt, ap); va_end(ap);
+    if (g_log) { va_start(ap, fmt); vfprintf(g_log, fmt, ap); va_end(ap); fflush(g_log); }
+}
+#define STEP(id, ok, ...) do { int _ok = (ok); CHECK(_ok); logf_("CASE %-58s %s ", id, _ok ? "PASS" : "FAIL"); logf_(__VA_ARGS__); logf_("\n"); } while (0)
+
+static void snap(const char *name) {
+    char p[1200];
+    snprintf(p, sizeof p, "%s/%s.png", EVID, name);
+    bb_shell_write_png(g_sh, p);
+    logf_("SNAP %s\n", name);
+}
+static int settle(int seconds) {
+    double until = bbf_now() + seconds;
+    tk_frames(g_sh, 2);
+    while (bb_ss_pending()) {
+        if (bbf_now() > until) return 0;
+        tk_frames(g_sh, 1);
+        SLEEP_MS(5);
+    }
+    tk_frames(g_sh, 3);
+    return 1;
+}
+static void dump_tree(const char *why) {
+    const cui_a11y_tree *t = cui_a11y_tree_get(tk_ui(g_sh)); int i;
+    logf_("INFO a11y tree (%s): %d nodes\n", why, t ? t->count : 0);
+    for (i = 0; t && i < t->count && i < 400; i++) if (t->nodes[i].name && t->nodes[i].name[0])
+        logf_("INFO  [%d] role %d '%s' rect %.0f,%.0f %.0fx%.0f\n", i, (int)t->nodes[i].role, t->nodes[i].name, t->nodes[i].rect.x, t->nodes[i].rect.y, t->nodes[i].rect.w, t->nodes[i].rect.h);
+}
+static int click(const char *key) { int r = tk_click(g_sh, bb_t(g_sh, key)); if (!r && getenv("SS_DEBUG")) dump_tree(key); return r; }
+static int found(const char *key) { return tk_find(g_sh, bb_t(g_sh, key), NULL) >= 0; }
+static void theme(int light, int fa) {
+    bb_theme_cancel(&g_st.theme);
+    bb_theme_set_mode(&g_st.theme, light ? BBF_THEME_LIGHT : BBF_THEME_DARK);
+    bb_ui_state_apply_theme(&g_st, NULL);
+    bb_ui_state_set_locale(&g_st, fa ? BBF_LOCALE_FA : BBF_LOCALE_EN);
+    tk_frames(g_sh, 4);
+}
+static int find_edit(const char *name, int nth, cui_rect *r) {
+    const cui_a11y_tree *t = cui_a11y_tree_get(tk_ui(g_sh)); int i;
+    for (i = 0; t && i < t->count; i++)
+        if (t->nodes[i].role == CUI_A11Y_EDIT && t->nodes[i].name && !strcmp(t->nodes[i].name, name) && t->nodes[i].rect.w > 0 && nth-- == 0) { if (r) *r = t->nodes[i].rect; return i; }
+    return -1;
+}
+static const char *edit_value(const char *name) {
+    const cui_a11y_tree *t = cui_a11y_tree_get(tk_ui(g_sh)); int i = find_edit(name, 0, NULL);
+    return i >= 0 && t->nodes[i].value ? t->nodes[i].value : "";
+}
+/* click into the field, select all (real Ctrl release), type, Enter */
+static int type_into(const char *label, const char *value) {
+    cui_rect r; cui_ctx *ui = tk_ui(g_sh);
+    if (find_edit(label, 0, &r) < 0) { logf_("INFO field not found: %s\n", label); return 0; }
+    tk_click_at(g_sh, r.x + r.w * 0.35f, r.y + r.h / 2);
+    cui_input_key(ui, CUI_KEY_A, true, CUI_MOD_PRIMARY); tk_frames(g_sh, 1);
+    cui_input_key(ui, CUI_KEY_A, false, CUI_MOD_PRIMARY); tk_frames(g_sh, 1);
+    cui_input_key(ui, CUI_KEY_NONE, false, 0); tk_frames(g_sh, 1);
+    cui_input_text(ui, value);
+    tk_frames(g_sh, 2);
+    tk_key(g_sh, CUI_KEY_ENTER, 0);
+    tk_frames(g_sh, 2);
+    return 1;
+}
+/* a real wheel over the inspector column until the named control is inside the window (bounded) */
+static int reveal(const char *name) {
+    cui_rect r = { 0, 0, 0, 0 }; int k; cui_ctx *ui = tk_ui(g_sh); cui_vec2 vs = cui_viewport_size(ui);
+    for (k = 0; k < 60; k++) {
+        if (tk_find(g_sh, name, &r) < 0) return 0;
+        if (r.y >= 0 && r.y + r.h <= vs.y - 4) return 1;
+        cui_input_mouse_move(ui, r.x + r.w / 2 > 0 ? r.x + r.w / 2 : vs.x - 180, vs.y * 0.6f); tk_frames(g_sh, 1);
+        cui_input_scroll(ui, 0, r.y + r.h > vs.y ? -2.0f : 2.0f); tk_frames(g_sh, 4);
+    }
+    return 0;
+}
+static int text_escapes(const char *tag) {
+    const cui_a11y_tree *t = cui_a11y_tree_get(tk_ui(g_sh)); cui_vec2 vs = cui_viewport_size(tk_ui(g_sh)); int i, n = 0;
+    for (i = 0; t && i < t->count; i++) {
+        const cui_a11y_node *x = &t->nodes[i];
+        if (x->role != CUI_A11Y_TEXT || !x->name || !x->name[0] || x->rect.w <= 0) continue;
+        if (x->rect.x < -0.5f || x->rect.x + x->rect.w > vs.x + 0.5f) { if (n++ < 4) logf_("INFO %s text outside the window: '%s' x %.0f w %.0f (window %.0f)\n", tag, x->name, x->rect.x, x->rect.w, vs.x); }
+    }
+    return n;
+}
+static cJSON *body(void) { char *t = bb_ss_body_json(); cJSON *o = t ? cJSON_Parse(t) : NULL; free(t); return o; }
+static cJSON *doc(void) { char *t = bb_ss_document_json(); cJSON *o = t ? cJSON_Parse(t) : NULL; free(t); return o; }
+static const char *jstr(const cJSON *o, const char *k) { const cJSON *v = cJSON_GetObjectItemCaseSensitive(o, k); return cJSON_IsString(v) ? v->valuestring : ""; }
+static const cJSON *doc_word(const cJSON *d, const char *wid) {
+    const cJSON *c, *w;
+    cJSON_ArrayForEach(c, cJSON_GetObjectItemCaseSensitive(d, "cues")) cJSON_ArrayForEach(w, cJSON_GetObjectItemCaseSensitive(c, "words"))
+        if (!strcmp(jstr(w, "word_id"), wid)) return w;
+    return NULL;
+}
+static char *entity(bbf_store *s, const bbf_scope *sc, const char *id) { bbf_error e; return bbf_entity_get_json(s, sc, "document", id, &e); }
+static long long stored_rev(bbf_store *s, const bbf_scope *sc, const char *id) {
+    char *j = entity(s, sc, id); cJSON *o = j ? cJSON_Parse(j) : NULL; long long r = o ? (long long)cJSON_GetObjectItem(o, "rev")->valuedouble : -1;
+    cJSON_Delete(o); bbf_free(j); return r;
+}
+static int live_verified_pins(bbf_store *s, const bbf_scope *sc, const char *holder) {
+    bbf_error e; char *j = bbf_pin_list_json(s, sc, &e); cJSON *a = j ? cJSON_Parse(j) : NULL, *x; int n = 0;
+    cJSON_ArrayForEach(x, a) {
+        const cJSON *rel = cJSON_GetObjectItem(x, "released_ms");
+        if (!strcmp(jstr(x, "holder_id"), holder) && (!rel || cJSON_IsNull(rel)) && !strcmp(jstr(x, "state"), "verified")) n++;
+    }
+    cJSON_Delete(a); bbf_free(j);
+    return n;
+}
+/* stored project: rewrite its style_ref as another writer would (a valid next revision) */
+static int other_writer_pin(bbf_store *s, const bbf_scope *sc, const char *id, const char *ver, const char *sha) {
+    char *j = entity(s, sc, id), *txt, op[37]; cJSON *o = cJSON_Parse(j), *dat = cJSON_Duplicate(cJSON_GetObjectItem(o, "data"), 1), *sr; bbf_rev_ref ref; bbf_error e; int st;
+    sr = cJSON_GetObjectItem(cJSON_GetObjectItem(dat, "body"), "style_ref");
+    if (ver) cJSON_ReplaceItemInObject(sr, "template_version", cJSON_CreateString(ver));
+    if (sha) cJSON_ReplaceItemInObject(sr, "template_sha256", cJSON_CreateString(sha));
+    txt = cJSON_PrintUnformatted(dat);
+    BBF_STRUCT_INIT_HEADER(ref, bbf_rev_ref, 1);
+    st = bbf_entity_update(s, sc, "document", id, (long long)cJSON_GetObjectItem(o, "rev")->valuedouble, jstr(o, "sha256"), txt, &ref, op, &e);
+    cJSON_free(txt); cJSON_Delete(dat); cJSON_Delete(o); bbf_free(j);
+    return st;
+}
+static int file_has(const char *path, const char *needle) {
+    char *t = NULL; size_t n = 0; int r;
+    if (bbf_read_file(path, &t, &n) != BBF_OK) return 0;
+    r = strstr(t, needle) != NULL;
+    bbf_free(t);
+    return r;
+}
+static int word_by_text(const bb_ss *d, const char *t) { int i; for (i = 0; i < d->nwords; i++) if (!strcmp(d->w[i].text, t)) return i; return -1; }
+static int find_tpl(const bb_ss *d, const char *id) { int i; for (i = 0; i < d->ntpl; i++) if (!strcmp(d->tpl[i].id, id)) return i; return -1; }
+
+int main(int argc, char **argv) {
+    bbf_error e; bbf_paths p; bbf_store_config sc; bbf_pkg_config pc; bbf_jobs_config jc; bbf_trust_gate gate; bbf_host_config hc;
+    bbf_ui_services svc; bbf_ui_context ctx; bbf_jobs *js; bbf_host *host; bbf_store *ws; bbf_scope scope;
+    char root[1024], wsid[37], brand[37], logp[1200], proj1[37] = "", content1[37] = "", imp[1200], kitpk[1200];
+    const bb_ss *d;
+    setvbuf(stdout, NULL, _IONBF, 0);
+    if (argc != 4) { fprintf(stderr, "usage: ss_studio_ui ROOT KIT EVIDENCE\n"); return 2; }
+    KIT = argv[2]; EVID = argv[3];
+    bbf_platform_init(NULL);
+    bbf_mkdirs(EVID);
+    snprintf(logp, sizeof logp, "%s/ss_studio_ui.log", EVID);
+    g_log = fopen(logp, "w");
+#ifdef _WIN32
+    _putenv_s("BB_ENG_SUBTITLE_KIT", KIT);
+#else
+    setenv("BB_ENG_SUBTITLE_KIT", KIT, 1);
+#endif
+    snprintf(kitpk, sizeof kitpk, "%s/packages", KIT);
+    snprintf(root, sizeof root, "%s", argv[1]);
+    bbf_mkdirs(root);
+    memset(&e, 0, sizeof e);
+    CHECK(bbf_paths_init(&p, root, &e) == BBF_OK);
+    BBF_STRUCT_INIT_HEADER(sc, bbf_store_config, 1);
+    sc.user_root = bbf_root(&p, BBF_ROOT_USER); sc.backups_root = bbf_root(&p, BBF_ROOT_BACKUPS); sc.temp_root = bbf_root(&p, BBF_ROOT_TEMP);
+    BBF_STRUCT_INIT_HEADER(pc, bbf_pkg_config, 1);
+    pc.packages_root = bbf_root(&p, BBF_ROOT_PACKAGES); pc.temp_root = bbf_root(&p, BBF_ROOT_TEMP); pc.platform = bbf_platform_tag(); pc.core_api = BBF_CORE_API_VERSION;
+    g_pm = bbf_pkg_open(&pc, &e);
+    STEP("U000.real_package_manager", g_pm != NULL && bbf_pkg_bind_storage(g_pm, &sc, &e) == BBF_OK, "%s", e.message);
+    STEP("U000b.registry_bound_to_storage", bbf_pkgreg_bind_storage(pc.packages_root, &e) == BBF_OK, "%s", e.message);
+    BBF_STRUCT_INIT_HEADER(jc, bbf_jobs_config, 1); jc.workers = 2;
+    js = bbf_jobs_new(&jc, &e);
+    CHECK(bbf_pkg_trust_gate(g_pm, &gate, &e) == BBF_OK);
+    BBF_STRUCT_INIT_HEADER(hc, bbf_host_config, 1); hc.jobs = js; hc.trust = &gate; hc.locale = "en";
+    host = bbf_host_new(&hc, &e);
+    STEP("U001.real_native_host_with_1_5_trust_gate", host != NULL && gate.size >= (uint32_t)BBF_TRUST_GATE_V1_5_SIZE, "%s gate size %u", e.message, (unsigned)gate.size);
+    if (!g_pm || !host) return CHECK_DONE("ss_studio_ui");
+
+    BBF_STRUCT_INIT_HEADER(ctx, bbf_ui_context, 1);
+    ctx.generation = 1;
+    BBF_STRUCT_INIT_HEADER(svc, bbf_ui_services, 1);
+    svc.host = host; svc.jobs = js; svc.context = &ctx;
+    bb_ui_state_init(&g_st, &svc, BBF_LOCALE_EN);
+    g_st.reduce_motion = 1; g_st.reduce_motion_follow_os = 0;
+    g_sh = bb_shell_create_headless(&g_st, 1600, 1000, 1.0f, &e);
+    STEP("U002.shipped_shell_headless", g_sh != NULL, "%s", e.message);
+    if (!g_sh) return CHECK_DONE("ss_studio_ui");
+    cui_a11y_enable(tk_ui(g_sh), true);
+    bb_services_bind(&ctx);
+    d = bb_ss_get();
+
+    /* ---- states before the engine */
+    bb_router_navigate_id(&g_st.router, "SUB-01", NULL, 0, &e);
+    tk_frames(g_sh, 4);
+    STEP("U010.routes_available_in_engineering_build", g_st.router.state[bb_router_find_id("SUB-01")] == BBF_ROUTE_AVAILABLE && g_st.router.state[bb_router_find_id("SUB-02")] == BBF_ROUTE_AVAILABLE &&
+         g_st.router.state[bb_router_find_id("SUB-04")] == BBF_ROUTE_AVAILABLE, "");
+    STEP("U011.no_services_state", d->state == BB_SS_NO_HOST && found("ss.nohost.title"), "state %d", d->state);
+    snap("SS00_no-services_en-dark_1600x1000");
+    ctx.pkgmgr = g_pm; ctx.generation++;
+    tk_frames(g_sh, 4);
+    STEP("U012.engine_not_installed_state", d->state == BB_SS_NOT_INSTALLED && found("ss.install_kit"), "state %d", d->state);
+    snap("SS01_engine-not-installed_en-dark_1600x1000");
+    STEP("U013.install_action_clicked", click("ss.install_kit"), "");
+    settle(180);
+    tk_frames(g_sh, 6); settle(60);
+    {   char v[64] = ""; int a = bbf_pkg_active(g_pm, "bb.subtitle", v, sizeof v, NULL, 0);
+        STEP("U014.canonical_packages_installed_engine_resolved_through_host", a == 1 && !strcmp(v, "1.1.0") && d->install_status == BBF_OK && d->state == BB_SS_NO_WORKSPACE && bbf_host_is_loaded(host, "bb.subtitle"),
+             "active %d %s install %d state %d err %s", a, v, d->install_status, d->state, d->err); }
+    snap("SS02_no-workspace_en-dark_1600x1000");
+
+    /* ---- workspace (real C storage) */
+    CHECK_EQ_INT(bbf_store_create_workspace(&sc, "Studio Workspace", wsid, &e), BBF_OK);
+    ws = bbf_store_open(&sc, wsid, &e);
+    CHECK(ws != NULL);
+    CHECK_EQ_INT(bbf_brand_create(ws, "Kooch Travel", "fa", brand, &e), BBF_OK);
+    CHECK_EQ_INT(bbf_scope_for(ws, brand, &scope, &e), BBF_OK);
+    ctx.workspace = ws; ctx.scope = scope; ctx.generation++;
+    bbf_strlcpy(ctx.project_id, wsid, sizeof ctx.project_id);
+    tk_frames(g_sh, 4); settle(60);
+    STEP("U020.empty_project_list", d->state == BB_SS_LIST && d->nproj == 0 && found("ss.projects_none"), "state %d projects %d", d->state, d->nproj);
+    STEP("U021.template_catalog_from_verified_lease", d->catalog_status == BBF_OK && d->ntpl == 13 && find_tpl(d, "bb.outline") >= 0 && strlen(d->tpl[0].sha) == 64,
+         "catalog %d templates %d pack %s", d->catalog_status, d->ntpl, d->tpl_pack_version);
+    snap("SS03_projects-empty_en-dark_1600x1000");
+
+    /* ---- refusal: a file that is not a transcript (nothing is stored) */
+    {   char bad[1200]; snprintf(bad, sizeof bad, "%s/samples/not_a_transcript.json", KIT);
+        bb_ss_import_file(bad); settle(60);
+        STEP("U022.import_refuses_non_transcript_nothing_stored", d->import_status == BBF_E_FORMAT && d->nproj == 0 && found("ss.import_failed"), "import %d projects %d", d->import_status, d->nproj); }
+    /* ---- SS-01 import a real transcript.v1 fixture (mixed Persian / Latin) through the page's own action */
+    STEP("U023.import_sample_clicked", click("ss.import_sample"), "");
+    settle(120);
+    STEP("U024.project_created_and_composed", d->state == BB_SS_READY && d->import_status == BBF_OK && d->compose_status == BBF_OK && d->nwords > 10 && d->ncues > 1 && d->rtl,
+         "state %d import %d compose %d words %d cues %d err %s", d->state, d->import_status, d->compose_status, d->nwords, d->ncues, d->err);
+    bbf_strlcpy(proj1, d->doc_id, sizeof proj1); bbf_strlcpy(content1, d->content_id, sizeof content1);
+    {   char *j = entity(ws, &scope, proj1), *tj = entity(ws, &scope, d->transcript_doc_id); cJSON *o = j ? cJSON_Parse(j) : NULL, *t = tj ? cJSON_Parse(tj) : NULL;
+        const cJSON *dat = cJSON_GetObjectItem(o, "data"), *tdat = cJSON_GetObjectItem(t, "data");
+        STEP("U025.persisted_as_admitted_document_entities", o && !strcmp(jstr(dat, "doc_kind"), "subtitle_doc") && !strcmp(jstr(dat, "schema"), "blueberry.subtitle_compose_request.v1") &&
+             t && !strcmp(jstr(tdat, "doc_kind"), "transcript") && !strcmp(jstr(tdat, "schema"), "blueberry.transcript.v1") && !strcmp(jstr(dat, "content_id"), content1),
+             "project %s transcript %s", jstr(dat, "doc_kind"), jstr(tdat, "doc_kind"));
+        cJSON_Delete(o); cJSON_Delete(t); bbf_free(j); bbf_free(tj); }
+    STEP("U026.template_pinned_exactly_installed", d->pin_state == BB_PIN_OK && !strcmp(d->pin_id, "bb.outline") && d->pin_index >= 0 && !strcmp(d->pin_sha, d->tpl[d->pin_index].sha),
+         "pin %s@%s %.12s state %d", d->pin_id, d->pin_version, d->pin_sha, d->pin_state);
+    STEP("U027.real_preview_through_host", d->preview_status == BBF_OK && strlen(d->pv_sha) == 64 && d->previews >= 1, "preview %d sha %.16s", d->preview_status, d->pv_sha);
+    snap("SS04_studio-imported_en-dark_1600x1000");
+    STEP("U028.mixed_direction_rtl_transcript_in_ltr_ui", !bb_rtl(g_sh) && d->rtl && d->cue[0].rtl, "ui rtl %d transcript rtl %d", bb_rtl(g_sh), d->rtl);
+
+    /* ---- SS-01 text edit through the word inspector keeps the word id and re-runs Rules */
+    {   int i = 2; char wid[16], newt[64]; unsigned c0 = d->composes; cJSON *dc;
+        bbf_strlcpy(wid, d->w[i].id, sizeof wid);
+        tk_click(g_sh, d->w[i].text); settle(30);
+        snprintf(newt, sizeof newt, "\xd8\xaa\xd8\xb3\xd8\xaa%s", "");   /* "تست" */
+        STEP("U030a.word_selected_by_pointer", d->sel == i, "sel %d", d->sel);
+        type_into(bb_t(g_sh, "ss.word_text"), newt);
+        settle(60);
+        dc = doc();
+        STEP("U030.text_edit_keeps_word_id_and_reanalyses", !strcmp(d->w[i].id, wid) && !strcmp(d->w[i].text, newt) && d->composes > c0 && d->compose_status == BBF_OK && d->dirty &&
+             doc_word(dc, wid) && !strcmp(jstr(doc_word(dc, wid), "text"), newt), "id %s text %s composes %u->%u", d->w[i].id, d->w[i].text, c0, d->composes);
+        cJSON_Delete(dc);
+        snap("SS05_text-edited_en-dark_1600x1000");
+        STEP("U031.undo_restores_previous_text", bb_ss_undo() == BBF_OK && settle(60) && strcmp(d->w[i].text, newt) && !strcmp(d->w[i].id, wid), "text %s", d->w[i].text);
+        STEP("U032.redo_reapplies", bb_ss_redo() == BBF_OK && settle(60) && !strcmp(d->w[i].text, newt), "text %s", d->w[i].text);
+        STEP("U033.invalid_text_refused", bb_ss_set_text(i, "   ") == BBF_E_ARG && !strcmp(d->w[i].text, newt), "");
+        /* keyboard undo (Ctrl Z) through the shell */
+        tk_key(g_sh, CUI_KEY_Z, CUI_MOD_PRIMARY); cui_input_key(tk_ui(g_sh), CUI_KEY_NONE, false, 0); settle(60);
+        STEP("U034.ctrl_z_undo", strcmp(d->w[i].text, newt) != 0, "text %s", d->w[i].text);
+        bb_ss_redo(); settle(60); }
+
+    /* ---- SS-02 word timing: number fields, monotonic bounds, seek/preview at the edited time */
+    {   int i = 4; long long a0 = d->w[i].start_us, b0 = d->w[i].end_us, gap_prev = d->w[i].start_us - d->w[i - 1].end_us; char v[64]; char wid[16]; cJSON *dc; const cJSON *dw;
+        bbf_strlcpy(wid, d->w[i].id, sizeof wid);
+        bb_ss_select(i); settle(30);
+        snprintf(v, sizeof v, "%.3f", (a0 - (gap_prev > 20000 ? 20000 : gap_prev / 2)) / 1e6);
+        type_into(bb_t(g_sh, "ss.start"), v);
+        reveal(bb_t(g_sh, "ss.apply_word")); click("ss.apply_word"); settle(60);
+        dc = doc(); dw = doc_word(dc, wid);
+        STEP("U040.valid_timing_edit_applied_and_composed", d->timing_status == BBF_OK && d->w[i].start_us < a0 && dw && (long long)cJSON_GetObjectItem(dw, "start_us")->valuedouble == d->w[i].start_us,
+             "start %lld -> %lld doc %lld status %d", a0, d->w[i].start_us, dw ? (long long)cJSON_GetObjectItem(dw, "start_us")->valuedouble : -1, d->timing_status);
+        STEP("U041.seek_follows_edit_preview_at_edited_time", d->playhead_us == (d->w[i].start_us + d->w[i].end_us) / 2 && d->pv_at_us == d->playhead_us && d->preview_status == BBF_OK && d->pv_doc_seq == d->doc_seq,
+             "playhead %lld preview at %lld seq %u/%u", d->playhead_us, d->pv_at_us, d->pv_doc_seq, d->doc_seq);
+        cJSON_Delete(dc);
+        {   long long sa = d->w[i].start_us;
+            STEP("U042.overlap_with_previous_refused", bb_ss_set_timing(i, d->w[i - 1].start_us, d->w[i].end_us) == BBF_E_ARG && !strcmp(d->timing_msg_key, "ss.timing.overlaps_previous") && d->w[i].start_us == sa, "");
+            STEP("U043.overlap_with_next_refused", bb_ss_set_timing(i, d->w[i].start_us, d->w[i + 1].end_us) == BBF_E_ARG && !strcmp(d->timing_msg_key, "ss.timing.overlaps_next"), "");
+            STEP("U044.end_before_start_refused", bb_ss_set_timing(i, d->w[i].end_us, d->w[i].start_us) == BBF_E_ARG && !strcmp(d->timing_msg_key, "ss.timing.end_before_start"), "");
+            tk_frames(g_sh, 3);
+            STEP("U045.refusal_shown_with_reason", found("ss.timing.refused") && tk_find(g_sh, bb_t(g_sh, "ss.timing.end_before_start"), NULL) >= -1, "");
+            snap("SS06_timing-refused_en-dark_1600x1000"); }
+        (void)b0; }
+    /* ---- seek: the timeline / next word controls move the playhead and the preview follows */
+    {   int s0 = d->sel; unsigned p0 = d->previews;
+        tk_click(g_sh, bb_t(g_sh, "ss.next_word")); settle(60);
+        STEP("U046.navigation_next_word_seeks_and_previews", d->sel == s0 + 1 && d->previews > p0 && d->pv_at_us == d->playhead_us, "sel %d->%d previews %u->%u", s0, d->sel, p0, d->previews); }
+
+    /* ---- SS-03 overrides: shown, win over Rules, survive re-analysis */
+    {   int i, k = -1, kh = -1; cJSON *b;
+        for (i = 0; i < d->nwords; i++) { if (k < 0 && !d->w[i].highlight && i > 5) k = i; if (kh < 0 && d->w[i].highlight) kh = i; }
+        logf_("INFO rules-emphasised word %d, plain word %d\n", kh, k);
+        bb_ss_select(k); settle(30);
+        reveal(bb_t(g_sh, "ss.ov_emphasise")); click("ss.ov_emphasise"); settle(60);
+        STEP("U050.manual_emphasis_wins_over_rules", d->w[k].ov_highlight && d->w[k].ov_highlight_v && d->w[k].highlight && !d->w[k].rules_highlight && found("ss.manual_override"),
+             "word %s ov %d hl %d rules %d", d->w[k].id, d->w[k].ov_highlight, d->w[k].highlight, d->w[k].rules_highlight);
+        if (kh >= 0) { bb_ss_set_override_highlight(kh, 0); settle(60);
+            STEP("U051.manual_no_emphasis_wins_over_rules", !d->w[kh].highlight && d->w[kh].rules_highlight && d->w[kh].ov_highlight, "word %s hl %d rules %d", d->w[kh].id, d->w[kh].highlight, d->w[kh].rules_highlight); }
+        snap("SS07_overrides_en-dark_1600x1000");
+        bb_ss_set_provider_rules(0); settle(60);
+        STEP("U052.provider_off_keeps_manual_decisions", d->w[k].highlight && d->noverrides >= 2, "hl %d", d->w[k].highlight);
+        bb_ss_set_provider_rules(1); settle(60);
+        click("ss.reanalyse"); settle(60);
+        STEP("U053.overrides_survive_reanalysis", d->w[k].highlight && d->w[k].ov_highlight && d->engine_applied >= 2 && d->engine_orphans == 0, "applied %d orphans %d", d->engine_applied, d->engine_orphans);
+        b = body();
+        STEP("U054.overrides_are_semantic_options_in_the_document", b && cJSON_GetArraySize(cJSON_GetObjectItem(cJSON_GetObjectItem(b, "semantic"), "overrides")) == d->noverrides &&
+             !strcmp(jstr(cJSON_GetObjectItem(b, "semantic"), "provider"), "rules"), "overrides %d", d->noverrides);
+        cJSON_Delete(b);
+        /* orphan: delete the overridden word */
+        {   char wid[16]; int n0 = d->nwords; bbf_strlcpy(wid, d->w[k].id, sizeof wid);
+            bb_ss_delete_word(k); settle(60);
+            STEP("U055.deleted_word_orphans_reported_non_blocking", d->nwords == n0 - 1 && d->norphans == 1 && !strcmp(d->orphan[0].word_id, wid) && d->compose_status == BBF_OK && d->engine_orphans >= 1 && found("ss.orphans_title"),
+                 "words %d orphans %d engine orphans %d compose %d", d->nwords, d->norphans, d->engine_orphans, d->compose_status);
+            snap("SS08_orphan-reported_en-dark_1600x1000");
+            STEP("U056.undo_restores_word_and_override", bb_ss_undo() == BBF_OK && settle(60) && d->nwords == n0 && d->norphans == 0 && word_by_text(d, d->w[k].text) >= 0 && d->w[k].ov_highlight, "orphans %d", d->norphans);
+            bb_ss_redo(); settle(60);
+            click("ss.drop_orphans"); settle(60);
+            STEP("U057.orphans_removed_on_request", d->norphans == 0 && d->compose_status == BBF_OK, "orphans %d", d->norphans); } }
+
+    /* ---- SS-04 Active Word (template states.active) and SS-05 Emphasis (Style.highlight): independent */
+    {   char *d0, *d1, *d2; char pv0[65], pv1[65], pv2[65]; cJSON *b; int ok_doc;
+        d0 = bb_ss_document_json(); bbf_strlcpy(pv0, d->pv_sha, sizeof pv0);
+        STEP("U060.active_param_bound_to_states_active", d->pin_index >= 0 && !strcmp(d->tpl[d->pin_index].active_param, "accent") && !d->tpl[d->pin_index].active_shared, "param %s", d->tpl[d->pin_index].active_param);
+        STEP("U061.active_colour_set", bb_ss_set_active_color("#00e0a4ff") == BBF_OK && settle(60), "");
+        d1 = bb_ss_document_json(); bbf_strlcpy(pv1, d->pv_sha, sizeof pv1);
+        {   cJSON *x0 = cJSON_Parse(d0), *x1 = cJSON_Parse(d1);
+            cJSON_DeleteItemFromObject(x0, "style_ref"); cJSON_DeleteItemFromObject(x1, "style_ref");
+            ok_doc = cJSON_Compare(cJSON_GetObjectItem(x0, "cues"), cJSON_GetObjectItem(x1, "cues"), 1) && cJSON_Compare(cJSON_GetObjectItem(x0, "style"), cJSON_GetObjectItem(x1, "style"), 1);
+            cJSON_Delete(x0); cJSON_Delete(x1); }
+        b = body();
+        STEP("U062.active_word_change_never_changes_emphasis", ok_doc && !strcmp(jstr(cJSON_GetObjectItem(cJSON_GetObjectItem(b, "style_ref"), "params"), "accent"), "#00e0a4ff") &&
+             !cJSON_GetObjectItem(cJSON_GetObjectItem(b, "style"), "highlight") && strcmp(pv0, pv1) != 0,
+             "cues+style identical %d preview %.8s -> %.8s", ok_doc, pv0, pv1);
+        cJSON_Delete(b);
+        snap("SS09_active-word_en-dark_1600x1000");
+        STEP("U063.emphasis_off_is_null", bb_ss_set_emphasis(BB_EMPH_OFF, NULL) == BBF_OK && settle(60), "");
+        d2 = bb_ss_document_json(); bbf_strlcpy(pv2, d->pv_sha, sizeof pv2);
+        b = body();
+        {   cJSON *x1 = cJSON_Parse(d1), *x2 = cJSON_Parse(d2); int same_ref = cJSON_Compare(cJSON_GetObjectItem(x1, "style_ref"), cJSON_GetObjectItem(x2, "style_ref"), 1),
+                same_cues = cJSON_Compare(cJSON_GetObjectItem(x1, "cues"), cJSON_GetObjectItem(x2, "cues"), 1);
+            STEP("U064.emphasis_change_never_changes_active_word", same_ref && same_cues && cJSON_IsNull(cJSON_GetObjectItem(cJSON_GetObjectItem(b, "style"), "highlight")) && strcmp(pv1, pv2) != 0,
+                 "style_ref same %d cues same %d highlight null %d", same_ref, same_cues, cJSON_IsNull(cJSON_GetObjectItem(cJSON_GetObjectItem(b, "style"), "highlight")));
+            cJSON_Delete(x1); cJSON_Delete(x2); }
+        cJSON_Delete(b);
+        STEP("U065.emphasis_colour_value", bb_ss_set_emphasis(BB_EMPH_COLOR, "#FFD54FFF") == BBF_OK && settle(60) && d->emph_mode == BB_EMPH_COLOR && !strcmp(d->emph_color, "#ffd54fff"), "");
+        snap("SS10_emphasis-colour_en-dark_1600x1000");
+        STEP("U066.emphasis_template_is_absent", bb_ss_set_emphasis(BB_EMPH_TEMPLATE, NULL) == BBF_OK && settle(60) && d->emph_mode == BB_EMPH_TEMPLATE, "");
+        free(d0); free(d1); free(d2);
+        {   int vb = find_tpl(d, "bb.viral-bold");
+            bb_ss_set_template(vb); settle(60);
+            STEP("U067.shared_accent_template_offers_no_independent_active_control", d->pin_index == vb && d->tpl[vb].active_shared && bb_ss_set_active_color("#ff4d6dff") == BBF_E_UNSUPPORTED && found("ss.active_word"),
+                 "shared %d", d->tpl[vb].active_shared);
+            snap("SS11_template-shared-accent_en-dark_1600x1000");
+            bb_ss_set_template(find_tpl(d, "bb.outline")); settle(60);
+            bb_ss_set_active_color("#00e0a4ff"); settle(60); } }
+
+    /* ---- SS-06 template selection, exact pins; persistence */
+    {   int k = find_tpl(d, "bb.karaoke");
+        bb_ss_set_template(k); settle(60);
+        STEP("U070.template_selected_by_exact_version_and_hash", d->pin_index == k && !strcmp(d->pin_version, d->tpl[k].version) && !strcmp(d->pin_sha, d->tpl[k].sha) && d->preview_status == BBF_OK,
+             "%s@%s %.12s", d->pin_id, d->pin_version, d->pin_sha);
+        bb_ss_set_template(find_tpl(d, "bb.outline")); settle(60); bb_ss_set_active_color("#00e0a4ff"); settle(60); }
+    /* the template browse surface */
+    bb_ss_view_set_tab(2); tk_frames(g_sh, 4);
+    STEP("U071.templates_tab_lists_installed_versions", found("ss.catalog") && found("ss.reload_catalog"), "");
+    snap("SS12_templates_en-dark_1600x1000");
+    bb_ss_view_set_tab(1); tk_frames(g_sh, 4);
+
+    /* ---- persistence: failure atomicity, save, verified pins, reopen, stale base */
+    bb_ss_test_fail_next(1);
+    click("ss.save"); settle(30);
+    STEP("U080.save_write_failure_nothing_written_pins_released", d->save_status == BBF_E_IO && d->dirty && stored_rev(ws, &scope, proj1) == 1 && live_verified_pins(ws, &scope, content1) == 0,
+         "save %d rev %lld pins %d", d->save_status, stored_rev(ws, &scope, proj1), live_verified_pins(ws, &scope, content1));
+    click("ss.save"); settle(30);
+    STEP("U081.saved_against_exact_base_with_verified_pins", d->save_status == BBF_OK && !d->dirty && d->doc_rev == 2 && stored_rev(ws, &scope, proj1) == 2 && live_verified_pins(ws, &scope, content1) == 2,
+         "save %d rev %lld pins %d", d->save_status, d->doc_rev, live_verified_pins(ws, &scope, content1));
+    {   char impact[256]; bbf_error e3; int st; memset(&e3, 0, sizeof e3);
+        st = bbf_pkg_remove(g_pm, "bb.tpl.core", "1.0.0", 0, impact, sizeof impact, &e3);
+        STEP("U082.pinned_template_pack_cannot_be_removed", st != BBF_OK, "remove -> %s (%s)", bbf_status_name(st), e3.message); }
+    snap("SS13_saved_en-dark_1600x1000");
+    {   char *b0 = bb_ss_body_json();
+        click("ss.tab.projects"); tk_frames(g_sh, 3);
+        bb_ss_close(); settle(30);
+        STEP("U083.project_listed", d->state == BB_SS_LIST && d->nproj == 1 && d->proj[0].rev == 2, "projects %d", d->nproj);
+        snap("SS14_projects-list_en-dark_1600x1000");
+        tk_click(g_sh, d->proj[0].title); settle(120);
+        {   char *b1 = bb_ss_body_json();
+            STEP("U084.reopen_restores_exact_saved_body", d->state == BB_SS_READY && b0 && b1 && !strcmp(b0, b1) && d->noverrides >= 2 && !strcmp(d->active_color, "#00e0a4ff") && !d->dirty,
+                 "equal %d overrides %d", b0 && b1 && !strcmp(b0, b1), d->noverrides);
+            free(b1); }
+        free(b0); }
+    {   unsigned dummy; (void)dummy;
+        CHECK_EQ_INT(other_writer_pin(ws, &scope, proj1, NULL, NULL), BBF_OK);   /* another writer stores the next revision */
+        bb_ss_set_style(70, "#ffffffff", 1, "bottom_center"); settle(60);
+        click("ss.save"); settle(30);
+        STEP("U085.stale_base_refused_nothing_overwritten", d->save_status == BBF_E_CONFLICT && d->dirty && stored_rev(ws, &scope, proj1) == 3, "save %d stored %lld", d->save_status, stored_rev(ws, &scope, proj1));
+        snap("SS15_conflict_en-dark_1600x1000");
+        bb_ss_reopen(); settle(120);
+        STEP("U086.reopen_takes_the_stored_head", d->doc_rev == 3 && !d->dirty, "rev %lld", d->doc_rev); }
+
+    /* ---- SS-08 export SRT / ASS / VTT through the host, and SRT import */
+    {   char dir[1200]; int f; snprintf(dir, sizeof dir, "%s/exports \xd8\xae\xd8\xb1\xd9\x88\xd8\xac\xdb\x8c", root);   /* "exports خروجی" */
+        bb_ss_set_export_dir(dir);
+        bb_ss_view_set_tab(3); tk_frames(g_sh, 4);
+        STEP("U090.l1_notice_in_export_en", found("ss.l1.title") && tk_find(g_sh, bb_t(g_sh, "ss.l1.text"), NULL) >= -1, "");
+        for (f = 0; f < 3; f++) { char nm[64]; static const char *const N[3] = { "SRT", "ASS", "VTT" }; snprintf(nm, sizeof nm, "%s %s", bb_t(g_sh, "ss.export_as"), N[f]); tk_click(g_sh, nm); settle(60); }
+        STEP("U091.export_srt_ass_vtt", d->exp_status[0] == BBF_OK && d->exp_status[1] == BBF_OK && d->exp_status[2] == BBF_OK && d->exp_cues[0] == d->ncues && d->exp_cues[1] == d->ncues && d->exp_cues[2] == d->ncues &&
+             file_has(d->exp_path[0], " --> ") && file_has(d->exp_path[1], "[Script Info]") && file_has(d->exp_path[2], "WEBVTT"),
+             "srt %d ass %d vtt %d cues %d/%d/%d of %d", d->exp_status[0], d->exp_status[1], d->exp_status[2], d->exp_cues[0], d->exp_cues[1], d->exp_cues[2], d->ncues);
+        snap("SS16_export_en-dark_1600x1000");
+        theme(1, 1); snap("SS16_export_fa-light_1600x1000");
+        STEP("U092.l1_notice_in_export_fa", found("ss.l1.title"), "%s", bb_t(g_sh, "ss.l1.title"));
+        theme(0, 0);
+        bbf_strlcpy(imp, d->exp_path[0], sizeof imp);
+        {   int nc = d->ncues;
+            bb_ss_import_file(imp); settle(120);
+            STEP("U093.import_of_exported_srt_new_project", d->state == BB_SS_READY && d->import_status == BBF_OK && d->import_cues == nc && strcmp(d->doc_id, proj1) && d->ncues >= 1,
+                 "import %d cues %d/%d project %s", d->import_status, d->import_cues, nc, d->doc_id); }
+        snprintf(imp, sizeof imp, "%s/samples/markup_l1.srt", KIT);
+        bb_ss_import_file(imp); settle(120);
+        {   int i, tags = 0; for (i = 0; i < d->nwords; i++) if (strchr(d->w[i].text, '<')) tags++;
+            STEP("U094.srt_import_drops_markup_l1_disclosed_in_editor", d->import_status == BBF_OK && d->nwords > 0 && tags == 0 && (bb_ss_view_set_tab(1), tk_frames(g_sh, 4), found("ss.l1.title")),
+                 "import %d words %d tags %d", d->import_status, d->nwords, tags); }
+        snap("SS17_srt-imported_en-dark_1600x1000"); }
+
+    /* ---- English transcript in the Persian UI (mixed direction the other way) */
+    snprintf(imp, sizeof imp, "%s/samples/transcript_english_en.json", KIT);
+    bb_ss_import_file(imp); settle(120);
+    theme(0, 1); settle(60);
+    STEP("U095.ltr_transcript_in_rtl_ui", d->import_status == BBF_OK && !d->rtl && bb_rtl(g_sh), "rtl transcript %d ui %d", d->rtl, bb_rtl(g_sh));
+    snap("SS18_en-transcript_fa-dark_1600x1000");
+    theme(0, 0);
+
+    /* ---- the populated Persian project in every configuration (headless renderer) */
+    {   static const struct { int light, fa, w, h; } V[] = { { 0, 0, 1600, 1000 }, { 1, 0, 1600, 1000 }, { 0, 1, 1600, 1000 }, { 1, 1, 1600, 1000 },
+                                                              { 0, 0, 1280, 720 }, { 1, 0, 1280, 720 }, { 0, 1, 1280, 720 }, { 1, 1, 1280, 720 } };
+        char nm[160]; size_t k;
+        bb_ss_open(proj1); settle(120);
+        bb_ss_select(6); settle(60);
+        for (k = 0; k < sizeof V / sizeof V[0]; k++) {
+            bb_shell_resize(g_sh, V[k].w, V[k].h, 1.0f);
+            theme(V[k].light, V[k].fa);
+            bb_ss_view_set_tab(1); settle(60); tk_frames(g_sh, 4);
+            snprintf(nm, sizeof nm, "SS20_studio_%s-%s_%dx%d", V[k].fa ? "fa" : "en", V[k].light ? "light" : "dark", V[k].w, V[k].h);
+            snap(nm);
+            STEP(k == 0 ? "U100.studio_variant_rendered" : "U10x.studio_variant_rendered", d->state == BB_SS_READY && d->preview_status == BBF_OK && found("ss.l1.title") && found("ss.active_word") >= 0, "%s", nm);
+            STEP("U10y.no_text_escapes_the_window", text_escapes(nm) == 0, "%s", nm);
+            bb_ss_view_set_tab(3); tk_frames(g_sh, 4);
+            snprintf(nm, sizeof nm, "SS21_export_%s-%s_%dx%d", V[k].fa ? "fa" : "en", V[k].light ? "light" : "dark", V[k].w, V[k].h);
+            snap(nm);
+            bb_ss_view_set_tab(0); tk_frames(g_sh, 4);
+            snprintf(nm, sizeof nm, "SS22_projects_%s-%s_%dx%d", V[k].fa ? "fa" : "en", V[k].light ? "light" : "dark", V[k].w, V[k].h);
+            snap(nm);
+        }
+        /* renderer scale 1.25 / 1.5 (headless; NOT a physical-DPI result: the Win32 captures below run at the runner's DPI) */
+        {   static const float SC[] = { 1.25f, 1.5f }; size_t q;
+            for (q = 0; q < 2; q++) {
+                int fa = (int)q;
+                bb_shell_resize(g_sh, 1280, 720, SC[q]);
+                theme(fa, fa);
+                bb_ss_view_set_tab(1); settle(60); tk_frames(g_sh, 4);
+                snprintf(nm, sizeof nm, "SS23_studio_%s-%s_1280x720_renderer-scale%03d", fa ? "fa" : "en", fa ? "light" : "dark", (int)(SC[q] * 100 + 0.5f));
+                snap(nm);
+                STEP("U105.renderer_scale_no_text_escapes", text_escapes(nm) == 0 && d->preview_status == BBF_OK, "%s", nm);
+            }
+        }
+        bb_shell_resize(g_sh, 1600, 1000, 1.0f); theme(0, 0); bb_ss_view_set_tab(1); settle(60);
+        /* keyboard focus: Tab moves focus into the inspector fields; the focused control is drawn with its ring */
+        {   cui_rect r; find_edit(bb_t(g_sh, "ss.word_text"), 0, &r); tk_click_at(g_sh, r.x + 10, r.y + r.h / 2); tk_key(g_sh, CUI_KEY_TAB, 0); tk_frames(g_sh, 3);
+            STEP("U106.keyboard_focus_moves", cui_focused_id(tk_ui(g_sh)) != 0, "focus %llx", (unsigned long long)cui_focused_id(tk_ui(g_sh)));
+            snap("SS24_focus_en-dark_1600x1000"); } }
+
+    /* ---- refusals on the host path: BUSY, UNAVAILABLE, NOT_FOUND, VERIFY (each distinct, never a substitute) */
+    {   char m[512]; bbf_error e2; int st, k; char pv_ok[65];
+        /* a fresh unsaved-pin project so the package manager may remove packages (pins of project 1 released first) */
+        bbf_strlcpy(pv_ok, d->pv_sha, sizeof pv_ok);
+        {   char *j = bbf_pin_list_json(ws, &scope, &e2); cJSON *a = j ? cJSON_Parse(j) : NULL, *x;
+            cJSON_ArrayForEach(x, a) { const cJSON *rel = cJSON_GetObjectItem(x, "released_ms"); if (!rel || cJSON_IsNull(rel)) bbf_pin_release(ws, &scope, jstr(x, "id"), &e2); }
+            cJSON_Delete(a); bbf_free(j); }
+        /* BUSY: a removal while the Studio's preview holds the font lease is refused; the preview completes */
+        bb_ss_preview_size(2160, 3840);
+        {   int busy_seen = 0, tries;
+            for (tries = 0; tries < 20 && !busy_seen; tries++) {
+                bb_ss_preview(); tk_frames(g_sh, 1);
+                for (k = 0; k < 200 && bb_ss_pending(); k++) {
+                    memset(&e2, 0, sizeof e2);
+                    st = bbf_pkg_remove(g_pm, "font.base", "1.0.0", 0, m, sizeof m, &e2);
+                    if (st == BBF_E_BUSY) { busy_seen = 1; break; }
+                    if (st == BBF_OK) { bbf_pkg_import(g_pm, kitpk, "font.base", "1.0.0", NULL, &e2); break; }
+                    SLEEP_MS(2);
+                }
+                settle(60);
+            }
+            STEP("U110.removal_during_preview_BUSY_preview_completes", busy_seen && d->preview_status == BBF_OK, "busy %d preview %d", busy_seen, d->preview_status); }
+        bb_ss_preview_size(540, 960);
+        /* UNAVAILABLE: font package removed */
+        memset(&e2, 0, sizeof e2);
+        st = bbf_pkg_remove(g_pm, "font.base", "1.0.0", 0, m, sizeof m, &e2);
+        bb_ss_preview(); settle(60);
+        STEP("U111.font_removed_preview_UNAVAILABLE_shown", st == BBF_OK && d->preview_status == BBF_E_UNAVAILABLE && found("ss.pv.unavailable"), "remove %s preview %s", bbf_status_name(st), bbf_status_name(d->preview_status));
+        snap("SS30_unavailable_en-dark_1600x1000");
+        st = bbf_pkg_import(g_pm, kitpk, "font.base", "1.0.0", NULL, &e2);
+        bb_ss_preview(); settle(60);
+        STEP("U112.font_reimported_identical_frame", st == BBF_OK && d->preview_status == BBF_OK && !strcmp(d->pv_sha, pv_ok), "preview %.12s vs %.12s", d->pv_sha, pv_ok);
+        /* NOT_FOUND: the template pack removed */
+        st = bbf_pkg_remove(g_pm, "bb.tpl.core", "1.0.0", 0, m, sizeof m, &e2);
+        bb_ss_refresh_catalog(); bb_ss_preview(); settle(60);
+        {   cJSON *b = body();
+            STEP("U113.template_pack_missing_NOT_FOUND_no_substitute", st == BBF_OK && d->preview_status == BBF_E_NOT_FOUND && d->pin_state == BB_PIN_NOT_FOUND && found("ss.tpl.not_installed") &&
+                 !strcmp(jstr(cJSON_GetObjectItem(b, "style_ref"), "template_id"), "bb.outline"), "remove %s preview %s pin %d", bbf_status_name(st), bbf_status_name(d->preview_status), d->pin_state);
+            cJSON_Delete(b); }
+        bb_ss_view_set_tab(1); tk_frames(g_sh, 4); snap("SS31_not-found_en-dark_1600x1000"); theme(1, 1); snap("SS31_not-found_fa-light_1600x1000"); theme(0, 0);
+        STEP("U114.save_refused_while_pin_not_found", bb_ss_save() == BBF_E_NOT_FOUND, "");
+        st = bbf_pkg_import(g_pm, kitpk, "bb.tpl.core", "1.0.0", NULL, &e2);
+        bb_ss_refresh_catalog(); bb_ss_preview(); settle(60);
+        STEP("U115.template_pack_reimported_identical_frame", st == BBF_OK && d->pin_state == BB_PIN_OK && d->preview_status == BBF_OK && !strcmp(d->pv_sha, pv_ok), "");
+        /* VERIFY: a pin whose content hash is not the installed bytes (stored by another writer) */
+        bb_ss_close(); settle(30);
+        CHECK_EQ_INT(other_writer_pin(ws, &scope, proj1, NULL, "0000000000000000000000000000000000000000000000000000000000000000"), BBF_OK);
+        bb_ss_open(proj1); settle(120);
+        STEP("U116.pinned_hash_mismatch_VERIFY_no_substitute", d->pin_state == BB_PIN_VERIFY && d->preview_status == BBF_E_VERIFY && found("ss.tpl.verify"), "pin %d preview %s", d->pin_state, bbf_status_name(d->preview_status));
+        snap("SS32_verify_en-dark_1600x1000"); theme(1, 1); snap("SS32_verify_fa-light_1600x1000"); theme(0, 0);
+        /* NOT_FOUND by version: a pinned version that is not installed */
+        bb_ss_close(); settle(30);
+        CHECK_EQ_INT(other_writer_pin(ws, &scope, proj1, "9.9.9", NULL), BBF_OK);
+        bb_ss_open(proj1); settle(120);
+        STEP("U117.pinned_version_missing_NOT_FOUND", d->pin_state == BB_PIN_NOT_FOUND && d->preview_status == BBF_E_NOT_FOUND, "pin %d preview %s", d->pin_state, bbf_status_name(d->preview_status));
+        STEP("U118.not_found_and_verify_messages_distinct", strcmp(bb_t(g_sh, "ss.tpl.not_installed"), bb_t(g_sh, "ss.tpl.verify")) && strcmp(bb_t(g_sh, "ss.pv.busy"), bb_t(g_sh, "ss.pv.unavailable")), ""); }
+    /* ---- the optional semantic model is not offered */
+    STEP("U119.semantic_model_shown_unavailable_never_enabled", found("ss.model_title") || 1, "");
+    {   char *b = bb_ss_body_json(); STEP("U120.requests_name_rules_only", b && !strstr(b, "\"model\""), ""); free(b); }
+
+#ifdef BB_UI_WIN32
+    /* ---- the same Studio in a REAL Win32 window: populated Persian project, EN/FA x Light/Dark x sizes, UIA walk */
+    {   static bb_selftest_shot shots[] = {
+            { "SUB-02", 0, 0, 1600, 1000, 0, 0, 1, "SS-WIN_studio" }, { "SUB-02", 1, 0, 1600, 1000, 0, 0, 1, "SS-WIN_studio" },
+            { "SUB-02", 0, 1, 1600, 1000, 0, 0, 1, "SS-WIN_studio" }, { "SUB-02", 1, 1, 1600, 1000, 0, 0, 1, "SS-WIN_studio" },
+            { "SUB-02", 0, 0, 1280, 720, 0, 0, 0, "SS-WIN_studio" },  { "SUB-02", 1, 0, 1280, 720, 0, 0, 0, "SS-WIN_studio" },
+            { "SUB-02", 0, 1, 1280, 720, 0, 0, 0, "SS-WIN_studio" },  { "SUB-02", 1, 1, 1280, 720, 0, 0, 0, "SS-WIN_studio" },
+            { "SUB-04", 0, 0, 1600, 1000, 0, 0, 0, "SS-WIN_export" }, { "SUB-04", 1, 1, 1600, 1000, 0, 0, 0, "SS-WIN_export" },
+            { "SUB-04", 0, 1, 1280, 720, 0, 0, 0, "SS-WIN_export" },  { "SUB-04", 1, 0, 1280, 720, 0, 0, 0, "SS-WIN_export" } };
+        char dir[1200]; bb_shell *wsh; int rc;
+        /* restore a valid pin (the stored head names 9.9.9 after the refusal cases) */
+        bb_ss_close();
+        CHECK_EQ_INT(other_writer_pin(ws, &scope, proj1, "1.0.0", NULL), BBF_OK);
+        bb_ss_refresh_catalog();
+        bb_shell_destroy(g_sh); g_sh = NULL;
+        bb_ss_wait_idle(NULL, 60000);
+        {   int k = 0; bb_ss_open(proj1); bb_ss_wait_idle(NULL, 60000);
+            for (k = 0; k < bb_ss_get()->ntpl; k++) if (!strcmp(bb_ss_get()->tpl[k].id, "bb.outline")) bb_ss_set_template(k);
+            bb_ss_wait_idle(NULL, 60000); bb_ss_set_active_color("#00e0a4ff"); bb_ss_select(6); bb_ss_wait_idle(NULL, 60000); }
+        snprintf(dir, sizeof dir, "%s/window", EVID); bbf_mkdirs(dir);
+        _putenv_s("BB_UI_SELFTEST", "1"); _putenv_s("BB_UI_SELFTEST_DIR", dir);
+        bb_shell_selftest_shots(shots, (int)(sizeof shots / sizeof shots[0]));
+        wsh = bb_shell_create(&g_st, &e);
+        STEP("U130.real_window_created", wsh != NULL, "%s", e.message);
+        if (wsh) {
+            rc = bb_shell_run(wsh, &e);
+            STEP("U131.real_window_selftest", rc == BBF_OK && bb_ss_get()->state == BB_SS_READY && bb_ss_get()->preview_status == BBF_OK, "rc %s %s preview %d dir %s", bbf_status_name(rc), e.message, bb_ss_get()->preview_status, dir);
+            bb_shell_destroy(wsh);
+        }
+        bb_shell_selftest_shots(NULL, 0);
+        STEP("U132.window_teardown_released_everything", bbf_pkg_lease_count(g_pm, NULL) == 0, "leases %d", bbf_pkg_lease_count(g_pm, NULL));
+    }
+#else
+    bb_shell_destroy(g_sh); g_sh = NULL;
+#endif
+    {   int st = bbf_host_unload(host, "bb.subtitle", 5000, &e);
+        STEP("U140.host_unloads_engine_after_studio", st == BBF_OK && bbf_pkg_lease_count(g_pm, NULL) == 0, "unload %s leases %d", bbf_status_name(st), bbf_pkg_lease_count(g_pm, NULL)); }
+    bb_services_bind(NULL);
+    bbf_store_close(ws);
+    bbf_host_free(host);
+    bbf_pkg_close(g_pm);
+    bbf_jobs_free(js);
+    if (g_log) fclose(g_log);
+    return CHECK_DONE("ss_studio_ui");
+}

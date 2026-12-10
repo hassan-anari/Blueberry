@@ -94,6 +94,13 @@ if(BB_UI_NATIVE)
     target_compile_definitions(test_ui_calendar PRIVATE BB_TEST_WORK_DIR="${CMAKE_BINARY_DIR}/test-work" BB_UI_EVIDENCE="${BB_UI_EVIDENCE}")
     target_link_libraries(test_ui_calendar PRIVATE cui::cui bb_dep_cjson)
     set_tests_properties(test_ui_calendar PROPERTIES TIMEOUT 600)
+    # PH03-W03-A-R01 CAL-06 regression: explicit ui.calendar independent of language / direction, one segment order on
+    # Settings and Calendar, pointer clicks in every look x system x view, repeated language changes, restart (real
+    # settings file + real storage)
+    bb_add_test(test_ui_calendar_pref ui test_ui_calendar_pref.c)
+    target_compile_definitions(test_ui_calendar_pref PRIVATE BB_TEST_WORK_DIR="${CMAKE_BINARY_DIR}/test-work" BB_UI_EVIDENCE="${BB_UI_EVIDENCE}")
+    target_link_libraries(test_ui_calendar_pref PRIVATE cui::cui bb_dep_cjson)
+    set_tests_properties(test_ui_calendar_pref PROPERTIES TIMEOUT 600)
     if(WIN32)
       # populated PLAN-01 / PLAN-04 on the REAL Win32 window (engineering evidence: screenshots + UIA, not G-OWNER)
       set(BB_UI_WINDOW_EVIDENCE ${CMAKE_BINARY_DIR}/ui-window-w01)
@@ -115,6 +122,13 @@ if(BB_UI_NATIVE)
         BB_UI_WINDOW_EVIDENCE="${BB_UI_WINDOW_EVIDENCE_W03A}")
       target_link_libraries(test_ui_calendar_window PRIVATE cui::cui bb_dep_cjson)
       set_tests_properties(test_ui_calendar_window PROPERTIES TIMEOUT 900)
+      # PH03-W03-A-R01 CAL-06 on the REAL Win32 window: populated PLAN-02 before / after switching the calendar
+      # preference, every look, Month / Week / List, process restarts over the real settings file
+      bb_add_test(test_ui_calendar_pref_window ui test_ui_calendar_pref_window.c)
+      target_compile_definitions(test_ui_calendar_pref_window PRIVATE BB_TEST_WORK_DIR="${CMAKE_BINARY_DIR}/test-work"
+        BB_UI_WINDOW_EVIDENCE="${BB_UI_WINDOW_EVIDENCE_W03A}")
+      target_link_libraries(test_ui_calendar_pref_window PRIVATE cui::cui bb_dep_cjson)
+      set_tests_properties(test_ui_calendar_pref_window PROPERTIES TIMEOUT 1500)
     endif()
   endif()
   # Phase 03 UI-POLISH-04..07: tooltips (CUI patch 0006), header icon buttons, shared Back, Overview header

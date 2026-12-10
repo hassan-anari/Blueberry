@@ -95,13 +95,16 @@ jobs:
           ctest --test-dir build --output-on-failure -L ui --output-junit "$PWD/evidence/ctest-ui-junit.xml" 2>&1 | tee evidence/ctest-ui.log
           rc=${PIPESTATUS[0]}
           set -e
-          grep -E "PASS test_ui|FAIL test_ui|CAL-T|ui selftest|ui_calendar_window|ui_content_window|tests passed|tests failed" evidence/ctest-ui.log | sed 's/^[0-9]*: //' | tee evidence/w03a_summary.txt
+          grep -E "PASS test_ui|FAIL test_ui|CAL-T|CAL06-R0|cal06 phase|ui selftest|ui_calendar_window|ui_content_window|tests passed|tests failed" evidence/ctest-ui.log | sed 's/^[0-9]*: //' | tee evidence/w03a_summary.txt
           n=$(grep -c '<testcase' evidence/ctest-ui-junit.xml || true); echo "ui_testcases=$n" | tee -a evidence/w03a_summary.txt
-          for t in test_ui_calendar test_ui_calendar_window test_ui_content test_ui_content_bounds test_ui_content_window test_ui_router test_ui_i18n; do
+          for t in test_ui_calendar test_ui_calendar_pref test_ui_calendar_pref_window test_ui_calendar_window test_ui_content test_ui_content_bounds test_ui_content_window test_ui_router test_ui_i18n; do
             grep -q "name=\"$t\"" evidence/ctest-ui-junit.xml || { echo "::error::suite $t did not run"; exit 1; }
           done
           ls evidence/ui-window-w03a/*.png 2>/dev/null | wc -l | sed 's/^/ui_window_w03a_png=/' | tee -a evidence/w03a_summary.txt
           ls evidence/ui/W03A_*.png 2>/dev/null | wc -l | sed 's/^/headless_w03a_png=/' | tee -a evidence/w03a_summary.txt
+          ls evidence/ui-window-w03a/cal06/*/*.png 2>/dev/null | wc -l | sed 's/^/ui_window_cal06_png=/' | tee -a evidence/w03a_summary.txt
+          ls evidence/ui/W03A_CAL06_*.png 2>/dev/null | wc -l | sed 's/^/headless_cal06_png=/' | tee -a evidence/w03a_summary.txt
+          grep -hoE "(CAL06-R0|cal06 phase)[^&<]*" evidence/ctest-ui.log evidence/ctest-ui-junit.xml | sed 's/^[0-9]*: //' > evidence/cal06_summary.txt || true
           exit $rc
       - name: Smoke + native self-test (shipped shell, no workspace)
         if: always()

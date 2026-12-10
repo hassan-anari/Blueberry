@@ -1,0 +1,292 @@
+name: phase06-semantic-model-fp32
+# PH06-J-MODEL03 optional FP32 product readiness (criteria: docs/development/phase06/agents/J-MODEL/J-MODEL03_CRITERIA.md,
+# committed before this workflow first ran). Owner: J-MODEL. Started by the push that adds/changes
+# engines/semantic/ci/fp32.trigger (dispatch-only workflows are not registered on a non-default branch), or by dispatch.
+#   fp32       Windows: FP32 (frozen pin) through the Foundation services route on the accepted static-CRT runtime
+#              (cached build of run 48581093626/48593536597, identity checked) with NO VC++ package, REAL package manager
+#              (test trust), REAL trust gate, REAL host: memory stages M1-M5, latency L1-L4, admission E1/E2, cancel C1-C3,
+#              fallback F1-F3, retention R2 (sem_svc_probe j3, two processes); quality Q1/Q2; package identity, download
+#              and installed sizes, packaging reproducibility I1.
+#   ortrebuild Windows: one independent from-source rebuild of the static-CRT ONNX Runtime without cache (I2), compared
+#              with the accepted identity. Informational, reported as found.
+# No weights, no runtime binaries in artifacts (JSON/text evidence only). No production trust, no activation, no signing.
+on:
+  workflow_dispatch:
+  push:
+    branches: [phase06/semantic-model]
+    paths: ["engines/semantic/ci/fp32.trigger"]
+
+concurrency:
+  group: phase06-semantic-model-fp32-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  PYTHONIOENCODING: utf-8
+  PYTHONUTF8: "1"
+  SEM: engines/semantic
+  ORT_VERSION: "1.32.0"
+  ORT_ZIP_SHA256: aaa1d04fcf86bd31e84b90bc0cbde80e632bd0720dcc5d8ba05c4fe45c09d127
+  ORT_STATIC_SHA256: 5ce3f3fa46c48c85e15158d8282ebe3af1e0281a66e0f3f643cac62c925f3794
+  ORT_STATIC_COMMIT: fab30a46491a40f5e4c968b80e8a59acbbb91b53
+  ORT_DEPS_SHA256: 55d7f2e164b3df46db354d945c028993e301c3dc73b8b8c53b9eae8fd0c129cf
+  PIN_FP32: 189cd1a588b9c7c18bb564a51638d0a5c65646d6d3aa4342a75e3eee89e3f6c2
+
+jobs:
+  fp32:
+    name: Windows x64 - FP32 services route on the static runtime (resources, lifecycle, quality, identity)
+    runs-on: windows-2025
+    timeout-minutes: 150
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065   # v5.6.0
+        with:
+          python-version: "3.12"
+      - name: Machine
+        run: |
+          New-Item -ItemType Directory -Force ev, out | Out-Null
+          "source_sha=${{ github.sha }} run=${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }} attempt=${{ github.run_attempt }}" | Tee-Object ev/run.txt
+          python $env:SEM/ci/cpu_family.py ev/cpu.json
+          [Environment]::OSVersion.VersionString | Tee-Object ev/os.txt
+          Get-CimInstance Win32_ComputerSystem | Select-Object TotalPhysicalMemory, NumberOfLogicalProcessors | Format-List | Out-String | Tee-Object -Append ev/os.txt
+      - uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: ort-static-out
+          key: ort-static-1.32.0-mt-v1
+          fail-on-cache-miss: true
+      - name: Accepted static-CRT runtime identity (J-MODEL02 run 48593536597)
+        run: |
+          $h = (Get-FileHash ort-static-out/onnxruntime.dll -Algorithm SHA256).Hash.ToLower()
+          $p = Get-Content ort-static-out/provenance.json -Raw | ConvertFrom-Json
+          "static onnxruntime.dll $h $((Get-Item ort-static-out/onnxruntime.dll).Length) B; provenance commit $($p.commit) deps $($p.deps_txt_sha256)" | Tee-Object ev/runtime_identity.txt
+          if ($h -ne $env:ORT_STATIC_SHA256 -or $p.commit -ne $env:ORT_STATIC_COMMIT -or $p.deps_txt_sha256 -ne $env:ORT_DEPS_SHA256) { throw "not the accepted static runtime" }
+      - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c   # v2.34.0
+        with:
+          msystem: UCRT64
+          release: true
+          update: false
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: msys2-pkg-cache
+          key: msys2-ucrt64-${{ hashFiles('tools/ci/msys2-ucrt64.lock') }}
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: deps-cache
+          key: bb-deps-${{ hashFiles('cmake/BBDepsLock.cmake') }}
+      - name: Official ONNX Runtime 1.32.0 zip (headers only)
+        run: |
+          Invoke-WebRequest "https://github.com/microsoft/onnxruntime/releases/download/v$env:ORT_VERSION/onnxruntime-win-x64-$env:ORT_VERSION.zip" -OutFile ort.zip
+          $h = (Get-FileHash ort.zip -Algorithm SHA256).Hash.ToLower(); if ($h -ne $env:ORT_ZIP_SHA256) { throw "onnxruntime zip hash $h" }
+          Expand-Archive ort.zip -DestinationPath . ; Rename-Item "onnxruntime-win-x64-$env:ORT_VERSION" ort
+      - name: Build Foundation (test trust) + svcprobe, component CLI + plugin + tests (locked MinGW-w64 UCRT, static)
+        shell: msys2 {0}
+        run: |
+          set -eo pipefail
+          bash tools/ci/msys2_install_locked.sh tools/ci/msys2-ucrt64.lock msys2-pkg-cache 2>&1 | tail -1
+          gcc --version | head -1 | tee ev/toolchain.txt
+          cmake -S . -B fb -G Ninja -DCMAKE_BUILD_TYPE=Release -DBB_FETCH_DEPS=ON -DBB_BUILD_TESTS=ON -DBB_WERROR=OFF \
+            -DBB_DEPS_DIR="$PWD/deps-cache" -DCMAKE_EXE_LINKER_FLAGS="-static" -DCMAKE_SHARED_LINKER_FLAGS="-static-libgcc -static" \
+            -DCMAKE_PROJECT_INCLUDE="$PWD/$SEM/tests/svcprobe/svc_inject.cmake" > ev/configure.txt 2>&1 || { tail -40 ev/configure.txt; exit 1; }
+          cmake --build fb --target sem_svc_probe -j4 2>&1 | tail -1
+          cmake -S $SEM -B semb -G Ninja -DCMAKE_BUILD_TYPE=Release -DBBSEM_ORT_INCLUDE="$PWD/ort/include" \
+            -DCMAKE_EXE_LINKER_FLAGS="-static" -DCMAKE_SHARED_LINKER_FLAGS="-static-libgcc -static" > /dev/null
+          cmake --build semb 2>&1 | grep -E "error" || true
+          semb/bbsem_tests.exe $SEM/tests/fixtures semb/bbss_fake.dll "$RUNNER_TEMP/semtests" contracts/v1/fixtures/native 2>&1 | tail -1 | tee ev/component_tests.txt
+          (cd semb && sha256sum bbsem.exe bbss_ort.dll bbsem_tests.exe) | tee ev/binaries_sha256.txt
+          fb/sem_svc_probe.exe fake 2>&1 | tee ev/svc_fake.txt | tail -1
+      - uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: model-cache
+          key: sem-model-f2-none
+          restore-keys: sem-model-f2-
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
+      - name: FP32 model folder (exact pin) + static runtime package payload (no VC++ files) + path-route bundle
+        run: |
+          $ErrorActionPreference = "Stop"
+          if ((Get-FileHash model-cache/shenavasanj_fp32.onnx -Algorithm SHA256).Hash.ToLower() -ne $env:PIN_FP32) { throw "fp32 pin" }
+          New-Item -ItemType Directory -Force C:\m\fp32, rtpkg, out/st | Out-Null
+          Copy-Item model-cache/shenavasanj_fp32.onnx, model-cache/vocab.txt C:\m\fp32\
+          python $env:SEM/packaging/make_packages.py descriptor --onnx C:\m\fp32\shenavasanj_fp32.onnx --vocab C:\m\fp32\vocab.txt --variant fp32 --out C:\m\fp32\bbsem-model.json
+          Copy-Item semb/bbss_ort.dll rtpkg/; Copy-Item ort-static-out/onnxruntime.dll rtpkg/bb_onnxruntime_mt.dll
+          python -m pip install -q pefile==2024.8.26
+          python -c "import pefile,json,os;own=set(os.listdir('rtpkg'));imp=set();[imp.update(e.dll.decode().lower() for n in own for pe in [pefile.PE(os.path.join('rtpkg',n))] for e in getattr(pe,'DIRECTORY_ENTRY_IMPORT',[])+getattr(pe,'DIRECTORY_ENTRY_DELAY_IMPORT',[]))];json.dump(sorted(i for i in imp if i not in {o.lower() for o in own}),open('ev/sysimports_static.json','w'))"
+          Get-Content ev/sysimports_static.json
+          Copy-Item semb/bbss_ort.dll, ort-static-out/onnxruntime.dll out/st/
+          @'
+          import json, hashlib, os
+          d = "out/st"; ent = lambda n: {"name": n, "bytes": os.path.getsize(os.path.join(d, n)), "sha256": hashlib.sha256(open(os.path.join(d, n), "rb").read()).hexdigest()}
+          o = ent("onnxruntime.dll"); o["role"] = "runtime"
+          json.dump({"schema": "blueberry.internal.semantic_runtime.v1", "runtime_id": "ort-1.32.0-cpu-win-x64-staticcrt-engineering",
+                     "activation": "engineering-candidate-not-activated", "trust": "NONE - engineering equivalence only",
+                     "plugin": ent("bbss_ort.dll"), "load_order": [o]}, open(os.path.join(d, "bbsem-runtime.json"), "w"), indent=1)
+          '@ | python -
+      - name: J3 - FP32 through the services route (prepare process, then measure process), unload_policy process
+        run: |
+          $env:SEM_J3_BASE = "$env:RUNNER_TEMP\semj3"; $env:SEM_SVC_POLICY = "process"
+          $env:SEM_J3_PHASE = "prepare"
+          fb/sem_svc_probe.exe j3 C:/m/fp32 "$((Resolve-Path rtpkg).Path)" ev/sysimports_static.json bb_onnxruntime_mt.dll ev/j3_prepare.json 2>&1 | Tee-Object ev/j3_prepare.txt
+          "j3 prepare exit $LASTEXITCODE" | Tee-Object -Append ev/status.txt
+          $env:SEM_J3_PHASE = "measure"
+          fb/sem_svc_probe.exe j3 C:/m/fp32 "$((Resolve-Path rtpkg).Path)" ev/sysimports_static.json bb_onnxruntime_mt.dll ev/j3.json 2>&1 | Tee-Object ev/j3.txt
+          "j3 measure exit $LASTEXITCODE" | Tee-Object -Append ev/status.txt
+          exit 0
+      - name: Q1/Q2 - FP32 on the static runtime vs the frozen PyTorch FP32 reference; services route vs path route
+        run: |
+          New-Item -ItemType Directory -Force ev/q | Out-Null
+          semb/bbsem.exe eval $env:SEM/eval/semantic_eval_fa.jsonl ev/q/fp32_static_eval.jsonl --provider model --model C:\m\fp32 --plugin out/st/bbss_ort.dll --threads 4 2>&1 | Select-Object -Last 2 | Tee-Object ev/q/eval_log.txt
+          "eval exit $LASTEXITCODE" | Tee-Object -Append ev/status.txt
+          python $env:SEM/ci/compare_scores.py $env:SEM/eval/fp32_reference.jsonl ev/q/fp32_static_eval.jsonl 0.0001 --label "Q1 static-CRT ORT FP32 vs PyTorch FP32 (frozen reference, G3 tolerance)" --json ev/q/q1.json 2>&1 | Tee-Object ev/q/q1.txt
+          "q1 exit $LASTEXITCODE" | Tee-Object -Append ev/status.txt
+          @'
+          import json, sys
+          j3 = json.load(open("ev/j3.json", encoding="utf-8"))
+          svc = [float(x) for x in j3["Q2_services_fa001"].split()[2:]]
+          path = next(json.loads(l) for l in open("ev/q/fp32_static_eval.jsonl", encoding="utf-8") if json.loads(l)["id"] == "fa001")["scores"]
+          d = max(abs(a - b) for a, b in zip(svc, path)) if len(svc) == len(path) else 1e9
+          r = {"services": svc, "path": path, "max_abs_diff": d, "tolerance": 5.000001e-6, "verdict": "PASS" if d <= 5.000001e-6 else "FAIL"}
+          json.dump(r, open("ev/q/q2.json", "w"), indent=1); print("Q2 services vs path route, fa001:", r["verdict"], "max_abs_diff", d)
+          '@ | python - 2>&1 | Tee-Object ev/q/q2.txt
+      - name: I1 - package identities, actual download/installed sizes, packaging reproducibility (built twice; never uploaded)
+        run: |
+          $ErrorActionPreference = "Stop"
+          New-Item -ItemType Directory -Force C:\m\pkgsrc | Out-Null
+          Copy-Item C:\m\fp32\shenavasanj_fp32.onnx, C:\m\fp32\vocab.txt C:\m\pkgsrc\
+          foreach ($n in 1, 2) {
+            python $env:SEM/packaging/make_packages.py model --onnx-dir C:\m\pkgsrc --variant fp32 --license model-cache\LICENSE --out "C:\dist$n" --source-sha "${{ github.sha }}" --run-url "" | Out-Null
+            if ($LASTEXITCODE) { throw "model package $n" } }
+          @'
+          import hashlib, io, json, os, zipfile
+          def sha(b): return hashlib.sha256(b).hexdigest()
+          def rt_zip():
+              files = {"bin/bbss_ort.dll": open("rtpkg/bbss_ort.dll", "rb").read(), "bin/bb_onnxruntime_mt.dll": open("rtpkg/bb_onnxruntime_mt.dll", "rb").read()}
+              buf = io.BytesIO()
+              with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as z:
+                  for rel in sorted(files):
+                      zi = zipfile.ZipInfo(rel, date_time=(2026, 12, 9, 0, 0, 0)); zi.compress_type = zipfile.ZIP_DEFLATED; zi.external_attr = 0o644 << 16
+                      z.writestr(zi, files[rel])
+              return buf.getvalue(), files
+          a1, f = rt_zip(); a2, _ = rt_zip()
+          s1 = json.load(open(r"C:\dist1\SIZES.json")); s2 = json.load(open(r"C:\dist2\SIZES.json"))
+          m = s1["bb.semantic.shenavasanj-fp32"]
+          d = r"C:\dist1\packages\bb.semantic.shenavasanj-fp32"; d2 = r"C:\dist2\packages\bb.semantic.shenavasanj-fp32"
+          same = all(open(os.path.join(d, n), "rb").read() == open(os.path.join(d2, n), "rb").read() for n in os.listdir(d))
+          r = {"model_package": {k: m[k] for k in ("id", "version", "archive_bytes", "archive_sha256", "installed_bytes", "manifest_sha256")} | {"files": m["files"]},
+               "model_package_rebuild_identical": same and s1 == s2,
+               "runtime_package_payload": {"archive_bytes": len(a1), "archive_sha256": sha(a1), "installed_bytes": sum(len(v) for v in f.values()),
+                                           "files": {k: {"bytes": len(v), "sha256": sha(v)} for k, v in f.items()}, "rebuild_identical": a1 == a2,
+                                           "note": "engineering payload archive (deterministic zip, same layout as the svcprobe runtime package files); manifest + signature add < 4 KiB"},
+               }
+          r["download_bytes_total"] = r["model_package"]["archive_bytes"] + r["runtime_package_payload"]["archive_bytes"]
+          r["installed_bytes_total"] = r["model_package"]["installed_bytes"] + r["runtime_package_payload"]["installed_bytes"]
+          r["verdict_I1"] = "PASS" if r["model_package_rebuild_identical"] and r["runtime_package_payload"]["rebuild_identical"] else "FAIL"
+          json.dump(r, open("ev/package_identity.json", "w"), indent=1)
+          print(json.dumps({k: v for k, v in r.items() if k != "model_package"}, indent=1)); print("model package", {k: r["model_package"][k] for k in ("archive_bytes", "installed_bytes", "manifest_sha256", "archive_sha256")})
+          '@ | python - 2>&1 | Tee-Object ev/package_identity.txt
+          Remove-Item -Recurse -Force C:\dist1, C:\dist2
+      - name: Verdict table
+        if: always()
+        run: |
+          @'
+          import json, os, re
+          rows = []
+          for f in ("ev/j3.txt",):
+              if os.path.exists(f):
+                  for l in open(f, encoding="utf-8", errors="replace"):
+                      m = re.match(r"^(PASS|FAIL) (\S+)\s+(.*)$", l.rstrip())
+                      if m: rows.append((m.group(2), m.group(1), m.group(3)[:300]))
+          for name, f in (("Q1", "ev/q/q1.txt"), ("Q2", "ev/q/q2.json"), ("I1", "ev/package_identity.json")):
+              if not os.path.exists(f): rows.append((name, "NOT RUN", "")); continue
+              t = open(f, encoding="utf-8", errors="replace").read()
+              if name == "Q1": rows.append((name, "FAIL" if "FAIL" in t else "PASS", t.strip().splitlines()[-1][:300] if t.strip() else ""))
+              elif name == "Q2": j = json.loads(t); rows.append((name, j["verdict"], "max_abs_diff %g" % j["max_abs_diff"]))
+              else: j = json.loads(t); rows.append((name, j["verdict_I1"], "download %d B, installed %d B" % (j["download_bytes_total"], j["installed_bytes_total"])))
+          with open("ev/VERDICTS.md", "w", encoding="utf-8") as o:
+              o.write("| Id | Verdict | Detail |\n|---|---|---|\n")
+              for r in rows: o.write("| %s | %s | %s |\n" % (r[0], r[1], r[2].replace("|", "/")))
+          print(open("ev/VERDICTS.md", encoding="utf-8").read())
+          '@ | python -
+          Get-ChildItem ev -Recurse -File | ForEach-Object { "{0}  {1}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(), (Resolve-Path -Relative $_.FullName) } | Out-File "$env:RUNNER_TEMP/SHA256SUMS.txt"
+          Move-Item -Force "$env:RUNNER_TEMP/SHA256SUMS.txt" ev/SHA256SUMS.txt
+          if (Get-ChildItem ev -Recurse -Include *.onnx, *.ort, *.dll, *.exe, *.safetensors, *.zip) { throw "binary in evidence" }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: semantic-model-fp32
+          path: ev
+          retention-days: 30
+
+  ortrebuild:
+    name: Windows x64 - independent static-CRT ONNX Runtime rebuild (I2, no cache)
+    runs-on: windows-2025
+    timeout-minutes: 340
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          sparse-checkout: engines/semantic/ci
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065   # v5.6.0
+        with:
+          python-version: "3.12"
+      - uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: ort-static-out
+          key: ort-static-1.32.0-mt-v1
+          fail-on-cache-miss: true
+      - name: Rebuild from the release tag with the recorded flags (no cache)
+        run: |
+          $ErrorActionPreference = "Stop"
+          New-Item -ItemType Directory -Force ev | Out-Null
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -format json | ConvertFrom-Json
+          $gen = @{ 17 = "Visual Studio 17 2022"; 18 = "Visual Studio 18 2026" }[([version]$vs[0].installationVersion).Major]
+          $msvc = (Get-Content "$($vs[0].installationPath)\VC\Auxiliary\Build\Microsoft.VCToolsVersion.default.txt").Trim()
+          git clone -q --depth 1 --branch "v$env:ORT_VERSION" https://github.com/microsoft/onnxruntime ort-src
+          $commit = (git -C ort-src rev-parse HEAD).Trim(); $deps = (Get-FileHash ort-src/cmake/deps.txt -Algorithm SHA256).Hash.ToLower()
+          $prev = Get-Content ort-static-out/provenance.json -Raw | ConvertFrom-Json
+          @{ commit = $commit; deps_txt_sha256 = $deps; generator = $gen; vs = $vs[0].installationVersion; msvc_tools = $msvc; accepted = $prev } | ConvertTo-Json -Depth 4 | Tee-Object ev/rebuild_provenance.json
+          if ($commit -ne $env:ORT_STATIC_COMMIT -or $deps -ne $env:ORT_DEPS_SHA256) { throw "release tag no longer resolves to the accepted sources" }
+          git -C ort-src submodule update --init --recursive --depth 1 2>&1 | Select-Object -Last 2
+          python -m pip install -q numpy packaging
+          $t0 = Get-Date
+          python ort-src/tools/ci_build/build.py --build_dir ort-b --config Release --build_shared_lib --parallel --skip_tests `
+            --enable_msvc_static_runtime --compile_no_warning_as_error --cmake_generator "$gen" --cmake_extra_defines onnxruntime_BUILD_UNIT_TESTS=OFF *> ev/build_full.txt
+          $rc = $LASTEXITCODE
+          Get-Content ev/build_full.txt -Tail 30 | Out-File ev/build_tail.txt; Remove-Item ev/build_full.txt
+          "build exit $rc, minutes $([math]::Round(((Get-Date) - $t0).TotalMinutes, 1))" | Tee-Object ev/build_status.txt
+          if ($rc) { throw "rebuild failed" }
+      - name: Compare with the accepted identity (whole file, then PE header/sections)
+        run: |
+          python -m pip install -q pefile==2024.8.26
+          @'
+          import hashlib, json, pefile
+          a, b = "ort-static-out/onnxruntime.dll", "ort-b/Release/Release/onnxruntime.dll"
+          A, B = open(a, "rb").read(), open(b, "rb").read()
+          r = {"accepted_sha256": hashlib.sha256(A).hexdigest(), "rebuild_sha256": hashlib.sha256(B).hexdigest(), "accepted_bytes": len(A), "rebuild_bytes": len(B)}
+          r["bit_identical"] = A == B
+          pa, pb = pefile.PE(a), pefile.PE(b)
+          r["timedatestamp"] = [pa.FILE_HEADER.TimeDateStamp, pb.FILE_HEADER.TimeDateStamp]
+          secs = {}
+          for s in pa.sections:
+              n = s.Name.rstrip(b"\0").decode(); t = next((x for x in pb.sections if x.Name == s.Name), None)
+              secs[n] = {"accepted": hashlib.sha256(s.get_data()).hexdigest(), "rebuild": hashlib.sha256(t.get_data()).hexdigest() if t else None,
+                         "size": [s.SizeOfRawData, t.SizeOfRawData if t else None]}
+              secs[n]["identical"] = secs[n]["accepted"] == secs[n]["rebuild"]
+          r["sections"] = secs
+          r["imports_identical"] = sorted(e.dll for e in pa.DIRECTORY_ENTRY_IMPORT) == sorted(e.dll for e in pb.DIRECTORY_ENTRY_IMPORT)
+          json.dump(r, open("ev/rebuild_compare.json", "w"), indent=1)
+          print(json.dumps({k: v for k, v in r.items() if k != "sections"}, indent=1)); print({k: v["identical"] for k, v in secs.items()})
+          '@ | python - 2>&1 | Tee-Object ev/rebuild_compare.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: semantic-model-ortrebuild
+          path: ev
+          retention-days: 30

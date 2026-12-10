@@ -204,11 +204,42 @@ typedef struct {
     int threads;              /* inference threads (default 4) */
 } bbsem_model_spec;
 
+/* PH06-J-MODEL01 (CR-002 plan §4.6): Foundation 1.5.0 verified-runtime / exact-pin route, a separate spec so that every
+ * existing caller of bbsem_model_spec is unchanged. The model comes ONLY from the exact model package pin through the
+ * host's asset service (identity, content pin, verified bytes) and the runtime ONLY from runtime_acquire of the leased,
+ * trust-gated runtime package (plugin + ONNX Runtime + closure); no path, no environment, no search order. Product
+ * builds refuse this route (BBSEM_E_UNAVAILABLE) until the owner activates the optional model; engineering builds use
+ * it with whatever trust the host's gate establishes (test trust in CI). */
+struct bbf_host_services_v1;   /* include/bbf/bbf_interop.h (Foundation 1.5.0) */
+typedef struct {
+    int struct_size;                       /* sizeof(bbsem_model_services_spec) */
+    const struct bbf_host_services_v1 *services;
+    void *module_ctx;                      /* the calling module's host context */
+    const char *model_package_id;          /* exact model data package, e.g. "bb.semantic.shenavasanj-int8" */
+    const char *model_package_version;     /* exact version (BBF_ASSET_PIN_EXACT); never substituted */
+    const char *model_manifest_sha256;     /* optional package identity pin (64 lowercase hex) or NULL */
+    const char *runtime_id;                /* runtime package, e.g. "runtime.semantic-ort" */
+    const char *plugin_library;            /* base name of the plugin inside the runtime package, e.g. "bbss_ort.dll" */
+    const char *runtime_library;           /* base name of the runtime library, e.g. "onnxruntime.dll" */
+    int threads;
+    /* PH06-J-MODEL03 (resource-aware optional FP32 path, J-MODEL03_CRITERIA.md section 3). Appended; a caller whose
+     * struct_size ends at `threads` keeps the old behaviour (no admission check). 0 = no check. Evaluated before any
+     * model byte is read or any runtime is leased; a refusal returns BBSEM_E_NOMEM and leaves the context Rules-capable. */
+    int min_available_mib;                 /* refuse when OS-reported available physical memory is below this (product: 2048) */
+    int min_total_mib;                     /* refuse when total physical memory is below this (device suitability, product: 7168) */
+} bbsem_model_services_spec;
+#define BBSEM_MODEL_SERVICES_SPEC_V1_SIZE ((int)offsetof(bbsem_model_services_spec, min_available_mib))
+/* PH06-J-MODEL03: OS memory facts used by the admission check (also for the host's install-time suitability check).
+ * Returns 0 and fills both values in MiB, or -1 when the platform cannot report them. */
+int bbsem_system_memory_mib(int64_t *total_mib, int64_t *available_mib);
+
 typedef struct bbsem_ctx bbsem_ctx;
 bbsem_ctx *bbsem_ctx_create(const bbsem_ctx_config *cfg);
 /* Blocking model load (host job thread). Verifies descriptor, identity, sizes and SHA-256 of every file before the
  * runtime sees them. Failure leaves the context Rules-capable. A load while a model is loaded fails BUSY. */
 int bbsem_ctx_load_model(bbsem_ctx *c, const bbsem_model_spec *spec, bbsem_cancel *cancel, bbsem_err *e);
+/* Same contract as bbsem_ctx_load_model, through the Foundation services route (spec above). */
+int bbsem_ctx_load_model_services(bbsem_ctx *c, const bbsem_model_services_spec *spec, bbsem_cancel *cancel, bbsem_err *e);
 int bbsem_ctx_model_loaded(bbsem_ctx *c);
 double bbsem_ctx_model_load_ms(bbsem_ctx *c);
 /* non-destructive: BBSEM_OK when unload would succeed now, BBSEM_E_BUSY while analyses run or model results are owned */

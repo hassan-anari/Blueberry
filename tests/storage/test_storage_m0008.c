@@ -66,6 +66,7 @@ static bbf_store *unknown_op(stg_env *v, const char *name, char ws[37], bbf_scop
     if (!s || bbf_brand_create(s, "A", "fa", b1, &e)) { bbf_store_close(s); return NULL; }
     stg_scope(s, b1, s1);
     CHECK(bb_sync_link(s, ACC, TEN, DEV, &e) == BBF_OK);
+    CHECK(bb_store_set_authority(s, "admin", 1, ACC, 0, &e) == BBF_OK);   /* R01 B-2: link alone = unknown until /me; the composition root's role */
     CHECK(bb_entity_create(s, s1, "plan", NULL, "{\"title\":\"p\",\"status\":\"draft\",\"items\":[]}", cid, &r1, NULL, &e) == BBF_OK);
     drain(s, s1, &seq);
     CHECK(bb_entity_update(s, s1, "plan", cid, 1, r1.sha256, "{\"title\":\"q\",\"status\":\"draft\",\"items\":[]}", r2, op, &e) == BBF_OK);
@@ -277,6 +278,7 @@ static void test_obsolete_unchanged(stg_env *v) {
     if (!s || bbf_brand_create(s, "A", "fa", b1, &e)) { CHECK(0); bbf_store_close(s); return; }
     stg_scope(s, b1, &s1);
     CHECK(bb_sync_link(s, ACC, TEN, DEV, &e) == BBF_OK);
+    CHECK(bb_store_set_authority(s, "admin", 1, ACC, 0, &e) == BBF_OK);   /* R01 B-2: link alone = unknown until /me; the composition root's role */
     CHECK(bb_entity_create(s, &s1, "plan", NULL, "{\"title\":\"p\",\"status\":\"draft\",\"items\":[]}", cid, &r1, NULL, &e) == BBF_OK);
     drain(s, &s1, &seq);
     CHECK(bb_entity_update(s, &s1, "plan", cid, 1, r1.sha256, "{\"title\":\"p2\",\"status\":\"draft\",\"items\":[]}", &r2, op1, &e) == BBF_OK);
@@ -352,7 +354,9 @@ static int populate_at(stg_env *v, int at, const char *name, char ws[37], char o
     if (!s) { bb_stg_test_set_target_schema(M8); return 0; }
     CHECK(bbf_store_schema_version(s) == at);
     CHECK(bbf_content_create(s, &s1, "approved item", ccid, &rev, &e) == BBF_OK);
+    bb_stg_test_linked_approval_primitives(s, 1);   /* R01 B-3: an approval a pre-R01 build wrote on this linked store */
     CHECK(bbf_approval_grant(s, &s1, ccid, rev, "owner", appr, &e) == BBF_OK);
+    bb_stg_test_linked_approval_primitives(s, 0);
     CHECK(bbf_outbox_enqueue(s, &s1, "legacy_thing", ccid, 1, "legacy.op", "{\"x\":1}", lop, &e) == BBF_OK);
     bbf_store_close(s);
     bb_stg_test_set_target_schema(M8);

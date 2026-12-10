@@ -451,6 +451,7 @@ int main(void) {
 
     /* ---- W01-T10 offline edit on a linked workspace, then the storage-level exact ACK (no server) */
     CHECK_EQ_INT(bbf_sync_link(wa, "0a0a0a0a-0000-4000-8000-0000000000a1", "0b0b0b0b-0000-4000-8000-0000000000b1", "0d0d0d0d-0000-4000-8000-0000000000d1", &e), BBF_OK);
+    CHECK_EQ_INT(bb_store_set_authority(wa, "admin", 1, "0a0a0a0a-0000-4000-8000-0000000000a1", 0, &e), BBF_OK);   /* R01 B-2: link alone = unknown until /me; the composition root's role */
     bb_content_edit_now();
     bb_content_draft_set(BB_BRIEF_CTA, "DM tour for spring dates");
     CHECK_EQ_INT(bb_content_save_now(sh), BBF_OK);

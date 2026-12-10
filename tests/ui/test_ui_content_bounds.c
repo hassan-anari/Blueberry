@@ -32,6 +32,7 @@
 #define MKDIR(p) _mkdir(p)
 #else
 #include <sys/stat.h>
+int bb_store_set_authority(bbf_store *s, const char *role, int live, const char *account_id, int64_t as_of_ms, bbf_error *err);   /* storage-private (bb_stg_policy.h) */
 #define MKDIR(p) mkdir(p, 0755)
 #endif
 #ifndef BB_TEST_WORK_DIR
@@ -531,6 +532,7 @@ int main(void) {
         char c9[37], b9[37], l[200];
         CHECK_EQ_INT(bbf_sync_link(wa, "0a0a0a0a-0000-4000-8000-0000000000a1", "0b0b0b0b-0000-4000-8000-0000000000b1",
                                    "0d0d0d0d-0000-4000-8000-0000000000d1", &e), BBF_OK);
+        CHECK_EQ_INT(bb_store_set_authority(wa, "admin", 1, "0a0a0a0a-0000-4000-8000-0000000000a1", 0, &e), BBF_OK);   /* R01 B-2: link alone = unknown until /me; the composition root's role */
         push_all(wa, &s1, "accepted", NULL, &n);
         printf("W01B-B09 initial storage-level ack: %d ops\n", n);
         data = item_doc("Sync transitions");

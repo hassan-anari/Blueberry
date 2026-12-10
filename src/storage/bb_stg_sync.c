@@ -895,9 +895,18 @@ int bb_conflict_resolve(bbf_store *s, const bbf_scope *sc, const char *conflict_
             const char *doc = !strcmp(resolution, "merged") ? data_json : (data_json ? data_json : mine);
             bbf_strlcpy(s->rebase_of, op_id, sizeof s->rebase_of);   /* F-2: the new op is a replacement: op-id key, audit link */
             s->stage_via = "resolve";   /* PH03-W02-I02: a resolution chooses between two valid revisions (bb_stg_policy.c) */
+            if (!strcmp(entity, "content_item")) {   /* R01 B-1: the local sides' stages (the conflicting op's revision, the local head) */
+                char *ldoc = op_rev > 0 && strcmp(op_kind, "delete") ? rev_data(s, "entity_revision", entity, eid, op_rev, op_sha) : NULL;
+                char *a = ldoc ? bb_stg_query_json(s->db, "SELECT json_extract(?1,'$.stage')", "s", ldoc) : NULL;
+                char *b = h.data ? bb_stg_query_json(s->db, "SELECT json_extract(?1,'$.stage')", "s", h.data) : NULL;
+                if (a) bbf_strlcpy(s->resolve_sides[0], a, sizeof s->resolve_sides[0]);
+                if (b) bbf_strlcpy(s->resolve_sides[1], b, sizeof s->resolve_sides[1]);
+                bbf_free(a); bbf_free(b); bbf_free(ldoc);
+            }
             if (mine_deleted) rc = bb_stg_entity_write(s, sc, entity, eid, "delete", NULL, rrev, rsha, "local", 1, 1, out, out_op_id, err);
             else rc = bb_stg_entity_write(s, sc, entity, eid, "update", doc, rrev, rsha, !strcmp(resolution, "merged") ? "merge" : "local", 1, 1, out, out_op_id, err);
             s->stage_via = NULL;
+            s->resolve_sides[0][0] = s->resolve_sides[1][0] = 0;
         } else if (!rc && out) { out->rev = rrev; bbf_strlcpy(out->sha256, rsha, sizeof out->sha256); }
         s->rebase_of[0] = 0;
         bbf_free(mine);

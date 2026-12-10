@@ -38,6 +38,8 @@ struct bbf_store {
     int authz_checked;               /* the entry point already checked the authority of this operation */
     int64_t auth_live_ms;            /* role confirmed by the server in this session (0 = cached only) */
     char auth_live_account[37];
+    char resolve_sides[2][24];
+    int test_linked_approval_primitives; /* BB_STG_TEST_HOOKS only: characterise the approval binding layer on linked fixtures */       /* PH03-W02-I02-R01 B-1: stages of the local revisions a resolution may keep ("" = none) */
 };
 
 /* ---------------------------------------------------------------- fs + OS (bb_stg_fs.c) */

@@ -15,6 +15,8 @@
 #include "bbf/bbf_storage_sync.h"
 #include <stdlib.h>
 #include <string.h>
+int bb_store_set_authority(bbf_store *s, const char *role, int live, const char *account_id, int64_t as_of_ms, bbf_error *err);   /* storage-private (bb_stg_policy.h) */
+void bb_stg_test_linked_approval_primitives(bbf_store *s, int on);   /* BB_STG_TEST_HOOKS (bb_stg_policy.h) */
 
 #define ACC "1e2f3a4b-5c6d-4e1f-9a2b-3c4d5e6f7a8b"
 #define TEN "2f3a4b5c-6d7e-4f2a-8b3c-4d5e6f7a8b9c"
@@ -119,6 +121,7 @@ static int make_v5(stg_env *v, char ws[37], char b1[37], char b2[37], char cid[3
     if (bbf_content_ref_add(s, &s1, cid, rev, "transcript", "t-1", 0, ref, &e)) return 0;
     if (bbf_outbox_enqueue(s, &s1, "legacy_thing", cid, 1, "legacy.op", "{\"x\":1}", op, &e)) return 0;   /* legacy-only op */
     if (bb_sync_link(s, ACC, TEN, DEV, &e)) return 0;
+    if (bb_store_set_authority(s, "admin", 1, ACC, 0, &e)) return 0;   /* R01 B-2: link alone = unknown until /me; the composition root's role */
     {
         bb_rev_ref r;
         bbf_scope sw = s1;
@@ -175,10 +178,14 @@ static void test_upgrade(stg_env *v) {
                 " AND r.sha256=b.entity_sha256 WHERE b.approval_id=(SELECT id FROM approval WHERE content_id=?1)", cid) == 1);
     CHECK(stg_sql_int(s, "PRAGMA foreign_keys") == 1);
     CHECK(stg_sql_int(s, "SELECT count(*) FROM pragma_foreign_key_check") == 0);
-    {   /* the approval stays valid (content unchanged) */
+    {   /* the approval record is kept; R01 B-3: on this linked store it is never reported valid (linked_approval_unavailable);
+         * its binding still matches the unchanged content (checked through the binding layer) */
         bbf_scope s1;
         stg_scope(s, b1, &s1);
+        CHECK(bbf_approval_check(s, &s1, appr, &e) == BBF_E_UNSUPPORTED && stg_contains(e.message, "linked_approval_unavailable"));
+        bb_stg_test_linked_approval_primitives(s, 1);
         CHECK(bbf_approval_check(s, &s1, appr, &e) == BBF_OK);
+        bb_stg_test_linked_approval_primitives(s, 0);
     }
     bbf_store_close(s);
     bbf_free(ops5); bbf_free(steps5);
@@ -230,6 +237,7 @@ static void test_scope(stg_env *v) {
     ws_scope(s, &sw);
     /* a workspace with no brand links and syncs its own entity in workspace scope (no synthetic brand) */
     CHECK(bb_sync_link(s, ACC, TEN, DEV, &e) == BBF_OK);
+    CHECK(bb_store_set_authority(s, "admin", 1, ACC, 0, &e) == BBF_OK);   /* R01 B-2: link alone = unknown until /me; the composition root's role */
     CHECK(stg_sql_int(s, "SELECT count(*) FROM pending_operation WHERE entity='workspace' AND brand_id IS NULL") == 1);
     CHECK(stg_sql_int(s, "SELECT count(*) FROM brand") == 0);
     body = claim(s, &sw, 10, first);
@@ -322,6 +330,7 @@ static void test_rebase(stg_env *v) {
     if (!s || bbf_brand_create(s, "A", "fa", b1, &e)) { CHECK(0); return; }
     stg_scope(s, b1, &s1);
     CHECK(bb_sync_link(s, ACC, TEN, DEV, &e) == BBF_OK);
+    CHECK(bb_store_set_authority(s, "admin", 1, ACC, 0, &e) == BBF_OK);   /* R01 B-2: link alone = unknown until /me; the composition root's role */
     CHECK(bb_entity_create(s, &s1, "plan", NULL, "{\"title\":\"p\",\"status\":\"draft\",\"items\":[]}", cid, &r1, NULL, &e) == BBF_OK);
     drain(s, &s1, &seq);
     CHECK(bb_entity_update(s, &s1, "plan", cid, 1, r1.sha256, "{\"title\":\"p2\",\"status\":\"draft\",\"items\":[]}", &r2, op1, &e) == BBF_OK);
@@ -406,6 +415,7 @@ static void test_exact_ack(stg_env *v) {
     if (!s || bbf_brand_create(s, "A", "fa", b1, &e)) { CHECK(0); return; }
     stg_scope(s, b1, &s1);
     CHECK(bb_sync_link(s, ACC, TEN, DEV, &e) == BBF_OK);
+    CHECK(bb_store_set_authority(s, "admin", 1, ACC, 0, &e) == BBF_OK);   /* R01 B-2: link alone = unknown until /me; the composition root's role */
     drain(s, &s1, &seq);
     CHECK(bb_entity_create(s, &s1, "brief", NULL, "{\"title\":\"b\",\"body\":\"x\"}", cid, &r1, op, &e) == BBF_OK);
     body = claim(s, &s1, 1, got);
@@ -565,6 +575,7 @@ static void test_purge_linked(stg_env *v) {
     if (!s || bbf_brand_create(s, "A", "fa", b1, &e)) { CHECK(0); return; }
     stg_scope(s, b1, &s1);
     CHECK(bb_sync_link(s, ACC, TEN, DEV, &e) == BBF_OK);
+    CHECK(bb_store_set_authority(s, "admin", 1, ACC, 0, &e) == BBF_OK);   /* R01 B-2: link alone = unknown until /me; the composition root's role */
     CHECK(bb_entity_create(s, &s1, "content_item", NULL, "{\"title\":\"linked secret\",\"stage\":\"draft\"}", cid, &r1, NULL, &e) == BBF_OK);
     drain(s, &s1, &seq);
     CHECK(bb_entity_delete(s, &s1, "content_item", cid, 1, r1.sha256, op, &e) == BBF_OK);
@@ -595,9 +606,13 @@ static void test_approval_rebase(stg_env *v) {
     if (!s || bbf_brand_create(s, "A", "fa", b1, &e)) { CHECK(0); return; }
     stg_scope(s, b1, &s1);
     CHECK(bb_sync_link(s, ACC, TEN, DEV, &e) == BBF_OK);
+    CHECK(bb_store_set_authority(s, "admin", 1, ACC, 0, &e) == BBF_OK);   /* R01 B-2: link alone = unknown until /me; the composition root's role */
     CHECK(bb_entity_create(s, &s1, "content_item", NULL, "{\"title\":\"t\",\"stage\":\"draft\"}", cid, &r1, NULL, &e) == BBF_OK);
     drain(s, &s1, &seq);
     crev = qi(s, "SELECT rev FROM content_item WHERE id=?1", cid);
+    /* R01 B-3: linked -> refused; the binding layer below is characterised on pre-R01 linked records (test hook) */
+    CHECK(bbf_approval_grant(s, &s1, cid, crev, "owner", appr, &e) == BBF_E_UNSUPPORTED && appr[0] == 0);
+    bb_stg_test_linked_approval_primitives(s, 1);
     CHECK(bbf_approval_grant(s, &s1, cid, crev, "owner", appr, &e) == BBF_OK);
     /* bound to the authoritative RevisionRef at grant */
     CHECK(qi(s, "SELECT b.entity_rev=h.rev AND b.entity_sha256=h.sha256 FROM approval_binding b, entity_head h WHERE b.approval_id=?1 AND h.kind='content_item'"
@@ -653,6 +668,7 @@ static void test_public_od1_od4(stg_env *v) {
     /* the 1:1 rename behaves like bb_: workspace scope refused for brand data, accepted for sync */
     CHECK(bbf_entity_create(s, &sw, "content_item", NULL, "{\"title\":\"t\",\"stage\":\"draft\"}", cid, &r1, op, &e) == BBF_E_ARG && cid[0] == 0);
     CHECK(bbf_sync_link(s, ACC, TEN, DEV, &e) == BBF_OK);
+    CHECK(bb_store_set_authority(s, "admin", 1, ACC, 0, &e) == BBF_OK);   /* R01 B-2: link alone = unknown until /me; the composition root's role */
     CHECK(bbf_sync_account_check(s, ACC, &e) == BBF_OK && bbf_sync_account_check(s, TEN, &e) == BBF_E_FORBIDDEN);
     j = bbf_brand_list_json(s, &e);
     CHECK(j && stg_contains(j, b1) && stg_contains(j, b2));
@@ -660,6 +676,9 @@ static void test_public_od1_od4(stg_env *v) {
     CHECK(bbf_entity_create(s, &s1, "content_item", NULL, "{\"title\":\"t\",\"stage\":\"draft\"}", cid, &r1, op, &e) == BBF_OK);
     CHECK(r1.rev == 1 && strlen(r1.sha256) == 64 && strlen(op) == 36);
     drain(s, &s1, &seq);
+    /* R01 B-3: linked -> grant_ref refused; the OD-4 binding checks below run on pre-R01 linked records (test hook) */
+    CHECK(bbf_approval_grant_ref(s, &s1, cid, &r1, "owner", appr, &e) == BBF_E_UNSUPPORTED && appr[0] == 0);
+    bb_stg_test_linked_approval_primitives(s, 1);
     /* OD-4 grant_ref: exact head only */
     bad = r1; bad.rev = 2;
     appr[0] = 'x';
@@ -736,6 +755,7 @@ static void test_f_int_01(stg_env *v) {
     if (!s || bbf_brand_create(s, "A", "fa", b1, &e)) { CHECK(0); return; }
     stg_scope(s, b1, &s1);
     CHECK(bbf_sync_link(s, ACC, TEN, DEV, &e) == BBF_OK);
+    CHECK(bb_store_set_authority(s, "admin", 1, ACC, 0, &e) == BBF_OK);   /* R01 B-2: link alone = unknown until /me; the composition root's role */
     drain(s, &s1, &seq);
     BBF_STRUCT_INIT_HEADER(ps, bbf_pull_stats, 1);
 

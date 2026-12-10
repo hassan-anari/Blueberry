@@ -323,12 +323,15 @@ static void test_restore(stg_env *v) {
     bbf_store *s = fresh(v, "restore ws", ws, b1, b2, &s1, &s2);
     if (!s) { CHECK(0); return; }
     CHECK(bbf_sync_link(s, ACC, TEN, DEV, &e) == BBF_OK);
+    CHECK(bb_store_set_authority(s, "admin", 1, ACC, 0, &e) == BBF_OK);   /* R01 B-2: link alone = unknown until /me; the composition root's role */
     CHECK(bb_entity_create(s, &s1, "content_item", NULL, "{\"title\":\"approved cut\",\"stage\":\"draft\",\"tags\":[\"x\"]}", cid, &r1, op, &e) == BBF_OK);
     CHECK(drain(s, &s1, &seq) >= 1);
     /* the displayed head is approved exactly (OD-4) */
     BBF_STRUCT_INIT_HEADER(pr, bbf_rev_ref, 1);
     pr.rev = r1.rev;
     bbf_strlcpy(pr.sha256, r1.sha256, sizeof pr.sha256);
+    CHECK(bbf_approval_grant_ref(s, &s1, cid, &pr, "owner", appr, &e) == BBF_E_UNSUPPORTED);   /* R01 B-3: linked */
+    bb_stg_test_linked_approval_primitives(s, 1);   /* a pre-R01 linked approval record (test hook) */
     CHECK(bbf_approval_grant_ref(s, &s1, cid, &pr, "owner", appr, &e) == BBF_OK);
     LEGACY(s, CHECK(bb_entity_update(s, &s1, "content_item", cid, 1, r1.sha256, "{\"title\":\"later edit\",\"stage\":\"review\",\"tags\":[]}", &r2, op, &e) == BBF_OK));
     CHECK(drain(s, &s1, &seq) >= 1);

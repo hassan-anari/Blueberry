@@ -4,11 +4,22 @@
 #define BB_STG_POLICY_H
 #include "bb_storage_sync.h"
 
-#define BB_AUTHORITY_MAX_AGE_MS (30LL * 24 * 3600 * 1000)   /* permission_cache_max_age (proposed): 30 days */
+/* permission_cache_max_age: PROPOSED, owner decision D-1 open (30 days as in I02; a 7-day ceiling is a separate proposal,
+ * OWNER_DECISION_D1.md, not admitted here). One constant so the decision is a one-line, separately reviewable change. */
+#ifndef BB_AUTHORITY_MAX_AGE_MS
+#define BB_AUTHORITY_MAX_AGE_MS (30LL * 24 * 3600 * 1000)
+#endif
+/* R01 B-2: tolerated backwards clock step (NTP correction) before a cached authority fails closed as clock_rollback */
+#define BB_AUTHORITY_CLOCK_SKEW_MS (5LL * 60 * 1000)
+/* R01 B-2: the reserved workspace_setting namespace (trusted internal authority management only; refused by the public
+ * bbf_ws_setting_set and dropped from a restored backup) */
+#define BB_AUTHORITY_NS "authority/"
 
 /* gate(from, to, via, linked) -> "ok" or a refusal code (tests/storage/fixtures/content_stage_vectors.json) */
 const char *bb_stage_gate(const char *from, const char *to, const char *via, int linked);
 const char *bb_stage_create_gate(const char *stage);
+/* B-1: the stage a conflict resolution based on the remote revision may write ("ok" or a refusal code) */
+const char *bb_stage_resolution_gate(const char *remote, const char *local, const char *resolved, int linked);
 const char *bb_stage_edge_event(const char *from, const char *to);   /* the edge's `on`, NULL when no edge */
 const char *bb_role_actions(const char *role);                       /* " a b c " (roles.v1 order); contributor = editor */
 
@@ -16,13 +27,17 @@ typedef struct bb_authority {
     char basis[24];      /* local_owner | linked_cached | linked_live | unknown */
     char role[16];       /* "" when unknown */
     char account_id[37];
-    char reason[32];     /* unknown: no_authority | other_account | signed_out | stale | unlink_unconfirmed */
+    char reason[32];     /* unknown: no_authority | awaiting_membership | other_account | signed_out | stale | future_dated |
+                          * clock_rollback | unlink_unconfirmed */
     int64_t as_of_ms;
 } bb_authority;
 int bb_store_authority(bbf_store *s, bb_authority *out);
 /* role NULL clears (-> unknown); live: confirmed by the server in this session (else cached); account must be the link's */
 int bb_store_set_authority(bbf_store *s, const char *role, int live, const char *account_id, int64_t as_of_ms, bbf_error *err);
-int bb_store_authority_reclaim_local(bbf_store *s, int user_consent, bbf_error *err);
+/* R01 B-2: only on a confirmed unlink (link_state unlinked) whose recorded binding equals account_id + device_id (the former
+ * link's), with the user's explicit consent; the record is bound to this workspace, account and device and re-validated */
+int bb_store_authority_reclaim_local(bbf_store *s, const char *account_id, const char *device_id, int user_consent, bbf_error *err);
+int bb_stg_setting_reserved(const char *key);   /* 1 when key is in the reserved authority namespace */
 char *bb_store_authority_json(bbf_store *s, bbf_error *err);
 int bb_stg_authz(bbf_store *s, const char *action, bbf_error *err);   /* BBF_E_FORBIDDEN "permission_unknown:"/"forbidden:" */
 
@@ -46,5 +61,8 @@ int bb_stg_after_revoke(bbf_store *s, const bbf_scope *sc, const char *content_i
 int bb_stg_demote(bbf_store *s, const bbf_scope *sc, const char *content_id, bbf_error *err);
 #ifdef BB_STG_TEST_HOOKS
 void bb_stg_test_legacy_stage_writes(bbf_store *s, int on);
+/* R01 B-3: lets a test reach the approval binding layer (grant/check primitives) on a linked fixture, i.e. the records a
+ * pre-R01 build could have written there; the product build always refuses them (linked_approval_unavailable) */
+void bb_stg_test_linked_approval_primitives(bbf_store *s, int on);
 #endif
 #endif

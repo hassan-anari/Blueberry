@@ -207,6 +207,7 @@ int main(void) {
     /* a linked workspace with one acknowledged history and one server refusal (storage-level results, NO server) */
     CHECK_EQ_INT(bbf_sync_link(wa, "0a0a0a0a-0000-4000-8000-0000000000a1", "0b0b0b0b-0000-4000-8000-0000000000b1",
                                "0d0d0d0d-0000-4000-8000-0000000000d1", &e), BBF_OK);
+    CHECK_EQ_INT(bb_store_set_authority(wa, "admin", 1, "0a0a0a0a-0000-4000-8000-0000000000a1", 0, &e), BBF_OK);   /* R01 B-2: link alone = unknown until /me; the composition root's role */
     for (i = 0; i < 60; i++) {
         char *req = bbf_sync_push_begin(wa, &s1, bbf_unix_ms(), 25, &e);
         cJSON *rq = req ? cJSON_Parse(req) : NULL, *ops = rq ? cJSON_GetObjectItem(rq, "ops") : NULL, *op;

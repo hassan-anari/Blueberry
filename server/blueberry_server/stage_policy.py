@@ -51,6 +51,25 @@ def gate(frm, to, via: str, linked: bool) -> str:
     return "not_an_edge" if via == "demotion" else "ok"
 
 
+def resolution_gate(remote, local, resolved, linked: bool = True) -> str:
+    """PH03-W02-I02-R01 B-1, twin of bb_stage_resolution_gate (src/storage/bb_stg_policy.c). A native conflict resolution
+    is pushed as an ordinary update based on the remote revision, which check_content_op applies with
+    gate(remote, resolved, "sync_op", True): the resolved stage is the remote stage, or a local revision's stage that is
+    reachable from it by a client edge; anything else is refused natively before any write (no head or outbox change)."""
+    stages = _machine()[0]
+    if remote is not None and remote == resolved:
+        return "ok"
+    if resolved not in stages:
+        return "unknown_stage"
+    if resolved == "approved":
+        return "approval_required"
+    if resolved in PROTECTED:
+        return "event_not_client"
+    if local is None or local != resolved:
+        return "not_an_edge"
+    return gate(remote, resolved, "sync_op", linked)
+
+
 def create_gate(stage) -> str:
     stages, _, initial = _machine()
     if stage not in stages:

@@ -117,6 +117,20 @@ static int restore_locked(const bbf_store_config *cfg, const char *workspace_id,
     snprintf(staged, sizeof staged, "%s.restoring", dbp);
     rc = bb_stg_copy_file(backup_path, staged);
     if (rc) { bb_stg_remove(staged); return bbf_err(err, rc, "storage", rc == BBF_E_DISK_FULL ? "disk full while staging the restore" : "cannot stage restore"); }
+    {   /* PH03-W02-I02-R01 B-2: a backup carries the authority of the time it was taken; a restored copy never revives it
+         * (a revoked or downgraded role, an earlier clock high-water mark). Linked: unknown until the next /me; unlinked:
+         * local owner again only with a new consent. Nothing else in the staged copy changes. */
+        sqlite3 *db = NULL;
+        bbf_error e2;
+        memset(&e2, 0, sizeof e2);
+        if (schema >= 5) {
+            rc = bb_stg_db_open(staged, 0, BB_STG_DEFAULT_BUSY_MS, &db, &e2);
+            if (!rc && sqlite3_exec(db, "DELETE FROM workspace_setting WHERE substr(k,1,10)='authority/'", NULL, NULL, NULL) != SQLITE_OK)
+                rc = BBF_E_DB;
+            if (db) bb_stg_db_close(db);
+            if (rc) { bb_stg_remove(staged); return bbf_err(err, rc, "storage", "cannot reset the restored authority: restore not activated"); }
+        }
+    }
     bbf_crash_point("storage.restore.staged");
     {   /* D11-6: the restored pins must be reconciled at the next open; durable before the restored file goes live */
         char mk[BB_STG_PATH_MAX];

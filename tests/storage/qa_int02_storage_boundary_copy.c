@@ -25,6 +25,7 @@ static void qa_od4(stg_env *v) {
     w_t w; bbf_error e; char cid[37], cid2[37], appr[37], legacy[37], op[37];
     bbf_rev_ref r1, r2, x, bound; long long n0; int64_t crev1;
     if (!mk(v, &w, 1)) { QA("OD4-setup", 0); return; }
+    bb_stg_test_linked_approval_primitives(w.s, 1);   /* PH03-W02-I02-R01 B-3 test migration: OD-4 binding layer on a linked fixture */
     new_content(&w, &w.sc, cid, &r1);
     BBF_STRUCT_INIT_HEADER(bound, bbf_rev_ref, 1);
     /* identity is byte-exact: the same digest in upper case is another RevisionRef */

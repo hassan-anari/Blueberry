@@ -63,6 +63,21 @@ const char *bb_stage_gate(const char *from, const char *to, const char *via, int
     return !strcmp(via, "demotion") ? "not_an_edge" : "ok";
 }
 
+/* PH03-W02-I02-R01 B-1: the stage a conflict resolution may write. The resolution op is an ordinary update based on the
+ * remote revision (the server applies it with gate(remote, resolved, sync_op), stage_policy.check_content_op), so the
+ * resolved stage is either the remote stage, or a stage some local revision of the conflict held AND reachable from the
+ * remote stage by a client edge. Anything else is a third stage no side chose (not_an_edge) or a resolution the admitted
+ * sync contract cannot represent (the edge's refusal code): refused before anything is written. Twin:
+ * server/blueberry_server/stage_policy.py resolution_gate; vectors tests/storage/fixtures/content_resolution_vectors.json. */
+const char *bb_stage_resolution_gate(const char *remote, const char *local, const char *resolved, int linked) {
+    if (remote && resolved && !strcmp(remote, resolved)) return "ok";
+    if (!bb_stg_stage_valid(resolved)) return "unknown_stage";
+    if (!strcmp(resolved, "approved")) return "approval_required";
+    if (!strcmp(resolved, "scheduled") || !strcmp(resolved, "published")) return "event_not_client";
+    if (!local || strcmp(local, resolved)) return "not_an_edge";
+    return bb_stage_gate(remote, resolved, "sync_op", linked);
+}
+
 const char *bb_stage_create_gate(const char *stage) {
     int i;
     if (!bb_stg_stage_valid(stage)) return "unknown_stage";
@@ -105,7 +120,10 @@ static int setting_put(bbf_store *s, const char *k, const char *v, bbf_error *er
     return rc ? bb_stg_map(s->db, rc, err, "authority") : BBF_OK;
 }
 
-#define AUTH_KEY "authority/v1"
+#define AUTH_KEY BB_AUTHORITY_NS "v1"
+#define CLOCK_KEY BB_AUTHORITY_NS "clock"   /* R01 B-2: highest device time seen with a cached authority (rollback detection) */
+
+int bb_stg_setting_reserved(const char *key) { return key && !strncmp(key, BB_AUTHORITY_NS, strlen(BB_AUTHORITY_NS)); }
 
 static void jstr(sqlite3 *db, const char *json, const char *path, char *out, size_t cap) {
     char *v = bb_stg_query_json(db, "SELECT json_extract(?1, ?2)", "ss", json, path);
@@ -113,53 +131,80 @@ static void jstr(sqlite3 *db, const char *json, const char *path, char *out, siz
     if (v) { bbf_strlcpy(out, v, cap); bbf_free(v); }
 }
 
+static int64_t clock_hw(bbf_store *s) {
+    char *v = setting_get(s, CLOCK_KEY), n[32] = "";
+    if (v) { jstr(s->db, v, "$.hw_ms", n, sizeof n); bbf_free(v); }
+    return n[0] ? (int64_t)atoll(n) : 0;
+}
+static int clock_put(bbf_store *s, int64_t hw, bbf_error *err) {
+    char v[64];
+    snprintf(v, sizeof v, "{\"hw_ms\":%lld}", (long long)hw);
+    return setting_put(s, CLOCK_KEY, v, err);
+}
+
+typedef struct { char ls[16], acc[37], ten[37], dev[37], paused[64]; } link_row;
+static void link_load(bbf_store *s, link_row *l) {
+    sqlite3_stmt *st = bb_stg_prep(s->db, "SELECT link_state, COALESCE(account_id,''), COALESCE(tenant_id,''), COALESCE(device_id,''),"
+                                          " COALESCE(paused_reason,'') FROM sync_state WHERE workspace_id=?", "s", s->id);
+    memset(l, 0, sizeof *l);
+    if (st && sqlite3_step(st) == SQLITE_ROW) {
+        bbf_strlcpy(l->ls, bb_stg_col(st, 0), sizeof l->ls); bbf_strlcpy(l->acc, bb_stg_col(st, 1), sizeof l->acc);
+        bbf_strlcpy(l->ten, bb_stg_col(st, 2), sizeof l->ten); bbf_strlcpy(l->dev, bb_stg_col(st, 3), sizeof l->dev);
+        bbf_strlcpy(l->paused, bb_stg_col(st, 4), sizeof l->paused);
+    }
+    sqlite3_finalize(st);
+}
+
 int bb_store_authority(bbf_store *s, bb_authority *a) {
-    sqlite3_stmt *st;
-    char ls[16] = "", acc[37] = "", ten[37] = "", dev[37] = "", paused[64] = "";
+    link_row l;
     char *rec;
     memset(a, 0, sizeof *a);
     bbf_strlcpy(a->basis, "unknown", sizeof a->basis);
     if (s->schema < BB_STG_SCHEMA_SYNC) { bbf_strlcpy(a->basis, "local_owner", sizeof a->basis); bbf_strlcpy(a->role, "owner", sizeof a->role); return BBF_OK; }
-    st = bb_stg_prep(s->db, "SELECT link_state, COALESCE(account_id,''), COALESCE(tenant_id,''), COALESCE(device_id,''), COALESCE(paused_reason,'')"
-                            " FROM sync_state WHERE workspace_id=?", "s", s->id);
-    if (st && sqlite3_step(st) == SQLITE_ROW) {
-        bbf_strlcpy(ls, bb_stg_col(st, 0), sizeof ls); bbf_strlcpy(acc, bb_stg_col(st, 1), sizeof acc);
-        bbf_strlcpy(ten, bb_stg_col(st, 2), sizeof ten); bbf_strlcpy(dev, bb_stg_col(st, 3), sizeof dev);
-        bbf_strlcpy(paused, bb_stg_col(st, 4), sizeof paused);
-    }
-    sqlite3_finalize(st);
-    if (!ls[0] || !strcmp(ls, "local")) {   /* never linked: the device owner (offline, unchanged behaviour) */
+    link_load(s, &l);
+    if (!l.ls[0] || !strcmp(l.ls, "local")) {   /* never linked: the device owner (offline, unchanged behaviour) */
         bbf_strlcpy(a->basis, "local_owner", sizeof a->basis); bbf_strlcpy(a->role, "owner", sizeof a->role);
         return BBF_OK;
     }
     rec = setting_get(s, AUTH_KEY);
-    if (!strcmp(ls, "unlinked")) {   /* OD-PO-04: local owner again only after a confirmed unlink AND the user's consent */
-        char basis[24] = "";
-        if (rec) jstr(s->db, rec, "$.basis", basis, sizeof basis);
+    if (!strcmp(l.ls, "unlinked")) {
+        /* OD-PO-04 / R01 B-2: local owner again only after a confirmed unlink AND the user's consent, recorded by
+         * bb_store_authority_reclaim_local for THIS workspace and the former link's account and device */
+        char basis[32] = "", rws[64] = "", racc[64] = "", rdev[64] = "";
+        if (rec) {
+            jstr(s->db, rec, "$.basis", basis, sizeof basis); jstr(s->db, rec, "$.workspace_id", rws, sizeof rws);
+            jstr(s->db, rec, "$.account_id", racc, sizeof racc); jstr(s->db, rec, "$.device_id", rdev, sizeof rdev);
+        }
         bbf_free(rec);
-        if (!strcmp(basis, "local_owner_reclaimed")) { bbf_strlcpy(a->basis, "local_owner", sizeof a->basis); bbf_strlcpy(a->role, "owner", sizeof a->role); }
-        else bbf_strlcpy(a->reason, "unlink_unconfirmed", sizeof a->reason);
+        if (!strcmp(basis, "local_owner_reclaimed") && !strcmp(rws, s->id) && l.acc[0] && !strcmp(racc, l.acc) && l.dev[0] && !strcmp(rdev, l.dev)) {
+            bbf_strlcpy(a->basis, "local_owner", sizeof a->basis); bbf_strlcpy(a->role, "owner", sizeof a->role);
+        } else bbf_strlcpy(a->reason, "unlink_unconfirmed", sizeof a->reason);
         return BBF_OK;
     }
     /* linked or paused: a server-confirmed role bound to this link's account, tenant and device, else fail closed */
-    bbf_strlcpy(a->account_id, acc, sizeof a->account_id);
-    if (!strcmp(paused, "logged_out")) { bbf_free(rec); bbf_strlcpy(a->reason, "signed_out", sizeof a->reason); return BBF_OK; }
+    bbf_strlcpy(a->account_id, l.acc, sizeof a->account_id);
+    if (!strcmp(l.paused, "logged_out")) { bbf_free(rec); bbf_strlcpy(a->reason, "signed_out", sizeof a->reason); return BBF_OK; }
     if (!rec) { bbf_strlcpy(a->reason, "no_authority", sizeof a->reason); return BBF_OK; }
     {
-        char racc[64], rten[64], rdev[64], role[24], basis[24], asof[32];
+        char racc[64], rten[64], rdev[64], role[24], basis[32], asof[32];
         long long as_of;
+        int64_t now = bbf_unix_ms();
         jstr(s->db, rec, "$.account_id", racc, sizeof racc); jstr(s->db, rec, "$.tenant_id", rten, sizeof rten);
         jstr(s->db, rec, "$.device_id", rdev, sizeof rdev); jstr(s->db, rec, "$.role", role, sizeof role);
         jstr(s->db, rec, "$.basis", basis, sizeof basis); jstr(s->db, rec, "$.as_of_ms", asof, sizeof asof);
         bbf_free(rec);
         as_of = asof[0] ? atoll(asof) : 0;
         a->as_of_ms = as_of;
-        if (strcmp(racc, acc) || strcmp(rten, ten) || strcmp(rdev, dev)) { bbf_strlcpy(a->reason, "other_account", sizeof a->reason); return BBF_OK; }
+        if (strcmp(racc, l.acc) || strcmp(rten, l.ten) || strcmp(rdev, l.dev)) { bbf_strlcpy(a->reason, "other_account", sizeof a->reason); return BBF_OK; }
+        /* R01 B-2 (D-2 fail-closed): linked, but no verified /me membership yet -> unknown/read-only */
+        if (!strcmp(basis, "pending_membership")) { bbf_strlcpy(a->reason, "awaiting_membership", sizeof a->reason); return BBF_OK; }
         if (!bb_role_actions(role)) { bbf_strlcpy(a->reason, "no_authority", sizeof a->reason); return BBF_OK; }
-        if (s->auth_live_ms && !strcmp(s->auth_live_account, acc)) bbf_strlcpy(a->basis, "linked_live", sizeof a->basis);
-        else if (bbf_unix_ms() - as_of > BB_AUTHORITY_MAX_AGE_MS || as_of <= 0) { bbf_strlcpy(a->reason, "stale", sizeof a->reason); return BBF_OK; }
+        if (s->auth_live_ms && !strcmp(s->auth_live_account, l.acc)) bbf_strlcpy(a->basis, "linked_live", sizeof a->basis);
+        else if (as_of <= 0) { bbf_strlcpy(a->reason, "stale", sizeof a->reason); return BBF_OK; }
+        else if (as_of > now + BB_AUTHORITY_CLOCK_SKEW_MS) { bbf_strlcpy(a->reason, "future_dated", sizeof a->reason); return BBF_OK; }
+        else if (clock_hw(s) > now + BB_AUTHORITY_CLOCK_SKEW_MS) { bbf_strlcpy(a->reason, "clock_rollback", sizeof a->reason); return BBF_OK; }
+        else if (now - as_of > BB_AUTHORITY_MAX_AGE_MS) { bbf_strlcpy(a->reason, "stale", sizeof a->reason); return BBF_OK; }
         else bbf_strlcpy(a->basis, "linked_cached", sizeof a->basis);
-        (void)basis;
         bbf_strlcpy(a->role, !strcmp(role, "contributor") ? "editor" : role, sizeof a->role);
     }
     return BBF_OK;
@@ -171,48 +216,52 @@ int bb_stg_authz(bbf_store *s, const char *action, bbf_error *err) {
     if (!strcmp(a.basis, "unknown"))
         return bbf_err(err, BBF_E_FORBIDDEN, "storage", "permission_unknown: %s needs a confirmed role (%s)", action, a.reason[0] ? a.reason : "unknown");
     if (!role_has(a.role, action)) return bbf_err(err, BBF_E_FORBIDDEN, "storage", "forbidden:%s (role %s)", action, a.role);
+    if (!strcmp(a.basis, "linked_cached")) {
+        /* R01 B-2: advance the clock high-water mark a cached authority is judged against (at most once a minute; joins the
+         * caller's transaction when one is open). A later device time far below it is a clock rollback: fail closed. */
+        int64_t now = bbf_unix_ms(), hw = clock_hw(s);
+        if (now > hw + 60000) (void)clock_put(s, now, NULL);
+    }
     return BBF_OK;
 }
 
 int bb_store_set_authority(bbf_store *s, const char *role, int live, const char *account_id, int64_t as_of_ms, bbf_error *err) {
-    sqlite3_stmt *st;
-    char ls[16] = "", acc[37] = "", ten[37] = "", dev[37] = "", *rec = NULL;
+    link_row l;
+    char *rec = NULL;
     int rc;
+    int64_t now;
     if (!s) return bbf_err(err, BBF_E_ARG, "storage", "NULL handle");
     if (s->schema < BB_STG_SCHEMA_SYNC) return bbf_err(err, BBF_E_STATE, "storage", "authority requires schema 5");
     if (role && !bb_role_actions(role)) return bbf_err(err, BBF_E_ARG, "storage", "unknown role");
-    st = bb_stg_prep(s->db, "SELECT link_state, COALESCE(account_id,''), COALESCE(tenant_id,''), COALESCE(device_id,'') FROM sync_state"
-                            " WHERE workspace_id=?", "s", s->id);
-    if (st && sqlite3_step(st) == SQLITE_ROW) {
-        bbf_strlcpy(ls, bb_stg_col(st, 0), sizeof ls); bbf_strlcpy(acc, bb_stg_col(st, 1), sizeof acc);
-        bbf_strlcpy(ten, bb_stg_col(st, 2), sizeof ten); bbf_strlcpy(dev, bb_stg_col(st, 3), sizeof dev);
-    }
-    sqlite3_finalize(st);
-    if (strcmp(ls, "linked") && strcmp(ls, "paused")) return bbf_err(err, BBF_E_STATE, "storage", "authority is set only for a linked workspace");
-    if (!account_id || strcmp(account_id, acc)) return bbf_err(err, BBF_E_FORBIDDEN, "storage", "authority belongs to the linked account only");
+    now = bbf_unix_ms();
+    if (as_of_ms > now) return bbf_err(err, BBF_E_ARG, "storage", "future_dated: an authority record cannot be dated after the device clock");
+    link_load(s, &l);
+    if (strcmp(l.ls, "linked") && strcmp(l.ls, "paused")) return bbf_err(err, BBF_E_STATE, "storage", "authority is set only for a linked workspace");
+    if (!account_id || strcmp(account_id, l.acc)) return bbf_err(err, BBF_E_FORBIDDEN, "storage", "authority belongs to the linked account only");
     if (role) {
         rec = bb_stg_query_json(s->db, "SELECT json_object('account_id',?1,'tenant_id',?2,'device_id',?3,'role',?4,'basis','linked_cached','as_of_ms',?5)",
-                                "ssssI", acc, ten, dev, role, as_of_ms > 0 ? as_of_ms : bbf_unix_ms());
+                                "ssssI", l.acc, l.ten, l.dev, role, as_of_ms > 0 ? as_of_ms : now);
         if (!rec) return bbf_err(err, BBF_E_DB, "storage", "authority record");
     }
     if ((rc = bb_stg_wbegin(s, err))) { bbf_free(rec); return rc; }
     rc = rec ? setting_put(s, AUTH_KEY, rec, err)
              : (bb_stg_step_done(bb_stg_prep(s->db, "DELETE FROM workspace_setting WHERE k=?", "s", AUTH_KEY)) ? bbf_err(err, BBF_E_DB, "storage", "authority") : BBF_OK);
+    /* a server confirmation re-anchors the clock high-water mark; a cached one only advances it */
+    if (!rc && rec) { int64_t hw = clock_hw(s); if (live || now > hw) rc = clock_put(s, now, err); }
     rc = bb_stg_wend(s, rc, err);
     bbf_free(rec);
     if (rc) return rc;
-    s->auth_live_ms = (role && live) ? bbf_unix_ms() : 0;
-    bbf_strlcpy(s->auth_live_account, (role && live) ? acc : "", sizeof s->auth_live_account);
+    s->auth_live_ms = (role && live) ? now : 0;
+    bbf_strlcpy(s->auth_live_account, (role && live) ? l.acc : "", sizeof s->auth_live_account);
     return BBF_OK;
 }
 
 int bb_stg_authority_on_link(bbf_store *s, bbf_error *err) {
-    /* bbf_sync_link is called only after the server accepted the link of this tenant (POST /workspaces/{id}/link), which
-     * needs `link_workspace` (roles.v1: owner and admin only). The confirmed role is therefore at least admin at link time;
-     * the composition root replaces it with the exact /me membership role (bb_store_set_authority). Inside the caller's
-     * transaction. */
-    sqlite3_stmt *st = bb_stg_prep(s->db, "SELECT json_object('account_id',account_id,'tenant_id',tenant_id,'device_id',device_id,'role','admin',"
-                                          "'basis','linked_cached','reason','link_workspace','as_of_ms',?2) FROM sync_state WHERE workspace_id=?1",
+    /* R01 B-2 (owner decision D-2, fail-closed option): the link proves the server accepted it, but the role is unknown
+     * until the composition root confirms the exact /me membership role (bb_store_set_authority); until then the
+     * workspace is unknown/read-only (reason awaiting_membership). Bound to the link; inside the caller's transaction. */
+    sqlite3_stmt *st = bb_stg_prep(s->db, "SELECT json_object('account_id',account_id,'tenant_id',tenant_id,'device_id',device_id,"
+                                          "'basis','pending_membership','as_of_ms',?2) FROM sync_state WHERE workspace_id=?1",
                                    "sI", s->id, bbf_unix_ms());
     int rc = BBF_OK;
     if (st && sqlite3_step(st) == SQLITE_ROW) rc = setting_put(s, AUTH_KEY, bb_stg_col(st, 0), err);
@@ -222,15 +271,25 @@ int bb_stg_authority_on_link(bbf_store *s, bbf_error *err) {
     return rc;
 }
 
-int bb_store_authority_reclaim_local(bbf_store *s, int user_consent, bbf_error *err) {
-    char ls[16];
+int bb_store_authority_reclaim_local(bbf_store *s, const char *account_id, const char *device_id, int user_consent, bbf_error *err) {
+    link_row l;
+    char *rec;
     int rc;
     if (!s) return bbf_err(err, BBF_E_ARG, "storage", "NULL handle");
-    bb_stg_link_state(s, ls);
-    if (strcmp(ls, "unlinked")) return bbf_err(err, BBF_E_STATE, "storage", "local-owner authority returns only after a confirmed unlink");
+    if (s->schema < BB_STG_SCHEMA_SYNC) return bbf_err(err, BBF_E_STATE, "storage", "authority requires schema 5");
+    link_load(s, &l);
+    if (strcmp(l.ls, "unlinked")) return bbf_err(err, BBF_E_STATE, "storage", "local-owner authority returns only after a confirmed unlink");
+    if (!bb_stg_valid_id(l.acc) || !bb_stg_valid_id(l.dev))
+        return bbf_err(err, BBF_E_STATE, "storage", "the unlink has no recorded account/device binding");
+    if (!account_id || !device_id || strcmp(account_id, l.acc) || strcmp(device_id, l.dev))
+        return bbf_err(err, BBF_E_FORBIDDEN, "storage", "local-owner authority is reclaimed only by the unlinked account on its device");
     if (!user_consent) return bbf_err(err, BBF_E_STATE, "storage", "local-owner authority needs the user's explicit consent");
-    if ((rc = bb_stg_wbegin(s, err))) return rc;
-    rc = setting_put(s, AUTH_KEY, "{\"basis\":\"local_owner_reclaimed\"}", err);
+    rec = bb_stg_query_json(s->db, "SELECT json_object('basis','local_owner_reclaimed','workspace_id',?1,'account_id',?2,'device_id',?3,'consent_ms',?4)",
+                            "sssI", s->id, l.acc, l.dev, bbf_unix_ms());
+    if (!rec) return bbf_err(err, BBF_E_DB, "storage", "authority record");
+    if ((rc = bb_stg_wbegin(s, err))) { bbf_free(rec); return rc; }
+    rc = setting_put(s, AUTH_KEY, rec, err);
+    bbf_free(rec);
     return bb_stg_wend(s, rc, err);
 }
 
@@ -328,10 +387,12 @@ int bb_stg_policy_write(bbf_store *s, const bbf_scope *sc, const char *kind, con
                 *out_data = bb_stg_query_json(s->db, "SELECT json_set(?1,'$.stage','review')", "s", data_json);
                 if (!*out_data) rc = bbf_err(err, BBF_E_DB, "storage", "demotion");
             } else if (strcmp(old, neu) && via && !strcmp(via, "resolve")) {
-                /* conflict resolution chooses between two revisions that were each valid (CONTENT_DOMAIN 3.2); it never
-                 * produces an approval or a publication state */
-                if (!strcmp(neu, "approved") || !strcmp(neu, "scheduled") || !strcmp(neu, "published"))
-                    rc = refuse(err, BBF_E_STATE, !strcmp(neu, "approved") ? "approval_required" : "event_not_client", "a resolution cannot reach this stage");
+                /* conflict resolution chooses between two revisions that were each valid (CONTENT_DOMAIN 3.2): never an
+                 * approval or a publication state, never a third stage, never a move the server would refuse (B-1) */
+                const char *g = bb_stage_resolution_gate(old, s->resolve_sides[0][0] ? s->resolve_sides[0] : NULL, neu, linked);
+                if (strcmp(g, "ok") && s->resolve_sides[1][0] && !strcmp(bb_stage_resolution_gate(old, s->resolve_sides[1], neu, linked), "ok")) g = "ok";
+                if (strcmp(g, "ok"))
+                    rc = refuse(err, BBF_E_STATE, g, "a resolution keeps the remote stage or a local revision's stage reachable from it by a client edge");
             } else if (strcmp(old, neu) && !bb_stg_stage_valid(neu)) {
                 /* an unknown (future) target: data validation refuses it (BBF_E_ARG, compat reader profile) */
             } else if (strcmp(old, neu)) {
@@ -342,6 +403,9 @@ int bb_stg_policy_write(bbf_store *s, const bbf_scope *sc, const char *kind, con
         bbf_free(old); bbf_free(neu);
         return rc;
     }
+    if (!strcmp(kind, "approval") && !strcmp(op, "create") && bb_stg_sync_active(s))
+        /* R01 B-3: an approval entity created on a linked store would be pushed as a client assertion of approval (QA O-2) */
+        return refuse(err, BBF_E_UNSUPPORTED, "linked_approval_unavailable", "approval of linked content needs server-authoritative approval (W-5)");
     if (is_child_kind(kind)) {
         char cid[37];
         child_content_id(s, data_json, h->data, cid);
@@ -579,14 +643,15 @@ char *bb_content_approval_state_json(bbf_store *s, const bbf_scope *sc, const ch
     stage = h.data ? stage_of(s->db, h.data) : NULL;
     linked = bb_stg_sync_active(s);
     /* per approval: effective only when unrevoked, bound to the CURRENT head (rev AND sha256), payload present, head live
-     * with stage approved, and the workspace is not linked (OD-PL-04); otherwise the first failing reason */
+     * with stage approved, and the workspace is not linked (OD-PL-04); otherwise the first failing reason. R01 B-3: on a
+     * linked store every live, bound approval reads linked_approval_unavailable, as the admitted check APIs report */
     out = bb_stg_query_json(s->db,
         "WITH x AS (SELECT a.id, a.approver, a.granted_ms, a.revoked_ms, b.entity_rev AS brev, b.entity_sha256 AS bsha,"
         "  EXISTS (SELECT 1 FROM content_revision_meta m WHERE m.content_id=a.content_id AND m.rev=a.content_rev AND m.payload_purged=1) AS purged"
         "  FROM approval a LEFT JOIN approval_binding b ON b.approval_id=a.id WHERE a.content_id=?1 AND a.workspace_id=?2 AND a.brand_id=?3),"
         " y AS (SELECT x.*, CASE WHEN revoked_ms IS NOT NULL THEN 'revoked' WHEN brev IS NULL THEN 'unbound' WHEN purged THEN 'purged'"
-        "  WHEN ?7 THEN 'deleted' WHEN brev<>?4 OR bsha<>?5 THEN 'stale' WHEN ?6 IS NOT 'approved' THEN 'stage_not_approved'"
-        "  WHEN ?8 THEN 'linked_approval_unavailable' ELSE 'effective' END AS state FROM x)"
+        "  WHEN ?7 THEN 'deleted' WHEN ?8 THEN 'linked_approval_unavailable' WHEN brev<>?4 OR bsha<>?5 THEN 'stale'"
+        "  WHEN ?6 IS NOT 'approved' THEN 'stage_not_approved' ELSE 'effective' END AS state FROM x)"
         " SELECT json_object('content_id',?1,'head',json_object('rev',?4,'sha256',?5,'stage',?6,'deleted',json(CASE WHEN ?7 THEN 'true' ELSE 'false' END)),"
         "  'effective',json(CASE WHEN EXISTS (SELECT 1 FROM y WHERE state='effective') THEN 'true' ELSE 'false' END),"
         "  'stage_claims_approved_without_approval',json(CASE WHEN ?6='approved' AND NOT EXISTS (SELECT 1 FROM y WHERE state='effective') THEN 'true' ELSE 'false' END),"

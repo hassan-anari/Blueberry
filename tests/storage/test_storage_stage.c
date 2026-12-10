@@ -172,6 +172,7 @@ static void test_transitions(stg_env *v) {
     CHECK(bbf_sync_link(s, ACC, TEN, DEV, &e) == BBF_OK);   /* linked: every refusal must also leave the outbox untouched */
     /* ST-01 create only as draft (every writer): entity create, then a direct stage change is refused */
     before = counts(s);
+    CHECK(bb_store_set_authority(s, "admin", 1, ACC, 0, &e) == BBF_OK);   /* R01 B-2: link alone = unknown until /me; the composition root's role */
     CHECK(bb_entity_create(s, &s1, "content_item", NULL, "{\"title\":\"p\",\"stage\":\"planned\"}", cid, &r1, op, &e) == BBF_E_STATE && stg_contains(e.message, "not_initial"));
     CHECK(counts(s) == before);
     CHECK(bb_entity_create(s, &s1, "content_item", NULL, "{\"title\":\"one\",\"stage\":\"draft\",\"x_future\":1}", cid, &r1, op, &e) == BBF_OK);
@@ -377,6 +378,7 @@ static void test_approval(stg_env *v) {
     CHECK(bb_entity_create(s, &s1, "content_item", NULL, "{\"title\":\"l\",\"stage\":\"draft\"}", cid, &rv, NULL, &e) == BBF_OK);
     CHECK(walk(s, &s1, cid, TO_REVIEW));
     CHECK(bbf_sync_link(s, ACC, TEN, DEV, &e) == BBF_OK);
+    CHECK(bb_store_set_authority(s, "admin", 1, ACC, 0, &e) == BBF_OK);   /* R01 B-2: link alone = unknown until /me; the composition root's role */
     head(s, "content_item", cid, &rv);
     before = counts(s);
     CHECK(bb_content_approve(s, &s1, cid, rv.rev, rv.sha256, "owner", &out, appr, op, &e) == BBF_E_UNSUPPORTED && stg_contains(e.message, "linked_approval_unavailable"));
@@ -464,12 +466,21 @@ static void test_authority(stg_env *v) {
     bbf_free(j);
     CHECK(bb_entity_create(s, &s1, "content_item", NULL, "{\"title\":\"x\",\"stage\":\"draft\"}", cid, &rv, NULL, &e) == BBF_OK);
     CHECK(bb_store_set_authority(s, "viewer", 1, ACC, 0, &e) == BBF_E_STATE);   /* nothing to bind to */
-    /* AU-02 link: the link proves link_workspace (owner/admin) -> cached admin bound to account+tenant+device */
+    /* AU-02 (R01 B-2, D-2 fail-closed) link: unknown/read-only until the verified /me membership role is recorded; then
+     * the role bound to account+tenant+device (cached across sessions) */
     CHECK(bbf_sync_link(s, ACC, TEN, DEV, &e) == BBF_OK);
+    j = bb_store_authority_json(s, &e);
+    CHECK(j && stg_contains(j, "\"basis\":\"unknown\"") && stg_contains(j, "\"reason\":\"awaiting_membership\"") && stg_contains(j, "\"actions\":[\"read\"]"));
+    bbf_free(j);
+    head(s, "content_item", cid, &rv);
+    before = counts(s);
+    CHECK(bb_entity_update(s, &s1, "content_item", cid, rv.rev, rv.sha256, "{\"title\":\"y\",\"stage\":\"draft\"}", &out, op, &e) == BBF_E_FORBIDDEN
+          && stg_contains(e.message, "awaiting_membership"));
+    CHECK(counts(s) == before);
+    CHECK(bb_store_set_authority(s, "admin", 0, ACC, 0, &e) == BBF_OK);   /* the composition root's /me role, cached */
     j = bb_store_authority_json(s, &e);
     CHECK(j && stg_contains(j, "\"basis\":\"linked_cached\"") && stg_contains(j, "\"role\":\"admin\""));
     bbf_free(j);
-    head(s, "content_item", cid, &rv);
     CHECK(bb_entity_update(s, &s1, "content_item", cid, rv.rev, rv.sha256, "{\"title\":\"y\",\"stage\":\"draft\"}", &rv, op, &e) == BBF_OK);
     /* AU-03 another account cannot set authority (binding); the live role replaces the cached one */
     CHECK(bb_store_set_authority(s, "owner", 1, ACC2, 0, &e) == BBF_E_FORBIDDEN);
@@ -530,8 +541,8 @@ static void test_authority(stg_env *v) {
     /* AU-07 no implicit fallback to local owner: an unlinked store stays read-only until confirmed unlink + consent */
     CHECK(stg_sql_exec(s, "UPDATE sync_state SET link_state='unlinked'") == 0);
     CHECK(bb_entity_update(s, &s1, "content_item", cid, rv.rev, rv.sha256, "{\"title\":\"o\",\"stage\":\"draft\"}", &out, op, &e) == BBF_E_FORBIDDEN && stg_contains(e.message, "unlink_unconfirmed"));
-    CHECK(bb_store_authority_reclaim_local(s, 0, &e) == BBF_E_STATE);
-    CHECK(bb_store_authority_reclaim_local(s, 1, &e) == BBF_OK);
+    CHECK(bb_store_authority_reclaim_local(s, ACC, DEV, 0, &e) == BBF_E_STATE);
+    CHECK(bb_store_authority_reclaim_local(s, ACC, DEV, 1, &e) == BBF_OK);
     CHECK(bb_entity_update(s, &s1, "content_item", cid, rv.rev, rv.sha256, "{\"title\":\"mine again\",\"stage\":\"draft\"}", &out, op, &e) == BBF_OK);
     bbf_store_close(s);
 }

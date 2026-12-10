@@ -9,6 +9,8 @@
 #include "bb_stg_sync_internal.h"
 #include <stdlib.h>
 #include <string.h>
+int bb_store_set_authority(bbf_store *s, const char *role, int live, const char *account_id, int64_t as_of_ms, bbf_error *err);   /* storage-private (bb_stg_policy.h) */
+void bb_stg_test_linked_approval_primitives(bbf_store *s, int on);   /* BB_STG_TEST_HOOKS (bb_stg_policy.h) */
 
 #define ACC "1e2f3a4b-5c6d-4e1f-9a2b-3c4d5e6f7a8b"
 #define ACC2 "b2b2b2b2-5c6d-4e1f-9a2b-3c4d5e6f7a8b"
@@ -28,6 +30,7 @@ static int mk(stg_env *v, w_t *w, int link) {
     stg_scope(w->s, w->brand, &w->sc);
     stg_scope(w->s, w->brand2, &w->sc2);
     if (link && bb_sync_link(w->s, ACC, TEN, DEV, &e)) { printf("link: %s\n", e.message); return 0; }
+    if (link && bb_store_set_authority(w->s, "admin", 1, ACC, 0, &e)) { printf("authority: %s\n", e.message); return 0; }   /* R01 B-2: link alone = unknown until /me; the composition root's role */
     return 1;
 }
 static void reopen(stg_env *v, w_t *w) {
@@ -115,6 +118,7 @@ static void test_link_and_queue(stg_env *v) {
     CHECK(bb_sync_push_begin(w.s, &w.sc, bbf_unix_ms(), 10, &e) == NULL && e.code == BBF_E_STATE);
     /* link: workspace, both brands and the content chain (rev 1 create, rev 2 update) are queued in order */
     CHECK(bb_sync_link(w.s, ACC, TEN, DEV, &e) == BBF_OK);
+    CHECK(bb_store_set_authority(w.s, "admin", 1, ACC, 0, &e) == BBF_OK);   /* R01 B-2: link alone = unknown until /me; the composition root's role */
     CHECK(bb_sync_link(w.s, ACC2, TEN, DEV, &e) == BBF_E_FORBIDDEN);
     CHECK_EQ_INT(stg_sql_int(w.s, "SELECT count(*) FROM pending_operation WHERE op_kind IS NOT NULL"), 5);
     j = stg_sql_text(w.s, "SELECT group_concat(entity || ':' || entity_rev || ':' || op_kind, ',') FROM (SELECT * FROM pending_operation ORDER BY seq)");

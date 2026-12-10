@@ -184,6 +184,7 @@ static void test_qa(stg_env *v) {
         bbf_store *l = fresh(v, "qa w02 linked", ws2, b2, &s2);
         if (!l) { CHECK(0); return; }
         CHECK(bbf_sync_link(l, ACC, TEN, DEV, &e) == BBF_OK);
+        CHECK(bb_store_set_authority(l, "admin", 1, ACC, 0, &e) == BBF_OK);   /* R01 B-2: link alone = unknown until /me; the composition root's role */
         CHECK(bb_entity_create(l, &s2, "content_item", NULL, "{\"title\":\"l1\",\"stage\":\"draft\"}", cid, &c1, NULL, &e) == BBF_OK);
         CHECK(bb_entity_update(l, &s2, "content_item", cid, 1, c1.sha256, "{\"title\":\"l2\",\"stage\":\"draft\"}", &c2, NULL, &e) == BBF_OK);
         CHECK(bb_entity_restore(l, &s2, "content_item", cid, 1, c1.sha256, 2, c2.sha256, "qa", &c3, op, &e) == BBF_OK && strlen(op) == 36);

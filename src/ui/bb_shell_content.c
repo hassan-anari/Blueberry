@@ -74,8 +74,8 @@ static void scope_check(const bb_content_service *s) {
     v->editing = false;
     v->d_id[0] = v->b_msg[0] = v->save_msg[0] = 0;
     v->gen = g;
-    snprintf(v->ws, sizeof v->ws, "%s", s->workspace_id);
-    snprintf(v->brand, sizeof v->brand, "%s", s->brand_id);
+    bbf_strlcpy(v->ws, s->workspace_id, sizeof v->ws);
+    bbf_strlcpy(v->brand, s->brand_id, sizeof v->brand);
 }
 
 static void status_text(bb_shell *sh, const char *key, const bbf_error *e, char *out, size_t cap) {
@@ -91,10 +91,10 @@ static const char *stage_label(bb_shell *sh, const char *stage) {
     static int k;
     const char *t;
     if (bb_stage_of(stage) == BB_STAGE_UNKNOWN) return stage && *stage ? stage : "?";
-    snprintf(key, sizeof key, "cnt.stage.%s", stage);
+    snprintf(key, sizeof key, "cnt.stage.%.40s", stage);
     t = bb_t(sh, key);
     k ^= 1;
-    snprintf(buf[k], sizeof buf[k], "%s", t);
+    bbf_strlcpy(buf[k], t, sizeof buf[k]);
     return buf[k];
 }
 
@@ -167,7 +167,7 @@ static void open_content(bb_shell *sh, const char *id) {
     char path[96];
     bbf_error e;
     if (!bb_uuid_valid(id)) return;
-    snprintf(path, sizeof path, "work/content/%s", id);
+    snprintf(path, sizeof path, "work/content/%.36s", id);
     bb_router_navigate_path(&sh->st->router, path, &e);
 }
 
@@ -230,7 +230,7 @@ static void card(bb_shell *sh, const bb_cnt_row *r, int i) {
                   .size = CUI_SIZE_SM, .dot = true);
         if (r->format[0]) {
             char key[48];
-            snprintf(key, sizeof key, "cnt.format.%s", r->format);
+            snprintf(key, sizeof key, "cnt.format.%.15s", r->format);
             cui_badge(ui, bb_t(sh, key), .tone = CUI_TONE_INFO, .size = CUI_SIZE_SM);
         }
     }
@@ -288,7 +288,7 @@ void bb_view_board(bb_shell *sh) {
         {
             /* stage_label rotates two buffers: copy the labels for the select */
             static char sbuf[BB_STAGE_COUNT][80];
-            for (i = 0; i < BB_STAGE_COUNT; i++) { snprintf(sbuf[i], sizeof sbuf[i], "%s", stage_label(sh, bb_stage_name(i))); stages[i + 1] = sbuf[i]; }
+            for (i = 0; i < BB_STAGE_COUNT; i++) { bbf_strlcpy(sbuf[i], stage_label(sh, bb_stage_name(i)), sizeof sbuf[i]); stages[i + 1] = sbuf[i]; }
         }
         cui_select(ui, "cnt-stage", stages, BB_STAGE_COUNT + 1, &v->stage_sel, .width = CUI_PX(170));
         bb_a11y(sh, 0, CUI_A11Y_COMBOBOX, bb_t(sh, "cnt.filter_stage"), stages[v->stage_sel], 0u);
@@ -374,7 +374,7 @@ void bb_view_board(bb_shell *sh) {
 /* ============================================================== PLAN-04 detail */
 void bb_content_request(bb_shell *sh, const char *id, long long rev) {
     bb_cnt_view *v = CV();
-    snprintf(v->want_id, sizeof v->want_id, "%s", id ? id : "");
+    bbf_strlcpy(v->want_id, id ? id : "", sizeof v->want_id);
     v->want_rev = rev;
     open_content(sh, id);
 }
@@ -389,7 +389,7 @@ static void detail_load(bb_shell *sh, const bb_content_service *s, const char *i
     memset(&v->brief, 0, sizeof v->brief);
     v->nhist = v->nbhist = 0;
     v->d_err[0] = 0;
-    snprintf(v->d_id, sizeof v->d_id, "%s", id);
+    bbf_strlcpy(v->d_id, id, sizeof v->d_id);
     v->d_loaded = 1;
     if (!(j = bb_content_get_json(s, id, &e))) {
         v->d_rc = e.code ? e.code : BBF_E_IO;
@@ -418,9 +418,9 @@ static void begin_edit(bb_cnt_view *v) {
     v->editing = true;
     v->save_msg[0] = 0;
     v->save_rc = 0;
-    for (f = 0; f < BB_BRIEF_FIELDS; f++) snprintf(v->draft[f], sizeof v->draft[f], "%s", v->brief.text[f]);
-    snprintf(v->edit_brief_id, sizeof v->edit_brief_id, "%s", v->brief.present ? v->brief.id : "");
-    snprintf(v->edit_sha, sizeof v->edit_sha, "%s", v->brief.present ? v->brief.sha256 : "");
+    for (f = 0; f < BB_BRIEF_FIELDS; f++) bbf_strlcpy(v->draft[f], v->brief.text[f], sizeof v->draft[f]);
+    bbf_strlcpy(v->edit_brief_id, v->brief.present ? v->brief.id : "", sizeof v->edit_brief_id);
+    bbf_strlcpy(v->edit_sha, v->brief.present ? v->brief.sha256 : "", sizeof v->edit_sha);
     v->edit_rev = v->brief.present ? v->brief.rev : 0;
 }
 
@@ -486,8 +486,8 @@ static void hist_list(bb_shell *sh, const bb_hist_row *h, int n, int rc, const c
                      .direction = CUI_DIRECTION_LTR);
             cui_column(ui, .gap = 2, .width = CUI_FILL) {
                 char ok[48], gk[48];
-                snprintf(ok, sizeof ok, "cnt.op.%s", h[i].op);
-                snprintf(gk, sizeof gk, "cnt.origin.%s", h[i].origin);
+                snprintf(ok, sizeof ok, "cnt.op.%.15s", h[i].op);
+                snprintf(gk, sizeof gk, "cnt.origin.%.15s", h[i].origin);
                 snprintf(b, sizeof b, "%s \xC2\xB7 %s", h[i].op[0] && strcmp(bb_t(sh, ok), ok) ? bb_t(sh, ok) : h[i].op,
                          h[i].origin[0] && strcmp(bb_t(sh, gk), gk) ? bb_t(sh, gk) : h[i].origin);
                 cui_text(ui, b, .size = 13, .color = bb_c(sh, BB_ROLE_TEXT));
@@ -528,7 +528,7 @@ static void brief_panel(bb_shell *sh, const bb_content_service *s) {
     else if (v->brief.live_count > 1) bb_status_line(sh, "triangle-alert", BB_ROLE_WARNING, bb_t(sh, "cnt.brief_multiple"));
     if (v->editing) {
         char base[120];
-        if (v->edit_rev > 0) snprintf(base, sizeof base, "%s b%lld \xC2\xB7 %.8s", bb_t(sh, "cnt.editing_from"), v->edit_rev, v->edit_sha);
+        if (v->edit_rev > 0) snprintf(base, sizeof base, "%.80s b%lld \xC2\xB7 %.8s", bb_t(sh, "cnt.editing_from"), v->edit_rev, v->edit_sha);
         else snprintf(base, sizeof base, "%s", bb_t(sh, "cnt.editing_new"));
         bb_status_line(sh, "pencil", BB_ROLE_INFO, base);
         for (f = 0; f < BB_BRIEF_FIELDS; f++) {
@@ -622,12 +622,12 @@ void bb_view_content(bb_shell *sh) {
         cui_badge(ui, stage_label(sh, v->item.stage), .tone = CUI_TONE_INFO, .size = CUI_SIZE_SM, .dot = true);
         if (v->item.format[0]) {
             char key[48];
-            snprintf(key, sizeof key, "cnt.format.%s", v->item.format);
+            snprintf(key, sizeof key, "cnt.format.%.15s", v->item.format);
             cui_badge(ui, bb_t(sh, key), .tone = CUI_TONE_NEUTRAL, .size = CUI_SIZE_SM);
         }
         if (v->item.deleted) cui_badge(ui, bb_t(sh, "cnt.deleted"), .tone = CUI_TONE_DANGER, .size = CUI_SIZE_SM);
     }
-    snprintf(line, sizeof line, "%s \xC2\xB7 r%lld \xC2\xB7 %.12s", v->item.id, v->item.rev, v->item.sha256);
+    snprintf(line, sizeof line, "%.36s \xC2\xB7 r%lld \xC2\xB7 %.12s", v->item.id, v->item.rev, v->item.sha256);
     cui_text(ui, line, .font = CUI_FONT_MONO, .size = 12, .color = bb_c(sh, BB_ROLE_TEXT_MUTED), .direction = CUI_DIRECTION_LTR);
     bb_a11y(sh, 0, CUI_A11Y_TEXT, bb_t(sh, "cnt.identity"), line, 0u);
     if (v->want_rev > 0 && !strcmp(v->want_id, v->item.id) && v->want_rev != v->item.rev) {

@@ -91,6 +91,17 @@ static void theme(int light, int fa) {
     bb_ui_state_set_locale(&g_st, fa ? BBF_LOCALE_FA : BBF_LOCALE_EN);
     tk_frames(g_sh, 4);
 }
+/* the Studio's pages are the shell's module routes (SUB-01 projects, SUB-02 studio, SUB-04 export); the template catalog
+ * opens inside SUB-02. 0 projects, 1 studio, 2 templates, 3 export - navigated through the real router like the tab rail */
+static void go(int tab) {
+    bbf_error e; const bb_ss *d = bb_ss_get(); const char *pp[1]; int np = 0;
+    memset(&e, 0, sizeof e);
+    pp[0] = d && d->doc_id[0] ? d->doc_id : "";
+    if (tab == 1 || tab == 2) np = pp[0][0] ? 1 : 0;
+    bb_ss_view_set_tab(tab == 2 ? 2 : 1);
+    bb_router_navigate_id(&g_st.router, tab == 0 ? "SUB-01" : tab == 3 ? "SUB-04" : "SUB-02", np ? pp : NULL, np, &e);
+    tk_frames(g_sh, 2);
+}
 static int find_edit(const char *name, int nth, cui_rect *r) {
     const cui_a11y_tree *t = cui_a11y_tree_get(tk_ui(g_sh)); int i;
     for (i = 0; t && i < t->count; i++)
@@ -407,10 +418,10 @@ int main(int argc, char **argv) {
              "%s@%s %.12s", d->pin_id, d->pin_version, d->pin_sha);
         bb_ss_set_template(find_tpl(d, "bb.outline")); settle(60); bb_ss_set_active_color("#00e0a4ff"); settle(60); }
     /* the template browse surface */
-    bb_ss_view_set_tab(2); tk_frames(g_sh, 4);
+    go(2); tk_frames(g_sh, 4);
     STEP("U071.templates_tab_lists_installed_versions", found("ss.catalog") && found("ss.reload_catalog"), "");
     snap("SS12_templates_en-dark_1600x1000");
-    bb_ss_view_set_tab(1); tk_frames(g_sh, 4);
+    go(1); tk_frames(g_sh, 4);
 
     /* ---- persistence: failure atomicity, save, verified pins, reopen, stale base */
     bb_ss_test_fail_next(1);
@@ -447,7 +458,7 @@ int main(int argc, char **argv) {
     /* ---- SS-08 export SRT / ASS / VTT through the host, and SRT import */
     {   char dir[1200]; int f; snprintf(dir, sizeof dir, "%s/exports \xd8\xae\xd8\xb1\xd9\x88\xd8\xac\xdb\x8c", root);   /* "exports خروجی" */
         bb_ss_set_export_dir(dir);
-        bb_ss_view_set_tab(3); tk_frames(g_sh, 4);
+        go(3); tk_frames(g_sh, 4);
         STEP("U090.l1_notice_in_export_en", found("ss.l1.title") && tk_find(g_sh, bb_t(g_sh, "ss.l1.text"), NULL) >= -1, "");
         for (f = 0; f < 3; f++) { char nm[64]; static const char *const N[3] = { "SRT", "ASS", "VTT" }; snprintf(nm, sizeof nm, "%s %s", bb_t(g_sh, "ss.export_as"), N[f]); tk_click(g_sh, nm); settle(60); }
         STEP("U091.export_srt_ass_vtt", d->exp_status[0] == BBF_OK && d->exp_status[1] == BBF_OK && d->exp_status[2] == BBF_OK && d->exp_cues[0] == d->ncues && d->exp_cues[1] == d->ncues && d->exp_cues[2] == d->ncues &&
@@ -465,7 +476,7 @@ int main(int argc, char **argv) {
         snprintf(imp, sizeof imp, "%s/samples/markup_l1.srt", KIT);
         bb_ss_import_file(imp); settle(120);
         {   int i, tags = 0; for (i = 0; i < d->nwords; i++) if (strchr(d->w[i].text, '<')) tags++;
-            STEP("U094.srt_import_drops_markup_l1_disclosed_in_editor", d->import_status == BBF_OK && d->nwords > 0 && tags == 0 && (bb_ss_view_set_tab(1), tk_frames(g_sh, 4), found("ss.l1.title")),
+            STEP("U094.srt_import_drops_markup_l1_disclosed_in_editor", d->import_status == BBF_OK && d->nwords > 0 && tags == 0 && (go(1), tk_frames(g_sh, 4), found("ss.l1.title")),
                  "import %d words %d tags %d", d->import_status, d->nwords, tags); }
         snap("SS17_srt-imported_en-dark_1600x1000"); }
 
@@ -486,15 +497,15 @@ int main(int argc, char **argv) {
         for (k = 0; k < sizeof V / sizeof V[0]; k++) {
             bb_shell_resize(g_sh, V[k].w, V[k].h, 1.0f);
             theme(V[k].light, V[k].fa);
-            bb_ss_view_set_tab(1); settle(60); tk_frames(g_sh, 4);
+            go(1); settle(60); tk_frames(g_sh, 4);
             snprintf(nm, sizeof nm, "SS20_studio_%s-%s_%dx%d", V[k].fa ? "fa" : "en", V[k].light ? "light" : "dark", V[k].w, V[k].h);
             snap(nm);
             STEP(k == 0 ? "U100.studio_variant_rendered" : "U10x.studio_variant_rendered", d->state == BB_SS_READY && d->preview_status == BBF_OK && found("ss.l1.title") && found("ss.active_word") >= 0, "%s", nm);
             STEP("U10y.no_text_escapes_the_window", text_escapes(nm) == 0, "%s", nm);
-            bb_ss_view_set_tab(3); tk_frames(g_sh, 4);
+            go(3); tk_frames(g_sh, 4);
             snprintf(nm, sizeof nm, "SS21_export_%s-%s_%dx%d", V[k].fa ? "fa" : "en", V[k].light ? "light" : "dark", V[k].w, V[k].h);
             snap(nm);
-            bb_ss_view_set_tab(0); tk_frames(g_sh, 4);
+            go(0); tk_frames(g_sh, 4);
             snprintf(nm, sizeof nm, "SS22_projects_%s-%s_%dx%d", V[k].fa ? "fa" : "en", V[k].light ? "light" : "dark", V[k].w, V[k].h);
             snap(nm);
         }
@@ -504,13 +515,13 @@ int main(int argc, char **argv) {
                 int fa = (int)q;
                 bb_shell_resize(g_sh, 1280, 720, SC[q]);
                 theme(fa, fa);
-                bb_ss_view_set_tab(1); settle(60); tk_frames(g_sh, 4);
+                go(1); settle(60); tk_frames(g_sh, 4);
                 snprintf(nm, sizeof nm, "SS23_studio_%s-%s_1280x720_renderer-scale%03d", fa ? "fa" : "en", fa ? "light" : "dark", (int)(SC[q] * 100 + 0.5f));
                 snap(nm);
                 STEP("U105.renderer_scale_no_text_escapes", text_escapes(nm) == 0 && d->preview_status == BBF_OK, "%s", nm);
             }
         }
-        bb_shell_resize(g_sh, 1600, 1000, 1.0f); theme(0, 0); bb_ss_view_set_tab(1); settle(60);
+        bb_shell_resize(g_sh, 1600, 1000, 1.0f); theme(0, 0); go(1); settle(60);
         /* keyboard focus: Tab moves focus into the inspector fields; the focused control is drawn with its ring */
         {   cui_rect r; find_edit(bb_t(g_sh, "ss.word_text"), 0, &r); tk_click_at(g_sh, r.x + 10, r.y + r.h / 2); tk_key(g_sh, CUI_KEY_TAB, 0); tk_frames(g_sh, 3);
             STEP("U106.keyboard_focus_moves", cui_focused_id(tk_ui(g_sh)) != 0, "focus %llx", (unsigned long long)cui_focused_id(tk_ui(g_sh)));
@@ -555,7 +566,7 @@ int main(int argc, char **argv) {
             STEP("U113.template_pack_missing_NOT_FOUND_no_substitute", st == BBF_OK && d->preview_status == BBF_E_NOT_FOUND && d->pin_state == BB_PIN_NOT_FOUND && found("ss.tpl.not_installed") &&
                  !strcmp(jstr(cJSON_GetObjectItem(b, "style_ref"), "template_id"), "bb.outline"), "remove %s preview %s pin %d", bbf_status_name(st), bbf_status_name(d->preview_status), d->pin_state);
             cJSON_Delete(b); }
-        bb_ss_view_set_tab(1); tk_frames(g_sh, 4); snap("SS31_not-found_en-dark_1600x1000"); theme(1, 1); snap("SS31_not-found_fa-light_1600x1000"); theme(0, 0);
+        go(1); tk_frames(g_sh, 4); snap("SS31_not-found_en-dark_1600x1000"); theme(1, 1); snap("SS31_not-found_fa-light_1600x1000"); theme(0, 0);
         STEP("U114.save_refused_while_pin_not_found", bb_ss_save() == BBF_E_NOT_FOUND, "");
         st = bbf_pkg_import(g_pm, kitpk, "bb.tpl.core", "1.0.0", NULL, &e2);
         bb_ss_refresh_catalog(); bb_ss_preview(); settle(60);

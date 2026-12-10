@@ -73,7 +73,7 @@ static void header(bb_shell *sh, const bb_ss *d) {
         }
     }
     cui_row(sh->ui, .gap = 10, .width = CUI_FILL, .align = CUI_ALIGN_CENTER, .wrap = true) {
-        if (g_sv.tab == TAB_TEMPLATES) { if (cui_button(sh->ui, bb_t(sh, "ss.back_to_studio"), .size = CUI_SIZE_SM, .icon = bb_dir_icon(sh, BB_SEM_BACK))) g_sv.templates_open = 0; }
+        if (g_sv.tab == TAB_TEMPLATES) { if (cui_button(sh->ui, bb_t(sh, "ss.back_to_studio"), .size = CUI_SIZE_SM, .icon = bb_dir_icon(sh, BB_SEM_NAV_BACK))) g_sv.templates_open = 0; }
         if (d->state == BB_SS_READY) {
             cui_icon(sh->ui, CUI_ICON_FILE_TEXT, 16, bb_c(sh, BB_ROLE_TEXT_SECONDARY));
             cui_text(sh->ui, d->title[0] ? d->title : d->doc_id, .font = sh->f_semibold, .size = 14, .color = bb_c(sh, BB_ROLE_TEXT), .nowrap = true, .direction = CUI_DIRECTION_AUTO);

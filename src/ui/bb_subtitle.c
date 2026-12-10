@@ -165,10 +165,10 @@ static int jcs_sha(const cJSON *v, char out[65]) {
     if (!t) return BBF_E_INTERNAL;
     memset(&e, 0, sizeof e);
     d = bj_parse(t, strlen(t), 64, &e);
-    cJSON_free(t);
-    if (!d) return BBF_E_FORMAT;
-    st = bbf_jcs_sha256(bj_root(d), out);
+    /* the parsed values reference the text (bj_parse does not copy): keep it alive until the digest is taken */
+    st = d ? bbf_jcs_sha256(bj_root(d), out) : BBF_E_FORMAT;
     bj_free(d);
+    cJSON_free(t);
     return st;
 }
 
@@ -724,6 +724,9 @@ static cJSON *new_body(cJSON *transcript /* consumed */, const char *content_id,
     cJSON_AddStringToObject(b, "schema", SS_DOC_SCHEMA);
     cJSON_AddStringToObject(b, "document_id", did);
     cJSON_AddStringToObject(b, "content_id", content_id);
+    /* compose requires transcript.content_id == input.content_id: the project's copy of the transcript is bound to the
+     * project's content item (the source transcript document and the registered source file stay unchanged) */
+    if (cJSON_IsObject(transcript)) set_str(transcript, "content_id", content_id);
     cJSON_AddItemToObject(b, "transcript", transcript);
     cJSON_AddStringToObject(b, "transcript_sha256", "");
     m = cJSON_AddObjectToObject(b, "media");

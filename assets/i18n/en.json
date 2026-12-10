@@ -723,6 +723,7 @@
  "ss.undo": "Undo",
  "ss.redo": "Redo",
  "ss.save": "Save",
+ "ss.back_to_studio": "Back to Studio",
  "ss.tab.projects": "Projects",
  "ss.tab.studio": "Studio",
  "ss.tab.templates": "Templates",

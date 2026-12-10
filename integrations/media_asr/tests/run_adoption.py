@@ -97,6 +97,8 @@ def eng(j):
 
 def f32(path):
     a = array.array("f")
+    if not os.path.exists(path):
+        return a
     with open(path, "rb") as f:
         a.frombytes(f.read())
     if sys.byteorder != "little":

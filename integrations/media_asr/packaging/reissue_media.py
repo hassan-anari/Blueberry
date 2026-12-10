@@ -211,7 +211,9 @@ def main():
             fail(f"bb_media.dll imports {n}: neither the runtime closure nor a System32 library")
     mod_new = {p: b for p, b in mod_files.items() if p not in ("bb_media.dll", "engine_manifest.json", "licenses/NOTICE.txt")}
     mod_new["bb_media.dll"] = dll
-    mod_new["engine_manifest.json"] = (json.dumps(eng, indent=1) + "\n").encode()
+    # the 1.5.0 package manager reads the signed engine manifest as payload-root "engine.manifest.json" (pkg_engine.c,
+    # N-12 activation obligations); the pre-1.5 package carried it as engine_manifest.json (informational only)
+    mod_new["engine.manifest.json"] = (json.dumps(eng, indent=1) + "\n").encode()
     mod_new["licenses/NOTICE.txt"] = (
         f"module.media {NEW_MOD} - Blueberry Media Engine (media@1 minor 1, reader cancel), source revision {a.source_sha}.\n"
         f"Links dynamically to runtime.ffmpeg-min {NEW_RT} (LGPL-2.1-or-later, see that package).\n"

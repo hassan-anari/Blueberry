@@ -37,6 +37,9 @@ typedef struct bb_online_host {
 } bb_online_host;
 
 bb_online *bb_online_new(const bb_online_host *h);
+/* internal (PH03-INT03 lifetime regression): builds the /workspaces/{id}/link body from an entity list JSON. Takes
+ * ownership of ents (scrubbed and freed on every path, after the last use of the parse's raw spans); *body owned. */
+int bb_online__link_body(char *ents, const char *tenant_id, char **body, bbf_error *err);
 void bb_online_free(bb_online *o);          /* cancels everything, releases every grant */
 /* drains the transport and advances every machine; returns the number of events handled */
 int bb_online_pump(bb_online *o);

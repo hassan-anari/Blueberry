@@ -13,3 +13,6 @@ if(BB_UI_NATIVE)
   target_link_libraries(test_e2e_ui PRIVATE bbf_app cui::cui)
   set_tests_properties(test_e2e_ui PROPERTIES TIMEOUT 900)
 endif()
+# PH03-INT03 Foundation regression for the shared link-body lifetime defect (M1 report, PR #67). No network; label core.
+bb_add_test(test_online_link_lifetime core test_online_link_lifetime.c)
+target_include_directories(test_online_link_lifetime PRIVATE ${CMAKE_SOURCE_DIR}/src/app)

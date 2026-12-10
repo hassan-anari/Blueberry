@@ -521,12 +521,39 @@ char *bb_online_sync_json(bb_online *o, bbf_error *err) {
 }
 
 /* ------------------------------------------------------------------ link */
+/* PH03-INT03 (shared lifetime defect, reported by M1 remediation at PR #67 bbf_app_online.c:687): bj_val raw spans
+ * point INTO the parsed input. The entity list buffer must therefore outlive every use of dv->raw; the earlier code
+ * freed it right after bj_parse and then copied dv->raw into the link body (heap use-after-free). The body is now built
+ * while the parse and its input are both alive; the input is scrubbed (it holds workspace entity data) and freed only
+ * after bj_free, on every path. */
+int bb_online__link_body(char *ents, const char *tenant_id, char **body, bbf_error *err) {
+    bj_doc *d;
+    const bj_val *it, *dv = NULL;
+    char sha[65];
+    size_t n;
+    int rc = BBF_OK;
+    *body = NULL;
+    if (!ents) return bbf_err(err, BBF_E_ARG, "app", "no entity list");
+    d = bj_parse(ents, strlen(ents), 32, err);
+    if (!d) { rc = BBF_E_FORMAT; goto out; }
+    it = bj_root(d)->child;
+    if (!it || !bj_str(bj_get(it, "sha256")) || !(dv = bj_get(it, "data"))) { rc = bbf_err(err, BBF_E_STATE, "app", "workspace entity missing"); goto out; }
+    snprintf(sha, sizeof sha, "%s", bj_str(bj_get(it, "sha256")));
+    n = dv->rawlen + strlen(tenant_id ? tenant_id : "") + 200;
+    *body = (char *)bbf_alloc(n);
+    if (!*body) { rc = bbf_err(err, BBF_E_INTERNAL, "app", "out of memory"); goto out; }
+    snprintf(*body, n, "{\"tenant_id\":\"%s\",\"data\":%.*s,\"sha256\":\"%s\"}", tenant_id ? tenant_id : "", (int)dv->rawlen, dv->raw, sha);
+out:
+    if (d) bj_free(d);
+    memset(ents, 0, strlen(ents));   /* scrub, then free: never before the last raw-span use above */
+    bbf_free(ents);
+    return rc;
+}
+
 int bb_online_link(bb_online *o, bbf_error *err) {
     bbf_scope sc;
     bbf_store *ws;
-    char path[128], key[48], *ents, *body, nm[400], sha[65];
-    const bj_val *it;
-    bj_doc *d;
+    char path[128], key[48], *ents, *body;
     int rc;
     if (!o || o->acct != BBF_ACCT_SIGNED_IN) return bbf_err(err, BBF_E_STATE, "app", "sign in first");
     if (req_busy(o, T_LINK)) return bbf_err(err, BBF_E_BUSY, "app", "already linking");
@@ -536,21 +563,7 @@ int bb_online_link(bb_online *o, bbf_error *err) {
     /* the workspace entity (data + digest) is the link body */
     ents = bbf_entity_list_json(ws, &sc, "workspace", 0, err);   /* brand scope serves the workspace entity too */
     if (!ents) return err ? err->code : BBF_E_INTERNAL;
-    d = bj_parse(ents, strlen(ents), 32, err);
-    bbf_free(ents);
-    if (!d) return BBF_E_FORMAT;
-    it = bj_root(d)->child;
-    if (!it || !bj_str(bj_get(it, "sha256")) || !bj_get(it, "data")) { bj_free(d); return bbf_err(err, BBF_E_STATE, "app", "workspace entity missing"); }
-    snprintf(sha, sizeof sha, "%s", bj_str(bj_get(it, "sha256")));
-    {
-        const bj_val *dv = bj_get(it, "data");
-        size_t n = dv->rawlen + 200;
-        body = (char *)bbf_alloc(n);
-        if (!body) { bj_free(d); return bbf_err(err, BBF_E_INTERNAL, "app", "out of memory"); }
-        snprintf(body, n, "{\"tenant_id\":\"%s\",\"data\":%.*s,\"sha256\":\"%s\"}", o->tenant_id, (int)dv->rawlen, dv->raw, sha);
-    }
-    bj_free(d);
-    (void)nm;
+    if ((rc = bb_online__link_body(ents, o->tenant_id, &body, err)) != BBF_OK) return rc;   /* consumes ents */
     snprintf(path, sizeof path, "/workspaces/%s/link", sc.workspace_id);
     new_key(key, "link:");
     rc = submit(o, o->api, T_LINK, BBF_API_PUT, BBF_API_AUTH_BEARER, path, NULL, body, key, NULL, err);

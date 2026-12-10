@@ -1,0 +1,196 @@
+name: qa-phase05-director-adopt03
+# PH05-M-QA03 (QA-owned): FINAL targeted Director CPU adoption acceptance of PR #49 (PH05-M-ADOPT01).
+# Candidate executable 9ee3102bff6e389f37aa240519d51ba1d9009756 (docs head af8f555d), author run 48560765718.
+# The engine is NEVER rebuilt: the canonical bb.director 0.6.0 package of run 48560765718 (digest-verified) is imported by
+# the REAL package manager and loaded by the REAL native host of the unmodified candidate tree. The QA probe
+# (qa/phase05/director/adopt03/qa03_probe.c) links only the foundation (src/packages test-trust build, bbf_core,
+# src/app/bbf_pkg_gate.c) and compiles no engine source. Matrix "baseline-merge" repeats everything on a runner-local,
+# never-pushed merge of the candidate into the shared baseline 21c995f5 (integration compatibility only; no merge is made
+# anywhere else). No GPU, no memory experiment (F4 frozen), no release, no production signing, no activation.
+on:
+  workflow_dispatch:
+  push:
+    branches: [phase05/qa-director]
+    paths:
+      - "qa/phase05/director/adopt03/**"
+      - ".github/workflows/qa-phase05-director-adopt03.yml"
+
+concurrency:
+  group: qa-phase05-director-adopt03-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: read
+  pull-requests: read
+
+env:
+  PYTHONIOENCODING: utf-8
+  CANDIDATE: "9ee3102bff6e389f37aa240519d51ba1d9009756"
+  DOCS_HEAD: "af8f555d5f159dfce52b3540d9d3e296a4045b22"
+  BASELINE: "21c995f507a5d31a1eed7c4160638daf6d445de3"
+  MERGE_TREE: "e4eca8fe1ca1b0afe1e1a746ff7b307d616ca5b2"   # git merge-tree --write-tree 21c995f5 9ee3102 (computed by QA locally)
+
+jobs:
+  probe:
+    name: QA03 ${{ matrix.tree }} - real pm + host, canonical bb.director 0.6.0, targeted adoption probes
+    strategy:
+      fail-fast: false
+      matrix:
+        tree: [candidate, baseline-merge]
+    runs-on: windows-2025
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: msys2 {0}
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Git line endings
+        shell: pwsh
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          path: qa-src
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          ref: ${{ env.CANDIDATE }}
+          path: impl
+          fetch-depth: 0
+      - name: Provenance - PR #49 head, docs-only after the candidate, tree under test
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force ev | Out-Null
+          $L = "ev/provenance.txt"
+          "qa_head=$((git -C qa-src rev-parse HEAD).Trim()) run=${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }} attempt=${{ github.run_attempt }} tree=${{ matrix.tree }}" | Tee-Object $L
+          $pr = Invoke-RestMethod -Headers @{ Authorization = "Bearer $env:GH_TOKEN" } "https://api.github.com/repos/${{ github.repository }}/pulls/49"
+          "PR #49 head $($pr.head.sha) base $($pr.base.ref) state $($pr.state) draft $($pr.draft) merged $($pr.merged)" | Tee-Object -Append $L
+          if ($pr.head.sha -ne $env:DOCS_HEAD) { throw "PR #49 head moved: $($pr.head.sha)" }
+          git -C impl merge-base --is-ancestor $env:CANDIDATE $env:DOCS_HEAD; if ($LASTEXITCODE -ne 0) { throw "candidate not an ancestor of the docs head" }
+          $chg = git -C impl diff --name-only $env:CANDIDATE $env:DOCS_HEAD
+          $bad = $chg | Where-Object { $_ -notmatch '^docs/development/phase05/agents/M-DIRECTOR/' }
+          "files changed candidate..docs head: $($chg.Count); outside M-DIRECTOR docs: $($bad -join ', ')" | Tee-Object -Append $L
+          if ($bad) { throw "non-docs change after the candidate" }
+          $fnd = git -C impl diff --name-only c2572623458c30697067e02d8f22e0acbda2e91a $env:CANDIDATE -- include contracts src cmake CMakeLists.txt tools/ci
+          "foundation paths changed c2572623..candidate: $($fnd -join ', ')" | Tee-Object -Append $L
+          if ("${{ matrix.tree }}" -eq "baseline-merge") {
+            git -C impl config user.email qa@example.invalid; git -C impl config user.name "PH05-M-QA03 runner-local"
+            git -C impl checkout -q --detach $env:BASELINE
+            git -C impl merge --no-ff --no-commit $env:CANDIDATE 2>&1 | Tee-Object -Append $L
+            if ($LASTEXITCODE -ne 0) { throw "merge conflict" }
+            $t = (git -C impl write-tree).Trim()
+            "runner-local merge tree $t (expected $env:MERGE_TREE); nothing is committed or pushed" | Tee-Object -Append $L
+            if ($t -ne $env:MERGE_TREE) { throw "merge tree differs from the QA-computed tree" }
+            $d = git -C impl diff --name-only $env:CANDIDATE -- include contracts src/packages src/core src/app src/platform engines tools/ci
+            "native contract / pm / host / engine / toolchain paths differing merge vs candidate: $($d -join ', ')" | Tee-Object -Append $L
+            if ($d) { throw "baseline changes a native interface path" }
+          }
+          "tree_under_test=$((git -C impl rev-parse HEAD).Trim()) worktree_tree=$((git -C impl write-tree).Trim())" | Tee-Object -Append $L
+          "PASS provenance" | Tee-Object -Append $L
+      - name: Exact artifacts (digest, run, head SHA, per-file sums, identities)
+        shell: pwsh
+        run: ./qa-src/qa/phase05/director/adopt03/fetch_qa03.ps1 -Repo ${{ github.repository }}
+      - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c   # v2.34.0
+        with:
+          msystem: UCRT64
+          release: true
+          update: false
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: msys2-pkg-cache
+          key: msys2-ucrt64-${{ hashFiles('impl/tools/ci/msys2-ucrt64.lock') }}
+      - name: Locked toolchain
+        run: |
+          set -eo pipefail
+          bash impl/tools/ci/msys2_install_locked.sh impl/tools/ci/msys2-ucrt64.lock msys2-pkg-cache 2>&1 | tail -3
+          { echo "lock_sha256=$(sha256sum impl/tools/ci/msys2-ucrt64.lock | cut -d' ' -f1)"; gcc --version | head -1; cmake --version | head -1; python --version; } | tee ev/toolchain.txt
+      - name: Build qa03_probe against the unmodified tree (real bb_packages_testtrust + bbf_core + bbf_pkg_gate.c)
+        run: |
+          set -eo pipefail
+          cmake -S impl -B qb -G Ninja -DCMAKE_BUILD_TYPE=Release -DBB_FETCH_DEPS=ON -DBB_BUILD_TESTS=ON -DBB_WERROR=OFF \
+            -DBB_DEPS_DIR="$PWD/deps-cache" -DCMAKE_EXE_LINKER_FLAGS="-static" \
+            -DCMAKE_PROJECT_INCLUDE="$PWD/qa-src/qa/phase05/director/adopt03/qa03_inject.cmake" > ev/configure.txt 2>&1 || { tail -40 ev/configure.txt; exit 1; }
+          cmake --build qb --target qa03_probe -j4 2>&1 | tee ev/build.txt | tail -5
+          test ${PIPESTATUS[0]} -eq 0
+          ldd qb/qa03_probe.exe | tee ev/qa03_probe_dependencies.txt
+          sha256sum qb/qa03_probe.exe | tee -a ev/toolchain.txt
+          git -C impl status --porcelain --untracked-files=no | tee ev/impl_status.txt
+      - name: Legacy layout (accepted 0.5.2 and candidate 0.6.0 DLLs, canonical packs, no package manager)
+        run: |
+          set -eo pipefail
+          python - <<'PY'
+          import zipfile, os
+          L = "C:/qa03 legacy"
+          for z, d in [("art/accepted052/bb.director-0.5.2.zip", "bb.director/0.5.2"), ("art/canon/bb.director-0.6.0.zip", "bb.director/0.6.0"),
+                       ("art/canon/bb.materials.core-1.0.1.zip", "bb.materials.core/1.0.1"), ("art/canon/bb.assets.interior-1.0.1.zip", "bb.assets.interior/1.0.1")]:
+              os.makedirs(os.path.join(L, d), exist_ok=True); zipfile.ZipFile(z).extractall(os.path.join(L, d))
+          print("legacy layout ready")
+          PY
+      - name: Probe - main under an ASCII root
+        id: t_main_ascii
+        continue-on-error: true
+        run: |
+          set +e
+          C="$(cygpath -m "$PWD/art/canon")"; O="$(cygpath -m "$PWD/art/oldcanon")"
+          ./qb/qa03_probe.exe main "C:/qa03 ascii/root" "$C" "$O" "C:/qa03 ascii/out" > ev/main_ascii.txt 2>&1; rc=$?
+          cat ev/main_ascii.txt; echo "exit=$rc" | tee -a ev/main_ascii.txt
+          mkdir -p ev/ascii; cp "/c/qa03 ascii/out/"*.png "/c/qa03 ascii/out/"*.json ev/ascii/ 2>/dev/null
+          test $rc -eq 0 && grep -qE "SUMMARY qa03 - main pass=[0-9]+ fail=0" ev/main_ascii.txt
+      - name: Probe - main under a mixed Unicode root (Persian + ZWNJ, CJK, Latin-1, astral emoji)
+        id: t_main_unicode
+        continue-on-error: true
+        run: |
+          set +e
+          U="/c/qa03 مسیرِ‌نصب 東京 ü 😀"; rm -rf "$U"
+          C="$(cygpath -m "$PWD/art/canon")"; O="$(cygpath -m "$PWD/art/oldcanon")"
+          ./qb/qa03_probe.exe main "$(cygpath -m "$U")/ریشه" "$C" "$O" "$(cygpath -m "$U")/خروجی 出力" > ev/main_unicode.txt 2>&1; rc=$?
+          cat ev/main_unicode.txt; echo "exit=$rc" | tee -a ev/main_unicode.txt
+          mkdir -p ev/unicode; cp "$U/خروجی 出力/"*.png "$U/خروجی 出力/"*.json ev/unicode/ 2>/dev/null
+          ls "$U/ریشه/packages/store" | tee -a ev/main_unicode.txt
+          test $rc -eq 0 && grep -qE "SUMMARY qa03 - main pass=[0-9]+ fail=0" ev/main_unicode.txt
+      - name: Probe - tamper refusal (fresh package roots below the Unicode root)
+        id: t_tamper
+        continue-on-error: true
+        run: |
+          set +e
+          U="/c/qa03 مسیرِ‌نصب 東京 ü 😀/tamper"; rm -rf "$U"
+          ./qb/qa03_probe.exe tamper "$(cygpath -m "$U")" "$(cygpath -m "$PWD/art/canon")" "$(cygpath -m "$U")/out" > ev/tamper.txt 2>&1; rc=$?
+          cat ev/tamper.txt; echo "exit=$rc" | tee -a ev/tamper.txt
+          test $rc -eq 0 && grep -qE "SUMMARY qa03 - tamper pass=[0-9]+ fail=0" ev/tamper.txt
+      - name: Probe - preservation, accepted 0.5.2 vs candidate 0.6.0 (same process, no host)
+        id: t_legacy
+        continue-on-error: true
+        run: |
+          set +e
+          ./qb/qa03_probe.exe legacy "C:/qa03 legacy" "C:/qa03 legacy-out" > ev/legacy.txt 2>&1; rc=$?
+          cat ev/legacy.txt; echo "exit=$rc" | tee -a ev/legacy.txt
+          mkdir -p ev/legacy; cp "/c/qa03 legacy-out/"*.png ev/legacy/ 2>/dev/null
+          test $rc -eq 0 && grep -qE "SUMMARY qa03 - legacy pass=[0-9]+ fail=0" ev/legacy.txt
+      - name: Compare - ASCII vs Unicode installations byte-identical
+        id: t_compare
+        continue-on-error: true
+        run: |
+          set +e; rc=0
+          for f in qa_host_wide.png qa_unpinned_placeholder.png qa_busy.png qa_deadline_ok.png qa_conc_0.png qa_after_reload.png; do
+            a=$(sha256sum "ev/ascii/$f" 2>/dev/null | cut -d' ' -f1); b=$(sha256sum "ev/unicode/$f" 2>/dev/null | cut -d' ' -f1)
+            echo "$f ascii=$a unicode=$b $([ -n "$a" ] && [ "$a" = "$b" ] && echo IDENTICAL || echo DIFFER)" | tee -a ev/compare.txt
+            [ -n "$a" ] && [ "$a" = "$b" ] || rc=1
+          done
+          test $rc -eq 0
+      - name: Evidence checksums
+        if: always()
+        run: (cd ev && find . -type f ! -name SHA256SUMS.txt -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS.txt) || true
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: qa03-adopt-${{ matrix.tree }}
+          path: ev
+          retention-days: 30
+      - name: Gate - every probe step must have succeeded
+        if: always()
+        run: |
+          echo "main_ascii=${{ steps.t_main_ascii.outcome }} main_unicode=${{ steps.t_main_unicode.outcome }} tamper=${{ steps.t_tamper.outcome }} legacy=${{ steps.t_legacy.outcome }} compare=${{ steps.t_compare.outcome }}"
+          for o in "${{ steps.t_main_ascii.outcome }}" "${{ steps.t_main_unicode.outcome }}" "${{ steps.t_tamper.outcome }}" "${{ steps.t_legacy.outcome }}" "${{ steps.t_compare.outcome }}"; do
+            test "$o" = success || { echo "GATE FAIL"; exit 1; }
+          done
+          echo "GATE PASS"

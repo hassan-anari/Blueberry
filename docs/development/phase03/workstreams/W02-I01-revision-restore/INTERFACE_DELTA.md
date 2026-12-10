@@ -85,3 +85,37 @@ Mapping of `blueberry_server.revision.RevisionRefused.code` when W-1..W-3 are ad
 Stage gate D-01/D-02 (restore keeps stage by exclusion today, it does not run the stage machine), approvals D-03/D-06,
 authority P-01/P-02, Agent `revert_ops` change S-02 (owned by the Agent integration workstream; requirements in
 AGENT_CALLER_REQUIREMENTS.md), `ui.navigate` reason codes (OD-AG-01).
+
+## 5. PH03-W02-I02 additions (PROPOSED, NOT ADOPTED; isolated commit)
+
+Implemented storage-private (`src/storage/bb_stg_policy.h`, prefix `bb_`, no `include/bbf/` header, no ABI or
+`BBF_STORAGE_SYNC_ABI` change) and server-internal (`blueberry_server.stage_policy`, no route/OpenAPI/`contracts/v1`
+change). Each item is a candidate for the coordinated native contract version after 1.5.0; none is adopted here and no
+consumer (UI, Agent, modules) may call them until admitted (QA F-01 applies equally).
+
+| Id | Proposed public form | Storage-private implementation | Notes |
+|---|---|---|---|
+| N-7 | `bbf_content_stage_check_json(s, sc, content_id, base, to_stage, err)` (design #78 CONTENT_DOMAIN §3) | `bb_content_stage_check_json` | read-only verdict `{allowed, from, to, event, via, head, reasons[]}`; reasons from the closed list incl. `stale_revision`, `forbidden`, `permission_unknown` |
+| N-8 | `bbf_content_stage_set(s, sc, content_id, base, to_stage, out, out_op_id, err)` | `bb_content_stage_set` | the only path that changes `/stage` for `user`/`user_restore` (and `approved→review` revocation, action `approve`); exact base (rev AND sha256) |
+| N-9 | `bbf_content_approve(s, sc, content_id, displayed, approver, out_ref, out_approval_id, out_op_id, err)` | `bb_content_approve` | review→approved revision + RevisionRef approval bound to it, one transaction; `BBF_E_UNSUPPORTED linked_approval_unavailable` on linked stores (OD-PL-04) |
+| N-10 | `bbf_content_create_staged(s, sc, data, to_stage, out_id, out, err)` | `bb_content_create_staged` | OD-CD-02 B: draft revision + one user transition in one transaction (planned for plan instantiation) |
+| N-11 | `bbf_content_approval_state_json` (D-06 approval list) | `bb_content_approval_state_json` | per approval `state` ∈ effective/stale/revoked/purged/unbound/deleted/stage_not_approved/linked_approval_unavailable; `stage_claims_approved_without_approval` flag for pre-I02 data |
+| N-12 | `bbf_store_set_authority` / `bbf_store_get_authority` (P-01) and the P-02 `permissions_json` view | `bb_store_set_authority`, `bb_store_authority_json`, `bb_store_authority_reclaim_local` | role string (contributor→editor), `live` flag, account binding; record `workspace_setting['authority/v1']` (no migration); proposed `permission_cache_max_age` = 30 days |
+| N-13 | `bbf_brief_duplicates_json` | `bb_brief_duplicates_json` | duplicates that exist are listed, never discarded |
+
+Behaviour changes of ADMITTED 1.5.0 functions (owner-approved direction OD-CD-07 A; test migrations listed in the
+W02-I02 HANDOFF): `bbf_entity_create("content_item")` accepts only `draft`; `bbf_entity_update`/`bbf_content_update`/
+autosave commit/restore/undo refuse a `/stage` change (`direct_stage_write`, `not_an_edge`, ...); writes to an approved
+item (or its brief/document/asset) demote it to `review` in the same transaction; writes to scheduled/published items
+are refused (`publication_active`, `published_content_protected`) except archive; `bbf_approval_revoke` of the last
+effective approval demotes; every write API refuses with `BBF_E_FORBIDDEN` (`forbidden:<action>` /
+`permission_unknown:`) when the store authority lacks the action (unlinked stores: local owner, unchanged);
+a second live brief for one content item is `BBF_E_CONFLICT brief_exists`.
+
+Server (no wire change; refusals use the existing `validation_failed` + `FieldError{pointer, code}`): `apply_op`
+refuses non-edges, server-only events, `review→approved` (`linked_approval_unavailable`), edits keeping `approved`
+(`approved_content_protected`), child writes of approved/scheduled content, scheduled/published changes except archive,
+non-initial creates (`not_initial`), a second live brief (`brief_exists`); an `approval` entity needs `approve`.
+Proposed for the wire contract later: dedicated problem codes for these reasons (today carried as FieldError codes),
+and **W-5** server-authoritative linked approval (exact-ref approval op validated atomically with the
+`review→approved` transition, offline queue/reconnect, stale/rejected outcomes) — required before linked approval exists.

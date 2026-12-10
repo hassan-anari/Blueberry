@@ -815,32 +815,32 @@ static int os_dark_now(void) {
  * evidence of the native build, not an input, IME, Narrator or DPI test. */
 typedef bb_selftest_shot selftest_shot;
 static const selftest_shot selftest_shots_default[] = {   /* uia = 1: an in-process UIA client walks the window after the capture */
-    { "HOME-01", 0, 0, 1600, 1000, 0, 0, 1 }, { "HOME-01", 1, 0, 1600, 1000, 0, 0, 0 },
-    { "HOME-01", 0, 1, 1600, 1000, 0, 0, 1 }, { "HOME-01", 1, 1, 1600, 1000, 0, 0, 0 },
-    { "SET-01", 0, 0, 1600, 1000, 0, 0, 1 },  { "SET-01", 1, 0, 1600, 1000, 0, 0, 0 },
-    { "SET-01", 0, 1, 1600, 1000, 0, 0, 1 },  { "SET-01", 1, 1, 1600, 1000, 0, 0, 0 },
-    { "LIB-01", 0, 0, 1600, 1000, 0, 0, 1 },  { "LIB-01", 1, 1, 1600, 1000, 0, 0, 0 },
-    { "DIR-03", 0, 0, 1600, 1000, 0, 0, 1 },  { "DIR-03", 1, 1, 1600, 1000, 0, 0, 0 },
-    { "HOME-01", 0, 0, 1600, 1000, 0, 1, 1 }, { "HOME-01", 1, 1, 1600, 1000, 0, 1, 0 },
-    { "HOME-01", 0, 0, 1280, 800, 1, 0, 0 },  { "SET-01", 1, 1, 1280, 800, 1, 0, 0 },
+    { "HOME-01", 0, 0, 1600, 1000, 0, 0, 1, NULL }, { "HOME-01", 1, 0, 1600, 1000, 0, 0, 0, NULL },
+    { "HOME-01", 0, 1, 1600, 1000, 0, 0, 1, NULL }, { "HOME-01", 1, 1, 1600, 1000, 0, 0, 0, NULL },
+    { "SET-01", 0, 0, 1600, 1000, 0, 0, 1, NULL },  { "SET-01", 1, 0, 1600, 1000, 0, 0, 0, NULL },
+    { "SET-01", 0, 1, 1600, 1000, 0, 0, 1, NULL },  { "SET-01", 1, 1, 1600, 1000, 0, 0, 0, NULL },
+    { "LIB-01", 0, 0, 1600, 1000, 0, 0, 1, NULL },  { "LIB-01", 1, 1, 1600, 1000, 0, 0, 0, NULL },
+    { "DIR-03", 0, 0, 1600, 1000, 0, 0, 1, NULL },  { "DIR-03", 1, 1, 1600, 1000, 0, 0, 0, NULL },
+    { "HOME-01", 0, 0, 1600, 1000, 0, 1, 1, NULL }, { "HOME-01", 1, 1, 1600, 1000, 0, 1, 0, NULL },
+    { "HOME-01", 0, 0, 1280, 800, 1, 0, 0, NULL },  { "SET-01", 1, 1, 1280, 800, 1, 0, 0, NULL },
     /* final UI pass: SET-02 / SET-05 as the product shows them in this build (services unavailable, stated) and the
      * Overview stacked below 1440 px with the sidebar expanded */
-    { "SET-02", 0, 0, 1600, 1000, 0, 0, 1 },  { "SET-02", 1, 1, 1600, 1000, 0, 0, 0 },
-    { "SET-05", 0, 1, 1600, 1000, 0, 0, 1 },  { "SET-05", 1, 0, 1600, 1000, 0, 0, 0 },
-    { "HOME-01", 1, 1, 1366, 768, 0, 0, 0 },
+    { "SET-02", 0, 0, 1600, 1000, 0, 0, 1, NULL },  { "SET-02", 1, 1, 1600, 1000, 0, 0, 0, NULL },
+    { "SET-05", 0, 1, 1600, 1000, 0, 0, 1, NULL },  { "SET-05", 1, 0, 1600, 1000, 0, 0, 0, NULL },
+    { "HOME-01", 1, 1, 1366, 768, 0, 0, 0, NULL },
     /* Phase 03 (PH03-B01): shared header + Back + Overview header (UI-POLISH-05..07) at the 1280 x 720 minimum with the
      * sidebar expanded (scrolling module list, workspace identity), and the workspace / account pages as the product
      * shows them in this build (operations unavailable, stated; no test adapter is ever compiled into the product) */
-    { "HOME-01", 0, 0, 1280, 720, 0, 0, 0 },  { "HOME-01", 1, 1, 1280, 720, 0, 0, 0 },
-    { "AUTH-03", 0, 0, 1600, 1000, 0, 0, 1 }, { "AUTH-03", 1, 0, 1600, 1000, 0, 0, 0 },
-    { "AUTH-03", 0, 1, 1600, 1000, 0, 0, 0 }, { "AUTH-03", 1, 1, 1600, 1000, 0, 0, 0 },
-    { "AUTH-01", 0, 0, 1600, 1000, 0, 0, 1 }, { "AUTH-01", 1, 1, 1600, 1000, 0, 0, 0 },
-    { "AUTH-02", 1, 0, 1600, 1000, 0, 0, 0 }, { "AUTH-02", 0, 1, 1280, 720, 0, 0, 0 },
+    { "HOME-01", 0, 0, 1280, 720, 0, 0, 0, NULL },  { "HOME-01", 1, 1, 1280, 720, 0, 0, 0, NULL },
+    { "AUTH-03", 0, 0, 1600, 1000, 0, 0, 1, NULL }, { "AUTH-03", 1, 0, 1600, 1000, 0, 0, 0, NULL },
+    { "AUTH-03", 0, 1, 1600, 1000, 0, 0, 0, NULL }, { "AUTH-03", 1, 1, 1600, 1000, 0, 0, 0, NULL },
+    { "AUTH-01", 0, 0, 1600, 1000, 0, 0, 1, NULL }, { "AUTH-01", 1, 1, 1600, 1000, 0, 0, 0, NULL },
+    { "AUTH-02", 1, 0, 1600, 1000, 0, 0, 0, NULL }, { "AUTH-02", 0, 1, 1280, 720, 0, 0, 0, NULL },
     /* PH03-W01: Content Board / Content Detail as the product shows them with whatever the run has open (the CI
      * self-test opens no workspace: the honest "no workspace" state; PLAN-04 without an id: "not a content identity").
      * Populated real-storage pages are the headless test_ui_content snapshots (labelled headless). */
-    { "PLAN-01", 0, 0, 1600, 1000, 0, 0, 1 }, { "PLAN-01", 1, 1, 1600, 1000, 0, 0, 0 },
-    { "PLAN-01", 0, 1, 1280, 720, 0, 0, 0 },  { "PLAN-04", 0, 0, 1600, 1000, 0, 0, 1 },
+    { "PLAN-01", 0, 0, 1600, 1000, 0, 0, 1, NULL }, { "PLAN-01", 1, 1, 1600, 1000, 0, 0, 0, NULL },
+    { "PLAN-01", 0, 1, 1280, 720, 0, 0, 0, NULL },  { "PLAN-04", 0, 0, 1600, 1000, 0, 0, 1, NULL },
 };
 static const selftest_shot *selftest_shots = selftest_shots_default;
 static int selftest_nshots = (int)(sizeof selftest_shots_default / sizeof selftest_shots_default[0]);

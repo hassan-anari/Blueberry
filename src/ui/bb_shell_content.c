@@ -64,6 +64,7 @@ typedef struct bb_cnt_view {
     char save_msg[400];
     int bad_field;                   /* field the last validation refused (-1 none) */
     unsigned saves, refusals;        /* tests */
+    float colw, pagew;               /* this frame's detail column / page widths (long unbroken text wraps inside them) */
     int b_frame, d_frame;            /* frame each page was last drawn in: a gap = the page was (re-)entered -> re-read */
 } bb_cnt_view;
 
@@ -124,6 +125,35 @@ static void status_text(bb_shell *sh, const char *key, const bbf_error *e, char 
     } else snprintf(out, cap, "%s", bb_t(sh, key));
 }
 
+
+/* Display copy of a text in which a run without spaces that is wider than max_w gets a line break inserted where it
+ * reaches that width (CUI wraps at spaces; a 2000-character Persian word or a run of 4-byte symbols would otherwise
+ * draw as one line past its panel). Display only: the stored text is never changed and nothing is removed. Returns a
+ * pointer to a static buffer valid until the next call (cui_text copies what it draws). */
+static const char *disp_wrap(bb_shell *sh, const char *src, cui_font font, float size, float max_w) {
+    static char buf[BB_SHORT_BUF + 1024];
+    size_t o = 0, i = 0, n = src ? strlen(src) : 0;
+    float run = 0.0f;
+    if (!src || max_w < 40.0f) return src ? src : "";
+    while (i < n && o + 6 < sizeof buf) {
+        size_t k = 1;
+        unsigned char c = (unsigned char)src[i];
+        if (c >= 0xF0) k = 4; else if (c >= 0xE0) k = 3; else if (c >= 0xC0) k = 2;
+        if (i + k > n) k = n - i;
+        if (c == ' ' || c == '\n' || c == '\t') run = 0.0f;
+        else {
+            float w = cui_measure_text(sh->ui, font, size, src + i, (int)k).width;
+            if (run + w > max_w && run > 0.0f) { buf[o++] = '\n'; run = 0.0f; }
+            run += w;
+        }
+        memcpy(buf + o, src + i, k);
+        o += k;
+        i += k;
+    }
+    buf[o] = 0;
+    return buf;
+}
+
 static const char *stage_label(bb_shell *sh, const char *stage) {
     char key[64];
     static char buf[2][80];
@@ -159,7 +189,7 @@ static void limit_text(bb_shell *sh, const char *what, int why, long cps, char *
 
 /* workspace-level sync line: the root's sync_json when bound (OD-8), else the honest local state; refusals, conflicts
  * and blocked ops of the scope come from the outbox (bb_sync_entities totals) */
-static void sync_line(bb_shell *sh, char *out, size_t cap, int *role) {
+static void sync_line(bb_shell *sh, char *out, size_t cap, int *role, int with_refusals) {
     const bb_account_service *a = bb_services_account();
     bb_cnt_view *v = CV();
     bb_sync_info si;
@@ -167,7 +197,7 @@ static void sync_line(bb_shell *sh, char *out, size_t cap, int *role) {
     bbf_error e;
     memset(&e, 0, sizeof e);
     *role = BB_ROLE_TEXT_MUTED;
-    if (v->refused_total > 0) {
+    if (with_refusals && v->refused_total > 0) {
         snprintf(out, cap, "%s: %d", bb_t(sh, "cnt.sync_refused_n"), v->refused_total);
         *role = BB_ROLE_ERROR;
         return;
@@ -318,7 +348,8 @@ static void card(bb_shell *sh, const bb_cnt_row *r, int i) {
     cui_push_id(ui, r->id);
     clicked = cui_card_begin(ui, &(cui_card_opts){ .id = cid, .width = CUI_FILL, .pad = 10, .gap = 6, .hoverable = true,
                                                     .selected = r->pending_ops > 0 || attention });
-    cui_text(ui, r->title, .font = sh->f_medium, .size = 13.5f, .color = bb_c(sh, BB_ROLE_TEXT), .width = CUI_FILL);
+    cui_text(ui, disp_wrap(sh, r->title, sh->f_medium, 13.5f, 200.0f), .font = sh->f_medium, .size = 13.5f, .color = bb_c(sh, BB_ROLE_TEXT),
+             .width = CUI_PX(204));
     cui_row(ui, .gap = 6, .wrap = true, .align = CUI_ALIGN_CENTER) {
         cui_badge(ui, stage_label(sh, r->stage), .tone = st == BB_STAGE_UNKNOWN ? CUI_TONE_WARNING : CUI_TONE_NEUTRAL,
                   .size = CUI_SIZE_SM, .dot = true);
@@ -356,7 +387,7 @@ int bb_content_header(bb_shell *sh, int screen, char *title, size_t tcap, char *
         int role;
         board_ensure(sh, s);
         if (v->b_rc != BBF_OK) return 0;
-        sync_line(sh, sl, sizeof sl, &role);
+        sync_line(sh, sl, sizeof sl, &role, 0);   /* refusals are the board's own error line */
         snprintf(sub, scap, "%d %s \xC2\xB7 %s", v->nrows, bb_t(sh, "cnt.items"), sl);
         (void)title; (void)tcap;
         return 1;
@@ -411,10 +442,6 @@ void bb_view_board(bb_shell *sh) {
         char l[200];
         snprintf(l, sizeof l, "%s: %d", bb_t(sh, "cnt.sync_refused_n"), v->refused_total);
         bb_status_line(sh, "circle-x", BB_ROLE_ERROR, l);
-    } else if (v->pending_items > 0) {
-        char l[200];
-        snprintf(l, sizeof l, "%d %s", v->pending_items, bb_t(sh, "cnt.pending_items"));
-        bb_status_line(sh, "refresh-cw", BB_ROLE_WARNING, l);
     }
     /* toolbar: filters (stage, format, title), archived, why stage moves are unavailable */
     cui_row(ui, .width = CUI_FILL, .gap = 8, .wrap = true, .align = CUI_ALIGN_CENTER, .id = "cnt-toolbar") {
@@ -528,6 +555,14 @@ void bb_view_board(bb_shell *sh) {
 }
 
 /* ============================================================== PLAN-04 detail */
+/* the width the content column has (window minus sidebar, agent dock and page padding). Text with very long unbroken
+ * runs (a 2000-character Persian word, 4-byte symbols) must wrap inside its panel instead of widening the page, so the
+ * detail columns are given this as their maximum. */
+static float page_width(bb_shell *sh) {
+    float w = (float)sh->width / sh->scale - (252.0f - 184.0f * sh->mo_side.value) - 1.0f - 52.0f;
+    if (sh->dock_open || sh->mo_dock.value > 0.0f) w -= 341.0f * sh->mo_dock.value;
+    return w > 320.0f ? w : 320.0f;
+}
 void bb_content_request(bb_shell *sh, const char *id, long long rev) {
     bb_cnt_view *v = CV();
     bbf_strlcpy(v->want_id, id ? id : "", sizeof v->want_id);
@@ -680,10 +715,11 @@ static void save_brief(bb_shell *sh, const bb_content_service *s) {
 
 static void kv(bb_shell *sh, const char *k, const char *val) {
     cui_ctx *ui = sh->ui;
+    float w = CV()->colw - 34.0f - 116.0f;   /* panel padding + key column: a definite width, so any text wraps */
     cui_row(ui, .gap = 12, .width = CUI_FILL, .align = CUI_ALIGN_START) {
         cui_text(ui, k, .size = 13, .color = bb_c(sh, BB_ROLE_TEXT_MUTED), .width = CUI_PX(104));
-        cui_text(ui, val && *val ? val : "\xE2\x80\x94", .size = 13.5f, .color = bb_c(sh, val && *val ? BB_ROLE_TEXT : BB_ROLE_TEXT_MUTED),
-                 .width = CUI_FILL);
+        cui_text(ui, val && *val ? disp_wrap(sh, val, 0, 13.5f, w - 4.0f) : "\xE2\x80\x94", .size = 13.5f, .color = bb_c(sh, val && *val ? BB_ROLE_TEXT : BB_ROLE_TEXT_MUTED),
+                 .width = w > 80.0f ? CUI_PX(w) : CUI_FILL);
     }
 }
 
@@ -746,9 +782,19 @@ static void hist_list(bb_shell *sh, const bb_hist_row *h, int n, int total, int 
             if (h[i].on_head) cui_badge(ui, bb_t(sh, "cnt.current_rev"), .tone = CUI_TONE_SUCCESS, .size = CUI_SIZE_SM);
             if (h[i].deleted) cui_badge(ui, bb_t(sh, "cnt.deleted"), .tone = CUI_TONE_DANGER, .size = CUI_SIZE_SM);
         }
-        /* the identity of each revision stays available to assistive technology (not drawn) */
-        snprintf(b, sizeof b, "%s%lld \xC2\xB7 %.12s", prefix, h[i].rev, h[i].sha256);
-        bb_a11y(sh, cui_make_id(ui, rid), CUI_A11Y_TEXT, a, b, 0u);
+        {   /* one accessible item per revision: what happened, when, current; its exact identity as the value */
+            char ok[48], gk[48], w[48], nm[400], ch[240];
+            snprintf(ok, sizeof ok, "cnt.op.%.15s", h[i].op);
+            snprintf(gk, sizeof gk, "cnt.origin.%.15s", h[i].origin);
+            when_text(h[i].created_at, w, sizeof w);
+            changed_text(sh, h[i].changed, ch, sizeof ch);
+            snprintf(nm, sizeof nm, "%s \xC2\xB7 %s \xC2\xB7 %s%s%s \xC2\xB7 %s%s%s", a,
+                     h[i].op[0] && strcmp(bb_t(sh, ok), ok) ? bb_t(sh, ok) : h[i].op,
+                     h[i].origin[0] && strcmp(bb_t(sh, gk), gk) ? bb_t(sh, gk) : h[i].origin, ch[0] ? " \xC2\xB7 " : "", ch, w,
+                     h[i].on_head ? " \xC2\xB7 " : "", h[i].on_head ? bb_t(sh, "cnt.current_rev") : "");
+            snprintf(b, sizeof b, "%s%lld \xC2\xB7 %.12s", prefix, h[i].rev, h[i].sha256);
+            bb_a11y(sh, cui_make_id(ui, rid), CUI_A11Y_TEXT, nm, b, 0u);
+        }
     }
     if (total > n) {   /* F-05: older revisions are counted, never silently dropped */
         char l[96];
@@ -863,6 +909,7 @@ void bb_view_content(bb_shell *sh) {
     const char *id = loc->nparams > 0 ? loc->val[0] : "";
     char line[400];
     int narrow;
+    float pw, colw;
     if (!s->available) { unavailable_state(sh, s); return; }
     scope_check(s);
     fixture_badge(sh, s);
@@ -905,12 +952,20 @@ void bb_view_content(bb_shell *sh) {
         bb_panel_end(sh);
         return;
     }
+    pw = page_width(sh);
+    narrow = (float)sh->width / sh->scale < 1300.0f;
+    colw = narrow ? pw : (pw - 360.0f - 32.0f) / 2.0f;
+    v->colw = colw;
+    v->pagew = pw;
+    cui_column(ui, .width = CUI_FILL, .max_width = pw, .gap = 16, .id = "cnt-page") {
     /* header card: title, revision, stage, sync state, module actions (D-3: the UUID and digest are the accessible
      * identity value, not drawn) */
     bb_panel_begin_id(sh, "cnt-head", NULL, NULL);
-    cui_row(ui, .gap = 10, .width = CUI_FILL, .align = CUI_ALIGN_CENTER, .wrap = true) {
-        cui_text(ui, v->item.title, .font = sh->f_semibold, .size = 20, .color = bb_c(sh, BB_ROLE_TEXT), .width = CUI_FILL);
+    cui_row(ui, .gap = 10, .width = CUI_FILL, .align = CUI_ALIGN_CENTER, .wrap = true, .id = "cnt-title") {
+        cui_text(ui, disp_wrap(sh, v->item.title, sh->f_semibold, 20.0f, pw - 40.0f), .font = sh->f_semibold, .size = 20,
+                 .color = bb_c(sh, BB_ROLE_TEXT), .width = CUI_PX(pw - 34.0f));
     }
+    bb_a11y(sh, cui_make_id(ui, "cnt-title"), CUI_A11Y_HEADING, v->item.title, "", 0u);   /* the full title (F-02) */
     cui_row(ui, .gap = 8, .width = CUI_FILL, .align = CUI_ALIGN_CENTER, .wrap = true) {
         char w[48];
         cui_badge(ui, stage_label(sh, v->item.stage), .tone = CUI_TONE_INFO, .size = CUI_SIZE_SM, .dot = true);
@@ -953,9 +1008,8 @@ void bb_view_content(bb_shell *sh) {
     }
     bb_panel_end(sh);
     /* body: brief + revisions | checklist + files | activity; stacks below 1300 px (activity becomes a section) */
-    narrow = (float)sh->width / sh->scale < 1300.0f;
     cui_box(ui, .dir = narrow ? CUI_COLUMN : CUI_ROW, .width = CUI_FILL, .gap = 16, .align = CUI_ALIGN_START, .id = "cnt-body") {
-        cui_column(ui, .width = CUI_FILL, .gap = 16) {
+        cui_column(ui, .width = CUI_FILL, .max_width = colw, .gap = 16) {
             brief_panel(sh, s);
             bb_panel_begin_id(sh, "cnt-revisions", bb_t(sh, "cnt.revisions"), "history");
             cui_text(ui, bb_t(sh, "cnt.brief"), .font = sh->f_medium, .size = 13.5f, .color = bb_c(sh, BB_ROLE_TEXT));
@@ -963,7 +1017,7 @@ void bb_view_content(bb_shell *sh) {
             disabled_action(sh, "cnt.compare", "cnt.compare_why", CUI_ICON_COPY);
             bb_panel_end(sh);
         }
-        cui_column(ui, .width = CUI_FILL, .gap = 16) {
+        cui_column(ui, .width = CUI_FILL, .max_width = colw, .gap = 16) {
             bb_panel_begin_id(sh, "cnt-checklist", bb_t(sh, "cnt.checklist"), "list-checks");
             bb_status_line(sh, "info", BB_ROLE_TEXT_MUTED, bb_t(sh, "cnt.checklist_why"));
             bb_panel_end(sh);
@@ -980,6 +1034,7 @@ void bb_view_content(bb_shell *sh) {
             hist_list(sh, v->hist, v->nhist, v->hist_total, v->d_hist_rc, "r");
             bb_panel_end(sh);
         }
+    }
     }
 }
 
@@ -1012,5 +1067,6 @@ void bb_content_board_filters(int stage_sel, int fmt_sel, int archived, const ch
     bbf_strlcpy(v->filter, text ? text : "", sizeof v->filter);
 }
 int bb_content_bad_field(void) { return CV()->bad_field; }
+void bb_content_board_pages(int col, int pages) { if (col >= 0 && col < BB_COL_COUNT) CV()->col_pages[col] = pages; }
 const char *bb_content_save_message(void) { return CV()->save_msg; }
 const char *bb_content_board_message(void) { return CV()->b_msg; }

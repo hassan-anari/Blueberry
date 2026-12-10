@@ -235,6 +235,7 @@ int bb_content_quick_add(bb_shell *sh, const char *title);
 int bb_content_visible_rows(void);
 void bb_content_board_filters(int stage_sel, int fmt_sel, int archived, const char *text);
 int bb_content_bad_field(void);                 /* field the last brief validation refused (-1 none) */
+void bb_content_board_pages(int col, int pages);   /* tests: pages of cards a column shows (as "Show more" sets) */
 const char *bb_content_save_message(void);      /* the brief panel's last save message as shown */
 const char *bb_content_board_message(void);     /* the board's last create message as shown */
 /* D-1 / D-5: page header of PLAN-01 (subtitle: counts + sync) and PLAN-04 (breadcrumb title); 1 = title/sub set */

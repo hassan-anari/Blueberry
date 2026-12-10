@@ -80,3 +80,14 @@
   the key-cap row is pinned LTR so "Ctrl K" keeps its order in an RTL tooltip. Placement is unchanged: CUI already flips
   top/bottom and clamps the bubble 8 px inside the window on every edge.
 - Regression: `tests/ui/test_ui_tooltips.c` (direction, punctuation side, wrap, edge clamping in FA and EN).
+
+## BB-CUI-007 (composer send availability, patch 0007; PH04-L02 QA-L-04 / L-O6)
+- Finding (independent QA PR #70, QA-L-04 = L-O6): during an OV-07 Retry-After the Agent composer's Send stayed drawn
+  enabled and its accessibility state enabled, because CUI's chat composer derives Send's availability only from
+  "busy or non-empty". The model refused the send (no request), but the control lied about it.
+- Fix (`include/cui/cui.h`, `src/cui_ai.c`): `cui_composer_opts.send_disabled` (appended field; zero keeps upstream
+  behaviour). When set, the text field stays editable (the draft is kept and can be changed), Send is drawn in its
+  disabled style, neither the button nor Enter returns `CUI_COMPOSER_SEND`; Stop while `busy` is unaffected.
+- Consumer: `src/ui/bb_shell_agent.c` sets it while `bb_agent_retry_at()` is pending and exposes the same state to UIA.
+- Regression: `tests/ui/agent/test_ui_agent_l02.c` (QA-L-04 section: visual, functional, UIA, draft kept, availability
+  restored after expiry).

@@ -75,10 +75,24 @@ jobs:
         with:
           path: deps-cache
           key: bb-deps-${{ hashFiles('cmake/BBDepsLock.cmake') }}
+      - name: Independent QA probes of PR #70 (read-only copy from 1aa4b1b, outside the tree; PH04-L02 after-fix re-run)
+        shell: pwsh
+        run: |
+          $qa = "1aa4b1b66fceb2b3a925ad8c88fabfc1db86f1a5"
+          git fetch --depth 1 origin $qa
+          New-Item -ItemType Directory -Force -Path qa-probe | Out-Null
+          # byte-exact copies (cmd redirection, no PowerShell re-encoding)
+          foreach ($f in @("qa_agent_ui.c","qa_dock_control.c","qa_hook.cmake","qa_targets.cmake")) {
+            cmd /c "git show ${qa}:qa/phase04/agent-ui/$f > qa-probe\$f"
+            if ($LASTEXITCODE -ne 0) { throw "git show $f failed" }
+          }
+          Get-ChildItem qa-probe | ForEach-Object { "{0}  {1}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(), $_.Name } | Tee-Object -FilePath evidence/qa-probe-sha256.txt
       - name: Configure (release, warnings as errors)
         run: |
+          # the QA hook only ADDS the two QA probe targets (label qa); the product and preview targets are unchanged
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBB_WERROR=ON -DBB_FETCH_DEPS=ON -DBB_ASSERTS=OFF -DBB_FAULT_INJECTION=OFF \
-            -DBB_DEPS_DIR="$PWD/deps-cache" -DBB_SOURCE_SHA=$BB_SHA -DCMAKE_EXE_LINKER_FLAGS="-static" 2>&1 | tee evidence/configure.log
+            -DBB_DEPS_DIR="$PWD/deps-cache" -DBB_SOURCE_SHA=$BB_SHA -DCMAKE_EXE_LINKER_FLAGS="-static" \
+            -DCMAKE_PROJECT_INCLUDE="$PWD/qa-probe/qa_hook.cmake" 2>&1 | tee evidence/configure.log
       - name: Build
         run: cmake --build build -j4 -- -k 0 2>&1 | tee evidence/build.log; test ${PIPESTATUS[0]} = 0
       - name: Agent and shell UI tests (CTest label ui)
@@ -91,6 +105,19 @@ jobs:
           test $rc = 0 || { echo "::error::UI tests failed"; exit $rc; }
           grep -qE "test_agent_core: [0-9]+ checks, 0 failed" evidence/ctest-ui.log || { echo "::error::agent core suite missing"; exit 1; }
           grep -qE "PASS test_ui_agent" evidence/ctest-ui.log || { echo "::error::native agent UI suite missing"; exit 1; }
+          grep -qE "PASS test_ui_agent_l02" evidence/ctest-ui.log || { echo "::error::PH04-L02 targeted suite missing"; exit 1; }
+          grep -qE "PASS test_ui_local_action" evidence/ctest-ui.log || { echo "::error::PH04-L02 F-M1-07 local-action suite missing"; exit 1; }
+      - name: Independent QA probes after the fix (PR #70 qa_agent_ui + qa_dock_control, fixture-driven, headless on Windows)
+        run: |
+          set +e
+          mkdir -p evidence/qa-probe
+          ./build/qa_dock_control > evidence/qa-probe/qa_dock_control.txt 2>&1; r1=$?
+          ./build/qa_agent_ui > evidence/qa-probe/qa_agent_ui.txt 2>&1; r2=$?
+          set -e
+          if [ -d build/qa-agent-ui-evidence ]; then cp -r build/qa-agent-ui-evidence evidence/qa-probe/screenshots; fi
+          cat evidence/qa-probe/qa_dock_control.txt
+          grep -E "FINDING|QA-SUMMARY|^QA FAIL" evidence/qa-probe/qa_agent_ui.txt || true
+          echo "qa_dock_control_exit=$r1 qa_agent_ui_exit=$r2" | tee -a evidence/qa-probe/qa_agent_ui.txt
       - name: blueberry.exe selftest (product build; AGENT-01 not connected) + Agent preview selftest (labelled fixture)
         run: |
           set +e
@@ -121,6 +148,8 @@ jobs:
           cp -r evidence/ui-selftest-agent-preview dist/$NAME/screenshots/win32-agent-preview
           cp -r evidence/ui-selftest-product dist/$NAME/screenshots/win32-product
           if [ -d evidence/ui/agent ]; then cp -r evidence/ui/agent dist/$NAME/screenshots/headless-agent; fi
+          if [ -d evidence/ui/agent-l02 ]; then cp -r evidence/ui/agent-l02 dist/$NAME/screenshots/headless-agent-l02; fi
+          if [ -d evidence/ui/agent-local-action ]; then cp -r evidence/ui/agent-local-action dist/$NAME/screenshots/headless-agent-local-action; fi
           {
             echo "Blueberry Phase 04 Agent UI - ENGINEERING REVIEW BUILD, NOT A RELEASE, unsigned."
             echo "source $BB_SHA"

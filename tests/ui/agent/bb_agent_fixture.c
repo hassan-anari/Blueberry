@@ -70,6 +70,8 @@ struct fx_server {
     int uuid_n;
     char art_id[37]; char art_bytes[512]; size_t art_len; char art_sha[65];
     char o11_job[16];
+    char *la_request; char la_en[160], la_fa[160];   /* PH04-L02 local_action block of the next LOCAL_ACTION run */
+    fx_la_stats la;
 };
 
 /* ------------------------------------------------------------------ helpers */
@@ -274,10 +276,11 @@ static const char *const FAIL_MD[] = { "Starting the plan: ", "\xD8\xA8\xD8\xAE\
 
 typedef struct fx_step { int kind; const char *s; } fx_step;   /* 0 md piece, 1 close md, 2 tool start, 3 tool done, 4 citation,
                                                                   5 artifact, 6 proposal, 7 file, 8 image, 9 unknown opt, 10 unknown req,
-                                                                  11 error block, 20 complete, 21 fail, 22 unknown */
+                                                                  11 error block, 12 local_action (PH04-L02), 20 complete,
+                                                                  21 fail, 22 unknown */
 
 static int script_len(int sc_, const fx_step **steps) {
-    static fx_step rich[32], shrt[8], fail[8], unk[8], unkb[8], slow[64];
+    static fx_step rich[32], shrt[8], fail[8], unk[8], unkb[8], slow[64], la[8];
     static int init = 0;
     int i, n;
     if (!init) {
@@ -320,10 +323,16 @@ static int script_len(int sc_, const fx_step **steps) {
         slow[n++] = (fx_step){ 1, NULL };
         slow[n++] = (fx_step){ 20, NULL };
         slow[n] = (fx_step){ -1, NULL };
+        n = 0;
+        la[n++] = (fx_step){ 0, "I can open that screen for you on this computer." };
+        la[n++] = (fx_step){ 1, NULL };
+        la[n++] = (fx_step){ 12, NULL };
+        la[n++] = (fx_step){ 20, NULL };
+        la[n] = (fx_step){ -1, NULL };
         init = 1;
     }
     *steps = sc_ == FX_SCRIPT_SHORT ? shrt : sc_ == FX_SCRIPT_FAIL_PARTIAL ? fail : sc_ == FX_SCRIPT_UNKNOWN ? unk
-           : sc_ == FX_SCRIPT_UNKNOWN_BLOCKS ? unkb : sc_ == FX_SCRIPT_SLOW ? slow : rich;
+           : sc_ == FX_SCRIPT_UNKNOWN_BLOCKS ? unkb : sc_ == FX_SCRIPT_SLOW ? slow : sc_ == FX_SCRIPT_LOCAL_ACTION ? la : rich;
     for (n = 0; (*steps)[n].kind >= 0; n++) {}
     return n;
 }
@@ -495,6 +504,14 @@ static int run_step(fx_server *s, fx_run *r) {
                 typed_block(s, r, m, "error", "{\"problem\":{\"type\":\"urn:blueberry:problem:provider_error\",\"title\":\"Provider error\",\"status\":503,"
                                               "\"code\":\"provider_error\",\"retryable\":true,\"trace_id\":\"0123456789abcdef0123456789abcdef\"}}", "The model could not finish one part", 0);
                 break;
+            case 12:
+                if (s->la_request) {
+                    char *ne = jq(s->la_en), *nf = jq(s->la_fa);
+                    char *pl = dupf("{\"request\":%s,\"display_name\":{\"en\":%s,\"fa\":%s}}", s->la_request, ne, nf);
+                    typed_block(s, r, m, "local_action", pl, "A screen can be opened on this computer", 1);
+                    free(pl); free(ne); free(nf);
+                }
+                break;
             case 20: finish_run(s, r, m, "completed", "completed", "run.completed"); break;
             case 21:
                 r->partial = 1;
@@ -536,12 +553,21 @@ void fx_free(fx_server *s) {
     for (i = 0; i < s->nmsgs; i++) for (j = 0; j < s->msgs[i].nb; j++) { free(s->msgs[i].b[j].payload); free(s->msgs[i].b[j].text); }
     for (i = 0; i < s->nruns; i++) for (j = 0; j < s->runs[i].nev; j++) free(s->runs[i].ev[j]);
     for (i = 0; i < s->nprops; i++) free(s->props[i].json);
+    free(s->la_request);
     for (i = 0; i < s->nout; i++) free(s->out[i].buf);
     for (i = 0; i < s->nfree; i++) free(s->freelist[i]);
     free(s->msgs);
     free(s);
 }
 void fx_set_script(fx_server *s, fx_script x) { s->script = (int)x; }
+void fx_set_local_action(fx_server *s, const char *request_json, const char *name_en, const char *name_fa) {
+    free(s->la_request);
+    s->la_request = request_json ? dupf("%s", request_json) : NULL;
+    sc(s->la_en, sizeof s->la_en, name_en ? name_en : "");
+    sc(s->la_fa, sizeof s->la_fa, name_fa ? name_fa : "");
+}
+const fx_la_stats *fx_get_la_stats(const fx_server *s) { return &s->la; }
+void fx_set_id_base(fx_server *s, int base) { s->uuid_n = base; }
 void fx_set_faults(fx_server *s, unsigned f) { s->faults = f; }
 void fx_set_caps_state(fx_server *s, const char *st) { sc(s->caps_state, sizeof s->caps_state, st); }
 void fx_fail_next_send(fx_server *s, const char *code, int http, int ra) { sc(s->fail_code, sizeof s->fail_code, code); s->fail_http = http; s->fail_ra = ra; }
@@ -955,6 +981,28 @@ static int fx_submit(void *ctx, const bbf_api_request *q, uint64_t *out_id, bbf_
         int i;
         for (i = 0; i < s->nprops; i++) if (!strcmp(s->props[i].id, id1)) { reply(s, rq, 200, dupf("%s", s->props[i].json)); return BBF_OK; }
         reply_problem(s, rq, "not_found", 404, -1);
+        return BBF_OK;
+    }
+    /* PH04-L02: the M1 local-action endpoints (acknowledge, outcome, record read), answered as accepted */
+    if (sscanf(p, "/agent/local-actions/%36[^/]/%63s", id1, tail) == 2 && q->method == BBF_API_POST) {
+        sc(s->la.last_action, sizeof s->la.last_action, id1);
+        if (!strcmp(tail, "ack")) {
+            s->la.acks++;
+            reply(s, rq, 200, dupf("{\"action_id\":\"%s\",\"state\":\"acknowledged\"}", id1));
+            return BBF_OK;
+        }
+        if (!strcmp(tail, "outcome")) {
+            char st[24] = "";
+            jget(q->body, "state", st, sizeof st);
+            s->la.outcomes++;
+            sc(s->la.last_state, sizeof s->la.last_state, st);
+            reply(s, rq, 200, dupf("{\"action_id\":\"%s\",\"state\":\"%s\"}", id1, st));
+            return BBF_OK;
+        }
+    }
+    if (sscanf(p, "/agent/local-actions/%36s", id1) == 1 && q->method == BBF_API_GET) {
+        s->la.reads++;
+        reply(s, rq, 200, dupf("{\"action_id\":\"%s\",\"state\":\"%s\"}", id1, s->la.last_state[0] ? s->la.last_state : "acknowledged"));
         return BBF_OK;
     }
     if (sscanf(p, "/artifacts/%36[^/]/%63s", id1, tail) == 2 && !strcmp(tail, "download-intents")) {

@@ -314,6 +314,7 @@ void bb_agent_set_transport(bb_agent *a, const bb_agent_transport *t) {
     a->gen++;
     a->nconvs = 0;
     a->sel[0] = a->branch[0] = 0;
+    a->nbranches = 0;   /* PH04-L02 (L02-N1): device-local versions never outlive the conversation / binding they came from */
     msgs_clear(a);
     memset(&a->caps, 0, sizeof a->caps);
     a->notice = BB_AGN_NONE;
@@ -1004,6 +1005,7 @@ static void on_conv_create(bb_agent *a, const bbf_api_response *rs) {
         scpy(a->sel, sizeof a->sel, c.id);
         if (dr) scpy(dr->conv_id, sizeof dr->conv_id, c.id);
     }
+    a->nbranches = 0;   /* L02-N1: a conversation just created knows only its own branch */
     scpy(a->branch, sizeof a->branch, c.active_branch);
     known_branch(a, a->branch);
     {   /* the local echo belongs to this conversation now */
@@ -1568,6 +1570,11 @@ int bb_agent_versions(const bb_agent *a, int i, int *shown) {
     if (i < 0 || i >= a->nmsgs || a->nbranches < 2) return 1;
     for (k = 0; k < a->nbranches; k++) if (!strcmp(a->known_branches[k], a->branch)) { if (shown) *shown = k; }
     return a->nbranches;
+}
+
+const char *bb_agent_version_branch(const bb_agent *a, int k) {
+    if (!a || k < 0 || k >= a->nbranches || a->nbranches < 2) return NULL;
+    return a->known_branches[k];
 }
 
 int bb_agent_reconnect(bb_agent *a) {

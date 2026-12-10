@@ -29,7 +29,7 @@ static void set_look(bb_shell *sh, bb_ui_state *st, int fa, int light, int w, in
     bb_ui_state_apply_theme(st, NULL);
     bb_ui_state_set_locale(st, fa ? BBF_LOCALE_FA : BBF_LOCALE_EN);
     bb_shell_resize(sh, w, h, 1.0f);
-    tk_frames(sh, 4);
+    tk_frames(sh, 30);   /* PH04-L02: a resize keeps the latest output in view (QA-L-03); CUI animates that scroll */
 }
 
 static void go(bb_shell *sh, bb_ui_state *st, const char *id) {

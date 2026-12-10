@@ -298,6 +298,10 @@ const char *bb_agent_search(const bb_agent *a);
 int bb_agent_show_archived(const bb_agent *a);
 /* siblings of the branch point of message i (edit/regenerate created them): count and the index of the shown one */
 int bb_agent_versions(const bb_agent *a, int i, int *shown);
+/* PH04-L02 (QA-L-01): branch id of version k (0-based, as bb_agent_versions counts them: the branches this device
+ * learned for the open conversation, IR-L-04), NULL when out of range. Switching uses bb_agent_switch_branch (the
+ * contract's PATCH active_branch_id); no server-side branch history is implied. */
+const char *bb_agent_version_branch(const bb_agent *a, int k);
 
 /* actions (each returns BBF_OK when submitted, BBF_E_STATE when not allowed now, BBF_E_UNSUPPORTED when the
  * contract or the capabilities do not offer it) */

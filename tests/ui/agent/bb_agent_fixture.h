@@ -25,7 +25,9 @@ typedef enum fx_script {
     FX_SCRIPT_FAIL_PARTIAL,    /* streams some text, then run.failed provider_error (partial kept) */
     FX_SCRIPT_UNKNOWN,         /* ends in run.status unknown (uncertain effect) */
     FX_SCRIPT_UNKNOWN_BLOCKS,  /* an unknown optional kind and an unknown REQUIRED kind */
-    FX_SCRIPT_SLOW             /* long Persian stream (for cancel tests) */
+    FX_SCRIPT_SLOW,            /* long Persian stream (for cancel tests) */
+    FX_SCRIPT_LOCAL_ACTION     /* PH04-L02: a short answer carrying the local_action block set by fx_set_local_action (1.1.0
+                                * candidate block kind, as the M1 server sends it) */
 } fx_script;
 
 /* faults the next events subscription (or the next request) suffers; each fires once */
@@ -68,6 +70,17 @@ void fx_finish(fx_server *s);
 void fx_proposal_force(fx_server *s, const char *state);
 /* artifact bytes served by the download: 1 = tamper (bytes differ from the advertised SHA-256) */
 void fx_set_tamper(fx_server *s, int tamper);
+/* PH04-L02 (F-M1-07 evidence): the LocalActionRequest the next FX_SCRIPT_LOCAL_ACTION run carries, verbatim (the test
+ * builds it with its digest over the complete identity, as the server does), and its display name. The fixture answers
+ * the M1 endpoints the bridge controller calls: POST /agent/local-actions/{id}/ack -> "acknowledged", POST .../outcome
+ * -> the reported state, GET /agent/local-actions/{id} -> the last accepted state. Nothing is executed here: the
+ * effect is the shell's own router, through the real controller and ledger. */
+void fx_set_local_action(fx_server *s, const char *request_json, const char *name_en, const char *name_fa);
+typedef struct fx_la_stats { int acks, outcomes, reads; char last_state[24]; char last_action[37]; } fx_la_stats;
+const fx_la_stats *fx_get_la_stats(const fx_server *s);
+/* PH04-L02 L-O8: start this server's synthetic ids at `base` (call before fx_seed), so separate servers never hand out
+ * the same conversation / branch ids (the Agent model remembers device-local versions per conversation id) */
+void fx_set_id_base(fx_server *s, int base);
 /* counters for assertions */
 typedef struct fx_stats { int subscribes, subscribes_with_lei, snapshots_run, cancels, retries, decisions, sends, uploads, intents; int64_t last_lei; char last_digest[65]; char last_decision[16]; } fx_stats;
 const fx_stats *fx_get_stats(const fx_server *s);

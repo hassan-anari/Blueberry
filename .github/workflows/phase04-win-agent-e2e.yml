@@ -20,7 +20,8 @@ on:
         default: ""
   # workflow_dispatch needs the file on the default branch; until then the Draft PR (#67) triggers it
   pull_request:
-    branches: [phase03/integration-candidate]
+    # PH04-L02: also the Agent UI remediation Draft PR into the M1 branch (real-backend Windows regression of the UI delta)
+    branches: [phase03/integration-candidate, phase04/agent-bridge-m1]
     paths:
       - "include/**"
       - "src/**"

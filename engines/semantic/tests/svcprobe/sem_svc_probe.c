@@ -296,16 +296,19 @@ static int run_j3(const char *mdir, const char *bdir, const char *sysfile, const
     o = C("run auto 8"); rec("J03", "F3 AUTO (host-internal): Rules with a visible fallback reason", starts(o, "OK provider=rules") && !strstr(o, "fallback=-"), "%s", o);
     o = C("run rules 8"); rec("J04", "F2 explicit Rules: provider rules, no fallback reason", starts(o, "OK provider=rules") && strstr(o, "fallback=-"), "%s", o);
     snprintf(load, sizeof load, "%s 1.0.0 %s runtime.semantic-ort bbss_ort" SFX " %s 4", pkg, m1, rtlib);
-    snprintf(tmp, sizeof tmp, "loadc %s 2048 7168", load); o = C(tmp);
-    rec("J05", "C1 cancel before load: E_CANCELLED, nothing loaded", starts(o, "E_CANCELLED") && strstr(C("state"), "loaded=0"), "%s", o);
-    snprintf(tmp, sizeof tmp, "load %s 1073741824 0", load); o = C(tmp);
-    rec("J06", "E2 load-time admission (forced: required available memory above this machine's): E_NOMEM before any byte read, Rules-capable", starts(o, "E_NOMEM") && strstr(C("state"), "loaded=0"), "%s", o);
-    jstr("E2_refusal_message", o);
+    /* C() returns one static buffer: keep a copy of the load reply before asking for "state" (run 48616018911 printed the
+     * state line in J05/J06/J09 details and in the E1/E2 JSON fields; verdicts were evaluated on the load reply) */
+    { char rep[1200];
+    snprintf(tmp, sizeof tmp, "loadc %s 2048 7168", load); snprintf(rep, sizeof rep, "%s", C(tmp));
+    rec("J05", "C1 cancel before load: E_CANCELLED, nothing loaded", starts(rep, "E_CANCELLED") && strstr(C("state"), "loaded=0"), "%s", rep);
+    snprintf(tmp, sizeof tmp, "load %s 1073741824 0", load); snprintf(rep, sizeof rep, "%s", C(tmp));
+    rec("J06", "E2 load-time admission (forced: required available memory above this machine's): E_NOMEM before any byte read, Rules-capable", starts(rep, "E_NOMEM") && strstr(C("state"), "loaded=0"), "%s", rep);
+    jstr("E2_refusal_message", rep);
     o = C("run model 8"); rec("J07", "F1 after a refusal: explicit model request still errors with no result", starts(o, "E_UNAVAILABLE") && strstr(o, "result=none"), "%s", o);
     o = C("run rules 8"); rec("J08", "after the refusal an explicit Rules request is served (provider rules)", starts(o, "OK provider=rules"), "%s", o);
-    snprintf(tmp, sizeof tmp, "load %s 0 1073741824", load); o = C(tmp);
-    rec("J09", "E1 device suitability (forced: required total memory above this machine's): E_NOMEM", starts(o, "E_NOMEM") && strstr(C("state"), "loaded=0"), "%s", o);
-    jstr("E1_refusal_message", o);
+    snprintf(tmp, sizeof tmp, "load %s 0 1073741824", load); snprintf(rep, sizeof rep, "%s", C(tmp));
+    rec("J09", "E1 device suitability (forced: required total memory above this machine's): E_NOMEM", starts(rep, "E_NOMEM") && strstr(C("state"), "loaded=0"), "%s", rep);
+    jstr("E1_refusal_message", rep); }
     w_pre = ws_mib(); v_pre = priv_mib();
     jnum("pre_load_ws_mib", w_pre); jnum("pre_load_private_mib", v_pre);
     snprintf(tmp, sizeof tmp, "load %s 2048 7168", load); o = C(tmp);

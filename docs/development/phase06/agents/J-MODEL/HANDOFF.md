@@ -1,5 +1,18 @@
 # J-MODEL handoff — PH06-J-MODEL01 Optional Semantic Model V1 closure
 
+## PH06-J-MODEL03 update (latest) — READY-FOR-OPTIONAL-FP32-TARGETED-ACCEPTANCE
+Owner policy: #69 comment 7593865922 / #82 comment 7593867189 (FP32 optional, Rules default, QA4 history FAIL kept,
+absolute resource budget). Details: `J-MODEL03_CRITERIA.md` (declared `24fca13`, A1 `2242120`), `J-MODEL03_RESULTS.md`,
+`FP32_INSTALL_HANDOFF.md`, `CLOSURE_PLAN.md`.
+- Executable `2242120e`; FP32 run 48616018911 (job fp32 success, 26/26 J3 checks + Q1/Q2/I1 PASS on CI-W).
+- FP32 services route, static CRT, no VC++ package: model peak 1 563.7 MiB (≤ 1 700), loaded 660.2 MiB (≤ 800), process
+  peak 1 571.1 MiB (≤ 1 900), combined 1 749.1 MiB (≤ 2 100, arithmetic); 8 w p50 14.4 ms, 220 w p50 365.3 ms; load 8.95 s,
+  unload 26 ms; 20 cycles growth 3.4 MiB; cancel 0.1 ms; admission refusal E_NOMEM; explicit model never substituted.
+- Quality: static FP32 vs frozen PyTorch reference max 5.2e-6 (115 cases); services = path route.
+- Sizes: download ≈ 581 MiB (model 572.8 + runtime 8.2), installed ≈ 644 MiB; packaging byte-reproducible.
+- Consolidation trial `ef6a5521` (#82 × promoted `8fbe9f6d`), branch `trial/ph06-j-model03-consolidation`, not for merge.
+- OPEN: physical RD-A/RD-B, human Persian quality, redistribution, production pins/signing/activation (D1–D6).
+
 ## PH06-J-MODEL02 update (latest) — FINAL-SEMANTIC-MODEL-ENGINEERING-CLOSURE
 Details: `J-MODEL02_CRITERIA.md` (declared first, `3a87938`) and `J-MODEL02_RESULTS.md`.
 - Final executable head `543908dc47a6a91df81079357c075c6f43fdbf55`; recorded static-CRT run 48593536597 (head `0e4746dc`).

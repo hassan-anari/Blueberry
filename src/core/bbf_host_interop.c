@@ -510,6 +510,9 @@ void host_interop_free(bbf_host *h) {
  * is what the host lends for one engine call only (the call's progress/cancel record and the asr@1 PCM source): it is
  * refused after the call returned or from another thread (see host_call below). */
 static volatile int g_violations;
+static void (*g_premap_hook)(void *user, const char *runtime_id);
+static void *g_premap_user;
+void bbf_host__set_premap_hook(void (*fn)(void *user, const char *runtime_id), void *user) { g_premap_user = user; g_premap_hook = fn; }
 static void logv(const char *what, int st) {
     g_violations++;
     bbf_log(BBF_LOG_WARN, "host", "contract violation: %s refused (%s)", what, bbf_status_name(st));
@@ -789,6 +792,7 @@ static int svc_runtime_acquire(void *module_ctx, const char *runtime_id, bbf_run
     bbf_err_clear(&e);
     if ((st = h->trust.lease_runtime(h->trust.user, m->package_id, runtime_id, BBF_TRUST_LEASE_ONDEMAND, &pml, &json, &e)) != BBF_OK)
         return bbf_err(err, st, "host", "%s", e.message[0] ? e.message : "runtime lease refused");
+    if (g_premap_hook) g_premap_hook(g_premap_user, runtime_id);   /* diagnostics: TMP-03 race window (verified -> mapped) */
     st = map_set(h, pml, json ? json : "", runtime_id, &s, msg, sizeof msg);
     bbf_free(json);
     if (st != BBF_OK) return bbf_err(err, st, "host", "%s", msg);

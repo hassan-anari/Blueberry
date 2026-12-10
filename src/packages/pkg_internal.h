@@ -334,7 +334,7 @@ void pkg_owner_init(void);
 int pkg_owner_enter(bbf_pkgmgr *pm, bbf_error *err);           /* BBF_OK or BBF_E_BUSY (main thread, contended) */
 int pkg_owner_enter_wait(bbf_pkgmgr *pm, bbf_error *err);      /* waits on every thread (open/close/configuration) */
 void pkg_owner_leave(bbf_pkgmgr *pm);
-void pkg_owner_close(bbf_pkgmgr *pm);                          /* takes ownership, retires the handle, wakes waiters */
+int pkg_owner_close(bbf_pkgmgr *pm);                          /* takes ownership, retires the handle, wakes waiters */
 void pkg_live_del(bbf_pkgmgr *pm);
 #ifdef BBF_PKG_TEST_TRUST
 void bbf_pkg__test_hold_owner(bbf_pkgmgr *pm, volatile int *release, volatile int *held);   /* blocks until *release */

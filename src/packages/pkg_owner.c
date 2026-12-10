@@ -65,17 +65,42 @@ void pkg_owner_leave(bbf_pkgmgr *pm) {
     if (pkg_handle_live(pm) && pm->own_tok == &t_me && --pm->own_depth <= 0) { pm->own_tok = NULL; pm->own_depth = 0; bbf_cond_broadcast(g_cv); }
     bbf_mutex_unlock(g_mu);
 }
-void pkg_owner_close(bbf_pkgmgr *pm) {
+int pkg_owner_close(bbf_pkgmgr *pm) {
     bbf_error e;
+    int r;
     /* N-12: waits for the current owner without a bound (-1). CR-002 I01 fix: c714f85 changed enter_mode's second
      * argument from a flag to a bound in ms and left the literal 1 here, so close waited at most 1 ms and could retire
-     * and free a manager another thread still owned (W CI: test_pkg_native_pkgreg_fx 0xC0000005, intermittent). */
-    enter_mode(pm, -1, &e);
-    if (!g_mu) { pkg_live_del(pm); return; }
+     * and free a manager another thread still owned (W CI: test_pkg_native_pkgreg_fx 0xC0000005, intermittent).
+     * Final I01 (lifetime review, CONTRACT_DELTA §12.15):
+     *   - a close from the thread that currently OWNS the manager (i.e. from inside a package-manager call or callback
+     *     on that thread) is refused: it would free the manager under the owner's own stack frames. Nothing is retired;
+     *     the caller closes again after the call returned (logged contract violation, never a use-after-free);
+     *   - a second, concurrent close of the same handle finds it retired and returns without touching it (the first
+     *     close owns the free);
+     *   - a close that waits longer than 5 s logs that it is waiting for the current owner (diagnosable, still
+     *     unbounded: the owner is a bounded package operation, and the composition root cancels and joins jobs before
+     *     closing, N-7). */
+    if (g_mu) {
+        int mine;
+        bbf_mutex_lock(g_mu);
+        mine = pkg_handle_live(pm) && pm->own_tok == &t_me;
+        bbf_mutex_unlock(g_mu);
+        if (mine) {
+            bbf_log(BBF_LOG_ERROR, "pkg", "contract violation: bbf_pkg_close called by the thread that owns the package manager (re-entrant close refused, handle kept)");
+            return BBF_E_STATE;
+        }
+    }
+    if ((r = enter_mode(pm, bbf_thread_is_main() ? 5000 : -1, &e)) == BBF_E_BUSY) {
+        bbf_log(BBF_LOG_WARN, "pkg", "bbf_pkg_close waits for the current package-manager owner (> 5 s)");
+        r = enter_mode(pm, -1, &e);
+    }
+    if (r != BBF_OK) return r;   /* already retired by a concurrent close: nothing to do */
+    if (!g_mu) { pkg_live_del(pm); return BBF_OK; }
     bbf_mutex_lock(g_mu);
     pkg_live_del(pm);
     bbf_cond_broadcast(g_cv);
     bbf_mutex_unlock(g_mu);
+    return BBF_OK;
 }
 
 #ifdef BBF_PKG_TEST_TRUST

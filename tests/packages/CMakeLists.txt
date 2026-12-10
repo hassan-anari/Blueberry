@@ -104,6 +104,36 @@ foreach(_c2 test_pkg_cr002_interop test_pkg_cr002_interop_pkgreg_fx)
     set_tests_properties(${_c2} PROPERTIES LABELS "packages;interop")
   endif()
 endforeach()
+# PH03-CR-002 I01 (final): mechanism completion suite (CAN-02/06, VAL-06, TMP-03/06, LC-03/06/07, REC-01/02/03/05, close)
+foreach(_c3 test_pkg_cr002_mech test_pkg_cr002_mech_pkgreg_fx)
+  if(TARGET ${_c3})
+    if(WIN32)
+      set(_sfx ".dll")
+    else()
+      set(_sfx ".so")
+    endif()
+    target_include_directories(${_c3} PRIVATE ${CMAKE_SOURCE_DIR}/src/core)
+    target_compile_definitions(${_c3} PRIVATE BB_SOURCE_DIR="${CMAKE_SOURCE_DIR}" BB_DLL_SUFFIX="${_sfx}"
+      BB_RT_A="$<TARGET_FILE:bbtestrt_a>" BB_RT_B="$<TARGET_FILE:bbtestrt_b>" BB_RT_A_CONFLICT="$<TARGET_FILE:bbtestrt_a_conflict>"
+      BB_RT_T="$<TARGET_FILE:bbtestrt_t>" BB_INTEROP_MOD="$<TARGET_FILE:bb_test_interop>" BB_INTEROP2_MOD="$<TARGET_FILE:bb_test_interop2>"
+      BB_MEDIA_MOD="$<TARGET_FILE:bb_test_media>" BB_MEDIA64_MOD="$<TARGET_FILE:bb_test_media64>" BB_MEDIA72X_MOD="$<TARGET_FILE:bb_test_media72x>"
+      BB_ENG_ALL_MOD="$<TARGET_FILE:bb_test_eng_all>" BB_ENG_NONE_MOD="$<TARGET_FILE:bb_test_eng_none>" BB_ENG_RULES_MOD="$<TARGET_FILE:bb_test_eng_rules>"
+      BB_CR002_PROD_DIR="${CMAKE_BINARY_DIR}/cr002-prod-store")
+    add_dependencies(${_c3} bbtestrt_a bbtestrt_b bbtestrt_a_conflict bbtestrt_t bb_test_interop bb_test_interop2
+      bb_test_media bb_test_media64 bb_test_media72x bb_test_eng_all bb_test_eng_none bb_test_eng_rules)
+    set_tests_properties(${_c3} PROPERTIES LABELS "packages;interop" TIMEOUT 600)
+  endif()
+endforeach()
+# TMP-10: the PRODUCTION library refuses every lease from a store of test-signed packages (store written by
+# test_pkg_cr002_mech, the tree-backend variant; never both libraries in one binary)
+if(TARGET test_pkg_cr002_mech)
+  bb_add_test(test_pkg_production_cr002 packages prod_cr002_leases.c)
+  target_include_directories(test_pkg_production_cr002 PRIVATE ${CMAKE_SOURCE_DIR}/src/packages)
+  target_link_libraries(test_pkg_production_cr002 PRIVATE bb_dep_cjson)
+  target_compile_definitions(test_pkg_production_cr002 PRIVATE BB_CR002_PROD_DIR="${CMAKE_BINARY_DIR}/cr002-prod-store")
+  set_tests_properties(test_pkg_cr002_mech PROPERTIES FIXTURES_SETUP cr002_prod_store)
+  set_tests_properties(test_pkg_production_cr002 PROPERTIES FIXTURES_REQUIRED cr002_prod_store LABELS "packages;interop")
+endif()
 # PH03-CR-002 I01, ACCEPTANCE_MATRIX TMP-09: engine modules import no library-loading/search-path API (static check of
 # the binaries' own import tables, tools/ci/check_engine_imports.py); the self-test proves the checker sees a real import
 # (the suite executable maps modules through bbf_platform and therefore imports LoadLibraryExW / dlopen).

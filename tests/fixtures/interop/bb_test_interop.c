@@ -15,7 +15,16 @@
  *   "call"                             -> "OK <bbtestrt_get()>" through runtime_symbol of the newest runtime lease
  *   "release_runtimes"                 -> "OK <n>"
  *   "leak"                             -> keep every lease at destroy() (contract-violation fixture)
- *   "counts"                           -> "assets=<n> runtimes=<n> calls=<n>" */
+ *   "counts"                           -> "assets=<n> runtimes=<n> calls=<n>"
+ * Final I01 additions (CAN-06 / ID-10 / LC-03):
+ *   "ctxval" / "leaseval" / "fileval" / "rtval" -> this generation's module_ctx / newest lease / file / runtime handle (hex)
+ *   "asset_ctx <hex> <id>"            -> asset_acquire(ACTIVE) with an arbitrary module_ctx value (stale / forged)
+ *   "file_lease <hex> <path>"         -> asset_file_open through an arbitrary lease value
+ *   "read_file <hex>" / "sym_rt <hex>" / "rel_lease <hex>" / "rel_rt <hex>" -> the same with file / runtime values
+ *   "thread_asset <id>"               -> a MODULE-OWNED thread leases an asset outside any call (instance authority)
+ *   "tstart"                          -> start the threaded test runtime's worker (bbtestrt_t, newest runtime lease);
+ *                                        destroy() stops and joins it before it releases its references
+ * With BB_TEST_ORDER_LOG set, unloading this image appends "module_unmapped" to that file (teardown-order evidence). */
 #if !defined(_WIN32) && !defined(_POSIX_C_SOURCE)
 #define _POSIX_C_SOURCE 200809L
 #endif
@@ -30,9 +39,25 @@
 #define BBF_TEST_DLL_SUFFIX ".dll"
 static void nap(void) { Sleep(5); }
 #else
+#include <pthread.h>
 #include <time.h>
 #define BBF_TEST_DLL_SUFFIX ".so"
 static void nap(void) { struct timespec ts; ts.tv_sec = 0; ts.tv_nsec = 5000000L; nanosleep(&ts, NULL); }
+#endif
+static void order_log(const char *ev) {
+    const char *p = getenv("BB_TEST_ORDER_LOG");
+    FILE *f = p && *p ? fopen(p, "ab") : NULL;
+#if defined(_WIN32)
+    unsigned long tid = (unsigned long)GetCurrentThreadId();
+#else
+    unsigned long tid = (unsigned long)pthread_self();
+#endif
+    if (f) { fprintf(f, "%s tid=%lu\n", ev, tid); fclose(f); }
+}
+#if defined(_WIN32)
+BOOL WINAPI DllMain(HINSTANCE hi, DWORD why, LPVOID r) { (void)hi; (void)r; if (why == DLL_PROCESS_DETACH) order_log("module_unmapped"); return TRUE; }
+#else
+__attribute__((destructor)) static void on_unmap(void) { order_log("module_unmapped"); }
 #endif
 #ifndef BB_INTEROP_ID
 #define BB_INTEROP_ID "bb.test.interop"
@@ -59,6 +84,7 @@ struct bbf_module_inst {
     int nfiles;
     int leak;
     volatile int calls;
+    void (*tstop)(void);
 };
 
 static const char *after(const char *s, const char *key) {
@@ -133,6 +159,25 @@ static const char *sn(int st) {
     default: return "OTHER";
     }
 }
+
+/* a module-owned thread using the instance authority outside any call (legitimate, CONTRACT_DELTA §12.13) */
+typedef struct thr_job { bbf_module_inst *m; const char *id; int rc; } thr_job;
+static void thr_asset(thr_job *j) {
+    bbf_asset_ref r;
+    bbf_asset_lease *l = NULL;
+    bbf_error e;
+    memset(&r, 0, sizeof r);
+    r.abi = 1; r.size = (uint32_t)sizeof r; r.package_id = j->id; r.flags = BBF_ASSET_ACTIVE;
+    j->rc = j->m->svc->asset_acquire(j->m->ctx, &r, &l, NULL, &e);
+    if (j->rc == BBF_OK) j->m->svc->asset_release(l);
+}
+#if defined(_WIN32)
+static DWORD WINAPI thr_main(LPVOID p) { thr_asset((thr_job *)p); return 0; }
+static void run_thread(thr_job *j) { HANDLE t = CreateThread(NULL, 0, thr_main, j, 0, NULL); if (t) { WaitForSingleObject(t, INFINITE); CloseHandle(t); } }
+#else
+static void *thr_main(void *p) { thr_asset((thr_job *)p); return NULL; }
+static void run_thread(thr_job *j) { pthread_t t; if (!pthread_create(&t, NULL, thr_main, j)) pthread_join(t, NULL); }
+#endif
 
 static int ctl(bbf_module_inst *m, const char *cmd, char *out, size_t cap) {
     char a[8][256];
@@ -236,6 +281,63 @@ static int ctl(bbf_module_inst *m, const char *cmd, char *out, size_t cap) {
         snprintf(out, cap, "OK %d", c);
         return BBF_OK;
     }
+    if (!strcmp(a[0], "ctxval")) { snprintf(out, cap, "%llx", (unsigned long long)(uintptr_t)m->ctx); return BBF_OK; }
+    if (!strcmp(a[0], "leaseval")) { snprintf(out, cap, "%llx", m->nassets ? (unsigned long long)(uintptr_t)m->assets[m->nassets - 1] : 0ull); return BBF_OK; }
+    if (!strcmp(a[0], "fileval")) { snprintf(out, cap, "%llx", m->nfiles ? (unsigned long long)(uintptr_t)m->files[m->nfiles - 1] : 0ull); return BBF_OK; }
+    if (!strcmp(a[0], "rtval")) { snprintf(out, cap, "%llx", m->nrts ? (unsigned long long)(uintptr_t)m->rts[m->nrts - 1] : 0ull); return BBF_OK; }
+    if (!strcmp(a[0], "asset_ctx")) {
+        void *cx = (void *)(uintptr_t)strtoull(a[1], NULL, 16);
+        bbf_asset_ref r;
+        bbf_asset_lease *l = NULL;
+        memset(&r, 0, sizeof r);
+        r.abi = 1; r.size = (uint32_t)sizeof r; r.package_id = a[2]; r.flags = BBF_ASSET_ACTIVE;
+        st = m->svc->asset_acquire(cx, &r, &l, NULL, &e);
+        if (st == BBF_OK) m->svc->asset_release(l);
+        snprintf(out, cap, "%s", sn(st));
+        return st;
+    }
+    if (!strcmp(a[0], "file_lease")) {
+        bbf_asset_file *f = NULL;
+        st = m->svc->asset_file_open((bbf_asset_lease *)(uintptr_t)strtoull(a[1], NULL, 16), a[2], &f, NULL, &e);
+        if (st == BBF_OK) m->svc->asset_file_close(f);
+        snprintf(out, cap, "%s", sn(st));
+        return st;
+    }
+    if (!strcmp(a[0], "read_file")) {
+        char d[8];
+        size_t got = 0;
+        st = m->svc->asset_file_read((bbf_asset_file *)(uintptr_t)strtoull(a[1], NULL, 16), 0, d, sizeof d, &got, &e);
+        snprintf(out, cap, "%s", sn(st));
+        return st;
+    }
+    if (!strcmp(a[0], "sym_rt")) {
+        void *sym = m->svc->runtime_symbol((bbf_runtime_lease *)(uintptr_t)strtoull(a[1], NULL, 16), "bbtestrt_b" BBF_TEST_DLL_SUFFIX, "bbtestrt_get");
+        snprintf(out, cap, "%s", sym ? "OK" : "NULL");
+        return sym ? BBF_OK : BBF_E_NOT_FOUND;
+    }
+    if (!strcmp(a[0], "rel_lease")) { m->svc->asset_release((bbf_asset_lease *)(uintptr_t)strtoull(a[1], NULL, 16)); snprintf(out, cap, "OK"); return BBF_OK; }
+    if (!strcmp(a[0], "rel_rt")) { m->svc->runtime_release((bbf_runtime_lease *)(uintptr_t)strtoull(a[1], NULL, 16)); snprintf(out, cap, "OK"); return BBF_OK; }
+    if (!strcmp(a[0], "thread_asset")) {
+        thr_job j;
+        memset(&j, 0, sizeof j);
+        j.m = m; j.id = a[1]; j.rc = -999;
+        run_thread(&j);
+        snprintf(out, cap, "%s", sn(j.rc));
+        return j.rc;
+    }
+    if (!strcmp(a[0], "tstart")) {
+        void *s1, *s2;
+        void (*start)(void);
+        if (!m->nrts) { snprintf(out, cap, "STATE"); return BBF_E_STATE; }
+        s1 = m->svc->runtime_symbol(m->rts[m->nrts - 1], "bbtestrt_t" BBF_TEST_DLL_SUFFIX, "bbtestrt_t_start");
+        s2 = m->svc->runtime_symbol(m->rts[m->nrts - 1], "bbtestrt_t" BBF_TEST_DLL_SUFFIX, "bbtestrt_t_stop");
+        if (!s1 || !s2) { snprintf(out, cap, "NOT_FOUND"); return BBF_E_NOT_FOUND; }
+        memcpy(&start, &s1, sizeof start);
+        memcpy(&m->tstop, &s2, sizeof m->tstop);
+        start();
+        snprintf(out, cap, "OK");
+        return BBF_OK;
+    }
     snprintf(out, cap, "ARG unknown command");
     return BBF_E_ARG;
 }
@@ -257,6 +359,7 @@ static int create(const bbf_host_api *host, const char *package_dir, bbf_module_
 static void destroy(bbf_module_inst *m) {
     int k;
     if (!m) return;
+    if (m->tstop) { m->tstop(); m->tstop = NULL; }   /* LC-03: join the runtime's worker before releasing it */
     if (m->svc && !m->leak) {   /* instance-owned references are released here (Amendment A) */
         for (k = 0; k < m->nfiles; k++) m->svc->asset_file_close(m->files[k]);
         for (k = 0; k < m->nassets; k++) m->svc->asset_release(m->assets[k]);

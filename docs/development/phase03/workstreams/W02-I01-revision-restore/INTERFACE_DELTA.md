@@ -119,3 +119,26 @@ non-initial creates (`not_initial`), a second live brief (`brief_exists`); an `a
 Proposed for the wire contract later: dedicated problem codes for these reasons (today carried as FieldError codes),
 and **W-5** server-authoritative linked approval (exact-ref approval op validated atomically with the
 `review→approved` transition, offline queue/reconnect, stale/rejected outcomes) — required before linked approval exists.
+
+## 6. PH03-W02-I02-R01 behaviour of admitted functions (QA02 B-1..B-3; PROPOSED contract text, NOT ADOPTED)
+
+No header, signature, struct, ABI, schema or wire change. These sentences are what the coordinated contract must state
+when N-7..N-13 are admitted (QA02 VERDICT §8); nothing here admits N-1..N-13, W-1..W-5 or S-02.
+
+- `bbf_conflict_resolve` (1.5.0): for a `content_item`, the stage the resolution writes is the remote stage, or the stage
+  of a local revision of the conflict (the conflicting op's revision or the local head) that is reachable from the remote
+  stage by a client edge (`gate(remote, resolved, sync_op)`); otherwise `BBF_E_STATE` with `approval_required`,
+  `event_not_client`, `unknown_stage` or `not_an_edge`, and nothing changes (head, outbox, conflict row, conflicting op,
+  cached remote revision). Shared vectors: `tests/storage/fixtures/content_resolution_vectors.json` (C and Python).
+- `bbf_ws_setting_set` (1.1.0 ext): keys beginning `authority/` are reserved for storage's authority management:
+  `BBF_E_FORBIDDEN reserved_setting`. `bbf_ws_setting_get` is unchanged.
+- `bbf_sync_link`: the linked workspace's authority is unknown/read-only (`permission_unknown`, reason
+  `awaiting_membership`) until the composition root records the verified `/me` membership role.
+- `bbf_store_restore`: the restored copy carries no authority record (`authority/*` rows dropped before activation).
+- `bbf_approval_grant`, `bbf_approval_grant_ref` (grant) and `bbf_approval_check`, `bbf_approval_check_ref` (validity) on a
+  sync-active (linked/paused) store: `BBF_E_UNSUPPORTED linked_approval_unavailable`; `check_ref` still fills
+  `out_bound` (provenance). Existing approval records are kept; `bbf_approval_revoke` is unchanged.
+  `bbf_entity_create("approval")` on a sync-active store: `BBF_E_UNSUPPORTED linked_approval_unavailable`.
+- N-12 additions (storage-private): `bb_store_authority_reclaim_local(s, account_id, device_id, consent)`; authority
+  reasons `awaiting_membership`, `future_dated`, `clock_rollback`; `bb_store_set_authority` refuses `as_of_ms` after the
+  device clock. `permission_cache_max_age` stays a proposal (owner decision D-1, `OWNER_DECISION_D1.md`).

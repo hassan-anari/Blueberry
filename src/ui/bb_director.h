@@ -112,7 +112,9 @@ int bb_ds_move(int obj_index, const double pos[3], const double rot[3]);
 int bb_ds_set_shot(int shot_index, const double pos[3], const double target[3], double fov);
 int bb_ds_preview(int shot_index);
 int bb_ds_set_light(int index, const double pos[3], double intensity, double cct, int enabled);
-int bb_ds_save(void);                             /* manual save (DS-06) */
+int bb_ds_save(void);                             /* manual save (DS-06): verified pins, then the document; all or nothing */
+/* engineering test hook: the next save fails at 1 = the document write (BBF_E_IO), 2 = the verified pin (BBF_E_STATE) */
+void bb_ds_test_fail_next(int what);
 int bb_ds_reopen(void);                           /* discard the session, open the stored head again */
 int bb_ds_close(void);                            /* close the session (back to the scene list) */
 /* bounded: closes the session and waits until no Studio job runs (workspace switch, shutdown); BBF_E_BUSY on timeout */

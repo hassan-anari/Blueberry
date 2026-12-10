@@ -134,31 +134,25 @@ static void scene_list(bb_shell *sh, const bb_ds *d) {
 }
 
 /* ------------------------------------------------------------------ viewport */
-typedef struct vp_paint { uint64_t tex; int w, h; uint32_t bg, fg; int busy; const char *label; cui_font font; } vp_paint;
+/* cui_color is 8-bit RGBA (CUI_RGB): the viewport well is a fixed neutral dark (a 3D viewport, both themes) and the frame
+ * is drawn untinted (opaque white). Text about the frame (selection, shot) is NOT painted into the canvas: it is a
+ * real text node in the status row, so it is shaped, mirrored and bidi-ordered like every other string (FA/RTL). */
+typedef struct vp_paint { uint64_t tex; int w, h; cui_color bg; } vp_paint;
 static void vp_paint_fn(cui_ctx *ui, cui_rect r, void *user) {
     vp_paint *p = (vp_paint *)user;
-    cui_color bg = { (float)((p->bg >> 16) & 255) / 255.f, (float)((p->bg >> 8) & 255) / 255.f, (float)(p->bg & 255) / 255.f, 1 };
-    cui_draw_rect(ui, r, CUI_CORNERS(10), bg);
+    cui_draw_rect(ui, r, CUI_CORNERS(10), p->bg);
     if (p->tex && p->w > 0 && p->h > 0) {
         float s = fminf(r.w / p->w, r.h / p->h), w = p->w * s, h = p->h * s;
         cui_rect ir = { r.x + (r.w - w) / 2, r.y + (r.h - h) / 2, w, h };
-        cui_draw_image(ui, (cui_texture)p->tex, ir, (cui_rect){ 0, 0, 1, 1 }, CUI_CORNERS(8), (cui_color){ 1, 1, 1, 1 });
-    }
-    if (p->label && p->label[0]) {
-        cui_color fg = { (float)((p->fg >> 16) & 255) / 255.f, (float)((p->fg >> 8) & 255) / 255.f, (float)(p->fg & 255) / 255.f, 1 };
-        cui_draw_rect(ui, (cui_rect){ r.x + 12, r.y + r.h - 34, (float)strlen(p->label) * 7.2f + 20, 24 }, CUI_CORNERS(6), (cui_color){ 0, 0, 0, 0.55f });
-        cui_draw_text(ui, p->font, 12.5f, (cui_vec2){ r.x + 22, r.y + r.h - 29 }, fg, p->label, -1);
+        cui_draw_image(ui, (cui_texture)p->tex, ir, (cui_rect){ 0, 0, 1, 1 }, CUI_CORNERS(8), CUI_RGB(0xffffff));
     }
 }
 static void viewport(bb_shell *sh, const bb_ds *d, float h) {
     cui_ctx *ui = sh->ui;
-    vp_paint p; cui_canvas_result cr; char lab[200] = "";
+    vp_paint p; cui_canvas_result cr;
     memset(&p, 0, sizeof p);
     p.tex = d->vp_tex; p.w = d->vp_w; p.h = d->vp_h;
-    p.bg = 0x1b1d22; p.fg = 0xffffff; p.busy = d->busy; p.font = sh->f_medium;
-    if (d->selected >= 0 && d->selected < d->nobj && d->view_shot < 0) snprintf(lab, sizeof lab, "%s: %s", bb_t(sh, "ds.selected"), d->obj[d->selected].id);
-    else if (d->view_shot >= 0 && d->view_shot < d->nshot) snprintf(lab, sizeof lab, "%s %s", bb_t(sh, "ds.shot"), d->shot[d->view_shot].id);
-    p.label = cui_frame_strdup(ui, lab);
+    p.bg = CUI_RGB(0x1b1d22);
     cr = cui_canvas_ex(ui, "ds-viewport", CUI_FILL, CUI_PX(h), vp_paint_fn, &p, sizeof p, &(cui_canvas_opts){ .focusable = true });
     bb_a11y(sh, 0, CUI_A11Y_IMAGE, bb_t(sh, "ds.viewport"), d->vp_w > 0 ? "frame" : "", 0);
     if (cr.rect.w > 16 && cr.rect.h > 16) bb_ds_viewport((int)(cr.rect.w * sh->scale), (int)(cr.rect.h * sh->scale));
@@ -205,6 +199,8 @@ static void toolbar(bb_shell *sh, const bb_ds *d) {
 static void status_chips(bb_shell *sh, const bb_ds *d) {
     char b[160];
     cui_row(sh->ui, .gap = 8, .wrap = true, .width = CUI_FILL) {
+        if (d->selected >= 0 && d->selected < d->nobj && d->view_shot < 0) cui_badge(sh->ui, fmt(b, sizeof b, "%s: %s", bb_t(sh, "ds.selected"), d->obj[d->selected].id), .tone = CUI_TONE_INFO);
+        else if (d->view_shot >= 0 && d->view_shot < d->nshot) cui_badge(sh->ui, fmt(b, sizeof b, "%s %s", bb_t(sh, "ds.shot"), d->shot[d->view_shot].id), .tone = CUI_TONE_INFO);
         cui_badge(sh->ui, d->busy && d->busy_what ? bb_t(sh, d->busy_what) : bb_t(sh, "ds.cpu_idle"), .tone = d->busy ? CUI_TONE_INFO : CUI_TONE_NEUTRAL, .dot = true);
         cui_badge(sh->ui, bb_t(sh, "ds.gpu_disabled"), .tone = CUI_TONE_NEUTRAL);
         cui_badge(sh->ui, fmt(b, sizeof b, "bb.director %s · director_view@1", d->engine_version), .tone = CUI_TONE_VIOLET);
@@ -234,13 +230,25 @@ static void scene_tree(bb_shell *sh, const bb_ds *d) {
     }
 }
 
-static void numbers3(bb_shell *sh, const char *id, double v[3], double lo, double hi) {
+/* a number field with an accessible name ("<group> <axis>") and its committed value exposed to UIA / the a11y tree; the
+ * visible label is the short one. The field is the previous component when bb_a11y annotates it (cui_number sets it). */
+static void ds_number(bb_shell *sh, const char *id, double *v, double lo, double hi, const char *label, const char *a11y_name,
+                      double step, int decimals, const char *suffix) {
+    char val[48];
+    cui_number(sh->ui, id, v, lo, hi, .label = label, .step = step, .decimals = decimals, .suffix = suffix, .width = CUI_FILL);
+    snprintf(val, sizeof val, "%.*f", decimals, *v);
+    bb_a11y(sh, 0, CUI_A11Y_EDIT, a11y_name, val, CUI_A11Y_FOCUSABLE);
+}
+static void numbers3(bb_shell *sh, const char *id, const char *group, double v[3], double lo, double hi) {
     static const char *const ax[3] = { "X", "Y", "Z" };
-    int k; char nid[64];
-    cui_row(sh->ui, .gap = 6, .width = CUI_FILL) {
-        for (k = 0; k < 3; k++) {
-            snprintf(nid, sizeof nid, "%s-%s", id, ax[k]);
-            cui_number(sh->ui, nid, &v[k], lo, hi, .label = ax[k], .step = 0.05, .decimals = 2, .width = CUI_GROW(1));
+    int k; char nid[64], nm[160];
+    for (k = 0; k < 3; k++) {
+        snprintf(nid, sizeof nid, "%s-%s", id, ax[k]);
+        snprintf(nm, sizeof nm, "%s %s", group, ax[k]);
+        cui_row(sh->ui, .gap = 8, .width = CUI_FILL, .align = CUI_ALIGN_CENTER) {
+            cui_text(sh->ui, ax[k], .font = sh->f_medium, .size = 12.5f, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY), .width = CUI_PX(14), .nowrap = true);
+            cui_number(sh->ui, nid, &v[k], lo, hi, .step = 0.05, .decimals = 2, .suffix = "m", .width = CUI_FILL);
+            {   char val[48]; snprintf(val, sizeof val, "%.2f", v[k]); bb_a11y(sh, 0, CUI_A11Y_EDIT, nm, val, CUI_A11Y_FOCUSABLE); }
         }
     }
 }
@@ -255,8 +263,8 @@ static void inspector(bb_shell *sh, const bb_ds *d) {
         if (g_dv.obj_for != d->selected) { memcpy(g_dv.opos, o->pos, sizeof g_dv.opos); g_dv.orot_z = o->rot[2]; g_dv.obj_for = d->selected; }
         cui_text(sh->ui, fmt(b, sizeof b, "%s · %s", o->id, o->asset), .size = 13, .color = bb_c(sh, BB_ROLE_TEXT));
         muted(sh, bb_t(sh, "ds.position"));
-        numbers3(sh, "ds-opos", g_dv.opos, -50, 50);
-        cui_number(sh->ui, "ds-orot", &g_dv.orot_z, -360, 360, .label = bb_t(sh, "ds.rotation_z"), .step = 5, .decimals = 0, .suffix = "°");
+        numbers3(sh, "ds-opos", bb_t(sh, "ds.position"), g_dv.opos, -50, 50);
+        ds_number(sh, "ds-orot", &g_dv.orot_z, -360, 360, bb_t(sh, "ds.rotation_z"), bb_t(sh, "ds.rotation_z"), 5, 0, "°");
         cui_row(sh->ui, .gap = 8) {
             if (cui_button(sh->ui, bb_t(sh, "ds.apply_move"), .variant = CUI_BUTTON_PRIMARY, .size = CUI_SIZE_SM)) {
                 double r[3]; r[0] = o->rot[0]; r[1] = o->rot[1]; r[2] = g_dv.orot_z;
@@ -276,10 +284,11 @@ static void inspector(bb_shell *sh, const bb_ds *d) {
         else cui_box(sh->ui, .width = CUI_FILL, .height = CUI_PX(150), .radius = 8, .bg = bb_c(sh, BB_ROLE_ELEVATED)) {}
         bb_a11y(sh, 0, CUI_A11Y_IMAGE, bb_t(sh, "ds.shot_preview"), d->pv_shot, 0);
         muted(sh, bb_t(sh, "ds.position"));
-        numbers3(sh, "ds-spos", g_dv.spos, -50, 50);
+        {   char grp[160]; snprintf(grp, sizeof grp, "%s %s", bb_t(sh, "ds.shot_camera"), bb_t(sh, "ds.position"));
+            numbers3(sh, "ds-spos", grp, g_dv.spos, -50, 50); }
         muted(sh, bb_t(sh, "ds.target"));
-        numbers3(sh, "ds-stgt", g_dv.stgt, -50, 50);
-        cui_number(sh->ui, "ds-sfov", &g_dv.sfov, 10, 120, .label = bb_t(sh, "ds.fov"), .step = 1, .decimals = 0, .suffix = "°");
+        numbers3(sh, "ds-stgt", bb_t(sh, "ds.target"), g_dv.stgt, -50, 50);
+        ds_number(sh, "ds-sfov", &g_dv.sfov, 10, 120, bb_t(sh, "ds.fov"), bb_t(sh, "ds.fov"), 1, 0, "°");
         cui_row(sh->ui, .gap = 8, .wrap = true) {
             if (cui_button(sh->ui, bb_t(sh, "ds.apply_camera"), .variant = CUI_BUTTON_PRIMARY, .size = CUI_SIZE_SM)) bb_ds_set_shot(d->selected_shot, g_dv.spos, g_dv.stgt, g_dv.sfov);
             if (cui_button(sh->ui, bb_t(sh, "ds.preview_shot"), .size = CUI_SIZE_SM, .icon = CUI_ICON_PLAY)) bb_ds_preview(d->selected_shot);
@@ -300,7 +309,7 @@ static void inspector(bb_shell *sh, const bb_ds *d) {
             g_dv.light_for = g_dv.light_sel + 1;
         }
         cui_slider(sh->ui, bb_t(sh, "ds.intensity"), &g_dv.lint, 0, 3, .step = 0.05f, .show_value = true, .format = "%.2f");
-        cui_number(sh->ui, "ds-lcct", &g_dv.lcct, 1800, 12000, .label = bb_t(sh, "ds.color_temp"), .step = 100, .decimals = 0, .suffix = "K");
+        ds_number(sh, "ds-lcct", &g_dv.lcct, 1800, 12000, bb_t(sh, "ds.color_temp"), bb_t(sh, "ds.color_temp"), 100, 0, "K");
         cui_switch(sh->ui, bb_t(sh, "ds.light_on"), &g_dv.len, .disabled = false);
         if (cui_button(sh->ui, bb_t(sh, "ds.apply_light"), .size = CUI_SIZE_SM))
             bb_ds_set_light(g_dv.light_sel, d->light[g_dv.light_sel].pos, g_dv.lint, g_dv.lcct, g_dv.len);
@@ -376,8 +385,12 @@ void bb_view_director(bb_shell *sh) {
     scene_header(sh, d);
     cw = (float)sh->width - (sh->st->sidebar_collapsed ? 72.0f : 248.0f) - 52.0f;
     wide = cw >= 1180.0f;
-    vh = (float)sh->height - 74.0f - 190.0f;
-    if (vh < 340) vh = 340;
+    /* page chrome above the editor row (header, tabs, badges, scene header) is ~212 pt; the centre column adds the
+     * toolbar and the status row, which may wrap to two lines (~116 pt with gaps). The row then fits the window, and the
+     * wide inspector column gets the same height as its own scroll area (independently scrollable: its panels are taller
+     * than the window). */
+    vh = (float)sh->height - 212.0f - 116.0f - 12.0f;
+    if (vh < 300) vh = 300;
     if (!wide && vh > 520) vh = 520;
     cui_row(sh->ui, .gap = 14, .width = CUI_FILL, .align = CUI_ALIGN_START) {
         cui_column(sh->ui, .gap = 12, .width = CUI_PX(wide ? 250 : 220)) {
@@ -398,6 +411,8 @@ void bb_view_director(bb_shell *sh) {
             status_chips(sh, d);
             if (!wide) inspector(sh, d);
         }
-        if (wide) cui_column(sh->ui, .gap = 12, .width = CUI_PX(330)) { inspector(sh, d); }
+        if (wide) cui_column(sh->ui, .gap = 0, .width = CUI_PX(330)) {
+            cui_scroll(sh->ui, .id = "ds-inspector", .width = CUI_FILL, .height = CUI_PX(vh + 116.0f), .gap = 12, .fade_edges = true) { inspector(sh, d); }
+        }
     }
 }

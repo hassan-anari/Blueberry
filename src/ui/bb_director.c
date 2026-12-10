@@ -41,6 +41,13 @@ static char g_ws[37], g_brand[37];
 /* the open session and its source scene */
 static bbf_director_session *g_sess;
 static char *g_scene_json;               /* scene the session was opened from / last committed (owned) */
+/* DS-06 failure atomicity: a scene the engine committed whose storage write (or pin) failed. The engine's session is
+ * already at that revision, so the next Save stores exactly these bytes (no second engine commit, no revision gap)
+ * unless the user edited after it; nothing is marked saved until the document entity is written. */
+static char *g_pending;
+static unsigned g_pending_edits;         /* g.edits_ok when g_pending was committed */
+static unsigned g_commit_edits;          /* g.edits_ok when the commit job was queued */
+static int g_fail_next;                  /* engineering test hook (bb_ds_test_fail_next) */
 
 /* requests queued on the UI thread, started one at a time */
 static int q_close, q_open, q_vp, q_pv, q_commit, q_pick, q_install;
@@ -390,10 +397,11 @@ int bb_ds_refresh_scenes(void) {
     return g.scenes_status = BBF_OK;
 }
 /* verified pins (bbf_pin_add_verified) of the scene's packs for its content item; existing live pins are kept */
-static int pin_packs(void) {
+static int pin_packs(char added[][37], int cap, int *nadded) {
     bbf_scope sc; bbf_error e; char *j; cJSON *a = NULL, *o; int i, st = BBF_OK;
-    g.pins_added = 0;
+    g.pins_added = 0; *nadded = 0;
     if (scope(&sc)) return BBF_E_UNAVAILABLE;
+    if (g_fail_next == 2) { g_fail_next = 0; cpy(g.err, sizeof g.err, "test: pin refused"); return BBF_E_STATE; }
     memset(&e, 0, sizeof e);
     j = bbf_pin_list_json(store(), &sc, &e);
     if (j) { a = cJSON_Parse(j); bbf_free(j); }
@@ -407,8 +415,10 @@ static int pin_packs(void) {
         }
         if (have) continue;
         memset(&e, 0, sizeof e);
-        if (bbf_pin_add_verified(store(), &sc, "content", g.content_id, g.pack[i].id, g.pack[i].version, pin, &e) == BBF_OK) g.pins_added++;
-        else { st = e.code ? e.code : BBF_E_STATE; cpy(g.err, sizeof g.err, e.message); }
+        if (bbf_pin_add_verified(store(), &sc, "content", g.content_id, g.pack[i].id, g.pack[i].version, pin, &e) == BBF_OK) {
+            g.pins_added++;
+            if (*nadded < cap) cpy(added[(*nadded)++], 37, pin);
+        } else { st = e.code ? e.code : BBF_E_STATE; cpy(g.err, sizeof g.err, e.message); break; }
     }
     cJSON_Delete(a);
     return st;
@@ -420,6 +430,7 @@ static int persist(const char *scene_json) {
     memset(&e, 0, sizeof e);
     if (scope(&sc)) return BBF_E_UNAVAILABLE;
     if (!(data = doc_data(scene_json, g.content_id))) return BBF_E_FORMAT;
+    if (g_fail_next == 1) { g_fail_next = 0; free(data); cpy(g.err, sizeof g.err, "test: storage write failed"); return BBF_E_IO; }
     BBF_STRUCT_INIT_HEADER(ref, bbf_rev_ref, 1);
     if (g.doc_rev == 0) st = bbf_entity_create(store(), &sc, "document", g.scene_id, data, outid, &ref, op, &e);
     else st = bbf_entity_update(store(), &sc, "document", g.scene_id, g.doc_rev, g.doc_sha, data, &ref, op, &e);
@@ -428,6 +439,33 @@ static int persist(const char *scene_json) {
     g.doc_rev = ref.rev; cpy(g.doc_sha, sizeof g.doc_sha, ref.sha256);
     g.saved_rev = ref.rev;
     return BBF_OK;
+}
+
+/* the pending committed scene -> verified pins first, then the document entity. Either both hold or nothing new does:
+ * a pin added by this attempt is released again when the write fails, and a failed pin writes nothing. */
+static int release_pins(char ids[][37], int n) {
+    bbf_scope sc; bbf_error e; int i, st = BBF_OK;
+    if (scope(&sc)) return BBF_E_UNAVAILABLE;
+    for (i = 0; i < n; i++) { memset(&e, 0, sizeof e); if (bbf_pin_release(store(), &sc, ids[i], &e) != BBF_OK) st = e.code ? e.code : BBF_E_STATE; }
+    return st;
+}
+static int save_pending(void) {
+    char added[BB_DS_MAX_PACK][37]; int nadded = 0, st;
+    if (!g_pending) return BBF_E_STATE;
+    g.saves++;
+    st = pin_packs(added, BB_DS_MAX_PACK, &nadded);
+    g.pins_status = st;
+    if (st != BBF_OK) { release_pins(added, nadded); g.pins_added = 0; return g.save_status = st; }
+    st = persist(g_pending);
+    if (st != BBF_OK) {
+        release_pins(added, nadded); g.pins_added = 0;
+        if (st == BBF_E_CONFLICT) g.conflicts++;
+        return g.save_status = st;
+    }
+    free(g_scene_json); g_scene_json = g_pending; g_pending = NULL;
+    if (g.edits_ok == g_pending_edits) g.dirty = 0;       /* edits accepted after the commit stay unsaved */
+    bb_ds_refresh_scenes();
+    return g.save_status = BBF_OK;
 }
 
 /* ------------------------------------------------------------------ completion of the finished job (UI thread) */
@@ -502,16 +540,10 @@ static void complete(void *ui) {
     case J_COMMIT:
         g.last_status = J.st;
         if (J.st == BBF_OK && J.out) {
-            int st = persist(J.out);
-            g.save_status = st;
-            g.saves++;
-            if (st == BBF_OK) {
-                free(g_scene_json); g_scene_json = dup(J.out);
-                {   cJSON *o = cJSON_Parse(J.out); g.scene_rev = (long long)jn(o, "revision", g.scene_rev); cJSON_Delete(o); }
-                g.dirty = 0;
-                g.pins_status = pin_packs();
-                bb_ds_refresh_scenes();
-            } else if (st == BBF_E_CONFLICT) g.conflicts++;
+            /* the engine's session is now at this revision whatever storage does next */
+            {   cJSON *o = cJSON_Parse(J.out); g.scene_rev = (long long)jn(o, "revision", g.scene_rev); cJSON_Delete(o); }
+            free(g_pending); g_pending = dup(J.out); g_pending_edits = g_commit_edits;
+            save_pending();
         } else {
             g.save_status = J.st;
             if (J.st == BBF_E_CONFLICT) g.conflicts++;
@@ -579,6 +611,7 @@ static void engine_resolve(void) {
 }
 
 static void drop_session_state(void) {
+    free(g_pending); g_pending = NULL;
     g.vp_w = g.vp_h = g.pv_w = g.pv_h = 0; g.vp_seq = g.orbit_seq = 0; g.vp_is_orbit = 0;
     q_vp = q_pv = q_commit = q_pick = q_open = 0; q_nedits = 0;
     free(q_open_scene); q_open_scene = NULL;
@@ -636,6 +669,7 @@ static void schedule(void) {
         char ref[160];
         q_commit = 0;
         snprintf(ref, sizeof ref, "{\"scene_id\":\"%s\",\"revision\":%lld}", g.scene_id, g.scene_rev);
+        g_commit_edits = g.edits_ok;
         J.s = g_sess; J.in = dup(ref); g.busy_what = "ds.busy.save";
         submit(J_COMMIT, "Director Studio: save scene");
         return;
@@ -878,10 +912,16 @@ int bb_ds_save(void) {
         cpy(g.err, sizeof g.err, "the stored scene changed since it was opened (stale base): nothing saved");
         return BBF_E_CONFLICT;
     }
-    q_commit = 1;
     g.save_status = 0;
+    /* a commit the engine already made but storage did not take: store exactly it (no second commit) when nothing was
+     * edited since; otherwise commit again (the engine continues from its own revision) */
+    if (g_pending && g.edits_ok == g_pending_edits && q_nedits == 0) return save_pending();
+    q_commit = 1;
     return BBF_OK;
 }
+#if defined(BB_ENG_DIRECTOR_STUDIO)
+void bb_ds_test_fail_next(int what) { g_fail_next = what; }
+#endif
 int bb_ds_reopen(void) {
     ds_init();
     if (!g.scene_id[0]) return BBF_E_STATE;

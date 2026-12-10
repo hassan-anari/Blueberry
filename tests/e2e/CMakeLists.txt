@@ -12,6 +12,13 @@ if(BB_UI_NATIVE)
                              ${CMAKE_BINARY_DIR}/src/ui/gen)
   target_link_libraries(test_e2e_ui PRIVATE bbf_app cui::cui)
   set_tests_properties(test_e2e_ui PROPERTIES TIMEOUT 900)
+  # PH04-AB-INT01: the connected Agent UI (real shell, real composition, real backend + MockProvider) with PNG captures.
+  # Skips like test_e2e_ui without BB_E2E_ORIGIN / BB_E2E_HARNESS.
+  bb_add_test(test_e2e_agent_ui e2e test_e2e_agent_ui.c)
+  target_include_directories(test_e2e_agent_ui PRIVATE ${CMAKE_SOURCE_DIR}/src/app ${CMAKE_SOURCE_DIR}/src/ui ${CMAKE_SOURCE_DIR}/tests/ui
+                             ${CMAKE_BINARY_DIR}/src/ui/gen)
+  target_link_libraries(test_e2e_agent_ui PRIVATE bbf_app bb_agent cui::cui)
+  set_tests_properties(test_e2e_agent_ui PROPERTIES TIMEOUT 900)
 endif()
 # PH03-INT03 Foundation regression for the shared link-body lifetime defect (M1 report, PR #67). No network; label core.
 bb_add_test(test_online_link_lifetime core test_online_link_lifetime.c)

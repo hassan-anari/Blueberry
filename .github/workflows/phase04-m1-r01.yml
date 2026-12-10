@@ -385,7 +385,7 @@ jobs:
           sudo apt-get install -y -q ninja-build > /dev/null
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBB_FETCH_DEPS=ON -DBB_ASSERTS=ON -DBB_BUILD_TESTS=ON \
             -DBB_SOURCE_SHA=$(cat source_sha.txt) > out/configure.log 2>&1 || { tail -30 out/configure.log; exit 1; }
-          cmake --build build --target test_e2e_backend 2>&1 | tail -2
+          cmake --build build --target test_e2e_backend test_e2e_agent_ui 2>&1 | tail -2
       - name: Desktop-to-backend E2E
         env:
           BB_E2E_ORIGIN: http://127.0.0.1:8000
@@ -396,6 +396,16 @@ jobs:
           grep -E "R6-DIAG" out/e2e.log | tee out/r6-diag.txt || true
           grep -q "^e2e_backend=checked steps=20 failures=0$" out/e2e.log
           grep -q "^PASS test_e2e_backend" out/e2e.log
+      - name: Connected Agent UI E2E (PH04-AB-INT01; real shell + composition + backend/MockProvider; PNG captures)
+        env:
+          BB_E2E_ORIGIN: http://127.0.0.1:8000
+          BB_E2E_SERVER_DIR: ${{ github.workspace }}/server
+          BB_E2E_HARNESS: ${{ github.workspace }}/.venv/bin/python ${{ github.workspace }}/tests/e2e/harness.py
+          BB_E2E_SHOTS: ${{ github.workspace }}/out/agent-ui
+        run: |
+          ./build/tests/e2e/test_e2e_agent_ui 2>&1 | tee out/e2e_agent_ui.log
+          grep -q "^e2e_agent_ui=checked steps=12 failures=0 shots=" out/e2e_agent_ui.log
+          grep -q "^PASS test_e2e_agent_ui" out/e2e_agent_ui.log
       - name: Foundation witness - E2E under ASan (NON-GATING evidence for bbf_app_online.c link-body lifetime, owner A-CORE/INT)
         if: always()
         env:
@@ -515,7 +525,7 @@ jobs:
           bash tools/ci/msys2_install_locked.sh tools/ci/msys2-ucrt64.lock msys2-pkg-cache 2>&1 | tail -3
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBB_WERROR=ON -DBB_FETCH_DEPS=ON -DBB_ASSERTS=ON -DBB_FAULT_INJECTION=ON \
             -DBB_DEPS_DIR="$PWD/deps-cache" -DBB_SOURCE_SHA=$BB_SHA -DCMAKE_EXE_LINKER_FLAGS="-static" > out/configure.log 2>&1 || { tail -30 out/configure.log; exit 1; }
-          cmake --build build -j4 --target test_e2e_backend 2>&1 | tail -3
+          cmake --build build -j4 --target test_e2e_backend test_e2e_agent_ui 2>&1 | tail -3
       - name: Backend over TLS + Windows desktop E2E (one step)
         shell: pwsh
         run: |
@@ -555,7 +565,16 @@ jobs:
           $pb = (Select-String -Path out\e2e_backend.log -Pattern "^e2e_backend=checked steps=21 failures=0" -Quiet) -and (Select-String -Path out\e2e_backend.log -Pattern "^PASS test_e2e_backend" -Quiet)
           "run=${{ matrix.run }} rc=$rb crash=$crash pass=$pb r6_failures=$((Select-String -Path out\e2e_backend.log -Pattern 'test_e2e_backend.c:.*(r6_sync|r6 approved)').Count)" | Tee-Object out\outcome.txt
           Get-FileHash .\build\tests\e2e\test_e2e_backend.exe -Algorithm SHA256 | Format-List | Tee-Object -Append out\identity.txt
+          # PH04-AB-INT01: the connected Agent UI on the same backend over TLS (real shell + composition, PNG captures)
+          Remove-Item Env:\BB_E2E_UNTRUSTED_ORIGIN -ErrorAction SilentlyContinue
+          $env:BB_E2E_SHOTS = "$root\out\agent-ui"
+          & .\build\tests\e2e\test_e2e_agent_ui.exe *> out\e2e_agent_ui.log; $ru = $LASTEXITCODE
+          Get-Content out\e2e_agent_ui.log -Tail 40
+          $pu = (Select-String -Path out\e2e_agent_ui.log -Pattern "^e2e_agent_ui=checked steps=12 failures=0 shots=" -Quiet) -and (Select-String -Path out\e2e_agent_ui.log -Pattern "^PASS test_e2e_agent_ui" -Quiet)
+          "agent_ui run=${{ matrix.run }} rc=$ru pass=$pu shots=$((Get-ChildItem out\agent-ui -Filter *.png -ErrorAction SilentlyContinue).Count)" | Tee-Object -Append out\outcome.txt
+          Get-FileHash .\build\tests\e2e\test_e2e_agent_ui.exe -Algorithm SHA256 | Format-List | Tee-Object -Append out\identity.txt
           if (-not $pb) { Tail out\api.err; Tail out\worker.err; Tail out\relay.err; exit 1 }
+          if (-not $pu) { Tail out\api.err; Tail out\worker.err; exit 1 }
       - name: Upload evidence (every run retained)
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2

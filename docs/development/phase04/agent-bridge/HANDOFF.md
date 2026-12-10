@@ -1,3 +1,13 @@
+# PH04-AB-INT01 (current) — HANDOFF
+
+Status: **READY-FOR-COMBINED-AGENT-PRODUCT-ACCEPTANCE**. Combined candidate (M1 bridge + native Agent UI on Foundation
+1.5.0): **`e28d3307f6b7a9254b90aaacabbc882fd0e08f4f`** on `phase04/agent-bridge-m1` (Draft PR #67). Full record:
+`int01/INTEGRATION.md` (inputs, merges, preservation checks, D01 closure, INT01-D02 fix, F09, CI run ids 48586268189 /
+48586301407, artifacts + digests, dispositions, remaining gates). Not merged into any shared baseline or `main`; no live
+provider.
+
+The PH04-AB-M1-R01 record follows unchanged.
+
 # PH04-AB-M1 — HANDOFF
 
 Status: **READY-FOR-TARGETED-M1-DELTA-REVIEW** (PH04-AB-M1-R01 targeted remediation of QA PR #72; engineering class

@@ -825,5 +825,14 @@
  "upd.notes_none_desc": "Release notes appear here when Check for updates finds a new version.",
  "upd.history_title": "Update history",
  "upd.history_na": "Not recorded in this version",
- "upd.history_na_desc": "Installed updates will be listed here in a later version."
+ "upd.history_na_desc": "Installed updates will be listed here in a later version.",
+ "kit.showcase": "Shared product components",
+ "kit.specimen": "Design specimen — sample values",
+ "kit.retry": "Retry",
+ "kit.inspector": "Inspector",
+ "kit.fact_name": "Name",
+ "kit.fact_timing": "Duration",
+ "kit.timeline": "Timeline",
+ "kit.section_collapse": "Collapse section",
+ "kit.section_expand": "Expand section"
 }

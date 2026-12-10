@@ -101,7 +101,7 @@ int bb_pending_surface(bb_shell *sh, bb_pending *p, int kind, int n, const char 
     else if (st == BB_PEND_TIMED_OUT) bb_status_line(sh, "clock", BB_ROLE_WARNING, bb_t(sh, "state.timed_out"));
     else {
         char line[200];
-        snprintf(line, sizeof line, "%.120s. %.120s", bb_t(sh, "state.failed"), bb_status_sentence_s(sh, p->result));
+        snprintf(line, sizeof line, "%s. %s", bb_t(sh, "state.failed"), bb_status_sentence_s(sh, p->result));
         bb_status_line(sh, "circle-alert", BB_ROLE_ERROR, line);
     }
     return 0;

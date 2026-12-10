@@ -216,7 +216,12 @@ bool bb_inspector_section_begin(bb_shell *sh, const char *title, const char *ico
         if (icon) bb_icon(sh, icon, 16, bb_c(sh, BB_ROLE_TEXT_SECONDARY));
         cui_text(ui, title, .font = sh->f_semibold, .size = 14, .color = bb_c(sh, BB_ROLE_TEXT), .width = CUI_FILL);
         if (open) {
-            if (cui_icon_button(ui, *open ? CUI_ICON_CHEVRON_UP : CUI_ICON_CHEVRON_DOWN, .tooltip = title)) *open = !*open;
+            /* shell icon button: names the control for assistive technology (CUI tooltips do not) */
+            char bid[80];
+            snprintf(bid, sizeof bid, "insp-%s", title);
+            if (bb_icon_btn(sh, bid, *open ? CUI_ICON_CHEVRON_UP : CUI_ICON_CHEVRON_DOWN,
+                            bb_t(sh, *open ? "kit.section_collapse" : "kit.section_expand"), NULL, false, false))
+                *open = !*open;
             body = *open;
         }
     }

@@ -122,6 +122,8 @@ int bb_br_lstate_terminal(bb_br_lstate s);
  * => one row per action; synchronous WAL commit). Every ledger mutation runs inside one store transaction (nested as a
  * savepoint when the caller already holds one), so an effect's revision commit and its ledger transition are one
  * atomic unit (Amendment B: B3+B4). Review: docs/development/phase04/agent-bridge/M1_IMPLEMENTATION.md §R1. */
+/* bounded index (QA-M1-F08): only a terminal AND reported row leaves it when full; unresolved rows are never evicted, a
+ * full ledger refuses new actions (ledger_full). EXECUTION_PROTOCOL §12.7. */
 #define BB_BR_LEDGER_MAX 64
 /* B0: records a received request once. Returns BBF_OK with *existing = 1 when the action is already known (re-delivery:
  * render its state, never re-gate or re-dispatch). */
@@ -140,7 +142,8 @@ int bb_br_ledger_ids(const bb_br_store *s, char ids[][37], int cap);
 int bb_br_ledger_reconcile(const bb_br_store *s, int (*probe)(void *user, const bb_br_record *r), void *user);
 
 /* ---------------------------------------------------------------- user decisions and execution (B0..B5)
- * Boundaries (EXECUTION_PROTOCOL §12.5; crash points "bridge.B0".."bridge.B5" for interruption tests):
+ * Boundaries (crash points "bridge.B0".."bridge.B5" for interruption tests). EXECUTION_PROTOCOL §12.2 numbers them
+ * differently (its B1 = ledger `dispatching`); the mapping is EXECUTION_PROTOCOL §12.7 (QA-M1-F10):
  *   B0 request durably received (ledger RECEIVED)          -> re-delivery renders it; never re-gated
  *   B1 temporary output written (effect->prepare)           -> discarded on recovery (nothing committed)
  *   B2 final output verified (effect->finalize)             -> discarded on recovery (nothing committed)

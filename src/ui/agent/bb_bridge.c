@@ -327,9 +327,10 @@ int bb_br_ledger_get(const bb_br_store *s, const char *action_id, bb_br_record *
     rec_key(key, sizeof key, action_id);
     v = s->get(s->user, key);
     if (!v) return BBF_E_NOT_FOUND;
+    /* the parsed values keep spans into v (numbers are read from their raw text): v is released only after the last
+     * read below (PH04-AB-M1-R01: use-after-free found by ASan / full page heap in run 48523881301) */
     d = bj_parse(v, strlen(v), 4, NULL);
-    free(v);
-    if (!d) return BBF_E_FORMAT;
+    if (!d) { free(v); return BBF_E_FORMAT; }
     r = bj_root(d);
     cpy(out->action_id, sizeof out->action_id, bj_get(r, "action_id"), 1);
     cpy(out->account_id, sizeof out->account_id, bj_get(r, "account_id"), 0);
@@ -348,6 +349,7 @@ int bb_br_ledger_get(const bb_br_store *s, const char *action_id, bb_br_record *
     if (bj_int(bj_get(r, "base_rev"), &i)) out->base_rev = i;
     if (bj_int(bj_get(r, "committed_rev"), &i)) out->committed_rev = i;
     bj_free(d);
+    free(v);
     return out->state == BB_BRL_NONE ? BBF_E_FORMAT : BBF_OK;
 }
 

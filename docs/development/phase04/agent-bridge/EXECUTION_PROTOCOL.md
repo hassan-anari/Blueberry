@@ -273,3 +273,36 @@ with 404 (no disclosure that the action exists); a desktop never sends reports f
 `expires_at`: navigation 5 min, compute 15 min; grace for late outcomes 24 h; per device 1 compute + 1 preview Agent
 job; 5 local actions per run. Values live in server agent settings and desktop policy; changing them requires no
 contract change.
+
+### 12.7 M1 implementation alignment (informative; PH04-AB-M1-R01, 2026-12-10)
+
+This subsection maps the normative text above to the M1 implementation. It changes no rule, state or wire member;
+any alignment of the schema with §12.1 needs owner approval.
+
+- **Expiry (QA-M1-F09).** The desktop reports an action refused because it expired before execution as
+  `timed_out` with error `expired` (admitted by `LocalActionOutcome`). `expired_unexecuted` (§12.1 table) is a server
+  state the current outcome schema does not admit (HTTP 422); M1 never sends it. No new wire state was added.
+- **Boundary numbering (QA-M1-F10).** §12.2 and `src/ui/agent/bb_bridge.h` number the same boundaries differently:
+
+  | §12.2 | `bb_bridge.h` / crash point | Meaning |
+  |---|---|---|
+  | B0 received | B0 `bridge.B0` | row inserted, digest + binding recorded |
+  | B1 dispatching | (ledger `dispatching`, before B1) | row updated before the job starts |
+  | B2 temp written | B1 `bridge.B1` | temporary output, never trusted |
+  | B3 verified final | B2 `bridge.B2` | verified final output, not referenced |
+  | B4 revision commit | B3 + B4 `bridge.B3`/`B4` | revision and terminal ledger state in one transaction |
+  | B5 reported | B5 `bridge.B5` | server accepted the outcome (`reported = 1`) |
+
+  "Device binding" in §12.4 is the wire member `device_id`.
+- **Interruption evidence (QA-M1-F11).** Real process interruption at every boundary is proved by `test_bridge`
+  (child process exits at `bridge.B0..B5`) and QA BX-01..03. The E2E restart case writes `dispatching` rows directly
+  and recreates the controller (simulated restart); it proves reconciliation, not interruption.
+- **Ledger capacity (QA-M1-F08).** 64 indexed rows. Only a terminal **and** reported row may leave the index (its row
+  stays); unresolved rows are never evicted and a full ledger refuses new actions (`ledger_full`). No outcome is
+  fabricated. Future recovery (not implemented): reconcile unresolved rows against the server record first.
+- **Number domain (QA-M1-F04).** On Agent action / proposal paths, integers are admitted only within |v| ≤ 2^53−1;
+  anything else is refused (`unsafe_number`) before a digest is computed, on both server and desktop.
+- **Catalogue binding (QA-M1-F05).** The advertised catalogue digest is durable per account + device; when unknown
+  the gate refuses `catalogue_unverified`, never skips the comparison.
+- **Conflicting outcomes (QA-M1-F06).** The decision, the evidence of a contradicting report and its 409 answer are
+  one server transaction; the first terminal report wins.

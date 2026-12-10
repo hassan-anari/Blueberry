@@ -53,6 +53,12 @@ if(BB_UI_NATIVE)
   target_include_directories(test_ui_local_action PRIVATE ${CMAKE_SOURCE_DIR}/tests/ui)
   target_compile_definitions(test_ui_local_action PRIVATE BB_UI_EVIDENCE="${BB_UI_EVIDENCE_AGENT}" BB_TEST_WORK_DIR="${CMAKE_BINARY_DIR}/test-work/local_action")
   set_tests_properties(test_ui_local_action PROPERTIES TIMEOUT 600)
+  # PH04-AB-INT01-R01 C-02: bidi layout assertions (CUI BB-CUI-008 probe) + golden renders EN/FA x Dark/Light x 2 sizes
+  bb_add_test(test_ui_agent_bidi ui test_ui_agent_bidi.c)
+  target_link_libraries(test_ui_agent_bidi PRIVATE bb_agent_fixture cui::cui)
+  target_include_directories(test_ui_agent_bidi PRIVATE ${CMAKE_SOURCE_DIR}/tests/ui)
+  target_compile_definitions(test_ui_agent_bidi PRIVATE BB_UI_EVIDENCE="${BB_UI_EVIDENCE_AGENT}")
+  set_tests_properties(test_ui_agent_bidi PROPERTIES TIMEOUT 600)
 endif()
 
 # owner-review preview (Windows, native shell + labelled fixture). A test artifact: never staged as blueberry.exe.

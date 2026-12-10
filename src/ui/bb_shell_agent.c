@@ -877,7 +877,8 @@ static void user_message(bb_shell *sh, const bb_ag_message *m, int idx, float ma
                         if (cui_button(sh->ui, bb_t(sh, "common.cancel"), .variant = CUI_BUTTON_GHOST, .size = CUI_SIZE_SM)) v->edit_msg[0] = 0;
                     }
                 } else {
-                    cui_text(sh->ui, text, .size = 14.5f, .color = C(sh, BB_ROLE_TEXT));
+                    /* C-02: the bubble takes its paragraph direction from its first strong character (dir=auto) */
+                    cui_text(sh->ui, text, .size = 14.5f, .color = C(sh, BB_ROLE_TEXT), .direction = CUI_DIRECTION_AUTO);
                 }
             }
             cui_row(sh->ui, .gap = 2, .align = CUI_ALIGN_CENTER) {

@@ -511,8 +511,10 @@ int main(void) {
         CHECK(tree_has(sh, bb_t(sh, "cnt.checklist_why")));
         go(sh, &st, "work/board");
         CHECK(state_of(sh, bb_t(sh, "cnt.stage_settings")) & CUI_A11Y_DISABLED);
-        CHECK(state_of(sh, bb_t(sh, "cnt.filter_more")) & CUI_A11Y_DISABLED);
-        CHECK(tree_has(sh, bb_t(sh, "cnt.transitions_why")));
+        /* PH03-W04-I01 (UX01 PLAN-01-4): no pseudo filter; stage moves are real (per-card menu) and explained */
+        CHECK(state_of(sh, bb_t(sh, "cnt.filter_more")) == 0xFFFFFFFFu);
+        CHECK(tree_has(sh, bb_t(sh, "cnt.moves_help")));
+        CHECK(state_of(sh, bb_t(sh, "cnt.attention")) != 0xFFFFFFFFu && !(state_of(sh, bb_t(sh, "cnt.attention")) & CUI_A11Y_DISABLED));
     }
     printf("W01-T11 done\n");
 

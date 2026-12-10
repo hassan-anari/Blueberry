@@ -422,7 +422,8 @@ static void topbar(bb_shell *sh) {
         static char ct[400], cs[300];
         int avail = loc->index < BB_SCREEN_COUNT && sh->st->router.state[loc->index] == BBF_ROUTE_AVAILABLE;
         ct[0] = cs[0] = 0;
-        if (avail && bb_content_header(sh, loc->index, ct, sizeof ct, cs, sizeof cs)) {
+        if (avail && (bb_content_header(sh, loc->index, ct, sizeof ct, cs, sizeof cs) ||
+                      bb_brand_header(sh, loc->index, ct, sizeof ct, cs, sizeof cs))) {
             if (ct[0]) title = ct;
             if (cs[0]) sub = cs;
         }
@@ -441,7 +442,10 @@ static void topbar(bb_shell *sh) {
             bb_a11y(sh, 0, CUI_A11Y_BUTTON, bb_t(sh, "home.new_content"), "", CUI_A11Y_DISABLED);
             cui_gap(ui, 6);
         }
-        if (loc->index < BB_SCREEN_COUNT && sh->st->router.state[loc->index] == BBF_ROUTE_AVAILABLE) bb_content_header_actions(sh, loc->index);
+        if (loc->index < BB_SCREEN_COUNT && sh->st->router.state[loc->index] == BBF_ROUTE_AVAILABLE) {
+            bb_content_header_actions(sh, loc->index);
+            bb_brand_header_actions(sh, loc->index);   /* PH03-W05-I01 BRAND-01: Agent review (unavailable), History, Edit */
+        }
         cui_row(ui, .gap = 4, .align = CUI_ALIGN_CENTER, .id = "topbar-actions") {
             if (bb_icon_btn(sh, "hdr-search", CUI_ICON_SEARCH, bb_t(sh, "shell.search_short"), "Ctrl K", false, sh->search_open))
                 sh->search_open = true;
@@ -552,6 +556,8 @@ static void content(bb_shell *sh) {
             else if (sh->st->router.state[i] == BBF_ROUTE_AVAILABLE && !strcmp(bb_router_id(i), "AUTH-03")) bb_view_workspaces(sh);
             else if (sh->st->router.state[i] == BBF_ROUTE_AVAILABLE && !strcmp(bb_router_id(i), "PLAN-01")) bb_view_board(sh);
             else if (sh->st->router.state[i] == BBF_ROUTE_AVAILABLE && !strcmp(bb_router_id(i), "PLAN-04")) bb_view_content(sh);
+            else if (sh->st->router.state[i] == BBF_ROUTE_AVAILABLE && !strcmp(bb_router_id(i), "BRAND-01")) bb_view_brand(sh);
+            else if (sh->st->router.state[i] == BBF_ROUTE_AVAILABLE && !strcmp(bb_router_id(i), "AUTH-04")) bb_view_onboarding(sh);
             else if (sh->st->router.state[i] == BBF_ROUTE_AVAILABLE && !strcmp(bb_router_id(i), "AUTH-01")) bb_view_account(sh);
             else if (sh->st->router.state[i] == BBF_ROUTE_AVAILABLE && !strcmp(bb_router_id(i), "AUTH-02")) bb_view_recovery(sh);
             else if (sh->st->router.state[i] == BBF_ROUTE_AVAILABLE && !strncmp(bb_router_id(i), "SET-0", 5)) bb_view_settings(sh);

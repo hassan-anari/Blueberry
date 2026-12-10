@@ -241,6 +241,29 @@ const char *bb_content_board_message(void);     /* the board's last create messa
 /* D-1 / D-5: page header of PLAN-01 (subtitle: counts + sync) and PLAN-04 (breadcrumb title); 1 = title/sub set */
 int bb_content_header(bb_shell *sh, int screen, char *title, size_t tcap, char *sub, size_t scap);
 void bb_content_header_actions(bb_shell *sh, int screen);   /* PLAN-01: Stage settings (unavailable), New content */
+/* PH03-W05-I01 Brand Profile & Strategy (bb_shell_brand.c): BRAND-01 brand/profile, AUTH-04 manual onboarding */
+void bb_view_brand(bb_shell *sh);           /* BRAND-01 */
+void bb_view_onboarding(bb_shell *sh);      /* AUTH-04 */
+int bb_brand_header(bb_shell *sh, int screen, char *title, size_t tcap, char *sub, size_t scap);
+void bb_brand_header_actions(bb_shell *sh, int screen);
+/* tests */
+struct bb_brand_profile;
+unsigned bb_brand_saves(void);
+unsigned bb_brand_refusals(void);
+int bb_brand_editing(void);
+int bb_brand_read_only(void);
+int bb_brand_last_rc(void);
+const char *bb_brand_message(void);
+void bb_brand_set_tab(int tab);
+int bb_brand_step(void);
+void bb_brand_set_step(int step);
+void bb_brand_edit_now(int section);
+void bb_brand_cancel_edit(void);
+struct bb_brand_profile *bb_brand_draft(void);
+const struct bb_brand_profile *bb_brand_current(void);
+int bb_brand_save_now(bb_shell *sh);
+void bb_brand_reload(void);
+void bb_brand_reset_view(void);
 /* Windows engineering evidence (tests only): replace the BB_UI_SELFTEST route list for this process. route is a screen
  * id ("PLAN-01") or a route path ("work/content/<uuid>"); label (may be NULL) names the screenshot. NULL restores. */
 typedef struct bb_selftest_shot { const char *route; int light, fa, w, h, collapsed, jobs, uia; const char *label; } bb_selftest_shot;

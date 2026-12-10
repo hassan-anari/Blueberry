@@ -1440,12 +1440,15 @@ void bb_media_selftest_captured(bb_shell *sh, const char *dir, const char *png_n
     fclose(f);
 }
 
-/* I02-CONT A: scripted keyboard traversal. CUI applies Tab at the START of a frame from the keys pressed since the last
- * one and clears them at the end of the frame, so a key injected while a frame is being built is lost (I02-CP4 run
- * 48659067517: 1 and 0 focus stops). The key is now injected BETWEEN frames (after the shell finished one), through
- * CUI's own input path, exactly as the Win32 window procedure does for WM_KEYDOWN/WM_KEYUP. Forward with Tab until the
- * focus wraps to the first stop, then backward with Shift+Tab until it wraps again; every stop is written with its
- * index in the accessibility tree (reading order), its name, its rectangle and whether the focus ring is drawn. */
+/* I02-CONT: scripted keyboard traversal. cui_app_frame() ends the previous frame (cui_end_frame clears the per-frame
+ * keys) and immediately begins the next one, so a key injected after the shell built a frame is cleared before it is
+ * ever applied (CP4 and CONT-A runs 48659067517 / 48667587183: 0-1 focus stops). The key is now delivered right after
+ * cui_begin_frame and before the shell builds the frame, through CUI's own event dispatch (cui_dispatch_input: the
+ * same key state, key action and Tab focus move a dispatched WM_KEYDOWN gets), so the frame is built with the new
+ * focus and its accessibility tree (completed by the next cui_end_frame) is read at the next call. Forward with Tab
+ * until the focus wraps to the first stop, then backward with Shift+Tab until it wraps again; every stop is written
+ * with its index in the accessibility tree (reading order), its name, its rectangle and whether the focus ring is
+ * drawn. The shot is held (not captured) while the traversal runs, bounded to 400 frames. */
 enum { KB_OFF = 0, KB_FWD, KB_BWD, KB_DONE };
 static FILE *g_kbd;
 static int g_kb_phase, g_kb_fwd, g_kb_bwd, g_kb_unnamed, g_kb_hidden, g_kb_frames;
@@ -1475,14 +1478,24 @@ static void kbd_start(bb_shell *sh, const char *page) {
     g_kb_last = g_kb_first = 0;
     cui_focus_id(sh->ui, 0);
 }
-void bb_media_selftest_after_frame(bb_shell *sh) {   /* the shell finished a frame of an MA- shot */
+int bb_media_selftest_holding(void) { return g_kbd && (g_kb_phase == KB_FWD || g_kb_phase == KB_BWD); }
+static void kbd_dispatch(bb_shell *sh, int mods) {
+    cui_input_event ev;
+    memset(&ev, 0, sizeof ev);
+    ev.kind = CUI_INPUT_KEY; ev.key = CUI_KEY_TAB; ev.mods = mods;
+    ev.down = true;
+    cui_dispatch_input(sh->ui, &ev, NULL, NULL);
+    ev.down = false;
+    cui_dispatch_input(sh->ui, &ev, NULL, NULL);
+}
+void bb_media_selftest_before_build(bb_shell *sh) {   /* this frame has begun; the previous one is complete */
     const cui_a11y_tree *t;
     int i, idx = -1;
     if (!getenv("BB_MA_SELFTEST") || g_kb_phase == KB_OFF || g_kb_phase == KB_DONE || !g_kbd) return;
-    t = cui_a11y_tree_get(sh->ui);
-    if (!t) return;
+    cui_input_focus(sh->ui, true);   /* the CI desktop never gives the hidden window OS focus */
     if (++g_kb_frames > 400) { kbd_close(); return; }   /* bounded: a page that never wraps is reported incomplete */
-    if (t->focus && t->focus != g_kb_last) {
+    t = cui_a11y_tree_get(sh->ui);
+    if (g_kb_frames > 1 && t && t->focus && t->focus != g_kb_last) {   /* frame 1: the tree predates kbd_start */
         const cui_a11y_node *n = NULL;
         int vis = cui_focus_visible(sh->ui, t->focus) ? 1 : 0, rec = 0, step = 0;
         for (i = 0; i < t->count; i++) if (t->nodes[i].id == t->focus) { n = &t->nodes[i]; idx = i; break; }
@@ -1500,9 +1513,7 @@ void bb_media_selftest_after_frame(bb_shell *sh) {   /* the shell finished a fra
         g_kb_last = t->focus;
         if (g_kb_phase == KB_BWD && rec && t->focus == g_kb_first) { g_kb_phase = KB_DONE; kbd_close(); g_kb_phase = KB_DONE; return; }
     }
-    cui_input_focus(sh->ui, true);   /* the CI desktop never gives the window OS focus */
-    cui_input_key(sh->ui, CUI_KEY_TAB, true, g_kb_phase == KB_BWD ? CUI_MOD_SHIFT : 0);
-    cui_input_key(sh->ui, CUI_KEY_TAB, false, g_kb_phase == KB_BWD ? CUI_MOD_SHIFT : 0);
+    kbd_dispatch(sh, g_kb_phase == KB_BWD ? CUI_MOD_SHIFT : 0);
     cui_request_redraw(sh->ui);
 }
 void bb_media_selftest_frame(bb_shell *sh) {   /* called by the media page every frame of a self-test shot */

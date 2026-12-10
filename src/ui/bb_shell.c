@@ -1018,9 +1018,6 @@ static int selftest_after(bb_shell *sh, cui_app *app, selftest_cap *c) {
     if (!c->dir[0]) return ++c->frame >= 30;
     if (c->shot >= SELFTEST_SHOTS) return 1;
     s = &selftest_shots[c->shot];
-#ifdef BB_ENG_MEDIA_WORKFLOW
-    if (s->label && !strncmp(s->label, "MA-", 3)) bb_media_selftest_after_frame(sh);   /* PH06-MA-I02: keys between frames */
-#endif
     if (c->walking) {   /* the UIA client thread is reading the window; keep drawing frames for it */
         char sum[256];
         int r = bb_uia_walk_poll(sum, sizeof sum);
@@ -1040,6 +1037,9 @@ static int selftest_after(bb_shell *sh, cui_app *app, selftest_cap *c) {
         c->frame = 0;
         return c->shot >= SELFTEST_SHOTS;
     }
+#ifdef BB_ENG_MEDIA_WORKFLOW
+    if (s->label && !strncmp(s->label, "MA-", 3) && bb_media_selftest_holding()) return 0;   /* keyboard traversal running */
+#endif
     if (++c->frame < SELFTEST_SETTLE) return 0;
     dd = cui_get_draw_data(cui_app_ui(app));
     if (dd && dd->width_px > 0 && dd->height_px > 0) {
@@ -1147,6 +1147,12 @@ int bb_shell_run(bb_shell *sh, bbf_error *err) {
         if (sh->os_settings_dirty && !selftest) { sh->os_settings_dirty = 0; read_os_settings(sh); }
         sh->minimized = cui_app_window_state(app) == CUI_WINDOW_MINIMIZED;
         if (selftest) selftest_step(sh, app, &cap, frames_run);
+#ifdef BB_ENG_MEDIA_WORKFLOW
+        /* PH06-MA-I02-CONT: cui_app_frame() ended the previous frame and began this one; a key must be applied here,
+         * before the shell builds, or cui_end_frame clears it (CONT-A injected after win_frame, i.e. inside the frame) */
+        if (selftest && cap.dir[0] && cap.shot < SELFTEST_SHOTS && selftest_shots[cap.shot].label && !strncmp(selftest_shots[cap.shot].label, "MA-", 3))
+            bb_media_selftest_before_build(sh);
+#endif
         win_frame(cui_app_ui(app), sh);
         /* CR-003 §6 step 8: once, after the first frame that left nothing to redraw (the shell is usable and idle) */
         if (!selftest && !probe && !sh->first_idle_done && !cui_needs_redraw(cui_app_ui(app))) {

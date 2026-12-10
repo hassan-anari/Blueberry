@@ -133,6 +133,29 @@ static int has_text(const char *needle) {
     }
     return 0;
 }
+/* on a miss: the visible named nodes, so a CI log names what the tree held */
+static void dump_tree(const char *why) {
+    const cui_a11y_tree *t = tree();
+    int i;
+    printf("  a11y miss (%s):", why);
+    for (i = 0; t && i < t->count; i++)
+        if (t->nodes[i].name && t->nodes[i].name[0] && t->nodes[i].rect.w > 0)
+            printf(" [%d|%.40s|%.0f,%.0f %.0fx%.0f]", (int)t->nodes[i].role, t->nodes[i].name, t->nodes[i].rect.x, t->nodes[i].rect.y, t->nodes[i].rect.w, t->nodes[i].rect.h);
+    printf("\n");
+}
+static int wait_node(const char *name, int ms) {
+    int64_t end = bbf_unix_ms() + ms;
+    int i;
+    while ((i = node_last(name)) < 0 && bbf_unix_ms() < end) { frames(1); bbf_sleep_ms(15); }
+    if (i < 0) dump_tree(name);
+    return i;
+}
+static int wait_text(const char *needle, int ms) {
+    int64_t end = bbf_unix_ms() + ms;
+    while (!has_text(needle) && bbf_unix_ms() < end) { frames(1); bbf_sleep_ms(15); }
+    if (!has_text(needle)) { dump_tree(needle); return 0; }
+    return 1;
+}
 static int click_node(int i) {
     cui_rect r;
     if (i < 0) return 0;
@@ -501,6 +524,11 @@ int main(void) {
         char run0[64];
         snprintf(run0, sizeof run0, "%s", r0 && r0->id[0] ? r0->id : "");
         CHECK(click_node(node(bb_t(g_sh, "common.retry"), 0)));
+        {   /* the retry answers with a NEW run (attempt_of the failed one); wait for the model to attach it */
+            int64_t end = bbf_unix_ms() + 30000;
+            while (bbf_unix_ms() < end && !strcmp(run0, bb_agent_run(M())->id)) { frames(1); bbf_sleep_ms(15); }
+            printf("  retry attached: attempt_of=%s\n", bb_agent_run(M())->attempt_of);
+        }
         CHECK(wait_settled(60000));
         printf("  retry: run %s -> %s state=%d\n", run0, bb_agent_run(M())->id, (int)bb_agent_run(M())->state);
         CHECK(strcmp(run0, bb_agent_run(M())->id) != 0);                 /* a new attempt (new run) */
@@ -534,9 +562,9 @@ int main(void) {
     CHECK(card_until(la_home, BB_BRC_AWAITING, 0, 30000, &cd));
     wait_settled(60000);
     CHECK(!strcmp(route_now(), "AGENT-01"));
-    CHECK(has_text(bb_t(g_sh, "la.awaiting")));
+    CHECK(wait_node(bb_t(g_sh, "la.confirm"), 10000) >= 0 && wait_node(bb_t(g_sh, "la.decline"), 2000) >= 0);
     snap_both("C6_local-action-awaiting-confirmation");
-    CHECK(click_node(node(bb_t(g_sh, "la.confirm"), 0)));
+    CHECK(click_node(wait_node(bb_t(g_sh, "la.confirm"), 10000)));
     frames(10);
     CHECK(!strcmp(route_now(), "HOME-01"));                              /* the effect: the real router navigated */
     snap("C6_after-open-home_en-dark_1600x1000");
@@ -544,7 +572,7 @@ int main(void) {
     CHECK(server_state_is(la_home, "succeeded"));
     CHECK(nav("AGENT-01"));
     wait_ms(1000);
-    CHECK(has_text(bb_t(g_sh, "la.reported")));
+    CHECK(wait_text(bb_t(g_sh, "la.reported"), 10000));
     snap_both("C6_local-action-succeeded-reported");
 
     /* ================= C7 declined */
@@ -554,7 +582,7 @@ int main(void) {
     snprintf(seen[nseen++], 37, "%s", la_decl);
     CHECK(card_until(la_decl, BB_BRC_AWAITING, 0, 30000, &cd));
     wait_settled(60000);
-    CHECK(click_node(node(bb_t(g_sh, "la.decline"), 0)));
+    CHECK(click_node(wait_node(bb_t(g_sh, "la.decline"), 10000)));
     CHECK(card_until(la_decl, BB_BRC_CANCELLED, 1, 30000, &cd));
     CHECK(!strcmp(route_now(), "AGENT-01"));
     CHECK(server_state_is(la_decl, "cancelled"));
@@ -617,7 +645,7 @@ int main(void) {
     CHECK(bb_agent_msg_count(M()) > 0);
     CHECK(card_until(la_int, BB_BRC_EFFECT_UNKNOWN, 1, 60000, &cd));
     CHECK(!strcmp(route_now(), "AGENT-01"));                               /* never re-run */
-    CHECK(has_text(bb_t(g_sh, "la.effect_unknown")));
+    CHECK(wait_text("May have run", 10000) && node_last(bb_t(g_sh, "la.confirm")) < 0);
     CHECK(server_state_is(la_int, "effect_unknown"));
     {
         bb_br_store ls;

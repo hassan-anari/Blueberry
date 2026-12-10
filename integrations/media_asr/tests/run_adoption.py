@@ -331,8 +331,10 @@ n2 = r2.get("n2_tamper", {})
 n2["tamper"] = tamper
 rec("L03", "runtime removal while the loaded module holds its load-time lease: refused (BBF_E_BUSY or dependency)",
     n1.get("rc") not in (None, "BBF_OK"), f"{n1}")
-rec("L04", "tampered runtime library in the verified store: lease refused (BBF_E_VERIFY), module not mapped",
-    tamper.startswith("flipped") and n2.get("require") == "BBF_E_VERIFY" and n2.get("media_module_mapped") == 0, f"{n2}")
+rec("L04", "tampered runtime library in the verified store: load-time lease refused (BBF_E_VERIFY, version marked broken), "
+    "module FAILED and not mapped, capability then unavailable",
+    tamper.startswith("flipped") and n2.get("load") == "BBF_E_VERIFY" and n2.get("require") != "BBF_OK" and
+    (n2.get("media") or {}).get("state") == "FAILED" and n2.get("media_module_mapped") == 0, f"{n2}")
 
 # ================================================================== report
 json.dump({"results": results, "runs": runs}, open(os.path.join(A.out, "results.json"), "w"), indent=1)

@@ -834,6 +834,13 @@ static int do_tampered(const opts *o, jb *b) {
     int rc;
     JL(b, ",\"n2_tamper\":{\"flip\":0");
     rc = host_open(&c, o->root, o->pins, err, sizeof err);
+    if (rc == BBF_OK) {   /* the explicit load reports the lease verdict itself */
+        int lr;
+        memset(&e, 0, sizeof e);
+        lr = bbf_host_load(c.h, MOD_MEDIA, &e);
+        jf(b, ",\"load\":\"%s\",\"load_message\":", bbf_status_name(lr));
+        jstr(b, e.message);
+    }
     memset(&e, 0, sizeof e);
     t = rc == BBF_OK ? bbf_host_require(c.h, BBF_CAP_MEDIA_V1, &mi, &e) : NULL;
     jf(b, ",\"require\":\"%s\",\"message\":", t ? "BBF_OK" : bbf_status_name(e.code));

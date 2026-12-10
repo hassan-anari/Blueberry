@@ -1,7 +1,22 @@
 # PH06-GH02 — Media/ASR adoption on the promoted Foundation 1.5.0 product host (continuation of PR #53)
 
-Status: **IN PROGRESS — Stage 1 (Media) implementation pushed, Windows CI pending.** Not for merge; no activation, no
-production trust, no signing, no deployment, no shared-baseline merge.
+Status: **MEDIA ADOPTION CHECKPOINT — Stage 1 (Media) PASS 28/28 on Windows x64; Stage 2 (ASR) in progress.** Not for
+merge; no activation, no production trust, no signing, no deployment, no shared-baseline merge.
+
+## Media checkpoint (tested executable source `cc34052a5c1b6e07d7f718be12a8f1acde5d6732`)
+| Item | Value |
+|---|---|
+| CI | [phase06-media-asr-adoption run 48573437112](https://github.com/hassan-anari/Blueberry/actions/runs/48573437112) — Linux unit (gcc+clang ASan/UBSan 21/21 each, ph_e2e compile) + Windows x64 adoption **28/28 PASS** ([results](MEDIA_ADOPTION_RESULTS_48573437112.md)) |
+| Deliverable artifact | `ph06-gh02-media-packages-win64` 16417892839 `sha256:5464b729306f36ed5a3fdd1c88336e4c551d3680246aa1950f5ca8e78bb7594b` (packages + ph_e2e.exe + driver) |
+| Evidence artifact (separate) | `ph06-gh02-media-evidence-win64` 16417992686 `sha256:85ff7887e692275f274aebd05d834f4d1d80befadc7bca79e541a631aa0029fa` |
+| runtime.ffmpeg-min **8.1.4-bb.4** (new identity) | manifest `9d9eb3eef6bc64d22f837c86892b0b533f24563734ba0908f5badf251eac816f`, archive `6921126d7b7661fc7f3e318ce9a6fd3ff2e453e59c6bd03303cd5e8316893b50` (7 916 959 B); six DLLs + licences byte-identical to accepted 8.1.4-bb.3 (manifest `50bfd312…c910`); new files: `runtime.manifest.json` (`3b4fa9b6…`), `licenses/NOTICE.txt`; load order avutil, swresample, avcodec, swscale, avfilter, avformat; system imports advapi32, bcrypt, kernel32, ole32, user32; `unload_policy: process` |
+| module.media **1.1.0** (new identity) | manifest `77be30a308a097837b9383f0486513596ad5b3fc6b74ddd61e4da997ad7ddd77`, archive `fc05dc1a4626769ad85cd887adb44f07f22e34ba58c499ccc2dcd2b12a292ebd`; `bb_media.dll` `a48265cd898b23816ad5a32373fdeeee1b9e2464b45cacb8eed626d4bf275f77` (MSYS2 GCC 16.2.0; import set identical to 1.0.2; no loader imports); `engine.manifest.json` `ba100ee1…6c51`; depends `runtime.ffmpeg-min =8.1.4-bb.4` |
+| Driver | `ph_e2e.exe` `236e6e87dcbe688650965860138acff6ed29722e433482fa348c6b9d2504c483` (real pm test-trust build + gate + host, MSYS2 GCC -static) |
+| Media verdict | **GO (engineering, test trust)**: install of new identities; pre-1.5 identities refused (8.1.4-bb.3 downgrade CONFLICT, 1.0.2 CONFLICT); load-time runtime leased and all six libraries mapped from the verified store before the module; PCM identity (WAV, +12.345 s, gaps 3/15/300 s, overlap, subranges, 15 ramp runs, 20 QA DA4/DB1 runs: 0 differing samples); errors; job-flag, per-reader (gate BBF_OK, 3.2 ms to end, sticky) and process-wide cancel; concurrent isolation (B byte-identical); 5 cycles (loads 1–5, module unmapped, runtime process-pinned, WS 11.1–11.7 MiB); unload during job; runtime removal BUSY while leased; tampered store library → lease BBF_E_VERIFY, version broken, module FAILED and unmapped |
+
+Iterations before green (all on this branch, red runs kept): engine manifest file name `engine.manifest.json` and
+module id = package id (`module.media`) required by the 1.5.0 package manager; cancel/unload triggers moved from wall
+time to delivered PCM; tamper control clears the store's read-only attribute first.
 
 | Frozen input | Revision |
 |---|---|
@@ -36,7 +51,7 @@ engine modules (OD-10). ASR therefore needs asset services (`asset_acquire`/`ass
 exact model pins) and gets a new immutable identity (module.asr 1.1.0); model packages unchanged.
 
 ## Next action
-Windows CI of the Stage 1 head; fix until green; push the Media checkpoint (READY-FOR-MEDIA-ADOPTION-CHECKPOINT); then Stage 2.
+Stage 2 (ASR): module.asr 1.1.0 over host asset services, install with the unchanged model packages, product-host Media→PCM→ASR transcript cases.
 
 ---
 

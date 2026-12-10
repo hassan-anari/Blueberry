@@ -1,0 +1,9 @@
+{
+ "experiment": "switch_fake", "iterations_requested": 150, "iterations_recorded": 150, "ok_iterations": 150, "operation_failures": 0,
+ "software": 1, "opengl32_ever_mapped": 0, "exit_code": 0, "path": "host runtime lease (dir_host_gpu)", "gpu_used": 1,
+ "setup": "ran",
+ "renderer": "Blueberry test | fake backend (CPU raster) | GL 3.3",
+ "gl_dll": "",
+ "gl_icd": "",
+ "first_failure": ""
+}

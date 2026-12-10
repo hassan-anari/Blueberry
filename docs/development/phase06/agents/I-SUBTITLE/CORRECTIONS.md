@@ -76,3 +76,7 @@ Recorded in TEST_EVIDENCE.md §5 with the cause and whether it was a QA-tooling 
   source c7ac979); file name kept so the copied tools stay unchanged.
 - Workflow gates (E1): the Windows job fails unless every required step succeeded; the check job fails on missing/empty
   package-manager evidence, any PM FAIL, any unexecuted case, or a failed Windows job.
+- **V12** `tools/qa_cases.py`, `tools/qa_check.py` replaced by **QA final** (`8e9e5a8b`, QA src `67b9aab`) byte for byte and
+  `QA_TARGET` set, so the validation runs QA's **1 001 cases** (869 original + 132 residual/delta controls, group D);
+  `EXPECT_I02.json` gains `builtin_style_ref` (the explicit built-in default style, as V3). The 869-case run 48580477047
+  (2 160 PASS / 0 FAIL / 45 INFO, PM probe executed) is kept as evidence.

@@ -18,6 +18,7 @@ on:
     branches: [phase06/subtitle]
     paths:
       - "engines/subtitle/qa_validation/EXPECT_I02.json"
+      - "engines/subtitle/qa_validation/tools/**"
 
 concurrency:
   group: phase06-subtitle-qa-validation-${{ github.ref }}
@@ -31,6 +32,9 @@ env:
   PYTHONIOENCODING: utf-8
   PYTHONUTF8: "1"
   QA: engines/subtitle/qa_validation
+  # AUTHOR-VALIDATION ADAPTATION V12 (PH06-IJ-ADOPT01): tools/qa_cases.py + tools/qa_check.py are QA FINAL (8e9e5a8b, QA src
+  # 67b9aab) byte for byte: 869 original cases + 132 targeted residual/delta controls (group D) when QA_TARGET is set
+  QA_TARGET: engines/subtitle/qa_validation/EXPECT_I02.json
   ENGINE_VER: "1.1.0"   # AUTHOR-VALIDATION ADAPTATION V7 (was 1.0.1); V10 PH06-IJ-ADOPT01 (was 1.0.2)
 
 jobs:

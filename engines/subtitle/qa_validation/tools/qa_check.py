@@ -361,6 +361,8 @@ def check_case(c, cases_dir, out, res, byid, outputs):
         check_compose(c, req, o, checks, outputs)
     if c["op"] == "import_srt":
         check_import(c, o, checks, outputs)
+    if c["group"] == "D":
+        check_delta(c, f0, o, req, byid, outputs)
     for x in checks:
         if x.startswith("export_"):
             check_export(c, x[7:], f0, o, req, outputs)
@@ -369,6 +371,119 @@ def check_case(c, cases_dir, out, res, byid, outputs):
         if x.startswith("same_output:"):
             other = outputs.get(x.split(":", 1)[1])
             ok(other is not None and other.get("output") == o, cid, "same_output", "output equals %s" % x.split(":", 1)[1])
+
+
+# ------------------------------------------------------------------ PH06-I-QA02 targeted delta checks (group D)
+TPLS = {}
+
+
+def colour_count(st, rgb, tol=40, amin=200):
+    px, n = st["px"], 0
+    r0, g0, b0 = rgb
+    for i in range(0, len(px), 4):
+        if px[i + 3] >= amin and abs(px[i] - r0) <= tol and abs(px[i + 1] - g0) <= tol and abs(px[i + 2] - b0) <= tol:
+            n += 1
+    return n
+
+
+def css_unescape(v):
+    out, i = [], 0
+    while i < len(v):
+        ch = v[i]
+        if ch == "\\" and i + 1 < len(v):
+            m = re.match(r"[0-9a-fA-F]{1,6}", v[i + 1:])
+            if m:
+                out.append(chr(int(m.group(0), 16))); i += 1 + len(m.group(0))
+                if i < len(v) and v[i] == " ":
+                    i += 1
+                continue
+            out.append(v[i + 1]); i += 2
+            continue
+        out.append(ch); i += 1
+    return "".join(out)
+
+
+def check_delta(c, f0, o, req, byid, outputs):
+    cid, checks = c["id"], c["checks"]
+    text = None
+    if f0 and os.path.exists(f0) and not f0.endswith(".png"):
+        t = open(f0, "rb").read().decode("utf-8")
+        text = t[1:] if t.startswith("\ufeff") else t
+    fam = c.get("family")
+    if "family_literal" in checks and text is not None:
+        if f0.endswith(".ass"):
+            a = parse_ass(text)
+            fields = a["styles"][0][6:].split(",") if a["styles"] else []
+            ok(len(a["styles"]) == 1 and fields and fields[1] == fam, cid, "family_literal", "ASS Style Fontname %r == family %r" % (fields[1] if len(fields) > 1 else None, fam))
+        else:
+            m = re.search(r'font-family:\s*"((?:[^"\\]|\\.)*)"', text)
+            ok(bool(m) and css_unescape(m.group(1)) == fam, cid, "family_literal",
+               "VTT CSS string unescapes to the family: %r" % (css_unescape(m.group(1)) if m else None))
+            blocks = [b for b in re.split(r"\r?\n\r?\n", text) if b.strip()]
+            ok(sum(1 for b in blocks if b.startswith("STYLE")) == 1 and all("-->" not in b for b in blocks if b.startswith("STYLE")), cid, "vtt_style_block",
+               "one STYLE block, no cue timing inside it")
+    if "srt_text_exact" in checks and text is not None:
+        cues, err = parse_srt(text)
+        want = [" ".join(w["text"] for w in q["words"]) for q in c["doc"]["cues"]]
+        got = [" ".join(q["lines"]).replace("\u200f", "").replace("\u200e", "") for q in (cues or [])]
+        ok(got == want, cid, "srt_text_exact", "SRT cue text equals the words literally (bidi marks ignored): %r vs %r" % (got, want))
+    if "srt_timing_shaped" in checks and text is not None:
+        cues, err = parse_srt(text)
+        ts_lines = [ln for q in (cues or []) for ln in q["lines"] if TS_SRT.match(ln.strip())]
+        ok(cues is not None and len(cues) == len(c["doc"]["cues"]) and not ts_lines and "INJECTED" not in "".join(q["n"] for q in cues), cid, "srt_timing_shaped",
+           "%s cues for %d; text lines parseable as a timing line: %d" % (len(cues) if cues else None, len(c["doc"]["cues"]), len(ts_lines)))
+        R.add("INFO", cid, "srt_timing_shaped_text", repr([q["lines"] for q in (cues or [])])[:300])
+    for x in checks:
+        if x.startswith("roundtrip_exact:"):
+            src = byid[x.split(":", 1)[1]]
+            want = [" ".join(w["text"] for w in q["words"]) for q in src["doc"]["cues"]]
+            got = [" ".join(q["lines"]).replace("\u200f", "").replace("\u200e", "") for q in o["cues"]]
+            (ok if "literal" in x else (lambda b, *a: R.add("INFO", *a)))(got == want, cid, "roundtrip_exact",
+                "export_srt -> import_srt text equal to the document: %r vs %r" % (got, want))
+        if x.startswith("last_end:"):
+            v = int(x.split(":", 1)[1])
+            ok(o["cues"] and o["cues"][-1]["end_us"] == v, cid, "last_end", "last cue end %s == %d" % (o["cues"][-1]["end_us"] if o["cues"] else None, v))
+    if "colours" in checks:
+        st = outputs.get(cid + "#png")
+        if not st:
+            return
+        t = TPLS.get(c["template"], {})
+        sts = t.get("states") or {}
+        def hx(v):   # template colours are #RRGGBB or #RRGGBBAA, either case
+            return tuple(int(v[i:i + 2], 16) for i in (1, 3, 5)) if isinstance(v, str) and re.match(r"^#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?$", v) else None
+        act = hx((sts.get("active") or {}).get("fill"))
+        hl = hx((sts.get("highlight") or {}).get("fill"))
+        past = hx((sts.get("past") or {}).get("fill"))
+        green = colour_count(st, (0, 255, 0))
+        white = colour_count(st, (255, 255, 255), tol=20)
+        n_act = colour_count(st, act) if act else None
+        n_hl = colour_count(st, hl) if hl else None
+        n_past = colour_count(st, past) if past else None
+        info = "template %s act=%s hl=%s past=%s | px: styleHL(#00ff00) %d, white %d, active %s, highlight %s, past %s, ink %d" % (
+            c["template"], (sts.get("active") or {}).get("fill"), (sts.get("highlight") or {}).get("fill"), (sts.get("past") or {}).get("fill"),
+            green, white, n_act, n_hl, n_past, st["ink"])
+        R.add("INFO", cid, "colour_census", info)
+        outputs[cid + "#col"] = {"green": green, "white": white, "act": n_act, "hl": n_hl, "past": n_past, "ink": st["ink"]}
+        mode, scene = c["style_mode"], c["scene"]
+        distinct_hl = hl and hl != (255, 255, 255) and hl != act
+        hidden = scene == "hl" and hl and (outputs.get("D8_%s_hl_absent#col" % c["template"]) or {}).get("hl") == 0
+        if hidden:
+            R.add("INFO", cid, "f8_hl_word_not_displayed", "the highlighted word is upcoming at t and this template does not display upcoming words; see the hlp scene (%s)" % info)
+        elif scene in ("hl", "hlp"):
+            if mode == "null":
+                ok(green == 0 and (not distinct_hl or n_hl <= 30), cid, "f8_hl_null", "highlight: null -> no Style colour and no template highlight colour on the CueWord.highlight word (%s)" % info)
+            elif mode == "value":
+                if hl:
+                    ok(green > 200 and (not distinct_hl or n_hl <= 30), cid, "f8_hl_value", "highlight value -> Style colour replaces the template highlight colour (%s)" % info)
+                else:
+                    R.add("PASS" if green > 200 else "INFO", cid, "f8_hl_value_no_state", "template has no states.highlight; Style highlight px %d" % green)
+            else:
+                if distinct_hl:
+                    ok(n_hl > 200 and green == 0, cid, "f8_hl_absent", "highlight absent -> template highlight colour (%s)" % info)
+        else:
+            ok(green == 0, cid, "f8_active_not_style_hl", "no word has CueWord.highlight: the Style highlight colour is not used for the active word (%s)" % info)
+            if act and act != (255, 255, 255):
+                R.add("PASS" if n_act > 200 else "INFO", cid, "f8_active_state", "active-word colour %s px %d with highlight %s" % ((sts.get("active") or {}).get("fill"), n_act, mode))
 
 
 def check_compose(c, req, doc, checks, outputs):
@@ -652,10 +767,14 @@ def check_pm(pm):
     if not os.path.exists(p):
         R.add("NOT_RUN", "PM", "pm_probe", "pm_probe.txt missing")
         return
+    n = 0
     for line in open(p, encoding="utf-8", errors="replace"):
         m = re.match(r"^(PASS|FAIL|INFO) (\S+)\s+(.*?)(?: :: (.*))?$", line.rstrip())
         if m:
             R.add(m.group(1), m.group(2), "pm:" + m.group(3)[:90], m.group(4) or "")
+            n += 1
+    if n == 0:   # PH06-I-QA02: an empty probe log means the package-manager scenarios did not run; say so
+        R.add("NOT_RUN", "PM", "pm_probe", "pm_probe.txt has no result lines (package-manager scenarios did not run)")
 
 
 def main():
@@ -671,6 +790,7 @@ def main():
     meta = json.load(open(os.path.join(a.cases, "cases.json"), encoding="utf-8"))
     cases = meta["cases"]
     byid = {c["id"]: c for c in cases}
+    TPLS.update(meta.get("templates") or {})
     res = read_tsv(os.path.join(a.out, "results.tsv"))
     outputs = {}
     if _RESULT_V is None:

@@ -1,5 +1,5 @@
 {
- "_comment": "PH06-IJ-ADOPT01 candidate artifact pinned for the author validation copy of the QA harness (AUTHOR-VALIDATION ADAPTATION V11: re-pinned from run 48404629407 / artifact 16336091584 / 6e6747c, bb.subtitle 1.0.2). Values computed from the downloaded artifact zip and its own evidence.",
+ "_comment": "PH06-IJ-ADOPT01 candidate artifact pinned for the author validation copy of the QA harness (AUTHOR-VALIDATION ADAPTATION V11: re-pinned from run 48404629407 / artifact 16336091584 / 6e6747c, bb.subtitle 1.0.2). Values computed from the downloaded artifact zip and its own evidence. V12: builtin_style_ref added so the QA-final case generator (QA_TARGET) uses the explicit built-in default style (same as V3).",
  "run_id": 48579116775,
  "artifact_id": 16421171790,
  "artifact_name": "phase06-subtitle-windows-x64-1",
@@ -23,5 +23,11 @@
   "bb.subtitle": "1.1.0",
   "font.base": "1.0.0",
   "bb.tpl.core": "1.0.0"
+ },
+ "builtin_style_ref": {
+  "template_id": "bb.static-builtin",
+  "template_version": "1.0.0",
+  "template_sha256": "5b765f4efd4ac8a6d72bd57156abd8fde245df8dad3b8b5b4b55e84e6920e07c",
+  "params": {}
  }
 }

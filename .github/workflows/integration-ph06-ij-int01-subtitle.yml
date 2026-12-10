@@ -1,0 +1,516 @@
+name: integration-ph06-ij-int01-subtitle
+# PH06-IJ-INT01 exact-candidate harness (CI-only branch ci/ph06-ij-int01-harness; NOT part of the candidate).
+# Derived from the candidate's own .github/workflows/phase06-subtitle.yml; every job checks out the integration candidate
+# by full SHA (CANDIDATE_SHA). Differences against the source workflow:
+#   (1) trigger = push to the harness branch; checkout ref = CANDIDATE_SHA;
+#   (2) 'Bind ACCEPTED bb.subtitle 1.1.0': the CI rebuild's DLL / packages are recorded by digest and compared with the
+#       accepted pins (engines/subtitle/qa_validation/EXPECT_I02.json), then REPLACED by the accepted bytes of run
+#       48585974197 / artifact 16424446582 (digest-verified) in build-sub/, pkg/import/ and the staged store, so selftest +
+#       golden, bench, real package-manager import/pin probe, product host P01-P13, closure and clean extraction run on the
+#       accepted DLL and packages; harness/product-host/PM test programs are built from the candidate tree;
+#   (3) the rebuilt packages are never uploaded (no different bytes under the immutable version 1.1.0): dist/ is not in the
+#       artifact; the accepted artifact zip is preserved byte for byte by the preserve-accepted job;
+#   (4) identity job: candidate tree vs the QA03 trial tree of the accepted executable.
+
+on:
+  push:
+    branches: [ci/ph06-ij-int01-harness]
+
+concurrency:
+  group: integration-ph06-ij-int01-subtitle-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  actions: read   # PH06-IJ-ADOPT01 negative control: download the accepted 1.0.2 artifact of run 48404629407
+
+env:
+  CANDIDATE_SHA: 8fbe9f6da1a6635c669bf7589eaf3d89b60f6f83
+  BASELINE_SHA: 1b9270d0e1011bf7f86df5ca2b210d786cdddd20
+  ACCEPTED_EXEC_SHA: 5a83c716fcfbb142a3f01d8df75b3754bb35872c
+  ACCEPTED_RUN: "48585974197"
+  ACCEPTED_ARTIFACT: "16424446582"
+  PYTHONIOENCODING: utf-8
+  PYTHONUTF8: "1"
+  SUB: engines/subtitle
+  ENGINE_VER: "1.1.0"   # PH06-IJ-ADOPT01 (native 1.5.0 asset services, private Rules semantic, F7-R1/O3, O1, D1)
+  # PH06-I01 final run 48362910337 (source 9e4c1d3): manifests of the unchanged data packages (immutability gate)
+  DATA_SOURCE_SHA: 9e4c1d3f8f017f699bd9bb7088b4d1c106c4dc5b
+  FONT_BASE_MANIFEST_SHA256: 0993ecd5567fa1cab7ec78bba1690c9bad04d50473466776f3652acd547c9ff3
+  TPL_CORE_MANIFEST_SHA256: e3a06a25001244317918fef3344483004ac248ba2c92d48fdd878f2cf204fcc3
+  FONT_BASE_ZIP_SHA256: 6a8db242ca1a9163263ace6a044e36a44bef5c949b41e825391012696b2faa61
+  TPL_CORE_ZIP_SHA256: e34e7d08c07fb177e8ade83a1ed1ca55b8c1879d64eb1016a4407e39c3995fc4
+
+jobs:
+  fixtures:
+    name: Fixtures (generated + contract-validated with the hash-pinned Linux toolchain)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          ref: ${{ env.CANDIDATE_SHA }}
+      - name: Generate (transcripts validated against transcript.v1 + contractlib semantics)
+        run: |
+          python3 -m venv .venv
+          .venv/bin/pip install --disable-pip-version-check --no-deps --require-hashes --only-binary=:all: -r tools/contracts/requirements.txt
+          .venv/bin/python engines/subtitle/tests/make_fixtures.py fixtures
+          # PH06-IJ-ADOPT01 product-host inputs (transcript hash by the CONTRACT canonicaliser, not by the engine)
+          .venv/bin/python engines/subtitle/tests/product_host/make_inputs.py . fixtures fixtures/product_inputs
+          (cd fixtures && find . -type f | sort | xargs sha256sum) | tee fixtures/../fixtures_sha256.txt
+          mv fixtures_sha256.txt fixtures/
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        with:
+          name: int01-subtitle-fixtures-${{ github.run_attempt }}
+          path: fixtures/
+          retention-days: 30
+
+  windows-x64:
+    name: Windows x64 subtitle@1 (MinGW-w64 UCRT64, locked toolchain)
+    needs: fixtures
+    runs-on: windows-2025
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - name: Git line endings
+        shell: pwsh
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          ref: ${{ env.CANDIDATE_SHA }}
+          fetch-depth: 1
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
+        with:
+          name: int01-subtitle-fixtures-${{ github.run_attempt }}
+          path: fixtures
+      - name: Source SHA
+        shell: pwsh
+        run: |
+          $sha = (git rev-parse HEAD).Trim()
+          if ($sha.Length -ne 40) { throw "bad SHA $sha" }
+          "BB_SHA=$sha" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c   # v2.34.0 (same pin as phase02-build)
+        with:
+          msystem: UCRT64
+          release: true
+          update: false
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: msys2-pkg-cache
+          key: msys2-ucrt64-${{ hashFiles('tools/ci/msys2-ucrt64.lock') }}
+      - name: Locked toolchain (PF-03) + build-only text-stack tools
+        run: |
+          mkdir -p evidence
+          bash tools/ci/msys2_install_locked.sh tools/ci/msys2-ucrt64.lock msys2-pkg-cache 2>&1 | tail -3 | tee evidence/toolchain_install.txt
+          # build-only (never in an artifact): msys git + make for deps/build_textdeps.sh; not mingw-w64-ucrt packages,
+          # so the lock check above stays exact
+          pacman -S --noconfirm --needed git make 2>&1 | tail -2
+          # meson 1.9.1 sdist, SHA-256 pinned (PyPI), run uninstalled via meson.py (the locked Python has no pip)
+          curl -fsSL --retry 3 -o /tmp/meson.tar.gz https://files.pythonhosted.org/packages/source/m/meson/meson-1.9.1.tar.gz
+          echo "4e076606f2afff7881d195574bddcd8d89286f35a17b4977a216f535dc0c74ac  /tmp/meson.tar.gz" | sha256sum -c -
+          tar -xzf /tmp/meson.tar.gz -C /tmp
+          mkdir -p /tmp/mesonbin
+          printf '#!/bin/sh\nexec python /tmp/meson-1.9.1/meson.py "$@"\n' > /tmp/mesonbin/meson; chmod +x /tmp/mesonbin/meson
+          {
+            echo "source_sha=$BB_SHA"
+            echo "runner=windows-2025 msystem=$MSYSTEM setup-msys2=v2.34.0"
+            echo "lock_sha256=$(sha256sum tools/ci/msys2-ucrt64.lock | cut -d' ' -f1)"
+            gcc --version | head -1; gcc -dumpmachine; cmake --version | head -1; echo "ninja $(ninja --version)"
+            python --version; /tmp/mesonbin/meson --version | sed 's/^/meson /'; pkgconf --version | sed 's/^/pkgconf /'
+            pacman -Q git make
+          } | tee evidence/toolchain.txt
+      - name: Text stack cache restore
+        id: tdcache
+        uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: textdeps
+          key: bb-sub-textdeps-${{ hashFiles('engines/subtitle/deps/deps.lock', 'engines/subtitle/deps/build_textdeps.sh', 'tools/ci/msys2-ucrt64.lock') }}
+      - name: Text stack from pinned sources (zlib, FreeType, FriBidi, HarfBuzz, libass; static)
+        id: tdbuild
+        if: steps.tdcache.outputs.cache-hit != 'true'
+        run: rc=0; PATH="/tmp/mesonbin:$PATH" JOBS=4 bash $SUB/deps/build_textdeps.sh "$GITHUB_WORKSPACE/textdeps" /d/tdwork > evidence/textdeps_build.log 2>&1 || rc=$?; tail -40 evidence/textdeps_build.log; test $rc -eq 0
+      - name: Text stack cache save
+        if: always() && steps.tdcache.outputs.cache-hit != 'true' && steps.tdbuild.outcome == 'success'
+        uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: textdeps
+          key: bb-sub-textdeps-${{ hashFiles('engines/subtitle/deps/deps.lock', 'engines/subtitle/deps/build_textdeps.sh', 'tools/ci/msys2-ucrt64.lock') }}
+      - name: Text stack pins (verified at clone time) + fonts
+        run: |
+          cp textdeps/share/blueberry/SOURCES.txt evidence/textdeps_sources.txt; cat evidence/textdeps_sources.txt
+          bash $SUB/deps/fetch_fonts.sh "$GITHUB_WORKSPACE/basefonts" | tee evidence/fonts.txt
+          cp fixtures/fixtures_sha256.txt evidence/; rm fixtures/fixtures_sha256.txt
+          (cd fixtures && sha256sum -c ../evidence/fixtures_sha256.txt --quiet) && echo "fixtures verified"
+      - name: Configure + build bb_subtitle.dll + bbsub_harness (C99, -Werror, static text stack)
+        run: |
+          cmake -S $SUB -B build-sub -G Ninja -DCMAKE_BUILD_TYPE=Release -DBB_TEXTDEPS_DIR="$(cygpath -m "$GITHUB_WORKSPACE/textdeps")" \
+            -DBBS_SOURCE_SHA=$BB_SHA 2>&1 | tee evidence/configure.log
+          cmake --build build-sub -j4 2>&1 | tee evidence/build.log
+          ls -la build-sub/bb_subtitle.dll build-sub/bbsub_harness.exe
+      - name: Module surface (exports = bbf_module_entry only; imports = Windows system DLLs only)
+        run: |
+          objdump -p build-sub/bb_subtitle.dll > /tmp/dllp.txt
+          sed -n '/\[Ordinal\/Name Pointer\] Table/,/^$/p' /tmp/dllp.txt | tee evidence/exports.txt
+          n=$(grep -cE '^\s+\[ *[0-9]+\] ' evidence/exports.txt || true)
+          grep -q 'bbf_module_entry' evidence/exports.txt && [ "$n" = "1" ] || { echo "::error::exports must be exactly bbf_module_entry ($n)"; exit 1; }
+          grep "DLL Name" /tmp/dllp.txt | tee evidence/imports.txt
+          if grep -v -i -E "DLL Name: (KERNEL32|api-ms-win-crt-[a-z0-9-]+|ucrtbase|ADVAPI32|bcrypt)\.dll" evidence/imports.txt; then echo "::error::unexpected DLL import"; exit 1; fi
+          objdump -p build-sub/bbsub_harness.exe | grep "DLL Name" | tee evidence/imports-harness.txt
+      - name: Stage packages (signed with the fixture test key) + store layout
+        run: |
+          python $SUB/packaging/make_packages.py --dll build-sub/bb_subtitle.dll --fonts basefonts --licenses textdeps/share/licenses \
+            --sources textdeps/share/blueberry/SOURCES.txt --cjson-license build-sub/_deps/cjson/cJSON-1.7.18/LICENSE \
+            --out pkg --source-sha $BB_SHA --data-source-sha $DATA_SOURCE_SHA --stage-store stage 2>&1 | tee evidence/packages.txt
+          cp pkg/packages.json pkg/SHA256SUMS.txt pkg/test_key.json evidence/
+          # immutable versions: unchanged data packages must be byte-identical to their PH06-I01 publication
+          {
+            echo "font.base-1.0.0.zip $(sha256sum pkg/import/font.base-1.0.0.zip | cut -c1-64) expected $FONT_BASE_ZIP_SHA256"
+            echo "font.base-1.0.0.manifest.json $(sha256sum pkg/import/font.base-1.0.0.manifest.json | cut -c1-64) expected $FONT_BASE_MANIFEST_SHA256"
+            echo "bb.tpl.core-1.0.0.zip $(sha256sum pkg/import/bb.tpl.core-1.0.0.zip | cut -c1-64) expected $TPL_CORE_ZIP_SHA256"
+            echo "bb.tpl.core-1.0.0.manifest.json $(sha256sum pkg/import/bb.tpl.core-1.0.0.manifest.json | cut -c1-64) expected $TPL_CORE_MANIFEST_SHA256"
+            echo "bb.subtitle-$ENGINE_VER.zip $(sha256sum pkg/import/bb.subtitle-$ENGINE_VER.zip | cut -c1-64) (new immutable engine version)"
+          } | tee evidence/immutable_versions.txt
+      - name: Immutable package versions (unchanged data packages byte-identical to PH06-I01)
+        id: immutable
+        continue-on-error: true
+        run: |
+          awk '$3=="expected" && $2!=$4 {bad=1; print "::error::not byte-identical: " $1} END {exit bad}' evidence/immutable_versions.txt
+      - name: Accepted artifact (run 48585974197 / artifact 16424446582)
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
+        with:
+          name: phase06-subtitle-windows-x64-1
+          path: accepted-art
+          run-id: 48585974197
+          github-token: ${{ github.token }}
+      - name: Bind ACCEPTED bb.subtitle 1.1.0 (rebuild recorded by digest only; accepted bytes replace it)
+        id: bind
+        run: |
+          python - <<'EOF'
+          import hashlib, json, pathlib, shutil, sys, zipfile
+          h = lambda p: hashlib.sha256(pathlib.Path(p).read_bytes()).hexdigest()
+          pin = json.load(open("engines/subtitle/qa_validation/EXPECT_I02.json", encoding="utf-8"))
+          assert pin["run_id"] == 48585974197 and pin["artifact_id"] == 16424446582 and pin["source_sha"] == "5a83c716fcfbb142a3f01d8df75b3754bb35872c", pin
+          out = []
+          # (a) CI rebuild of the candidate: digests only (engineering evidence; never published)
+          reb = {"build-sub/bb_subtitle.dll": pin["dll"]}
+          for f, want in pin["files"].items():
+              if f.startswith("dist/packages/"):
+                  reb["pkg/import/" + f.split("/")[-1]] = want
+          for f, want in sorted(reb.items()):
+              got = h(f)
+              out.append("REBUILD %s %s accepted %s %s" % (f, got, want, "IDENTICAL" if got == want else "DIFFERENT (not published)"))
+          # (b) accepted bytes: every pinned file verified before use
+          bad = 0
+          for f, want in sorted(pin["files"].items()):
+              got = h("accepted-art/" + f); ok = got == want; bad += not ok
+              out.append("ACCEPTED %s %s %s" % (f, got, "OK" if ok else "MISMATCH expected " + want))
+          z = zipfile.ZipFile("accepted-art/dist/packages/bb.subtitle-1.1.0.zip")
+          dll = z.read("bb_subtitle.dll"); dh = hashlib.sha256(dll).hexdigest()
+          ok = dh == pin["dll"] and len(dll) == pin["dll_bytes"]; bad += not ok
+          out.append("ACCEPTED bb_subtitle.dll (in signed package) %s %d B %s" % (dh, len(dll), "OK" if ok else "MISMATCH"))
+          m = json.load(open("accepted-art/dist/packages/bb.subtitle-1.1.0.manifest.json", encoding="utf-8"))
+          ok = m["version"] == "1.1.0" and m["provenance"]["source_sha"] == pin["source_sha"] and m["capabilities"] == ["subtitle@1"]; bad += not ok
+          out.append("ACCEPTED manifest version=%s source_sha=%s capabilities=%s %s" % (m["version"], m["provenance"]["source_sha"], m["capabilities"], "OK" if ok else "MISMATCH"))
+          if bad:
+              print("\n".join(out)); sys.exit("accepted artifact does not match the pins")
+          # (c) replace the rebuild with the accepted bytes everywhere the gates read them
+          for f in pathlib.Path("accepted-art/dist/packages").iterdir():
+              shutil.copyfile(f, "pkg/import/" + f.name)
+          pathlib.Path("build-sub/bb_subtitle.dll").write_bytes(dll)
+          for pid, ver in (("bb.subtitle", "1.1.0"), ("font.base", "1.0.0"), ("bb.tpl.core", "1.0.0")):
+              root = pathlib.Path("stage/store") / pid / ver / "payload"
+              shutil.rmtree(root, ignore_errors=True); root.mkdir(parents=True)
+              zipfile.ZipFile("pkg/import/%s-%s.zip" % (pid, ver)).extractall(root)
+          for f in ["build-sub/bb_subtitle.dll", "stage/store/bb.subtitle/1.1.0/payload/bb_subtitle.dll"] + ["pkg/import/" + n.split("/")[-1] for n in pin["files"] if n.startswith("dist/packages/")]:
+              out.append("IN-USE %s %s" % (f, h(f)))
+          print("\n".join(out))
+          open("evidence/accepted_binding.txt", "w", encoding="utf-8", newline="\n").write("\n".join(out) + "\n")
+          EOF
+          sha256sum build-sub/bb_subtitle.dll | grep -q '^05a79857dc848f5dd7af2358e50ebe8d98da14d1cec2ede52e772692ebc3afc3 ' || { echo "::error::accepted DLL not in use"; exit 1; }
+      - name: Selftest (staged layout; golden frames when committed)
+        id: selftest
+        continue-on-error: true
+        run: |
+          G=""; [ -f $SUB/tests/golden/windows-x64.json ] && G="$(cygpath -m "$PWD/$SUB/tests/golden/windows-x64.json")"
+          W=$(cygpath -m "$PWD")
+          ./build-sub/bbsub_harness.exe selftest "$W/build-sub/bb_subtitle.dll" "$W/stage" "$W/contracts/v1/fixtures/native" "$W/fixtures" "$W/out/selftest" $G 2>&1 | tee evidence/selftest.txt
+          test ${PIPESTATUS[0]} -eq 0
+      - name: Bench (cold/warm 1080x1920, memory)
+        id: bench
+        continue-on-error: true
+        run: |
+          W=$(cygpath -m "$PWD")
+          ./build-sub/bbsub_harness.exe bench "$W/build-sub/bb_subtitle.dll" "$W/stage" "$W/contracts/v1/fixtures/native" "$W/fixtures" "$W/out/bench" 50 2>&1 | tee evidence/bench.txt
+          test ${PIPESTATUS[0]} -eq 0
+          # a second process = a second cold start (OS file cache warm, process cold)
+          ./build-sub/bbsub_harness.exe bench "$W/build-sub/bb_subtitle.dll" "$W/stage" "$W/contracts/v1/fixtures/native" "$W/fixtures" "$W/out/bench2" 50 > evidence/bench_process2.txt 2>&1
+      - name: Deps cache for the root build (cmake/BBDepsLock.cmake)
+        uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: deps-cache
+          key: bb-deps-${{ hashFiles('cmake/BBDepsLock.cmake') }}
+      - name: Real package manager import (root build unchanged; bb_packages_testtrust; BB_PKG_TEST_DEFS checked)
+        id: pkgimport
+        continue-on-error: true
+        run: |
+          cmake -S . -B build-pm -G Ninja -DCMAKE_BUILD_TYPE=Release -DBB_WERROR=ON -DBB_FETCH_DEPS=ON -DBB_BUILD_TESTS=ON \
+            -DBB_ASSERTS=OFF -DBB_FAULT_INJECTION=OFF -DBB_DEPS_DIR="$PWD/deps-cache" -DBB_SOURCE_SHA=$BB_SHA \
+            -DCMAKE_EXE_LINKER_FLAGS="-static" -DCMAKE_PROJECT_blueberry_INCLUDE="$(cygpath -m "$PWD/$SUB/tests/pkg_import/inject.cmake")" \
+            2>&1 | tee evidence/pm_configure.log | grep -E "I-SUBTITLE|D-PACKAGES|Error"
+          cp build-pm/pkg_import_config.txt evidence/
+          cmake --build build-pm --target bbsub_pkg_import -j4 2>&1 | tail -3
+          W=$(cygpath -m "$PWD")
+          ./build-pm/bbsub_pkg_import.exe "$W/pkg/import" "$W/pmroot" "$W/pkg/test_key.json" "$W/evidence/pkg_import.txt" | tee evidence/pkg_import_console.txt
+          test ${PIPESTATUS[0]} -eq 0
+          ENTRY=$(grep '^ENTRY=' evidence/pkg_import_console.txt | cut -d= -f2-); ROOT=$(grep '^PKGROOT=' evidence/pkg_import_console.txt | cut -d= -f2-)
+          echo "entry=$ENTRY root=$ROOT" | tee -a evidence/pkg_import.txt
+          ./build-sub/bbsub_harness.exe selftest "$ENTRY" "$ROOT" "$W/contracts/v1/fixtures/native" "$W/fixtures" "$W/out/installed" 2>&1 | tee evidence/selftest_installed.txt
+          test ${PIPESTATUS[0]} -eq 0
+          python - <<'EOF' | tee -a evidence/pkg_import.txt
+          import json
+          a = json.load(open("out/selftest/results.json", encoding="utf-8"))["frames"]
+          b = json.load(open("out/installed/results.json", encoding="utf-8"))["frames"]
+          print(f"installed_vs_staged_frames identical={a == b} n={len(a)}")
+          raise SystemExit(0 if a == b and a else 1)
+          EOF
+          # PH06-I02 (F3): exact template identity through the real package manager: remove + re-import bb.tpl.core
+          K=$(sha256sum $SUB/templates/core/bb.karaoke/1.0.0/template.json | cut -c1-64)
+          P="$W/out/pinprobe"
+          ./build-sub/bbsub_harness.exe pinprobe "$ENTRY" "$ROOT" "$P/0_installed" $K | tee evidence/pm_pin_probe.txt
+          ./build-pm/bbsub_pkg_import.exe "$W/pkg/import" "$W/pmroot" "$W/pkg/test_key.json" "$W/evidence/pkg_remove.txt" remove | tee -a evidence/pm_pin_probe.txt
+          test ${PIPESTATUS[0]} -eq 0
+          ./build-sub/bbsub_harness.exe pinprobe "$ENTRY" "$ROOT" "$P/1_removed" $K | tee -a evidence/pm_pin_probe.txt
+          ./build-pm/bbsub_pkg_import.exe "$W/pkg/import" "$W/pmroot" "$W/pkg/test_key.json" "$W/evidence/pkg_reinstall.txt" reinstall | tee -a evidence/pm_pin_probe.txt
+          test ${PIPESTATUS[0]} -eq 0
+          ./build-sub/bbsub_harness.exe pinprobe "$ENTRY" "$ROOT" "$P/2_reinstalled" $K | tee -a evidence/pm_pin_probe.txt
+          python - <<'EOF' | tee -a evidence/pm_pin_probe.txt
+          import re
+          L = [l for l in open("evidence/pm_pin_probe.txt", encoding="utf-8") if l.startswith("PINPROBE")]
+          p = [re.match(r"PINPROBE karaoke=(-?\d+) sha=(\S+) .*\| builtin=(-?\d+) sha=(\S+)", l).groups() for l in L]
+          ok = len(p) == 3 and p[0][0] == "0" and p[1][0] == "-3" and p[2][0] == "0" and p[0][1] == p[2][1] and all(x[2] == "0" for x in p) \
+               and p[0][3] == p[1][3] == p[2][3]
+          print(f"PM_PIN_PROBE installed={p[0][0] if p else '?'} removed={p[1][0] if len(p) > 1 else '?'} (BBF_E_NOT_FOUND=-3) "
+                f"reinstalled={p[2][0] if len(p) > 2 else '?'} same_frame={len(p) == 3 and p[0][1] == p[2][1]} builtin_unaffected={ok} -> {'PASS' if ok else 'FAIL'}")
+          raise SystemExit(0 if ok else 1)
+          EOF
+      - name: Product-host integration path (PH06-IJ-ADOPT01; real package manager + 1.5.0 trust gate + real host + asset services)
+        id: producthost
+        continue-on-error: true
+        run: |
+          cmake --build build-pm --target bbsub_product_host -j4 2>&1 | tail -3
+          W=$(cygpath -m "$PWD")
+          ./build-pm/bbsub_product_host.exe "$W/pkg/import" "$W/phroot" "$W/pkg/test_key.json" "$W/fixtures/product_inputs" "$W/out/product_host" "$W/evidence/product_host.txt" 2>&1 | tee evidence/product_host_console.txt
+          test ${PIPESTATUS[0]} -eq 0
+          # the verified-asset path renders the same frame as the engineering staged layout (same DLL)
+          ./build-sub/bbsub_harness.exe run "$W/build-sub/bb_subtitle.dll" "$W/stage" "$W/out/product_host/preview_request.json" "$W/out/product_host/layout_preview.png" > evidence/product_host_layout_run.txt 2>&1
+          a=$(sha256sum out/product_host/preview.png | cut -c1-64); b=$(sha256sum out/product_host/layout_preview.png | cut -c1-64)
+          echo "PRODUCT_VS_LAYOUT product=$a layout=$b identical=$([ "$a" = "$b" ] && echo yes || echo no)" | tee -a evidence/product_host.txt
+          test "$a" = "$b"
+          cp fixtures/product_inputs/inputs.txt evidence/product_host_inputs.txt
+      - name: Semantic component (engines/semantic) tests + N2 JSON escaping (PH06-IJ-ADOPT01, #69)
+        id: semantic
+        continue-on-error: true
+        run: |
+          # reuse the cJSON archive already fetched (and SHA-256 verified) by the subtitle build; the component's CMake
+          # re-verifies it against cmake/BBDepsLock.cmake (run 48584243950 failed on a transient GitHub download error)
+          mkdir -p build-sem/_deps && cp build-sub/_deps/cjson.tar.gz build-sem/_deps/cjson-1.7.18.tar.gz
+          cmake -S engines/semantic -B build-sem -G Ninja -DCMAKE_BUILD_TYPE=Release > evidence/semantic_configure.log 2>&1 || { tail -20 evidence/semantic_configure.log; exit 1; }
+          cmake --build build-sem --target bbsem_tests bbsem_cli bbss_fake -j4 2>&1 | tail -3
+          W=$(cygpath -m "$PWD"); mkdir -p "$W/semtmp"
+          ./build-sem/bbsem_tests.exe "$W/engines/semantic/tests/fixtures" "$W/build-sem/bbss_fake.dll" "$W/semtmp" "$W/contracts/v1/fixtures/native" 2>&1 | tee evidence/semantic_tests.txt
+          test ${PIPESTATUS[0]} -eq 0
+          ! grep -q '^FAIL' evidence/semantic_tests.txt
+          # N2: a Windows plugin path with backslashes, a quote and a tab must produce valid JSON that round-trips
+          P='C:\Program Files\Blue "berry"\	runtime\bbss_ort.dll'
+          ./build-sem/bbsem.exe json-probe "$P" evidence/n2_probe.json
+          python - "$P" <<'EOF' | tee evidence/n2_probe.txt
+          import json, sys
+          d = json.load(open("evidence/n2_probe.json", encoding="utf-8"))
+          ok = d["plugin"] == sys.argv[1]
+          print(f"N2 json-probe valid JSON, plugin round-trips exactly: {ok} ({d['plugin']!r})")
+          raise SystemExit(0 if ok else 1)
+          EOF
+      - name: Negative control input - accepted bb.subtitle 1.0.2 artifact (run 48404629407)
+        id: negdl
+        continue-on-error: true
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
+        with:
+          name: phase06-subtitle-windows-x64-1
+          path: negctl-art
+          run-id: 48404629407
+          github-token: ${{ github.token }}
+      - name: Negative control (new regression tests must FAIL on the accepted 1.0.2 DLL)
+        id: negctl
+        continue-on-error: true
+        run: |
+          mkdir -p negctl && python -c "import zipfile; zipfile.ZipFile('negctl-art/dist/packages/bb.subtitle-1.0.2.zip').extract('bb_subtitle.dll', 'negctl')"
+          h=$(sha256sum negctl/bb_subtitle.dll | cut -c1-64); echo "control DLL sha256=$h (accepted 1.0.2: 0cf73832cd450ad47ac689fb34253b8bab32041cdc460ff6745e36ce13a038a7)" | tee evidence/negative_control.txt
+          test "$h" = "0cf73832cd450ad47ac689fb34253b8bab32041cdc460ff6745e36ce13a038a7"
+          G="$(cygpath -m "$PWD/$SUB/tests/golden/windows-x64.json")"; W=$(cygpath -m "$PWD")
+          ./build-sub/bbsub_harness.exe selftest "$W/negctl/bb_subtitle.dll" "$W/stage" "$W/contracts/v1/fixtures/native" "$W/fixtures" "$W/out/negctl" $G > evidence/negative_control_selftest.txt 2>&1 || true
+          python - <<'EOF' | tee -a evidence/negative_control.txt
+          import re
+          t = open("evidence/negative_control_selftest.txt", encoding="utf-8", errors="replace").read()
+          v = dict(re.findall(r"^(\S+)\s+(PASS|FAIL|NOT_RUN)\b", t, re.M))
+          # V02 is not a control of the module: V01/V02 frames are drawn by the harness's own compositor build (the same
+          # sources, linked statically into bbsub_harness), so they follow the harness revision, not the DLL under test
+          # (assertion corrected after run 48577060628, where V02 PASSED with the 1.0.2 DLL; see TEST_EVIDENCE_ADOPT01.md).
+          # The module-level O3/F7-R1 control is Q7b (frames rendered by the DLL through render_preview).
+          must_fail = ["Q1c", "Q7b", "SEM1", "SEM2", "SEM3", "SEM4"]
+          for k in must_fail: print(f"CONTROL {k}: {v.get(k, 'missing')} (expected FAIL on 1.0.2)")
+          ok = all(v.get(k) == "FAIL" for k in must_fail)
+          print(f"NEGATIVE_CONTROL {'PASS' if ok else 'FAIL'}: the new tests detect the 1.0.2 defects")
+          raise SystemExit(0 if ok else 1)
+          EOF
+      - name: DLL closure (package payload + harness; no redistributable runtimes)
+        id: closure
+        continue-on-error: true
+        run: |
+          mkdir -p closure && cp stage/store/bb.subtitle/$ENGINE_VER/payload/bb_subtitle.dll build-sub/bbsub_harness.exe closure/
+          python $SUB/packaging/dll_closure.py closure 2>&1 | tee evidence/dll_closure.txt; test ${PIPESTATUS[0]} -eq 0
+      - name: Clean extraction (outside the build tree, System32-only PATH, no MSYS2)
+        id: clean
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $c = "C:\bbsub-clean"; if (Test-Path $c) { Remove-Item -Recurse -Force $c }
+          New-Item -ItemType Directory $c | Out-Null
+          $ev = $env:ENGINE_VER
+          python -c "import zipfile,sys; [zipfile.ZipFile(f).extractall(sys.argv[1]+'/'+f.split('/')[-1][:-4]) for f in sys.argv[2:]]" $c pkg/import/bb.subtitle-$ev.zip pkg/import/font.base-1.0.0.zip pkg/import/bb.tpl.core-1.0.0.zip
+          # store layout from the extracted archives (what the package manager writes under payload/)
+          foreach ($pv in @(@("bb.subtitle",$ev),@("font.base","1.0.0"),@("bb.tpl.core","1.0.0"))) { $p = $pv[0]; $v = $pv[1]; $d = "$c\root\store\$p\$v"; New-Item -ItemType Directory -Force $d | Out-Null; Move-Item "$c\$p-$v" "$d\payload" }
+          Copy-Item build-sub\bbsub_harness.exe $c\
+          Copy-Item -Recurse fixtures $c\fixtures; Copy-Item -Recurse contracts\v1\fixtures\native $c\native
+          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+          Set-Location $c
+          & .\bbsub_harness.exe info "$c\root\store\bb.subtitle\$ev\payload\bb_subtitle.dll" "$c\root" | Tee-Object $env:GITHUB_WORKSPACE\evidence\clean_info.txt
+          if ($LASTEXITCODE -ne 0) { throw "info failed" }
+          & .\bbsub_harness.exe selftest "$c\root\store\bb.subtitle\$ev\payload\bb_subtitle.dll" "$c\root" "$c\native" "$c\fixtures" "$c\out" | Tee-Object $env:GITHUB_WORKSPACE\evidence\clean_selftest.txt
+          $rc = $LASTEXITCODE
+          "PATH=$env:PATH" | Out-File $env:GITHUB_WORKSPACE\evidence\clean_env.txt
+          Copy-Item -Recurse $c\out $env:GITHUB_WORKSPACE\out\clean
+          if ($rc -ne 0) { throw "clean selftest failed" }
+      - name: Sizes + SHA-256
+        if: always()
+        run: |
+          {
+            sha256sum build-sub/bb_subtitle.dll build-sub/bbsub_harness.exe pkg/import/* 2>/dev/null || true
+          } | tee evidence/artifact_sha256.txt
+          { stat -c '%s %n' build-sub/bb_subtitle.dll build-sub/bbsub_harness.exe pkg/import/*.zip 2>/dev/null || true; du -sb stage/store/* 2>/dev/null; true; } | tee evidence/sizes.txt
+          {
+            echo "selftest=${{ steps.selftest.outcome }}"; echo "bench=${{ steps.bench.outcome }}"; echo "pkg_import=${{ steps.pkgimport.outcome }}"
+            echo "dll_closure=${{ steps.closure.outcome }}"; echo "clean_extraction=${{ steps.clean.outcome }}"; echo "immutable_versions=${{ steps.immutable.outcome }}"
+            echo "product_host=${{ steps.producthost.outcome }}"; echo "semantic=${{ steps.semantic.outcome }}"; echo "negative_control=${{ steps.negctl.outcome }}"; echo "accepted_binding=${{ steps.bind.outcome }}"
+          } | tee evidence/step_outcomes.txt
+          # PH06-IJ-INT01: no package bytes are uploaded from this run (the accepted artifact is preserved by preserve-accepted)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: int01-subtitle-windows-evidence-${{ github.run_attempt }}
+          path: |
+            evidence/
+            out/
+          retention-days: 30
+      - name: Gate
+        run: |
+          cat evidence/step_outcomes.txt
+          ! grep -v '=success$' evidence/step_outcomes.txt
+
+  contracts:
+    name: Contract validation of the Windows module outputs (Linux, hash-pinned toolchain)
+    needs: windows-x64
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          ref: ${{ env.CANDIDATE_SHA }}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
+        with:
+          name: int01-subtitle-windows-evidence-${{ github.run_attempt }}
+          path: win
+      - name: Toolchain (hash-pinned)
+        run: |
+          python3 -m venv .venv
+          .venv/bin/pip install --disable-pip-version-check --no-deps --require-hashes --only-binary=:all: -r tools/contracts/requirements.txt
+      - name: Contract v1 validator (unchanged frozen contract)
+        run: |
+          mkdir -p rep
+          gcc -std=c99 -pedantic -Wall -Wextra -Werror -Iinclude tools/contracts/native_abi_test.c tools/contracts/native_abi_1_5.c -o rep/native_abi_test   # 1.5.0 foundation (as contracts-v1.yml)
+          ./rep/native_abi_test > rep/native_abi.json
+          .venv/bin/python tools/contracts/validate.py --native-abi rep/native_abi.json --report rep/contract-report.json | tee rep/validate.txt
+      - name: Windows module outputs against contract v1
+        run: |
+          for d in selftest installed clean; do
+            [ -d win/out/$d ] || { echo "NOT RUN: $d"; continue; }
+            .venv/bin/python engines/subtitle/tests/validate_outputs.py win/out/$d --manifest engines/subtitle/engine_manifest.json --report rep/outputs-$d.json | tee rep/outputs-$d.txt
+          done
+          test -d win/out/selftest
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: int01-subtitle-contracts-${{ github.run_attempt }}
+          path: rep/
+          retention-days: 30
+
+  identity:
+    name: Candidate identity (exact SHA; executable tree = QA03 trial merge of the accepted executable)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          ref: ${{ env.CANDIDATE_SHA }}
+          fetch-depth: 0
+      - name: Identity + executable-tree rule
+        run: |
+          set -e
+          mkdir -p idev
+          test "$(git rev-parse HEAD)" = "$CANDIDATE_SHA"
+          git merge-base --is-ancestor $BASELINE_SHA HEAD
+          git merge-base --is-ancestor 9d3a2d70a68f82d4d64b4813a39e72cab84ce80a HEAD
+          trial=$(git merge-tree --write-tree $BASELINE_SHA $ACCEPTED_EXEC_SHA)
+          cand=$(git rev-parse HEAD^{tree})
+          { echo "candidate=$CANDIDATE_SHA tree=$cand"; echo "trial(baseline $BASELINE_SHA + accepted exec $ACCEPTED_EXEC_SHA)=$trial"; } | tee idev/identity.txt
+          git diff --name-status $trial $cand | tee idev/tree_diff.txt
+          # allowed outside docs/: the validation-copy pin of PR #51 (EXPECT_I02.json, re-pinned to the accepted artifact by
+          # 9d3a2d7) and the C3 validation-harness change (gate script, DISPOSITIONS.json, validation workflow)
+          awk '{print $NF}' idev/tree_diff.txt | grep -v '^docs/' | grep -v -x -E 'engines/subtitle/qa_validation/EXPECT_I02.json|engines/subtitle/qa_validation/DISPOSITIONS.json|engines/subtitle/qa_validation/tools/qa_disposition_gate.py|\.github/workflows/phase06-subtitle-qa-validation.yml' | tee idev/unexpected.txt
+          test ! -s idev/unexpected.txt
+          for p in engines/subtitle/src engines/subtitle/harness engines/subtitle/CMakeLists.txt engines/subtitle/engine_manifest.json engines/subtitle/packaging engines/subtitle/templates engines/semantic include src contracts; do
+            echo "$p $(git rev-parse $trial:$p) $(git rev-parse HEAD:$p)"; done | tee idev/exec_paths.txt
+          awk '$2!=$3{bad=1; print "::error::differs: "$1} END{exit bad}' idev/exec_paths.txt
+          python3 engines/subtitle/qa_validation/tools/qa_disposition_gate.py --self-test engines/subtitle/qa_validation/DISPOSITIONS.json | tee idev/c3_selftest.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: int01-subtitle-identity-${{ github.run_attempt }}
+          path: idev/
+          retention-days: 90
+
+  preserve-accepted:
+    name: Preserve the accepted bytes (artifact 16424446582 zip, byte for byte) + QA03 evidence zip
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Download exact zips by id and verify digests
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          mkdir -p keep
+          gh api repos/${{ github.repository }}/actions/artifacts/16424446582/zip > keep/phase06-subtitle-windows-x64-1.artifact-16424446582.zip
+          gh api repos/${{ github.repository }}/actions/artifacts/16427347964/zip > keep/phase06-qa-subtitle-adopt-evidence-1.artifact-16427347964.zip
+          (cd keep && sha256sum *.zip | tee SHA256SUMS.txt)
+          grep -q '^d92e35132517f2d31dd26b2baf16fdc92912eb5e7550705433d9ea99815622f2  phase06-subtitle-windows-x64-1' keep/SHA256SUMS.txt
+          grep -q '^a9ab9272df1fb1e5e5ee4632f060ec0e418dfaeac59b10d078f0f9e6da72feb6  phase06-qa-subtitle-adopt-evidence-1' keep/SHA256SUMS.txt
+          printf 'Accepted bb.subtitle 1.1.0 (candidate 5a83c71, run 48585974197, artifact 16424446582) and QA03 evidence (run 48594681419, artifact 16427347964), byte-identical zips.\nEngineering/test-signed only. Not a release; FriBidi LGPL redistribution and production signing NOT approved; do not publish elsewhere.\n' > keep/README.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        with:
+          name: int01-subtitle-rules-accepted-bb.subtitle-1.1.0
+          path: keep/
+          retention-days: 90
+          compression-level: 0

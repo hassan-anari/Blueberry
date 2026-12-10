@@ -1,0 +1,11 @@
+Trial merge (local, not pushed): phase03/integration 21c995f507a5d31a1eed7c4160638daf6d445de3 + PR #53 head ad6aca3543406f775a6d152f4dce5b7a87569da2
+git merge --no-ff --no-commit: "Automatic merge went well"; 113 files added, 0 modified, 0 deleted; merged tree 5e5448bdbdf17c108db8807fab171882c3fe492a
+Paths changed vs 21c995f5 outside PH06-owned paths (engines/media, engines/asr, integrations/media_asr, docs/development/phase06, .github/workflows/phase06-*): 0
+W01 delta c2572623..21c995f5 touches src/ui/* only; ph_e2e build inputs (src/core, src/packages, src/app/bbf_pkg_gate.c, tests/packages/pkg_fixture.c) unchanged by W01.
+File overlap with open branches (merge-base diff): #86 director-studio 0, #51 subtitle 0, #52 semantic 0, #67 agent-bridge-m1 0, #48 agent-ui 0.
+
+Local Linux build of the merged tree (aarch64, clang 22.1.8 via zig cc, BB_FETCH_DEPS=ON, BB_BUILD_TESTS=ON, ph_inject.cmake): build 592/592 OK; ph_e2e links (56/56).
+ctest merged tree: 138/141 pass; failing: test_pkg_cr002_mech, test_pkg_cr002_mech_pkgreg_fx, test_pkg_production_cr002 (Not Run, fixture dependency).
+ctest baseline 21c995f5 alone, same toolchain: the same three tests fail with an identical FAIL-line set (16 lines, diff empty) -> local toolchain/platform artefact, not a PH06 regression.
+GitHub CI on 21c995f5 (Windows MinGW release/stubs/debug-asserts, e2e, contracts, server): all success.
+Adapter unit tests on the merged tree (local): mpcm_unit 21 PASS, 0 FAIL.

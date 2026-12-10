@@ -1,0 +1,10 @@
+bb_asr.dll A (accepted, run 48585386164) sha256 cf5a769887f1b7e5ac2117860ba5c8279c52836cbb4c0b03e421179a9cba7d8b
+bb_asr.dll B (run 48582858417, same engines/asr source) sha256 35672487e4fcee6391ead586e56151d3667d1db36c8300aef91e65ad2bbc56f3
+size 1884672 1884672 differing bytes 23
+    2 bytes in COFF FileHeader.TimeDateStamp
+    2 bytes in DebugDirectory type 2 TimeDateStamp
+    2 bytes in DebugDirectory type 12 TimeDateStamp
+    2 bytes in DebugDirectory type 13 TimeDateStamp
+   15 bytes in CodeView RSDS PDB GUID+Age
+COFF TimeDateStamp A 1796918351 B 1796917553
+Conclusion: code/data sections identical; differences are link timestamp (x4) and PDB GUID only -> fixed by /Brepro

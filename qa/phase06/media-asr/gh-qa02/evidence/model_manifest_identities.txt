@@ -1,0 +1,16 @@
+Model packages: archive bytes unchanged, signed manifest identity NOT preserved (make_packages.py model_manifest() embeds
+"source.blueberry.revision" = the building commit, so every build re-signs a different manifest for the same version).
+
+package@version                         archive sha256 (all builds)   manifest sha256 by build
+bb.asr.fa.shenava-rizeh-v1.5@1.5.0      193216658f34...b50624e         GH01 inputs (art 16306003503): 45986541081612af88ccfb61ed10f663d325dbe2824bdaca95ebb3754bf33215
+                                                                       ASR 1.0.1 author run 48352372352 (art 16307484990/16311140382): 4ae6b3617bf0e79b54cc03736ee3e640ea64a952fd10275e76823f55594bdd69
+                                                                       GH02 final run 48585386164 (asr_SHA256SUMS): 17bfef4a3307f8ee82a93100f76d5fb6fb9e471b4db7b4aa95ffd48d6fbcc1b9
+bb.asr.fa.shenava-rizeh-v1.6@1.6.0      410e79429c46...0d641           GH01: 167c75f2b9a2049a3feb727eb96f195cce0128be33837f416ca8c04db0af665d
+                                                                       48352372352: 699fdc7a25bc702cba5f5da56c69956b0e7a2fbc837fe06da952d8c332adb44f
+                                                                       GH02: 7d9cd9fe10b359d555b1420b1b8e289f1367d4bba2b9395b9d73a3471848205c
+bb.asr.fa.tinyasr-en-fa@2026.12.5       7100e39835a8...b8343           GH01: 9c0180c57320ab1842a87ae7b0c830530743a51af71bbdb04b81bb09bc17e21a
+                                                                       48352372352: 03ff9cb267ed90e5e9491684ae466a941e39c816c53eaf286fed77c3878fbc3c
+                                                                       GH02: 760bd60d1dc5732d9631040f9c147e31819758670a503d3952b8710702a9e10c
+Only difference between builds (checked field-by-field on v1.5 GH01 vs 48352372352): "source" (blueberry revision).
+Native 1.5.0 model_pin = (package_id, version, manifest_sha256): a pin taken from one build refuses the next build (BBF_E_VERIFY),
+so the three model packages currently have no single stable identity. GH02 manifests are not in any artifact (not uploaded with the weights).

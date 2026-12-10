@@ -1,0 +1,98 @@
+# PH06-GH-QA02 identity verification (independent, 2026-12-10T16:34:45Z)
+phase03/integration at task start: 21c995f507a5d31a1eed7c4160638daf6d445de3
+
+artifact 16423014801 zip_sha256=2e0fda64609bdfb7e38c71b908bf041d99aeb2dc94e24368a4c62a9ed55ef46b bytes=9160693
+artifact 16425675775 zip_sha256=2b04c45b91a0245af2c7dc6604493af20b2acaa86dfa3cb1420f358139b21cc9 bytes=858652
+artifact 16423909489 zip_sha256=ec2864f925071df3f8d41e8df694e9ced31cb001c5a30d4935de98f62c8062ab bytes=130641
+artifact 16425636625 zip_sha256=219537f94cfa57fcc38042e68261e4d1e8a74fc4b21acd5a8ec4016a0026b21c bytes=326928
+artifact 16422634725 zip_sha256=134596507bc2f1e154b98a9022ae33404aa7db251100bea7dd599b9dc0941c1e bytes=3905
+artifact 16417892839 zip_sha256=5464b729306f36ed5a3fdd1c88336e4c551d3680246aa1950f5ca8e78bb7594b bytes=9158689
+artifact 16417992686 zip_sha256=85ff7887e692275f274aebd05d834f4d1d80befadc7bca79e541a631aa0029fa bytes=130982
+artifact 16421539870 zip_sha256=161a14708d1b8c032e728513986c914a7c0814bc6fb3910861baf3656bfa4636 bytes=858647
+artifact 16423912982 zip_sha256=8b9f0924cc4b9701446501543e8d45b3739b9360e7ed864c2e2ad162380ce34a bytes=326994
+
+## Package files (artifact 16423014801 / 16425675775)
+589837560a54d20443ad09f4d2d4350a8ed37907cafd35949ea2bb628e0ccd18  packages/module.media/module.media-1.1.1.manifest.json
+62d72ce3e2ceb62ad12048a89d562c81decb7136abe471d3d71b1070b613d603  packages/module.media/module.media-1.1.1.manifest.json.sig
+3da78ea4d0b25781c249e17da4a8cb03fd9a2bca0fe835fb807753dfff3c5ff4  packages/module.media/module.media-1.1.1.zip
+9d9eb3eef6bc64d22f837c86892b0b533f24563734ba0908f5badf251eac816f  packages/runtime.ffmpeg-min/runtime.ffmpeg-min-8.1.4-bb.4.manifest.json
+522bc7ed0d7c77d9ee03214bc9a155cd5d3274ddfd86ab715aa0ab8576799839  packages/runtime.ffmpeg-min/runtime.ffmpeg-min-8.1.4-bb.4.manifest.json.sig
+6921126d7b7661fc7f3e318ce9a6fd3ff2e453e59c6bd03303cd5e8316893b50  packages/runtime.ffmpeg-min/runtime.ffmpeg-min-8.1.4-bb.4.zip
+9983e2d956eed177ca64473009107a6030f259795ed122bc92c78ce62736b50a  driver/ph_e2e.exe
+79be4e468187c041cba2aa81ebe8f57c6f7a81f7f73bc66df4dae7f7b0cca266  driver/pins.json
+17927183d8f251127f89781e1126641d56480b5aecc00a444b4bc00f423c094c  driver/run_adoption.py
+6459b72e6aa3d62d704e4f63a85821885382115bc96b131fd6f9931559a7020e  module.asr/module.asr-1.1.0.manifest.json
+92e9cc244e16c39988c702596887aa421ef9de55cdeb76581e185c5a988f6c7d  module.asr/module.asr-1.1.0.manifest.json.sig
+a06bbf07dedc8f18f552d22edfd145a6b94d4f546e88efbee9d236129f5e21af  module.asr/module.asr-1.1.0.zip
+
+## Payload files
+cf5a769887f1b7e5ac2117860ba5c8279c52836cbb4c0b03e421179a9cba7d8b  asr/bb_asr.dll
+e26e20704f69ee0976d44cb6219b9a2b126f61fa5f1625d5ee2e6c5cb1cba2fd  asr/engine.manifest.json
+3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986  asr/licenses/LICENSE-GPL-3.0.txt
+07769546ad5c76a8c8070a7439737b43f1de310f3103242717b343a46da89ac6  asr/licenses/NOTICE.txt
+70ae9d21727ee9885c6d40f1d3656391cb81b93e28d8a64e650024f3e5efb4e3  mm/bb_media.dll
+163672d2b8fec84ebf15e47f7c12f53fac8b369fa9807a674e15cf1422dea55f  mm/engine.manifest.json
+ecb80dcb44f175a77fd8e7436c7086590184edf665db1b1418eadaffb74e2bbb  mm/licenses/NOTICE.txt
+9d6b43ce4d8de0c878bf16b54d8e7a10d9bd42b75178153e3af6a815bdc90f74  mm/licenses/toolchain/LICENSE-GCC-RUNTIME-EXCEPTION-3.1.txt
+8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903  mm/licenses/toolchain/LICENSE-GPL-3.0.txt
+67647544a7b46136036903df8eb3f3990dd047985c96a9d2bf270d31cf2e2253  rt/bin/avcodec-62.dll
+6e2b482490fb5f166cda46cf3cbc44341ebfb0b63672743b8c65f434339aa2bc  rt/bin/avfilter-11.dll
+b6d657357b097537fdd8c198ad603b1a99f4dd6a00c82afb01ee4e0d972a7827  rt/bin/avformat-62.dll
+d4edb8fab9749ed30d3721a46220a3c8e05c51b60b270ece7a4c3d9e85d9a2f2  rt/bin/avutil-60.dll
+12cd2c247472853062c30fb15a71eac13fba7594179fc3347ebb841535c4d92a  rt/bin/swresample-6.dll
+cb3f8e077a0d197c9b1c16c386dd41e08b89e3343361fcd14d086246f3e5caea  rt/bin/swscale-9.dll
+0a7cc01c731790cc67d4c745a06ea63968a9a13f7a7e8adb997c515bc48a3f43  rt/licenses/CONFIGURE_FLAGS.txt
+246041b6ecf9bc32d718a62c57877c78b5eb397b6467e74ed7ae2626ab189c30  rt/licenses/LICENSE-FFmpeg-LGPL-2.1.txt
+eb297397aaa455b5668ab67d216b83828466152dab123fa92384c6ec16b74170  rt/licenses/LICENSE-amf.txt
+dd92c3c2247c5651606fc23a5e2d6a1ebc5ace9a3e49cbde0e12f05ad1cb1ee5  rt/licenses/LICENSE-dav1d.txt
+bd36c8b474855fa294c2ec5c184544478ef3720aad37d65a6296a4f264fd2d3b  rt/licenses/LICENSE-freetype.txt
+32434afcc8666ba060e111d715bfdb6c2d5dd8a35fa4d3ab8ad67d8f850d2f2b  rt/licenses/LICENSE-fribidi.txt
+ba8f810f2455c2f08e2d56bb49b72f37fcf68f1f4fade38977cfd7372050ad64  rt/licenses/LICENSE-harfbuzz.txt
+f7e30699d02798351e7f839e3d3bfeb29ce65e44efa7735c225464c4fd7dfe9c  rt/licenses/LICENSE-libass.txt
+bf1cfac2e2792b6e1e995ce103d70796aecaf2ec7e4c5fe5474f7acec7b4a677  rt/licenses/LICENSE-libvpl.txt
+79ed9bba617ee3d3b1e83caab8d072244c5a5ab28d145a1968dc41f706136a71  rt/licenses/LICENSE-nv-codec-headers.txt
+845efc77857d485d91fb3e0b884aaa929368c717ae8186b66fe1ed2495753243  rt/licenses/LICENSE-zlib.txt
+87a18c16edcf2443b26b06056743f6adf09160f3ba09522c00aebe67f9974939  rt/licenses/NOTICE.txt
+2e831d9c561379fc49909a180153191d0cc16fd68f6a95468b42ea72456c58c9  rt/licenses/SOURCES.txt
+9d6b43ce4d8de0c878bf16b54d8e7a10d9bd42b75178153e3af6a815bdc90f74  rt/licenses/toolchain/LICENSE-GCC-RUNTIME-EXCEPTION-3.1.txt
+8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903  rt/licenses/toolchain/LICENSE-GPL-3.0.txt
+63263614cdd29f2f93cba85e992f041b31f9fc7b4033692f31269489a8a1b177  rt/licenses/toolchain/LICENSE-mingw-w64-winpthreads.txt
+53117bfe274e8f38932488f539b350b8d24db925800bcfece53bdd1b060cb82a  rt/licenses/toolchain/README.txt
+3b4fa9b6bc30f4405529acf5c1f7abe4910e6357be1ba06ac26801f71199f2a2  rt/runtime.manifest.json
+
+## runtime 8.1.4-bb.3 (accepted, G-MEDIA-packages-win64 16297403212) vs 8.1.4-bb.4 payload
+bb.3 archive 0dd81119bffc828a67d2ce695e1b5c9bb8ba08bd7347b5dbdf8c1b5477bc8eb1
+identical ./bin/avcodec-62.dll
+identical ./bin/avfilter-11.dll
+identical ./bin/avformat-62.dll
+identical ./bin/avutil-60.dll
+identical ./bin/swresample-6.dll
+identical ./bin/swscale-9.dll
+identical ./licenses/CONFIGURE_FLAGS.txt
+identical ./licenses/LICENSE-FFmpeg-LGPL-2.1.txt
+identical ./licenses/LICENSE-amf.txt
+identical ./licenses/LICENSE-dav1d.txt
+identical ./licenses/LICENSE-freetype.txt
+identical ./licenses/LICENSE-fribidi.txt
+identical ./licenses/LICENSE-harfbuzz.txt
+identical ./licenses/LICENSE-libass.txt
+identical ./licenses/LICENSE-libvpl.txt
+identical ./licenses/LICENSE-nv-codec-headers.txt
+identical ./licenses/LICENSE-zlib.txt
+DIFFERS ./licenses/NOTICE.txt
+identical ./licenses/SOURCES.txt
+identical ./licenses/toolchain/LICENSE-GCC-RUNTIME-EXCEPTION-3.1.txt
+identical ./licenses/toolchain/LICENSE-GPL-3.0.txt
+identical ./licenses/toolchain/LICENSE-mingw-w64-winpthreads.txt
+identical ./licenses/toolchain/README.txt
+new ./runtime.manifest.json
+
+## runtime 8.1.4-bb.4 across runs 48573437112 and 48585386164
+identical runtime.ffmpeg-min-8.1.4-bb.4.zip
+identical runtime.ffmpeg-min-8.1.4-bb.4.manifest.json
+identical runtime.ffmpeg-min-8.1.4-bb.4.manifest.json.sig
+
+## module.asr 1.1.0: two different byte sets published under one version
+run 48582858417 (ae2e0c7, engines/asr identical to 3ed2ee5): manifest 3b1d53ce2445a951888023c19d00429a5e2ba25d28621f621f204635c7995a61 archive 24eb2382f8dc920358f436628bf52612091be99b1730554286fe3b79d8fed892 bb_asr.dll 35672487e4fcee6391ead586e56151d3667d1db36c8300aef91e65ad2bbc56f3
+run 48585386164 (3ed2ee5, ACCEPTED): manifest 6459b72e6aa3d62d704e4f63a85821885382115bc96b131fd6f9931559a7020e archive a06bbf07dedc8f18f552d22edfd145a6b94d4f546e88efbee9d236129f5e21af bb_asr.dll cf5a769887f1b7e5ac2117860ba5c8279c52836cbb4c0b03e421179a9cba7d8b
+engines/asr ae2e0c7..3ed2ee5 diff lines: 0

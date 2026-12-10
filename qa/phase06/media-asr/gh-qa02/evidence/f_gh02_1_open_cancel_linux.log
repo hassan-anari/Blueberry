@@ -1,0 +1,18 @@
+== e4
+  [module module.media L1] media@1 ready: bb.media 1.1.1, FFmpeg 7.1.6-0+deb13u1, hwdec=auto
+{"module":"module.media 1.1.1"}
+{"case":"control_no_cancel","cancel_during_open":0,"head_bytes":64,"rc":0,"ms":6.3,"err":"","active_work":0}
+{"case":"cancel_in_open_head64","cancel_during_open":1,"head_bytes":64,"rc":1,"ms":602.5,"err":"open: invalid or corrupt media (Invalid data found when processing input)","active_work":0}
+{"case":"cancel_in_open_head4096","cancel_during_open":1,"head_bytes":4096,"rc":1,"ms":602.4,"err":"open: invalid or corrupt media (Invalid data found when processing input)","active_work":0}
+{"case":"after_cancel_all_open_works","cancel_during_open":0,"head_bytes":64,"rc":0,"ms":4.3,"err":"","active_work":0}
+{"unload":0,"verdict":"PASS"}
+exit=0
+== e5
+  [module module.media L1] media@1 ready: bb.media 1.1.0, FFmpeg 7.1.6-0+deb13u1, hwdec=auto
+{"module":"module.media 1.1.0"}
+{"case":"control_no_cancel","cancel_during_open":0,"head_bytes":64,"rc":0,"ms":4.6,"err":"","active_work":0}
+{"case":"cancel_in_open_head64","cancel_during_open":1,"head_bytes":64,"rc":-4,"ms":602.3,"err":"open: invalid or corrupt media (Invalid data found when processing input)","active_work":0}
+{"case":"cancel_in_open_head4096","cancel_during_open":1,"head_bytes":4096,"rc":-4,"ms":602.5,"err":"open: invalid or corrupt media (Invalid data found when processing input)","active_work":0}
+{"case":"after_cancel_all_open_works","cancel_during_open":0,"head_bytes":64,"rc":0,"ms":3.9,"err":"","active_work":0}
+{"unload":0,"verdict":"FAIL"}
+exit=1

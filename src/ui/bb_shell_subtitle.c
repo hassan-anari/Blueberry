@@ -20,6 +20,7 @@ typedef struct ss_view {
     int tab;
     int templates_open;              /* the Studio shows the installed template catalog (Browse templates) */
     int route_seen;                  /* route index the tab was last set from */
+    char opened_doc[40];             /* project last brought to the Studio page (import / open land on SUB-02) */
     char import_path[1024];
     char export_dir[1024];
     /* word inspector drafts bound to the word (and the edit count) they were loaded from */
@@ -541,6 +542,17 @@ void bb_view_subtitles(bb_shell *sh) {
     if (bb_ss_pending()) sh->pending_wake = sh->pending_wake > 0 && sh->pending_wake < 0.05f ? sh->pending_wake : 0.05f;
     {   /* the shell's module tabs choose the page: SUB-01 projects, SUB-02 studio (or its template catalog), SUB-04 export */
         const char *id = bb_router_id(loc->index);
+        /* a project that became open (import of a file, or the projects list) is shown in the Studio (SUB-02) */
+        if (d->state == BB_SS_READY && d->doc_id[0] && strcmp(d->doc_id, g_sv.opened_doc)) {
+            bbf_error e; const char *pv[1];
+            memset(&e, 0, sizeof e);
+            snprintf(g_sv.opened_doc, sizeof g_sv.opened_doc, "%s", d->doc_id);
+            pv[0] = d->doc_id;
+            if (strcmp(id, "SUB-02")) {
+                g_sv.templates_open = 0;
+                if (bb_router_navigate_id(&sh->st->router, "SUB-02", pv, 1, &e) == BBF_OK) { loc = bb_router_current(&sh->st->router); id = bb_router_id(loc->index); g_sv.route_seen = loc->index; }
+            }
+        } else if (d->state != BB_SS_READY) g_sv.opened_doc[0] = 0;
         if (loc->index != g_sv.route_seen) {
             g_sv.route_seen = loc->index;
             if (!strcmp(id, "SUB-02") && loc->nparams > 0 && loc->val[0][0] && strcmp(loc->val[0], d->doc_id) && d->state == BB_SS_LIST) bb_ss_open(loc->val[0]);

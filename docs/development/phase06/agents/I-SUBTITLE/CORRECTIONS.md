@@ -64,3 +64,15 @@ S9 B11 X20 I28 K600`); only the two V4 cases differ in expectation (checked loca
 
 ## 3. Failed runs (kept)
 Recorded in TEST_EVIDENCE.md §5 with the cause and whether it was a QA-tooling or an implementation defect.
+
+## PH06-IJ-ADOPT01 — author validation copy adaptations V8–V11 (QA branch phase06/qa-subtitle not modified)
+
+- **V8** `qa_validation/host/qa_pm_target.cmake`: probe source path `qa/phase06/subtitle/host/qa_pm_probe.c` → the copy's
+  own `engines/subtitle/qa_validation/host/qa_pm_probe.c` (root cause of #68 E1: the probe never built in run 48406171455).
+- **V9** `qa_pm_probe.c`: `bbf_pkg_native_entry` → `bbf_pkg_native_entry_ex` (native 1.5.0 hands a signed engine
+  package out only through the `_ex` entry; same DLL path).
+- **V10** `qa_sub_host.c` descriptor version check and workflow `ENGINE_VER`: 1.0.2 → 1.1.0.
+- **V11** `EXPECT_I02.json` re-pinned to the PH06-IJ-ADOPT01 candidate artifact (run 48579116775, artifact 16421171790,
+  source c7ac979); file name kept so the copied tools stay unchanged.
+- Workflow gates (E1): the Windows job fails unless every required step succeeded; the check job fails on missing/empty
+  package-manager evidence, any PM FAIL, any unexecuted case, or a failed Windows job.

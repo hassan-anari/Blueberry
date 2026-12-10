@@ -506,7 +506,7 @@ void bb_view_board(bb_shell *sh) {
         cui_empty_state(ui, bb_t(sh, "cnt.no_match"), .icon = CUI_ICON_FILTER, .description = bb_t(sh, "cnt.no_match_body"));
     /* columns: 210 px minimum; the board scrolls horizontally when they do not fit (PLAN-01 minimum size); D-7: the
      * edges fade where more columns are off screen */
-    cui_scroll(ui, .id = "cnt-board", .width = CUI_FILL, .height = CUI_PX(sh->height > 400 ? (float)sh->height / sh->scale - 230.0f : 300.0f),
+    cui_scroll(ui, .id = "cnt-board", .width = CUI_FILL, .height = CUI_PX(sh->height > 400 ? (float)sh->height - 230.0f : 300.0f),
                .horizontal = true, .fade_edges = true) {
         cui_row(ui, .gap = 12, .align = CUI_ALIGN_START, .id = "cnt-columns") {
             for (col = 0; col < BB_COL_COUNT; col++) {
@@ -565,7 +565,7 @@ void bb_view_board(bb_shell *sh) {
  * runs (a 2000-character Persian word, 4-byte symbols) must wrap inside its panel instead of widening the page, so the
  * detail columns are given this as their maximum. */
 static float page_width(bb_shell *sh) {
-    float w = (float)sh->width / sh->scale - (252.0f - 184.0f * sh->mo_side.value) - 1.0f - 52.0f;
+    float w = (float)sh->width - (252.0f - 184.0f * sh->mo_side.value) - 1.0f - 52.0f;
     if (sh->dock_open || sh->mo_dock.value > 0.0f) w -= 341.0f * sh->mo_dock.value;
     return w > 320.0f ? w : 320.0f;
 }
@@ -959,7 +959,7 @@ void bb_view_content(bb_shell *sh) {
         return;
     }
     pw = page_width(sh);
-    narrow = (float)sh->width / sh->scale < 1300.0f;
+    narrow = (float)sh->width < 1300.0f;   /* sh->width is logical (headless and Win32); sh->scale is the pixel ratio, 0 in the window */
     colw = narrow ? pw : (pw - 360.0f - 32.0f) / 2.0f;
     v->colw = colw;
     v->pagew = pw;

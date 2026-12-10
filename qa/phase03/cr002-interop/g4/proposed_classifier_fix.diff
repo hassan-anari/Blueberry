@@ -1,0 +1,25 @@
+--- dll13_classify_097c4b9.py	2026-12-10 10:23:09.472000000 +0000
++++ dll13_classify_fixed.py	2026-12-10 10:26:03.784000000 +0000
+@@ -31,9 +31,12 @@
+     reasons = []
+     if failed != ["qa_dll"]:
+         reasons.append("failing tests %s (only qa_dll may be classified)" % failed)
+-    dllfails = sorted(set(re.findall(r"\[FAIL\] (dll/DLL-\d+)", log)))
++    dllfails = sorted(set(re.findall(r"\[(?:FAIL|BLOCKED|OPEN)\] (dll/[^:\s]+)", log)))
+     if dllfails != ["dll/DLL-13"]:
+-        reasons.append("qa_dll failing checks %s (only DLL-13 may be classified)" % dllfails)
++        reasons.append("qa_dll failing/blocked/open checks %s (only DLL-13 may be classified)" % dllfails)
++    qs = set(re.findall(r"QA-SUMMARY suite=dll pass=\d+ fail=(\d+) blocked=(\d+) open=(\d+)", log))
++    if qs != {("1", "0", "0")}:
++        reasons.append("qa_dll summary %s (must be exactly fail=1 blocked=0 open=0)" % sorted(qs))
+     san = re.findall(r"(ERROR: AddressSanitizer[^\n]*|ERROR: LeakSanitizer[^\n]*|runtime error:[^\n]*)", log)
+     if san:
+         reasons.append("sanitizer report(s): %s" % san[0])
+# Self-test (tools/ci/test_dll13_classify.py) adjustments required with this fix (proposal, not applied):
+#  - FAIL13 synthetic log: append "120: QA-SUMMARY suite=dll pass=14 fail=1 blocked=0 open=0 unavailable_by_config=0 verdict=FAIL\n"
+#    (otherwise the positive case "DLL-13 only, flat, +4.5 MiB" is refused by the new summary check);
+#  - add cases: "qa_dll STRICT failure" (extra="120: [FAIL] dll/STRICT: 1 BLOCKED check(s) ...\n") -> REFUSED;
+#    "qa_dll BLOCKED check" (extra="120: [BLOCKED] dll/DLL-05: ...\n") -> REFUSED;
+#    "qa_dll summary fail=2" -> REFUSED.
+# QA-local validation of the patched classifier: g4_controls 17/17 as expected; unmodified author self-test 12/13
+# (only the positive synthetic case, which lacks the QA-SUMMARY line), i.e. exactly the adjustment above.

@@ -1,0 +1,6 @@
+fixed exit=0
+qa_close_wait=CW-1:316.0:PASS
+qa_close_wait=CW-2:324.6:PASS
+   waiter: done=1 ok=0 code=-1
+qa_close_wait=CW-3:312.0:PASS
+QA-SUMMARY suite=close_wait fail=0 verdict=PASS

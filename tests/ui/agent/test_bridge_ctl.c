@@ -264,6 +264,10 @@ static void test_lifecycle(void) {
     /* signed in + workspace: recorded (B0), acknowledged, awaiting confirmation; nothing navigated */
     x.signed_in = 1;
     tick(c, m, &x);                         /* rebind */
+    {   /* the input message that produced the block advertised this catalogue (SendMessage.context, §12.4) */
+        char cj[8192];
+        CHECK(bb_brc_context_json(c, cj, sizeof cj) == BBF_OK);
+    }
     CHECK(bb_brc_take_block(c, &b) == BBF_OK);
     tick(c, m, &x);
     CHECK(bb_brc_card_get(c, id[0], &cd) == BBF_OK && cd.ui == BB_BRC_AWAITING && cd.recorded && !cd.ack_reported);
@@ -465,6 +469,111 @@ static void test_lifecycle(void) {
     (void)cfg;
 }
 
+/* PH04-AB-M1-R01 R4 (QA-M1-F05): the advertised catalogue digest survives rebinds of the same account + device and a
+ * restart (durable in the workspace), is never inherited by another account, and an unknown advertised identity refuses
+ * (catalogue_unverified) instead of skipping the comparison; a stale digest is refused (catalogue_changed); after a new
+ * send the next valid action is offered again (recovery). Capability, binding and confirmation rules are unchanged. */
+static void test_catalogue_binding(void) {
+    envc x;
+    tport t;
+    bb_agent_transport tr;
+    bb_agent *m;
+    bb_brc *c;
+    bb_brc_card cd;
+    bb_ag_block b;
+    bbf_store_config cfg;
+    bbf_error e;
+    char root[700], du[800], db[800], dt[800], cat[65], js[6][4096], id[6][37], cj[8192], k[160];
+    const char *stale = "0000000000000000000000000000000000000000000000000000000000000000";
+    int rc, i;
+    memset(&x, 0, sizeof x);
+    memset(&t, 0, sizeof t);
+    snprintf(root, sizeof root, "%s/ctl-cat-%lld", BB_TEST_WORK_DIR, (long long)bbf_unix_ms());
+    bbf_mkdirs(root);
+    rc = env_ws(&x, root, &cfg, du, db, dt);
+    if (rc == BBF_E_NOT_IMPLEMENTED) { printf("SKIP catalogue binding parts: stub storage in this configuration\n"); return; }
+    CHECK(rc == BBF_OK);
+    if (rc != BBF_OK) return;
+    for (i = 0; i < 6; i++) id_n(id[i], 201 + i);
+    m = bb_agent_new();
+    memset(&tr, 0, sizeof tr);
+    tr.ctx = &t; tr.submit = t_submit; tr.cancel = t_cancel; tr.poll = t_poll;
+    bb_agent_set_transport(m, &tr);
+    x.signed_in = 1;
+    snprintf(x.acc, 37, ACC); snprintf(x.dev, 37, DEV);
+    c = ctl_new(&x);
+    bb_brc_attach(c, m);
+    tick(c, m, &x);
+    snprintf(cat, sizeof cat, "%s", bb_brc_catalogue(c)->digest);
+    /* 1. nothing advertised yet in this binding: refused, never offered */
+    CHECK(make_request(js[0], sizeof js[0], id[0], x.ws, x.brand, ACC, DEV, "HOME-01", FUTURE, cat));
+    block_of(&b, id[0], js[0]);
+    bb_brc_take_block(c, &b);
+    CHECK(bb_brc_card_get(c, id[0], &cd) == BBF_OK && cd.ui == BB_BRC_REFUSED && !strcmp(cd.reason, "catalogue_unverified") && cd.recorded);
+    /* 2. advertised: the same catalogue is offered; a stale one is refused */
+    CHECK(bb_brc_context_json(c, cj, sizeof cj) == BBF_OK);
+    snprintf(k, sizeof k, "agent.la.adv/%s/%s", ACC, DEV);
+    {
+        char *v = bbf_ws_setting_get(x.st, k, NULL);
+        CHECK(v && !strcmp(v, cat));      /* durable admitted binding */
+        bbf_free(v);
+    }
+    CHECK(make_request(js[1], sizeof js[1], id[1], x.ws, x.brand, ACC, DEV, "HOME-01", FUTURE, cat));
+    block_of(&b, id[1], js[1]);
+    bb_brc_take_block(c, &b);
+    CHECK(bb_brc_card_get(c, id[1], &cd) == BBF_OK && cd.ui == BB_BRC_AWAITING);
+    CHECK(make_request(js[2], sizeof js[2], id[2], x.ws, x.brand, ACC, DEV, "HOME-01", FUTURE, stale));
+    block_of(&b, id[2], js[2]);
+    bb_brc_take_block(c, &b);
+    CHECK(bb_brc_card_get(c, id[2], &cd) == BBF_OK && cd.ui == BB_BRC_REFUSED && !strcmp(cd.reason, "catalogue_changed"));
+    /* 3. rebind (sign-out / sign-in of the same account + device): still compared (QA CR-05b) */
+    x.signed_in = 0; tick(c, m, &x);
+    x.signed_in = 1; tick(c, m, &x);
+    CHECK(make_request(js[3], sizeof js[3], id[3], x.ws, x.brand, ACC, DEV, "HOME-01", FUTURE, stale));
+    block_of(&b, id[3], js[3]);
+    bb_brc_take_block(c, &b);
+    CHECK(bb_brc_card_get(c, id[3], &cd) == BBF_OK && cd.ui == BB_BRC_REFUSED && !strcmp(cd.reason, "catalogue_changed"));
+    /* 4. restart (new controller, same workspace): restored from the durable value; confirmation still required */
+    bb_brc_free(c);
+    c = ctl_new(&x);
+    bb_brc_attach(c, m);
+    tick(c, m, &x);
+    bb_brc_take_block(c, &b);
+    CHECK(bb_brc_card_get(c, id[3], &cd) == BBF_OK && cd.ui == BB_BRC_REFUSED);   /* recorded state, never re-gated */
+    CHECK(make_request(js[4], sizeof js[4], id[4], x.ws, x.brand, ACC, DEV, "SET-01", FUTURE, stale));
+    block_of(&b, id[4], js[4]);
+    bb_brc_take_block(c, &b);
+    CHECK(bb_brc_card_get(c, id[4], &cd) == BBF_OK && cd.ui == BB_BRC_REFUSED && !strcmp(cd.reason, "catalogue_changed"));
+    CHECK(make_request(js[4], sizeof js[4], id[5], x.ws, x.brand, ACC, DEV, "SET-01", FUTURE, cat));
+    block_of(&b, id[5], js[4]);
+    bb_brc_take_block(c, &b);
+    CHECK(bb_brc_card_get(c, id[5], &cd) == BBF_OK && cd.ui == BB_BRC_AWAITING && x.navigations == 0);
+    /* 5. another account on this device never inherits the first account's advertised identity */
+    snprintf(x.acc, 37, ACC2);
+    tick(c, m, &x);
+    {
+        char iid[37];
+        id_n(iid, 299);
+        CHECK(make_request(js[5], sizeof js[5], iid, x.ws, x.brand, ACC2, DEV, "HOME-01", FUTURE, cat));
+        block_of(&b, iid, js[5]);
+        bb_brc_take_block(c, &b);
+        CHECK(bb_brc_card_get(c, iid, &cd) == BBF_OK && cd.ui == BB_BRC_REFUSED && !strcmp(cd.reason, "catalogue_unverified"));
+        /* recovery: once this account sends (advertises), its next action is offered */
+        CHECK(bb_brc_context_json(c, cj, sizeof cj) == BBF_OK);
+        id_n(iid, 298);
+        CHECK(make_request(js[5], sizeof js[5], iid, x.ws, x.brand, ACC2, DEV, "HOME-01", FUTURE, cat));
+        block_of(&b, iid, js[5]);
+        bb_brc_take_block(c, &b);
+        CHECK(bb_brc_card_get(c, iid, &cd) == BBF_OK && cd.ui == BB_BRC_AWAITING);
+    }
+    CHECK(x.navigations == 0);
+    bb_brc_free(c);
+    bb_agent_free(m);
+    bbf_store_close(x.st);
+    (void)e;
+    (void)cfg;
+}
+
 #if BB_CTL_LIFETIME
 /* PH04-AB-M1-R01 (QA-M1-F02): controller / model lifetime in every teardown order. Built as its own test
  * (test_bridge_lifetime.c includes this file with BB_CTL_LIFETIME=1) so test_bridge_ctl and the QA probes that include
@@ -515,6 +624,11 @@ static void test_teardown(void) {
     /* A: controller freed first, ack in flight */
     c = ctl_new(&x);
     bb_brc_attach(c, m);
+    tick(c, m, &x);
+    {   /* advertised with the input message (persisted for this account + device in the workspace) */
+        char cj[8192];
+        CHECK(bb_brc_context_json(c, cj, sizeof cj) == BBF_OK);
+    }
     snprintf(cat, sizeof cat, "%s", bb_brc_catalogue(c)->digest);
     CHECK(make_request(js[0], sizeof js[0], id[0], x.ws, x.brand, ACC, DEV, "HOME-01", FUTURE, cat));
     block_of(&b, id[0], js[0]);
@@ -605,11 +719,13 @@ int main(void) {
 #if BB_CTL_LIFETIME
     (void)test_context;
     (void)test_lifecycle;
+    (void)test_catalogue_binding;
     test_teardown();
     printf("test_bridge_lifetime: %d checks, %d failed\n", checks, fails);
 #else
     test_context();
     test_lifecycle();
+    test_catalogue_binding();
     printf("test_bridge_ctl: %d checks, %d failed\n", checks, fails);
 #endif
     return fails ? 1 : 0;

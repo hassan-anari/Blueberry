@@ -82,7 +82,8 @@ void bb_br_request_free(bb_br_request *r);
 typedef struct bb_br_local_ctx {
     char account_id[37], device_id[37], workspace_id[37], brand_id[37];
     const bb_br_catalogue *catalogue;   /* the catalogue whose digest the desktop advertised (may differ from now) */
-    const char *advertised_digest;      /* digest sent with the input message ("" unknown) */
+    const char *advertised_digest;      /* digest sent with the input message; "" unknown -> refused catalogue_unverified;
+                                         * NULL: not checked (fixtures / unit tests only; the controller always passes it) */
     int64_t now_unix_ms;
     void *user;
     int (*route_available)(void *user, const char *route_id);   /* 1 AVAILABLE in this build */

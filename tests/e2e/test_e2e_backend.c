@@ -316,6 +316,45 @@ static int r7_post(r7 *x, const char *path, const char *body, char *out, size_t 
     return rd.http;
 }
 /* opens a proposal in the model (as OV-04 does), approves it quoting the exact digest shown, waits for the outcome */
+/* PH04-AB-M1-R01 R2 (QA-M1-F01): the first explicit sync after a server-side change (approval / revert). The live scope
+ * stream may already have started a round for the same revision (sync.changed -> stream_pull_due -> bb_online_sync_now
+ * in bb_online_tick); an explicit sync_now then answers BBF_E_BUSY "a sync round is already running" (documented
+ * behaviour, unchanged). The step stays strict: an explicit round must be accepted and reach idle, and the item must
+ * then hold the revision. BUSY is accepted for the first call ONLY while a round is verifiably running (state
+ * "syncing"); that round is waited for and the explicit round is requested again. Every attempt is printed (R6-DIAG)
+ * so the Windows evidence names the concrete cause of a failure (refused while running / round never idle). */
+static int r6_sync(const char *label) {
+    bbf_error e;
+    char *sj = sync_json(), *stj = bb_online_stream_json(g_on, NULL);
+    int rc, running, ok, waited = 0;
+    double t0 = bbf_now();
+    running = sj && strstr(sj, "\"state\":\"syncing\"") != NULL;
+    printf("  R6-DIAG %s before: running=%d sync=%s stream=%s\n", label, running, sj ? sj : "null", stj ? stj : "null");
+    bbf_free(sj);
+    bbf_free(stj);
+    memset(&e, 0, sizeof e);
+    rc = bb_online_sync_now(g_on, &e);
+    printf("  R6-DIAG %s sync_now#1 rc=%s (%s)\n", label, bbf_status_name(rc), e.message);
+    if (rc == BBF_E_BUSY) {
+        sj = sync_json();
+        running = sj && strstr(sj, "\"state\":\"syncing\"") != NULL;
+        bbf_free(sj);
+        if (!running) { printf("  R6-DIAG %s BUSY without a running round\n", label); return 0; }
+        waited = idle(60000);   /* the stream-triggered round for the same revision */
+        printf("  R6-DIAG %s cause=stream_round_running waited_idle=%d after %.2fs\n", label, waited, bbf_now() - t0);
+        if (!waited) return 0;
+        memset(&e, 0, sizeof e);
+        rc = bb_online_sync_now(g_on, &e);
+        printf("  R6-DIAG %s sync_now#2 rc=%s (%s)\n", label, bbf_status_name(rc), e.message);
+    }
+    ok = rc == BBF_OK && idle(60000);
+    sj = sync_json();
+    stj = bb_online_stream_json(g_on, NULL);
+    printf("  R6-DIAG %s result ok=%d after %.2fs sync=%s stream=%s\n", label, ok, bbf_now() - t0, sj ? sj : "null", stj ? stj : "null");
+    bbf_free(sj);
+    bbf_free(stj);
+    return ok;
+}
 static int r7_approve(r7 *x, const char *pid, const char *digest) {
     double until = bbf_now() + 30;
     const bb_ag_proposal *p = NULL;
@@ -847,8 +886,8 @@ int main(void) {
         }
         /* 3. review + exact-digest approval through the model (the OV-04 path) -> server revision */
         CHECK(r7_approve(x, pid, dg));
-        /* 4. sync brings the new revision to this device */
-        CHECK(bb_online_sync_now(g_on, &e) == BBF_OK && idle(60000));
+        /* 4. sync brings the new revision to this device (an explicit round; see r6_sync) */
+        CHECK(r6_sync("approve"));
         j = bbf_entity_get_json(g_ctx->workspace, &sc1, "content_item", c1, NULL);
         CHECK(has(j, "r6 approved"));
         bbf_free(j);
@@ -870,7 +909,7 @@ int main(void) {
             r7_json_str(body, "digest", rdg, sizeof rdg);
             CHECK(has(body, "proposal.revert") && rid[0] && rdg[0]);
             CHECK(r7_approve(x, rid, rdg));
-            CHECK(bb_online_sync_now(g_on, &e) == BBF_OK && idle(60000));
+            CHECK(r6_sync("revert"));
             j = bbf_entity_get_json(g_ctx->workspace, &sc1, "content_item", c1, NULL);
             CHECK(!has(j, "r6 approved") && has(j, title0));
             bbf_free(j);

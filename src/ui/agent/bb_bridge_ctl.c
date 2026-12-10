@@ -30,7 +30,11 @@ struct bb_brc {
     struct bbf_store *st;
     bb_br_store ls;
     bb_br_catalogue cat;
-    char advertised[65];
+    /* PH04-AB-M1-R01 R4 (QA-M1-F05): the catalogue digest this desktop advertised (EXECUTION_PROTOCOL §12.4) and the
+     * account / device it was advertised under. Kept across rebinds of the same account + device, persisted in the open
+     * workspace (agent.la.adv/<account>/<device>) and restored from it after a restart / reopen. Unknown (""): the gate
+     * refuses with catalogue_unverified until a send establishes it again — never skipped. */
+    char advertised[65], adv_acc[37], adv_dev[37];
     brc_entry e[BRC_MAX];
     bb_brc_stats stats;
     /* PH04-AB-M1-R01 (QA-M1-F02): the model whose raw requests / context provider reference this controller. Set when
@@ -108,6 +112,35 @@ static void attach(bb_brc *c, bb_agent *m) {
     bb_agent_raw_owner(m, c, model_gone);
 }
 
+/* ------------------------------------------------------------------ advertised catalogue identity (R4) */
+static int hex64(const char *v) {
+    int i;
+    if (!v || strlen(v) != 64) return 0;
+    for (i = 0; i < 64; i++) if (!((v[i] >= '0' && v[i] <= '9') || (v[i] >= 'a' && v[i] <= 'f'))) return 0;
+    return 1;
+}
+static void adv_key(const bb_brc *c, char *k, size_t cap) { snprintf(k, cap, "agent.la.adv/%s/%s", c->acc, c->dev); }
+/* durable copy in the open workspace for the bound account + device (best effort: a failed write leaves the memory
+ * value, and a later restart without it refuses truthfully rather than skipping the comparison) */
+static void adv_persist(bb_brc *c) {
+    char k[128];
+    if (!c->bound || !c->advertised[0] || strcmp(c->adv_acc, c->acc) || strcmp(c->adv_dev, c->dev) || !c->ls.set) return;
+    adv_key(c, k, sizeof k);
+    c->ls.set(c->ls.user, k, c->advertised);
+}
+static void adv_restore(bb_brc *c) {
+    char k[128], *v;
+    if (!c->bound || c->advertised[0] || !c->ls.get) return;
+    adv_key(c, k, sizeof k);
+    v = c->ls.get(c->ls.user, k);
+    if (v && hex64(v)) {
+        bbf_strlcpy(c->advertised, v, sizeof c->advertised);
+        bbf_strlcpy(c->adv_acc, c->acc, sizeof c->adv_acc);
+        bbf_strlcpy(c->adv_dev, c->dev, sizeof c->adv_dev);
+    }
+    free(v);
+}
+
 /* ------------------------------------------------------------------ lifecycle */
 bb_brc *bb_brc_new(const bb_brc_env *env) {
     bb_brc *c = (bb_brc *)calloc(1, sizeof *c);
@@ -146,6 +179,9 @@ int bb_brc_context_json(void *ctl, char *out, size_t cap) {
     build_catalogue(c);
     if (bb_br_send_context_json(surface && surface[0] ? surface : NULL, &c->cat, dev, out, cap) != BBF_OK) return BBF_E_ARG;
     bbf_strlcpy(c->advertised, c->cat.digest, sizeof c->advertised);
+    bbf_strlcpy(c->adv_acc, acc, sizeof c->adv_acc);
+    bbf_strlcpy(c->adv_dev, dev, sizeof c->adv_dev);
+    adv_persist(c);
     return BBF_OK;
 }
 
@@ -166,10 +202,13 @@ static void rebind(bb_brc *c, int signed_in, const char *acc, const char *dev, s
     bbf_strlcpy(c->ws, st ? ws : "", sizeof c->ws);
     bbf_strlcpy(c->brand, st ? brand : "", sizeof c->brand);
     c->st = st;
-    c->advertised[0] = 0;
+    /* R4: what was advertised stays known only for the same account + device (another identity never inherits it) */
+    if (!signed_in || strcmp(c->adv_acc, c->acc) || strcmp(c->adv_dev, c->dev)) c->advertised[0] = c->adv_acc[0] = c->adv_dev[0] = 0;
     c->bound = signed_in && st && ws[0] && brand[0] && dev[0];
     if (!c->bound) return;
     bb_br_store_workspace(&c->ls, st);
+    if (c->advertised[0]) adv_persist(c);   /* advertised before this workspace was bound: it binds requests for it too */
+    else adv_restore(c);                    /* restart / reopen: the durable admitted value, else unknown (refused) */
     /* start-up / workspace-open recovery: decide interrupted dispatches without re-executing, then pick up every row
      * this account still owes the server an acknowledgement or an outcome for (reports for other accounts stay queued
      * in their rows and are never sent under this account: §12.5) */

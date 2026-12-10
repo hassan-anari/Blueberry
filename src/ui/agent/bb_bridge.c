@@ -268,8 +268,11 @@ const char *bb_br_gate(const bb_br_request *r, const bb_br_local_ctx *c) {
     if (strcmp(r->workspace_id, c->workspace_id) != 0 || strcmp(r->brand_id, c->brand_id) != 0) return "scope_changed";
     if (c->now_unix_ms >= r->expires_unix_ms) return "expired";
     if (strcmp(r->policy_version, BB_BR_POLICY_VERSION) != 0) return "policy_changed";
-    if (c->advertised_digest && c->advertised_digest[0] && strcmp(r->catalogue_digest, c->advertised_digest) != 0)
-        return "catalogue_changed";
+    /* §12.4: compared with the digest the desktop advertised. NULL: the caller keeps no advertised state (fixtures /
+     * unit tests of other rules only); "": a caller that keeps it but cannot establish it now (rebind with no durable
+     * value, QA-M1-F05) refuses rather than skipping the comparison */
+    if (c->advertised_digest && !c->advertised_digest[0]) return "catalogue_unverified";
+    if (c->advertised_digest && strcmp(r->catalogue_digest, c->advertised_digest) != 0) return "catalogue_changed";
     s = bb_br_catalogue_find(c->catalogue, r->op);
     if (!s || s->op_version != r->op_version) return "op_unknown";
     if (strcmp(s->state, "ready") != 0 && strcmp(s->state, "busy") != 0) return "op_not_ready";

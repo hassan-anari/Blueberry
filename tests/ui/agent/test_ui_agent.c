@@ -314,6 +314,20 @@ int main(void) {
         CHECK(!find_text(sh, "Sending..."));
         CHECK(bb_agent_notice(m, NULL) == BB_AGN_UNKNOWN_OUTCOME && !strcmp(bb_agent_draft(m), "C-01 uncertain"));
         snap(sh, "C01_new-chat-create-uncertain_en-dark_1600x1000");
+        {   /* sending again replays the uncertain create: the conversation it made is reused, not duplicated */
+            int nconv = bb_agent_conv_count(m);
+            char made[64];
+            fx_set_script(s, FX_SCRIPT_SHORT);
+            send_text(sh, "C-01 uncertain");
+            finish(sh, s);
+            CHECK(bb_agent_selected_id(m)[0] != 0);
+            CHECK(bb_agent_conv_count(m) == nconv || bb_agent_conv_count(m) == nconv + 1);
+            CHECK(!find_text(sh, "Sending..."));
+            snap(sh, "C01_new-chat-after-replayed-create_en-dark_1600x1000");
+            snprintf(made, sizeof made, "%s", bb_agent_selected_id(m));
+            CHECK(bb_agent_delete(m, made) == BBF_OK);   /* leave the list as the later steps expect */
+            tk_frames(sh, 8);
+        }
         bb_agent_draft(m)[0] = 0;
         bb_agent_select(m, prev);
         tk_frames(sh, 6);

@@ -1,0 +1,90 @@
+# engines/semantic — PH06-J01 Persian subtitle semantic component (J-SEMANTIC). Standalone build, not part of the Core
+# build. C99. Targets:
+#   bbsem            static library (component-private interface include/bbsem.h) — PRODUCT variant: Rules only at
+#                    runtime level; every executable runtime plugin is refused (PH06-J02 R5, D4 not adopted)
+#   bbsem_eng        same sources with BBSEM_ENGINEERING_RUNTIME (loads runtime plugins) — engineering/test tools only
+#   bbsem_testpins   BBSEM_TEST_PINS + BBSEM_ENGINEERING_RUNTIME (fake fixture model pins) — tests only, never shipped
+#   bbsem_cli        engineering/test CLI (bbsem.exe), linked with bbsem_eng
+#   bbsem_gate_probe product-variant probe: proves the product library refuses runtime plugins
+#   bbsem_tests      component tests (fake provider)
+#   bbss_fake        fake provider plugin (tests only)
+#   bbss_ort         ONNX Runtime comparison plugin (TB-016 only; needs BBSEM_ORT_INCLUDE)
+# The Tract provider plugin is built with cargo (providers/tract). cJSON 1.7.18 is fetched with the SHA-256 pinned in
+# cmake/BBDepsLock.cmake (same lock as the Core build).
+cmake_minimum_required(VERSION 3.24)
+project(blueberry_semantic C)
+
+set(BBSEM_ORT_INCLUDE "" CACHE PATH "onnxruntime include dir (TB-016 comparison plugin; optional)")
+set(BBSEM_DEPS_DIR "${CMAKE_BINARY_DIR}/_deps" CACHE PATH "download cache")
+
+include(${CMAKE_CURRENT_LIST_DIR}/../../cmake/BBDepsLock.cmake)
+set(_cj_tgz ${BBSEM_DEPS_DIR}/cjson-1.7.18.tar.gz)
+if(NOT EXISTS ${_cj_tgz})
+  file(DOWNLOAD ${BB_CJSON_URL} ${_cj_tgz} EXPECTED_HASH SHA256=${BB_CJSON_SHA256} TLS_VERIFY ON)
+endif()
+file(SHA256 ${_cj_tgz} _cj_sha)
+if(NOT _cj_sha STREQUAL BB_CJSON_SHA256)
+  message(FATAL_ERROR "cJSON archive hash mismatch")
+endif()
+if(NOT EXISTS ${BBSEM_DEPS_DIR}/cJSON-1.7.18/cJSON.c)
+  file(ARCHIVE_EXTRACT INPUT ${_cj_tgz} DESTINATION ${BBSEM_DEPS_DIR})
+endif()
+set(CJ ${BBSEM_DEPS_DIR}/cJSON-1.7.18)
+
+set(BBSEM_C99 C_STANDARD 99 C_STANDARD_REQUIRED ON C_EXTENSIONS OFF)
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+  set(BBSEM_WARN -Wall -Wextra -Wno-unused-parameter)
+endif()
+
+add_library(bbsem_cjson STATIC ${CJ}/cJSON.c)
+target_include_directories(bbsem_cjson SYSTEM PUBLIC ${CJ})
+set_target_properties(bbsem_cjson PROPERTIES ${BBSEM_C99})
+
+set(BBSEM_SRC src/bbsem_core.c src/bbsem_input.c src/bbsem_model.c src/bbsem_plat.c src/bbsem_rules.c src/bbsem_sha256.c
+              src/bbsem_text.c src/bbsem_wordpiece.c)
+function(bbsem_lib name)
+  add_library(${name} STATIC ${BBSEM_SRC})
+  target_include_directories(${name} PUBLIC include PRIVATE src)
+  target_link_libraries(${name} PUBLIC bbsem_cjson)
+  target_compile_options(${name} PRIVATE ${BBSEM_WARN})
+  set_target_properties(${name} PROPERTIES ${BBSEM_C99})
+  if(WIN32)
+    target_link_libraries(${name} PUBLIC psapi)
+  else()
+    target_link_libraries(${name} PUBLIC dl pthread m)
+  endif()
+endfunction()
+bbsem_lib(bbsem)
+bbsem_lib(bbsem_eng)
+target_compile_definitions(bbsem_eng PRIVATE BBSEM_ENGINEERING_RUNTIME)
+bbsem_lib(bbsem_testpins)
+target_compile_definitions(bbsem_testpins PRIVATE BBSEM_TEST_PINS BBSEM_ENGINEERING_RUNTIME)
+
+add_executable(bbsem_cli tools/bbsem_cli.c)
+set_target_properties(bbsem_cli PROPERTIES OUTPUT_NAME bbsem ${BBSEM_C99})
+target_link_libraries(bbsem_cli PRIVATE bbsem_eng)
+
+add_executable(bbsem_gate_probe tools/bbsem_gate_probe.c)
+set_target_properties(bbsem_gate_probe PROPERTIES ${BBSEM_C99})
+target_link_libraries(bbsem_gate_probe PRIVATE bbsem)
+target_compile_options(bbsem_gate_probe PRIVATE ${BBSEM_WARN})
+target_compile_options(bbsem_cli PRIVATE ${BBSEM_WARN})
+
+add_executable(bbsem_tests tests/bbsem_tests.c)
+set_target_properties(bbsem_tests PROPERTIES ${BBSEM_C99})
+target_link_libraries(bbsem_tests PRIVATE bbsem_testpins)
+target_compile_definitions(bbsem_tests PRIVATE BBSEM_TEST_PINS)  # tests compare against the pins of the library they link
+target_compile_options(bbsem_tests PRIVATE ${BBSEM_WARN})
+
+add_library(bbss_fake SHARED tests/fake_plugin.c)
+target_include_directories(bbss_fake PRIVATE include)
+set_target_properties(bbss_fake PROPERTIES PREFIX "" ${BBSEM_C99})
+
+if(BBSEM_ORT_INCLUDE)
+  add_library(bbss_ort SHARED providers/ort/bbss_ort.c)
+  target_include_directories(bbss_ort PRIVATE ${BBSEM_ORT_INCLUDE} include)
+  set_target_properties(bbss_ort PROPERTIES PREFIX "" ${BBSEM_C99})
+  if(NOT WIN32)
+    target_link_libraries(bbss_ort PRIVATE dl)
+  endif()
+endif()

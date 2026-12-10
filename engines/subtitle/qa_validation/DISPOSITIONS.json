@@ -1,0 +1,4 @@
+{
+ "_comment": "PH06-IJ-ADOPT01 (E1): checker FAILs that are owner-dispositioned residuals. The report keeps them as FAIL; the gate accepts a FAIL only when its exact (case, check) is listed here with the disposition reference. Anything else fails the job.",
+ "D2R1_rt_literal|roundtrip_exact": "Issue #68 L1 (owner disposition OWNER_DISPOSITION_IQA02.md L1, documented limitation): import_srt strips SRT markup (<b>x</b> -> x); REMEDIATION_ADOPT01.md section 4"
+}

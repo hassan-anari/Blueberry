@@ -11,6 +11,7 @@
 #include "bb_stg_internal.h"
 #include "bb_stg_json.h"
 #include "bb_stg_sync_internal.h"
+#include "bb_stg_policy.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -370,6 +371,7 @@ static int write_entry(bbf_store *s, const bbf_scope *sc, const char *kind, cons
     if (undo && (prev_rev < 0 || (prev_sha && prev_sha[0] && !sha_ok(prev_sha))))
         return bbf_err(err, BBF_E_ARG, "storage", "the expected previous revision is (rev >= 0, sha256 = 64 lowercase hex or empty)");
     if (!actor_ok(actor)) return bbf_err(err, BBF_E_ARG, "storage", "actor must be 1..200 bytes without control characters");
+    if ((rc = bb_stg_authz(s, "write", err))) return rc;   /* PH03-W02-I02 P-01 (closes QA F-04): before any content outcome */
     if ((rc = bb_stg_wbegin(s, err))) return rc;
     rc = write_core(s, sc, kind, id, undo, src_rev, src_sha, base_rev, base_sha, prev_rev, prev_sha, actor, out, out_op_id, err);
     rc = bb_stg_wend(s, rc, err);

@@ -605,7 +605,7 @@ static void test_approval_rebase(stg_env *v) {
     CHECK(bbf_approval_check(s, &s1, appr, &e) == BBF_OK);
     CHECK((stg_sql_exec(s, "UPDATE approval_binding SET entity_rev=entity_rev+1") & 0xff) == SQLITE_CONSTRAINT);
     /* a local edit conflicts; taking the remote revision changes the content: the approval is stale */
-    CHECK(bb_entity_update(s, &s1, "content_item", cid, 1, r1.sha256, "{\"title\":\"mine\",\"stage\":\"review\"}", NULL, op, &e) == BBF_OK);
+    CHECK(bb_entity_update(s, &s1, "content_item", cid, 1, r1.sha256, "{\"title\":\"mine\",\"stage\":\"draft\"}", NULL, op, &e) == BBF_OK);
     CHECK(bbf_approval_check(s, &s1, appr, &e) == BBF_E_CONFLICT);
     body = claim(s, &s1, 1, got);
     bbf_free(body);
@@ -679,7 +679,7 @@ static void test_public_od1_od4(stg_env *v) {
     CHECK(bbf_approval_grant(s, &s1, cid, crev, "owner", legacy, &e) == BBF_OK);
     CHECK(bbf_approval_check_ref(s, &s1, legacy, &bound, &e) == BBF_OK);   /* m0006 trigger binds it: same ref */
     /* rebase: the head becomes another revision -> stale */
-    CHECK(bbf_entity_update(s, &s1, "content_item", cid, 1, r1.sha256, "{\"title\":\"mine\",\"stage\":\"review\"}", &rr, op, &e) == BBF_OK);
+    CHECK(bbf_entity_update(s, &s1, "content_item", cid, 1, r1.sha256, "{\"title\":\"mine\",\"stage\":\"draft\"}", &rr, op, &e) == BBF_OK);
     CHECK(bbf_approval_check_ref(s, &s1, appr, &bound, &e) == BBF_E_CONFLICT && bound.rev == 1);
     body = claim(s, &s1, 1, got);
     bbf_free(body);

@@ -33,6 +33,11 @@ struct bbf_store {
     volatile int *cancel;            /* cooperative cancel flag (progress handler) */
     char report[2048];
     char rebase_of[37];              /* Phase 03: op id a replacement op being enqueued supersedes ("" = none) */
+    /* PH03-W02-I02 (bb_stg_policy.c) */
+    const char *stage_via;           /* transition path of the write in progress (NULL = a plain writer: /stage is fixed) */
+    int authz_checked;               /* the entry point already checked the authority of this operation */
+    int64_t auth_live_ms;            /* role confirmed by the server in this session (0 = cached only) */
+    char auth_live_account[37];
 };
 
 /* ---------------------------------------------------------------- fs + OS (bb_stg_fs.c) */

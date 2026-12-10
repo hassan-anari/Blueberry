@@ -21,6 +21,9 @@
 #include "bb_stg_sync_internal.h"
 #include "bbf/bbf_storage_sync.h"
 #include "bbf/bbf_storage_revision.h"   /* PROPOSED public form (INTERFACE_DELTA.md) */
+#include "bb_stg_policy.h"
+/* PH03-W02-I02 test migration: stage-changing fixture writes are history of a pre-I02 writer (D-02 refuses them now) */
+#define LEGACY(s, x) do { bb_stg_test_legacy_stage_writes((s), 1); x; bb_stg_test_legacy_stage_writes((s), 0); } while (0)
 #include <stdlib.h>
 #include <string.h>
 
@@ -127,7 +130,7 @@ static void test_read(stg_env *v) {
     memset(&sw, 0, sizeof sw);
     bbf_strlcpy(sw.workspace_id, ws, sizeof sw.workspace_id);
     CHECK(bb_entity_create(s, &s1, "content_item", NULL, d1, cid, &r1, NULL, &e) == BBF_OK);
-    CHECK(bb_entity_update(s, &s1, "content_item", cid, 1, r1.sha256, "{\"title\":\"دوم\",\"stage\":\"review\"}", &r2, NULL, &e) == BBF_OK);
+    LEGACY(s, CHECK(bb_entity_update(s, &s1, "content_item", cid, 1, r1.sha256, "{\"title\":\"دوم\",\"stage\":\"review\"}", &r2, NULL, &e) == BBF_OK));
     /* RD-01 available: verbatim data (unknown member kept), not head, not acknowledged (local), no provenance */
     j = bb_entity_revision_get_json(s, &s1, "content_item", cid, 1, r1.sha256, &e);
     CHECK(j != NULL);
@@ -279,7 +282,7 @@ static void test_vectors(stg_env *v) {
             bbf_strlcpy(rs.sha256, ssha, sizeof rs.sha256);
         } else {
             CHECK(bb_entity_create(s, &s1, kind, NULL, src, id, &rs, NULL, &e) == BBF_OK);
-            CHECK(bb_entity_update(s, &s1, kind, id, rs.rev, rs.sha256, head, &rh, NULL, &e) == BBF_OK);
+            LEGACY(s, CHECK(bb_entity_update(s, &s1, kind, id, rs.rev, rs.sha256, head, &rh, NULL, &e) == BBF_OK));
         }
         CHECK(!strcmp(rs.sha256, ssha) && !strcmp(rh.sha256, hsha));
         before = counts(s);
@@ -327,7 +330,7 @@ static void test_restore(stg_env *v) {
     pr.rev = r1.rev;
     bbf_strlcpy(pr.sha256, r1.sha256, sizeof pr.sha256);
     CHECK(bbf_approval_grant_ref(s, &s1, cid, &pr, "owner", appr, &e) == BBF_OK);
-    CHECK(bb_entity_update(s, &s1, "content_item", cid, 1, r1.sha256, "{\"title\":\"later edit\",\"stage\":\"review\",\"tags\":[]}", &r2, op, &e) == BBF_OK);
+    LEGACY(s, CHECK(bb_entity_update(s, &s1, "content_item", cid, 1, r1.sha256, "{\"title\":\"later edit\",\"stage\":\"review\",\"tags\":[]}", &r2, op, &e) == BBF_OK));
     CHECK(drain(s, &s1, &seq) >= 1);
     /* RS-01 stale base: rev only, digest only, both -> CONFLICT, nothing written, no outbox op, outs cleared */
     before = counts(s);
@@ -386,7 +389,7 @@ static void test_restore(stg_env *v) {
     /* RS-05 equal digest restore: restoring onto stage draft would reproduce r1's digest exactly, yet approval stays stale */
     {
         bb_rev_ref r4, r5;
-        CHECK(bb_entity_update(s, &s1, "content_item", cid, 3, r3.sha256, "{\"title\":\"x\",\"stage\":\"draft\",\"tags\":[]}", &r4, op, &e) == BBF_OK);
+        LEGACY(s, CHECK(bb_entity_update(s, &s1, "content_item", cid, 3, r3.sha256, "{\"title\":\"x\",\"stage\":\"draft\",\"tags\":[]}", &r4, op, &e) == BBF_OK));
         CHECK(bb_entity_restore(s, &s1, "content_item", cid, 1, r1.sha256, 4, r4.sha256, "owner", &r5, op, &e) == BBF_OK);
         CHECK(r5.rev == 5 && !strcmp(r5.sha256, r1.sha256));   /* same digest, new revision identity */
         {
@@ -435,7 +438,7 @@ static void test_undo(stg_env *v) {
     if (!s) { CHECK(0); return; }
     CHECK(bb_entity_create(s, &s1, "content_item", NULL, "{\"title\":\"before agent\",\"stage\":\"draft\"}", cid, &r1, NULL, &e) == BBF_OK);
     /* the "agent" change r1 -> r2 (applied result = r2) */
-    CHECK(bb_entity_update(s, &s1, "content_item", cid, 1, r1.sha256, "{\"title\":\"agent title\",\"stage\":\"scripting\"}", &r2, NULL, &e) == BBF_OK);
+    LEGACY(s, CHECK(bb_entity_update(s, &s1, "content_item", cid, 1, r1.sha256, "{\"title\":\"agent title\",\"stage\":\"scripting\"}", &r2, NULL, &e) == BBF_OK));
     /* UN-01 previous_mismatch / argument checks */
     before = counts(s);
     CHECK(bb_entity_undo(s, &s1, "content_item", cid, 2, r2.sha256, 1, r2.sha256, "agent-undo", &out, op, &e) == BBF_E_CONFLICT && stg_contains(e.message, "previous_mismatch"));
@@ -466,7 +469,7 @@ static void test_undo(stg_env *v) {
         /* UN-05 only stage-controlled fields changed -> nothing_to_undo */
         {
             bb_rev_ref st;
-            CHECK(bb_entity_update(s, &s1, "content_item", cid, u.rev, u.sha256, "{\"title\":\"agent 2\",\"stage\":\"editing\",\"tags\":[\"user\"]}", &st, NULL, &e) == BBF_OK);
+            LEGACY(s, CHECK(bb_entity_update(s, &s1, "content_item", cid, u.rev, u.sha256, "{\"title\":\"agent 2\",\"stage\":\"editing\",\"tags\":[\"user\"]}", &st, NULL, &e) == BBF_OK));
             CHECK(bb_entity_undo(s, &s1, "content_item", cid, st.rev, st.sha256, u.rev, u.sha256, "agent-undo", &out, op, &e) == BBF_E_STATE
                   && stg_contains(e.message, "nothing_to_undo"));
             CHECK(counts(s) == before + 1000000);   /* only the stage edit itself */

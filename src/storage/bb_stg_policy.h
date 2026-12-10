@@ -1,0 +1,50 @@
+/* PH03-W02-I02 storage-private: content-stage gate, authority, transitions, approval, brief uniqueness (bb_stg_policy.c).
+ * Not a public interface (no include/bbf header; proposal only, INTERFACE_DELTA.md N-7..N-12). */
+#ifndef BB_STG_POLICY_H
+#define BB_STG_POLICY_H
+#include "bb_storage_sync.h"
+
+#define BB_AUTHORITY_MAX_AGE_MS (30LL * 24 * 3600 * 1000)   /* permission_cache_max_age (proposed): 30 days */
+
+/* gate(from, to, via, linked) -> "ok" or a refusal code (tests/storage/fixtures/content_stage_vectors.json) */
+const char *bb_stage_gate(const char *from, const char *to, const char *via, int linked);
+const char *bb_stage_create_gate(const char *stage);
+const char *bb_stage_edge_event(const char *from, const char *to);   /* the edge's `on`, NULL when no edge */
+const char *bb_role_actions(const char *role);                       /* " a b c " (roles.v1 order); contributor = editor */
+
+typedef struct bb_authority {
+    char basis[24];      /* local_owner | linked_cached | linked_live | unknown */
+    char role[16];       /* "" when unknown */
+    char account_id[37];
+    char reason[32];     /* unknown: no_authority | other_account | signed_out | stale | unlink_unconfirmed */
+    int64_t as_of_ms;
+} bb_authority;
+int bb_store_authority(bbf_store *s, bb_authority *out);
+/* role NULL clears (-> unknown); live: confirmed by the server in this session (else cached); account must be the link's */
+int bb_store_set_authority(bbf_store *s, const char *role, int live, const char *account_id, int64_t as_of_ms, bbf_error *err);
+int bb_store_authority_reclaim_local(bbf_store *s, int user_consent, bbf_error *err);
+char *bb_store_authority_json(bbf_store *s, bbf_error *err);
+int bb_stg_authz(bbf_store *s, const char *action, bbf_error *err);   /* BBF_E_FORBIDDEN "permission_unknown:"/"forbidden:" */
+
+int bb_content_stage_set(bbf_store *s, const bbf_scope *sc, const char *content_id, int64_t base_rev, const char *base_sha256,
+                         const char *to_stage, bb_rev_ref *out, char out_op_id[37], bbf_error *err);
+char *bb_content_stage_check_json(bbf_store *s, const bbf_scope *sc, const char *content_id, int64_t base_rev, const char *base_sha256,
+                                  const char *to_stage, bbf_error *err);
+int bb_content_create_staged(bbf_store *s, const bbf_scope *sc, const char *data_json, const char *to_stage, char out_id[37],
+                             bb_rev_ref *out, bbf_error *err);
+int bb_content_approve(bbf_store *s, const bbf_scope *sc, const char *content_id, int64_t displayed_rev, const char *displayed_sha256,
+                       const char *approver, bb_rev_ref *out, char out_approval_id[37], char out_op_id[37], bbf_error *err);
+char *bb_content_approval_state_json(bbf_store *s, const bbf_scope *sc, const char *content_id, bbf_error *err);
+char *bb_brief_duplicates_json(bbf_store *s, const bbf_scope *sc, bbf_error *err);
+
+/* internal hooks */
+struct bb_stg_head;
+int bb_stg_policy_write(bbf_store *s, const bbf_scope *sc, const char *kind, const char *id, const char *op, const char *origin,
+                        const struct bb_stg_head *h, const char *data_json, char **out_data, bbf_error *err);
+int bb_stg_authority_on_link(bbf_store *s, bbf_error *err);
+int bb_stg_after_revoke(bbf_store *s, const bbf_scope *sc, const char *content_id, bbf_error *err);
+int bb_stg_demote(bbf_store *s, const bbf_scope *sc, const char *content_id, bbf_error *err);
+#ifdef BB_STG_TEST_HOOKS
+void bb_stg_test_legacy_stage_writes(bbf_store *s, int on);
+#endif
+#endif

@@ -4,6 +4,7 @@
  * purge. No network activity: the transport (A) sends the bodies built here and hands back result items / pages.
  * New for Phase 03. */
 #include "bb_stg_sync_internal.h"
+#include "bb_stg_policy.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -238,6 +239,7 @@ int bb_sync_link(bbf_store *s, const char *account_id, const char *tenant_id, co
     rc = bb_stg_step_done(bb_stg_prep(s->db, "UPDATE sync_state SET link_state='linked', account_id=?, tenant_id=?, device_id=?, linked_ms=?, paused_reason=NULL,"
                                              " updated_ms=? WHERE workspace_id=?", "sssIIs", account_id, tenant_id, device_id, bbf_unix_ms(), bbf_unix_ms(), s->id));
     if (rc) rc = bb_stg_map(s->db, rc, err, "link");
+    if (!rc) rc = bb_stg_authority_on_link(s, err);   /* PH03-W02-I02 P-01 (bb_stg_policy.c) */
     /* queue every never-acknowledged live entity: workspace, brands, profiles, then the rest by creation */
     if (!rc) st = bb_stg_prep(s->db, "SELECT kind, id, brand_id, rev, sha256 FROM entity_head WHERE workspace_id=? AND synced_rev IS NULL AND deleted_ms IS NULL"
                                      " ORDER BY CASE kind WHEN 'workspace' THEN 0 WHEN 'brand' THEN 1 WHEN 'brand_profile' THEN 2 ELSE 3 END, created_ms, id", "s", s->id);
@@ -816,6 +818,7 @@ int bb_conflict_resolve(bbf_store *s, const bbf_scope *sc, const char *conflict_
     bb_stg_head h;
     if (out_op_id) out_op_id[0] = 0;
     if ((rc = need_sync_sc(s, sc, err))) return rc;
+    if ((rc = bb_stg_authz(s, "write", err))) return rc;   /* PH03-W02-I02 P-01 */
     if (!bb_stg_valid_id(conflict_id) || !resolution) return bbf_err(err, BBF_E_ARG, "storage", "invalid conflict resolution");
     if (strcmp(resolution, "take_remote") && strcmp(resolution, "keep_local") && strcmp(resolution, "merged"))
         return bbf_err(err, BBF_E_ARG, "storage", "resolution must be take_remote, keep_local or merged");
@@ -891,8 +894,10 @@ int bb_conflict_resolve(bbf_store *s, const bbf_scope *sc, const char *conflict_
         if (!rc && strcmp(resolution, "take_remote")) {
             const char *doc = !strcmp(resolution, "merged") ? data_json : (data_json ? data_json : mine);
             bbf_strlcpy(s->rebase_of, op_id, sizeof s->rebase_of);   /* F-2: the new op is a replacement: op-id key, audit link */
+            s->stage_via = "resolve";   /* PH03-W02-I02: a resolution chooses between two valid revisions (bb_stg_policy.c) */
             if (mine_deleted) rc = bb_stg_entity_write(s, sc, entity, eid, "delete", NULL, rrev, rsha, "local", 1, 1, out, out_op_id, err);
             else rc = bb_stg_entity_write(s, sc, entity, eid, "update", doc, rrev, rsha, !strcmp(resolution, "merged") ? "merge" : "local", 1, 1, out, out_op_id, err);
+            s->stage_via = NULL;
         } else if (!rc && out) { out->rev = rrev; bbf_strlcpy(out->sha256, rsha, sizeof out->sha256); }
         s->rebase_of[0] = 0;
         bbf_free(mine);

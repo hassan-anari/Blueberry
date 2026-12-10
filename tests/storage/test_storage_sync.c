@@ -109,9 +109,9 @@ static void test_link_and_queue(stg_env *v) {
     int64_t seq = 0;
     if (!mk(v, &w, 0)) { CHECK(0); return; }
     /* local-only workspaces never need an account and queue nothing */
-    CHECK(bb_entity_create(w.s, &w.sc, "content_item", NULL, "{\"title\":\"local\",\"stage\":\"planned\",\"x_future\":{\"keep\":[1,2]}}", cid, &r1, op, &e) == BBF_OK);
+    CHECK(bb_entity_create(w.s, &w.sc, "content_item", NULL, "{\"title\":\"local\",\"stage\":\"draft\",\"x_future\":{\"keep\":[1,2]}}", cid, &r1, op, &e) == BBF_OK);
     CHECK(op[0] == 0 && stg_sql_int(w.s, "SELECT count(*) FROM pending_operation") == 0);
-    CHECK(bb_entity_update(w.s, &w.sc, "content_item", cid, 1, r1.sha256, "{\"title\":\"local 2\",\"stage\":\"planned\",\"x_future\":{\"keep\":[1,2]}}", &r2, op, &e) == BBF_OK);
+    CHECK(bb_entity_update(w.s, &w.sc, "content_item", cid, 1, r1.sha256, "{\"title\":\"local 2\",\"stage\":\"draft\",\"x_future\":{\"keep\":[1,2]}}", &r2, op, &e) == BBF_OK);
     CHECK(bb_sync_push_begin(w.s, &w.sc, bbf_unix_ms(), 10, &e) == NULL && e.code == BBF_E_STATE);
     /* link: workspace, both brands and the content chain (rev 1 create, rev 2 update) are queued in order */
     CHECK(bb_sync_link(w.s, ACC, TEN, DEV, &e) == BBF_OK);
@@ -140,7 +140,7 @@ static void test_link_and_queue(stg_env *v) {
     CHECK_EQ_INT(stg_sql_int(w.s, "SELECT count(*) FROM pending_operation WHERE state<>'succeeded'"), 0);
     CHECK_EQ_INT(stg_sql_int(w.s, "SELECT count(*) FROM entity_head WHERE synced_rev=rev AND synced_sha256=sha256"), 4);
     /* the database refuses a non-exact ACK even through raw SQL */
-    CHECK(bb_entity_update(w.s, &w.sc, "content_item", cid, 2, r2.sha256, "{\"title\":\"3\",\"stage\":\"planned\"}", NULL, op, &e) == BBF_OK && op[0]);
+    CHECK(bb_entity_update(w.s, &w.sc, "content_item", cid, 2, r2.sha256, "{\"title\":\"3\",\"stage\":\"draft\"}", NULL, op, &e) == BBF_OK && op[0]);
     {
         char sql[300];
         snprintf(sql, sizeof sql, "UPDATE pending_operation SET state='succeeded', acked_rev=entity_rev, acked_sha256='%064d' WHERE op_id='%s'", 0, op);
@@ -241,7 +241,7 @@ static void test_take_remote_keep_local_tombstone(stg_env *v) {
     if (!mk(v, &w, 1)) { CHECK(0); return; }
     CHECK(bb_entity_create(w.s, &w.sc, "content_item", NULL, "{\"title\":\"t\",\"stage\":\"draft\"}", cid, &r1, NULL, &e) == BBF_OK);
     ack_all(&w, &w.sc, &seq);
-    CHECK(bb_entity_update(w.s, &w.sc, "content_item", cid, 1, r1.sha256, "{\"title\":\"local\",\"stage\":\"filming\"}", NULL, op, &e) == BBF_OK);
+    CHECK(bb_entity_update(w.s, &w.sc, "content_item", cid, 1, r1.sha256, "{\"title\":\"local\",\"stage\":\"draft\"}", NULL, op, &e) == BBF_OK);
     push_one(&w, op, got);
     ent = entity_json("content_item", cid, w.ws, w.brand, 2, "{\"title\":\"remote\",\"stage\":\"editing\"}", DEV);
     snprintf(res, sizeof res, "{\"op_id\":\"%s\",\"status\":\"conflict\",\"reason\":\"future_reason\",\"server_head\":%s,\"merge\":null}", op, ent);

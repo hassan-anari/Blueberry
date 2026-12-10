@@ -4,6 +4,7 @@
  * functions); Phase 02 keeps only identity/title/status (feature fields are Phase 03 extensions via new migrations). */
 #include "bb_stg_internal.h"
 #include "bb_stg_sync_internal.h"
+#include "bb_stg_policy.h"
 #include <string.h>
 
 #define SNAPSHOT_SQL "json_object('id',id,'title',title,'status',status,'rev',rev,'created_ms',created_ms,'updated_ms',updated_ms,'deleted_ms',deleted_ms)"
@@ -237,6 +238,7 @@ int bbf_approval_grant(bbf_store *s, const bbf_scope *sc, const char *content_id
         return bbf_err(err, BBF_E_ARG, "storage", "invalid approval");
     rc = locate(s, sc, "content_item", content_id, err);
     if (rc) return rc;
+    if (s->schema >= BB_STG_SCHEMA_SYNC && (rc = bb_stg_authz(s, "approve", err))) return rc;   /* PH03-W02-I02 P-01 */
     if (purged_rev(s, content_id, content_rev)) return bbf_err(err, BBF_E_STATE, "storage", "revision payload was purged: it cannot be approved");
     if (bb_stg_uuid(out_id)) return bbf_err(err, BBF_E_INTERNAL, "storage", "no OS randomness for ids");
     rc = bb_stg_wbegin(s, err);
@@ -257,12 +259,18 @@ int bbf_approval_revoke(bbf_store *s, const bbf_scope *sc, const char *approval_
     if (!bb_stg_valid_id(approval_id)) return bbf_err(err, BBF_E_ARG, "storage", "invalid approval id");
     rc = locate(s, sc, "approval", approval_id, err);
     if (rc) return rc;
+    if (s->schema >= BB_STG_SCHEMA_SYNC && (rc = bb_stg_authz(s, "approve", err))) return rc;   /* PH03-W02-I02 P-01 */
     rc = bb_stg_wbegin(s, err);
     if (rc) return rc;
     rc = bb_stg_step_done(bb_stg_prep(s->db, "UPDATE approval SET revoked_ms=? WHERE id=? AND workspace_id=? AND brand_id=? AND revoked_ms IS NULL",
                                       "Isss", bbf_unix_ms(), approval_id, sc->workspace_id, sc->brand_id));
     if (rc) rc = bb_stg_map(s->db, rc, err, "revoke approval");
     else if (sqlite3_changes(s->db) != 1) rc = bbf_err(err, BBF_E_STATE, "storage", "approval already revoked");
+    if (!rc) {   /* PH03-W02-I02 D-03: revoking the last effective approval of an approved head demotes it in this transaction */
+        char *cid = bb_stg_query_json(s->db, "SELECT content_id FROM approval WHERE id=?", "s", approval_id);
+        if (cid) { s->authz_checked = 1; rc = bb_stg_after_revoke(s, sc, cid, err); s->authz_checked = 0; }
+        bbf_free(cid);
+    }
     return bb_stg_wend(s, rc, err);
 }
 
@@ -344,6 +352,7 @@ int bb_approval_grant_ref(bbf_store *s, const bbf_scope *sc, const char *content
         return bbf_err(err, BBF_E_ARG, "storage", "invalid approval");
     rc = locate(s, sc, "content_item", content_id, err);
     if (rc) return rc;
+    if (!s->authz_checked && (rc = bb_stg_authz(s, "approve", err))) return rc;   /* PH03-W02-I02 P-01 */
     rc = bb_stg_wbegin(s, err);
     if (rc) return rc;
     st = bb_stg_prep(s->db, "SELECT rev, sha256, deleted_ms IS NOT NULL FROM entity_head WHERE kind='content_item' AND id=? AND workspace_id=?"

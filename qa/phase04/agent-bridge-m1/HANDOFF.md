@@ -1,6 +1,6 @@
 # PH04-AB-M1-QA01 — Independent engineering acceptance of Agent Capability Bridge M1 — QA handoff
 
-Status: **PH04-AB-M1-QA02 delta review IN PROGRESS** (target c1f6877 / records f63696f). QA01 verdict (REVIEW.md) stands for 4c78929. QA02-CP1: probes re-pointed to c1f6877, local lifetime + number-domain evidence in evidence/qa02/; next: Linux QA run on c1f6877, DELTA_REVIEW.md, FINAL-M1-DELTA-VERDICT.
+Status: **STOPPED at FINAL-INDEPENDENT-M1-VERDICT** (REVIEW.md). Nothing left in flight for E-QA.
 
 | Field | Value |
 |---|---|

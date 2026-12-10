@@ -26,7 +26,7 @@ Functional test results were not used as a basis for acceptance.
 | AGENT-01 | Agent workspace | PR #67 `phase04/agent-bridge-m1` @1e85a102 | Partial | Good | Good | Partial (S-04 EN mixed reply, S-03) | NOT ACCEPTED (AGENT-01-1) | QA #92 conditional |
 | DIR-01 | Director project / script | Not implemented (tab visible in DIR-03) | — | — | — | — | N/A | Director script |
 | DIR-02 | Location library | Not implemented (tab visible) | — | — | — | — | N/A | — |
-| DIR-03 | Scene editor | PR #86 `phase05/director-studio` @92ff12f9 (+GPU PR #85 no UI delta) | Partial | Good viewport / Fair chrome | Fair (no undo) | Good mirroring; technical names untranslated | NOT ACCEPTED (DIR-03-1/2/3) | asset catalogue display names |
+| DIR-03 | Director scene editor | PR #86 @1a29f4cc (delta 2026-12-11) | Partial | Good viewport; engineering chrome | Fair (no 9:16 frame, no shot strip, per-section Apply) | Mirrored; FA mixed shot labels | NOT ACCEPTED (delta: DM1 DESIGN-BLOCKER, DM2–DM6) | shot renders 9:16 already available |
 | DIR-04 | Shot list / storyboard | Not implemented (tab visible) | — | — | — | — | N/A | — |
 | DIR-05 | Teleprompter | Not implemented | — | — | — | — | N/A | — |
 | MEDIA-01 | Media library | PR #101 `ph06-ma-i01-media-workflow` @8cdd760f | Poor | Fair | Fair | Partial (S-03 digits in filename, S-04) | NOT ACCEPTED (MEDIA-01-1) | poster frames from media engine |
@@ -78,3 +78,5 @@ The first summary row counts the shell and two overlays alongside the 16 desktop
 
 
 > **Delta 2026-12-11 (SUBTITLE-DESIGN-DELTA-VERDICT):** SUB-01…04 re-assessed at PR #93 `08eb3b87` from Windows run 48647396636 / artifact 16457320028; see `SUBTITLE_DESIGN_DELTA.md`. Rows above reflect the delta; the original BB-UX01 counts below are kept as recorded at `3f7866c8`.
+
+> **Delta 2026-12-11 (DIRECTOR-DESIGN-DELTA-VERDICT):** DIR-03 re-assessed at PR #86 `1a29f4cc` from artifact 16458134456; NOT ACCEPTED, DIR-03-1 stands, DIR-03-4 resolved. See `DIRECTOR_DESIGN_DELTA.md`.

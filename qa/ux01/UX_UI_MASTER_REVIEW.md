@@ -89,6 +89,10 @@ Details per axis: [SCREEN_CONFORMANCE_MATRIX.md](SCREEN_CONFORMANCE_MATRIX.md).
   O1, O2, O4, O5, O7, O8 approved; O3 and O6 approved as interim with follow-ups. Record: `SUBTITLE_DESIGN_DELTA.md`.
   Effect on the overall BB-UX01 verdict: design blockers 9 → 7; Not accepted 14 → 10; Conditional 7 → 11.
   The overall verdict remains NOT ACCEPTED for product UX (other blockers stand).
+- **2026-12-11 — DIRECTOR-DESIGN-DELTA-VERDICT: NOT ACCEPTED (design)** for DIR-03 at PR #86 `1a29f4cc`.
+  DIR-03-1 (no 9:16 framing) stands although the engine already renders 9:16; DIR-03-4 (FOV editing) resolved.
+  Remaining: DM1 vertical framing, DM2 shot strip/asset entry, DM3 engineering chrome, DM4 ids/FA labels,
+  DM5 editing model/orbit icons, DM6 1280–1366 layout. Record: `DIRECTOR_DESIGN_DELTA.md`. Counts unchanged.
 
 ## 6. Coordination
 

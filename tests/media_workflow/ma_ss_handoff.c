@@ -7,12 +7,16 @@
  * Media/ASR packages and the canonical Studio packages, real trust gate, real native host, real jobs, real storage):
  *   H01 an existing Studio project with saved manual overrides (highlight + line break) - its stored entities recorded
  *   H02 Media transcribes sp_off.mkv (+12.345 s) with the pinned model; the verified handoff file is exported
- *   H03 the Studio imports that file through bb_ss_import_file (its own import path)
+ *   H03 the Studio imports that file through bb_ss_import_file (its own import path, with the MA-06 dependent patch of
+ *       PR #93 applied in this throw-away tree only: tools/ci/ma06/pr93_ma06_import.patch)
  *   H04 word ids, text, absolute start/end, segment ids, confidence (null kept) equal; source asset id + digest and the
- *       engine/model identity equal; transcript_id equal; content identity reported as the Studio stores it
+ *       engine/model identity equal; transcript_id equal; H04d content identity: the Studio project is on the Media
+ *       content item (no new content item) and the stored Media transcript document is reused (no duplicate document)
  *   H05 the existing project's stored entities (rev + sha + bytes) and its overrides are unchanged
- *   H06 the long (range-parts) transcript: the reassembled whole is offered to the Studio; outcome reported (the Studio
- *       document limit is D-SS-01's decision), nothing partial stored
+ *   H05b overrides on the imported project saved; close + reopen: every word (no truncation), overrides kept;
+ *        importing the same file again reopens that project (nothing created)
+ *   H06 the long (range-parts) transcript: refused explicitly by the Studio (more words than one project edits, D-SS-01
+ *       gated) BEFORE anything is created: documents, content items and projects unchanged
  * usage: ma_ss_handoff ROOT KIT FX PINS DIST... ; writes ROOT/ma_ss.json */
 #include "bb_ui_testkit.h"
 #include "bb_subtitle.h"
@@ -60,6 +64,22 @@ static int settle(int seconds) {   /* frames of the shipped shell + both runtime
     }
     tk_frames(g_sh, 3);
     return 1;
+}
+static int count_json(char *j) { cJSON *a = j ? cJSON_Parse(j) : NULL; int n = cJSON_IsArray(a) ? cJSON_GetArraySize(a) : -1; cJSON_Delete(a); bbf_free(j); return n; }
+static int ndocs(bbf_store *s, const bbf_scope *sc) { bbf_error e; memset(&e, 0, sizeof e); return count_json(bbf_entity_list_json(s, sc, "document", 0, &e)); }
+static int ncontent(bbf_store *s, const bbf_scope *sc) { bbf_error e; memset(&e, 0, sizeof e); return count_json(bbf_content_list_json(s, sc, 0, &e)); }
+static int ntranscript_docs(bbf_store *s, const bbf_scope *sc, const char *tid) {   /* documents holding this transcript_id */
+    bbf_error e; char *j; cJSON *a, *o; int n = 0;
+    memset(&e, 0, sizeof e);
+    j = bbf_entity_list_json(s, sc, "document", 0, &e);
+    a = j ? cJSON_Parse(j) : NULL; bbf_free(j);
+    cJSON_ArrayForEach(o, a) {
+        const cJSON *d = cJSON_GetObjectItemCaseSensitive(o, "data");
+        const char *k = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(d, "doc_kind")), *t = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(cJSON_GetObjectItemCaseSensitive(d, "body"), "transcript_id"));
+        if (k && !strcmp(k, "transcript") && t && !strcmp(t, tid)) n++;
+    }
+    cJSON_Delete(a);
+    return n;
 }
 static char *entity(bbf_store *s, const bbf_scope *sc, const char *id) { bbf_error e; memset(&e, 0, sizeof e); return id && id[0] ? bbf_entity_get_json(s, sc, "document", id, &e) : NULL; }
 static const char *js(const cJSON *o, const char *k) { const char *v = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(o, k)); return v ? v : ""; }
@@ -197,27 +217,33 @@ int main(int argc, char **argv) {
         mtj = bb_ma_transcript_load(ws, &scope, &j, &e);
         mt = mtj ? cJSON_Parse(mtj) : NULL;
         bbf_free(mtj);
-        /* H03 the Studio's own import of the handoff file */
-        bb_ss_import_file(path); settle(180);
-        rep("H03", d->import_status == BBF_OK && d->state == BB_SS_READY && strcmp(d->doc_id, proj1) && d->compose_status == BBF_OK,
-            "Studio import: %s, new project %s (existing %s), compose %s, %d words, %d cues (%s)", bbf_status_name(d->import_status), d->doc_id, proj1,
-            bbf_status_name(d->compose_status), d->nwords, d->ncues, d->import_err);
-        st = studio_transcript();
+        /* H03 the Studio's own import of the handoff file (into the Media content item) */
         {
-            const cJSON *ms = cJSON_GetObjectItemCaseSensitive(mt, "source"), *ss = cJSON_GetObjectItemCaseSensitive(st, "source");
-            const cJSON *me = cJSON_GetObjectItemCaseSensitive(mt, "engine"), *se = cJSON_GetObjectItemCaseSensitive(st, "engine");
-            int w = mt && st && words_equal(mt, st, why, sizeof why);
-            rep("H04a", w, "%s", why);
-            rep("H04b", mt && st && !strcmp(js(ms, "asset_id"), js(ss, "asset_id")) && !strcmp(js(ms, "asset_sha256"), js(ss, "asset_sha256")) &&
-                            !strcmp(js(ms, "asset_sha256"), a.sha256),
-                "source identity kept: asset %s sha %s (Studio %s %s)", js(ms, "asset_id"), js(ms, "asset_sha256"), js(ss, "asset_id"), js(ss, "asset_sha256"));
-            rep("H04c", mt && st && !strcmp(js(me, "package_id"), js(se, "package_id")) && !strcmp(js(me, "package_version"), js(se, "package_version")) &&
-                            !strcmp(js(mt, "transcript_id"), js(st, "transcript_id")) && !strcmp(js(mt, "language"), js(st, "language")),
-                "provenance kept: model %s@%s, transcript_id %s, language %s (Studio %s@%s %s %s)", js(me, "package_id"), js(me, "package_version"),
-                js(mt, "transcript_id"), js(mt, "language"), js(se, "package_id"), js(se, "package_version"), js(st, "transcript_id"), js(st, "language"));
-            /* content identity: reported exactly as the Studio stores it (rebinding is the Studio's import rule, see #93) */
-            rep("H04d", 1, "content identity: Media transcript content_id %s; Studio project content_id %s (%s)", js(mt, "content_id"), d->content_id,
-                !strcmp(js(mt, "content_id"), d->content_id) ? "same content" : "Studio import creates its own content item (coordination item for #93)");
+            int docs0 = ndocs(ws, &scope), cont0 = ncontent(ws, &scope);
+            bb_ss_import_file(path); settle(180);
+            rep("H03", d->import_status == BBF_OK && d->state == BB_SS_READY && strcmp(d->doc_id, proj1) && d->compose_status == BBF_OK && d->import_reused == 1,
+                "Studio import: %s, new project %s (existing %s) bound as %d (1 = existing content item), compose %s, %d words, %d cues (%s)", bbf_status_name(d->import_status),
+                d->doc_id, proj1, d->import_reused, bbf_status_name(d->compose_status), d->nwords, d->ncues, d->import_err);
+            st = studio_transcript();
+            {
+                const cJSON *ms = cJSON_GetObjectItemCaseSensitive(mt, "source"), *ss = cJSON_GetObjectItemCaseSensitive(st, "source");
+                const cJSON *me = cJSON_GetObjectItemCaseSensitive(mt, "engine"), *se = cJSON_GetObjectItemCaseSensitive(st, "engine");
+                int w = mt && st && words_equal(mt, st, why, sizeof why);
+                int docs1 = ndocs(ws, &scope), cont1 = ncontent(ws, &scope), ntd = ntranscript_docs(ws, &scope, js(mt, "transcript_id"));
+                rep("H04a", w, "%s", why);
+                rep("H04b", mt && st && !strcmp(js(ms, "asset_id"), js(ss, "asset_id")) && !strcmp(js(ms, "asset_sha256"), js(ss, "asset_sha256")) &&
+                                !strcmp(js(ms, "asset_sha256"), a.sha256),
+                    "source identity kept: asset %s sha %s (Studio %s %s)", js(ms, "asset_id"), js(ms, "asset_sha256"), js(ss, "asset_id"), js(ss, "asset_sha256"));
+                rep("H04c", mt && st && !strcmp(js(me, "package_id"), js(se, "package_id")) && !strcmp(js(me, "package_version"), js(se, "package_version")) &&
+                                !strcmp(js(mt, "transcript_id"), js(st, "transcript_id")) && !strcmp(js(mt, "language"), js(st, "language")),
+                    "provenance kept: model %s@%s, transcript_id %s, language %s (Studio %s@%s %s %s)", js(me, "package_id"), js(me, "package_version"),
+                    js(mt, "transcript_id"), js(mt, "language"), js(se, "package_id"), js(se, "package_version"), js(st, "transcript_id"), js(st, "language"));
+                rep("H04d", mt && st && !strcmp(js(mt, "content_id"), d->content_id) && !strcmp(js(st, "content_id"), d->content_id) && cont1 == cont0 &&
+                                !strcmp(d->transcript_doc_id, j.transcript_doc_id) && ntd == 1 && docs1 == docs0 + 1,
+                    "content identity: Media content_id %s, Studio project content_id %s, project transcript content_id %s; content items %d -> %d; "
+                    "Studio source transcript doc %s = Media doc %s; documents holding transcript %s: %d; documents %d -> %d (+1 = the project only)",
+                    js(mt, "content_id"), d->content_id, js(st, "content_id"), cont0, cont1, d->transcript_doc_id, j.transcript_doc_id, js(mt, "transcript_id"), ntd, docs0, docs1);
+            }
         }
         cJSON_Delete(st);
         /* H05 the existing project is untouched */
@@ -228,6 +254,31 @@ int main(int argc, char **argv) {
             if (bb_ss_open(proj1) == BBF_OK) { settle(60); ov = d->noverrides; bb_ss_close(); settle(30); }
             rep("H05", same && ov >= 2, "existing project and its transcript byte-identical after the handoff (%s), overrides still %d", same ? "yes" : "NO", ov);
             bbf_free(a1); bbf_free(a2);
+        }
+        /* H05b the imported project: overrides saved, close + reopen without truncation, re-import reopens it */
+        {
+            char pj[37];
+            int nw = cJSON_GetArraySize(cJSON_GetObjectItemCaseSensitive(mt, "words")), ok1, ok2, docs0, cont0, ov = 0, words = 0;
+            cJSON *rt;
+            bb_ss_import_file(path); settle(180);   /* the H03 project is not open after H05: the same import reopens it */
+            bbf_strlcpy(pj, d->doc_id, sizeof pj);
+            ok1 = d->import_status == BBF_OK && d->import_reused == 2 && d->state == BB_SS_READY;
+            if (ok1) { bb_ss_set_override_highlight(2, 1); settle(60); bb_ss_set_override_break(4, 1); settle(60); bb_ss_save(); settle(60); }
+            ok1 = ok1 && d->save_status == BBF_OK;
+            bb_ss_close(); settle(30);
+            if (bb_ss_open(pj) == BBF_OK) { settle(60); ov = d->noverrides; words = d->nwords; }
+            rt = studio_transcript();
+            ok2 = rt && words_equal(mt, rt, why, sizeof why) && words == nw && ov >= 2;
+            cJSON_Delete(rt);
+            bb_ss_close(); settle(30);
+            docs0 = ndocs(ws, &scope); cont0 = ncontent(ws, &scope);
+            bb_ss_import_file(path); settle(180);
+            rep("H05b", ok1 && ok2 && d->import_status == BBF_OK && d->import_reused == 2 && !strcmp(d->doc_id, pj) && d->noverrides >= 2 &&
+                            ndocs(ws, &scope) == docs0 && ncontent(ws, &scope) == cont0,
+                "imported project %s: overrides saved (%s); reopened with %d of %d words, %d overrides (%s); re-import of the same file -> %s bound %d, project %s, "
+                "overrides %d, documents %d -> %d, content items %d -> %d (nothing created)", pj, ok1 ? "yes" : "NO", words, nw, ov, why,
+                bbf_status_name(d->import_status), d->import_reused, d->doc_id, d->noverrides, docs0, ndocs(ws, &scope), cont0, ncontent(ws, &scope));
+            bb_ss_close(); settle(30);
         }
         /* H06 the long (range-parts) transcript handed off: outcome recorded, nothing partial */
         {
@@ -244,11 +295,18 @@ int main(int argc, char **argv) {
             snprintf(lp, sizeof lp, "%s/handoff long.transcript.json", root);
             rc = bb_ma_transcript_export_job(ws, &scope, &lj, lp, &e);
             bb_ss_refresh_projects(); settle(30); before = d->nproj;
-            bb_ss_import_file(lp); settle(300);
-            bb_ss_refresh_projects(); settle(30);
-            rep("H06", rc == BBF_OK && lj.nparts >= 2 && (d->import_status == BBF_OK ? d->nproj == before + 1 : d->nproj == before),
-                "long transcript: %d words in %d parts reassembled and exported (%s); Studio import %s (%s); projects %d -> %d (nothing partial)",
-                lj.transcript_words, lj.nparts, bbf_status_name(rc), bbf_status_name(d->import_status), d->import_err, before, d->nproj);
+            {
+                int docs0 = ndocs(ws, &scope), cont0 = ncontent(ws, &scope), ist;
+                ist = bb_ss_import_file(lp); settle(300);
+                bb_ss_refresh_projects(); settle(30);
+                rep("H06", rc == BBF_OK && lj.nparts >= 2 && lj.parts_state == BB_MA_PARTS_COMPLETE &&
+                                ist == BBF_OK && d->import_status == BBF_E_UNSUPPORTED && strstr(d->import_err, "nothing was created") &&
+                                d->nproj == before && ndocs(ws, &scope) == docs0 && ncontent(ws, &scope) == cont0,
+                    "long transcript: %d words in %d parts (set %s) reassembled and exported (%s); Studio import refused explicitly: %s (%s); "
+                    "projects %d -> %d, documents %d -> %d, content items %d -> %d (nothing created; long-transcript Studio editing stays gated, D-SS-01)",
+                    lj.transcript_words, lj.nparts, lj.parts_set_id, bbf_status_name(rc), bbf_status_name(d->import_status), d->import_err, before, d->nproj,
+                    docs0, ndocs(ws, &scope), cont0, ncontent(ws, &scope));
+            }
         }
         cJSON_Delete(mt);
     }

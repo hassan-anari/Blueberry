@@ -265,16 +265,22 @@ jobs:
         with:
           name: ma06-studio-kit
           path: ma06kit
-      - name: "MA-06 producer -> consumer handoff on a throw-away merge of PR #101 + PR #93 head (nothing of #93 is committed)"
+      - name: "MA-06 producer -> consumer handoff on a throw-away merge of PR #101 + PR #93 head 75aaa9c9 + the MA-06 dependent patch (nothing of #93 is committed or pushed)"
         if: always()
+        env:
+          STUDIO_HEAD: 75aaa9c92804a660db9da1e2f26697f517aff3b4
         run: |
           set +e -o pipefail
           mkdir -p ev/ma06
           git fetch -q --unshallow origin 2>/dev/null || git fetch -q origin
           git fetch -q origin phase06/subtitle-studio
-          echo "media_head=$(git rev-parse HEAD) studio_head=$(git rev-parse origin/phase06/subtitle-studio)" | tee ev/ma06/heads.txt
+          git fetch -q origin "$STUDIO_HEAD"
+          # the analysed PR #93 head is pinned (reproducible); the branch's current head is only checked for patch applicability
+          echo "media_head=$(git rev-parse HEAD) studio_pinned=$STUDIO_HEAD studio_branch_now=$(git rev-parse origin/phase06/subtitle-studio)" | tee ev/ma06/heads.txt
+          python tools/ci/ma06_merge.py --check-only origin/phase06/subtitle-studio 2>&1 | tee ev/ma06/patch_on_current_head.txt || true
+          cp tools/ci/ma06/pr93_ma06_import.patch ev/ma06/
           git worktree add -q ../combo HEAD
-          (cd ../combo && python tools/ci/ma06_merge.py origin/phase06/subtitle-studio) 2>&1 | tee ev/ma06/merge.txt
+          (cd ../combo && python tools/ci/ma06_merge.py "$STUDIO_HEAD") 2>&1 | tee ev/ma06/merge.txt
           m=${PIPESTATUS[0]}
           if [ $m -ne 0 ]; then echo "::error::combined tree could not be made"; exit 1; fi
           cmake -S ../combo -B ../combo-build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBB_FETCH_DEPS=ON -DBB_BUILD_TESTS=ON \

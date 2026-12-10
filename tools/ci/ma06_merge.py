@@ -4,7 +4,11 @@ handoff test. Runs `git merge --no-commit` of the Studio head into the checked-o
 known, independent overlaps (both PRs add separate #ifdef-guarded blocks at the same place; both add i18n keys):
   * C/C header blocks: ours (#ifdef BB_ENG_MEDIA_WORKFLOW ...) + "#endif" + theirs (#ifdef BB_ENG_SUBTITLE_STUDIO ...)
   * assets/i18n/*.json: union of keys (a key both sides define with different text -> failure)
-Any other conflict fails the job (a real coordination item). Nothing is committed or pushed."""
+Any other conflict fails the job (a real coordination item). Nothing is committed or pushed.
+CONT-B: then applies the MA-06 dependent patch of PR #93 (tools/ci/ma06/pr93_ma06_import.patch: import into the existing
+content item, reuse of an identical stored transcript document, explicit oversize refusal before anything is created, no
+truncating open). It exists ONLY in this throw-away tree; it is never pushed to PR #93. --check-only REF verifies that
+the patch still applies to another Studio head (reported, nothing changed)."""
 import json, re, subprocess, sys
 
 class R:
@@ -14,6 +18,17 @@ def sh(*a, check=True):   # bytes then UTF-8 (the Windows runner's Python would 
     if check and p.returncode: raise SystemExit("%s failed: %s" % (" ".join(a), p.stderr.decode("utf-8", "replace")))
     return R(p)
 
+PATCH = "tools/ci/ma06/pr93_ma06_import.patch"
+if sys.argv[1] == "--check-only":   # does the patch apply to this Studio head's files? (no merge, nothing changed)
+    import os, tempfile
+    ref = sys.argv[2]
+    with tempfile.TemporaryDirectory() as d:
+        for f in ("src/ui/bb_subtitle.c", "src/ui/bb_subtitle.h"):
+            os.makedirs(os.path.join(d, os.path.dirname(f)), exist_ok=True)
+            open(os.path.join(d, f), "wb").write(subprocess.run(["git", "show", "%s:%s" % (ref, f)], stdout=subprocess.PIPE, check=True).stdout)
+        r = subprocess.run(["git", "apply", "--check", os.path.abspath(PATCH)], cwd=d, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        print("patch applies to %s: %s %s" % (ref, "yes" if r.returncode == 0 else "NO", r.stderr.decode("utf-8", "replace")[-500:]))
+        sys.exit(r.returncode)
 ref = sys.argv[1]
 r = sh("git", "-c", "user.name=ci", "-c", "user.email=ci@invalid", "merge", "--no-commit", "--no-ff", ref, check=False)
 print(r.stdout[-2000:], r.stderr[-1000:])
@@ -45,4 +60,10 @@ for f in files:
     print("resolved %s" % f)
 if bad:
     print("\n".join(bad)); sys.exit(1)
+import hashlib
+print("MA-06 dependent patch %s sha256 %s" % (PATCH, hashlib.sha256(open(PATCH, "rb").read()).hexdigest()))
+r = sh("git", "apply", "--whitespace=nowarn", PATCH, check=False)
+if r.returncode:
+    print("MA-06 dependent patch does not apply to the combined tree:", r.stderr); sys.exit(1)
+print("MA-06 dependent patch applied (throw-away tree only)")
 print("combined tree ready (not committed)")

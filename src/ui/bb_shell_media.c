@@ -1322,6 +1322,8 @@ void bb_view_media(bb_shell *sh) {
         g.recover_n = bb_ma_jobs_recover(rt.store, &e);
         memset(&e, 0, sizeof e);
         bb_ma_assets_recover(rt.store, &e);   /* I02: an import running at exit is shown as interrupted, never as an asset */
+        memset(&e, 0, sizeof e);
+        bb_ma_transcripts_reconcile_all(rt.store, rt.sc, NULL, NULL, &e);   /* CONT-B: an interrupted part-set write is completed or cleaned */
         g.recovered = 1;
     }
     bb_ma_poll(&rt);

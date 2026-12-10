@@ -4,6 +4,50 @@ Status: **READY-FOR-MEDIA-WORKFLOW-I01-ACCEPTANCE (engineering scope), with the 
 below.** Draft PR #101, not for merge. Engineering TEST trust only; no signing, activation, licensing, redistribution,
 deployment or shared-baseline merge. Issue #96 (DUR-5) untouched.
 
+## PH06-MA-I02-CONT — MA-06 completion and open contract decisions (CONT-B)
+
+### MA-06 Media → Subtitle Studio (real producer → consumer, combined throw-away build)
+Prior analysis of PR #93 head `75aaa9c9` (unchanged in its later head `3cd804a9`, which only adopts the UX02 shared UI
+foundation): `bb_ss_import_file` always created a NEW content item and wrote the source transcript again as a NEW
+`document` (duplicate), and `mirror_load` silently stopped at `BB_SS_MAX_WORDS` = 2000 words. The exact dependent patch
+is `tools/ci/ma06/pr93_ma06_import.patch` (described in `tools/ci/ma06/README.md`); it is applied ONLY in the throw-away
+CI merge (`tools/ci/ma06_merge.py`, PR #93 head pinned to `75aaa9c92804a660db9da1e2f26697f517aff3b4`; applicability to
+the branch's current head recorded) and is never pushed to #93. With it:
+* a transcript naming a live content item is imported into that item (content identity kept); an identical stored
+  transcript document is reused (no duplicate); the same file imported again reopens the existing project (nothing
+  created, overrides kept); a different body under the same `transcript_id` → `BBF_E_CONFLICT`, nothing created;
+* word ids, segment ids, absolute times, confidence (null kept) and `source` provenance are copied unchanged;
+* an oversize transcript (> 2000 words or a project document > 262 144 bytes) and a transcript stored as range parts
+  are refused explicitly (`BBF_E_UNSUPPORTED`, reason names D-SS-01) BEFORE anything is created; a stored project over
+  the limit is refused on open instead of opened truncated.
+
+`ma_ss_handoff` checks (strict, no informational PASS any more): H03 import bound to the existing content item;
+H04a–c word/time/provenance equality; **H04d** content identity — Studio project, project transcript and Media record
+share one `content_id`, content items unchanged, the Studio's source transcript document IS the Media document, exactly
+one document holds the `transcript_id`, documents +1 (the project only); H05 the earlier project untouched; **H05b**
+overrides on the imported project saved, close + reopen with every word and the overrides, re-import → same project,
+documents and content items unchanged; **H06** the 60-minute transcript (range parts, set `complete`) is refused
+explicitly by the Studio with documents, content items and projects unchanged (long-transcript Studio editing stays
+gated).
+
+### Range parts (still a PROPOSAL, not admitted) — validated in CONT-B
+Durable part-set identity (set id + ordered part list + set digest written to the job record BEFORE any part document is
+created), reconcile after a restart (complete → verified and recovered; incomplete → reported), explicit cleanup of an
+incomplete set (deletes exactly the listed parts with their recorded digest; a foreign body under a listed id is never
+touched), set-level digest check on every load, grouping by `transcript_id` for consumers. Evidence: `ma_core_test` M10,
+`ma_func` F09b (part set complete, set digest verified after reopen). Details: `TRANSCRIPT_PARTS_PROPOSAL.md`.
+No storage convention admitted, no entity limit raised, no migration added.
+
+### Open contract decisions (documented here; Media decides neither)
+| Decision | Owner | Precise proposed change | Until decided |
+|---|---|---|---|
+| CD-1 Content Domain: long transcripts as range parts, and where the part list lives | Content Domain I02 (PR #103 / Issue #79) | `domain.v1` documentation: a `transcript` document whose body exceeds `entity.snapshot_max_bytes` MAY be stored as N range-part documents (same `content_id` + `transcript_id`, each a valid `blueberry.transcript.v1` body over a contiguous `source.range_us`, split at segment boundaries, ids unique across parts). Part list: Media recommends a new optional `document` data member `part_of: {set_id, index, count, set_sha256}` (domain.v1 schema change, Content Domain's own process); alternatives (a) the producer's job record as today, (c) a `transcript_set` listing on the content revision | parts written only behind `BB_ENG_MEDIA_WORKFLOW`; no consumer is asked to read them |
+| CD-2 Studio D-SS-01: the `subtitle_doc` project embeds the whole transcript (one document, 256 KiB cap → ≈ 2 000 words in practice; `BB_SS_MAX_WORDS` 2000) | owner / PR #93 with Content Domain | keep D-SS-01 option A for the project body, but replace the embedded `transcript` by a reference `transcript_ref: {transcript_id, document_ids[], sha256}` resolved on open (the edited words stored as word-level edits/overrides keyed by word id), or edit per range part (one project per part, ordered by `range_us`); either keeps word ids and absolute times and removes the cap without raising any limit | long-transcript Studio editing GATED: the Studio refuses with a reason, nothing created (H06) |
+
+Capabilities that stay gated: Studio editing of transcripts > 2000 words / > 256 KiB project documents; any consumer of
+range parts other than Media's own reassembly; audio playback and glossary additions (pending owner approval); every
+production capability (no signing, activation, publication or deployment).
+
 ## Candidate
 | | |
 |---|---|

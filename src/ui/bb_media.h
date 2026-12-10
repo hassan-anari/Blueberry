@@ -89,6 +89,7 @@ typedef struct bb_ma_tpart {
     int64_t start_us, end_us;                         /* the part's source.range_us */
     int words, segments;
 } bb_ma_tpart;
+enum { BB_MA_PARTS_NONE = 0, BB_MA_PARTS_PENDING, BB_MA_PARTS_COMPLETE, BB_MA_PARTS_CLEANED };
 typedef struct bb_ma_job {
     char job_id[37], retry_of[37];                    /* retry_of "" = first attempt */
     int attempt;                                      /* 1.. */
@@ -104,6 +105,11 @@ typedef struct bb_ma_job {
     int nparts;                                       /* 0 = record from before I02 (single document) */
     bb_ma_tpart part[BB_MA_MAX_PARTS];
     char transcript_sha256[65];                       /* SHA-256 of the whole body (cJSON print); "" = not complete */
+    /* CONT-B part-set identity (proposal validation, not an admitted convention): the set id, the ordered part list and
+     * the set digest are written to this record BEFORE any part document is created, so an interrupted write is always
+     * discoverable (reconcile) and removable (cleanup). parts_state: BB_MA_PARTS_* ("" in records before CONT-B). */
+    char parts_set_id[37], parts_set_sha256[65];
+    int parts_state;
     int transcript_words;
     int64_t range_start_us, range_end_us;             /* the whole transcript's source.range_us; -1/-1 = null */
     int64_t created_ms, started_ms, finished_ms;
@@ -145,6 +151,26 @@ int bb_ma_transcript_export(struct bbf_store *s, const struct bbf_scope *sc, con
  * stored body digest, schema, transcript/asset identity, contiguous ranges, unique ids, start order, and the whole
  * digest. Owned JSON (bbf_free) or NULL with BBF_E_VERIFY / BBF_E_FORMAT / BBF_E_STATE / BBF_E_NOT_FOUND in err. */
 char *bb_ma_transcript_load(struct bbf_store *s, const struct bbf_scope *sc, const bb_ma_job *j, bbf_error *err);
+/* CONT-B part sets (proposal validation). The set digest is SHA-256 over "bb.ma.parts.v0\n" + set id + per part
+ * "doc_id sha256 start_us end_us words segments\n" + the whole-transcript digest; load verifies it against the record. */
+int bb_ma_parts_set_digest(const bb_ma_job *j, char out[65]);
+/* reconcile an incomplete (PENDING) set after a restart: counts the listed parts that exist with their recorded digest.
+ * All present and the reassembled whole verifies -> the set becomes COMPLETE (an interrupted job whose output is fully
+ * stored becomes SUCCEEDED, "recovered") and the record is written. Some missing -> BBF_E_STATE, record unchanged (use
+ * cleanup). A listed id holding another body -> BBF_E_VERIFY (never touched). present/total may be NULL. */
+int bb_ma_transcript_reconcile(struct bbf_store *s, const struct bbf_scope *sc, bb_ma_job *j, int *present, bbf_error *err);
+/* explicit cleanup of an incomplete set: deletes exactly the listed parts that exist with their recorded digest
+ * (bbf_entity_delete at their head), marks the set CLEANED (no transcript) and writes the record. A COMPLETE set is
+ * never cleaned (BBF_E_STATE). Returns the number of documents deleted or < 0. */
+int bb_ma_transcript_cleanup(struct bbf_store *s, const struct bbf_scope *sc, bb_ma_job *j, bbf_error *err);
+/* restart pass over every job record with a PENDING set: reconcile, else clean up. Returns sets handled or < 0. */
+int bb_ma_transcripts_reconcile_all(struct bbf_store *s, const struct bbf_scope *sc, int *recovered, int *cleaned, bbf_error *err);
+/* consumer view: the content item's transcript documents grouped by transcript_id, parts ordered by
+ * source.range_us.start_us. Owned JSON [{transcript_id, parts:[{doc_id,start_us,end_us,words}], words}] or NULL. */
+char *bb_ma_transcripts_grouped(struct bbf_store *s, const struct bbf_scope *sc, const char *content_id, bbf_error *err);
+/* engineering test hook: the next part-set write stops after `after_parts` documents; crash=1 returns as a killed
+ * process would (record left PENDING, nothing cleaned), crash=0 as a storage error (inline cleanup). -1 disarms. */
+void bb_ma_test_parts_fault(int after_parts, int crash);
 /* the handoff file for a job (whole transcript, verified) */
 int bb_ma_transcript_export_job(struct bbf_store *s, const struct bbf_scope *sc, const bb_ma_job *j, const char *path,
                                 bbf_error *err);

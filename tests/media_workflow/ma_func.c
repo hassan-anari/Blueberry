@@ -456,10 +456,14 @@ static int do_run(const opts *o, const char *self) {
                     cJSON *wx = whole ? cJSON_Parse(whole) : NULL;
                     char sha[65] = "", w[256] = "";
                     if (whole) bbf_sha256_hex(whole, strlen(whole), sha);
-                    rep("F09b", whole && !strcmp(sha, back.transcript_sha256) && cJSON_GetArraySize(cJSON_GetObjectItemCaseSensitive(wx, "words")) == back.transcript_words &&
+                    char sd[65] = "";
+                    int setok = back.parts_state == BB_MA_PARTS_COMPLETE && bbf_uuid_is_canonical(back.parts_set_id) &&
+                                bb_ma_parts_set_digest(&back, sd) == BBF_OK && !strcmp(sd, back.parts_set_sha256);
+                    rep("F09b", whole && setok && !strcmp(sha, back.transcript_sha256) && cJSON_GetArraySize(cJSON_GetObjectItemCaseSensitive(wx, "words")) == back.transcript_words &&
                                     bb_ma_transcript_check(whole, &back, w, sizeof w) == BBF_OK,
-                        "after reopen: %d parts reassembled, %d words, whole digest %s (record %s), job check %s %s", back.nparts,
-                        cJSON_GetArraySize(cJSON_GetObjectItemCaseSensitive(wx, "words")), sha, back.transcript_sha256, w[0] ? "failed:" : "ok", w);
+                        "after reopen: %d parts reassembled, %d words, whole digest %s (record %s), part set %s complete=%d set digest %s, job check %s %s", back.nparts,
+                        cJSON_GetArraySize(cJSON_GetObjectItemCaseSensitive(wx, "words")), sha, back.transcript_sha256, back.parts_set_id,
+                        back.parts_state == BB_MA_PARTS_COMPLETE, setok ? "verified" : "MISMATCH", w[0] ? "failed:" : "ok", w);
                     cJSON_Delete(wx);
                 }
                 snprintf(tmp, sizeof tmp, "%s/handoff long \xd9\x85\xd8\xaa\xd9\x86.transcript.json", o->root);

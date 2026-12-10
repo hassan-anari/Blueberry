@@ -235,9 +235,9 @@ jobs:
           e=${PIPESTATUS[0]}
           n=$(ls ev/ui-media/*.png 2>/dev/null | wc -l); echo "screenshots=$n" | tee -a ev/ui-media/selftest_stdout.txt
           grep -c "uia:.*PASS" ev/ui-media/selftest_stdout.txt | sed 's/^/uia_pass=/' | tee -a ev/ui-media/selftest_stdout.txt || true
-          test "$n" -ge 53 || { echo "::error::expected 53 media screenshots, got $n"; exit 1; }
+          test "$n" -ge 59 || { echo "::error::expected 59 media screenshots, got $n"; exit 1; }
           exit $e
-      - name: "MA-08 contrast measured on the captured pixels; keyboard traversal summary; reference <-> implementation sheets"
+      - name: "MA-08 contrast measured on the captured pixels (each capture paired with its own tree); keyboard traversal Tab/Shift+Tab (MEDIA-01, MEDIA-02); reference <-> implementation sheets"
         if: always()
         shell: pwsh
         run: |
@@ -245,8 +245,11 @@ jobs:
           python tests/media_workflow/ma_contrast.py ev/ui-media 2>&1 | Tee-Object ev\ma_contrast.txt
           $c = $LASTEXITCODE
           python tests/media_workflow/ux_compare.py ev/ui-media ev/ux-compare 2>&1 | Tee-Object ev\ux_compare.txt
-          Get-ChildItem ev/ui-media -Filter "ma_keyboard_*.tsv" | ForEach-Object { "$($_.Name): $((Get-Content $_.FullName | Measure-Object -Line).Lines - 1) focus stops" } | Tee-Object ev\ma_keyboard.txt
+          python tests/media_workflow/ma_keyboard.py ev/ui-media 2>&1 | Tee-Object ev\ma_keyboard.txt
+          $k = $LASTEXITCODE
+          if ($c -eq 2) { throw "contrast harness: a capture is not paired with its own accessibility tree" }
           if ($c -ne 0) { throw "contrast below the WCAG minimum" }
+          if ($k -ne 0) { throw "keyboard traversal (Tab / Shift+Tab, names, focus ring, order) failed" }
       - name: Handoff document validates against contracts/v1/schemas/native/transcript.v1.json
         if: always()
         shell: pwsh

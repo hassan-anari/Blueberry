@@ -1018,6 +1018,9 @@ static int selftest_after(bb_shell *sh, cui_app *app, selftest_cap *c) {
     if (!c->dir[0]) return ++c->frame >= 30;
     if (c->shot >= SELFTEST_SHOTS) return 1;
     s = &selftest_shots[c->shot];
+#ifdef BB_ENG_MEDIA_WORKFLOW
+    if (s->label && !strncmp(s->label, "MA-", 3)) bb_media_selftest_after_frame(sh);   /* PH06-MA-I02: keys between frames */
+#endif
     if (c->walking) {   /* the UIA client thread is reading the window; keep drawing frames for it */
         char sum[256];
         int r = bb_uia_walk_poll(sum, sizeof sum);
@@ -1048,6 +1051,9 @@ static int selftest_after(bb_shell *sh, cui_app *app, selftest_cap *c) {
         snprintf(path, sizeof path, "%s/%s", c->dir, name);
         if (px && cui_app_screenshot(app, px, w, h) && cui_write_png(path, px, w, h, w * 4)) {
             c->saved++;
+#ifdef BB_ENG_MEDIA_WORKFLOW
+            if (s->label && !strncmp(s->label, "MA-", 3)) bb_media_selftest_captured(sh, c->dir, name, w, h);   /* same frame */
+#endif
             if (c->manifest)
                 fprintf(c->manifest, "%s\t%s\t%s\t%s\t%dx%d\t%dx%d\t%.2f\t%s\n", name, s->label ? s->label : s->route, s->light ? "light" : "dark",
                         s->fa ? "fa" : "en", s->w, s->h, w, h, sh->width > 0 ? (double)w / sh->width : 0.0, cui_app_backend(app));

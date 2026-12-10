@@ -27,3 +27,7 @@ Physical IME, Narrator and per-monitor DPI stay separately tracked physical owne
 | Checkpoint | SHA | Content | CI |
 |---|---|---|---|
 | I02-CP0 | `8cdd760f` | start (I01 records) | — |
+| I02-CP1..CP4 | `95cc1203`, `cfecefc3`, `54a7164d` | see commit messages (CP4 run 48659067517: ma_func 41/41, contrast FAIL 192, keyboard 1/0 stops) | 48659067517 |
+| CONT-0 | `5a80ebfe` (local id) | promoted baseline `d16969a0` (Content Domain #103 + artifact recovery #107) merged, no conflicts | with CONT-A |
+| CONT-A | see HANDOFF | A: contrast harness pairing (tree written at the capture, verified), real defects fixed (transport ids, inactive-state annotation, Media secondary text ≥5.6 nominal), keyboard traversal keys between frames, Tab + Shift+Tab on MEDIA-01 and MEDIA-02, `ma_keyboard.py` K1–K6 | pending |
+

@@ -2,14 +2,14 @@
 """PH06-MA-I02 MA-08: text contrast MEASURED on the captured product pixels.
 
 For every self-test capture <label>_<loc>-<theme>_<w>x<h>.png that has the accessibility tree of the same frame
-(ma_a11y_<label>_<loc>-<theme>.tsv, written by the product while the shot settled), each named node whose role carries
+(ma_a11y_<png stem>.tsv, written by the product at the capture of that frame; pairing verified), each named node whose role carries
 text (text, heading, button, link, checkbox, radio, tab, list item, status) is measured inside its rectangle:
 background = the most frequent colour, foreground = the pixel with the largest WCAG contrast against it among pixels
 that differ from the background by more than a small threshold (anti-aliasing excluded by taking the 95th percentile
 of contrast). WCAG 2.x relative luminance. Disabled controls (state bit 2) are reported but exempt (WCAG 1.4.3).
 Nodes whose rectangle shows an image/video frame (MEDIA-02 preview, poster tiles) are not text and are skipped by role.
 Large text (>= 24 px tall rectangle at scale 1 ~ 18 pt) uses 3.0, everything else 4.5.
-Outputs ma_contrast.json + a summary line; exit 1 when an enabled text node fails."""
+Outputs ma_contrast.json + a summary line; exit 1 when an enabled text node fails, 2 on a pairing error."""
 import glob, json, os, re, sys
 from PIL import Image
 
@@ -52,20 +52,37 @@ def measure(img, x, y, w, h, scale):
             break
     return {"bg": "#%02x%02x%02x" % bg, "ratio": round(p95, 2), "max": round(rs[-1][0], 2)}
 
+NAME = re.compile(r"^(MA-[A-Z0-9]+)_(en|fa)-(light|dark)_(\d+)x(\d+)(_OV-03)?\.png$")
+
+def header(line):
+    f = line.lstrip("# ").split("\t")
+    return {f[i]: f[i + 1] for i in range(0, len(f) - 1, 2)}
+
 def main(d):
-    out, fails, shared_fails, n_meas = [], [], [], 0
-    for tsv in sorted(glob.glob(os.path.join(d, "ma_a11y_*.tsv"))):
-        tag = os.path.basename(tsv)[8:-4]          # <label>_<loc>-<theme>_<w>x<h>, the frame the capture was made from
-        pngs = sorted(glob.glob(os.path.join(d, tag + "*.png")))
-        pngs = [p for p in pngs if "_OV-03" in p] or pngs   # same configuration twice: the OV-03 shot is taken last, so its tree is the one on disk
-        if not pngs:
-            continue
-        img = Image.open(pngs[0])
+    """I02-CONT: every capture is paired with the accessibility tree the product wrote AT THE CAPTURE of that frame, under
+    the capture's own name (ma_a11y_<png stem>.tsv). The pairing is verified, never guessed: the tree's locale, theme,
+    direction and frame size must equal the capture's name and pixel size, else the run fails as a harness error
+    (until I02-CP4 a tree of the previous shot could be measured against the next shot's pixels)."""
+    out, fails, shared_fails, n_meas, pairing = [], [], [], 0, []
+    for png in sorted(glob.glob(os.path.join(d, "MA-*.png"))):
+        m = NAME.match(os.path.basename(png))
+        if not m:
+            pairing.append("%s: unexpected capture name" % os.path.basename(png)); continue
+        tsv = os.path.join(d, "ma_a11y_" + os.path.basename(png)[:-4] + ".tsv")
+        if not os.path.exists(tsv):
+            pairing.append("%s: no accessibility tree written at its capture" % os.path.basename(png)); continue
+        img = Image.open(png)
         lines = open(tsv, encoding="utf-8", errors="replace").read().split("\n")
-        m = re.match(r"# scale\t([0-9.]+)", lines[0])
-        scale = float(m.group(1)) if m else 1.0
-        mf = re.search(r"modal_from\t(-?[0-9]+)", lines[0])
-        start = int(mf.group(1)) if mf and int(mf.group(1)) >= 0 else 0   # a modal dialog: its own nodes only (page is under the scrim)
+        hd = header(lines[0])
+        loc, theme = m.group(2), m.group(3)
+        want = {"locale": loc, "theme": theme, "rtl": "1" if loc == "fa" else "0", "frame_px": "%dx%d" % img.size, "png": os.path.basename(png)}
+        bad = ["%s=%s (capture %s)" % (k, hd.get(k), v) for k, v in want.items() if hd.get(k) != v]
+        if bad:
+            pairing.append("%s: tree does not belong to this capture: %s" % (os.path.basename(png), ", ".join(bad))); continue
+        scale = float(hd.get("scale", "1"))
+        mf = int(hd.get("modal_from", "-1"))
+        start = mf if mf >= 0 else 0   # a modal dialog: its own nodes only (page is under the scrim)
+        pngs = [png]
         rows = [ln.split("\t") for ln in lines[2:] if len(ln.split("\t")) >= 7][start:]
         disabled = [tuple(map(float, r[2:6])) for r in rows if int(r[1]) & 4]
         def inside_disabled(x, y, w, h):   # text that belongs to an inactive control (WCAG 1.4.3 exception)
@@ -92,7 +109,7 @@ def main(d):
             out.append(rec)
             if r["ratio"] < need and not rec["disabled"]:
                 (shared_fails if shared else fails).append(rec)
-    json.dump({"measured": n_meas, "failures": fails, "shared_overlay_findings": shared_fails, "nodes": out}, open(os.path.join(d, "ma_contrast.json"), "w", encoding="utf-8"),
+    json.dump({"measured": n_meas, "pairing_errors": pairing, "failures": fails, "shared_overlay_findings": shared_fails, "nodes": out}, open(os.path.join(d, "ma_contrast.json"), "w", encoding="utf-8"),
               ensure_ascii=False, indent=1)
     worst = min((r["ratio"] for r in out if not r["disabled"]), default=0)
     print("ma_contrast: %d text nodes measured on %d captures, %d below the WCAG minimum (enabled), lowest enabled ratio %.2f; %s"
@@ -103,7 +120,10 @@ def main(d):
         print("  SHARED %.2f < %.1f  %s  %s  %r" % (f["ratio"], f["need"], f["shot"], f["role"], f["name"]))
     for f in fails[:40]:
         print("  FAIL %.2f < %.1f  %s  %s  %r" % (f["ratio"], f["need"], f["shot"], f["role"], f["name"]))
-    return 1 if fails else 0
+    print("ma_contrast: pairing (capture <-> its own accessibility tree): %d captures, %d pairing errors" % (len(glob.glob(os.path.join(d, "MA-*.png"))), len(pairing)))
+    for p in pairing[:20]:
+        print("  PAIRING " + p)
+    return 2 if pairing else 1 if fails else 0
 
 if __name__ == "__main__":
     sys.exit(main(sys.argv[1]))

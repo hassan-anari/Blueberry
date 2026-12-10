@@ -230,6 +230,10 @@ void bb_media_view_provenance(const char *job_id);
 int bb_media_view_quiesce(bb_shell *sh, int timeout_ms);
 void bb_media_selftest_begin(bb_shell *sh);                       /* BB_MA_SELFTEST: open the last workspace, install the shot list */
 void bb_media_selftest_prepare(bb_shell *sh, const char *label);   /* per shot: selection, dialog, provenance, a live job */
+/* I02-CONT A: the shell finished a frame of an MA- shot (keyboard traversal keys go in BETWEEN frames); the shell captured
+ * <png_name> from that frame (its accessibility tree is written under the same name for the contrast measurement) */
+void bb_media_selftest_after_frame(bb_shell *sh);
+void bb_media_selftest_captured(bb_shell *sh, const char *dir, const char *png_name, int frame_w, int frame_h);
 #endif
 /* open PLAN-04 on an exact content id; rev > 0 = the revision the opener displayed (a mismatch is reported) */
 void bb_content_request(bb_shell *sh, const char *id, long long rev);

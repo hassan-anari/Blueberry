@@ -1,6 +1,6 @@
 # PH03-W02-I01 — Exact revision and safe restore (R-01/R-02) — implementation plan
 
-Status: **in progress (checkpoint 0, plan only, unverified).**
+Status: **implemented on the branch; see HANDOFF.md for verification status.**
 
 ## Frozen inputs
 

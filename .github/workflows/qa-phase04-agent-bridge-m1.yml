@@ -1,0 +1,315 @@
+# PH04-AB-M1-QA01 (owner: E-QA) — independent engineering acceptance of Agent Capability Bridge M1 (PR #67).
+# Every job builds/tests the EXACT reviewed executable source 4c78929 (checked out explicitly and verified), never the
+# QA branch's merge tree; QA files come from this branch under qa/phase04/agent-bridge-m1/ (mounted, not copied into
+# reviewed paths, except the server test module which is placed into the runner's checkout of server/tests at run time).
+# No provider calls (MockProvider only), no deployment, no secrets beyond the job's read-only GITHUB_TOKEN.
+name: qa-phase04-agent-bridge-m1
+
+on:
+  push:
+    branches: [phase04/qa-agent-bridge-m1]
+    paths:
+      - "qa/phase04/agent-bridge-m1/**"
+      - ".github/workflows/qa-phase04-agent-bridge-m1.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: qa-phase04-agent-bridge-m1-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  REVIEWED_SOURCE: 4c78929fd10433dd25cfae8f3fc672ef6302a4bb
+  REVIEWED_DOC_HEAD: 1affa09466d23af56c16e9f78b85c805f3c37fe0
+  PYTHONIOENCODING: utf-8
+  WEED_VERSION: "4.57"
+  WEED_WIN_SHA256: 460b9256bfbb5cdb9c90010c3e171be57d3695088fa2dda8051770c091372525
+  BLUEBERRY_ENVIRONMENT: development
+  BLUEBERRY_DATABASE_URL: postgresql+psycopg://blueberry_app:blueberry_app_dev@127.0.0.1:5432/blueberry
+  BLUEBERRY_MIGRATION_DATABASE_URL: postgresql+psycopg://blueberry_owner:blueberry_owner_dev@127.0.0.1:5432/blueberry
+  BLUEBERRY_CELERY_BROKER_URL: sqla+postgresql+psycopg://blueberry_owner:blueberry_owner_dev@127.0.0.1:5432/blueberry
+  BLUEBERRY_REDIS_URL: redis://127.0.0.1:6379/0
+  BLUEBERRY_S3_ENDPOINT: http://127.0.0.1:18333
+  BLUEBERRY_S3_PUBLIC_ORIGIN: http://127.0.0.1:18333
+  BLUEBERRY_MAIL_DELIVERY: capture
+  BLUEBERRY_AGENT_LOCAL_TTL_NAVIGATE_S: "45"
+  NO_PROXY: 127.0.0.1,localhost
+
+jobs:
+  provenance:
+    name: Provenance and evidence classes (7 author runs, artifacts, reviewed artifact 16349618110)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          fetch-depth: 0
+          path: qa-branch
+      - name: Reviewed history (commits, merge commit of the PR runs)
+        working-directory: qa-branch
+        run: |
+          git fetch -q origin "+refs/heads/phase04/agent-bridge-m1:refs/remotes/origin/phase04/agent-bridge-m1" \
+            "+refs/heads/phase03/integration-candidate:refs/remotes/origin/phase03/integration-candidate"
+          git fetch -q origin 1904c59419c4e10759ed4f00047c07199ed900be || true
+          git cat-file -t "$REVIEWED_SOURCE"
+      - name: Verify
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p out
+          python3 qa-branch/qa/phase04/agent-bridge-m1/verify_provenance.py --out out --repo qa-branch 2>&1 | tee out/provenance.log
+          grep -q "fail=0" out/provenance.log
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: qa-ph04-m1-provenance
+          path: out/
+          retention-days: 30
+
+  linux:
+    name: Linux — server M1 cases (real PostgreSQL/RLS) + digest parity + bridge QA suite at 4c78929
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    services:
+      postgres:
+        image: postgres:17-bookworm@sha256:1eff563f6c868b9b433566e9f3cf6e5c79fbd3b95bf70ec7277d376cdbfc50d7
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 2s --health-timeout 5s --health-retries 30
+      redis:
+        image: redis:7.4-bookworm@sha256:6b645a37f49b0546582468706b32e71a8b7fbb5ba4583d0f9e27a8004716b738
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 2s --health-timeout 5s --health-retries 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          ref: ${{ env.REVIEWED_SOURCE }}
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          path: qa-branch
+      - name: Source identity (must be the exact reviewed executable source)
+        run: |
+          mkdir -p out
+          test "$(git rev-parse HEAD)" = "$REVIEWED_SOURCE"
+          echo "source_sha=$(git rev-parse HEAD) qa_sha=$(git -C qa-branch rev-parse HEAD) runner=ubuntu-24.04" | tee out/identity.txt
+          test -z "$(git status --porcelain)"
+      - name: Python (hash-pinned server lock)
+        run: |
+          python3 -m venv .venv
+          .venv/bin/pip install --disable-pip-version-check --require-hashes --only-binary=:all: -r server/requirements.lock > out/pip.log 2>&1
+      - name: S3-compatible store (SeaweedFS over TLS, as server-ci)
+        run: |
+          WEED_SHA=$(grep -E "^\s+WEED_SHA256:" .github/workflows/server-ci.yml | head -1 | awk '{print $2}')
+          curl -fsSL -o /tmp/weed.tgz "https://github.com/seaweedfs/seaweedfs/releases/download/${WEED_VERSION}/linux_amd64.tar.gz"
+          echo "${WEED_SHA}  /tmp/weed.tgz" | sha256sum -c -
+          mkdir -p /tmp/weed/data /tmp/weed/tls && tar -xzf /tmp/weed.tgz -C /tmp/weed weed
+          openssl req -x509 -newkey rsa:2048 -nodes -keyout /tmp/weed/tls/key.pem -out /tmp/weed/tls/cert.pem -days 2 \
+            -subj "/CN=localhost" -addext "subjectAltName=DNS:localhost,IP:127.0.0.1" 2>/dev/null
+          nohup /tmp/weed/weed server -dir=/tmp/weed/data -ip=127.0.0.1 -ip.bind=127.0.0.1 -master.port=19333 \
+            -volume.port=18080 -filer.port=18888 -s3 -s3.port=18333 -s3.config=server/docker/s3.json \
+            -s3.cert.file=/tmp/weed/tls/cert.pem -s3.key.file=/tmp/weed/tls/key.pem -volume.max=50 -master.volumeSizeLimitMB=64 -master.telemetry=false \
+            > /tmp/weed/weed.log 2>&1 &
+          for i in $(seq 1 60); do curl -sk -o /dev/null https://127.0.0.1:18333/ && break; sleep 1; done
+      - name: Server — author M1 suites + golden check + QA server cases (commit-exact, real PostgreSQL/RLS)
+        env:
+          BB_TEST_PG_HOST: 127.0.0.1
+          BB_TEST_PG_PORT: "5432"
+          BB_TEST_PG_ADMIN_URL: postgresql+psycopg://postgres:postgres@127.0.0.1:5432/postgres
+          BB_TEST_REQUIRE_S3: "1"
+          BLUEBERRY_S3_ENDPOINT: https://127.0.0.1:18333
+          BLUEBERRY_S3_PUBLIC_ORIGIN: https://127.0.0.1:18333
+          BLUEBERRY_S3_CA_BUNDLE: /tmp/weed/tls/cert.pem
+          BLUEBERRY_LOG_TRACEBACKS: "1"
+        run: |
+          .venv/bin/python tools/agent/bridge_golden.py --check | tee out/golden.txt
+          cp qa-branch/qa/phase04/agent-bridge-m1/test_qa_m1_server.py server/tests/
+          cd server
+          ../.venv/bin/python -m pytest -q -rA -s -p no:cacheprovider --junitxml=../out/server-m1-junit.xml \
+            tests/test_m1_local_actions.py tests/test_m1_bridge_golden.py tests/test_qa_m1_server.py > ../out/server-m1.log 2>&1 || true
+          tail -40 ../out/server-m1.log
+          rm -f tests/test_qa_m1_server.py
+      - name: Native build at 4c78929 with the QA targets mounted (Linux, Debug + asserts + fault injection)
+        run: |
+          sudo apt-get install -y -q ninja-build > /dev/null
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBB_FETCH_DEPS=ON -DBB_ASSERTS=ON -DBB_FAULT_INJECTION=ON \
+            -DBB_BUILD_TESTS=ON -DBB_SOURCE_SHA=$REVIEWED_SOURCE \
+            -DCMAKE_PROJECT_INCLUDE=$PWD/qa-branch/qa/phase04/agent-bridge-m1/qa_hook.cmake > out/configure.log 2>&1 || { tail -30 out/configure.log; exit 1; }
+          cmake --build build --target test_bridge test_bridge_ctl qa_m1_bridge qa_jcs_driver 2>&1 | tail -3
+      - name: Bridge suites (author + QA) and F-M1-02 parity (Linux, not Windows evidence)
+        run: |
+          (./build/tests/ui/agent/test_bridge 2>&1 | tail -2; ./build/tests/ui/agent/test_bridge_ctl 2>&1 | tail -2) | tee out/author-bridge.log
+          ./build/qa_m1_bridge > out/qa_m1_bridge.log 2>&1 || true
+          grep -E "^QA (FAIL|FINDING)|QA-SUMMARY" out/qa_m1_bridge.log || true
+          .venv/bin/python qa-branch/qa/phase04/agent-bridge-m1/qa_digest_parity.py --repo . --driver ./build/qa_jcs_driver \
+            --out out/parity --random 20000 > out/parity.log 2>&1 || true
+          cat out/parity.log
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: qa-ph04-m1-linux
+          path: out/
+          retention-days: 30
+
+  windows:
+    name: Windows — commit-exact real backend over TLS (author arrangement + revoked / wrong-name controls) + QA suites at 4c78929
+    runs-on: windows-2025
+    timeout-minutes: 75
+    steps:
+      - name: Git line endings
+        shell: pwsh
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          ref: ${{ env.REVIEWED_SOURCE }}
+          fetch-depth: 1
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          path: qa-branch
+      - name: Source identity (must be the exact reviewed executable source, not a merge tree)
+        shell: pwsh
+        run: |
+          $sha = (git rev-parse HEAD).Trim()
+          if ($sha -ne $env:REVIEWED_SOURCE) { throw "checked out $sha, not $env:REVIEWED_SOURCE" }
+          "BB_SHA=$sha" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          New-Item -ItemType Directory -Force out | Out-Null
+          "source_sha=$sha qa_sha=$((git -C qa-branch rev-parse HEAD).Trim()) runner=windows-2025" | Tee-Object out/identity.txt
+      - name: PostgreSQL 17 (preinstalled service) + roles
+        shell: pwsh
+        run: |
+          $svc = Get-Service -Name "postgresql*" | Select-Object -First 1
+          Set-Service $svc.Name -StartupType Manual
+          Start-Service $svc.Name
+          $env:PGPASSWORD = "root"
+          & "$env:PGBIN\psql.exe" -h 127.0.0.1 -U postgres -v ON_ERROR_STOP=1 -f server/docker/postgres-init.sql
+      - name: Python (hash-pinned server lock)
+        shell: pwsh
+        run: |
+          py -3.12 -m venv .venv
+          .venv\Scripts\python.exe -m pip install --disable-pip-version-check --require-hashes --only-binary=:all: -r server/requirements.lock -r tests/e2e/win-test-extra.lock 2>&1 | Out-File out/pip.log
+          if ($LASTEXITCODE -ne 0) { throw "server lock did not install" }
+      - name: S3-compatible store binary (SeaweedFS Windows build, pinned SHA-256)
+        shell: pwsh
+        run: |
+          Invoke-WebRequest -Uri "https://github.com/seaweedfs/seaweedfs/releases/download/$env:WEED_VERSION/windows_amd64.zip" -OutFile weed.zip
+          $h = (Get-FileHash weed.zip -Algorithm SHA256).Hash.ToLower()
+          if ($h -ne $env:WEED_WIN_SHA256) { throw "weed.zip sha256 $h" }
+          Expand-Archive weed.zip -DestinationPath weed
+          New-Item -ItemType Directory -Force weed\data | Out-Null
+      - name: Test-only TLS (author arrangement) + QA controls (revoked leaf, wrong-name leaf), CA key destroyed after
+        # Same throw-away CA + loopback CRL as phase04-win-agent-e2e; WinHTTP revocation stays HARD-FAIL (unchanged
+        # product code). QA adds: a leaf issued by the trusted CA and REVOKED in the served CRL (:8445), and a leaf
+        # issued by the trusted CA for another host name (:8446). Nothing relaxes validation.
+        shell: pwsh
+        run: |
+          $o = "C:\Program Files\Git\usr\bin\openssl.exe"
+          New-Item -ItemType Directory -Force tls, tls\crl, tls\db, tls\new | Out-Null
+          New-Item -ItemType File -Force tls\db\index.txt | Out-Null
+          Set-Content -Path tls\db\crlnumber -Value "1000"
+          Set-Content -Path tls\db\serial -Value "1000"
+          Set-Content -Path tls\ca.cnf -Value "[ca]`ndefault_ca=e2e`n[e2e]`ndatabase=tls/db/index.txt`ncrlnumber=tls/db/crlnumber`nserial=tls/db/serial`nnew_certs_dir=tls/new`ndefault_md=sha256`ndefault_crl_days=2`ndefault_days=2`npolicy=pol`ncopy_extensions=copy`n[pol]`ncommonName=supplied`n"
+          & $o req -x509 -newkey rsa:2048 -nodes -days 2 -subj "/CN=Blueberry QA throw-away CA" -keyout tls\ca.key -out tls\ca.pem -addext "basicConstraints=critical,CA:TRUE" -addext "keyUsage=critical,keyCertSign,cRLSign"
+          Set-Content -Path tls\ext.cnf -Value "subjectAltName=DNS:localhost,IP:127.0.0.1`nextendedKeyUsage=serverAuth`nbasicConstraints=CA:FALSE`ncrlDistributionPoints=URI:http://127.0.0.1:8099/ca.crl"
+          Set-Content -Path tls\ext_wrong.cnf -Value "subjectAltName=DNS:wrong.example.test`nextendedKeyUsage=serverAuth`nbasicConstraints=CA:FALSE`ncrlDistributionPoints=URI:http://127.0.0.1:8099/ca.crl"
+          foreach ($n in @("srv", "rev", "wrong")) {
+            & $o req -newkey rsa:2048 -nodes -subj "/CN=$n" -keyout "tls\$n.key" -out "tls\$n.csr"
+            $ext = if ($n -eq "wrong") { "tls\ext_wrong.cnf" } else { "tls\ext.cnf" }
+            & $o ca -batch -config tls\ca.cnf -keyfile tls\ca.key -cert tls\ca.pem -in "tls\$n.csr" -out "tls\$n.pem" -extfile $ext -notext
+          }
+          & $o ca -config tls\ca.cnf -keyfile tls\ca.key -cert tls\ca.pem -revoke tls\rev.pem -crl_reason keyCompromise
+          & $o ca -config tls\ca.cnf -gencrl -keyfile tls\ca.key -cert tls\ca.pem -out tls\crl\ca.crl.pem
+          & $o crl -in tls\crl\ca.crl.pem -outform DER -out tls\crl\ca.crl
+          & $o crl -in tls\crl\ca.crl.pem -noout -text | Select-String "Serial Number|Revocation" | Tee-Object out/crl.txt
+          & $o req -x509 -newkey rsa:2048 -nodes -days 2 -subj "/CN=localhost" -keyout tls\bad.key -out tls\bad.pem -addext "subjectAltName=DNS:localhost"
+          Import-Certificate -FilePath tls\ca.pem -CertStoreLocation Cert:\LocalMachine\Root | Format-List Subject, Thumbprint | Tee-Object out/tls.txt
+          Remove-Item tls\ca.key
+          foreach ($n in @("srv", "rev", "wrong", "bad")) { & $o x509 -in "tls\$n.pem" -noout -subject -issuer -serial -ext subjectAltName | Tee-Object -Append out/tls.txt }
+      - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c   # v2.34.0
+        with:
+          msystem: UCRT64
+          release: true
+          update: false
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: msys2-pkg-cache
+          key: msys2-ucrt64-${{ hashFiles('tools/ci/msys2-ucrt64.lock') }}
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: deps-cache
+          key: bb-deps-${{ hashFiles('cmake/BBDepsLock.cmake') }}
+      - name: Locked toolchain + build (Debug, asserts, fault injection; author E2E + QA targets)
+        shell: msys2 {0}
+        run: |
+          bash tools/ci/msys2_install_locked.sh tools/ci/msys2-ucrt64.lock msys2-pkg-cache 2>&1 | tail -3
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBB_WERROR=ON -DBB_FETCH_DEPS=ON -DBB_ASSERTS=ON -DBB_FAULT_INJECTION=ON \
+            -DBB_DEPS_DIR="$PWD/deps-cache" -DBB_SOURCE_SHA=$BB_SHA -DCMAKE_EXE_LINKER_FLAGS="-static" \
+            -DCMAKE_PROJECT_INCLUDE="$PWD/qa-branch/qa/phase04/agent-bridge-m1/qa_hook.cmake" > out/configure.log 2>&1 || { tail -30 out/configure.log; exit 1; }
+          cmake --build build -j4 --target test_e2e_backend qa_tls_probe test_bridge test_bridge_ctl qa_m1_bridge qa_jcs_driver 2>&1 | tail -5
+          grep -i "net backend\|winhttp" build/stage/Blueberry/BUILD_CONFIG.txt | tee -a out/identity.txt || true
+      - name: Bridge suites (author + QA) and digest parity on Windows
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Continue"
+          & .\build\tests\ui\agent\test_bridge.exe *> out\author-test_bridge.log; "test_bridge rc=$LASTEXITCODE" | Tee-Object -Append out\author-bridge.txt
+          & .\build\tests\ui\agent\test_bridge_ctl.exe *> out\author-test_bridge_ctl.log; "test_bridge_ctl rc=$LASTEXITCODE" | Tee-Object -Append out\author-bridge.txt
+          Get-Content out\author-test_bridge.log -Tail 2; Get-Content out\author-test_bridge_ctl.log -Tail 2
+          & .\build\qa_m1_bridge.exe *> out\qa_m1_bridge.log; "qa_m1_bridge rc=$LASTEXITCODE"
+          Select-String -Path out\qa_m1_bridge.log -Pattern "^QA (FAIL|FINDING)|QA-SUMMARY"
+          & .venv\Scripts\python.exe qa-branch\qa\phase04\agent-bridge-m1\qa_digest_parity.py --repo . --driver .\build\qa_jcs_driver.exe --out out\parity --random 5000 *> out\parity.log
+          Get-Content out\parity.log
+      - name: Backend over TLS + commit-exact Windows desktop E2E + QA TLS controls (one step)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Continue"
+          $root = (Get-Location).Path
+          $py = "$root\.venv\Scripts\python.exe"
+          function Tail($f) { if (Test-Path $f) { Write-Output "---- $f"; Get-Content $f -Tail 30 } }
+          Start-Process -FilePath weed\weed.exe -ArgumentList "server -dir=weed\data -ip=127.0.0.1 -ip.bind=127.0.0.1 -master.port=19333 -volume.port=18080 -filer.port=18888 -s3 -s3.port=18333 -s3.config=server\docker\s3.json -volume.max=50 -master.volumeSizeLimitMB=64 -master.telemetry=false" -RedirectStandardOutput out\weed.log -RedirectStandardError out\weed.err -NoNewWindow
+          Start-Process -FilePath $py -ArgumentList "-m http.server 8099 --bind 127.0.0.1 --directory tls\crl" -RedirectStandardOutput out\crl.log -RedirectStandardError out\crl.err -NoNewWindow
+          $s3 = $false
+          for ($i = 0; $i -lt 90; $i++) { & curl.exe -s -o NUL http://127.0.0.1:18333/; if ($LASTEXITCODE -eq 0) { $s3 = $true; break }; Start-Sleep 1 }
+          if (-not $s3) { Tail out\weed.err; throw "BLOCKER: S3" }
+          Push-Location server
+          & $py -m blueberry_server.cli migrate
+          for ($i = 0; $i -lt 15; $i++) { & $py -m blueberry_server.cli ensure-bucket 2> $null; if ($LASTEXITCODE -eq 0) { break }; Start-Sleep 2 }
+          Start-Process -FilePath $py -ArgumentList "-m uvicorn blueberry_server.main:app --host 127.0.0.1 --port 8443 --ssl-keyfile ..\tls\srv.key --ssl-certfile ..\tls\srv.pem --proxy-headers" -RedirectStandardOutput ..\out\api.log -RedirectStandardError ..\out\api.err -NoNewWindow
+          Start-Process -FilePath $py -ArgumentList "-m uvicorn blueberry_server.main:app --host 127.0.0.1 --port 8444 --ssl-keyfile ..\tls\bad.key --ssl-certfile ..\tls\bad.pem" -RedirectStandardOutput ..\out\api_bad.log -RedirectStandardError ..\out\api_bad.err -NoNewWindow
+          Start-Process -FilePath $py -ArgumentList "-m uvicorn blueberry_server.main:app --host 127.0.0.1 --port 8445 --ssl-keyfile ..\tls\rev.key --ssl-certfile ..\tls\rev.pem" -RedirectStandardOutput ..\out\api_rev.log -RedirectStandardError ..\out\api_rev.err -NoNewWindow
+          Start-Process -FilePath $py -ArgumentList "-m uvicorn blueberry_server.main:app --host 127.0.0.1 --port 8446 --ssl-keyfile ..\tls\wrong.key --ssl-certfile ..\tls\wrong.pem" -RedirectStandardOutput ..\out\api_wrong.log -RedirectStandardError ..\out\api_wrong.err -NoNewWindow
+          Start-Process -FilePath "$root\.venv\Scripts\celery.exe" -ArgumentList "-A blueberry_server.celery_app worker --loglevel=INFO --pool=solo -Q blueberry" -RedirectStandardOutput ..\out\worker.log -RedirectStandardError ..\out\worker.err -NoNewWindow
+          Start-Process -FilePath $py -ArgumentList "-m blueberry_server.cli relay" -RedirectStandardOutput ..\out\relay.log -RedirectStandardError ..\out\relay.err -NoNewWindow
+          Pop-Location
+          $ok = $false
+          for ($i = 0; $i -lt 90; $i++) { & curl.exe -fsS https://localhost:8443/healthz; if ($LASTEXITCODE -eq 0) { $ok = $true; break }; Start-Sleep 1 }
+          if (-not $ok) { Tail out\api.err; throw "BLOCKER: backend not reachable over TLS with revocation checking" }
+          foreach ($p in 8444, 8445, 8446) { & curl.exe -sS "https://localhost:$p/healthz" 2>&1 | Tee-Object -Append out\curl_controls.txt; "port $p curl rc=$LASTEXITCODE" | Tee-Object -Append out\curl_controls.txt }
+          $env:TMPDIR = $env:RUNNER_TEMP
+          $env:BB_E2E_SERVER_DIR = "$root\server"
+          $env:BB_E2E_HARNESS = "`"$py`" `"$root\tests\e2e\harness.py`""
+          $env:SSL_CERT_FILE = "$root\tls\ca.pem"
+          $env:BB_E2E_ORIGIN = "https://localhost:8443"
+          $env:BB_E2E_UNTRUSTED_ORIGIN = "https://localhost:8444"
+          # QA TLS controls through the product composition first (fresh app roots; no account exists for them)
+          & .\build\qa_tls_probe.exe "trusted=https://localhost:8443" "untrusted=https://localhost:8444" "revoked=https://localhost:8445" "wrongname=https://localhost:8446" *> out\qa_tls_probe.log
+          Get-Content out\qa_tls_probe.log
+          foreach ($f in "api_bad", "api_rev", "api_wrong") { $n = (Select-String -Path "out\$f.log", "out\$f.err" -Pattern '"(GET|POST) /' -ErrorAction SilentlyContinue | Measure-Object).Count; "$f http requests served: $n" | Tee-Object -Append out\qa_tls_probe.log }
+          # the author's whole E2E, commit-exact this time
+          & .\build\tests\e2e\test_e2e_backend.exe *> out\e2e_backend.log; $rb = $LASTEXITCODE
+          Get-Content out\e2e_backend.log -Tail 40
+          "rc backend=$rb" | Tee-Object -Append out\identity.txt
+          Get-FileHash .\build\tests\e2e\test_e2e_backend.exe -Algorithm SHA256 | Format-List | Tee-Object -Append out\identity.txt
+          $pb = (Select-String -Path out\e2e_backend.log -Pattern "^e2e_backend=checked steps=21 failures=0" -Quiet) -and (Select-String -Path out\e2e_backend.log -Pattern "^PASS test_e2e_backend" -Quiet)
+          if (-not $pb) { Tail out\api.err; Tail out\worker.err; Write-Output "::warning::commit-exact Windows E2E did not pass" }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: qa-ph04-m1-windows
+          path: |
+            out/
+            tls/*.pem
+          retention-days: 30

@@ -167,7 +167,7 @@ jobs:
           python -c "import json;print('N2 json-probe parsed:',json.load(open('ev/rules_only/json_probe.json',encoding='utf-8')))" | Tee-Object -Append ev/rules_only/parity.txt; if ($LASTEXITCODE) { throw "N2" }
           Get-Content ev/rules_only/model_refusal.txt
           if (-not (Select-String -Quiet "E_UNAVAILABLE" ev/rules_only/model_refusal.txt)) { throw "model route not refused as UNAVAILABLE" }
-          if (Select-String -Quiet "FAIL" ev/rules_only/tests.txt) { throw "rules-only tests" }
+          if ((Select-String -Quiet "^FAIL " ev/rules_only/tests.txt) -or -not (Select-String -Quiet "bbsem_tests: \d+ PASS, 0 FAIL" ev/rules_only/tests.txt)) { throw "rules-only tests" }
       - name: S - services route with test pins (fake plugin as runtime package)
         run: |
           fb/sem_svc_probe.exe fake 2>&1 | Tee-Object ev/svc_fake_windows.txt

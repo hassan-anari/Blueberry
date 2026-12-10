@@ -70,7 +70,7 @@ static int take(const cJSON *o, const char *k, char *buf, size_t cap, size_t max
  * above hi): validated before any conversion (QA-F1) */
 static int take_int(const cJSON *o, const char *k, char *buf, size_t cap, long long hi) {
     const cJSON *v = o ? cJSON_GetObjectItemCaseSensitive(o, k) : NULL;
-    long long n;
+    long long n = 0;
     buf[0] = 0;
     if (!v || cJSON_IsNull(v)) return 0;
     if (!cJSON_IsNumber(v) || !bb_br_json_int(v->valuedouble, 0, hi, &n)) return UNFIT_NUMBER;
@@ -227,7 +227,7 @@ static void parse_data(const cJSON *d, bb_brand_profile *p) {
 int bb_brand_parse(const char *env, bb_brand_profile *p) {
     cJSON *o = env ? cJSON_Parse(env) : NULL, *d, *l;
     const cJSON *r, *h, *del;
-    long long rv;
+    long long rv = 0;
     memset(p, 0, sizeof *p);
     if (!o) return -1;
     r = cJSON_GetObjectItemCaseSensitive(o, "rev");
@@ -285,7 +285,7 @@ int bb_br_date_valid(const char *s) {
 }
 /* "" or an integer lo..hi (no sign, no spaces, at most 15 digits) */
 static int num_ok(const char *s, long long lo, long long hi) {
-    long long v;
+    long long v = 0;
     if (!s[0]) return 1;
     return bb_br_text_int(s, hi, &v) && v >= lo;
 }
@@ -420,7 +420,7 @@ static void put_str(cJSON *o, const char *k, const char *v) {
 }
 /* QA-F1: the write path converts only text that is digits within [0, hi] (validated, not atoll); -1 refused, member untouched */
 static int put_int(cJSON *o, const char *k, const char *v, long long hi) {
-    long long n;
+    long long n = 0;
     if (v && v[0] && !bb_br_text_int(v, hi, &n)) return -1;
     cJSON_DeleteItemFromObjectCaseSensitive(o, k);
     if (v && v[0]) cJSON_AddNumberToObject(o, k, (double)n);
@@ -612,7 +612,7 @@ int bb_brand_pillar_total(const bb_brand_profile *p) {
     return t;
 }
 int bb_brand_pillar_weight(const bb_br_pillar *q) {
-    long long v;
+    long long v = 0;
     return q && bb_br_text_int(q->weight, 100, &v) ? (int)v : 0;
 }
 const char *bb_brand_unfit_key(int why) {

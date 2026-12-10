@@ -1,0 +1,20 @@
+INFO mode=suite root=C:/qa gpu01 sysgl/root platform=windows-x64 contract=1.5.0
+CASE G001.setup_real_pm_engine_packs_runtime          PASS ok
+CASE G002.runtime_package_is_a_1_5_runtime_library    PASS active 0.7.0
+CASE G003.runtime_manifest_interface_bb3d_gpu_v2_no_mesa PASS interface bb3d_gpu@2 / bb3d_gpu_get_backend, no opengl32/libgallium in the package: yes
+CASE G004.host_loads_engineering_engine_view_reachable PASS ok
+CASE G005.studio_session_on_host_job                  PASS st 0  (GPU not touched yet)
+CASE G006.cpu_orbit_reference                         PASS st 0 58a63b0ac44e693f
+CASE G007.system_gl_refused_cpu_fallback              PASS st 0 frame == CPU frame 1, lease 1, backend mapped 1 (precheck refused the system OpenGL; nothing held)
+CASE G011.switch_to_cpu_closes_renderer_runtime_session_scoped PASS st 0 cpu frame identical 1, lease 0 (session-held), backend mapped 0, GPU worker threads 0
+CASE G012.ten_gpu_cpu_switch_cycles_clean             PASS cycles 10, lease 0, handles 154 -> 154 (+0)
+CASE G013.session_close_releases_runtime_and_unmaps   PASS lease 0 backend 0 opengl32 0
+CASE G014.unload_engine_after_close                   PASS 
+CASE G015.reload_new_generation                       PASS ok
+CASE G016.new_generation_gpu_route                    PASS st 0 lease 1
+CASE G017.other_runtime_version_refused_dependency_cpu_fallback PASS import 0.7.1-test.1 -> 0 (), active 0.7.1-test.1; GPU request -> 0 on CPU, lease 0 (bound to =0.7.0)
+CASE G018.tampered_runtime_verify_nothing_mapped_cpu_fallback PASS rollback 0 active 0.7.0, DLL byte flipped in the store; GPU request -> 0 on CPU, lease 0 backend mapped 0
+CASE G019.runtime_not_installed_cpu_fallback          PASS remove -> 0 (); GPU request -> 0 on CPU
+CASE G020.final_teardown_nothing_held                 PASS 
+SUMMARY dir_host_gpu pass=17 fail=0
+exit=0

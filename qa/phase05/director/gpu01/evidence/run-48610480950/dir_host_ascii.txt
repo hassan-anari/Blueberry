@@ -1,0 +1,54 @@
+INFO root=C:/qa gpu01 ascii/root platform=windows-x64 contract=1.5.0
+CASE H001.real_pm_opens_under_root                    PASS C:/qa gpu01 ascii/root/packages 
+CASE H002.test_trust_key_added                        PASS 
+CASE H003.import_engine_admitted_manifest             PASS bb.director 0.7.0 (engine.manifest.json: consumes asset-pack, preview_warnings) -> 0 
+CASE H004.pack_before_its_dependency_refused          PASS -> -8 bb.assets.interior@1.0.1 needs bb.materials.core 1.0.1 (not installed)
+CASE H005.import_canonical_packs                      PASS materials 0 interior 0 
+CASE H006.installed_pack_identities                   PASS materials 7ff54f913f56d911 interior 1728aa42f84d2b2e
+CASE H007.host_with_v15_gate                          PASS gate size 112
+CASE H008.host_loads_engine_from_store                PASS -> 0 
+CASE H009.validate_through_host                       PASS -> 0 
+CASE H010.shot_list_through_host                      PASS -> 0 
+CASE H011.render_through_host_pinned_packs            PASS -> 0 
+CASE H012.packs_leased_only_during_the_call           PASS inside 1, after 0/0
+CASE H013.remove_of_leased_pack_busy                  PASS remove -> -10
+CASE H014.vertical_preview_through_host               PASS -> 0 
+CASE H015.od9_mismatched_pin_verify                   PASS -> -5 bb.director director@1/render_preview: BBF_E_VERIFY: pinned asset package 0 is hash_mismatch: bb.assets.interior@1.0.1: VERIFY: bb.assets.interior@1.0.1: pack.json does not have the pinned content hash
+CASE H016.od9_missing_pinned_version_not_found        PASS -> -3 bb.director director@1/render_preview: BBF_E_NOT_FOUND: pinned asset package 0 is not_installed: bb.assets.interior@9.9.9: NOT_FOUND: bb.assets.interior@9.9.9 is not installed (never substituted)
+CASE H017.od9_missing_pinned_material_version_not_found PASS -> -3 bb.director director@1/render_preview: BBF_E_NOT_FOUND: pinned asset package 1 is not_installed: bb.materials.core@9.9.8: NOT_FOUND: bb.materials.core@9.9.8 is not installed (never substituted)
+CASE H018.validate_reports_pin_hash_mismatch          PASS -> 0
+CASE H019.refusals_hold_no_lease                      PASS 
+CASE H020.unpinned_unknown_asset_placeholder_with_warning PASS -> 0 (host-validated result with signed feature preview_warnings)
+CASE H021.cancel_returns_cancelled_no_result_no_quarantine PASS -> 1 bb.director director@1/render_preview: BBF_CANCELLED: cancelled
+CASE H022.deadline_timeout_no_quarantine              PASS -> -21 bb.director director@1/render_preview: BBF_E_TIMEOUT: deadline_ms exceeded
+CASE S001.studio_instance_uses_host_services          PASS st 0 mode 2 (view table 64 B, not advertised by query: yes)
+CASE S002.open_session_verified_leases                PASS st 0 leases interior 1 materials 1 
+CASE S003.render_orbit_bgra_premul                    PASS st 0 960x540
+CASE S004.pick_finds_object                           PASS sofa picked at 472,256
+CASE S005.edit_move_object                            PASS st 0 {"applied":true,"op":"move_object","dirty":true}
+CASE S006.redraw_after_edit_differs                   PASS before 58a63b0ac44e after 0e314c77bed0
+CASE S007.edit_out_of_range_refused                   PASS st -1
+CASE S008.render_shot_quality                         PASS st 0
+CASE S009.vertical_preview_1080x1920                  PASS st 0
+CASE S010.frame_owned_until_release                   PASS live frames 1 active_work 2
+CASE S011.frame_released                              PASS 
+CASE S012.unknown_shot_not_found                      PASS st -3
+CASE S013.other_pixel_format_unsupported              PASS st -20
+CASE S014.commit_new_revision                         PASS st 0
+CASE S015.stale_base_revision_conflict                PASS st -14
+CASE S016.leased_pack_remove_busy_while_session_open  PASS leases 1 remove -> -10 (bb.assets.interior is in use (runtime or asset lease held by a loaded module): unload it first; nothing changed)
+CASE S017.open_session_counts_as_active_work          PASS active_work 1
+CASE S018.close_releases_every_lease_and_mount        PASS leases 0/0 live 0 mounts 0 active_work 0
+CASE S019.mismatched_pin_open_verify                  PASS st -5 pinned asset package 0 is hash_mismatch: bb.assets.interior@1.0.1: VERIFY
+CASE S020.missing_pinned_version_open_not_found       PASS st -3 pinned asset package 0 is not_installed: bb.assets.interior@9.9.9: NOT_FOUND: bb.assets.interior@9.9.9 is not installed (never substituted)
+CASE S021.refusals_hold_nothing                       PASS 
+CASE S022.destroy_closes_open_session_and_releases    PASS leases 1 live 2 mounts 2
+CASE X001.host_render_equals_legacy_dev_render        PASS host fdb66729d0911ad3 legacy fdb66729d0911ad3
+CASE X002.host_render_equals_studio_shot_render       PASS host fdb66729d0911ad3 studio fdb66729d0911ad3
+CASE H023.unload_reload_render_cycles                 PASS 10 cycles, loads 11, open_handles 0, 
+CASE H024.idle_unload_clean                           PASS -> 0 leases 0
+CASE H025.tampered_installed_pack_verify              PASS flip 1 -> -5 bb.director director@1/render_preview: BBF_E_VERIFY: pinned asset package 0 is hash_mismatch: bb.assets.interior@1.0.1/pack.json: VERIFY bb.assets.interior@1.0.1: pack.json does not match the signed inventory (version marked broken)
+CASE H026.broken_version_stays_refused                PASS -> -5 bb.director director@1/render_preview: BBF_E_VERIFY: pinned asset package 0 is hash_mismatch: bb.assets.interior@1.0.1: VERIFY: bb.assets.interior@1.0.1 is broken (not usable)
+CASE H027.old_gate_no_services_pinned_unavailable     PASS -> -24 bb.director: no verified binding (trust gate v1.5 required)
+CASE H028.nothing_leased_at_exit                      PASS 
+SUMMARY dir_host pass=52 fail=0

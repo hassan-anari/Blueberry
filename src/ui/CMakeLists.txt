@@ -76,7 +76,7 @@ set(BB_CUI_PATCHES
   ${BB_CUI_PATCH_DIR}/0005-secure-system-dll-loading.patch        # BB-CUI-SEC-01
   ${BB_CUI_PATCH_DIR}/0006-tooltip-direction-wrap.patch           # BB-CUI-006 (UI-POLISH-04)
   ${BB_CUI_PATCH_DIR}/0007-composer-send-disabled.patch           # BB-CUI-007 (PH04-L02 QA-L-04 / L-O6)
-  ${BB_CUI_PATCH_DIR}/0008-markdown-bidi-line-layout.patch)       # BB-CUI-008 (PH04-AB-INT01-R01 C-02, QA03-F02)
+  ${BB_CUI_PATCH_DIR}/0008-markdown-bidi-line-layout.patch)       # BB-CUI-008 (PH04-AB-INT01-R01 C-02, QA03-F02; R02 C-03, QA04-F01)
 set(BB_CUI_PATCH_SHA256
   7a15afbedd93d46eaf3e626c96c26e25ffbb36c6650c047bd11c3c11e395d06e
   53a8d5891410a51ea45e93be0efe58f2beaf82daa09186251601cf2183a97477
@@ -85,7 +85,7 @@ set(BB_CUI_PATCH_SHA256
   bb983740c1da708995dd36a5deb9aa2f515bc13165339a691f88d12f4a5d1adf
   71a0ffdc3fc6602d765a123b85c62ee9471fce8ccfc2ace87148528b3dcdc408
   3e195879acea7599d17b92beb92da4dbe446fd8ffa91b28985d8d4df06302bd2
-  b0752397141ba9d292a646e10d40e34537e36c9cc7e1daa2671a609eff812712)
+  b9e13360ba0a52f9e2d4e9331957bb46bcf5fce63c389c828a616420f095e75d)
 foreach(p h IN ZIP_LISTS BB_CUI_PATCHES BB_CUI_PATCH_SHA256)
   file(SHA256 ${p} got)
   if(NOT got STREQUAL h)

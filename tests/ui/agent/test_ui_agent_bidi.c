@@ -10,7 +10,11 @@
  * Part 2, golden renders through the real shell with the labelled fixture (synthetic data): a Persian-first and an
  * English-first user bubble with numbers, brackets, a file name and a URL, and an assistant answer carrying the QA03
  * Q1b order-probe paragraphs, in EN/FA x Dark/Light at 1600x1000 and 1280x720, plus the conversation menu and a
- * tooltip. Headless software renderer: not a physical IME, Narrator or per-monitor DPI result. */
+ * tooltip. Headless software renderer: not a physical IME, Narrator or per-monitor DPI result.
+ * Part 3 (PH04-AB-INT01-R02 C-03, QA04-F01): RTL neutrals between numbers and at paragraph start (– — × … « »),
+ * a combining mark and a ZWNJ, through cui__md_probe_glyphs at several widths: no U+FFFD drawn, every digit and symbol
+ * drawn exactly once (L4-mirrored pairs counted as one), digits of each number left to right, each glyph inside its
+ * piece's measured box, UAX #9 order of number / symbol / number, and the R01 layout invariants. */
 #include "bb_ui_testkit.h"
 #include "bbf_check.h"
 #include "bb_agent_preview.h"
@@ -25,6 +29,9 @@ typedef struct { int a, b; float l, r; unsigned char level; } cui_edit_cell_t;
 typedef struct { int n, len, base; float width; cui_edit_cell_t *cell; } cui_edit_line_t;
 extern bool cui__edit_line(cui_ctx *ui, int font, float size, const char *text, int len, int base, cui_edit_line_t *out);
 extern int cui__md_probe(cui_ctx *ui, const char *text, float size, float width, cui__md_probe_piece *out, int cap);
+/* R02 (C-03): every glyph md_draw_piece draws, with the code point at its byte in the text the piece was drawn from */
+typedef struct { int piece; uint32_t cp; float x; } cui__md_probe_glyph;
+extern int cui__md_probe_glyphs(cui_ctx *ui, const char *text, float size, float width, cui__md_probe_glyph *out, int cap);
 
 #define YEK "\xDB\x8C\xDA\xA9"
 #define DO "\xD8\xAF\xD9\x88"
@@ -201,6 +208,135 @@ static void part1_layout(bb_shell *sh) {
     CHECK(NP > 0 && no_overlap() && covers_once());
 }
 
+
+/* ---- part 3: C-03 (QA04-F01) */
+static cui__md_probe_glyph G[2048];
+static int NG;
+static uint32_t norm_mirror(uint32_t cp) {
+    switch (cp) { case ')': return '('; case ']': return '['; case 0xBB: return 0xAB; default: return cp; }
+}
+static int is_checked_cp(uint32_t cp) {
+    return (cp >= '0' && cp <= '9') || cp == 0x2013 || cp == 0x2014 || cp == 0xD7 || cp == 0x2026 || cp == 0xAB || cp == 0xBB ||
+           cp == '(' || cp == ')' || cp == ':' || cp == '.' || cp == '%' || (cp >= 0x6F0 && cp <= 0x6F9);
+}
+static uint32_t dec(const char *s, int *n) {
+    const unsigned char *u = (const unsigned char *)s;
+    if (u[0] < 0x80) { *n = 1; return u[0]; }
+    if ((u[0] & 0xE0) == 0xC0) { *n = 2; return ((uint32_t)(u[0] & 0x1F) << 6) | (u[1] & 0x3F); }
+    if ((u[0] & 0xF0) == 0xE0) { *n = 3; return ((uint32_t)(u[0] & 0x0F) << 12) | ((uint32_t)(u[1] & 0x3F) << 6) | (u[2] & 0x3F); }
+    *n = 4; return ((uint32_t)(u[0] & 0x07) << 18) | ((uint32_t)(u[1] & 0x3F) << 12) | ((uint32_t)(u[2] & 0x3F) << 6) | (u[3] & 0x3F);
+}
+/* one C-03 paragraph at one width; tokens tok[0..nt) are in logical order and must read right to left */
+static int c03_case(bb_shell *sh, const char *name, const char *text, float width, const char *const *tok, int nt, int rtl_first) {
+    int ok = 1, i, k, nb;
+    long want[64] = { 0 }, got[64] = { 0 };
+    uint32_t keys[64];
+    int nk = 0;
+    probe(sh, text, width);
+    NG = cui__md_probe_glyphs(tk_ui(sh), text, 14.5f, width, G, 2048);
+    if (!no_overlap() || !covers_once()) { fprintf(stderr, "C-03 %s@%.0f: layout invariant\n", name, width); ok = 0; }
+    if (rtl_first) for (i = 0; i < lines(); i++) if (line_right(i) < WIDTH - 1.0f) { fprintf(stderr, "C-03 %s@%.0f: line %d not at the start edge\n", name, width, i); ok = 0; }
+    /* source multiset of checked code points */
+    for (i = 0; text[i]; i += nb) {
+        uint32_t cp = norm_mirror(dec(text + i, &nb));
+        if (!is_checked_cp(dec(text + i, &nb))) continue;
+        for (k = 0; k < nk && keys[k] != cp; k++) {}
+        if (k == nk && nk < 64) keys[nk++] = cp;
+        if (k < 64) want[k]++;
+    }
+    for (i = 0; i < NG; i++) {
+        uint32_t cp = G[i].cp;
+        const cui__md_probe_piece *p = &P[G[i].piece];
+        if (cp == 0xFFFD) { fprintf(stderr, "C-03 %s@%.0f: U+FFFD drawn in piece %d\n", name, width, G[i].piece); ok = 0; }
+        if (G[i].x < p->x - 0.5f || G[i].x > p->x + p->w + 0.5f) {
+            fprintf(stderr, "C-03 %s@%.0f: glyph U+%04X at %.1f outside its piece [%.1f,%.1f]\n", name, width, (unsigned)cp, G[i].x, p->x, p->x + p->w); ok = 0;
+        }
+        if (!is_checked_cp(cp)) continue;
+        cp = norm_mirror(cp);
+        for (k = 0; k < nk && keys[k] != cp; k++) {}
+        if (k < nk) got[k]++;
+        else { fprintf(stderr, "C-03 %s@%.0f: drew U+%04X absent from the source\n", name, width, (unsigned)cp); ok = 0; }
+    }
+    for (k = 0; k < nk; k++)
+        if (want[k] != got[k]) { fprintf(stderr, "C-03 %s@%.0f: U+%04X in source %ld, drawn %ld\n", name, width, (unsigned)keys[k], want[k], got[k]); ok = 0; }
+    /* each number's digits are drawn left to right, in source order */
+    for (k = 0; k < NP; k++) {
+        float lastx = -1e9f;
+        int j, dn = 0;
+        char seen[32], src[32];
+        int sn = 0;
+        if (P[k].off < 0) continue;
+        for (i = 0; i < P[k].len && sn < 31; i++) if (TXT[P[k].off + i] >= '0' && TXT[P[k].off + i] <= '9') src[sn++] = TXT[P[k].off + i];
+        src[sn] = 0;
+        if (!sn) continue;
+        for (j = 0; j < NG; j++) {
+            if (G[j].piece != k || G[j].cp < '0' || G[j].cp > '9') continue;
+            if (G[j].x < lastx - 0.01f) { fprintf(stderr, "C-03 %s@%.0f: digits of '%.*s' not left to right\n", name, width, P[k].len, TXT + P[k].off); ok = 0; }
+            lastx = G[j].x;
+            if (dn < 31) seen[dn++] = (char)G[j].cp;
+        }
+        seen[dn] = 0;
+        if (strcmp(seen, src)) { fprintf(stderr, "C-03 %s@%.0f: digits drawn '%s', source '%s'\n", name, width, seen, src); ok = 0; }
+    }
+    if (nt > 1 && !rtl_order(tok, nt)) { fprintf(stderr, "C-03 %s@%.0f: UAX #9 order\n", name, width); ok = 0; }
+    if (!ok) dump(name);
+    return ok;
+}
+
+#define JALASE "\xD8\xAC\xD9\x84\xD8\xB3\xD9\x87"
+#define SAAT "\xD8\xB3\xD8\xA7\xD8\xB9\xD8\xAA"
+#define VA "\xD9\x88"
+#define SEPAS "\xD8\xB3\xD9\xBE\xD8\xB3"
+#define ZARB "\xD8\xB6\xD8\xB1\xD8\xA8"
+#define TA "\xD8\xAA\xD8\xA7"
+#define MISHAVAD "\xD9\x85\xDB\x8C\xE2\x80\x8C\xD8\xB4\xD9\x88\xD8\xAF"   /* with ZWNJ U+200C */
+#define KETAB_FATHA "\xDA\xA9\xD9\x8E\xD8\xAA\xD8\xA7\xD8\xA8"           /* with fatha U+064E (a combining mark) */
+#define NDASH "\xE2\x80\x93"
+#define MDASH "\xE2\x80\x94"
+#define TIMES "\xC3\x97"
+#define ELLIP "\xE2\x80\xA6"
+#define LAQ "\xC2\xAB"
+#define RAQ "\xC2\xBB"
+
+static void part3_neutrals(bb_shell *sh) {
+    static const float widths[] = { 160, 240, 420, 900 };
+    static const char *t_range[] = { "10", NDASH, "12" }, *t_em[] = { "14", MDASH, "16" }, *t_x[] = { "2", TIMES, "3" }, *t_el[] = { "5", ELLIP, "7" };
+    struct { const char *name, *text; const char *const *tok; int nt; } cs[] = {
+        { "en-dash range", JALASE " " SAAT " 10 " NDASH " 12 " VA " " SEPAS " " KETAB_FATHA ".", t_range, 3 },
+        { "em-dash range", JALASE " " SAAT " 14 " MDASH " 16 " MISHAVAD ".", t_em, 3 },
+        { "times", ZARB " 2 " TIMES " 3 " MISHAVAD ".", t_x, 3 },
+        { "ellipsis", SAAT " 5 " ELLIP " 7 " TA " " SEPAS ".", t_el, 3 },
+        { "leading em dash", MDASH " 3 " JALASE " " MISHAVAD ": 10 " NDASH " 12.", NULL, 0 },
+        { "guillemets by numbers", JALASE " " LAQ "10" RAQ " " VA " " LAQ "2 " TIMES " 3" RAQ " " SAAT " 85% " ELLIP, NULL, 0 },
+        { "all in one (QA04 delta/answer3)", JALASE " " SAAT " 10 " NDASH " 12 " VA " " SEPAS " 14 " MDASH " 16 " ZARB " 2 " TIMES " 3 " TA " 5 " ELLIP " 7 "
+          LAQ KETAB_FATHA RAQ " (" MISHAVAD " 42).", NULL, 0 },
+    };
+    int c, w;
+    for (c = 0; c < (int)(sizeof cs / sizeof cs[0]); c++)
+        for (w = 0; w < 4; w++) {
+            /* ranges: the tokens resolve per UAX #9 (EN, ON->R by N1, EN): read right to left when on one line */
+            int ok = c03_case(sh, cs[c].name, cs[c].text, widths[w], cs[c].tok, w >= 2 ? cs[c].nt : 0, 1);
+            CHECK(ok);
+            if (ok && w == 2) printf("C-03 %s: %d pieces, %d glyphs, no U+FFFD, digits and symbols each drawn once\n", cs[c].name, NP, NG);
+        }
+    /* the leading em dash is drawn at the paragraph's start (right) edge region of line 0, not lost */
+    probe(sh, MDASH " 3 " JALASE " " MISHAVAD ".", 420);
+    {
+        int d = piece_of(MDASH);
+        CHECK(d >= 0 && P[d].line == 0 && (P[d].level & 1));
+        if (d >= 0) CHECK(P[d].x + P[d].w > WIDTH - 40.0f);
+    }
+    /* R01 behaviour kept: LTR paragraph with the same neutrals is untouched (no odd pieces for them) */
+    probe(sh, "Meeting 10 " NDASH " 12 then 2 " TIMES " 3 and 5 " ELLIP " 7.", 600);
+    NG = cui__md_probe_glyphs(tk_ui(sh), TXT, 14.5f, 600, G, 2048);
+    {
+        int k, odd = 0;
+        for (k = 0; k < NP; k++) if (P[k].level & 1) odd++;
+        CHECK(odd == 0 && no_overlap() && covers_once());
+        for (k = 0; k < NG; k++) CHECK(G[k].cp != 0xFFFD);
+    }
+}
+
 static const char *ev(void) { return BB_UI_EVIDENCE; }
 static int shots;
 static void snap(bb_shell *sh, const char *name) {
@@ -237,6 +373,8 @@ static const char ANSWER[] =
     YEK " B01 " DO " `code_B02` " SE " B03 " CHAHAR " B04 " PANJ " https://example.com/B05 " YEK " B06 " DO " (3 posts) " SE " B07 " CHAHAR
     " report_2026-12.pdf " PANJ " B08.\n\n"
     "A01 " YEK " A02 " DO " A03 " SE " (QA03 Q1b shape: English-first, so left-to-right by first strong)\n\n"
+    JALASE " " SAAT " 10 " NDASH " 12 " VA " " SEPAS " 14 " MDASH " 16" ", " ZARB " 2 " TIMES " 3 " TA " 5 " ELLIP " 7 " LAQ KETAB_FATHA RAQ ".\n\n"
+    MDASH " 3 " JALASE " " MISHAVAD ".\n\n"
     "- " YEK " **reel** " DO " 30s\n- model: mock-primary\n- " SE " [brief](https://example.org/brief) " CHAHAR "\n";
 
 int main(void) {
@@ -261,6 +399,7 @@ int main(void) {
     cui_a11y_enable(tk_ui(sh), true);
     tk_frames(sh, 3);
     part1_layout(sh);
+    part3_neutrals(sh);
     if (getenv("BB_BIDI_PROBE_ONLY")) { bb_shell_destroy(sh); return CHECK_DONE("test_ui_agent_bidi"); }
 
     /* ---- part 2: goldens through the real shell */

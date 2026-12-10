@@ -94,7 +94,8 @@
 
 ## BB-CUI-008 (Markdown inline layout: UAX #9 per line, patch 0008) — PH04-AB-INT01-R01 C-02 (QA03-F02)
 - Written by B-UI/L-AGENT-UI for the combined Agent product; applies strictly after 0007; touches `src/cui_markdown.c`
-  only. SHA-256 `b0752397141ba9d292a646e10d40e34537e36c9cc7e1daa2671a609eff812712`.
+  only. SHA-256 `b9e13360ba0a52f9e2d4e9331957bb46bcf5fce63c389c828a616420f095e75d` (R02; R01 was
+  `b0752397141ba9d292a646e10d40e34537e36c9cc7e1daa2671a609eff812712`).
 - Reuses CUI's own allocation-free UAX #9 implementation (`cui_bidi.c`, from BB-CUI-001: W1-W7, N0 paired brackets,
   N1/N2, I1/I2, L1/L2/L4) and the existing shaper; no new dependency.
 - Before: `md_layout` placed wrapped pieces left to right in logical order and each piece was drawn with its own
@@ -106,11 +107,21 @@
   are LTR units (strong L to their surroundings; their content is never reordered). Wrapping stays logical; per line:
   L1 (trailing whitespace at paragraph level), pieces of one level within one run, L2 reordering of those pieces,
   alignment at the paragraph's start edge (TEXT_LEFT means "start"; explicit center/right table alignment kept). Each
-  piece is measured and drawn with its resolved direction (shaped pieces through the shaper with that base; an RTL
-  ASCII-neutral piece reversed with L4 mirroring), so widths and glyph order agree.
+  piece is measured and drawn with its resolved direction and in one mode, so widths and glyph order agree: an
+  even-level piece on the plain path, an odd-level (RTL) piece always through the shaper as its own right-to-left
+  paragraph (R02, see below).
 - Source bytes are untouched (logical order): copy and the Markdown result/link handling are unchanged. Link hit boxes
   follow the reordered pieces.
 - Known limits (documented): explicit directional formatting characters (LRE/RLE/LRI/...) stay boundary-neutral as in
   BB-CUI-001; list markers keep the UI side (an LTR item in an RTL list aligns its text left, marker right: QA03-O2).
-- Test hook `cui__md_probe` (internal, not API) reports the laid-out pieces for deterministic assertions
-  (`tests/ui/agent/test_ui_agent_bidi.c`).
+- Test hooks (internal, not API): `cui__md_probe` reports the laid-out pieces; `cui__md_probe_glyphs` (R02) draws
+  them through `md_draw_piece` and reports each drawn glyph (piece, code point at its byte in the drawn text, pen x),
+  for deterministic assertions (`tests/ui/agent/test_ui_agent_bidi.c`).
+- **R02 correction (PH04-AB-INT01-R02 C-03, QA04-F01):** R01 drew an RTL piece the shaper would not touch
+  (`!cui__text_needs_shaping`) by reversing it **byte by byte**. That test is also false for non-ASCII neutrals
+  (U+2013 –, U+2014 —, U+00D7 ×, U+2026 …), so multi-byte UTF-8 was reversed into invalid sequences: U+FFFD glyphs,
+  and the digit pieces beside them overdrawn (`10 – 12`, `14 — 16`, `2 × 3`, `5 … 7`, a paragraph starting with `—`).
+  Now no manual reversal exists: an odd-level piece is measured and drawn with `text_paragraph` set to the piece and
+  direction RTL, so the shaper resolves it as a right-to-left paragraph, reverses by code point keeping marks and
+  joiners with their base, mirrors by level (L4, e.g. brackets and « »), and uses the font fallback chain. Even-level
+  pieces are unchanged. Measurement and drawing use the same mode (`md_piece_mode`).

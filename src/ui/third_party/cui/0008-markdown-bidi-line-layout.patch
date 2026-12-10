@@ -1,5 +1,5 @@
 diff --git a/src/cui_markdown.c b/src/cui_markdown.c
-index e3d448e..6835467 100644
+index e3d448e..1a547c3 100644
 --- a/src/cui_markdown.c
 +++ b/src/cui_markdown.c
 @@ -6,6 +6,9 @@
@@ -39,7 +39,7 @@ index e3d448e..6835467 100644
          sp_run = -1;
          bool split = ww > W - x;
          while (ri < in->nruns) {
-@@ -556,6 +559,149 @@ static void md_layout(cui_ctx *ui, const md_inline *in, const md_font *f, float
+@@ -556,6 +559,158 @@ static void md_layout(cui_ctx *ui, const md_inline *in, const md_font *f, float
      if (L->n > first) md_finish_line(L, &first, x, W, align);
  }
  
@@ -50,20 +50,34 @@ index e3d448e..6835467 100644
 + * UI direction. Code spans and autolinks are LTR units (strong L to their surroundings, never reordered inside).
 + * Wrapping stays logical (md_layout); then per line: L1 (trailing whitespace takes the paragraph level), pieces of
 + * one level within one run, L2 reordering of the pieces, and alignment at the paragraph's start edge. Each piece is
-+ * measured and drawn in its own direction, so widths and glyph order agree (no overlap). The source text and
++ * measured and drawn in its own direction and one mode, so widths and glyph order agree (no overlap). The source text and
 + * byte order are untouched: copy and selection stay logical. */
 +static bool md_ltr_unit(const md_inline *in, const md_run *R) {
 +    return (R->style & MS_CODE) || (R->link >= 0 && in->links[R->link].autolink);
 +}
 +
++static const char *md_probe_drawn;   /* BB-CUI-008 test hook (cui__md_probe_glyphs) */
++
++/* BB-CUI-008 (R02, QA04-F01): a piece is measured and drawn in one mode. An odd-level (RTL) piece always goes through
++ * the shaper as its own right-to-left paragraph, whatever it contains: a piece of neutrals only (a dash, a times sign,
++ * an ellipsis, brackets, spaces) would otherwise take the unshaped left-to-right path. The shaper reverses it by
++ * code point, keeps marks and joiners with their base, mirrors by level (L4) and falls back across fonts, so no
++ * byte of UTF-8 is ever reordered and no replacement glyph can appear. Even-level pieces keep the plain path. */
++static void md_piece_mode(cui_ctx *ui, const char *p, int len, int level) {
++    ui->text_direction = (level & 1) ? CUI_DIRECTION_RTL : CUI_DIRECTION_LTR;
++    ui->text_paragraph = (level & 1) ? p : NULL;
++    ui->text_paragraph_len = (level & 1) ? len : 0;
++}
++
 +static float md_piece_w_dir(cui_ctx *ui, const md_font *f, const md_run *R, int b, int e, int level) {
 +    cui_direction keep = ui->text_direction;
 +    const char *kp = ui->text_paragraph;
-+    ui->text_direction = (level & 1) ? CUI_DIRECTION_RTL : CUI_DIRECTION_LTR;
-+    ui->text_paragraph = NULL;
++    int kl = ui->text_paragraph_len;
++    md_piece_mode(ui, R->p + b, e - b, level);
 +    float w = md_piece_w(ui, f, R, b, e);
 +    ui->text_direction = keep;
 +    ui->text_paragraph = kp;
++    ui->text_paragraph_len = kl;
 +    return w;
 +}
 +
@@ -166,30 +180,25 @@ index e3d448e..6835467 100644
 +    return 1;
 +}
 +
-+/* Draws a piece in its resolved direction: shaped text through the shaper with that base, and an RTL piece the
-+ * shaper would not touch (ASCII neutrals: brackets, punctuation, spaces) reversed with L4 mirroring. */
++/* Draws a piece in its resolved direction, in the mode it was measured in (md_piece_mode): an RTL piece is shaped
++ * as a right-to-left paragraph of its own, so its glyph order, mirroring and advance equal its measured width. */
 +static void md_draw_piece(cui_ctx *ui, cui_font font, float size, float x, float y, cui_color col, const md_seg *s) {
 +    cui_direction keep = ui->text_direction;
 +    const char *kp = ui->text_paragraph;
-+    ui->text_direction = (s->level & 1) ? CUI_DIRECTION_RTL : CUI_DIRECTION_LTR;
-+    ui->text_paragraph = NULL;
-+    if ((s->level & 1) && !cui__text_needs_shaping(ui, s->p, s->len)) {
-+        char *r = cui__frame_alloc(ui, (size_t)s->len + 1);
-+        for (int i = 0; i < s->len; i++) r[i] = (char)cui__bidi_mirror((unsigned char)s->p[s->len - 1 - i], 1);
-+        r[s->len] = 0;
-+        cui__draw_text_line(ui, font, size, x, y, col, r, s->len, false);
-+    } else {
-+        cui__draw_text_line(ui, font, size, x, y, col, s->p, s->len, false);
-+    }
++    int kl = ui->text_paragraph_len;
++    md_piece_mode(ui, s->p, s->len, s->level);
++    md_probe_drawn = s->p;   /* test hook: the bytes the glyphs index (always the source slice) */
++    cui__draw_text_line(ui, font, size, x, y, col, s->p, s->len, false);
 +    ui->text_direction = keep;
 +    ui->text_paragraph = kp;
++    ui->text_paragraph_len = kl;
 +}
 +#endif
 +
  /* ------------------------------------------------------------------------ */
  /* Painting                                                                 */
  /* ------------------------------------------------------------------------ */
-@@ -595,7 +741,11 @@ static void md_paint_inline(cui_ctx *ui, cui_node *n, void *data) {
+@@ -595,7 +750,11 @@ static void md_paint_inline(cui_ctx *ui, cui_node *n, void *data) {
          }
          float tx = x + (s->lead ? f->pad : 0);
          int v0 = ui->dl.vtx_count;
@@ -201,7 +210,7 @@ index e3d448e..6835467 100644
          if (s->style & MS_EM) md_shear(ui, v0, base);
          if (s->style & MS_STRIKE) cui_draw_rect(ui, (cui_rect){ x, base - f->size * 0.3f, s->w, th }, CUI_CORNERS(0), col);
          if (s->link >= 0) {
-@@ -698,7 +848,12 @@ static cui_id md_link_id(md_ctx *c, int seq) { return cui__hash(&seq, sizeof seq
+@@ -698,7 +857,12 @@ static cui_id md_link_id(md_ctx *c, int seq) { return cui__hash(&seq, sizeof seq
  static float md_inline_emit(md_ctx *c, const md_inline *in, const md_font *f, cui_color fg, int align, float W) {
      cui_ctx *ui = c->ui;
      md_lay L;
@@ -214,7 +223,7 @@ index e3d448e..6835467 100644
      int base = c->link_seq;
      c->link_seq += in->nlinks;
      float *hover = cui__frame_alloc(ui, sizeof(float) * (size_t)(in->nlinks * 2 + 1)), *focus = hover + in->nlinks;
-@@ -1391,3 +1546,32 @@ bool cui_markdown_apply_task(char *text, const cui_markdown_result *r) {
+@@ -1391,3 +1555,84 @@ bool cui_markdown_apply_task(char *text, const cui_markdown_result *r) {
      text[off] = r->task_checked ? 'x' : ' ';
      return true;
  }
@@ -246,4 +255,56 @@ index e3d448e..6835467 100644
 +        out[k].x = s->x; out[k].w = s->w;
 +    }
 +    return k;
++}
++
++/* BB-CUI-008 R02 test hook (internal, not API): lays out text as cui__md_probe does, then draws every piece with
++ * md_draw_piece and records each glyph drawn: its piece, the code point at the glyph's byte in the text the piece was
++ * drawn from, and its pen x. A U+FFFD here
++ * means the drawn bytes were not valid UTF-8. Call between cui_begin_frame and cui_end_frame. Returns the count. */
++typedef struct { int piece; uint32_t cp; float x; } cui__md_probe_glyph;
++static struct { cui__md_probe_glyph *out; int n, cap, piece; float size; } md_pg;
++static cui_color md_probe_fx(cui_ctx *ui, void *data, int byte, float x, float line_y, float *dy, cui_color c) {
++    (void)data; (void)line_y; (void)dy;
++    if (md_pg.n < md_pg.cap && md_probe_drawn) {
++        cui__md_probe_glyph *g = &md_pg.out[md_pg.n++];
++        uint32_t cp = 0;
++        (void)ui;
++        cui__utf8_decode(md_probe_drawn + byte, 4, &cp);
++        g->piece = md_pg.piece; g->cp = cp; g->x = x;
++    }
++    return c;
++}
++int cui__md_probe_glyphs(cui_ctx *ui, const char *text, float size, float width, cui__md_probe_glyph *out, int cap) {
++    md_ctx c;
++    memset(&c, 0, sizeof c);
++    c.ui = ui;
++    c.body = size > 0 ? size : ui->theme.text_body;
++    md_font f = md_make_font(&c, c.body, CUI_FONT_BODY, CUI_FONT_MEDIUM, 1.6f);
++    int n = (int)strlen(text);
++    md_inline in = md_parse_inline(ui, text, n, false);
++    md_lay L;
++    md_layout(ui, &in, &f, width, CUI_TEXT_LEFT, &L);
++#ifdef CUI_TEXT_SHAPING
++    if (!md_bidi_lines(ui, &in, &f, width, CUI_TEXT_LEFT, &L)) md_layout(ui, &in, &f, width, CUI_TEXT_LEFT, &L);
++#endif
++    cui__text_fx_fn kfx = ui->text_fx;
++    void *kd = ui->text_fx_data;
++    int kb = ui->text_fx_base;
++    md_pg.out = out; md_pg.n = 0; md_pg.cap = cap;
++    ui->text_fx = md_probe_fx; ui->text_fx_data = NULL; ui->text_fx_base = 0;
++    for (int k = 0; k < L.n; k++) {
++        const md_seg *s = &L.seg[k];
++        cui_font font = md_font_of(&f, s->style);
++        md_pg.piece = k; md_pg.size = md_size_of(&f, s->style);
++        md_probe_drawn = NULL;
++#ifdef CUI_TEXT_SHAPING
++        md_draw_piece(ui, font, md_pg.size, s->x, 0, (cui_color){ 0, 0, 0, 255 }, s);
++#else
++        md_probe_drawn = s->p;
++        cui__draw_text_line(ui, font, md_pg.size, s->x, 0, (cui_color){ 0, 0, 0, 255 }, s->p, s->len, false);
++#endif
++    }
++    ui->text_fx = kfx; ui->text_fx_data = kd; ui->text_fx_base = kb;
++    md_probe_drawn = NULL;
++    return md_pg.n;
 +}

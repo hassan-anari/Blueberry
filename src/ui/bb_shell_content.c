@@ -240,11 +240,11 @@ static void card(bb_shell *sh, const bb_cnt_row *r, int i) {
         cui_spacer(ui);
         if (r->pending_ops > 0)
             cui_badge(ui, bb_t(sh, "cnt.pending_badge"), .tone = CUI_TONE_WARNING, .size = CUI_SIZE_SM, .icon = CUI_ICON_REFRESH_CW);
-        snprintf(name, sizeof name, "%s %s", bb_t(sh, "cnt.open"), r->title);
-        if (cui_button(ui, bb_t(sh, "cnt.open"), .variant = CUI_BUTTON_GHOST, .size = CUI_SIZE_SM)) clicked = true;
-        bb_a11y(sh, 0, CUI_A11Y_BUTTON, name, r->id, 0u);
     }
     cui_card_end(ui);
+    /* the hoverable card is the one control: named "Open <title>", its value the exact content id */
+    snprintf(name, sizeof name, "%s %s", bb_t(sh, "cnt.open"), r->title);
+    bb_a11y(sh, 0, CUI_A11Y_BUTTON, name, r->id, 0u);
     cui_pop_id(ui);
     if (clicked) open_content(sh, r->id);
 }
@@ -263,7 +263,7 @@ void bb_view_board(bb_shell *sh) {
     if (!s->available) { unavailable_state(sh, s); return; }
     scope_check(s);
     (void)loc;
-    if (!v->b_loaded || v->b_frame + 1 < sh->frame_count) board_load(sh, s);   /* every entry re-reads (never stale) */
+    if (!v->b_loaded || v->b_frame + 1 < sh->frame_count) { board_load(sh, s); v->b_msg[0] = 0; }   /* every entry re-reads */
     v->b_frame = sh->frame_count;
     fixture_badge(sh, s);
     memset(counts, 0, sizeof counts);

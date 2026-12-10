@@ -20,7 +20,7 @@ struct bbf_director_session {
     dir_session *ss;
     dir_gpu_rt *rt;               /* PH05-M-GPU01: verified GPU runtime, held from the first "gpu" request until close() */
     dir_gpu *gpu;                 /* open while the Studio uses the GPU backend ("backend":"gpu") */
-    int gpu_refused, gpu_status;  /* last runtime refusal (kept until the next "cpu" request), its bbf status */
+    int gpu_refused, gpu_status;  /* GPU unusable for the rest of this session, last bbf status */
     struct bbf_director_session *next;
 };
 
@@ -137,7 +137,10 @@ static int v_render(bbf_director_session *s, const char *view_json, int32_t w, i
         want_gpu = be && !strcmp(be, "gpu");
         /* "cpu": the GPU renderer is closed (context, GL thread, GPU resources); the verified runtime stays leased for
          * the session (F4 correction (a)), a refusal is forgotten so the next "gpu" request asks the host again */
-        if (!want_gpu) { if (s->gpu) { dir_gpu_close(s->gpu, 0); s->gpu = NULL; } s->gpu_refused = 0; }
+        /* a refusal (runtime refused, driver refused by precheck, create failed, renderer failed) holds for the rest of the
+         * session: re-probing on every toggle would load and unload opengl32.dll + the driver each time (one OS handle
+         * per cycle on Windows, run 48598081727 G012 sysgl). A new session asks again. */
+        if (!want_gpu) { if (s->gpu) { dir_gpu_close(s->gpu, 0); s->gpu = NULL; } }
         else if (!s->gpu && !s->gpu_refused) {
             const dir_resolution *res = dir_session_resolution(s->ss); char why[320] = ""; const char *dirs[DIR_MAX_PACKAGES * 2]; int k;
             for (k = 0; k < res->n_pack_dirs && k < DIR_MAX_PACKAGES * 2; k++) dirs[k] = res->pack_dirs[k];   /* verified bbf-lease mounts */

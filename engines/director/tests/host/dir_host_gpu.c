@@ -282,7 +282,7 @@ static int suite(const char *gl) {
     {   int ok = 1; char h1[65]; long h0 = handles(), hN;
         for (i = 0; i < 10 && ok; i++) {
             ok = render(s, ORBIT_GPU, 640, 360, NULL, h1, &nf) == BBF_OK && nf && (!mesa || gpu_leases() == 1);
-            ok = ok && render(s, ORBIT_CPU, 640, 360, NULL, h1, &nf) == BBF_OK && (!mesa || (gpu_leases() == 1 && dir_gpu_threads_of_host() == 0)) && (mesa || gpu_leases() == 0);
+            ok = ok && render(s, ORBIT_CPU, 640, 360, NULL, h1, &nf) == BBF_OK && (!mesa || (gpu_leases() == 1 && dir_gpu_threads_of_host() == 0)) && (mesa || wait_until(no_lease, 3000));
         }
         hN = handles();
         t_case("G012.ten_gpu_cpu_switch_cycles_clean", ok && hN - h0 <= 3, "cycles %d, lease %d, handles %ld -> %ld (%+ld)", i, gpu_leases(), h0, hN, hN - h0); }

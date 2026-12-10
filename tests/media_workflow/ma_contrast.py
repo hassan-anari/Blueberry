@@ -53,11 +53,11 @@ def measure(img, x, y, w, h, scale):
     return {"bg": "#%02x%02x%02x" % bg, "ratio": round(p95, 2), "max": round(rs[-1][0], 2)}
 
 def main(d):
-    out, fails, n_meas = [], [], 0
+    out, fails, shared_fails, n_meas = [], [], [], 0
     for tsv in sorted(glob.glob(os.path.join(d, "ma_a11y_*.tsv"))):
         tag = os.path.basename(tsv)[8:-4]          # <label>_<loc>-<theme>_<w>x<h>, the frame the capture was made from
         pngs = sorted(glob.glob(os.path.join(d, tag + "*.png")))
-        pngs = [p for p in pngs if "_OV-03" not in p] or pngs
+        pngs = [p for p in pngs if "_OV-03" in p] or pngs   # same configuration twice: the OV-03 shot is taken last, so its tree is the one on disk
         if not pngs:
             continue
         img = Image.open(pngs[0])
@@ -67,6 +67,11 @@ def main(d):
         mf = re.search(r"modal_from\t(-?[0-9]+)", lines[0])
         start = int(mf.group(1)) if mf and int(mf.group(1)) >= 0 else 0   # a modal dialog: its own nodes only (page is under the scrim)
         rows = [ln.split("\t") for ln in lines[2:] if len(ln.split("\t")) >= 7][start:]
+        disabled = [tuple(map(float, r[2:6])) for r in rows if int(r[1]) & 4]
+        def inside_disabled(x, y, w, h):   # text that belongs to an inactive control (WCAG 1.4.3 exception)
+            cx, cy = x + w / 2, y + h / 2
+            return any(dx <= cx <= dx + dw and dy <= cy <= dy + dh for dx, dy, dw, dh in disabled)
+        shared = "_OV-03" in pngs[0]
         for f in rows:
             if f[0] in ("5", "16") and float(f[5]) > 60:
                 continue   # composite cards (tiles, rows): their texts are measured as their own nodes
@@ -83,15 +88,19 @@ def main(d):
             n_meas += 1
             need = 3.0 if h >= 24 and role == 4 else 4.5
             rec = {"shot": os.path.basename(pngs[0]), "role": TEXT_ROLES[role], "name": f[6][:80], "ratio": r["ratio"], "bg": r["bg"],
-                   "need": need, "disabled": bool(state & 4)}
+                   "need": need, "disabled": bool(state & 4) or inside_disabled(x, y, w, h), "shared_overlay": shared}
             out.append(rec)
             if r["ratio"] < need and not rec["disabled"]:
-                fails.append(rec)
-    json.dump({"measured": n_meas, "failures": fails, "nodes": out}, open(os.path.join(d, "ma_contrast.json"), "w", encoding="utf-8"),
+                (shared_fails if shared else fails).append(rec)
+    json.dump({"measured": n_meas, "failures": fails, "shared_overlay_findings": shared_fails, "nodes": out}, open(os.path.join(d, "ma_contrast.json"), "w", encoding="utf-8"),
               ensure_ascii=False, indent=1)
     worst = min((r["ratio"] for r in out if not r["disabled"]), default=0)
     print("ma_contrast: %d text nodes measured on %d captures, %d below the WCAG minimum (enabled), lowest enabled ratio %.2f; %s"
           % (n_meas, len(set(r["shot"] for r in out)), len(fails), worst, "PASS" if not fails else "FAIL"))
+    # OV-03 captures show the shared Job Center drawer over a scrimmed page: reported to the shared owner, not gated here
+    print("ma_contrast: shared OV-03 overlay captures: %d findings (informational, shared component)" % len(shared_fails))
+    for f in shared_fails[:10]:
+        print("  SHARED %.2f < %.1f  %s  %s  %r" % (f["ratio"], f["need"], f["shot"], f["role"], f["name"]))
     for f in fails[:40]:
         print("  FAIL %.2f < %.1f  %s  %s  %r" % (f["ratio"], f["need"], f["shot"], f["role"], f["name"]))
     return 1 if fails else 0

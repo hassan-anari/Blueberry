@@ -7,8 +7,12 @@ known, independent overlaps (both PRs add separate #ifdef-guarded blocks at the 
 Any other conflict fails the job (a real coordination item). Nothing is committed or pushed."""
 import json, re, subprocess, sys
 
-def sh(*a, check=True):
-    return subprocess.run(a, check=check, capture_output=True, text=True)
+class R:
+    def __init__(self, p): self.returncode, self.stdout, self.stderr = p.returncode, p.stdout.decode("utf-8", "replace"), p.stderr.decode("utf-8", "replace")
+def sh(*a, check=True):   # bytes then UTF-8 (the Windows runner's Python would otherwise decode with the ANSI code page)
+    p = subprocess.run(a, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    if check and p.returncode: raise SystemExit("%s failed: %s" % (" ".join(a), p.stderr.decode("utf-8", "replace")))
+    return R(p)
 
 ref = sys.argv[1]
 r = sh("git", "-c", "user.name=ci", "-c", "user.email=ci@invalid", "merge", "--no-commit", "--no-ff", ref, check=False)

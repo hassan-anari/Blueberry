@@ -25,12 +25,6 @@
 #include <stdio.h>
 #include <string.h>
 #include <time.h>
-#if defined(_WIN32)
-#ifndef WIN32_LEAN_AND_MEAN
-#define WIN32_LEAN_AND_MEAN
-#endif
-#include <windows.h>
-#endif
 
 #define MA_TEX 24
 #define MA_QUEUE 16
@@ -145,7 +139,7 @@ static void refusal_card(bb_shell *sh, int r, const char *detail) {
         }
         cui_text(ui, bb_t(sh, bb_ma_refusal_body_key(r)), .size = 12.5f, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY));
         cui_text(ui, bb_t(sh, bb_ma_refusal_action_key(r)), .size = 12.5f, .color = bb_c(sh, BB_ROLE_TEXT));
-        if (detail && detail[0]) cui_text(ui, detail, .size = 11.5f, .color = bb_c(sh, BB_ROLE_TEXT_MUTED));
+        if (detail && detail[0]) cui_text(ui, detail, .size = 11.5f, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY));
     }
     bb_a11y(sh, 0, CUI_A11Y_STATUS, bb_t(sh, bb_ma_refusal_title_key(r)), bb_t(sh, bb_ma_refusal_body_key(r)), CUI_A11Y_LIVE_POLITE);
 }
@@ -224,7 +218,7 @@ static void job_row(bb_shell *sh, const bb_ma_rt *rt, const bb_ma_job *j) {
                 cui_text(ui, nm, .font = sh->f_medium, .size = 13, .color = bb_c(sh, BB_ROLE_TEXT), .nowrap = true, .direction = CUI_DIRECTION_AUTO);
                 snprintf(line, sizeof line, "%s \xc2\xb7 %s %s \xc2\xb7 %s", bb_t(sh, state_key(j->state)), j->model.package_id, j->model.version,
                          bb_t(sh, !strcmp(j->language, "fa") ? "ma.lang.fa" : "ma.lang.en"));
-                cui_text(ui, line, .size = 11.5f, .color = bb_c(sh, BB_ROLE_TEXT_MUTED), .nowrap = true);
+                cui_text(ui, line, .size = 11.5f, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY), .nowrap = true);
             }
             if (live && j->state != BB_MA_JOB_CANCEL_REQUESTED) {
                 if (cui_button(ui, bb_t(sh, "ma.job.cancel"), .variant = CUI_BUTTON_GHOST, .size = CUI_SIZE_SM)) bb_ma_cancel(rt, j->job_id);
@@ -264,7 +258,7 @@ static void job_row(bb_shell *sh, const bb_ma_rt *rt, const bb_ma_job *j) {
             snprintf(a, sizeof a, "%d", j->attempt);
             fmt_num(sh, a, n2, sizeof n2);
             snprintf(line, sizeof line, "%s %s", bb_t(sh, "ma.job.attempt"), n2);
-            cui_text(ui, line, .size = 11.5f, .color = bb_c(sh, BB_ROLE_TEXT_MUTED));
+            cui_text(ui, line, .size = 11.5f, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY));
         }
         if (r != BB_MA_R_NONE && !live) refusal_card(sh, r, j->result[0] ? j->result : NULL);
         if (!strcmp(g.prov_open, j->job_id)) provenance(sh, j);
@@ -277,7 +271,7 @@ static void job_row(bb_shell *sh, const bb_ma_rt *rt, const bb_ma_job *j) {
 #else
                 cui_text(ui, bb_t(sh, "ma.handoff.done"), .size = 12, .color = bb_c(sh, BB_ROLE_SUCCESS));
 #endif
-                cui_text(ui, p, .size = 11.5f, .color = bb_c(sh, BB_ROLE_TEXT_MUTED));
+                cui_text(ui, p, .size = 11.5f, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY));
             } else refusal_card(sh, bb_ma_refusal_of(g.handoff_rc, -1), bbf_status_name(g.handoff_rc));
         }
     }
@@ -401,7 +395,7 @@ static void deps_panel(bb_shell *sh) {
                 cui_text(ui, bb_t(sh, NAME_KEY[i]), .font = sh->f_medium, .size = 12.5f, .color = bb_c(sh, BB_ROLE_TEXT));
                 short_sha(d->pin.manifest_sha256, s, sizeof s);
                 snprintf(b, sizeof b, "%s %s \xc2\xb7 %s", d->pin.package_id, d->pin.version, s);
-                cui_text(ui, b, .size = 11.5f, .color = bb_c(sh, BB_ROLE_TEXT_MUTED));
+                cui_text(ui, b, .size = 11.5f, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY));
                 if (d->state == BB_MA_DEP_INCOMPATIBLE || d->state == BB_MA_DEP_INACTIVE) {
                     snprintf(b, sizeof b, "%s %s", bb_t(sh, "ma.deps.found"), d->found_version);
                     cui_text(ui, b, .size = 11.5f, .color = bb_c(sh, BB_ROLE_WARNING));
@@ -454,7 +448,7 @@ static void tile(bb_shell *sh, const bb_ma_rt *rt, int idx, float w) {
                 if (a->state == BB_MA_ASSET_IMPORTING) {
                     char st[48], p2[24];
                     double f = bb_ma_import_progress(a->asset_id, st, sizeof st);
-                    bb_icon(sh, "fingerprint", 24, bb_c(sh, BB_ROLE_TEXT_MUTED));
+                    bb_icon(sh, "fingerprint", 24, bb_c(sh, BB_ROLE_TEXT_SECONDARY));
                     if (f >= 0) { fmt_pct(sh, f, p2, sizeof p2); snprintf(b, sizeof b, "%s %s", bb_t(sh, st[0] ? st : "ma.stage.fingerprint"), p2); }
                     else snprintf(b, sizeof b, "%s\xe2\x80\xa6", bb_t(sh, st[0] ? st : "ma.stage.register"));
                     cui_text(ui, b, .size = 11.5f, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY));
@@ -462,14 +456,14 @@ static void tile(bb_shell *sh, const bb_ma_rt *rt, int idx, float w) {
                 } else if (!strcmp(fs, "missing") || imp) {
                     cui_badge(ui, bb_t(sh, imp ? asset_state_key(a->state) : "ma.asset.missing"), .tone = CUI_TONE_WARNING, .icon = CUI_ICON_LINK, .size = CUI_SIZE_SM);
                 } else if (a->state == BB_MA_ASSET_UNSUPPORTED || a->state == BB_MA_ASSET_PROBE_FAILED) {
-                    bb_icon(sh, "circle-alert", 26, bb_c(sh, BB_ROLE_TEXT_MUTED));
+                    bb_icon(sh, "circle-alert", 26, bb_c(sh, BB_ROLE_TEXT_SECONDARY));
                 } else if (pv && pv->npeaks && pv->wave_state == 2) {   /* the asset's own waveform when it was extracted */
                     float mx = 0.0f, norm[BB_MA_PEAKS];
                     int q;
                     for (q = 0; q < pv->npeaks; q++) if (pv->peaks[q] > mx) mx = pv->peaks[q];
                     for (q = 0; q < pv->npeaks; q++) norm[q] = mx > 0 ? pv->peaks[q] / mx : 0.0f;
                     cui_waveform(ui, "tile-wave", norm, pv->npeaks, NULL, .width = CUI_PX(w - 24), .height = w * 0.5f - 34, .bar = 2, .gap = 1, .color = bb_c(sh, BB_ROLE_SUCCESS));
-                } else bb_icon(sh, a->has_video ? "film" : "audio-lines", 28, bb_c(sh, BB_ROLE_TEXT_MUTED));
+                } else bb_icon(sh, a->has_video ? "film" : "audio-lines", 28, bb_c(sh, BB_ROLE_TEXT_SECONDARY));
             }
         }
         if (!imp) cui_box(ui, .width = CUI_FILL, .height = CUI_FILL, .pad = 8, .align = CUI_ALIGN_END, .justify = CUI_JUSTIFY_START) {
@@ -503,7 +497,7 @@ static void tile(bb_shell *sh, const bb_ma_rt *rt, int idx, float w) {
             else if (a->a_rate > 0) { char x[120]; snprintf(x, sizeof x, "%.0f kHz \xc2\xb7 %d ch \xc2\xb7 %s", a->a_rate / 1000.0, a->a_ch, d); fmt_num(sh, x, facts, sizeof facts); }
             else snprintf(facts, sizeof facts, "%s \xc2\xb7 %s", d, a->codec);
         } else bbf_strlcpy(facts, bb_t(sh, asset_state_key(a->state)), sizeof facts);
-        cui_text(ui, facts, .size = 11.5f, .color = bb_c(sh, BB_ROLE_TEXT_MUTED), .nowrap = true);
+        cui_text(ui, facts, .size = 11.5f, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY), .nowrap = true);
         cui_row(ui, .gap = 6, .align = CUI_ALIGN_CENTER, .wrap = true) {
             if (a->state == BB_MA_ASSET_IMPORTING) {
                 if (cui_button(ui, bb_t(sh, "ma.job.cancel"), .variant = CUI_BUTTON_GHOST, .size = CUI_SIZE_SM)) bb_ma_import_cancel(a->asset_id);
@@ -583,7 +577,7 @@ static void library(bb_shell *sh, const bb_ma_rt *rt, float width) {
             if (cui_button(ui, bb_t(sh, "ma.bulk.remove"), .variant = CUI_BUTTON_GHOST, .size = CUI_SIZE_SM, .icon = CUI_ICON_TRASH_2)) g.remove_open = true;
             snprintf(num, sizeof num, "%d", used); fmt_num(sh, num, nn, sizeof nn);
             snprintf(lab, sizeof lab, "%s %s", nn, bb_t(sh, "ma.bulk.used_in"));
-            cui_text(ui, lab, .size = 11.5f, .color = bb_c(sh, BB_ROLE_TEXT_MUTED));
+            cui_text(ui, lab, .size = 11.5f, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY));
         }
     }
     for (i = 0; i < g.nassets; i++) {
@@ -641,7 +635,7 @@ static void storage_panel(bb_shell *sh, const bb_ma_rt *rt) {
     cui_row(ui, .gap = 8, .width = CUI_FILL, .align = CUI_ALIGN_CENTER) {
         cui_column(ui, .gap = 1, .width = CUI_FILL) {
             cui_text(ui, bb_t(sh, "ma.storage.originals"), .size = 12.5f, .color = bb_c(sh, BB_ROLE_TEXT));
-            cui_text(ui, bb_t(sh, "ma.storage.not_stored"), .size = 11, .color = bb_c(sh, BB_ROLE_TEXT_MUTED));
+            cui_text(ui, bb_t(sh, "ma.storage.not_stored"), .size = 11, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY));
         }
         fmt_bytes(sh, orig, v, sizeof v);
         cui_text(ui, v, .size = 12.5f, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY));
@@ -657,14 +651,14 @@ static void storage_panel(bb_shell *sh, const bb_ma_rt *rt) {
     cui_row(ui, .gap = 8, .width = CUI_FILL, .align = CUI_ALIGN_CENTER) {
         cui_column(ui, .gap = 1, .width = CUI_FILL) {
             cui_text(ui, bb_t(sh, "ma.storage.previews"), .size = 12.5f, .color = bb_c(sh, BB_ROLE_TEXT));
-            cui_text(ui, bb_t(sh, "ma.storage.memory_only"), .size = 11, .color = bb_c(sh, BB_ROLE_TEXT_MUTED));
+            cui_text(ui, bb_t(sh, "ma.storage.memory_only"), .size = 11, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY));
         }
         fmt_bytes(sh, 0, v, sizeof v);
         cui_text(ui, v, .size = 12.5f, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY));
     }
     cui_button(ui, bb_t(sh, "ma.storage.clear"), .variant = CUI_BUTTON_SECONDARY, .icon = CUI_ICON_TRASH_2, .full_width = true, .disabled = true, .tooltip = bb_t(sh, "ma.storage.clear_why"));
     bb_a11y(sh, 0, CUI_A11Y_BUTTON, bb_t(sh, "ma.storage.clear"), bb_t(sh, "ma.storage.clear_why"), CUI_A11Y_DISABLED);
-    cui_text(ui, bb_t(sh, "ma.storage.never_sources"), .size = 11.5f, .color = bb_c(sh, BB_ROLE_TEXT_MUTED));
+    cui_text(ui, bb_t(sh, "ma.storage.never_sources"), .size = 11.5f, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY));
     cui_separator(ui);
     deps_row(sh);
     if (g.deps_open || g.deps_bad) deps_panel(sh);
@@ -752,11 +746,11 @@ static void import_dialog(bb_shell *sh, const bb_ma_rt *rt) {
             }
 #endif
         }
-        cui_text(ui, bb_t(sh, "ma.import.hint"), .size = 11.5f, .color = bb_c(sh, BB_ROLE_TEXT_MUTED));
+        cui_text(ui, bb_t(sh, "ma.import.hint"), .size = 11.5f, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY));
         cui_box(ui, .width = CUI_FILL, .min_height = 160, .pad = 6, .gap = 0, .radius = 10, .border = 1, .border_color = bb_c(sh, BB_ROLE_BORDER)) {
             if (!g.nq) cui_box(ui, .width = CUI_FILL, .height = CUI_PX(140), .align = CUI_ALIGN_CENTER, .justify = CUI_JUSTIFY_CENTER, .gap = 6) {
-                bb_icon(sh, "upload", 22, bb_c(sh, BB_ROLE_TEXT_MUTED));
-                cui_text(ui, bb_t(sh, "ma.import.drop"), .size = 12.5f, .color = bb_c(sh, BB_ROLE_TEXT_MUTED));
+                bb_icon(sh, "upload", 22, bb_c(sh, BB_ROLE_TEXT_SECONDARY));
+                cui_text(ui, bb_t(sh, "ma.import.drop"), .size = 12.5f, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY));
             }
             for (i = 0; i < g.nq; i++) {
                 bb_ma_asset f;
@@ -772,7 +766,7 @@ static void import_dialog(bb_shell *sh, const bb_ma_rt *rt) {
                 cui_row(ui, .gap = 10, .width = CUI_FILL, .align = CUI_ALIGN_CENTER, .pad = 8) {
                     if (cui_checkbox(ui, "", &on, .disabled = st == 3 || st == 4 || st == 1)) g.q[i].on = on;
                     bb_a11y(sh, 0, CUI_A11Y_CHECKBOX, base_of(g.q[i].path), "", on ? CUI_A11Y_CHECKED : 0u);
-                    bb_icon(sh, st == 2 && f.has_video ? "film" : "audio-lines", 18, bb_c(sh, BB_ROLE_TEXT_MUTED));
+                    bb_icon(sh, st == 2 && f.has_video ? "film" : "audio-lines", 18, bb_c(sh, BB_ROLE_TEXT_SECONDARY));
                     cui_column(ui, .gap = 2, .width = CUI_FILL) {
                         isolate(base_of(g.q[i].path), nm, sizeof nm);
                         cui_text(ui, nm, .font = sh->f_medium, .size = 13, .color = bb_c(sh, BB_ROLE_TEXT), .nowrap = true, .direction = CUI_DIRECTION_AUTO);
@@ -781,7 +775,7 @@ static void import_dialog(bb_shell *sh, const bb_ma_rt *rt) {
                             if (f.has_video && f.disp_w) { char x[120]; snprintf(x, sizeof x, "%d\xc3\x97%d \xc2\xb7 %s \xc2\xb7 %s", f.disp_w, f.disp_h, d, f.vcodec); fmt_num(sh, x, facts, sizeof facts); }
                             else snprintf(facts, sizeof facts, "%s \xc2\xb7 %s", d, f.codec[0] ? f.codec : f.container);
                         } else bbf_strlcpy(facts, bb_t(sh, st == 1 ? "ma.import.checking" : "ma.import.unreadable"), sizeof facts);
-                        cui_text(ui, facts, .size = 11.5f, .color = bb_c(sh, BB_ROLE_TEXT_MUTED), .nowrap = true);
+                        cui_text(ui, facts, .size = 11.5f, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY), .nowrap = true);
                     }
                     if (st == 1) cui_spinner(ui, 14, .style = (cui_spinner_style)0);
                     else cui_badge(ui, bb_t(sh, st == 2 ? "ma.import.ok" : st == 3 ? "ma.asset.unsupported" : "ma.import.unsupported"), .size = CUI_SIZE_SM,
@@ -800,7 +794,7 @@ static void import_dialog(bb_shell *sh, const bb_ma_rt *rt) {
             bool loc = false;
             cui_checkbox(ui, bb_t(sh, "ma.import.location"), &loc, .disabled = true, .description = bb_t(sh, "ma.import.location_why"));
         }
-        cui_text(ui, bb_t(sh, "ma.import.consent"), .size = 11.5f, .color = bb_c(sh, BB_ROLE_TEXT_MUTED));
+        cui_text(ui, bb_t(sh, "ma.import.consent"), .size = 11.5f, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY));
         if (g.last_refusal != BB_MA_R_NONE && !strcmp(g.last_what, "import")) refusal_card(sh, g.last_refusal, g.last_msg);
         cui_dialog_footer(ui) {
             cui_button(ui, bb_t(sh, "ma.import.attach_new"), .variant = CUI_BUTTON_SECONDARY, .icon = CUI_ICON_LINK, .disabled = true, .tooltip = bb_t(sh, "ma.bulk.attach_why"));
@@ -916,14 +910,12 @@ static void tx_dialog(bb_shell *sh, const bb_ma_rt *rt) {
         cui_row(ui, .gap = 14, .width = CUI_FILL, .align = CUI_ALIGN_START) {
             cui_column(ui, .gap = 4, .width = CUI_FILL) {
                 cui_select(ui, "ma-tx-lang", langs, 2, &g.lang, .label = bb_t(sh, "ma.tx.language"), .width = CUI_FILL);
-                cui_text(ui, bb_t(sh, "ma.tx.language_note"), .size = 11.5f, .color = bb_c(sh, BB_ROLE_TEXT_MUTED));
+                cui_text(ui, bb_t(sh, "ma.tx.language_note"), .size = 11.5f, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY));
             }
             cui_column(ui, .gap = 4, .width = CUI_FILL) {
-                const char *none[1];
-                int z = 0;
-                none[0] = bb_t(sh, "ma.tx.script_none");
-                cui_select(ui, "ma-tx-script", none, 1, &z, .label = bb_t(sh, "ma.tx.script"), .disabled = true, .width = CUI_FILL);
-                cui_text(ui, bb_t(sh, "ma.tx.script_why"), .size = 11.5f, .color = bb_c(sh, BB_ROLE_TEXT_MUTED));
+                cui_text(ui, bb_t(sh, "ma.tx.script"), .size = 12.5f, .font = sh->f_medium, .color = bb_c(sh, BB_ROLE_TEXT));
+                cui_text(ui, bb_t(sh, "ma.tx.script_none"), .size = 13, .color = bb_c(sh, BB_ROLE_TEXT));
+                cui_text(ui, bb_t(sh, "ma.tx.script_why"), .size = 11.5f, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY));
             }
         }
         cui_text(ui, bb_t(sh, "ma.tx.model"), .font = sh->f_medium, .size = 13, .color = bb_c(sh, BB_ROLE_TEXT));
@@ -948,7 +940,7 @@ static void tx_dialog(bb_shell *sh, const bb_ma_rt *rt) {
             if (m->state == BB_MA_DEP_OK) { fmt_mb(sh, m->disk_bytes, sz, sizeof sz); snprintf(line, sizeof line, "%s %s \xc2\xb7 %s \xc2\xb7 %s %s", m->pin.package_id, m->pin.version, bb_t(sh, "ma.tx.local"), bb_t(sh, "ma.tx.on_disk"), sz); }
             else if (m->download_bytes >= 0) { fmt_mb(sh, m->download_bytes, sz, sizeof sz); snprintf(line, sizeof line, "%s %s \xc2\xb7 %s %s", m->pin.package_id, m->pin.version, bb_t(sh, "ma.tx.download"), sz); }
             else snprintf(line, sizeof line, "%s %s \xc2\xb7 %s", m->pin.package_id, m->pin.version, bb_t(sh, "ma.tx.size_unknown"));
-            cui_text(ui, line, .size = 11.5f, .color = bb_c(sh, BB_ROLE_TEXT_MUTED));
+            cui_text(ui, line, .size = 11.5f, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY));
             if (!ok_lang) cui_text(ui, bb_t(sh, "ma.tx.lang_unsupported"), .size = 11.5f, .color = bb_c(sh, BB_ROLE_WARNING));
             cui_card_end(ui);
             cui_pop_id(ui);
@@ -958,16 +950,16 @@ static void tx_dialog(bb_shell *sh, const bb_ma_rt *rt) {
             cui_radio(ui, "", &z, 1, .disabled = true);
             cui_column(ui, .gap = 2, .width = CUI_FILL) {
                 cui_text(ui, bb_t(sh, "ma.tx.cloud"), .size = 13, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY));
-                cui_text(ui, bb_t(sh, "ma.tx.cloud_why"), .size = 11.5f, .color = bb_c(sh, BB_ROLE_TEXT_MUTED));
+                cui_text(ui, bb_t(sh, "ma.tx.cloud_why"), .size = 11.5f, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY));
             }
-            cui_badge(ui, bb_t(sh, "ma.tx.unavailable"), .size = CUI_SIZE_SM, .tone = CUI_TONE_NEUTRAL);
+            cui_text(ui, bb_t(sh, "ma.tx.unavailable"), .size = 12, .font = sh->f_medium, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY));
             bb_a11y(sh, 0, CUI_A11Y_RADIO, bb_t(sh, "ma.tx.cloud"), bb_t(sh, "ma.tx.cloud_why"), CUI_A11Y_DISABLED);
         }
         cui_text(ui, bb_t(sh, "ma.tx.glossary"), .font = sh->f_medium, .size = 13, .color = bb_c(sh, BB_ROLE_TEXT));
         cui_row(ui, .gap = 8, .width = CUI_FILL, .align = CUI_ALIGN_CENTER) {
             cui_button(ui, bb_t(sh, "ma.tx.glossary_add"), .variant = CUI_BUTTON_SECONDARY, .size = CUI_SIZE_SM, .icon = CUI_ICON_PLUS, .disabled = true, .tooltip = bb_t(sh, "ma.tx.glossary_why"));
             bb_a11y(sh, 0, CUI_A11Y_BUTTON, bb_t(sh, "ma.tx.glossary_add"), bb_t(sh, "ma.tx.glossary_why"), CUI_A11Y_DISABLED);
-            cui_text(ui, bb_t(sh, "ma.tx.glossary_why"), .size = 11.5f, .color = bb_c(sh, BB_ROLE_TEXT_MUTED), .width = CUI_FILL);
+            cui_text(ui, bb_t(sh, "ma.tx.glossary_why"), .size = 11.5f, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY), .width = CUI_FILL);
         }
         if (g.last_refusal != BB_MA_R_NONE && !strcmp(g.last_what, "transcribe")) refusal_card(sh, g.last_refusal, g.last_msg);
         cui_dialog_footer(ui) {
@@ -1067,7 +1059,7 @@ static void used_in_section(bb_shell *sh, const bb_ma_asset *a) {
     section_title(sh, "ma.used.title");
     snprintf(c, sizeof c, "%.8s\xe2\x80\xa6", a->content_id);
     cui_row(ui, .gap = 8, .width = CUI_FILL, .align = CUI_ALIGN_CENTER) {
-        bb_icon(sh, "file", 15, bb_c(sh, BB_ROLE_TEXT_MUTED));
+        bb_icon(sh, "file", 15, bb_c(sh, BB_ROLE_TEXT_SECONDARY));
         snprintf(b, sizeof b, "%s %s", bb_t(sh, "ma.used.content"), c);
         cui_text(ui, b, .size = 12.5f, .color = bb_c(sh, BB_ROLE_TEXT), .width = CUI_FILL);
     }
@@ -1077,11 +1069,11 @@ static void used_in_section(bb_shell *sh, const bb_ma_asset *a) {
         snprintf(x, sizeof x, "%d", n); fmt_num(sh, x, y, sizeof y);
         snprintf(b, sizeof b, "%s %s", y, bb_t(sh, "ma.used.transcripts"));
         cui_row(ui, .gap = 8, .width = CUI_FILL, .align = CUI_ALIGN_CENTER) {
-            bb_icon(sh, "file-text", 15, bb_c(sh, BB_ROLE_TEXT_MUTED));
+            bb_icon(sh, "file-text", 15, bb_c(sh, BB_ROLE_TEXT_SECONDARY));
             cui_text(ui, b, .size = 12.5f, .color = bb_c(sh, BB_ROLE_TEXT), .width = CUI_FILL);
         }
     }
-    cui_text(ui, bb_t(sh, "ma.used.authority"), .size = 11.5f, .color = bb_c(sh, BB_ROLE_TEXT_MUTED));
+    cui_text(ui, bb_t(sh, "ma.used.authority"), .size = 11.5f, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY));
 }
 static void detail_page(bb_shell *sh, const bb_ma_rt *rt, float room) {
     cui_ctx *ui = sh->ui;
@@ -1146,9 +1138,9 @@ static void detail_page(bb_shell *sh, const bb_ma_rt *rt, float room) {
                             }
                         } else if (a->has_video) {
                             if (pv && pv->frame_state == 1) cui_spinner(ui, 22, .style = (cui_spinner_style)0);
-                            else { bb_icon(sh, "film", 30, bb_c(sh, BB_ROLE_TEXT_MUTED)); cui_text(ui, bb_t(sh, "ma.preview.frame_failed"), .size = 12, .color = bb_c(sh, BB_ROLE_TEXT_MUTED)); }
+                            else { bb_icon(sh, "film", 30, bb_c(sh, BB_ROLE_TEXT_SECONDARY)); cui_text(ui, bb_t(sh, "ma.preview.frame_failed"), .size = 12, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY)); }
                         } else {
-                            bb_icon(sh, "audio-lines", 34, bb_c(sh, BB_ROLE_TEXT_MUTED));
+                            bb_icon(sh, "audio-lines", 34, bb_c(sh, BB_ROLE_TEXT_SECONDARY));
                             cui_text(ui, bb_t(sh, "ma.preview.audio_only_desc"), .size = 12.5f, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY));
                         }
                     }
@@ -1158,11 +1150,11 @@ static void detail_page(bb_shell *sh, const bb_ma_rt *rt, float room) {
             cui_box(ui, .width = CUI_FILL, .pad = 14, .gap = 8, .radius = 12, .bg = bb_c(sh, BB_ROLE_SURFACE), .border = 1, .border_color = bb_c(sh, BB_ROLE_BORDER), .direction = CUI_DIRECTION_LTR) {
                 int64_t step = a->has_video && a->fps_num > 0 && !a->vfr ? 1000000LL * a->fps_den / a->fps_num : 1000000LL;
                 cui_row(ui, .gap = 8, .width = CUI_FILL, .align = CUI_ALIGN_CENTER) {
-                    if (cui_button(ui, "", .variant = CUI_BUTTON_GHOST, .size = CUI_SIZE_SM, .icon = CUI_ICON_SKIP_BACK, .tooltip = bb_t(sh, "ma.transport.back"))) { g.playhead -= step; if (g.playhead < start) g.playhead = start; }
+                    if (cui_button(ui, "", .variant = CUI_BUTTON_SECONDARY, .size = CUI_SIZE_SM, .icon = CUI_ICON_SKIP_BACK, .tooltip = bb_t(sh, "ma.transport.back"))) { g.playhead -= step; if (g.playhead < start) g.playhead = start; }
                     bb_a11y(sh, 0, CUI_A11Y_BUTTON, bb_t(sh, "ma.transport.back"), "", 0u);
                     cui_button(ui, "", .variant = CUI_BUTTON_SECONDARY, .size = CUI_SIZE_SM, .icon = CUI_ICON_PLAY, .disabled = true, .tooltip = bb_t(sh, "ma.transport.play_why"));
                     bb_a11y(sh, 0, CUI_A11Y_BUTTON, bb_t(sh, "ma.transport.play"), bb_t(sh, "ma.transport.play_why"), CUI_A11Y_DISABLED);
-                    if (cui_button(ui, "", .variant = CUI_BUTTON_GHOST, .size = CUI_SIZE_SM, .icon = CUI_ICON_SKIP_FORWARD, .tooltip = bb_t(sh, "ma.transport.fwd"))) { g.playhead += step; if (dur && g.playhead > start + dur - step) g.playhead = start + dur - step; }
+                    if (cui_button(ui, "", .variant = CUI_BUTTON_SECONDARY, .size = CUI_SIZE_SM, .icon = CUI_ICON_SKIP_FORWARD, .tooltip = bb_t(sh, "ma.transport.fwd"))) { g.playhead += step; if (dur && g.playhead > start + dur - step) g.playhead = start + dur - step; }
                     bb_a11y(sh, 0, CUI_A11Y_BUTTON, bb_t(sh, "ma.transport.fwd"), "", 0u);
                     fmt_tc(sh, g.playhead, t1, sizeof t1); fmt_tc(sh, start + dur, t2, sizeof t2);
                     snprintf(b, sizeof b, "%s / %s", t1, t2);
@@ -1172,15 +1164,15 @@ static void detail_page(bb_shell *sh, const bb_ma_rt *rt, float room) {
                         long long fr = (long long)((g.playhead - start) * a->fps_num / (1000000LL * a->fps_den));
                         snprintf(x, sizeof x, "%s %lld \xc2\xb7 %d/%d", bb_t(sh, "ma.transport.frame"), fr, a->fps_num, a->fps_den);
                         fmt_num(sh, x, b, sizeof b);
-                        cui_text(ui, b, .size = 11.5f, .color = bb_c(sh, BB_ROLE_TEXT_MUTED));
+                        cui_text(ui, b, .size = 11.5f, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY));
                     }
                     cui_spacer(ui);
-                    bb_icon(sh, "volume-x", 16, bb_c(sh, BB_ROLE_TEXT_MUTED));
-                    cui_text(ui, bb_t(sh, "ma.transport.no_audio_out"), .size = 11.5f, .color = bb_c(sh, BB_ROLE_TEXT_MUTED));
+                    bb_icon(sh, "volume-x", 16, bb_c(sh, BB_ROLE_TEXT_SECONDARY));
+                    cui_text(ui, bb_t(sh, "ma.transport.no_audio_out"), .size = 11.5f, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY));
                 }
                 if (dur > 0) {
                     ruler_p rp;
-                    rp.dur_us = dur; rp.start_us = start; rp.c = cui_color_of(ui, bb_c(sh, BB_ROLE_TEXT_MUTED)); rp.f = sh->f_regular; rp.digits = 0; rp.locale = 0;
+                    rp.dur_us = dur; rp.start_us = start; rp.c = cui_color_of(ui, bb_c(sh, BB_ROLE_TEXT_SECONDARY)); rp.f = sh->f_regular; rp.digits = 0; rp.locale = 0;
                     cui_canvas(ui, "ma-ruler", CUI_FILL, CUI_PX(18), paint_ruler, &rp, sizeof rp);
                 }
                 if (pv && pv->wave_state == 2 && pv->npeaks) {
@@ -1195,7 +1187,7 @@ static void detail_page(bb_shell *sh, const bb_ma_rt *rt, float room) {
                     snprintf(t1, sizeof t1, "%.1f dBFS", pv->peak_dbfs);
                     fmt_num(sh, t1, t2, sizeof t2);
                     snprintf(b, sizeof b, "%s \xc2\xb7 %s %s", bb_t(sh, "ma.wave.caption"), bb_t(sh, "ma.wave.peak"), t2);
-                    cui_text(ui, b, .size = 11.5f, .color = bb_c(sh, BB_ROLE_TEXT_MUTED));
+                    cui_text(ui, b, .size = 11.5f, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY));
                 } else if (pv && pv->wave_state == 1) {
                     char p2[24];
                     fmt_pct(sh, pv->wave_frac > 0 ? pv->wave_frac : 0, p2, sizeof p2);
@@ -1205,7 +1197,7 @@ static void detail_page(bb_shell *sh, const bb_ma_rt *rt, float room) {
                         if (cui_button(ui, bb_t(sh, "ma.job.cancel"), .variant = CUI_BUTTON_GHOST, .size = CUI_SIZE_SM)) bb_ma_preview_cancel(a->asset_id);
                     }
                 } else if (a->audio_stream >= 0) {
-                    cui_text(ui, bb_t(sh, pv && pv->wave_state == 4 ? "ma.wave.cancelled" : "ma.wave.failed"), .size = 11.5f, .color = bb_c(sh, BB_ROLE_TEXT_MUTED));
+                    cui_text(ui, bb_t(sh, pv && pv->wave_state == 4 ? "ma.wave.cancelled" : "ma.wave.failed"), .size = 11.5f, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY));
                     if (cui_button(ui, bb_t(sh, "ma.wave.retry"), .variant = CUI_BUTTON_GHOST, .size = CUI_SIZE_SM)) { bbf_error e; memset(&e, 0, sizeof e); bb_ma_preview_waveform(rt, a->asset_id, &e); }
                 }
             }
@@ -1230,9 +1222,9 @@ static void detail_page(bb_shell *sh, const bb_ma_rt *rt, float room) {
                     if (n++) cui_separator(ui);
                     job_row(sh, rt, &g.job[i]);
                 }
-                if (!n) cui_text(ui, bb_t(sh, "ma.jobs.empty"), .size = 12.5f, .color = bb_c(sh, BB_ROLE_TEXT_MUTED));
+                if (!n) cui_text(ui, bb_t(sh, "ma.jobs.empty"), .size = 12.5f, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY));
             }
-            cui_text(ui, bb_t(sh, "ma.jobs.footer"), .size = 11.5f, .color = bb_c(sh, BB_ROLE_TEXT_MUTED));
+            cui_text(ui, bb_t(sh, "ma.jobs.footer"), .size = 11.5f, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY));
             bb_panel_end(sh);
         }
     }
@@ -1389,7 +1381,13 @@ static void a11y_dump(bb_shell *sh) {   /* the tree of the last finished frame, 
     FILE *f;
     int i;
     if (!t || !dir || !dir[0] || !g_shot_tag[0]) return;
-    snprintf(p, sizeof p, "%s/ma_a11y_%s_%dx%d.tsv", dir, g_shot_tag, (int)sh->width, (int)sh->height);
+    {   /* the frame's own configuration (the shell applies locale/theme after prepare) */
+        char lab[48], *u;
+        bbf_strlcpy(lab, g_shot_tag, sizeof lab);
+        if ((u = strchr(lab, '_')) != NULL) *u = 0;
+        snprintf(p, sizeof p, "%s/ma_a11y_%s_%s-%s_%dx%d.tsv", dir, lab, sh->st->locale == BBF_LOCALE_FA ? "fa" : "en",
+                 sh->st->theme.mode == BBF_THEME_LIGHT ? "light" : "dark", (int)sh->width, (int)sh->height);
+    }
     if (!(f = fopen(p, "wb"))) return;
     {   /* with a dialog open, only its content is what the user reads: its nodes start at its named close button */
         int from = -1;
@@ -1403,9 +1401,6 @@ static void a11y_dump(bb_shell *sh) {   /* the tree of the last finished frame, 
     }
     fclose(f);
 }
-#if defined(_WIN32)
-static BOOL CALLBACK kbd_find_window(HWND h, LPARAM out) { if (IsWindowVisible(h)) { *(HWND *)out = h; return FALSE; } return TRUE; }
-#endif
 static void kbd_step(bb_shell *sh) {   /* one Tab per frame; the focus the previous Tab reached is recorded */
     const cui_a11y_tree *t = cui_a11y_tree_get(sh->ui);
     int i;
@@ -1425,13 +1420,11 @@ static void kbd_step(bb_shell *sh) {   /* one Tab per frame; the focus the previ
         }
         g_kbd_last = t->focus;
     }
-#if defined(_WIN32)
-    {   /* a real Tab through the window's message queue, exactly as the keyboard delivers it */
-        HWND w = NULL;
-        EnumThreadWindows(GetCurrentThreadId(), kbd_find_window, (LPARAM)&w);
-        if (w) { PostMessageW(w, WM_KEYDOWN, VK_TAB, 0x000F0001); PostMessageW(w, WM_KEYUP, VK_TAB, (LPARAM)0xC00F0001u); }
-    }
-#endif
+    /* the Tab key through CUI's own input path (the same call the Win32 window procedure makes for WM_KEYDOWN); the CI
+     * desktop never gives the window OS focus, and CUI drops keys for an unfocused window, so the run marks it focused */
+    cui_input_focus(sh->ui, true);
+    cui_input_key(sh->ui, CUI_KEY_TAB, true, 0);
+    cui_input_key(sh->ui, CUI_KEY_TAB, false, 0);
     cui_request_redraw(sh->ui);
 }
 void bb_media_selftest_frame(bb_shell *sh) {   /* called by the media page every frame of a self-test shot */

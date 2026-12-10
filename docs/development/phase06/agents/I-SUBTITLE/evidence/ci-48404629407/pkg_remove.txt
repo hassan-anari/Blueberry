@@ -1,0 +1,4 @@
+PASS R00  session trust re-added (not persisted by the manager)
+PASS R01  bbf_pkg_remove bb.tpl.core@1.0.0
+PASS R02  bb.tpl.core has no active version after removal
+RESULT pass=3 fail=0

@@ -1,0 +1,49 @@
+INFO    A02_bad_json                       schema                       no result JSON returned for BBF_E_FORMAT
+INFO    A03_trailing_garbage               schema                       no result JSON returned for BBF_E_FORMAT
+INFO    A04_bad_utf8                       schema                       no result JSON returned for BBF_E_FORMAT
+INFO    A05_bad_request_id                 schema                       no result JSON returned for BBF_E_ARG
+INFO    C22_lone_surrogate                 error_envelope               no result JSON for BBF_E_FORMAT
+INFO    P03_pin_version_not_installed      pin_observation              BBF_E_NOT_FOUND: template bb.karaoke@1.0.1 pinned by style_ref is not installed
+INFO    P04_pin_id_not_installed           pin_observation              BBF_E_NOT_FOUND: template qa.no-such-template@1.0.0 pinned by style_ref is not installed
+INFO    P06_pin_sticker_as_1_0_0           pin_observation              BBF_E_NOT_FOUND: template community.sticker-tilt@1.0.0 pinned by style_ref is not installed
+INFO    S_bb.outline_absent                style_absent                 template/default decides: ink 10178 green 0 magenta 0
+INFO    S_bb.animated-pill_absent          style_absent                 template/default decides: ink 21701 green 0 magenta 0
+INFO    S_bb.neon-glow_absent              style_absent                 template/default decides: ink 19328 green 0 magenta 0
+INFO    X_srt_mixed                        srt_sub_ms_shift             2 4000000-4001000 (truncated 4000000-4000000); 3 4001000-4002000 (truncated 4000000-4001000); 4 4002000-6000000 (truncated 4001000-6000000)
+FAIL    X_srt_mixed                        srt_content                  ["4 missing word '-->'"]
+INFO    X_ass_mixed                        ass_sub_cs_shift             2 4000000-4010000 (truncated 4000000-4000000); 3 4010000-4020000 (truncated 4000000-4000000); 4 4020000-6000000 (truncated 4000000-6000000)
+INFO    X_vtt_mixed                        vtt_sub_ms_shift             2 4000000-4001000 (truncated 4000000-4000000); 3 4001000-4002000 (truncated 4000000-4001000); 4 4002000-6000000 (truncated 4001000-6000000)
+INFO    X_vtt_mixed                        vtt_style                    STYLE block present=True
+INFO    X_vtt_base                         vtt_style                    STYLE block present=True
+INFO    X_vtt_family_comma_newline         vtt_style                    STYLE block present=True
+INFO    X_vtt_family_css_break             vtt_style                    STYLE block present=True
+FAIL    X_rt_import                        roundtrip_text               words present after export->import
+INFO    I05_utf16le_declared_utf8          import_cues                  0 cues: []
+INFO    I05_utf16le_declared_utf8          import_warnings              warnings ['bad_timestamp', 'encoding_replaced']
+INFO    I07_cp1256_declared_utf8           import_cues                  3 cues: [(1000000, 2500000, ['���� �� ���']), (3000000, 4000000, ['��� �� ����� ���', 'Line two']), (5000000, 6000000, ['� � � � � � � ���������'])]
+INFO    I08_invalid_utf8_line              import_cues                  3 cues: [(1000000, 2500000, ['سلام به همه']), (3000000, 4000000, ['این یک �( است', 'Line two']), (5000000, 6000000, ['پ چ ژ گ ک ی و نیم\u200cفاصله'])]
+INFO    I10_cr_only                        import_cues                  0 cues: []
+INFO    I10_cr_only                        import_warnings              warnings ['bad_timestamp']
+INFO    I11_bad_timestamps                 import_cues                  3 cues: [(1000000, 2000000, ['خوب']), (8500000, 9250000, ['نقطه']), (360000000000, 360001000000, ['ساعت سه\u200cرقمی'])]
+INFO    I12_overlap                        import_cues                  2 cues: [(1000000, 3000000, ['اول']), (3000000, 6000000, ['سوم'])]
+INFO    I14_missing_blank_line             import_cues                  1 cues: [(1000000, 2000000, ['اول', '2', '00:00:03,000 --> 00:00:04,000 دوم'])]
+INFO    I14_missing_blank_line             import_warnings              warnings ['too_many_lines']
+INFO    I15_too_many_lines                 import_cues                  1 cues: [(1000000, 2000000, ['۱', '۲', '۳ ۴ ۵'])]
+INFO    I16_empty_cue                      import_cues                  1 cues: [(3000000, 4000000, ['متن'])]
+INFO    I17_501_chars                      import_cues                  1 cues: [(1000000, 2000000, ['بببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببببب
+INFO    I17_501_chars                      import_warnings              warnings []
+INFO    I20_nul_bytes                      import_cues                  3 cues: [(1000000, 2500000, ['سلام به همه']), (3000000, 4000000, ['این یک آزمون است', 'Line�two']), (5000000, 6000000, ['پ چ ژ گ ک ی و نیم\u200cفاصله'])]
+INFO    I21_spaces_tabs                    import_cues                  1 cues: [(1000000, 2000000, ['فاصله'])]
+INFO    I21_spaces_tabs                    import_warnings              warnings ['bad_timestamp']
+INFO    I22_utf16le_odd_length             import_cues                  3 cues: [(1000000, 2500000, ['سلام به همه']), (3000000, 4000000, ['این یک آزمون است', 'Line two']), (5000000, 6000000, ['پ چ ژ گ ک ی و نیم\u200cفاصله', '�'])]
+INFO    L01                                native:R01_base              n=60 first 51.33 ms; sorted: p50 49.41 p95 52.93 max 55.99 ms; mean(excl. first) 49.80 ms
+INFO    L01                                native:T_wrap_1920x1080_bottom_center n=60 first 62.71 ms; sorted: p50 62.16 p95 79.17 max 79.50 ms; mean(excl. first) 64.48 ms
+INFO    L01                                native:M_bb.karaoke_1500000  n=60 first 51.41 ms; sorted: p50 51.46 p95 54.47 max 65.52 ms; mean(excl. first) 52.03 ms
+INFO    L01                                native:M_bb.neon-glow_1500000 n=30 first 55.17 ms; sorted: p50 51.83 p95 55.77 max 56.26 ms; mean(excl. first) 52.32 ms
+INFO    L01                                native:C01_news              n=100 first 0.64 ms; sorted: p50 0.31 p95 0.38 max 0.64 ms; mean(excl. first) 0.32 ms
+INFO    L01                                native:C34_30000_words       n=5 first 276.09 ms; sorted: p50 278.11 p95 282.88 max 282.88 ms; mean(excl. first) 279.95 ms
+INFO    L01                                native:X_ass_base            n=100 first 1.03 ms; sorted: p50 0.78 p95 1.27 max 3.65 ms; mean(excl. first) 0.85 ms
+INFO    L01                                native:I01_utf8              n=100 first 0.17 ms; sorted: p50 0.05 p95 0.09 max 0.17 ms; mean(excl. first) 0.05 ms
+INFO    L02                                native:module load+create and process memory load+create 0.33 ms; private 3.85 -> 4.87 MB, peak WS 102.42 MB, threads 3
+SUMMARY {"counts": {"PASS": 2125, "INFO": 45, "FAIL": 2}, "cases": 869, "executed": 869}
+SUMMARY {"counts": {"PASS": 2125, "INFO": 45, "FAIL": 2}, "cases": 869, "executed": 869}

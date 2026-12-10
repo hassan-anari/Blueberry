@@ -1,0 +1,505 @@
+{
+	"suite":	"bb.subtitle selftest",
+	"source_sha":	"5919ce01b6a88fc068d529f45fe4fc5f8e5f2020",
+	"pass":	78,
+	"fail":	0,
+	"not_run":	0,
+	"tests":	[{
+			"id":	"A01",
+			"name":	"descriptor, negotiation, capability table",
+			"result":	"PASS",
+			"detail":	"rc=0 id=bb.subtitle version=1.0.1 provides=subtitle@1 table abi=1 size=32 (min 32) query(render@1)=0000000000000000 ",
+			"ms":	2.79
+		}, {
+			"id":	"A02",
+			"name":	"entry refuses a foreign host ABI; create refuses bad host / second instance",
+			"result":	"PASS",
+			"detail":	"entry(2)=0000000000000000 bad-abi create=-7 second create=-11",
+			"ms":	0
+		}, {
+			"id":	"A03",
+			"name":	"describe(): engine manifest consistent with descriptor and BBF_SUBTITLE_OPS",
+			"result":	"PASS",
+			"detail":	"rc=0 operations=6 table_min_size=32",
+			"ms":	0.468
+		}, {
+			"id":	"A04",
+			"name":	"run(): argument / JSON / envelope errors map to statuses truthfully",
+			"result":	"PASS",
+			"detail":	"null=-1 malformed=-4 bad-utf8=-4 other-cap=-20 unknown-op=-20 unknown-key=-1 paths=-1 deadline0=-1",
+			"ms":	0.048
+		}, {
+			"id":	"A05",
+			"name":	"producer-owned memory: free_mem ignores foreign/double frees; active_work counts unreleased results; destroy refused",
+			"result":	"PASS",
+			"detail":	"active_work before=1 after-refused-destroy=1 after-free=0 open_handles=1 bytes=600",
+			"ms":	0.023
+		}, {
+			"id":	"C01",
+			"name":	"contract fixture op-subtitle-compose (valid request OK / invalid request refused)",
+			"result":	"PASS",
+			"detail":	"valid=0 (ok) invalid=-5 (transcript_sha256 mismatch: SHA-256(JCS(transcript)) = a5a5545c25d7453bddb09455f305da942718db177a452275506e0f69512e53b7) fixture-structure=equal (cue ids/times/lines/direction, word ids/text/times/origin)",
+			"ms":	0.907
+		}, {
+			"id":	"C02",
+			"name":	"contract fixture op-subtitle-render-preview (valid request OK / invalid request refused)",
+			"result":	"PASS",
+			"detail":	"valid=-3 (pinned-not-installed=BBF_E_NOT_FOUND, builtin=0) invalid=-1 (input.output: unknown key 'path') png=1080x1920",
+			"ms":	56.974
+		}, {
+			"id":	"C03",
+			"name":	"contract fixture op-subtitle-import-srt (valid request OK / invalid request refused)",
+			"result":	"PASS",
+			"detail":	"valid=0 (ok) invalid=-1 (input: 'source' has the wrong type)",
+			"ms":	1.026
+		}, {
+			"id":	"C04",
+			"name":	"contract fixture op-subtitle-export-srt (valid request OK / invalid request refused)",
+			"result":	"PASS",
+			"detail":	"valid=0 (ok) invalid=-1 (input: missing required key 'output')",
+			"ms":	1.046
+		}, {
+			"id":	"C05",
+			"name":	"contract fixture op-subtitle-export-ass (valid request OK / invalid request refused)",
+			"result":	"PASS",
+			"detail":	"valid=0 (ok) invalid=-1 (input: missing required key 'output')",
+			"ms":	1.043
+		}, {
+			"id":	"C06",
+			"name":	"contract fixture op-subtitle-export-vtt (valid request OK / invalid request refused)",
+			"result":	"PASS",
+			"detail":	"valid=0 (ok) invalid=-1 (input: missing required key 'output')",
+			"ms":	0.938
+		}, {
+			"id":	"C07",
+			"name":	"document fixtures: subtitle-fa valid; overlapping-cues / bad-color refused (export path)",
+			"result":	"PASS",
+			"detail":	"valid=0 overlapping=-1 bad-color=-1",
+			"ms":	1.012
+		}, {
+			"id":	"C08",
+			"name":	"transcript fixtures: transcript-fa composes; end-before-start / unknown-segment / confidence-range refused",
+			"result":	"PASS",
+			"detail":	"valid=0 end<start=-1 unknown-seg=-1 confidence=-1",
+			"ms":	0.736
+		}, {
+			"id":	"P01",
+			"name":	"compose synthetic_creator_fa: identities, text and timing preserved; rules hold",
+			"result":	"PASS",
+			"detail":	"status=0 cues=5 29 words identical (id, text bytes, start/end, order); 5 cues ordered, non-overlapping, positive, lines == wrap(max_chars 28); 0.5 ms",
+			"ms":	1.001
+		}, {
+			"id":	"P02",
+			"name":	"compose synthetic_edu_fa: identities, text and timing preserved; rules hold",
+			"result":	"PASS",
+			"detail":	"status=0 cues=3 25 words identical (id, text bytes, start/end, order); 3 cues ordered, non-overlapping, positive, lines == wrap(max_chars 28); 0.4 ms",
+			"ms":	0.814
+		}, {
+			"id":	"P03",
+			"name":	"compose synthetic_long_fa: identities, text and timing preserved; rules hold",
+			"result":	"PASS",
+			"detail":	"status=0 cues=4 38 words identical (id, text bytes, start/end, order); 4 cues ordered, non-overlapping, positive, lines == wrap(max_chars 28); 0.5 ms",
+			"ms":	1.236
+		}, {
+			"id":	"P04",
+			"name":	"compose synthetic_mixed_fa: identities, text and timing preserved; rules hold",
+			"result":	"PASS",
+			"detail":	"status=0 cues=2 22 words identical (id, text bytes, start/end, order); 2 cues ordered, non-overlapping, positive, lines == wrap(max_chars 28); 0.4 ms",
+			"ms":	0.83
+		}, {
+			"id":	"P05",
+			"name":	"compose typography_fa: identities, text and timing preserved; rules hold",
+			"result":	"PASS",
+			"detail":	"status=0 cues=4 22 words identical (id, text bytes, start/end, order); 4 cues ordered, non-overlapping, positive, lines == wrap(max_chars 28); 0.4 ms",
+			"ms":	0.767
+		}, {
+			"id":	"P06",
+			"name":	"compose english_en: identities, text and timing preserved; rules hold",
+			"result":	"PASS",
+			"detail":	"status=0 cues=2 16 words identical (id, text bytes, start/end, order); 2 cues ordered, non-overlapping, positive, lines == wrap(max_chars 28); 0.5 ms",
+			"ms":	1.118
+		}, {
+			"id":	"P07",
+			"name":	"compose empty: identities, text and timing preserved; rules hold",
+			"result":	"PASS",
+			"detail":	"status=0 cues=0 0 words identical (id, text bytes, start/end, order); 0 cues ordered, non-overlapping, positive, lines == wrap(max_chars 28); 0.2 ms",
+			"ms":	0.498
+		}, {
+			"id":	"P08",
+			"name":	"compose irregular: identities, text and timing preserved; rules hold",
+			"result":	"PASS",
+			"detail":	"status=0 cues=3 8 words identical (id, text bytes, start/end, order); 3 cues ordered, non-overlapping, positive, lines == wrap(max_chars 28); 0.3 ms",
+			"ms":	0.659
+		}, {
+			"id":	"P09",
+			"name":	"compose zero_duration: identities, text and timing preserved; rules hold",
+			"result":	"PASS",
+			"detail":	"status=0 cues=3 5 words identical (id, text bytes, start/end, order); 3 cues ordered, non-overlapping, positive, lines == wrap(max_chars 28); 0.2 ms",
+			"ms":	0.545
+		}, {
+			"id":	"P10",
+			"name":	"compose repeated: identities, text and timing preserved; rules hold",
+			"result":	"PASS",
+			"detail":	"status=0 cues=2 13 words identical (id, text bytes, start/end, order); 2 cues ordered, non-overlapping, positive, lines == wrap(max_chars 28); 0.3 ms",
+			"ms":	0.603
+		}, {
+			"id":	"P11",
+			"name":	"compose long: identities, text and timing preserved; rules hold",
+			"result":	"PASS",
+			"detail":	"status=0 cues=838 6000 words identical (id, text bytes, start/end, order); 838 cues ordered, non-overlapping, positive, lines == wrap(max_chars 28); 93.5 ms",
+			"ms":	125.106
+		}, {
+			"id":	"P12",
+			"name":	"compose determinism and transcript immutability (request bytes unchanged, identical output twice)",
+			"result":	"PASS",
+			"detail":	"two runs identical=1 request unchanged=1 bytes=4391",
+			"ms":	0.732
+		}, {
+			"id":	"P13",
+			"name":	"identity and reference errors: sha256 mismatch, content_id, media asset, duplicate word id, unknown segment, bad ids",
+			"result":	"PASS",
+			"detail":	"sha=-5 content=-1 media=-1 dup-id=-1 unknown-seg=-1 bad-id=-1",
+			"ms":	1.711
+		}, {
+			"id":	"P14",
+			"name":	"mixed Persian/English cues: direction per cue; ZWNJ, diacritics and both digit systems kept byte-exact",
+			"result":	"PASS",
+			"detail":	"zwnj=1 kasra=1 persian-digit=1 latin-number=1 fa-cues-rtl=1 en-cues-ltr=1 emoji=1",
+			"ms":	1.181
+		}, {
+			"id":	"P15",
+			"name":	"manual edits represented by the contract (replace / insert / delete / split / join) render and export",
+			"result":	"PASS",
+			"detail":	"preview=0 export=0 replace+insert text present=1 untouched id kept=1",
+			"ms":	12.522
+		}, {
+			"id":	"R01",
+			"name":	"render_preview 1080x1920: PNG valid, size/SHA-256 metadata match the file, transparent premultiplied output",
+			"result":	"PASS",
+			"detail":	"status=0  sha=c483f23d9dcd size=24375 png=1080x1920 inked_px=12890",
+			"ms":	53.507
+		}, {
+			"id":	"R02",
+			"name":	"no visible cue at at_us -> fully transparent frame; same request twice -> identical bytes",
+			"result":	"PASS",
+			"detail":	"status=0/0 inked=0 identical=1",
+			"ms":	10.318
+		}, {
+			"id":	"R03",
+			"name":	"output location policy: relative, '..', UNC, missing directory, wrong extension, directory target refused; nothing written",
+			"result":	"PASS",
+			"detail":	"relative=-15 dotdot=-15 unc=-15 missing-dir=-3 ext=-15 dir=-15 device-name=-15",
+			"ms":	0.857
+		}, {
+			"id":	"R04",
+			"name":	"malformed documents and unsupported primitives: overlap, style_override, missing font, template capability, template hash",
+			"result":	"PASS",
+			"detail":	"overlap=-1 style_override=-20 font=-24 semantic.price-template=-20 sha-mismatch=-5 behind_subject-template=-20",
+			"ms":	2.284
+		}, {
+			"id":	"R05",
+			"name":	"cancellation (host flag mid-operation) and deadline: BBF_CANCELLED / BBF_E_TIMEOUT, nothing left under the final name",
+			"result":	"PASS",
+			"detail":	"cancel=1 (file absent=1) deadline_ms=1 long compose=-21 after 33.3 ms temp files left=0",
+			"ms":	68.916
+		}, {
+			"id":	"X01",
+			"name":	"export SRT/ASS/VTT of synthetic_creator_fa; SRT round-trip; libass parses the ASS",
+			"result":	"PASS",
+			"detail":	"srt=0 ass=0 vtt=0 cues=5 srt-roundtrip=1 (max |dt| 0 us) libass events=5 images=2 vtt-structure=1",
+			"ms":	47.315
+		}, {
+			"id":	"X02",
+			"name":	"export SRT/ASS/VTT of typography_fa; SRT round-trip; libass parses the ASS",
+			"result":	"PASS",
+			"detail":	"srt=0 ass=0 vtt=0 cues=4 srt-roundtrip=1 (max |dt| 0 us) libass events=4 images=4 vtt-structure=1",
+			"ms":	11.371
+		}, {
+			"id":	"X03",
+			"name":	"export SRT/ASS/VTT of synthetic_mixed_fa; SRT round-trip; libass parses the ASS",
+			"result":	"PASS",
+			"detail":	"srt=0 ass=0 vtt=0 cues=2 srt-roundtrip=1 (max |dt| 0 us) libass events=2 images=4 vtt-structure=1",
+			"ms":	10.963
+		}, {
+			"id":	"X04",
+			"name":	"export SRT/ASS/VTT of long; SRT round-trip; libass parses the ASS",
+			"result":	"PASS",
+			"detail":	"srt=0 ass=0 vtt=0 cues=838 srt-roundtrip=1 (max |dt| 883 us) libass events=838 images=4 vtt-structure=1",
+			"ms":	235.394
+		}, {
+			"id":	"X05",
+			"name":	"import_srt valid_fa.srt (utf-8): timed text only, warnings per schema",
+			"result":	"PASS",
+			"detail":	"status=0 cues=2 warnings=[] expected [] text=1",
+			"ms":	0.58
+		}, {
+			"id":	"X06",
+			"name":	"import_srt malformed.srt (utf-8): timed text only, warnings per schema",
+			"result":	"PASS",
+			"detail":	"status=0 cues=4 warnings=[bad_timestamp,bad_timestamp,empty_cue,too_many_lines,overlap_trimmed] expected [bad_timestamp,bad_timestamp,empty_cue,too_many_lines,overlap_trimmed] text=1",
+			"ms":	0.395
+		}, {
+			"id":	"X07",
+			"name":	"import_srt invalid_utf8.srt (utf-8): timed text only, warnings per schema",
+			"result":	"PASS",
+			"detail":	"status=0 cues=2 warnings=[encoding_replaced] expected [encoding_replaced] text=1",
+			"ms":	0.328
+		}, {
+			"id":	"X08",
+			"name":	"import_srt cp1256.srt (auto): timed text only, warnings per schema",
+			"result":	"PASS",
+			"detail":	"status=0 cues=1 warnings=[] expected [] text=1",
+			"ms":	0.348
+		}, {
+			"id":	"X09",
+			"name":	"import_srt utf16le.srt (auto): timed text only, warnings per schema",
+			"result":	"PASS",
+			"detail":	"status=0 cues=1 warnings=[] expected [] text=1",
+			"ms":	0.382
+		}, {
+			"id":	"X10",
+			"name":	"import_srt unordered.srt (utf-8): timed text only, warnings per schema",
+			"result":	"PASS",
+			"detail":	"status=0 cues=2 warnings=[] expected [] text=1",
+			"ms":	0.291
+		}, {
+			"id":	"T01",
+			"name":	"Persian joining: contextual forms (same code point, different glyphs); one cluster per letter; no reversal",
+			"result":	"PASS",
+			"detail":	"rc=0  glyphs(ببب)=3 distinct-forms=3 clusters=2,1,0 (visual RTL order) glyphs(سلام)=3 (lam-alef ligature)",
+			"ms":	0.767
+		}, {
+			"id":	"T02",
+			"name":	"ZWNJ breaks joining without splitting the word; diacritics stay in their base cluster",
+			"result":	"PASS",
+			"detail":	"glyphs zwnj=8 joined=7 differ=1 kasra-in-base-cluster=1 single-run-words=1",
+			"ms":	0.587
+		}, {
+			"id":	"T03",
+			"name":	"mixed RTL/LTR: 'من iPhone 15 دارم' in an RTL cue -> visual order من | iPhone 15 | دارم (right to left)",
+			"result":	"PASS",
+			"detail":	"x: من=769 iPhone=503 15=665 دارم=323 rtl=1001",
+			"ms":	0.603
+		}, {
+			"id":	"T04",
+			"name":	"numbers and punctuation: Persian ۱۲۳ and Latin 250,000 keep LTR digit order inside RTL text; ؟ ، « » shaped",
+			"result":	"PASS",
+			"detail":	"persian digits glyphs=3 clusters ascending=1 latin glyphs=7 ascending=1 missing=0",
+			"ms":	8.839
+		}, {
+			"id":	"T05",
+			"name":	"multi-line wrapping inside the safe area (2 lines), landscape 1920x1080 and vertical 1080x1920",
+			"result":	"PASS",
+			"detail":	"1080x1920 lines=2 bbox=[68,1466..1011,1629] inside-safe=1; 1920x1080 lines=2 bbox=[668,824..1248,916] inside-safe=1; ",
+			"ms":	80.169
+		}, {
+			"id":	"T06",
+			"name":	"highlighted word in shaped text uses the highlight colour; other words the fill",
+			"result":	"PASS",
+			"detail":	"opaque highlight px=5272 fill px=4011",
+			"ms":	3.559
+		}, {
+			"id":	"T07",
+			"name":	"anchor and safe area: top / center / bottom / custom place the block where the Style says",
+			"result":	"PASS",
+			"detail":	"centre-y top=237 center=915 bottom=1593 custom=771 (frame 1920, safe top 192 bottom 1632)",
+			"ms":	17.554
+		}, {
+			"id":	"T08",
+			"name":	"stroke, shadow and background box are drawn in their colours; premultiplied BGRA; transparent elsewhere",
+			"result":	"PASS",
+			"detail":	"stroke px=7112 shadow px=4485 box px(premultiplied 0,100,0,200)=26752 premultiplied=1",
+			"ms":	73.432
+		}, {
+			"id":	"T09",
+			"name":	"font fallback: emoji from Noto Emoji, Latin from the chain, no missing glyphs",
+			"result":	"PASS",
+			"detail":	"missing=0 fallbacks=1 glyphs=15 ",
+			"ms":	4.343
+		}, {
+			"id":	"T10",
+			"name":	"unknown font family refused (no silent substitution)",
+			"result":	"PASS",
+			"detail":	"rc=2 font 'ComicSans-Regular.ttf' (Style.font_family + weight) is not installed in the font packages",
+			"ms":	0.092
+		}, {
+			"id":	"M01",
+			"name":	"representative templates load, render and animate over time (frame at onset differs from settled frame)",
+			"result":	"PASS",
+			"detail":	"bb.karaoke:ok+anim bb.word-pop:ok+anim bb.animated-pill:ok+anim bb.neon-glow:ok+anim bb.viral-bold:ok+anim bb.phrase-stacking:ok+anim bb.kinetic-energy:ok+anim bb.layered:ok+anim bb.clean-education:ok+anim bb.outline:ok+anim community.sticker-tilt:ok+anim ",
+			"ms":	303.409
+		}, {
+			"id":	"M02",
+			"name":	"template parameters: valid values change the frame; out-of-range and unknown parameters are refused",
+			"result":	"PASS",
+			"detail":	"default vs accent=#ff0000 differ=1 red(past-word) px=853 size=9 -> 3 (template parameter: param size out of [0.6,1.6]) unknown -> 3",
+			"ms":	18.354
+		}, {
+			"id":	"M03",
+			"name":	"untrusted template content refused: script key, unknown primitive, undeclared primitive, oversized",
+			"result":	"PASS",
+			"detail":	"script=3 unknown-primitive=3 undeclared=3 oversized=3",
+			"ms":	0.532
+		}, {
+			"id":	"M04",
+			"name":	"installed template through the module: render_preview uses bb.karaoke@1.0.0 pinned by SHA-256 (frame differs from static)",
+			"result":	"PASS",
+			"detail":	"static=0 karaoke=0 differ=1 ",
+			"ms":	29.406
+		}, {
+			"id":	"Q1a",
+			"name":	"F1: extreme Style values are refused (BBF_E_UNSUPPORTED) quickly with no output; plausible values render",
+			"result":	"PASS",
+			"detail":	"b01=0(34ms) b02=-20(0ms) b03=-20(0ms) b04=-20(0ms) b05=-20(0ms) b07=0(955ms) b08=-20(0ms) b12=-20(0ms) slowest 955 ms",
+			"ms":	991.434
+		}, {
+			"id":	"Q1b",
+			"name":	"F1: a 64-word x 200-letter cue renders every word completely (no fixed shaping buffer / 255-byte word truncation)",
+			"result":	"PASS",
+			"detail":	"scene=0 layout=0 words=64 min glyphs per word=200 (200 letters each)",
+			"ms":	155.859
+		}, {
+			"id":	"Q2a",
+			"name":	"F2: font_family injection: ASS refuses ',' / control / '@' families; VTT escapes the CSS string; independent parsers see only the intended cues and styles",
+			"result":	"PASS",
+			"detail":	"fam0: ass=-20(ev=-1 font-exact=-1) vtt=0(cues=1 style=1 bad=0 family-exact=1) srt=0(cues=1) | fam1: ass=-20(ev=-1 font-exact=-1) vtt=0(cues=1 style=1 bad=0 family-exact=1) srt=0(cues=1) | fam2: ass=-20(ev=-1 font-exact=-1) vtt=0(cues=1 style=1 bad=0 family-exact=1) srt=0(cues=1) | fam3: ass=0(ev=1 font-exact=1) vtt=0(cues=1 style=1 bad=0 family-exact=1) srt=0(cues=1) | ",
+			"ms":	7.156
+		}, {
+			"id":	"Q2b",
+			"name":	"F2: word text with line separators, '-->', blank-looking words and ASS/VTT markup cannot add cues or blocks (SRT/VTT/ASS re-parsed)",
+			"result":	"PASS",
+			"detail":	"srt=0 cues=1 bad=0 vtt=0 cues=1 bad=0 ass=0 events=1 styles=2 (libass adds its own Default)",
+			"ms":	1.992
+		}, {
+			"id":	"Q3a",
+			"name":	"F3: pinned template not installed / other version / other id -> BBF_E_NOT_FOUND; SHA mismatch -> BBF_E_VERIFY; built-in default style only by its exact pin",
+			"result":	"PASS",
+			"detail":	"bb.karaoke@1.0.0=0 bb.karaoke@1.0.1=-3 qa.no-such-template@1.0.0=-3 community.sticker-tilt@1.0.0=-3 community.sticker-tilt@1.0.1=0 bb.karaoke@1.0.0=-5 bb.static-builtin@1.0.0=0 bb.static-builtin@1.0.0=-5 bb.static-builtin@2.0.0=-3 bb.static-builtin@1.0.0=-1 bb.tpl.bold-pop@1.2.0=-3 ",
+			"ms":	100.155
+		}, {
+			"id":	"Q3b",
+			"name":	"F3: built-in default style renders exactly the frame the unresolved pin rendered before (golden static frames unchanged; see V02)",
+			"result":	"PASS",
+			"detail":	"builtin=0 repeat=0 identical=1 sha=fa50c5118279fd58 (V02 compares the golden static frames)",
+			"ms":	60.866
+		}, {
+			"id":	"Q4a",
+			"name":	"F4: cue with words [] refused by every operation; non-null style_override refused by every export and by render_preview; null accepted",
+			"result":	"PASS",
+			"detail":	"render empty=-1 override=-20 null=0; export_srt empty=-1 override=-20 null=0 export_vtt empty=-1 override=-20 null=0 export_ass empty=-1 override=-20 null=0",
+			"ms":	33.247
+		}, {
+			"id":	"Q5a",
+			"name":	"F5: compose with rules.min_cue_us = 2^53-1 -> BBF_E_UNSUPPORTED (not BBF_E_INTERNAL); words and timings untouched when it succeeds",
+			"result":	"PASS",
+			"detail":	"min_cue_us=2^53-1 -> -20 (cue c000005 would end at 9007199265770992 us (start + rules.min_cue_us / reading time), beyond the maximum media time 9007199254740991 us); min_cue_us=1e12 -> 0 words preserved=1 29 words identical (id, text bytes, start/end, order)",
+			"ms":	0.961
+		}, {
+			"id":	"Q6a",
+			"name":	"F6: cancel flag and deadline observed inside a single 4096x4096 render: BBF_CANCELLED / BBF_E_TIMEOUT within the contract's 250 ms, no output, no temp file",
+			"result":	"PASS",
+			"detail":	"uncancelled 650 ms; cancel at 25/50/75%: 1/1/1, returned 2.4/2.3/2.5 ms after the flag; deadline_ms=50 -> -21 after 52.3 ms (overshoot 2.3 ms); files left=0 temp=0",
+			"ms":	1704.565
+		}, {
+			"id":	"Q7a",
+			"name":	"F7: top_center ink (dots, harakat, tanwin) stays inside the safe area in portrait and landscape; bottom/center anchors inside too",
+			"result":	"PASS",
+			"detail":	"1080x1920 top_center ink y 193..341 safe 192..1689; 1080x1920 center ink y 863..1011 safe 192..1689; 1080x1920 bottom_center ink y 1538..1685 safe 192..1689; 1920x1080 top_center ink y 109..257 safe 108..950; 1920x1080 center ink y 451..599 safe 108..950; 1920x1080 bottom_center ink y 798..946 safe 108..950; ",
+			"ms":	356.208
+		}, {
+			"id":	"Q8a",
+			"name":	"F8: absent = template, null = off (with coherent foreground), value = override: background (word pill), highlight, outline",
+			"result":	"PASS",
+			"detail":	"pill absent tpl=10284 | value magenta=6465 tpl=0 green=10809 | null tpl=0 magenta=0 dark-text=0 | word-pop hl absent=1538 value(yellow)=1538 null=0 | outline null green=0 value green=7497",
+			"ms":	470.184
+		}, {
+			"id":	"K01",
+			"name":	"seek determinism (static): 20-step forward/backward script == fresh-scene reference; active cue per time correct",
+			"result":	"PASS",
+			"detail":	"identical=1 cue-selection=1 distinct-frames=16 ",
+			"ms":	477.088
+		}, {
+			"id":	"K02",
+			"name":	"seek determinism (bb.karaoke): 20-step forward/backward script == fresh-scene reference; active cue per time correct",
+			"result":	"PASS",
+			"detail":	"identical=1 cue-selection=1 distinct-frames=18 ",
+			"ms":	502.853
+		}, {
+			"id":	"K03",
+			"name":	"seek determinism (bb.kinetic-energy): 20-step forward/backward script == fresh-scene reference; active cue per time correct",
+			"result":	"PASS",
+			"detail":	"identical=1 cue-selection=1 distinct-frames=18 ",
+			"ms":	488.914
+		}, {
+			"id":	"K04",
+			"name":	"monotonic media clock playback, no input events: time strictly increases, cues advance in order, no stall",
+			"result":	"PASS",
+			"detail":	"frames=528 (132.0 fps) monotonic=1 cue-order=1 max-gap=14.9 ms last-cue=1",
+			"ms":	4001.175
+		}, {
+			"id":	"K05",
+			"name":	"cancellation returns BBSC_CANCELLED and leaves the scene reusable; 120 scene create/render/free cycles plateau",
+			"result":	"PASS",
+			"detail":	"cancelled=6 after=0 same-frame=1 private growth after warm-up=-0.10 MiB",
+			"ms":	1141.128
+		}, {
+			"id":	"V01",
+			"name":	"representative Persian frames (vertical + landscape) and contact sheets rendered",
+			"result":	"PASS",
+			"detail":	"9 shots x 2 orientations",
+			"ms":	0
+		}, {
+			"id":	"V02",
+			"name":	"pixel comparison against golden frame hashes (same platform build)",
+			"result":	"PASS",
+			"detail":	"compared=18 mismatched=0 ",
+			"ms":	0
+		}, {
+			"id":	"L01",
+			"name":	"4 threads x 5 render_preview calls concurrently: all OK, identical output",
+			"result":	"PASS",
+			"detail":	"statuses=0,0,0,0 identical=1 active_work=0",
+			"ms":	310.897
+		}, {
+			"id":	"L02",
+			"name":	"repeated render cycles: 150 x render_preview 1080x1920, private bytes plateau (growth after warm-up < 4 MiB)",
+			"result":	"PASS",
+			"detail":	"failures=0 mean 39.4 ms private after 20=5.4 MiB after 150=5.4 MiB growth=0.02 MiB",
+			"ms":	5916.499
+		}, {
+			"id":	"L03",
+			"name":	"25 load / create / compose+preview / destroy / unload cycles: active_work 0 at each unload, memory plateau",
+			"result":	"PASS",
+			"detail":	"failed cycles=0 private after 5=5.6 MiB after 25=5.3 MiB",
+			"ms":	369.981
+		}],
+	"metrics":	{
+		"cancel_latency_heavy_max_ms":	2.5281000000063614,
+		"deadline50_heavy_return_ms":	52.299899999979971,
+		"playback_frames_4s_540x960":	528,
+		"playback_max_gap_ms":	14.863,
+		"render_cycles_150_mean_ms":	39.438966000000967,
+		"render_cycles_private_mib_after20":	5.35546875,
+		"render_cycles_private_mib_after150":	5.375
+	},
+	"frames":	{
+		"synthetic_creator_fa_1080x1920_static_c0":	"86db245c319c0d7513f551eaf28bdaf3e41ef069ff2dc2ec00fa8b0bc1f85c36",
+		"synthetic_creator_fa_1080x1920_bb.karaoke_c2":	"988f0742d0b248d8a0908a313ce68376250aaa0fd63aee9120427a646203d4eb",
+		"synthetic_mixed_fa_1080x1920_static_c0":	"c6e751d3e02206d90703ba84fe0653de8e64bfabad0106057a7e849bc6b8cb2d",
+		"typography_fa_1080x1920_static_c0":	"50532325e71a1a100454b4d348623834df444e8723aebf3f39438934e44c97ac",
+		"typography_fa_1080x1920_static_c1":	"757a58f5ad4531d39020bf60d424d81c4c8a04a5bfb23d3ced30bfd9d144f383",
+		"synthetic_long_fa_1080x1920_bb.animated-pill_c0":	"8298f978196428012e216c063789ac065820f24c129dfa7c8272f062689c9690",
+		"synthetic_edu_fa_1080x1920_bb.neon-glow_c0":	"a286f2355fd818ac5c85539d461315759d27a5fc45a5d60230dd2a33307f3bf2",
+		"synthetic_creator_fa_1080x1920_bb.phrase-stacking_c1":	"0afad9ad3a1135843d15ddb2043f957ecd2aa5fbc9c9503ca262bc79cfc55d1d",
+		"synthetic_edu_fa_1080x1920_bb.word-pop_c0":	"dc0ed33f3c87cc47451b8d84754f47e2f16c769596cfca188b153f509f64995d",
+		"synthetic_creator_fa_1920x1080_static_c0":	"3403b5b38ee756f5c426f69349865c3869526819dea725be7be162721bcf098a",
+		"synthetic_creator_fa_1920x1080_bb.karaoke_c2":	"ef07e5d14ad893262edfc4f78bd98b92b961cb8cef08c99f08f9ee957c14567b",
+		"synthetic_mixed_fa_1920x1080_static_c0":	"c8e584657780941e617137f91f282ba35bf91da27fe10bf9c3219c457426157c",
+		"typography_fa_1920x1080_static_c0":	"ae667ed2475c566d72d8e9788e03249831c5590b2982b5811af01f51b4cac1fb",
+		"typography_fa_1920x1080_static_c1":	"0966f1fdc98ff61681256a18b3bd94df50ce652cb1448532593ae1627e1f3812",
+		"synthetic_long_fa_1920x1080_bb.animated-pill_c0":	"f05c633b84ee946033a9a5b8c9a70e0784047582a1955593f160e3d020561243",
+		"synthetic_edu_fa_1920x1080_bb.neon-glow_c0":	"c9447d0f1199d1c490c6414dea0a09cb3868ae7c75185e412beaa25b68c8a9b5",
+		"synthetic_creator_fa_1920x1080_bb.phrase-stacking_c1":	"22c9449d4c6e5324689afeb562424520eb2a4f6940ab29e5c20b82f606688c37",
+		"synthetic_edu_fa_1920x1080_bb.word-pop_c0":	"cc3539437c05a4b05839d24d47e495a2a0667531f634f09e6af3622fcb74dc3a"
+	}
+}

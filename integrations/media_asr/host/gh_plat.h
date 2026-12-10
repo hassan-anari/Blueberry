@@ -8,7 +8,7 @@
 #include <stdint.h>
 #include <stddef.h>
 #include "bbf/bbf_module.h"
-#include "bbf_interop_v1.h"
+#include "bbf/bbf_interop.h"   /* native contract 1.5.0: frozen interop v1 + minor 1 */
 
 typedef struct gh_module {
     void *dll;

@@ -1,3 +1,45 @@
+# PH06-GH02 — Media/ASR adoption on the promoted Foundation 1.5.0 product host (continuation of PR #53)
+
+Status: **IN PROGRESS — Stage 1 (Media) implementation pushed, Windows CI pending.** Not for merge; no activation, no
+production trust, no signing, no deployment, no shared-baseline merge.
+
+| Frozen input | Revision |
+|---|---|
+| Foundation 1.5.0 (promoted `phase03/integration`) | `c2572623458c30697067e02d8f22e0acbda2e91a` (merged into this branch, no conflict) |
+| Media PR #39 | head `56f7a924`, tested `63c67513` (incorporated unchanged; `engines/media` identical to 63c67513 before the delta below) |
+| Media QA #44 | `000e614a` (qa_fixtures.py used unmodified) |
+| ASR PR #46 | head `d623737e`, tested `4a96d3b9` (incorporated unchanged) |
+| Adapter PR #53 | head `a377b960`, tested `efc9c0a` |
+| Combined QA #56 | `285adb8c` |
+| CR-002 plan | `docs/development/phase03/contracts/cr002-design/IMPLEMENTATION_PLAN.md` §4.1/§4.2; promotion record #71 / #55, release gates #80 |
+
+## Stage 1 — Media (CR-002 plan 4.1)
+* `engines/media` delta (file-level handoff to the Media owner: [FILE_HANDOFF_MEDIA.md](FILE_HANDOFF_MEDIA.md)): media@1 minor 1
+  `cancel` (per-reader flag read by the FFmpeg interrupt and every decode-loop check), table size `BBF_MEDIA_V1_1_SIZE`
+  (72), module 1.1.0, engine manifest `table_min_size` 72 + `reader_cancel`, no on-demand runtime entry (the runtime is a
+  load-time exact dependency).
+* New immutable identities (`integrations/media_asr/packaging/reissue_media.py`): `runtime.ffmpeg-min 8.1.4-bb.4` = the
+  accepted 8.1.4-bb.3 DLL and licence bytes (verified against `tests/pins.json`) + signed `runtime.manifest.json`
+  (dependency-ordered libraries, exact system imports, `unload_policy: process`) + NOTICE; `module.media 1.1.0`
+  (`=8.1.4-bb.4`). QA-N4 resolved by re-issuing exactly the run 48328783730 build. 8.1.4-bb.3 / 1.0.2 untouched.
+* Product host path (`integrations/media_asr/host/ph_e2e.c`, `bb_mt_reader.{h,c}`): real pm (test-trust build) + real
+  trust gate + real host; load-time runtime lease and host-only mapping before the module; per-reader cancel through
+  the host's gated `media@1.cancel`, ordered against close by a mutex; jobs owned by `bb.media` (account 1); no
+  `LoadLibrary`/`AddDllDirectory` in the driver.
+* Acceptance driver `tests/run_adoption.py` (A00–A02, M01–M16, C01–C05, L01–L04) reusing the GH01 fixtures and
+  expectations unchanged; workflow `.github/workflows/phase06-media-asr-adoption.yml` (deliverable and evidence are
+  separate artifacts). The GH01 workflow now runs on demand only (historical evidence, pre-1.5 host).
+
+## Stage 2 — ASR (CR-002 plan 4.2) — not started
+ASR 1.0.1 locates models through `host->path(BBF_ROOT_PACKAGES)`, which native contract 1.5.0 withdraws from signed
+engine modules (OD-10). ASR therefore needs asset services (`asset_acquire`/`asset_list`, `consumes: ["asr-model"]`,
+exact model pins) and gets a new immutable identity (module.asr 1.1.0); model packages unchanged.
+
+## Next action
+Windows CI of the Stage 1 head; fix until green; push the Media checkpoint (READY-FOR-MEDIA-ADOPTION-CHECKPOINT); then Stage 2.
+
+---
+
 # GH-MEDIA-ASR — Phase 06 Media→ASR native integration (PH06-GH01) — handoff
 
 Status: **READY-FOR-INDEPENDENT-REVIEW** — with the **ASR independent acceptance (PR #46) still pending**; no final

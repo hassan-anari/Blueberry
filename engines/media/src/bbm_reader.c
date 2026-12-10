@@ -73,6 +73,7 @@ struct bbf_media_reader {
     bbf_module_inst *m;
     char *path;
     bbm_interrupt irq;
+    int cancelled;              /* media@1 minor 1: set once by bbm_cancel() (any thread), read through irq.extra */
     int apply_rotation, rotation;
     int vindex, aindex;
     int64_t duration_us;
@@ -108,7 +109,8 @@ struct bbf_media_reader {
 
 #define READER_MAGIC 0x52424D42u
 
-static int epoch_cancelled(const bbf_media_reader *r) { return bbm_cancel_epoch() != r->irq.epoch; }
+/* cancelled by cancel_all() (process-wide epoch) or by this reader's own cancel() (media@1 minor 1) */
+static int epoch_cancelled(const bbf_media_reader *r) { return bbm_cancel_epoch() != r->irq.epoch || BBM_ALOAD(&r->cancelled); }
 
 static enum AVSampleFormat to_av_sample_fmt(int f) {
     switch (f) {
@@ -406,6 +408,7 @@ int bbm_open(bbf_module_inst *m, const char *path, int32_t apply_rotation, bbf_m
     r->magic = READER_MAGIC;
     r->m = m;
     r->irq.epoch = bbm_cancel_epoch();
+    r->irq.extra = &r->cancelled;   /* FFmpeg I/O interrupt also honours the per-reader cancel */
     r->path = (char *)malloc(strlen(path) + 1);
     if (!r->path) { free(r); bbm_err(err, cap, "out of memory"); return BBF_E_INTERNAL; }
     strcpy(r->path, path);
@@ -474,6 +477,15 @@ void bbm_close(bbf_media_reader *r) {
     free(r->path);
     free(r);
     BBM_ADEC(&g_bbm.readers);
+}
+
+/* media@1 minor 1 (native contract 1.5.0): the reader's current call returns BBF_CANCELLED within one packet/decoder step
+ * (the FFmpeg interrupt callback and every decode-loop check read the flag) and every later call until close() does too.
+ * Only a store: never frees, never touches the decoder, safe concurrently with a call on the owner thread. */
+int bbm_cancel(bbf_media_reader *r) {
+    if (!r) return BBF_E_ARG;
+    BBM_ASTORE(&r->cancelled, 1);
+    return BBF_OK;
 }
 
 void bbm_free_mem(void *p) { free(p); }

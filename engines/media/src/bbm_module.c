@@ -96,9 +96,14 @@ static void t_close(bbf_media_reader *r) {
     BBM_ADEC(&g_bbm.calls);
 }
 
+/* not counted in g_bbm.calls: a store only, callable while the owner thread is inside a call (contract: thread any) */
+static int t_cancel(bbf_media_reader *r) { return bbm_cancel(r); }
+
+/* media@1 minor 1: size BBF_MEDIA_V1_1_SIZE (72 on x64) with `cancel`; the signed engine manifest declares
+ * table_min_size 72 + feature reader_cancel (both or neither: the package manager refuses a mismatch) */
 static const bbf_media_v1 k_media = {
-    BBF_INTEROP_ABI, (uint32_t)sizeof(bbf_media_v1),
-    t_probe, t_open, t_seek, t_read_audio, t_read_video, t_close, table_free
+    BBF_INTEROP_ABI, (uint32_t)BBF_MEDIA_V1_1_SIZE,
+    t_probe, t_open, t_seek, t_read_audio, t_read_video, t_close, table_free, t_cancel
 };
 
 static int hw_mode_from_env(void) {

@@ -9,12 +9,9 @@
 # (PR #44 000e614a). Engineering/test only: no activation, no publication, no production trust.
 name: phase06-media-asr
 
+# PH06-GH02: the GH01 evidence workflow (pre-1.5 engineering host, pinned 1.0.0/1.0.2 packages) is kept for the record and
+# runs on demand only; the adoption workflow phase06-media-asr-adoption.yml is the current one.
 on:
-  push:
-    branches: [phase06/media-asr-integration]
-    paths:
-      - "integrations/media_asr/**"
-      - ".github/workflows/phase06-media-asr.yml"
   workflow_dispatch:
 
 concurrency:

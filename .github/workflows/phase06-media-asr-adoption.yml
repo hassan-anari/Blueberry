@@ -1,0 +1,214 @@
+# PH06-GH02 Media/ASR adoption on the promoted Foundation 1.5.0 product host (CR-002 IMPLEMENTATION_PLAN 4.1 / 4.2).
+# Stage 1 (this file today): Media.
+#   * bb_media.dll 1.1.0 (media@1 minor 1: reader cancel) built from engines/media at this source with MSYS2 UCRT64 GCC
+#     against the ACCEPTED runtime.ffmpeg-min 8.1.4-bb.3 DLLs (Media PR #39 run 48328783730; never rebuilt): FFmpeg
+#     n8.1.4 public headers from the pinned source commit (configure + install-headers only, nothing compiled), import
+#     libraries generated from the accepted DLLs.
+#   * New immutable identities: runtime.ffmpeg-min 8.1.4-bb.4 (accepted DLL bytes + signed runtime.manifest.json) and
+#     module.media 1.1.0 (=8.1.4-bb.4), engineering test trust only (integrations/media_asr/packaging/reissue_media.py).
+#   * ph_e2e: the REAL package manager (test-trust build), trust gate and host of this tree, built like the product
+#     (MSYS2 GCC, -static); run_adoption.py drives every case in its own process.
+# Engineering/test only: no activation, no publication, no production trust, no signing, no deployment.
+name: phase06-media-asr-adoption
+
+on:
+  push:
+    branches: [phase06/media-asr-integration]
+    paths:
+      - "integrations/media_asr/**"
+      - "engines/media/src/**"
+      - "engines/media/packaging/engine_manifest.json"
+      - ".github/workflows/phase06-media-asr-adoption.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: phase06-media-asr-adoption-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  PYTHONIOENCODING: utf-8
+  MEDIA_RUN: "48328783730"
+  ASR_RUN: "48327097364"
+  QA_SHA: 000e614a5cfdb188a3322bff369c37c99fe5738d
+  FF_COMMIT: b591b1fc0f69af869a2462963b96ef8aeeb456b6
+  FFREF_URL: https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-12-03-12-48/ffmpeg-n8.1.4-win64-lgpl-shared-8.1.zip
+  FFREF_SHA256: 9b5b520180e6b356a4b8d56ec350fb48d6bb648caaedc5a156dfdbba8a0b5f1f
+  FFREF_DIRNAME: ffmpeg-n8.1.4-win64-lgpl-shared-8.1
+
+jobs:
+  linux:
+    name: Adapter unit tests (ASan + UBSan) + product-host driver compile (Linux)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+      - name: Adapter unit tests, gcc + clang, sanitizers, -Werror (native contract 1.5.0 header)
+        run: |
+          set -eo pipefail
+          cd integrations/media_asr
+          for c in gcc clang; do
+            $c -std=c11 -O1 -g -Wall -Wextra -Wpedantic -Werror -fsanitize=address,undefined -fno-sanitize-recover=all \
+               -Iinclude -I../../contracts/v1/native -I../../include src/bb_media_pcm.c tests/unit/mpcm_unit.c -o /tmp/mpcm_$c
+            /tmp/mpcm_$c | tee /tmp/unit_$c.txt
+            grep -q "21 PASS, 0 FAIL" /tmp/unit_$c.txt
+          done
+      - name: ph_e2e against the real pm / gate / host (compile + link only; engines are Windows x64)
+        run: |
+          set -eo pipefail
+          sudo apt-get install -y -q ninja-build >/dev/null
+          cmake -S . -B build-ph -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBB_FETCH_DEPS=ON -DBB_BUILD_TESTS=ON -DBB_WERROR=OFF \
+            -DCMAKE_C_FLAGS="-Wall -Wextra" -DCMAKE_PROJECT_INCLUDE="$PWD/integrations/media_asr/host/ph_inject.cmake" > /tmp/cfg.txt
+          cmake --build build-ph --target ph_e2e 2>&1 | tee /tmp/build_ph.txt
+          ! grep -E "integrations/media_asr/.*(warning|error)" /tmp/build_ph.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: ph06-gh02-linux-evidence
+          path: /tmp/*.txt
+
+  windows-media:
+    name: Media adoption on the product host (Windows x64)
+    runs-on: windows-2025
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - name: Git line endings
+        shell: pwsh
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+      - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c   # v2.34.0
+        with:
+          msystem: UCRT64
+          release: true
+          update: false
+          install: >-
+            git make diffutils
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-pkgconf
+            mingw-w64-ucrt-x86_64-python
+            mingw-w64-ucrt-x86_64-tools-git
+      - name: Source SHA and toolchain
+        run: |
+          mkdir -p ev
+          echo "BB_SHA=$(git rev-parse HEAD)" >> $GITHUB_ENV
+          { echo "source_sha=$(git rev-parse HEAD) run=${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }} attempt=${{ github.run_attempt }}"
+            gcc --version | head -1; cmake --version | head -1; python --version
+            pacman -Q mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-crt mingw-w64-ucrt-x86_64-tools-git; } | tee ev/toolchain.txt
+      - name: Accepted Media packages (run 48328783730, G-MEDIA-packages-win64)
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
+        with:
+          name: G-MEDIA-packages-win64
+          path: art/media
+          run-id: ${{ env.MEDIA_RUN }}
+          github-token: ${{ github.token }}
+      - name: Rights-cleared Persian speech (asr-fixtures of run 48327097364)
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
+        with:
+          name: asr-fixtures
+          path: asrfx
+          run-id: ${{ env.ASR_RUN }}
+          github-token: ${{ github.token }}
+      # ------------------------------------------------------------ build environment for bb_media.dll (no FFmpeg build)
+      - name: FFmpeg n8.1.4 public headers (pinned commit; configure + install-headers only) and import libraries of the accepted DLLs
+        run: |
+          set -eo pipefail
+          P="$PWD/ffprefix"; mkdir -p "$P/bin" "$P/lib" art/rt
+          git clone -q --depth 1 --branch n8.1.4 https://github.com/FFmpeg/FFmpeg.git ffsrc
+          test "$(git -C ffsrc rev-parse HEAD)" = "$FF_COMMIT"
+          mkdir ffb && cd ffb
+          ../ffsrc/configure --prefix="$P" --enable-shared --disable-static --disable-autodetect --disable-programs --disable-doc \
+            --disable-everything --disable-x86asm --disable-avdevice > ../ev/ffmpeg_headers_configure.txt 2>&1
+          make -s install-headers >> ../ev/ffmpeg_headers_configure.txt 2>&1
+          cd ..
+          python -c "import zipfile;zipfile.ZipFile('art/media/packages/runtime.ffmpeg-min/runtime.ffmpeg-min-8.1.4-bb.3.zip').extractall('art/rt')"
+          cp art/rt/bin/*.dll "$P/bin/"
+          for d in "$P"/bin/*.dll; do
+            b=$(basename "$d" .dll); n=${b%-*}
+            (cd "$P/lib" && gendef - "$d" > "$n.def" 2>/dev/null && dlltool -d "$n.def" -D "$(basename "$d")" -l "lib$n.dll.a")
+          done
+          ls -la "$P/lib" | tee ev/ffmpeg_import_libs.txt
+          sha256sum "$P"/bin/*.dll | tee ev/accepted_runtime_dlls_sha256.txt
+      - name: Build bb_media.dll 1.1.0 (C99, -Werror) against the accepted runtime
+        run: |
+          set -eo pipefail
+          cmake -S engines/media -B build-media -G Ninja -DCMAKE_BUILD_TYPE=Release -DBB_FFMPEG_DIR="$(cygpath -m "$PWD/ffprefix")" \
+            -DBBM_SOURCE_SHA=$BB_SHA > ev/configure-media.txt 2>&1
+          cmake --build build-media -j4 2>&1 | tee ev/build-media.txt
+          objdump -p build-media/bb_media.dll | grep -E "DLL Name" | sort | tee ev/module_1_1_0_imports.txt
+          python -c "import zipfile;zipfile.ZipFile('art/media/packages/module.media/module.media-1.0.2.zip').extract('bb_media.dll','art/m102')"
+          objdump -p art/m102/bb_media.dll | grep -E "DLL Name" | sort > ev/module_1_0_2_imports.txt
+          diff ev/module_1_0_2_imports.txt ev/module_1_1_0_imports.txt && echo "import set identical to accepted 1.0.2" | tee -a ev/module_1_1_0_imports.txt \
+            || echo "import set differs from 1.0.2 (recorded; closure re-checked by reissue_media.py)" | tee -a ev/module_1_1_0_imports.txt
+          objdump -p build-media/bb_media.dll | grep -iE "LoadLibrary|AddDllDirectory|SetDllDirectory|SetDefaultDllDirectories|LdrLoadDll" \
+            && { echo "forbidden loader import (RUNTIME_TRUST §7)"; exit 1; } || echo "no loader imports" | tee ev/module_loader_imports.txt
+      - name: New immutable package identities (runtime.ffmpeg-min 8.1.4-bb.4, module.media 1.1.0; test trust)
+        run: |
+          set -eo pipefail
+          python integrations/media_asr/packaging/reissue_media.py --pins integrations/media_asr/tests/pins.json --accepted art/media \
+            --module build-media/bb_media.dll --out dist --source-sha $BB_SHA --system32 "C:/Windows/System32" \
+            --run-url "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" 2>&1 | tee ev/reissue.txt
+          cp dist/REISSUE.json dist/SHA256SUMS.txt ev/
+      - name: Product-host driver (real pm test-trust build + gate + host; built like the product, -static)
+        run: |
+          set -eo pipefail
+          cmake -S . -B build-ph -G Ninja -DCMAKE_BUILD_TYPE=Release -DBB_FETCH_DEPS=ON -DBB_BUILD_TESTS=ON -DBB_WERROR=OFF \
+            -DBB_SOURCE_SHA=$BB_SHA -DCMAKE_EXE_LINKER_FLAGS="-static" \
+            -DCMAKE_PROJECT_INCLUDE="$(cygpath -m "$PWD/integrations/media_asr/host/ph_inject.cmake")" > ev/configure-ph.txt 2>&1
+          cmake --build build-ph --target ph_e2e -j4 2>&1 | tee ev/build-ph.txt
+          objdump -p build-ph/ph_e2e.exe | grep -E "DLL Name" | sort | tee ev/ph_e2e_imports.txt
+      - name: Fixtures (PH06-GH01 generator + Media QA03 generator, unmodified; SHA-256 pinned reference FFmpeg CLI)
+        run: |
+          set -eo pipefail
+          curl -sSL -o ffref.zip "$FFREF_URL"
+          echo "$FFREF_SHA256  ffref.zip" | sha256sum -c -
+          python -c "import zipfile;zipfile.ZipFile('ffref.zip').extractall('ffref')"
+          FF="$(cygpath -m "$PWD/ffref/$FFREF_DIRNAME/bin/ffmpeg.exe")"
+          git fetch -q --no-tags --depth=1 origin $QA_SHA
+          git show "$QA_SHA:qa/phase06/media/tools/qa_fixtures.py" > qa_fixtures.py
+          sha256sum qa_fixtures.py | tee ev/qa_fixtures_py_sha256.txt
+          python integrations/media_asr/tests/gen_fixtures.py "$FF" asrfx ghfx 2>&1 | tail -5 | tee ev/gen_fixtures.txt
+          python qa_fixtures.py "$FF" qafx 2>&1 | tail -3 | tee ev/qa_fixtures.txt
+          test -f qafx/overlap_ramp.mkv
+          cp ghfx/fixtures.json ev/
+          (cd ghfx && sha256sum *) > ev/fixture_sha256.txt
+      - name: Media adoption acceptance over the product host
+        run: |
+          set +e
+          python integrations/media_asr/tests/run_adoption.py --host "$(cygpath -m "$PWD/build-ph/ph_e2e.exe")" \
+            --pins integrations/media_asr/tests/pins.json --dist "$(cygpath -m "$PWD/dist")" --accepted "$(cygpath -m "$PWD/art/media")" \
+            --fx "$(cygpath -m "$PWD/ghfx")" --qafx "$(cygpath -m "$PWD/qafx")" --out "$(cygpath -m "$PWD/adopt")" 2>&1 | tee ev/adoption_stdout.txt
+          e=${PIPESTATUS[0]}
+          cp adopt/results.json adopt/results.md ev/ 2>/dev/null
+          mkdir -p ev/runs && cp adopt/runs/*.json ev/runs/ 2>/dev/null
+          cat adopt/results.md >> $GITHUB_STEP_SUMMARY 2>/dev/null
+          exit $e
+      - name: Deliverable (separate from evidence) - new packages and product-host driver
+        if: always()
+        run: |
+          mkdir -p deliver/packages deliver/driver
+          cp -r dist/packages/* deliver/packages/ 2>/dev/null
+          cp dist/REISSUE.json dist/SHA256SUMS.txt deliver/ 2>/dev/null
+          cp build-ph/ph_e2e.exe deliver/driver/ 2>/dev/null
+          cp integrations/media_asr/tests/run_adoption.py integrations/media_asr/tests/pins.json deliver/driver/
+          { echo "PH06-GH02 Media adoption - ENGINEERING ARTIFACT, test trust only, not a release, unsigned."; echo "source $BB_SHA"; } > deliver/README.txt
+          (cd deliver && find . -type f -exec sha256sum {} \;) | tee ev/deliverable_sha256.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: ph06-gh02-media-packages-win64
+          path: deliver
+          retention-days: 30
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: ph06-gh02-media-evidence-win64
+          path: ev
+          retention-days: 30

@@ -1,7 +1,7 @@
 {
  "schema": "blueberry.engine_manifest.v1",
  "module_id": "bb.media",
- "version": "1.0.2",
+ "version": "1.1.0",
  "module_abi": 1,
  "core_api": {
   "min": 1,
@@ -11,24 +11,20 @@
   {
    "id": "media@1",
    "table_abi": 1,
-   "table_min_size": 64,
+   "table_min_size": 72,
    "features": [
     "probe",
     "decode_video",
     "decode_audio",
     "resample",
-    "hw_decode"
+    "hw_decode",
+    "reader_cancel"
    ],
    "operations": []
   }
  ],
  "requires": [],
- "optional_packages": [
-  {
-   "package_id": "runtime.ffmpeg-min",
-   "purpose": "runtime"
-  }
- ],
+ "optional_packages": [],
  "threading": {
   "max_concurrent_jobs": 4,
   "uses_gpu": true

@@ -8,12 +8,12 @@
 #ifndef BBM_INTERNAL_H
 #define BBM_INTERNAL_H
 #include "bbf/bbf_module.h"
-#include "bbf_interop_v1.h"
+#include "bbf/bbf_interop.h"   /* native contract 1.5.0: frozen interop v1 + minor 1 */
 #include <stddef.h>
 #include <stdint.h>
 
 #define BBM_MODULE_ID "bb.media"   /* = engine_manifest.json module_id (contracts fixture manifest-media.json) */
-#define BBM_VERSION "1.0.2"
+#define BBM_VERSION "1.1.0"   /* 1.1.0: media@1 minor 1 (reader cancel), native contract 1.5.0 */
 
 /* Engine bounds (documented in docs/development/phase06/agents/G-MEDIA/MEDIA_ENGINE.md) */
 #define BBM_MAX_AUDIO_FRAMES      480000u   /* per read_audio call (= BBF_ASR_PCM_MAX_PULL_FRAMES) */
@@ -81,6 +81,8 @@ int bbm_seek(bbf_media_reader *r, bbf_time t);
 int bbm_read_audio(bbf_media_reader *r, const bbf_audio_format *want, uint32_t max_frames, bbf_audio_buffer *out);
 int bbm_read_video(bbf_media_reader *r, int32_t want_pixel_format, bbf_video_frame *out);
 void bbm_close(bbf_media_reader *r);
+/* media@1 minor 1: cancels this reader only (any thread; idempotent; no other reader, no probe affected) */
+int bbm_cancel(bbf_media_reader *r);
 void bbm_free_mem(void *p);
 
 /* shared FFmpeg helpers (bbm_ff.c). Opaque here so this header stays FFmpeg-free. */

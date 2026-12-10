@@ -361,6 +361,7 @@ jobs:
           ok=1; for o in $la $lu $lc $ts $sm; do [ "$o" = success ] || ok=0; done
           st=$([ $ok = 1 ] && echo success || echo failure)
           printf 'ds/studio\t%s\tlife ascii %s | unicode %s | cmp %s | %s %s | smoke %s\n' "$st" "${s1#SUMMARY ds_lifecycle }" "${s2#SUMMARY ds_lifecycle }" "$lc" "${s3:-no studio summary}" "$np" "$sm" >> $S
+          grep -hE "error:|undefined reference" evidence/build.log evidence/configure.txt 2>/dev/null | head -4 | awk '{printf "ds/build/studio/%d\tfailure\t%s\n", NR, substr($0, length($0) > 135 ? length($0)-134 : 1)}' >> $S
           grep -hE "^CASE .*FAIL|^FAIL |control not found|could not capture|uia: .*FAIL" evidence/ds_lifecycle_ascii.txt evidence/ds_lifecycle_unicode.txt evidence/ds_studio_ui.txt evidence/smoke/selftest.txt 2>/dev/null | head -10 | awk '{printf "ds/fail/studio/%d\tfailure\t%s\n", NR, substr($0,1,135)}' >> $S
           grep -hE "^CASE U08" evidence/ds_studio_ui.txt 2>/dev/null | head -3 | awk '{printf "ds/win32/%d\t%s\t%s\n", NR, ($3=="PASS"?"success":"failure"), substr($0,1,135)}' >> $S
           (cd evidence && find . -type f ! -name SHA256SUMS.txt -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS.txt)
@@ -448,6 +449,7 @@ jobs:
           S=evidence_baseline/status_lines.txt; : > $S
           o="${{ steps.t_base.outcome }}"; s=$(grep -hE "SUMMARY ds_lifecycle" evidence_baseline/ds_lifecycle_baseline.txt 2>/dev/null | tail -1)
           printf 'ds/baseline\t%s\t%s %s\n' "$([ "$o" = success ] && echo success || echo failure)" "$o" "${s:-no summary}" >> $S
+          grep -hE "error:|undefined reference" evidence_baseline/build.log evidence_baseline/configure.txt 2>/dev/null | head -4 | awk '{printf "ds/build/baseline/%d\tfailure\t%s\n", NR, substr($0, length($0) > 135 ? length($0)-134 : 1)}' >> $S
           grep -hE "^CASE .*FAIL" evidence_baseline/ds_lifecycle_baseline.txt 2>/dev/null | head -3 | awk '{printf "ds/fail/baseline/%d\tfailure\t%s\n", NR, substr($0,1,135)}' >> $S
           (cd evidence_baseline && find . -type f ! -name SHA256SUMS.txt -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS.txt)
           cat $S

@@ -9,7 +9,7 @@
  * static library is linked ONLY for its PNG encoder (dir_png_encode) so a Studio frame can be compared byte-for-byte
  * with the host's director@1 render (X002).
  *
- * usage: ds_lifecycle MODE ROOT CANON OUT DIR_VERSION PACK_VERSION
+ * usage: ds_lifecycle MODE ROOT CANON OUTDIR DIR_VERSION PACK_VERSION
  *   MODE  "engineering": full suite (expects the candidate admitted)
  *         "baseline":    admission isolation probe for a shared-baseline build (expects director_view@1 refused)
  * Output: "CASE id PASS|FAIL details" lines and "SUMMARY ds_lifecycle pass=N fail=M". */
@@ -44,7 +44,7 @@
 #define DLL_NAME "bb_director.so"
 #endif
 
-static const char *ROOT, *CANON, *OUT, *DV, *PV;
+static const char *ROOT, *CANON, *OUTDIR, *DV, *PV;
 static bbf_pkgmgr *g_pm;
 static bbf_host *g_h;
 static bbf_jobs *g_js;
@@ -255,7 +255,7 @@ static void studio_main(void *arg) {
            "st %d leases interior %d materials %d %s", st, bbf_pkg_lease_count(g_pm, "bb.assets.interior"), bbf_pkg_lease_count(g_pm, "bb.materials.core"), st ? err : "");
     if (!s) { free(scene); return; }
     st = V->render(s, "{\"view\":\"orbit\",\"yaw_deg\":35,\"pitch_deg\":32,\"dist_m\":0}", 960, 540, BBF_PIX_BGRA8_PREMUL, NULL, &f);
-    snprintf(p, sizeof p, "%s/studio_orbit.png", OUT);
+    snprintf(p, sizeof p, "%s/studio_orbit.png", OUTDIR);
     t_case("S003.render_orbit_bgra8_premultiplied", st == BBF_OK && f.width == 960 && f.height == 540 && f.pixel_format == BBF_PIX_BGRA8_PREMUL && f.strides[0] >= 960 * 4 && f.release && premul_ok(&f) && frame_png(&f, p, h1) == 0,
            "st %d %dx%d stride %d premul %d", st, f.width, f.height, f.strides[0], st == BBF_OK ? premul_ok(&f) : -1);
     for (y = 40; y < 520 && found < 0; y += 12) for (x = 40; x < 920 && found < 0; x += 12) {
@@ -267,7 +267,7 @@ static void studio_main(void *arg) {
     t_case("S005.edit_move_object", st == BBF_OK && j && strstr(j, "\"applied\":true"), "st %d %s", st, j ? j : ""); V->free_mem(j); j = NULL;
     fresh(&f);
     st = V->render(s, "{\"view\":\"orbit\",\"yaw_deg\":35,\"pitch_deg\":32,\"dist_m\":0}", 960, 540, BBF_PIX_BGRA8_PREMUL, NULL, &f);
-    snprintf(p, sizeof p, "%s/studio_orbit_after_edit.png", OUT);
+    snprintf(p, sizeof p, "%s/studio_orbit_after_edit.png", OUTDIR);
     t_case("S006.redraw_after_edit_differs", st == BBF_OK && frame_png(&f, p, h2) == 0 && strcmp(h1, h2), "before %.12s after %.12s", h1, h2);
     {   /* picking refers to the frame just rendered: the sofa's first hit on the same scan grid moved with it */
         int after = -1;
@@ -282,13 +282,13 @@ static void studio_main(void *arg) {
     st = V->edit(s, "{\"op\":\"move_object\",\"object_id\":\"sofa\",\"pos\":[0,1,0],\"rot\":[0,0,0]}", &j); V->free_mem(j); j = NULL;
     fresh(&f);
     st = V->render(s, "{\"view\":\"shot\",\"shot_id\":\"wide\",\"quality\":1}", 640, 360, BBF_PIX_BGRA8_PREMUL, NULL, &f);
-    snprintf(p, sizeof p, "%s/studio_shot_wide.png", OUT);
+    snprintf(p, sizeof p, "%s/studio_shot_wide.png", OUTDIR);
     t_case("S008.render_shot_quality", st == BBF_OK && frame_png(&f, p, h3) == 0, "st %d", st);
     snprintf(t->shot_sha, sizeof t->shot_sha, "%s", h3);
     if (f.release) { f.release(&f); t->release_calls++; }
     fresh(&f);
     st = V->render(s, "{\"view\":\"shot\",\"shot_id\":\"wide\",\"quality\":0}", 1080, 1920, BBF_PIX_BGRA8_PREMUL, NULL, &f);
-    snprintf(p, sizeof p, "%s/studio_vertical_9x16.png", OUT);
+    snprintf(p, sizeof p, "%s/studio_vertical_9x16.png", OUTDIR);
     t_case("S009.vertical_preview_1080x1920", st == BBF_OK && f.width == 1080 && f.height == 1920 && frame_png(&f, p, h3) == 0, "st %d", st);
     t_case("S010.undelivered_frame_is_module_work", st == BBF_OK && active_work() >= 2, "module_work %d (session + frame)", active_work());
     if (f.release) { f.release(&f); t->release_calls++; }
@@ -372,13 +372,13 @@ int main(int argc, char **argv) {
     bbf_error e; bbf_jobs_config jc; bbf_trust_gate g; char msg[700], pkroot[1200], v[64], p[1400], hhost[65];
     int rc, i, baseline;
     t_utf8_args(&argc, &argv);
-    if (argc != 7) { fprintf(stderr, "usage: ds_lifecycle engineering|baseline ROOT CANON OUT DIR_VERSION PACK_VERSION\n"); return 2; }
+    if (argc != 7) { fprintf(stderr, "usage: ds_lifecycle engineering|baseline ROOT CANON OUTDIR DIR_VERSION PACK_VERSION\n"); return 2; }
     baseline = !strcmp(argv[1], "baseline");
-    ROOT = argv[2]; CANON = argv[3]; OUT = argv[4]; DV = argv[5]; PV = argv[6];
+    ROOT = argv[2]; CANON = argv[3]; OUTDIR = argv[4]; DV = argv[5]; PV = argv[6];
     memset(&e, 0, sizeof e);
     bbf_platform_init(&e);
-    bbf_mkdirs(OUT);
-    snprintf(p, sizeof p, "%s/ds_lifecycle_%s.log", OUT, argv[1]); t_open_log(p);
+    bbf_mkdirs(OUTDIR);
+    snprintf(p, sizeof p, "%s/ds_lifecycle_%s.log", OUTDIR, argv[1]); t_open_log(p);
     printf("INFO mode=%s root=%s platform=%s contract=%s\n", argv[1], ROOT, bbf_platform_tag(), BBF_CONTRACT_VERSION);
     g_pm = open_pm(ROOT, &e, pkroot, sizeof pkroot);
     t_case("H001.real_pm_opens_under_root", g_pm != NULL, "%s %s", pkroot, e.message);
@@ -420,10 +420,10 @@ int main(int argc, char **argv) {
     /* S: the Studio sequence inside a host job of the module */
     {   studio_t t; char *sc = pinned(); memset(&t, 0, sizeof t);
         on_host_job(studio_main, &t);
-        snprintf(p, sizeof p, "%s/host_wide.png", OUT);
+        snprintf(p, sizeof p, "%s/host_wide.png", OUTDIR);
         rc = host_render(sc, "wide", 640, 360, p); sha_of(p, hhost);
         t_case("X002.studio_shot_equals_host_render_byte_identical", rc == BBF_OK && hhost[0] && !strcmp(hhost, t.shot_sha), "host %.16s studio %.16s", hhost, t.shot_sha);
-        {   char rep[300]; snprintf(p, sizeof p, "%s/studio_shot_wide.sha256", OUT); snprintf(rep, sizeof rep, "%s", t.shot_sha); bbf_write_file_atomic(p, rep, strlen(rep)); }
+        {   char rep[300]; snprintf(p, sizeof p, "%s/studio_shot_wide.sha256", OUTDIR); snprintf(rep, sizeof rep, "%s", t.shot_sha); bbf_write_file_atomic(p, rep, strlen(rep)); }
         free(sc); }
 
     /* L: DS-05 lifecycle through the host's own unload paths */
@@ -484,7 +484,7 @@ int main(int argc, char **argv) {
     engine_destroy_with_open_session();
     bbf_pkg_close(g_pm);
     bbf_jobs_free(g_js);
-    {   char rep[600]; snprintf(p, sizeof p, "%s/ds_lifecycle_report.json", OUT);
+    {   char rep[600]; snprintf(p, sizeof p, "%s/ds_lifecycle_report.json", OUTDIR);
         snprintf(rep, sizeof rep, "{\"host_wide_sha256\":\"%s\",\"pass\":%d,\"fail\":%d}\n", hhost, t_pass, t_fail);
         bbf_write_file_atomic(p, rep, strlen(rep)); }
     return t_summary("ds_lifecycle");

@@ -19,6 +19,7 @@ if(NOT BB_UI_NATIVE)
 endif()
 set(BB_MA_SOURCES
   ${CMAKE_SOURCE_DIR}/src/ui/bb_media_core.c
+  ${CMAKE_SOURCE_DIR}/src/ui/bb_media_run.c
   ${CMAKE_SOURCE_DIR}/integrations/media_asr/src/bb_media_pcm.c
   ${CMAKE_SOURCE_DIR}/integrations/media_asr/host/bb_mt_reader.c)
 set(BB_MA_INCLUDES ${CMAKE_SOURCE_DIR}/src/ui ${CMAKE_SOURCE_DIR}/integrations/media_asr/include
@@ -34,3 +35,7 @@ message(STATUS "PH06-MA-I01: Media workflow engineering configuration ON (TEST t
 if(BB_BUILD_TESTS)
   cmake_language(DEFER DIRECTORY ${CMAKE_SOURCE_DIR} CALL include ${CMAKE_SOURCE_DIR}/tests/media_workflow/ma_targets.cmake)
 endif()
+# the accepted integration sources are compiled unchanged; their one -Wformat=2 diagnostic (a caller-supplied format in
+# bb_media_pcm.c's diagnostic helper) is not an error of this configuration
+set_source_files_properties(${CMAKE_SOURCE_DIR}/integrations/media_asr/src/bb_media_pcm.c
+  ${CMAKE_SOURCE_DIR}/integrations/media_asr/host/bb_mt_reader.c PROPERTIES COMPILE_OPTIONS "-Wno-format-nonliteral")

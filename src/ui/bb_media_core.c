@@ -497,3 +497,123 @@ const char *bb_ma_refusal_title_key(int r) { return rkey(0, r, "title"); }
 const char *bb_ma_refusal_body_key(int r) { return rkey(1, r, "body"); }
 const char *bb_ma_refusal_action_key(int r) { return rkey(2, r, "action"); }
 const char *bb_ma_refusal_icon(int r) { return r >= 0 && r < BB_MA_R_COUNT ? R_ICON[r] : "circle-alert"; }
+
+/* ------------------------------------------------------------------ media library records */
+#define AIDX_KEY "media.assets"
+static void arec_key(const char *id, char *k, size_t cap) { snprintf(k, cap, "media.asset.%s", id); }
+static const char *const ASTATES[] = { "probing", "ready", "unsupported", "probe_failed" };
+int bb_ma_asset_put(struct bbf_store *s, const bb_ma_asset *a, bbf_error *err) {
+    cJSON *o, *idx, *x;
+    char key[80], *v, *iv;
+    int rc, have = 0;
+    if (!s || !a || !bbf_uuid_is_canonical(a->asset_id)) return bbf_err(err, BBF_E_ARG, "media", "asset record");
+    o = cJSON_CreateObject();
+    cJSON_AddNumberToObject(o, "v", 1);
+    cJSON_AddStringToObject(o, "asset_id", a->asset_id);
+    cJSON_AddStringToObject(o, "content_id", a->content_id);
+    cJSON_AddStringToObject(o, "sha256", a->sha256);
+    cJSON_AddStringToObject(o, "name", a->name);
+    cJSON_AddStringToObject(o, "path", a->path);   /* device-local, like asset.path (never synchronised) */
+    cJSON_AddStringToObject(o, "container", a->container);
+    cJSON_AddStringToObject(o, "codec", a->codec);
+    cJSON_AddStringToObject(o, "state", a->state >= 0 && a->state <= 3 ? ASTATES[a->state] : "probe_failed");
+    cJSON_AddNumberToObject(o, "audio_stream", a->audio_stream);
+    cJSON_AddNumberToObject(o, "duration_us", (double)a->duration_us);
+    cJSON_AddNumberToObject(o, "size", (double)a->size);
+    cJSON_AddBoolToObject(o, "has_video", a->has_video);
+    cJSON_AddNumberToObject(o, "probe_rc", a->probe_rc);
+    cJSON_AddNumberToObject(o, "imported_ms", (double)a->imported_ms);
+    v = print_owned(o);
+    cJSON_Delete(o);
+    if (!v) return bbf_err(err, BBF_E_INTERNAL, "media", "serialise asset");
+    arec_key(a->asset_id, key, sizeof key);
+    rc = bbf_ws_setting_set(s, key, v, err);
+    bbf_free(v);
+    if (rc != BBF_OK) return rc;
+    iv = bbf_ws_setting_get(s, AIDX_KEY, "[]");
+    idx = iv ? cJSON_Parse(iv) : NULL;
+    bbf_free(iv);
+    if (!cJSON_IsArray(idx)) { cJSON_Delete(idx); idx = cJSON_CreateArray(); }
+    cJSON_ArrayForEach(x, idx) if (cJSON_IsString(x) && !strcmp(x->valuestring, a->asset_id)) have = 1;
+    if (!have) {
+        cJSON_AddItemToArray(idx, cJSON_CreateString(a->asset_id));
+        v = print_owned(idx);
+        rc = v ? bbf_ws_setting_set(s, AIDX_KEY, v, err) : BBF_E_INTERNAL;
+        bbf_free(v);
+    }
+    cJSON_Delete(idx);
+    return rc;
+}
+int bb_ma_asset_get(struct bbf_store *s, const char *id, bb_ma_asset *a, bbf_error *err) {
+    char key[80], *v;
+    cJSON *o;
+    int i;
+    memset(a, 0, sizeof *a);
+    if (!s || !id || !bbf_uuid_is_canonical(id)) return bbf_err(err, BBF_E_ARG, "media", "asset id");
+    arec_key(id, key, sizeof key);
+    v = bbf_ws_setting_get(s, key, "");
+    o = v && v[0] ? cJSON_Parse(v) : NULL;
+    bbf_free(v);
+    if (!cJSON_IsObject(o) || jnum(o, "v") != 1) { cJSON_Delete(o); return bbf_err(err, BBF_E_NOT_FOUND, "media", "no asset record %s", id); }
+    cpy(a->asset_id, sizeof a->asset_id, jstr(o, "asset_id"));
+    cpy(a->content_id, sizeof a->content_id, jstr(o, "content_id"));
+    cpy(a->sha256, sizeof a->sha256, jstr(o, "sha256"));
+    cpy(a->name, sizeof a->name, jstr(o, "name"));
+    cpy(a->path, sizeof a->path, jstr(o, "path"));
+    cpy(a->container, sizeof a->container, jstr(o, "container"));
+    cpy(a->codec, sizeof a->codec, jstr(o, "codec"));
+    a->state = BB_MA_ASSET_PROBE_FAILED;
+    for (i = 0; i < 4; i++) if (!strcmp(jstr(o, "state"), ASTATES[i])) a->state = i;
+    a->audio_stream = (int)jnum(o, "audio_stream");
+    a->duration_us = jnum(o, "duration_us");
+    a->size = jnum(o, "size");
+    a->has_video = cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(o, "has_video"));
+    a->probe_rc = (int)jnum(o, "probe_rc");
+    a->imported_ms = jnum(o, "imported_ms");
+    cJSON_Delete(o);
+    return bbf_uuid_is_canonical(a->asset_id) ? BBF_OK : bbf_err(err, BBF_E_FORMAT, "media", "asset record %s malformed", id);
+}
+int bb_ma_assets_list(struct bbf_store *s, bb_ma_asset *out, int cap, bbf_error *err) {
+    char *iv;
+    cJSON *idx;
+    int n, i, k = 0, total = 0;
+    if (!s) return bbf_err(err, BBF_E_ARG, "media", "NULL store");
+    iv = bbf_ws_setting_get(s, AIDX_KEY, "[]");
+    idx = iv ? cJSON_Parse(iv) : NULL;
+    bbf_free(iv);
+    n = cJSON_IsArray(idx) ? cJSON_GetArraySize(idx) : 0;
+    for (i = n - 1; i >= 0; i--) {
+        const cJSON *x = cJSON_GetArrayItem(idx, i);
+        bb_ma_asset t;
+        bbf_error e;
+        memset(&e, 0, sizeof e);
+        if (!cJSON_IsString(x) || bb_ma_asset_get(s, x->valuestring, &t, &e) != BBF_OK) continue;
+        total++;
+        if (k < cap) out[k++] = t;
+    }
+    cJSON_Delete(idx);
+    return total;
+}
+int bb_ma_asset_from_probe(const char *mi, bb_ma_asset *a) {
+    cJSON *o = mi ? cJSON_Parse(mi) : NULL;
+    const cJSON *au, *vi, *a0;
+    if (!cJSON_IsObject(o) || strcmp(jstr(o, "schema"), "blueberry.media_info.v1")) { cJSON_Delete(o); a->state = BB_MA_ASSET_PROBE_FAILED; return BBF_E_FORMAT; }
+    au = cJSON_GetObjectItemCaseSensitive(o, "audio");
+    vi = cJSON_GetObjectItemCaseSensitive(o, "video");
+    cpy(a->container, sizeof a->container, jstr(o, "container"));
+    a->duration_us = cJSON_IsNumber(cJSON_GetObjectItemCaseSensitive(o, "duration_us")) ? jnum(o, "duration_us") : -1;
+    a->size = cJSON_IsNumber(cJSON_GetObjectItemCaseSensitive(o, "size")) ? jnum(o, "size") : -1;
+    a->has_video = cJSON_IsArray(vi) && cJSON_GetArraySize(vi) > 0;
+    a0 = cJSON_IsArray(au) ? cJSON_GetArrayItem(au, 0) : NULL;
+    if (a0) {
+        a->audio_stream = (int)jnum(a0, "index");
+        cpy(a->codec, sizeof a->codec, jstr(a0, "codec"));
+        a->state = BB_MA_ASSET_READY;
+    } else {
+        a->audio_stream = -1;
+        a->codec[0] = 0;
+        a->state = BB_MA_ASSET_UNSUPPORTED;   /* no audio track: nothing to transcribe (MA-07 unsupported media) */
+    }
+    cJSON_Delete(o);
+    return a->state == BB_MA_ASSET_READY ? BBF_OK : BBF_E_UNSUPPORTED;
+}

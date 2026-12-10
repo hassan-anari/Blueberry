@@ -38,7 +38,7 @@ static char *slurp(const char *p) {
     return b;
 }
 
-static const char *ROW = "{\"id\":\"%s\",\"version\":\"%s\",\"manifest_sha256\":\"%s\",\"state\":\"%s\",\"active\":%s,\"disk_bytes\":%d}";
+#define ROW "{\"id\":\"%s\",\"version\":\"%s\",\"manifest_sha256\":\"%s\",\"state\":\"%s\",\"active\":%s,\"disk_bytes\":%d}"
 static void row(char *b, size_t cap, const char *id, const char *v, const char *sha, const char *st, int active) {
     size_t n = strlen(b);
     snprintf(b + n, cap - n, "%s", n > 13 ? "," : "");

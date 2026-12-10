@@ -126,6 +126,52 @@ int bb_ma_transcript_store(struct bbf_store *s, const struct bbf_scope *sc, bb_m
 int bb_ma_transcript_export(struct bbf_store *s, const struct bbf_scope *sc, const char *doc_id, const char *path,
                             bbf_error *err);
 
+/* ------------------------------------------------------------------ media library records (MA-01)
+ * The external-asset registry has no list call, so the library index is a workspace-settings record (admitted
+ * mechanism) "media.assets": [asset_id ...] plus one "media.asset.<id>" record with the probe summary. */
+#define BB_MA_MAX_ASSETS 64
+enum { BB_MA_ASSET_PROBING = 0, BB_MA_ASSET_READY, BB_MA_ASSET_UNSUPPORTED, BB_MA_ASSET_PROBE_FAILED };
+typedef struct bb_ma_asset {
+    char asset_id[37], content_id[37], sha256[65];
+    char name[256], path[1024], container[64], codec[32];
+    int state;                       /* BB_MA_ASSET_* */
+    int audio_stream;                /* index of the first audio stream, -1 none */
+    int64_t duration_us, size;       /* -1 unknown */
+    int has_video, probe_rc;
+    int64_t imported_ms;
+} bb_ma_asset;
+int bb_ma_asset_put(struct bbf_store *s, const bb_ma_asset *a, bbf_error *err);
+int bb_ma_asset_get(struct bbf_store *s, const char *asset_id, bb_ma_asset *a, bbf_error *err);
+int bb_ma_assets_list(struct bbf_store *s, bb_ma_asset *out, int cap, bbf_error *err);    /* newest first */
+/* pure: a blueberry.media_info.v1 document -> a (audio_stream -1 + UNSUPPORTED when there is no audio stream) */
+int bb_ma_asset_from_probe(const char *media_info_json, bb_ma_asset *a);
+
+/* ------------------------------------------------------------------ runtime (bb_media_run.c): the real host path.
+ * One process-wide runner bound to the composition root's host, job pool, package manager and open workspace. */
+struct bbf_host;
+struct bbf_jobs;
+typedef struct bb_ma_rt { struct bbf_host *host; struct bbf_jobs *jobs; struct bbf_pkgmgr *pm; struct bbf_store *store; const struct bbf_scope *sc; } bb_ma_rt;
+/* MA-01: registers the file (SHA-256, never moved), creates its content item, then probes it with media@1 on a host
+ * job; the record is READY / UNSUPPORTED when the probe finishes (bb_ma_poll). Refused with BBF_E_UNAVAILABLE when the
+ * exact dependencies are not OK (deps[] says which). */
+int bb_ma_import(const bb_ma_rt *rt, const char *path, char out_asset_id[37], bb_ma_dep deps[BB_MA_DEP_COUNT], bbf_error *err);
+/* MA-02/04: validated before anything starts (deps deep-verified, model exact pin installed, language declared by the
+ * model, asset re-hashed: BBF_E_VERIFY when the file changed, BBF_E_NOT_FOUND when it is missing); then the record is
+ * stored (queued) and the host job submitted. retry_of: an interrupted/failed/cancelled job id or NULL. */
+int bb_ma_transcribe(const bb_ma_rt *rt, const char *asset_id, const char *language, const bb_ma_pin *model,
+                     const char *retry_of, char out_job_id[37], bbf_error *err);
+/* MA-03: per-job cancel (job flag + host-gated per-reader media@1 cancel; never cancel_all). BBF_E_STATE when done. */
+int bb_ma_cancel(const bb_ma_rt *rt, const char *job_id);
+/* UI thread, every frame: mirrors host job state/stage/progress into the records, finalises finished jobs (transcript
+ * check + store), releases engines when idle. Returns 1 while work is pending. */
+int bb_ma_poll(const bb_ma_rt *rt);
+/* live progress of a job this process runs: fraction 0..1 of the PCM the engine consumed against the probed length,
+ * or -1 when not known (indeterminate; never invented). stage "open" | "decode" | "transcribe" | "". */
+double bb_ma_job_progress(const char *job_id, char *stage, size_t cap);
+int bb_ma_pending(void);
+/* bounded shutdown: cancels this module's jobs one by one (per job) and waits; BBF_E_BUSY if one still runs */
+int bb_ma_quiesce(const bb_ma_rt *rt, int timeout_ms);
+
 /* ------------------------------------------------------------------ refusal presentation (MA-07) */
 enum {
     BB_MA_R_NONE = 0, BB_MA_R_BUSY, BB_MA_R_NOT_FOUND, BB_MA_R_VERIFY, BB_MA_R_CANCELLED, BB_MA_R_INTERRUPTED,

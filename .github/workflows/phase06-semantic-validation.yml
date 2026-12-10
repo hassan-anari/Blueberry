@@ -1,0 +1,459 @@
+name: phase06-semantic-validation
+# J-SEMANTIC AUTHOR VALIDATION (PH06-J02) — NOT independent QA. Exact copy of the PR #58 QA harness (QA head 0bdc47f2,
+# engines/semantic/author-validation/qa01/, byte-identical, checked below) run against the NEW J02 artifacts, with the
+# adaptations listed in docs/development/phase06/agents/J-SEMANTIC/CORRECTIONS.md (C1..C12). The pre-declared QA criteria
+# (REVIEW.md) are unchanged. Original QA header follows.
+# PH06-J-QA01 (QA-owned): independent Windows x64 acceptance of the semantic component of PR #52 at the EXACT reviewed
+# executable (tested source 1829bfacc33fffc56edf6b7554a3b63274d94fb2, author run 48366354570). The reviewed binaries
+# (bbsem.exe, bb_sem_shenavasanj.dll, bbss_fake.dll, bbsem_tests.exe, sem_pkg_probe.exe, bbss_ort.dll) are downloaded and
+# hash-verified, never rebuilt. QA host built with MSVC (second compiler) over the unchanged component source.
+# refs    : ubuntu-24.04. Independent reproduction of the pinned ONNX conversion (frozen hashes must match), upstream
+#           tokenizer + independent multi-window FP32 references for QA-authored cases (JSON only).
+# windows : windows-2025. QA1..QA6 (REVIEW.md). Model files reach Windows through a repository-scoped cache entry only.
+# No release, no real signing, no secrets beyond the run token (actions:read for cross-run artifacts), no provider
+# calls, no publication: model weights are NEVER uploaded (the evidence upload refuses any .onnx > 1 MB or file > 50 MB).
+on:   # C1: author branch, validation paths only
+  workflow_dispatch:
+  push:
+    branches: [phase06/semantic]
+    paths:
+      - "engines/semantic/author-validation/**"
+      - ".github/workflows/phase06-semantic-validation.yml"
+
+concurrency:
+  group: phase06-semantic-validation-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  PYTHONIOENCODING: utf-8
+  PYTHONUTF8: "1"
+  # C2: candidate = J02 author run on the exact new executable source (filled in after that run; see TEST_EVIDENCE.md)
+  CANDIDATE_RUN: "48404589903"
+  TESTED_SHA: "48c124848abda6294d32488b5167b6a32c6bb071"
+  FINAL_HEAD: "48c124848abda6294d32488b5167b6a32c6bb071"
+  ART_ENG: "16334468619"
+  ART_ENG_DIGEST: "f7919cded3828642376cfd2611e40c815a5052d643de6b7703aa3c132b299c37"
+  ART_EV: "16335167901"
+  ART_EV_DIGEST: "8ad79e8af84601238b7de15e2fe2538fb78efa2f3f0207d34dacb21a1279a25a"
+  ART_ORT: "16335792215"
+  ART_ORT_DIGEST: "9cd7c3d52b2d70e10034c6631aed9aa116e7792804de1efa0b3a1c96f2868869"
+  ART_REF: "16335031626"
+  ART_REF_DIGEST: "20d07f0f68238daccfe528462f7b6ce71984fa929ddbe6963ef4bd75e4ee23dc"
+  ENG_ZIP_SHA: "01ff7d4cd22d58fc06c971914f7702b31a4185ae5a1c5ad55cff060e104840c1"
+  EV_ZIP_SHA: "7e9e65e5f4468e405b35457be9806961a824abba71c0a11050e5e5270e3a47b8"
+  BBSEM_EXE_SHA: "314e3069495770846bc0b15544cd7cdbebe38e7d5a54c59ff8d5f937b465f2d6"
+  TRACT_DLL_SHA: "2f98cb1fb6edc783d8e45129c3f388057d5381a248ed181f6e4a8fec33ba88c0"
+  TESTS_EXE_SHA: "0db34308dbac486f30a55ae9e5fb5376d1e4462156a3e3fb3e7b04df96af12bb"
+  FAKE_DLL_SHA: "ba640d5caea7c5978a8c05d1b62a85b60b858fa5cef2fbb32900be8e1515e0c5"
+  PROBE_EXE_SHA: "c9f52db30fe9d05a79604feaf5a3666efe69d34dc3554406442b00a0a10a1109"
+  ORT_PLUGIN_SHA: "357c46bbe7c5fe46e9e17546731fd72d6538b67126910b7b676c05e1bc3a8d56"
+  RT_MANIFEST_SHA: "db34e6535da41b157fb5984e594761bd410fac7c5dd7e7aff8fed834dc48d3e9"
+  PIN_FP32: "189cd1a588b9c7c18bb564a51638d0a5c65646d6d3aa4342a75e3eee89e3f6c2"
+  PIN_INT8: "ae0fce4fb1f818bac30efeaa7af2a2c3ecc1bd47947c69a8a7e71380a3694168"
+  HF_REPO: Reza2kn/ShenavaSanj-v1.0
+  HF_REV: c1f2c771b50e3febf38c095d2c2093063128e195
+  ORT_VERSION: "1.32.0"
+  ORT_ZIP_SHA256: aaa1d04fcf86bd31e84b90bc0cbde80e632bd0720dcc5d8ba05c4fe45c09d127
+  SEM: engines/semantic
+  QA: engines/semantic/author-validation/qa01            # C1: exact copy of the QA harness (unmodified)
+  QAX: engines/semantic/author-validation/qa01-adapted   # C3/C4: adapted files (only where the J02 component changed)
+  QA_HEAD: 0bdc47f2865ba711a5fb88341fd66dc79faba551
+
+jobs:
+  refs:
+    name: Provenance (git) + pinned conversion reproduction + independent references (Linux, JSON only)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          fetch-depth: 0
+      - name: Provenance (C5) - tested source ancestry; only J-SEMANTIC docs/validation after it; QA harness copy byte-identical to QA head
+        run: |
+          set -eo pipefail
+          mkdir -p refs
+          git fetch -q origin "+refs/pull/58/head:refs/remotes/qa58" || true
+          { git merge-base --is-ancestor $TESTED_SHA HEAD && echo "PASS validation head $(git rev-parse HEAD) contains tested source $TESTED_SHA" || { echo "FAIL ancestry"; exit 1; }
+            echo "files changed $TESTED_SHA..HEAD:"; git diff --name-only $TESTED_SHA HEAD
+            bad=$(git diff --name-only $TESTED_SHA HEAD | grep -v '^docs/development/phase06/agents/J-SEMANTIC/' | grep -v '^engines/semantic/author-validation/' | grep -v '^.github/workflows/phase06-semantic-validation.yml$' || true)
+            [ -z "$bad" ] && echo "PASS only J-SEMANTIC docs and the author-validation harness changed after the tested source" || { echo "FAIL executable change after tested source: $bad"; exit 1; }
+            git diff --quiet $TESTED_SHA HEAD -- contracts .github/workflows/phase06-semantic.yml && echo "PASS contracts and the author workflow identical to $TESTED_SHA" || { echo "FAIL"; exit 1; }
+            for f in $(git ls-tree -r --name-only $QA_HEAD qa/phase06/semantic | grep -v /evidence/); do
+              r=${f#qa/phase06/semantic/}; cmp <(git show $QA_HEAD:$f) $QA/$r && echo "PASS identical copy $r" || { echo "FAIL copy differs $r"; exit 1; }; done
+            cmp <(git show $QA_HEAD:.github/workflows/qa-phase06-semantic.yml) $QA/qa-phase06-semantic.yml && echo "PASS identical copy of the QA workflow"
+          } 2>&1 | tee refs/provenance_git.txt
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065   # v5.6.0
+        with:
+          python-version: "3.12"
+      - name: Pinned upstream snapshot (SHA-256 verified against model/PIN.txt)
+        run: |
+          set -eo pipefail
+          mkdir -p hf
+          for f in model.safetensors head.pt tokenizer.json vocab.txt config.json tokenizer_config.json special_tokens_map.json LICENSE; do
+            curl -fsSL --retry 3 -o hf/$f "https://huggingface.co/$HF_REPO/resolve/$HF_REV/$f"; done
+          grep '^sha256' $SEM/model/PIN.txt | awk '{print $3"  hf/"$2}' | sha256sum -c - | tee refs/upstream_snapshot.txt
+      - name: Dev-time Python (pinned versions of the PR #8 conversion)
+        run: |
+          pip install -q --index-url https://download.pytorch.org/whl/cpu torch==2.15.0
+          pip install -q transformers==5.26.0 onnx onnxruntime==1.32.0 numpy safetensors
+          pip freeze > refs/pip_freeze.txt
+      - name: Independent reproduction of the frozen FP32/INT8 ONNX hashes (PR #8 reference.py, unchanged)
+        run: |
+          set -eo pipefail
+          mkdir -p onnx
+          REF_THREADS=4 python $SEM/model/reference.py hf $SEM/eval/semantic_eval_fa.jsonl onnx --export --quant 2>&1 | tail -5
+          (cd onnx && sha256sum shenavasanj_fp32.onnx shenavasanj_int8.onnx) | tee refs/qa_onnx_sha256.txt
+          grep -q "$PIN_FP32  shenavasanj_fp32.onnx" refs/qa_onnx_sha256.txt && echo "PASS FP32 ONNX reproduced = frozen pin" | tee -a refs/qa_onnx_sha256.txt
+          grep -q "$PIN_INT8  shenavasanj_int8.onnx" refs/qa_onnx_sha256.txt && echo "PASS INT8 ONNX reproduced = frozen pin" | tee -a refs/qa_onnx_sha256.txt
+          grep -c PASS refs/qa_onnx_sha256.txt | grep -q 2
+      - name: QA-authored cases, upstream-tokenizer reference and independent multi-window FP32 reference
+        run: |
+          set -eo pipefail
+          python $QA/tools/qa_tok_cases.py refs/qa_cases.jsonl
+          python $QA/tools/qa_tok_ref.py hf/tokenizer.json refs/qa_cases.jsonl refs/qa_tok_ref.jsonl --max-len 0
+          python - <<'EOF'
+          import json
+          out = open("refs/all_cases.jsonl", "w", encoding="utf-8")
+          for p in ("engines/semantic/eval/semantic_eval_fa.jsonl", "engines/semantic/eval/j4_regressions_fa.jsonl", "refs/qa_cases.jsonl"):
+              for l in open(p, encoding="utf-8"):
+                  if l.strip():
+                      j = json.loads(l); out.write(json.dumps({"id": j["id"], "text": j["text"]}, ensure_ascii=False) + "\n")
+          EOF
+          python $QA/tools/qa_fp32_ref.py hf/tokenizer.json onnx/shenavasanj_fp32.onnx refs/qa_fp32_ref.jsonl refs/all_cases.jsonl
+          wc -l refs/*.jsonl
+      - name: Hand the model to the Windows job (repository cache entry, never an artifact)
+        run: |
+          rm -rf model-cache && mkdir -p model-cache
+          cp onnx/shenavasanj_int8.onnx onnx/shenavasanj_fp32.onnx hf/vocab.txt hf/LICENSE model-cache/
+          (cd model-cache && sha256sum *) | tee refs/model_cache_sha256.txt
+      - uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: model-cache
+          key: av-sem-onnx-${{ github.run_id }}-${{ github.run_attempt }}
+          enableCrossOsArchive: true
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        with:
+          name: author-validation-refs
+          path: refs
+          retention-days: 30
+
+  windows:
+    name: QA1-QA6 on the reviewed Windows binaries (+ MSVC QA host, real package manager, offline)
+    needs: refs
+    runs-on: windows-2025
+    timeout-minutes: 240
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065   # v5.6.0
+        with:
+          python-version: "3.12"
+      - name: QA machine
+        run: |
+          New-Item -ItemType Directory -Force ev, ev/qa3, bin, obj, obj_tp, obj_pr | Out-Null
+          "qa_head=$((git rev-parse HEAD).Trim()) run=${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }} attempt=${{ github.run_attempt }}" | Tee-Object ev/run.txt
+          Get-CimInstance Win32_Processor | Select-Object Name,NumberOfCores,NumberOfLogicalProcessors,MaxClockSpeed | Format-List | Out-File ev/qa_machine.txt
+          Get-CimInstance Win32_OperatingSystem | Select-Object Caption,Version,TotalVisibleMemorySize | Format-List | Out-File -Append ev/qa_machine.txt
+          Get-Content ev/qa_machine.txt
+          "" | Out-File ev/status.txt
+      - name: P - reviewed artifacts - run/SHA metadata, digests, inner hashes, no weights
+        run: |
+          $ErrorActionPreference = "Stop"
+          $run = gh api repos/${{ github.repository }}/actions/runs/$env:CANDIDATE_RUN | ConvertFrom-Json
+          "run $($run.id) $($run.name) event=$($run.event) conclusion=$($run.conclusion) head_sha=$($run.head_sha) branch=$($run.head_branch) attempt=$($run.run_attempt) path=$($run.path)" | Tee-Object ev/artifact_verification.txt
+          if ($run.head_sha -ne $env:TESTED_SHA -or $run.conclusion -ne "success" -or $run.path -ne ".github/workflows/phase06-semantic.yml") { throw "candidate run provenance mismatch" }
+          $arts = @(@{id=$env:ART_ENG; d=$env:ART_ENG_DIGEST; n="eng"}, @{id=$env:ART_EV; d=$env:ART_EV_DIGEST; n="ev"}, @{id=$env:ART_ORT; d=$env:ART_ORT_DIGEST; n="rt"}, @{id=$env:ART_REF; d=$env:ART_REF_DIGEST; n="ref"})  # C6: runtime bundle artifact replaces the TB-016 plugin artifact
+          foreach ($a in $arts) {
+            $m = gh api repos/${{ github.repository }}/actions/artifacts/$($a.id) | ConvertFrom-Json
+            curl.exe -sSfL -H "Authorization: Bearer $env:GH_TOKEN" -H "Accept: application/vnd.github+json" -o "a_$($a.n).zip" "https://api.github.com/repos/${{ github.repository }}/actions/artifacts/$($a.id)/zip"
+            $z = (Get-FileHash "a_$($a.n).zip" -Algorithm SHA256).Hash.ToLower()
+            "artifact $($m.name) id=$($m.id) api_digest=$($m.digest) local_zip=$z expected=$($a.d) run=$($m.workflow_run.id) head=$($m.workflow_run.head_sha) expired=$($m.expired) bytes=$($m.size_in_bytes)" | Tee-Object -Append ev/artifact_verification.txt
+            if ($m.digest -ne "sha256:$($a.d)" -or $z -ne $a.d -or $m.workflow_run.id -ne [int64]$env:CANDIDATE_RUN -or $m.workflow_run.head_sha -ne $env:TESTED_SHA) { throw "artifact $($a.id) provenance/digest mismatch" }
+            Expand-Archive "a_$($a.n).zip" "art/$($a.n)"
+          }
+          $iz = @{ "art/eng/bbsem-engineering-win64.zip" = $env:ENG_ZIP_SHA; "art/ev/bbsem-evidence.zip" = $env:EV_ZIP_SHA }
+          foreach ($k in $iz.Keys) { $h = (Get-FileHash $k -Algorithm SHA256).Hash.ToLower(); "inner $k $h (TEST_EVIDENCE.md $($iz[$k]))" | Tee-Object -Append ev/artifact_verification.txt; if ($h -ne $iz[$k]) { throw "inner zip hash $k" } }
+          Expand-Archive art/eng/bbsem-engineering-win64.zip art/bin; Expand-Archive art/ev/bbsem-evidence.zip art/authorev
+          $bins = @{ "bbsem.exe" = $env:BBSEM_EXE_SHA; "bb_sem_shenavasanj.dll" = $env:TRACT_DLL_SHA; "bbsem_tests.exe" = $env:TESTS_EXE_SHA; "bbss_fake.dll" = $env:FAKE_DLL_SHA; "sem_pkg_probe.exe" = $env:PROBE_EXE_SHA; "bbss_ort.dll" = $env:ORT_PLUGIN_SHA }
+          # C6: the ORT runtime bundle (manifest + closure) from the runtime artifact; the plugin must equal the engineering one
+          New-Item -ItemType Directory -Force art/ort | Out-Null; Copy-Item art/rt/runtime/ort-1.32.0-cpu-win-x64/* art/ort/
+          $mh = (Get-FileHash art/ort/bbsem-runtime.json -Algorithm SHA256).Hash.ToLower(); "runtime manifest $mh (expected $env:RT_MANIFEST_SHA)" | Tee-Object -Append ev/artifact_verification.txt; if ($mh -ne $env:RT_MANIFEST_SHA) { throw "runtime manifest hash" }
+          if ((Get-FileHash art/ort/bbss_ort.dll -Algorithm SHA256).Hash.ToLower() -ne $env:ORT_PLUGIN_SHA) { throw "bundle plugin differs from the engineering plugin" }
+          foreach ($k in $bins.Keys) { $h = (Get-FileHash "art/bin/$k" -Algorithm SHA256).Hash.ToLower(); "binary $k $h $((Get-Item art/bin/$k).Length) B (TEST_EVIDENCE.md $($bins[$k]))" | Tee-Object -Append ev/artifact_verification.txt; if ($h -ne $bins[$k]) { throw "binary hash $k" } }
+          "author SHA256SUMS.txt:" | Tee-Object -Append ev/artifact_verification.txt; Get-Content art/eng/SHA256SUMS.txt | Tee-Object -Append ev/artifact_verification.txt
+          Get-ChildItem -Recurse -File art/bin, art/ort, art/ref | ForEach-Object { "{0}  {1}  {2}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(), $_.Length, $_.FullName.Substring((Resolve-Path art).Path.Length + 1) } | Tee-Object -Append ev/artifact_verification.txt | Out-Null
+          $w = Get-ChildItem -Recurse -File art | Where-Object { $_.Name -match '\.(safetensors|pt|bin)$' -or ($_.Name -match '\.onnx$' -and $_.Length -gt 1MB) -or $_.Length -gt 60MB }
+          if ($w) { throw "model weights inside reviewed artifacts: $w" } else { "PASS no model weights in the four reviewed artifacts" | Tee-Object -Append ev/artifact_verification.txt }
+          Get-Content art/ref/onnx_sha256.txt, art/ref/int8_pin.txt, art/ref/bertnorm_table_check.txt | Tee-Object -Append ev/artifact_verification.txt
+          Get-Content art/authorev/run.txt, art/authorev/ci_machine.txt | Tee-Object ev/author_machine.txt
+          "P artifact provenance PASS" | Add-Content ev/status.txt
+      - name: Official ONNX Runtime 1.32.0 (SHA-256 pinned) - C7 the reviewed bundle's onnxruntime.dll must equal the official one
+        run: |
+          $ErrorActionPreference = "Stop"
+          Invoke-WebRequest "https://github.com/microsoft/onnxruntime/releases/download/v$env:ORT_VERSION/onnxruntime-win-x64-$env:ORT_VERSION.zip" -OutFile ort.zip
+          $h = (Get-FileHash ort.zip -Algorithm SHA256).Hash.ToLower(); if ($h -ne $env:ORT_ZIP_SHA256) { throw "onnxruntime zip hash $h" }
+          Expand-Archive ort.zip -DestinationPath . ; Rename-Item "onnxruntime-win-x64-$env:ORT_VERSION" ortpkg
+          $o = (Get-FileHash ortpkg/lib/onnxruntime.dll -Algorithm SHA256).Hash.ToLower(); $b = (Get-FileHash art/ort/onnxruntime.dll -Algorithm SHA256).Hash.ToLower()
+          "ort zip $h; bbss_ort.dll $((Get-FileHash art/ort/bbss_ort.dll -Algorithm SHA256).Hash.ToLower()); official onnxruntime.dll $o; bundle onnxruntime.dll $b" | Tee-Object ev/ort_runtime.txt
+          if ($o -ne $b) { throw "bundle onnxruntime.dll is not the official 1.32.0 binary" }
+          Get-ChildItem art/ort | ForEach-Object { "{0}  {1}  {2}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(), $_.Length, $_.Name } | Tee-Object -Append ev/ort_runtime.txt
+      - name: MSVC environment
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          cmd /c "`"$vs\VC\Auxiliary\Build\vcvars64.bat`" >nul && set" | ForEach-Object { if ($_ -match '^([^=]+)=(.*)$') { "$($matches[1])=$($matches[2])" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8 } }
+      - name: QA6 - static checks of the reviewed binaries (dumpbin dependents/imports/exports, Authenticode)
+        run: |
+          $out = "ev/qa6_static.txt"; $f = 0
+          $allowed = '^(kernel32\.dll|ntdll\.dll|bcryptprimitives\.dll|psapi\.dll|advapi32\.dll|user32\.dll|api-ms-win-[a-z0-9-]+\.dll)$'
+          foreach ($b in "art/bin/bbsem.exe", "art/bin/bb_sem_shenavasanj.dll", "art/ort/bbss_ort.dll", "art/bin/sem_pkg_probe.exe", "art/ort/onnxruntime.dll", "art/ort/vcruntime140.dll", "art/ort/vcruntime140_1.dll", "art/ort/msvcp140.dll", "art/ort/msvcp140_1.dll") {  # C8: bundle closure DLLs added (informational like onnxruntime.dll)
+            $deps = (dumpbin /nologo /dependents $b) -match '^\s+\S+\.dll\s*$' | ForEach-Object { $_.Trim().ToLower() }
+            dumpbin /nologo /imports $b | Out-File "ev/imports_$([IO.Path]::GetFileName($b)).txt"
+            $net = Select-String -Path "ev/imports_$([IO.Path]::GetFileName($b)).txt" -Pattern '(?i)ws2_32|winhttp|wininet|dnsapi|urlmon|iphlpapi|\bsocket\b|WSAStartup|InternetOpen|WinHttpOpen'
+            $ex = ((dumpbin /nologo /exports $b) -match '^\s+\d+\s+[0-9A-F]+\s+[0-9A-F]{8}\s+\S+') | ForEach-Object { ($_ -split '\s+')[-1] }
+            $sig = Get-AuthenticodeSignature $b
+            $bad = $deps | Where-Object { $_ -notmatch $allowed }
+            "== $b`n dependents: $($deps -join ', ')`n non-system: $($bad -join ', ')`n network imports: $($net.Count)`n exports: $($ex -join ' ')`n authenticode: $($sig.Status) $($sig.SignerCertificate.Subject)" | Tee-Object -Append $out
+            if ($b -notmatch 'onnxruntime|vcruntime|msvcp' -and ($bad -or $net)) { $f++ }
+          }
+          "QA6 static: $f binaries with non-system dependency or network import (onnxruntime.dll informational)" | Tee-Object -Append $out
+          "QA6-static $(if ($f) {'FAIL'} else {'PASS'})" | Add-Content ev/status.txt
+      - name: Build the QA host (MSVC cl, C11, over the unchanged component source) + impostor plugin
+        run: |
+          $ErrorActionPreference = "Stop"
+          git diff --quiet $env:TESTED_SHA HEAD -- $env:SEM ":(exclude)$env:SEM/author-validation"; if ($LASTEXITCODE) { throw "component source differs from the tested revision" }
+          Invoke-WebRequest https://github.com/DaveGamble/cJSON/archive/refs/tags/v1.7.18.tar.gz -OutFile cj.tgz
+          if ((Get-FileHash cj.tgz -Algorithm SHA256).Hash.ToLower() -ne "3aa806844a03442c00769b83e99970be70fbef03735ff898f4811dd03b9f5ee5") { throw "cJSON hash" }
+          tar -xzf cj.tgz
+          $src = @("$env:QAX/host/qa_sem_host.c") + (Get-ChildItem "$env:SEM/src/*.c" | ForEach-Object { $_.FullName }) + @("cJSON-1.7.18/cJSON.c")
+          cl /nologo /O2 /W3 /std:c11 /utf-8 /D_CRT_SECURE_NO_WARNINGS /DBBSEM_TEST_PINS /DBBSEM_ENGINEERING_RUNTIME /I $env:SEM/include /I $env:SEM/src /I cJSON-1.7.18 $src "/Foobj_tp/" /Fe:bin/qa_sem_host_tp.exe psapi.lib 2>&1 | Tee-Object ev/qa_host_build.txt
+          if ($LASTEXITCODE) { throw "qa host (test pins) build" }
+          cl /nologo /O2 /W3 /std:c11 /utf-8 /D_CRT_SECURE_NO_WARNINGS /DBBSEM_ENGINEERING_RUNTIME /I $env:SEM/include /I $env:SEM/src /I cJSON-1.7.18 $src "/Foobj/" /Fe:bin/qa_sem_host.exe psapi.lib 2>&1 | Tee-Object -Append ev/qa_host_build.txt
+          if ($LASTEXITCODE) { throw "qa host (production pins) build" }
+          # C9: product variant of the library (no BBSEM_ENGINEERING_RUNTIME) for the added trust-boundary check
+          cl /nologo /O2 /W3 /std:c11 /utf-8 /D_CRT_SECURE_NO_WARNINGS /I $env:SEM/include /I $env:SEM/src /I cJSON-1.7.18 $src "/Foobj_pr/" /Fe:bin/qa_sem_host_product.exe psapi.lib 2>&1 | Tee-Object -Append ev/qa_host_build.txt
+          if ($LASTEXITCODE) { throw "qa host (product variant) build" }
+          cl /nologo /O2 /W3 /LD "$env:QA/host/qa_impostor_plugin.c" /Fe:bin/qa_impostor.dll 2>&1 | Tee-Object -Append ev/qa_host_build.txt
+          if ($LASTEXITCODE) { throw "impostor plugin build" }
+          Get-ChildItem bin | Format-Table Name, Length | Out-String | Tee-Object -Append ev/qa_host_build.txt
+      - name: QA1/QA5 - QA host suite (fake provider) + production pins + reviewed bbsem_tests.exe re-run on this runner
+        run: |
+          bin/qa_sem_host_tp.exe suite art/bin/fixtures/fake_model art/bin/bbss_fake.dll "$env:RUNNER_TEMP\qasuite" ev/qa1_suite.json 2>&1 | Tee-Object ev/qa1_suite.txt
+          "QA1-suite exit $LASTEXITCODE" | Add-Content ev/status.txt
+          bin/qa_sem_host.exe prodpin art/bin/fixtures/fake_model art/bin/bbss_fake.dll 2>&1 | Tee-Object ev/qa1_prodpin.txt
+          "QA1-prodpin exit $LASTEXITCODE" | Add-Content ev/status.txt
+          art/bin/bbsem_tests.exe art/bin/fixtures art/bin/bbss_fake.dll "$env:RUNNER_TEMP\authortests" contracts/v1/fixtures/native 2>&1 | Tee-Object ev/qa1_author_tests_rerun.txt
+          "QA1-author-tests-rerun exit $LASTEXITCODE" | Add-Content ev/status.txt
+          exit 0
+      - uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: model-cache
+          key: av-sem-onnx-${{ github.run_id }}-${{ github.run_attempt }}
+          fail-on-cache-miss: true
+          enableCrossOsArchive: true
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
+        with:
+          name: author-validation-refs
+          path: refs
+      - name: Model data folders (pinned files; descriptors written by QA, not by the author's tool)
+        run: |
+          $ErrorActionPreference = "Stop"
+          foreach ($v in "int8", "fp32") {
+            New-Item -ItemType Directory -Force C:\m\$v | Out-Null
+            Copy-Item "model-cache\shenavasanj_$v.onnx", model-cache\vocab.txt C:\m\$v\
+            python -c "import hashlib,json,os,sys;v=sys.argv[1];d='C:/m/'+v;f=lambda n:(os.path.getsize(d+'/'+n),hashlib.sha256(open(d+'/'+n,'rb').read()).hexdigest());o=f('shenavasanj_%s.onnx'%v);w=f('vocab.txt');json.dump({'schema':'blueberry.internal.semantic_model.v1','descriptor_version':1,'model_id':'shenavasanj-v1.0','repo':'Reza2kn/ShenavaSanj-v1.0','revision':'c1f2c771b50e3febf38c095d2c2093063128e195','variant':v,'tokenizer':{'kind':'bert-wordpiece-uncased','max_len':64,'window_subwords':62,'context_subwords':16},'files':[{'role':'onnx','name':'shenavasanj_%s.onnx'%v,'bytes':o[0],'sha256':o[1]},{'role':'vocab','name':'vocab.txt','bytes':w[0],'sha256':w[1]}]},open(d+'/bbsem-model.json','w'),indent=1)" $v
+          }
+          Get-FileHash C:\m\int8\*, C:\m\fp32\* -Algorithm SHA256 | Format-Table Hash, Path | Out-String -Width 200 | Tee-Object ev/model_files.txt
+          New-Item -ItemType Directory -Force ev/refs | Out-Null; Copy-Item refs/*.txt, refs/qa_cases.jsonl, refs/qa_tok_ref.jsonl, refs/qa_fp32_ref.jsonl ev/refs/ -ErrorAction SilentlyContinue
+      - name: QA1 - black-box checks of the reviewed bbsem.exe (CLI)
+        run: |
+          python $env:QA/tools/qa_cli_checks.py art/bin/bbsem.exe contracts/v1/fixtures/native "$env:RUNNER_TEMP\cli" ev/qa1_cli.json --model C:\m\int8 --plugin art/bin/bb_sem_shenavasanj.dll 2>&1 | Tee-Object ev/qa1_cli.txt
+          "QA1-cli exit $LASTEXITCODE" | Add-Content ev/status.txt
+          exit 0
+      - name: QA2 - tokenizer (reviewed bbsem.exe tokenize vs pinned upstream tokenizer) on 170 QA-authored cases
+        run: |
+          art/bin/bbsem.exe tokenize C:\m\int8\vocab.txt refs/qa_cases.jsonl ev/qa2_tok_native.jsonl --max-len 0
+          python $env:QA/tools/qa_tok_diff.py refs/qa_cases.jsonl refs/qa_tok_ref.jsonl ev/qa2_tok_native.jsonl C:\m\int8\vocab.txt ev/qa2_tok_diff.json 2>&1 | Tee-Object ev/qa2_tok.txt
+          "QA2-tokenizer measured" | Add-Content ev/status.txt
+          exit 0
+      - name: QA2 - FP32 word alignment incl. multi-window, reviewed bbsem.exe (ORT FP32 all cases, Tract FP32 QA cases) vs independent reference
+        run: |
+          $env:BBSS_ORT_DLL = "$PWD\art\ort\onnxruntime.dll"
+          art/bin/bbsem.exe eval refs/all_cases.jsonl ev/qa2_x_ort_fp32_all.jsonl --provider model --model C:\m\fp32 --plugin art/ort/bbss_ort.dll --threads 4
+          "QA2-ort-fp32-eval exit $LASTEXITCODE" | Add-Content ev/status.txt
+          art/bin/bbsem.exe eval refs/qa_cases.jsonl ev/qa2_x_tract_fp32_qa.jsonl --provider model --model C:\m\fp32 --plugin art/bin/bb_sem_shenavasanj.dll --threads 4
+          "QA2-tract-fp32-eval exit $LASTEXITCODE" | Add-Content ev/status.txt
+          python $env:QA/tools/qa_cmp.py refs/qa_fp32_ref.jsonl ev/qa2_x_ort_fp32_all.jsonl 0.0001 --tokdiff ev/qa2_tok_diff.json --label "QA2 reviewed bbsem.exe ORT FP32 vs independent windowed FP32 (322 cases)" --json ev/qa2_fp32_ort.json 2>&1 | Tee-Object ev/qa2_fp32.txt
+          "QA2-fp32-ort-vs-independent exit $LASTEXITCODE" | Add-Content ev/status.txt
+          python $env:QA/tools/qa_cmp.py refs/qa_fp32_ref.jsonl ev/qa2_x_tract_fp32_qa.jsonl 0.0001 --tokdiff ev/qa2_tok_diff.json --label "QA2 reviewed bbsem.exe Tract FP32 vs independent windowed FP32 (QA cases)" --json ev/qa2_fp32_tract.json --subset 2>&1 | Tee-Object -Append ev/qa2_fp32.txt
+          "QA2-fp32-tract-vs-independent exit $LASTEXITCODE" | Add-Content ev/status.txt
+          exit 0
+      - name: QA3 - decision-level INT8 runs (QA host, same machine; repeats for determinism) + reviewed bbsem.exe INT8 eval
+        run: |
+          $env:BBSS_ORT_DLL = "$PWD\art\ort\onnxruntime.dll"
+          bin/qa_sem_host.exe decide --model C:\m\fp32 --plugin art/ort/bbss_ort.dll --threads 4 refs/all_cases.jsonl ev/qa3/d_ort_fp32.jsonl
+          foreach ($k in "a", "b") {
+            bin/qa_sem_host.exe decide --model C:\m\int8 --plugin art/ort/bbss_ort.dll --threads 4 refs/all_cases.jsonl "ev/qa3/d_ort_int8_$k.jsonl"
+            bin/qa_sem_host.exe decide --model C:\m\int8 --plugin art/bin/bb_sem_shenavasanj.dll --threads 4 refs/all_cases.jsonl "ev/qa3/d_tract_int8_$k.jsonl"
+          }
+          bin/qa_sem_host.exe decide --model C:\m\int8 --plugin art/bin/bb_sem_shenavasanj.dll --threads 1 refs/all_cases.jsonl ev/qa3/d_tract_int8_t1.jsonl
+          bin/qa_sem_host.exe decide --model C:\m\int8 --plugin art/ort/bbss_ort.dll --threads 1 refs/all_cases.jsonl ev/qa3/d_ort_int8_t1.jsonl
+          art/bin/bbsem.exe eval refs/all_cases.jsonl ev/qa3/x_tract_int8.jsonl --provider model --model C:\m\int8 --plugin art/bin/bb_sem_shenavasanj.dll --threads 4
+          art/bin/bbsem.exe eval refs/all_cases.jsonl ev/qa3/x_ort_int8.jsonl --provider model --model C:\m\int8 --plugin art/ort/bbss_ort.dll --threads 4
+          Copy-Item art/authorev/tract_int8_eval.jsonl ev/qa3/author_tract_int8_eval.jsonl; Copy-Item art/authorev/ort_int8_eval.jsonl ev/qa3/author_ort_int8_eval.jsonl
+          Copy-Item art/authorev/tract_int8_j4.jsonl ev/qa3/author_tract_int8_j4.jsonl; Copy-Item art/authorev/ort_int8_j4.jsonl ev/qa3/author_ort_int8_j4.jsonl
+          $q = "ev/qa3"
+          python $env:QA/tools/qa_int8.py ev/qa3_int8.json fp32=$q/d_ort_fp32.jsonl ta=$q/d_tract_int8_a.jsonl tb=$q/d_tract_int8_b.jsonl t1=$q/d_tract_int8_t1.jsonl oa=$q/d_ort_int8_a.jsonl ob=$q/d_ort_int8_b.jsonl o1=$q/d_ort_int8_t1.jsonl xt=$q/x_tract_int8.jsonl xo=$q/x_ort_int8.jsonl at=$q/author_tract_int8_eval.jsonl ao=$q/author_ort_int8_eval.jsonl atj=$q/author_tract_int8_j4.jsonl aoj=$q/author_ort_int8_j4.jsonl pr8=$env:SEM/eval/pr8_win_int8.jsonl --pairs "ta:tb,oa:ob,ta:t1,oa:o1,fp32:ta,fp32:oa,ta:oa,xt:ta,xo:oa,at:xt,ao:xo,atj:xt,aoj:xo,pr8:xt" 2>&1 | Tee-Object ev/qa3_int8.txt
+          "QA3 measured exit $LASTEXITCODE" | Add-Content ev/status.txt
+          python -m pip install -q numpy
+          python $env:SEM/ci/sem_eval.py $env:SEM/eval/semantic_eval_fa.jsonl $env:SEM/eval/fp32_reference.jsonl ev/qa2_semantic rules=art/authorev/rules_eval.jsonl tract_int8=$q/x_tract_int8.jsonl ort_int8=$q/x_ort_int8.jsonl 2>&1 | Tee-Object ev/qa2_semantic_metrics.txt
+          exit 0
+      - name: QA4 - focused runtime checks (reviewed bbsem.exe bench, 4 and 2 threads, 5 warm runs)
+        run: |
+          $env:BBSS_ORT_DLL = "$PWD\art\ort\onnxruntime.dll"; New-Item -ItemType Directory -Force ev/qa4 | Out-Null
+          foreach ($t in 4, 2) {
+            art/bin/bbsem.exe bench --model C:\m\int8 --plugin art/bin/bb_sem_shenavasanj.dll --threads $t --runs 5 "ev/qa4/tract_t$t.json"
+            art/bin/bbsem.exe bench --model C:\m\int8 --plugin art/ort/bbss_ort.dll --threads $t --runs 5 "ev/qa4/ort_t$t.json"
+          }
+          Get-ChildItem ev/qa4/*.json | ForEach-Object { "$($_.Name): $(Get-Content $_ -Raw)" } | Tee-Object ev/qa4_bench.txt
+          python -c "import json,collections;L=[json.loads(l) for f in ('ev/qa3/d_tract_int8_a.jsonl','ev/qa3/d_ort_int8_a.jsonl') for l in open(f,encoding='utf-8') if l.strip()];b=collections.defaultdict(list);[b[(r['runtime'].split()[0],(r['words']>100)*3+(r['words']>40)*2+(r['words']>10))].append(r['ms']/max(1,r['words'])) for r in L if 'ms' in r];print(json.dumps({f'{k[0]} bucket{k[1]}':{'cases':len(v),'ms_per_word_median':sorted(v)[len(v)//2]} for k,v in sorted(b.items())},indent=1))" 2>&1 | Tee-Object ev/qa4_latency_by_length.txt
+          "QA4 measured" | Add-Content ev/status.txt
+          exit 0
+      - name: QA5 - lifecycle with the real model (reviewed bbsem.exe) + bounded 100-cycle memory experiment
+        run: |
+          $env:BBSS_ORT_DLL = "$PWD\art\ort\onnxruntime.dll"; New-Item -ItemType Directory -Force ev/qa5 | Out-Null
+          art/bin/bbsem.exe lifecycle --model C:\m\int8 --plugin art/bin/bb_sem_shenavasanj.dll --threads 4 ev/qa5/lifecycle_tract.json; "QA5-lifecycle-tract exit $LASTEXITCODE" | Add-Content ev/status.txt
+          art/bin/bbsem.exe lifecycle --model C:\m\int8 --plugin art/ort/bbss_ort.dll --threads 4 ev/qa5/lifecycle_ort.json; "QA5-lifecycle-ort exit $LASTEXITCODE" | Add-Content ev/status.txt
+          art/bin/bbsem.exe cycles --model C:\m\int8 --plugin art/ort/bbss_ort.dll --threads 4 --cycles 100 ev/qa5/cycles_ort_100.json | Out-File ev/qa5/cycles_ort_100.txt
+          art/bin/bbsem.exe cycles --model C:\m\int8 --plugin art/bin/bb_sem_shenavasanj.dll --threads 4 --cycles 100 ev/qa5/cycles_tract_100.json | Out-File ev/qa5/cycles_tract_100.txt
+          python $env:QA/tools/qa_cycles.py ev/qa5_cycles.json ort=ev/qa5/cycles_ort_100.json tract=ev/qa5/cycles_tract_100.json 2>&1 | Tee-Object ev/qa5_cycles.txt
+          Get-Content ev/qa5/lifecycle_tract.json, ev/qa5/lifecycle_ort.json
+          "QA5 cycles measured" | Add-Content ev/status.txt
+          exit 0
+      - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c   # v2.34.0
+        with:
+          msystem: UCRT64
+          release: true
+          update: false
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: msys2-pkg-cache
+          key: msys2-ucrt64-${{ hashFiles('tools/ci/msys2-ucrt64.lock') }}
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: deps-cache
+          key: bb-deps-${{ hashFiles('cmake/BBDepsLock.cmake') }}
+      - name: QA6 - production package manager build (bb_packages, no test trust) + qa_sem_prodtrust
+        shell: msys2 {0}
+        run: |
+          set -eo pipefail
+          bash tools/ci/msys2_install_locked.sh tools/ci/msys2-ucrt64.lock msys2-pkg-cache 2>&1 | tail -2
+          cmake -S . -B corebuild -G Ninja -DCMAKE_BUILD_TYPE=Release -DBB_FETCH_DEPS=ON -DBB_BUILD_TESTS=OFF -DBB_WERROR=OFF \
+            -DBB_DEPS_DIR="$PWD/deps-cache" -DCMAKE_EXE_LINKER_FLAGS="-static" \
+            -DCMAKE_PROJECT_INCLUDE="$PWD/$QA/pm/qa_inject.cmake" > ev/qa6_configure.txt 2>&1 || { tail -40 ev/qa6_configure.txt; exit 1; }
+          cmake --build corebuild --target qa_sem_prodtrust -j4 2>&1 | tail -3
+          cp corebuild/qa_sem_prodtrust.exe bin/
+      - name: QA6 - model data package through the REAL package manager (reviewed sem_pkg_probe.exe), production refusal, tamper
+        run: |
+          python $env:SEM/packaging/make_packages.py model --onnx-dir C:\m\int8 --license model-cache\LICENSE --out C:\dist --source-sha $env:TESTED_SHA --run-url "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" | Out-Null
+          Copy-Item C:\dist\SIZES.json, C:\dist\test-trust.json ev/
+          art/bin/sem_pkg_probe.exe install C:\pmroot C:\dist bb.semantic.shenavasanj-int8 1.0.0 2>&1 | Tee-Object ev/qa6_pkg_probe.txt
+          "QA6-pm-install exit $LASTEXITCODE" | Add-Content ev/status.txt
+          bin/qa_sem_prodtrust.exe C:\ptroot C:\dist\packages\bb.semantic.shenavasanj-int8 bb.semantic.shenavasanj-int8 1.0.0 C:\dist\test-trust.json 2>&1 | Tee-Object ev/qa6_prodtrust.txt
+          "QA6-prodtrust exit $LASTEXITCODE" | Add-Content ev/status.txt
+          $md = ((Select-String -Path ev/qa6_pkg_probe.txt -Pattern '^model_dir=(.*)$').Matches[0].Groups[1].Value).Trim()
+          "MODEL_DIR=$md" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          $t = "ev/qa6_tamper.txt"; $tr = "contracts/v1/fixtures/native/transcript-fa.json"; $pl = "art/bin/bb_sem_shenavasanj.dll"
+          art/bin/bbsem.exe analyze $tr --provider model --model $md --plugin $pl --threads 2 --out ev/qa6_pm_model.json; "T0 PM-installed package loads: exit $LASTEXITCODE (expect 0)" | Tee-Object -Append $t
+          $cases = @(
+            @{ n = "T1 one flipped byte in the INT8 ONNX"; want = 15; f = { param($d) $b = [IO.File]::ReadAllBytes("$d\shenavasanj_int8.onnx"); $b[80000000] = $b[80000000] -bxor 1; [IO.File]::WriteAllBytes("$d\shenavasanj_int8.onnx", $b) } },
+            @{ n = "T2 truncated INT8 ONNX"; want = 15; f = { param($d) $fs = [IO.File]::Open("$d\shenavasanj_int8.onnx", 'Open'); $fs.SetLength($fs.Length - 4096); $fs.Close() } },
+            @{ n = "T3 vocab removed"; want = 13; f = { param($d) Remove-Item "$d\vocab.txt" } },
+            @{ n = "T4 descriptor revision altered"; want = 14; f = { param($d) (Get-Content "$d\bbsem-model.json" -Raw).Replace("c1f2c771b50e3febf38c095d2c2093063128e195", "0000000000000000000000000000000000000000") | Set-Content -NoNewline "$d\bbsem-model.json" } },
+            @{ n = "T5 FP32 ONNX renamed into the INT8 slot"; want = 15; f = { param($d) Copy-Item C:\m\fp32\shenavasanj_fp32.onnx "$d\shenavasanj_int8.onnx" -Force } }
+          )
+          foreach ($c in $cases) {
+            Remove-Item -Recurse -Force C:\tamper -ErrorAction SilentlyContinue; Copy-Item -Recurse $md C:\tamper
+            & $c.f C:\tamper
+            art/bin/bbsem.exe analyze $tr --provider model --model C:\tamper --plugin $pl --threads 2 --out "$env:RUNNER_TEMP\t.json" 2>&1 | Out-String | ForEach-Object { $_.Trim() } | Set-Variable msg
+            $rc = $LASTEXITCODE
+            art/bin/bbsem.exe analyze $tr --provider auto --model C:\tamper --plugin $pl --out "$env:RUNNER_TEMP\ta.json" 2>$null
+            $auto = (Get-Content "$env:RUNNER_TEMP\ta.json" -Raw) -match '"provider":"rules"'
+            "$(if ($rc -eq $c.want -and $auto) {'PASS'} else {'FAIL'}) $($c.n): exit $rc (expect $($c.want)); AUTO falls back to rules: $auto; $msg" | Tee-Object -Append $t
+          }
+          "QA6-tamper measured" | Add-Content ev/status.txt
+          exit 0
+      - name: QA6 - runtime-plugin trust boundary (unverified impostor DLL loaded by the reviewed bbsem.exe with the pinned model)
+        run: |
+          $env:QA_IMPOSTOR_MARKER = "$env:RUNNER_TEMP\impostor_marker.txt"; Remove-Item $env:QA_IMPOSTOR_MARKER -ErrorAction SilentlyContinue
+          art/bin/bbsem.exe analyze contracts/v1/fixtures/native/transcript-fa.json --provider model --model C:\m\int8 --plugin bin/qa_impostor.dll --threads 2 --out ev/qa6_impostor.json 2>&1 | Tee-Object ev/qa6_impostor.txt
+          $rc = $LASTEXITCODE; $marker = Test-Path $env:QA_IMPOSTOR_MARKER
+          $j = if (Test-Path ev/qa6_impostor.json) { Get-Content ev/qa6_impostor.json -Raw | ConvertFrom-Json } else { $null }
+          "exit $rc; impostor code executed in host: $marker; provider=$($j.provenance.provider) revision=$($j.provenance.model.revision) onnx=$($j.provenance.model.onnx_sha256) runtime='$($j.provenance.model.runtime)'; importance[0]=$($j.words[0].importance)" | Tee-Object -Append ev/qa6_impostor.txt
+          "QA6-impostor accepted=$($rc -eq 0) marker=$marker" | Add-Content ev/status.txt
+          exit 0
+      - name: QA6 - offline + clean extraction (outbound firewall block, PATH = Windows only) for Rules, Tract and ORT
+        run: |
+          New-Item -ItemType Directory -Force C:\clean | Out-Null
+          Copy-Item art/bin/bbsem.exe, art/bin/bb_sem_shenavasanj.dll C:\clean\; Copy-Item -Recurse art/ort C:\clean\ort   # C10: whole runtime bundle
+          New-NetFirewallRule -DisplayName qa-bbsem-offline -Direction Outbound -Program C:\clean\bbsem.exe -Action Block | Out-Null
+          Get-ChildItem Env: | Where-Object { $_.Name -match 'MSYS|MINGW|PYTHON|CARGO|RUSTUP|VCPKG|BBSS|INCLUDE|LIB' } | ForEach-Object { Remove-Item "Env:$($_.Name)" -ErrorAction SilentlyContinue }
+          $keep = $env:PATH; $env:PATH = "C:\Windows\System32;C:\Windows"; $o = "ev/qa6_offline.txt"
+          C:\clean\bbsem.exe analyze contracts/v1/fixtures/native/transcript-fa.json --provider rules --out ev/qa6_off_rules.json; "rules exit $LASTEXITCODE" | Tee-Object $o
+          C:\clean\bbsem.exe analyze contracts/v1/fixtures/native/transcript-fa.json --provider model --model C:\m\int8 --plugin C:\clean\bb_sem_shenavasanj.dll --threads 2 --out ev/qa6_off_tract.json; "tract exit $LASTEXITCODE" | Tee-Object -Append $o
+          C:\clean\bbsem.exe analyze contracts/v1/fixtures/native/transcript-fa.json --provider model --model C:\m\int8 --plugin C:\clean\ort\bbss_ort.dll --threads 2 --out ev/qa6_off_ort.json; "ort (verified runtime bundle) exit $LASTEXITCODE" | Tee-Object -Append $o
+          $env:PATH = $keep; Remove-NetFirewallRule -DisplayName qa-bbsem-offline
+          "QA6-offline measured" | Add-Content ev/status.txt
+          exit 0
+      - name: QA6 - remove the package through the package manager; AUTO falls back to Rules
+        run: |
+          art/bin/sem_pkg_probe.exe remove C:\pmroot bb.semantic.shenavasanj-int8 2>&1 | Tee-Object -Append ev/qa6_pkg_probe.txt
+          "QA6-pm-remove exit $LASTEXITCODE" | Add-Content ev/status.txt
+          art/bin/bbsem.exe analyze contracts/v1/fixtures/native/transcript-fa.json --provider auto --model $env:MODEL_DIR --plugin art/bin/bb_sem_shenavasanj.dll --out ev/qa6_after_remove.json 2>&1 | Tee-Object -Append ev/qa6_pkg_probe.txt
+          "QA6-after-remove auto=rules $((Get-Content ev/qa6_after_remove.json -Raw) -match '"provider":"rules"')" | Add-Content ev/status.txt
+          exit 0
+      - name: C12 (author addition, not a QA criterion) - R5 impostor vs product library and vs the verified ORT bundle
+        run: |
+          $o = "ev/c12_trust_boundary.txt"
+          $env:QA_IMPOSTOR_MARKER = "$env:RUNNER_TEMP\impostor_marker2.txt"; Remove-Item $env:QA_IMPOSTOR_MARKER -ErrorAction SilentlyContinue
+          bin/qa_sem_host_product.exe decide --model C:\m\int8 --plugin bin/qa_impostor.dll --threads 2 refs/qa_cases.jsonl "$env:RUNNER_TEMP\imp_prod.jsonl" 2>&1 | Tee-Object $o
+          "product library + impostor: exit $LASTEXITCODE (expect 19 = E_UNAVAILABLE); impostor code executed: $(Test-Path $env:QA_IMPOSTOR_MARKER)" | Tee-Object -Append $o
+          Remove-Item -Recurse -Force C:\impb -ErrorAction SilentlyContinue; Copy-Item -Recurse art/ort C:\impb; Copy-Item bin/qa_impostor.dll C:\impb\bbss_ort.dll -Force; Remove-Item $env:QA_IMPOSTOR_MARKER -ErrorAction SilentlyContinue
+          art/bin/bbsem.exe analyze contracts/v1/fixtures/native/transcript-fa.json --provider model --model C:\m\int8 --plugin C:\impb\bbss_ort.dll --threads 2 --out "$env:RUNNER_TEMP\imp_b.json" 2>&1 | Tee-Object -Append $o
+          "impostor renamed into the verified ORT bundle: exit $LASTEXITCODE (expect 15 = E_CORRUPT); impostor code executed: $(Test-Path $env:QA_IMPOSTOR_MARKER)" | Tee-Object -Append $o
+          python -c "import json;p=json.load(open('ev/qa6_impostor.json',encoding='utf-8'))['provenance'];m=p.get('model') or {};print('QA6 impostor (no manifest) provenance:',json.dumps({'provider':p['provider'],'activation':p.get('activation'),'runtime_identity':m.get('runtime_identity'),'runtime_trust':m.get('runtime_trust')}))" 2>&1 | Tee-Object -Append $o
+          exit 0
+      - name: C12 (author addition) - R4 decision-policy PROPOSAL (decision_quantum) vs the current policy, ORT FP32 -> ORT INT8, same machine
+        run: |
+          $p = "art/ort/bbss_ort.dll"; New-Item -ItemType Directory -Force ev/r4 | Out-Null
+          foreach ($q in "0", "0.02", "0.05") {
+            foreach ($v in "fp32", "int8") { art/bin/bbsem.exe eval refs/all_cases.jsonl "ev/r4/ort_$($v)_q$q.jsonl" --provider model --model C:\m\$v --plugin $p --threads 4 --decisions --decision-quantum $q }
+          }
+          python $env:QA/tools/qa_int8.py ev/r4_policy.json f0=ev/r4/ort_fp32_q0.jsonl i0=ev/r4/ort_int8_q0.jsonl f2=ev/r4/ort_fp32_q0.02.jsonl i2=ev/r4/ort_int8_q0.02.jsonl f5=ev/r4/ort_fp32_q0.05.jsonl i5=ev/r4/ort_int8_q0.05.jsonl d0=ev/qa3/d_ort_fp32.jsonl --pairs "f0:i0,f2:i2,f5:i5,d0:f0,f0:f2,f0:f5" 2>&1 | Tee-Object ev/r4_policy.txt
+          exit 0
+      - name: Evidence (NO model weights) + SHA-256
+        if: always()
+        run: |
+          Get-ChildItem -Recurse ev -File | Where-Object { $_.Length -gt 50MB -or $_.Name -match '\.(safetensors|pt|onnx)$' } | ForEach-Object { throw "model weights or oversized file in evidence: $_" }
+          # C11 (QA F14 fixed in this copy only): hash into a file outside ev/, then move it in (the original wrote
+          # ev/SHA256SUMS.txt while enumerating and hashing ev/, so the step exited 1)
+          $root = (Resolve-Path ev).Path; $lines = Get-ChildItem -Recurse ev -File | Where-Object { $_.Name -ne "SHA256SUMS.txt" } | ForEach-Object { "{0}  {1}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(), $_.FullName.Substring($root.Length + 1) }
+          $lines | Out-File "$env:RUNNER_TEMP\SHA256SUMS.txt"; Move-Item -Force "$env:RUNNER_TEMP\SHA256SUMS.txt" ev/SHA256SUMS.txt
+          Get-Content ev/status.txt
+          exit 0
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: author-validation-evidence-win64
+          path: ev
+          retention-days: 30

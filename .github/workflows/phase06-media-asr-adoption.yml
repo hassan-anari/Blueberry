@@ -1,0 +1,488 @@
+# PH06-GH02 Media/ASR adoption on the promoted Foundation 1.5.0 product host (CR-002 IMPLEMENTATION_PLAN 4.1 / 4.2).
+# Stage 1 (this file today): Media.
+#   * bb_media.dll 1.1.0 (media@1 minor 1: reader cancel) built from engines/media at this source with MSYS2 UCRT64 GCC
+#     against the ACCEPTED runtime.ffmpeg-min 8.1.4-bb.3 DLLs (Media PR #39 run 48328783730; never rebuilt): FFmpeg
+#     n8.1.4 public headers from the pinned source commit (configure + install-headers only, nothing compiled), import
+#     libraries generated from the accepted DLLs.
+#   * New immutable identities: runtime.ffmpeg-min 8.1.4-bb.4 (accepted DLL bytes + signed runtime.manifest.json) and
+#     module.media 1.1.0 (=8.1.4-bb.4), engineering test trust only (integrations/media_asr/packaging/reissue_media.py).
+#   * ph_e2e: the REAL package manager (test-trust build), trust gate and host of this tree, built like the product
+#     (MSYS2 GCC, -static); run_adoption.py drives every case in its own process.
+# PH06-GH-R03 (identity + CI durability, packaging/workflow only; engine sources unchanged):
+#   * B-3: FLEURS fixtures regenerated in CI from google/fleurs @ 70bb2e84 (regen_asr_fixtures.py, PCM-pinned); the expiring
+#     asr-fixtures artifact is never downloaded.
+#   * C-1: runtime.ffmpeg-min 8.1.4-bb.4 and module.media 1.1.1 must reproduce their ISSUED manifests (reissue_media.py
+#     guards); check_issued.py refuses any other bytes under an issued version.
+#   * B-1: model manifests name the issuing revision (3ed2ee57) and must reproduce the issued manifests (make_packages.py).
+#   * B-2: module.asr 1.1.0 is never rebuilt: taken byte-verified from its issued artifact 16425675775 (run 48585386164),
+#     recovered since PH06-DUR-I01 (DUR-5) from the verified preservation bundle pinned in integrations/media_asr/recovery/bundle.json.
+#     bb_asr.dll is now linked /Brepro; job asr-brepro builds it on two more independent runners and compares the bytes.
+# Engineering/test only: no activation, no publication, no production trust, no signing, no deployment.
+name: phase06-media-asr-adoption
+
+on:
+  push:
+    branches: [phase06/media-asr-integration]
+    paths:
+      - "integrations/media_asr/**"
+      - "engines/media/src/**"
+      - "engines/media/packaging/engine_manifest.json"
+      - "engines/asr/src/**"
+      - "engines/asr/packaging/**"
+      - "engines/asr/Cargo.*"
+      - ".github/workflows/phase06-media-asr-adoption.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: phase06-media-asr-adoption-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  PYTHONIOENCODING: utf-8
+  # DUR-5 (PH06-DUR-I01): run-id downloads replaced by the pinned bundle integrations/media_asr/recovery/bundle.json
+  QA_SHA: 000e614a5cfdb188a3322bff369c37c99fe5738d   # PR #44 head; kept reachable by tag qa/ph06-media-qa03-000e614a (PH06-GH-R03)
+  FF_COMMIT: b591b1fc0f69af869a2462963b96ef8aeeb456b6
+  FFREF_URL: https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-12-03-12-48/ffmpeg-n8.1.4-win64-lgpl-shared-8.1.zip
+  FFREF_SHA256: 9b5b520180e6b356a4b8d56ec350fb48d6bb648caaedc5a156dfdbba8a0b5f1f
+  FFREF_DIRNAME: ffmpeg-n8.1.4-win64-lgpl-shared-8.1
+
+jobs:
+  linux:
+    name: Adapter unit tests (ASan + UBSan) + product-host driver compile (Linux)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+      - name: "DUR-5 guard: no run-id artifact download remains; every pinned dependency is recovered from the verified bundle"
+        run: |
+          if grep -nE '^\s+run-id:' .github/workflows/phase06-media-asr-adoption.yml; then echo "run-id download present"; exit 1; fi
+          python3 -c "import json;p=json.load(open('integrations/media_asr/recovery/bundle.json'));assert len(p['bundle_sha256'])==64 and set(p['inner'])=={'16297403212','16311140382','16425675775'};print('bundle pin', p['bundle_id'], p['bundle_sha256'])" | tee /tmp/dur5_guard.txt
+      - name: "DUR-5 recovery self-test: verified bundle accepted; tampered bundle and wrong inner pin refused"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -o pipefail
+          R=integrations/media_asr/recovery/recover_from_bundle.py
+          python3 $R --cache /tmp/b.zip | tee /tmp/dur5_selftest.txt
+          cp /tmp/b.zip /tmp/t.zip; printf 'X' | dd of=/tmp/t.zip bs=1 seek=1000 conv=notrunc status=none
+          if python3 $R --cache /tmp/t.zip; then echo "tampered bundle accepted"; exit 1; fi; echo "tampered bundle REFUSED" | tee -a /tmp/dur5_selftest.txt
+          python3 -c "import json;p=json.load(open('integrations/media_asr/recovery/bundle.json'));p['inner']['16425675775']['sha256']='0'*64;json.dump(p,open('/tmp/badpin.json','w'))"
+          if python3 $R --cache /tmp/b.zip --pin /tmp/badpin.json; then echo "wrong inner pin accepted"; exit 1; fi; echo "wrong inner pin REFUSED" | tee -a /tmp/dur5_selftest.txt
+      - name: "B-3 guard: no workflow step downloads the expiring asr-fixtures artifact (run 48327097364)"
+        run: |
+          set -eo pipefail
+          if grep -nE '^\s+(name: asr-fixtures|run-id: "?48327097364"?)\s*$' .github/workflows/phase06-media-asr-adoption.yml; then exit 1; fi
+          echo "no asr-fixtures download in phase06-media-asr-adoption.yml" | tee /tmp/b3_guard.txt
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: fxcache
+          key: fleurs-fa_ir-test-70bb2e84-${{ runner.os }}
+      - name: "B-3: fixture regeneration on Linux x64 (independent of the two Windows generations; same pins)"
+        run: |
+          set -eo pipefail
+          python3 integrations/media_asr/tests/regen_asr_fixtures.py --pins integrations/media_asr/tests/pins.json --out /tmp/asrfx --cache fxcache | tee /tmp/asr_fixtures_regen_linux.txt
+          cp /tmp/asrfx/REGEN.json /tmp/asr_fixtures_REGEN_linux.json
+      - name: "Issuance guard self-test: a validly re-signed same-version package is refused, an unissued version is refused"
+        run: python3 integrations/media_asr/packaging/check_issued.py --pins integrations/media_asr/tests/pins.json --selftest /tmp/ci_self --out /tmp/check_issued_selftest.json | tee /tmp/check_issued_selftest.txt
+      - name: Adapter unit tests, gcc + clang, sanitizers, -Werror (native contract 1.5.0 header)
+        run: |
+          set -eo pipefail
+          cd integrations/media_asr
+          for c in gcc clang; do
+            $c -std=c11 -O1 -g -Wall -Wextra -Wpedantic -Werror -fsanitize=address,undefined -fno-sanitize-recover=all \
+               -Iinclude -I../../contracts/v1/native -I../../include src/bb_media_pcm.c tests/unit/mpcm_unit.c -o /tmp/mpcm_$c
+            /tmp/mpcm_$c | tee /tmp/unit_$c.txt
+            grep -q "21 PASS, 0 FAIL" /tmp/unit_$c.txt
+          done
+      - name: ph_e2e against the real pm / gate / host (compile + link only; engines are Windows x64)
+        run: |
+          set -eo pipefail
+          sudo apt-get install -y -q ninja-build >/dev/null
+          cmake -S . -B build-ph -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBB_FETCH_DEPS=ON -DBB_BUILD_TESTS=ON -DBB_WERROR=OFF \
+            -DCMAKE_C_FLAGS="-Wall -Wextra" -DCMAKE_PROJECT_INCLUDE="$PWD/integrations/media_asr/host/ph_inject.cmake" > /tmp/cfg.txt
+          cmake --build build-ph --target ph_e2e 2>&1 | tee /tmp/build_ph.txt
+          ! grep -E "integrations/media_asr/.*(warning|error)" /tmp/build_ph.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: ph06-gh02-linux-evidence
+          path: |
+            /tmp/*.txt
+            /tmp/asr_fixtures_REGEN_linux.json
+            /tmp/check_issued_selftest.json
+
+  windows-media:
+    name: Media adoption on the product host (Windows x64)
+    runs-on: windows-2025
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - name: Git line endings
+        shell: pwsh
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+      - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c   # v2.34.0
+        with:
+          msystem: UCRT64
+          release: true
+          update: false
+          install: >-
+            git make diffutils
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-pkgconf
+            mingw-w64-ucrt-x86_64-python
+            mingw-w64-ucrt-x86_64-tools-git
+      - name: Source SHA and toolchain
+        run: |
+          mkdir -p ev
+          echo "BB_SHA=$(git rev-parse HEAD)" >> $GITHUB_ENV
+          { echo "source_sha=$(git rev-parse HEAD) run=${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }} attempt=${{ github.run_attempt }}"
+            gcc --version | head -1; cmake --version | head -1; python --version
+            pacman -Q mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-crt mingw-w64-ucrt-x86_64-tools-git; } | tee ev/toolchain.txt
+      - name: "DUR-5: accepted Media packages (artifact 16297403212, origin run 48328783730) recovered from the verified bundle"
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python integrations/media_asr/recovery/recover_from_bundle.py --artifact 16297403212=art/media --record ev/dur5_recovery.txt
+      # B-3 (PH06-GH-R03): the FLEURS speech set is regenerated here from the pinned upstream revision; the expiring
+      # asr-fixtures artifact of run 48327097364 is no longer downloaded by this workflow
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: fxcache
+          key: fleurs-fa_ir-test-70bb2e84-${{ runner.os }}
+      - name: Rights-cleared Persian speech regenerated from google/fleurs @ 70bb2e84 (SHA-256 verified; PCM pinned)
+        run: |
+          set -eo pipefail
+          python integrations/media_asr/tests/regen_asr_fixtures.py --pins integrations/media_asr/tests/pins.json --out asrfx --cache fxcache 2>&1 | tee ev/asr_fixtures_regen.txt
+          cp asrfx/REGEN.json ev/asr_fixtures_REGEN.json
+      # ------------------------------------------------------------ build environment for bb_media.dll (no FFmpeg build)
+      - name: FFmpeg n8.1.4 public headers (pinned commit; configure + install-headers only) and import libraries of the accepted DLLs
+        run: |
+          set -eo pipefail
+          P="$PWD/ffprefix"; mkdir -p "$P/bin" "$P/lib" art/rt
+          git clone -q --depth 1 --branch n8.1.4 https://github.com/FFmpeg/FFmpeg.git ffsrc
+          test "$(git -C ffsrc rev-parse HEAD)" = "$FF_COMMIT"
+          mkdir ffb && cd ffb
+          ../ffsrc/configure --prefix="$P" --enable-shared --disable-static --disable-autodetect --disable-programs --disable-doc \
+            --disable-everything --disable-x86asm --disable-avdevice > ../ev/ffmpeg_headers_configure.txt 2>&1
+          make -s install-headers >> ../ev/ffmpeg_headers_configure.txt 2>&1
+          cd ..
+          python -c "import zipfile;zipfile.ZipFile('art/media/packages/runtime.ffmpeg-min/runtime.ffmpeg-min-8.1.4-bb.3.zip').extractall('art/rt')"
+          cp art/rt/bin/*.dll "$P/bin/"
+          for d in "$P"/bin/*.dll; do
+            b=$(basename "$d" .dll); n=${b%-*}
+            (cd "$P/lib" && gendef - "$d" > "$n.def" 2>/dev/null && dlltool -d "$n.def" -D "$(basename "$d")" -l "lib$n.dll.a")
+          done
+          ls -la "$P/lib" | tee ev/ffmpeg_import_libs.txt
+          sha256sum "$P"/bin/*.dll | tee ev/accepted_runtime_dlls_sha256.txt
+      - name: Build bb_media.dll 1.1.1 (C99, -Werror, no PE timestamp, reproducible bytes) against the accepted runtime
+        run: |
+          set -eo pipefail
+          cmake -S engines/media -B build-media -G Ninja -DCMAKE_BUILD_TYPE=Release -DBB_FFMPEG_DIR="$(cygpath -m "$PWD/ffprefix")" \
+            -DBBM_SOURCE_SHA=$BB_SHA -DCMAKE_SHARED_LINKER_FLAGS="-Wl,--no-insert-timestamp" > ev/configure-media.txt 2>&1
+          cmake --build build-media -j4 2>&1 | tee ev/build-media.txt
+          objdump -p build-media/bb_media.dll | grep -E "DLL Name" | sort | tee ev/module_1_1_0_imports.txt
+          python -c "import zipfile;zipfile.ZipFile('art/media/packages/module.media/module.media-1.0.2.zip').extract('bb_media.dll','art/m102')"
+          objdump -p art/m102/bb_media.dll | grep -E "DLL Name" | sort > ev/module_1_0_2_imports.txt
+          diff ev/module_1_0_2_imports.txt ev/module_1_1_0_imports.txt && echo "import set identical to accepted 1.0.2" | tee -a ev/module_1_1_0_imports.txt \
+            || echo "import set differs from 1.0.2 (recorded; closure re-checked by reissue_media.py)" | tee -a ev/module_1_1_0_imports.txt
+          objdump -p build-media/bb_media.dll | grep -iE "LoadLibrary|AddDllDirectory|SetDllDirectory|SetDefaultDllDirectories|LdrLoadDll" \
+            && { echo "forbidden loader import (RUNTIME_TRUST §7)"; exit 1; } || echo "no loader imports" | tee ev/module_loader_imports.txt
+      - name: New immutable package identities (runtime.ffmpeg-min 8.1.4-bb.4, module.media 1.1.1; test trust)
+        run: |
+          set -eo pipefail
+          python integrations/media_asr/packaging/reissue_media.py --pins integrations/media_asr/tests/pins.json --accepted art/media \
+            --module build-media/bb_media.dll --out dist --source-sha $BB_SHA --system32 "C:/Windows/System32" \
+            --run-url "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" 2>&1 | tee ev/reissue.txt
+          cp dist/REISSUE.json dist/SHA256SUMS.txt ev/
+          python integrations/media_asr/packaging/check_issued.py --pins integrations/media_asr/tests/pins.json --dist dist --out ev/check_issued_media.json 2>&1 | tee ev/check_issued_media.txt
+      - name: Product-host driver (real pm test-trust build + gate + host; built like the product, -static)
+        run: |
+          set -eo pipefail
+          cmake -S . -B build-ph -G Ninja -DCMAKE_BUILD_TYPE=Release -DBB_FETCH_DEPS=ON -DBB_BUILD_TESTS=ON -DBB_WERROR=OFF \
+            -DBB_SOURCE_SHA=$BB_SHA -DCMAKE_EXE_LINKER_FLAGS="-static" \
+            -DCMAKE_PROJECT_INCLUDE="$(cygpath -m "$PWD/integrations/media_asr/host/ph_inject.cmake")" > ev/configure-ph.txt 2>&1
+          cmake --build build-ph --target ph_e2e -j4 2>&1 | tee ev/build-ph.txt
+          objdump -p build-ph/ph_e2e.exe | grep -E "DLL Name" | sort | tee ev/ph_e2e_imports.txt
+      - name: Fixtures (PH06-GH01 generator + Media QA03 generator, unmodified; SHA-256 pinned reference FFmpeg CLI)
+        run: |
+          set -eo pipefail
+          curl -sSL -o ffref.zip "$FFREF_URL"
+          echo "$FFREF_SHA256  ffref.zip" | sha256sum -c -
+          python -c "import zipfile;zipfile.ZipFile('ffref.zip').extractall('ffref')"
+          FF="$(cygpath -m "$PWD/ffref/$FFREF_DIRNAME/bin/ffmpeg.exe")"
+          git fetch -q --no-tags --depth=1 origin $QA_SHA
+          git show "$QA_SHA:qa/phase06/media/tools/qa_fixtures.py" > qa_fixtures.py
+          sha256sum qa_fixtures.py | tee ev/qa_fixtures_py_sha256.txt
+          python integrations/media_asr/tests/gen_fixtures.py "$FF" "$(cygpath -m "$PWD/asrfx")" "$(cygpath -m "$PWD/ghfx")" 2>&1 | tail -5 | tee ev/gen_fixtures.txt
+          # unmodified QA generator; it reports fixtures it cannot make (e.g. HEVC) as skipped and may exit non-zero for
+          # them, so success is the presence of the DA4/DB1 fixtures this acceptance uses (checked below)
+          python qa_fixtures.py "$FF" "$(cygpath -m "$PWD/qafx")" > ev/qa_fixtures_full.txt 2>&1 || true
+          tail -3 ev/qa_fixtures_full.txt
+          for f in overlap_ramp ovpart_ramp ovmulti_ramp ovodd_ramp ovgap_ramp; do test -f qafx/$f.mkv; done
+          cp ghfx/fixtures.json ev/
+          (cd ghfx && sha256sum *) > ev/fixture_sha256.txt
+      - name: Media adoption acceptance over the product host
+        run: |
+          set +e
+          python integrations/media_asr/tests/run_adoption.py --host "$(cygpath -m "$PWD/build-ph/ph_e2e.exe")" \
+            --pins integrations/media_asr/tests/pins.json --dist "$(cygpath -m "$PWD/dist")" --accepted "$(cygpath -m "$PWD/art/media")" \
+            --fx "$(cygpath -m "$PWD/ghfx")" --qafx "$(cygpath -m "$PWD/qafx")" --out "$(cygpath -m "$PWD/adopt")" 2>&1 | tee ev/adoption_stdout.txt
+          e=${PIPESTATUS[0]}
+          cp adopt/results.json adopt/results.md ev/ 2>/dev/null
+          mkdir -p ev/runs && cp adopt/runs/*.json ev/runs/ 2>/dev/null
+          cat adopt/results.md >> $GITHUB_STEP_SUMMARY 2>/dev/null
+          exit $e
+      - name: Deliverable (separate from evidence) - new packages and product-host driver
+        if: always()
+        run: |
+          mkdir -p deliver/packages deliver/driver
+          cp -r dist/packages/* deliver/packages/ 2>/dev/null
+          cp dist/REISSUE.json dist/SHA256SUMS.txt deliver/ 2>/dev/null
+          cp build-ph/ph_e2e.exe deliver/driver/ 2>/dev/null
+          cp integrations/media_asr/tests/run_adoption.py integrations/media_asr/tests/pins.json deliver/driver/
+          { echo "PH06-GH02 Media adoption - ENGINEERING ARTIFACT, test trust only, not a release, unsigned."; echo "source $BB_SHA"; } > deliver/README.txt
+          (cd deliver && find . -type f -exec sha256sum {} \;) | tee ev/deliverable_sha256.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: ph06-gh02-media-packages-win64
+          path: deliver
+          retention-days: 30
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: ph06-gh02-media-evidence-win64
+          path: ev
+          retention-days: 30
+
+  # ---------------------------------------------------------------- Stage 2: ASR (CR-002 plan 4.2)
+  windows-asr:
+    name: ASR adoption + Media -> PCM -> ASR on the product host (Windows x64)
+    needs: windows-media
+    runs-on: windows-2025
+    timeout-minutes: 150
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      RUST_TOOLCHAIN: "1.100.1"
+    steps:
+      - name: Git line endings
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+      - name: Source SHA
+        run: |
+          New-Item -ItemType Directory -Force ev | Out-Null
+          "source_sha=$env:GITHUB_SHA run=${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }} attempt=${{ github.run_attempt }}" | Tee-Object ev\run.txt
+      - name: Stage 1 deliverable of this run (Media packages + product-host driver)
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
+        with:
+          name: ph06-gh02-media-packages-win64
+          path: stage1
+      - name: "DUR-5: ISSUED module.asr 1.1.0 (artifact 16425675775; never rebuilt, B-2) + accepted ASR 1.0.1 test artifact (16311140382) from the verified bundle"
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p ev
+          python integrations/media_asr/recovery/recover_from_bundle.py --artifact 16425675775=art/asr110 --artifact 16311140382=art/asr101 --record ev/dur5_recovery.txt
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065   # v5.6.0
+        with:
+          python-version: "3.12"
+      # B-3 (PH06-GH-R03): regenerated, not downloaded (see windows-media)
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: fxcache
+          key: fleurs-fa_ir-test-70bb2e84-${{ runner.os }}
+      - name: Rights-cleared Persian speech regenerated from google/fleurs @ 70bb2e84 (SHA-256 verified; PCM pinned)
+        run: |
+          python integrations/media_asr/tests/regen_asr_fixtures.py --pins integrations/media_asr/tests/pins.json --out asrfx --cache fxcache 2>&1 | Tee-Object ev\asr_fixtures_regen.txt
+          if ($LASTEXITCODE -ne 0) { throw "fixture regeneration failed" }
+          Copy-Item asrfx\REGEN.json ev\asr_fixtures_REGEN.json
+      - name: Rust toolchain (pinned, MSVC, same as the ASR workflow)
+        run: |
+          rustup toolchain install $env:RUST_TOOLCHAIN --profile minimal --target x86_64-pc-windows-msvc
+          rustup default $env:RUST_TOOLCHAIN
+          rustc -Vv | Tee-Object ev/toolchain.txt
+      - name: tinyasr source at the frozen revision (sparse)
+        shell: bash
+        env:
+          MSYS_NO_PATHCONV: "1"
+        run: set -o pipefail; bash engines/asr/scripts/fetch_tinyasr.sh | tee ev/tinyasr_fetch.txt
+      - name: Build bb_asr.dll (release, static CRT, --locked, /Brepro) + Rust unit tests (B-2 evaluation build; NOT packaged)
+        env:
+          RUSTFLAGS: -C target-feature=+crt-static -C link-arg=/Brepro
+        run: |
+          cargo build --release --locked --manifest-path engines/asr/Cargo.toml 2>&1 | Tee-Object ev/cargo_build.txt
+          if ($LASTEXITCODE -ne 0) { throw "cargo build failed" }
+          cargo test --release --locked --manifest-path engines/asr/Cargo.toml 2>&1 | Tee-Object ev/cargo_test.txt
+          if ($LASTEXITCODE -ne 0) { throw "cargo test failed" }
+          (Get-FileHash engines/asr/target/release/bb_asr.dll -Algorithm SHA256).Hash.ToLower() | Tee-Object ev/bb_asr_dll_brepro_sha256.txt
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: mcache
+          key: asr-models-${{ hashFiles('engines/asr/packaging/models.lock.json') }}
+      - name: Packages (module.asr 1.1.0 = the issued artifact, byte-verified; model packages must reproduce the issued manifests)
+        run: |
+          $lic = "engines\asr\_deps\tinyasr\LICENSE"; if (-not (Test-Path $lic)) { throw "tinyasr LICENSE missing" }
+          python engines/asr/packaging/make_packages.py fetch --cache mcache 2>&1 | Tee-Object ev\models_fetch.txt
+          if ($LASTEXITCODE -ne 0) { throw "model fetch/verify failed" }
+          python engines/asr/packaging/make_packages.py build --cache mcache --module-package art/asr110/module.asr --out asrdist `
+            --source-sha $env:GITHUB_SHA --run-url "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" 2>&1 | Tee-Object ev\packages_build.txt
+          if ($LASTEXITCODE -ne 0) { throw "packaging failed" }
+          Copy-Item asrdist\SHA256SUMS.txt ev\asr_SHA256SUMS.txt
+          $pins = Get-Content integrations/media_asr/tests/pins.json | ConvertFrom-Json
+          $bad = 0
+          foreach ($p in $pins.asr_model_zip_sha256_run48327097364.PSObject.Properties) {
+            $f = Get-ChildItem -Recurse asrdist\packages -Filter $p.Name | Select-Object -First 1
+            $h = (Get-FileHash $f.FullName -Algorithm SHA256).Hash.ToLower()
+            "$($p.Name) $h expected $($p.Value) identical=$($h -eq $p.Value)" | Tee-Object -Append ev\model_identity.txt
+            if ($h -ne $p.Value) { $bad++ }
+          }
+          if ($bad) { throw "a model package differs from the accepted bytes" }
+          python integrations/media_asr/packaging/check_issued.py --pins integrations/media_asr/tests/pins.json --dist asrdist --dist stage1 --out ev\check_issued_asr.json 2>&1 | Tee-Object ev\check_issued_asr.txt
+          if ($LASTEXITCODE -ne 0) { throw "a package differs from its issued identity" }
+      - name: Fixtures (PH06-GH01 generator, unmodified; SHA-256 pinned reference FFmpeg CLI)
+        run: |
+          Invoke-WebRequest -Uri https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-12-03-12-48/ffmpeg-n8.1.4-win64-lgpl-shared-8.1.zip -OutFile ffref.zip -UseBasicParsing
+          if ((Get-FileHash ffref.zip -Algorithm SHA256).Hash.ToLower() -ne "9b5b520180e6b356a4b8d56ec350fb48d6bb648caaedc5a156dfdbba8a0b5f1f") { throw "reference FFmpeg checksum mismatch" }
+          Expand-Archive ffref.zip -DestinationPath C:\ffref
+          python integrations/media_asr/tests/gen_fixtures.py C:\ffref\ffmpeg-n8.1.4-win64-lgpl-shared-8.1\bin\ffmpeg.exe asrfx C:\ghfx 2>&1 | Select-Object -Last 3
+          if (-not (Test-Path C:\ghfx\fixtures.json)) { throw "fixtures missing" }
+      - name: ASR adoption + Media -> PCM -> ASR acceptance over the product host
+        run: |
+          $acc = @()
+          if (Test-Path art\asr101\module.asr) {   # accepted module.asr 1.0.1 laid out as <dir>/packages/module.asr for the refusal control
+            New-Item -ItemType Directory -Force art\asrp\packages | Out-Null
+            Copy-Item -Recurse art\asr101\module.asr art\asrp\packages\
+            Get-ChildItem art\asrp\packages\module.asr | ForEach-Object { $_.Name } | Tee-Object ev\accepted_asr_files.txt
+            $acc = @("--accepted-asr", (Resolve-Path art\asrp).Path)
+          }
+          python integrations/media_asr/tests/run_adoption_asr.py --host stage1\driver\ph_e2e.exe --pins integrations/media_asr/tests/pins.json `
+            --dist stage1 --dist asrdist @acc --fx C:\ghfx --out C:\asradopt 2>&1 | Tee-Object ev\asr_adoption_stdout.txt
+          $e = $LASTEXITCODE
+          Copy-Item C:\asradopt\results.json, C:\asradopt\results.md ev\ -ErrorAction SilentlyContinue
+          New-Item -ItemType Directory -Force ev\runs | Out-Null
+          Copy-Item C:\asradopt\runs\*.json ev\runs\ -ErrorAction SilentlyContinue
+          if (Test-Path C:\asradopt\results.md) { Get-Content C:\asradopt\results.md | Out-File -Append $env:GITHUB_STEP_SUMMARY }
+          if ($e -ne 0) { throw "ASR adoption acceptance failed" }
+      - name: Deliverable (separate from evidence) - module.asr 1.1.0 package = the issued bytes (models are NOT redistributed)
+        if: always()
+        run: |
+          New-Item -ItemType Directory -Force deliver | Out-Null
+          Copy-Item -Recurse asrdist\packages\module.asr deliver\ -ErrorAction SilentlyContinue
+          Copy-Item asrdist\SHA256SUMS.txt deliver\ -ErrorAction SilentlyContinue
+          Copy-Item integrations\media_asr\tests\run_adoption_asr.py deliver\
+          "PH06-GH02 ASR adoption - ENGINEERING ARTIFACT, test trust only, not a release, unsigned. Model weights are not included." | Out-File deliver\README.txt
+      - name: "DUR-4: issued model manifests + signatures captured as text only (verified against pins.json; committed copies must be identical)"
+        run: |
+          python integrations/media_asr/recovery/capture_model_manifests.py --pins integrations/media_asr/tests/pins.json --dist asrdist `
+            --out dur4 --committed integrations/media_asr/issued 2>&1 | Tee-Object ev\dur4_model_manifests.txt
+          if ($LASTEXITCODE -ne 0) { throw "model manifest capture differs from the issued identity" }
+          $w = Get-ChildItem dur4 | Where-Object { $_.Name -notmatch '\.manifest\.json(\.sig)?$' }
+          if ($w) { throw "only manifest/signature text may be captured" }
+      - name: No model weights in uploads
+        if: always()
+        run: |
+          $w = Get-ChildItem -Recurse ev, deliver, dur4 -Include *.tzf, *.onnx, *.gz, *.bin -ErrorAction SilentlyContinue
+          if ($w) { $w | ForEach-Object { $_.FullName }; throw "model weights must never be uploaded" }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: ph06-gh02-asr-package-win64
+          path: deliver
+          retention-days: 30
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: ph06-gh02-asr-evidence-win64
+          path: ev
+          retention-days: 30
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        with:
+          name: ph06-dur4-asr-model-manifests
+          path: dur4
+          retention-days: 90
+
+  # ---------------------------------------------------------------- B-2: /Brepro reproducibility on independent runners
+  asr-brepro:
+    name: bb_asr.dll /Brepro independent build ${{ matrix.n }} (Windows x64)
+    runs-on: windows-2025
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2]
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      RUST_TOOLCHAIN: "1.100.1"
+    steps:
+      - name: Git line endings
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+      - name: Rust toolchain (pinned, MSVC)
+        run: |
+          rustup toolchain install $env:RUST_TOOLCHAIN --profile minimal --target x86_64-pc-windows-msvc
+          rustup default $env:RUST_TOOLCHAIN
+      - name: tinyasr source at the frozen revision (sparse)
+        shell: bash
+        env:
+          MSYS_NO_PATHCONV: "1"
+        run: bash engines/asr/scripts/fetch_tinyasr.sh
+      - name: cargo build --release --locked with /Brepro (no cache, clean target)
+        env:
+          RUSTFLAGS: -C target-feature=+crt-static -C link-arg=/Brepro
+        run: |
+          cargo build --release --locked --manifest-path engines/asr/Cargo.toml
+          if ($LASTEXITCODE -ne 0) { throw "cargo build failed" }
+          New-Item -ItemType Directory -Force ev | Out-Null
+          $h = (Get-FileHash engines/asr/target/release/bb_asr.dll -Algorithm SHA256).Hash.ToLower()
+          "$h" | Out-File -Encoding ascii ev/bb_asr_dll_brepro_sha256.txt
+          "runner=$env:RUNNER_NAME image=$env:ImageOS/$env:ImageVersion sha=$env:GITHUB_SHA bytes=$((Get-Item engines/asr/target/release/bb_asr.dll).Length) sha256=$h" | Tee-Object ev/build.txt
+          rustc -Vv | Out-File -Append ev/build.txt
+          python -c "import struct,sys;b=open('engines/asr/target/release/bb_asr.dll','rb').read();pe=struct.unpack_from('<I',b,0x3C)[0];print('coff_timedatestamp=0x%08x'%struct.unpack_from('<I',b,pe+8)[0])" | Tee-Object -Append ev/build.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        with:
+          name: r03-asr-brepro-evidence-${{ matrix.n }}
+          path: ev
+          retention-days: 30
+
+  asr-brepro-compare:
+    name: "B-2: /Brepro bb_asr.dll byte-identical across independent builds"
+    needs: [asr-brepro, windows-asr]
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
+        with:
+          pattern: r03-asr-brepro-evidence-*
+          path: rb
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
+        with:
+          name: ph06-gh02-asr-evidence-win64
+          path: asrev
+      - name: Compare
+        run: |
+          set -eo pipefail
+          { for f in rb/*/bb_asr_dll_brepro_sha256.txt asrev/bb_asr_dll_brepro_sha256.txt; do echo "$(tr -d '\r\n\357\273\277' < $f)  $f"; done; } | tee brepro_compare.txt
+          cat rb/*/build.txt >> brepro_compare.txt
+          n=$(awk '{print $1}' brepro_compare.txt | head -3 | sort -u | wc -l)
+          echo "distinct /Brepro DLL hashes over 3 independent builds: $n" | tee -a brepro_compare.txt
+          test "$n" = 1
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: r03-asr-brepro-compare
+          path: brepro_compare.txt
+          retention-days: 30

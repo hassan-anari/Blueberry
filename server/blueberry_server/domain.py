@@ -14,7 +14,7 @@ import uuid
 
 from sqlalchemy.exc import IntegrityError
 
-from . import authz, db, events, idem
+from . import stage_policy, authz, db, events, idem
 from .config import limit
 from .contract import DATA_DEF, TOMBSTONE_SHA256, canonical, merge_policy, sha256_of
 from .http import decode_cursor, encode_cursor, validate_ref
@@ -214,13 +214,46 @@ def _check_refs(conn, kind, data, ws, brand, op):
             raise _blocked(op, "dependency_missing")
 
 
+def _check_stage_policy(conn, kind, op, head, data, ws, brand) -> None:
+    """PH03-W02-I02 D-01/D-02/D-03 and Issue #79, at the one server writer (push, PUT/DELETE, restore/undo all use
+    apply_op), after the per-workspace `workspace_links ... FOR UPDATE` lock: concurrent ops of one workspace are
+    serialised, so the checks below and the write are atomic (READ COMMITTED: each statement sees committed rows)."""
+    def refuse(bad):
+        raise _rej(op, "validation_failed", errors=[{"pointer": bad[0], "code": bad[1]}])
+
+    head_data = head["data"] if head is not None else None
+    if kind == "content_item":
+        bad = stage_policy.check_content_op(op["op"], head_data, data)
+        if bad:
+            refuse(bad)
+        return
+    if kind not in stage_policy.CHILD_KINDS:
+        return
+    cid = (data or head_data or {}).get("content_id")
+    if not cid:
+        return
+    parent = db.one(conn, """SELECT data->>'stage' AS st FROM entity_heads WHERE kind='content_item' AND id=CAST(:i AS uuid)
+                             AND workspace_id=:w AND deleted_at IS NULL""", i=cid, w=ws)
+    bad = stage_policy.check_child_op(parent["st"] if parent else None)
+    if bad:
+        refuse(bad)
+    if kind == "brief" and op["op"] == "create":
+        dup = db.one(conn, """SELECT id FROM entity_heads WHERE kind='brief' AND workspace_id=:w
+                              AND brand_id IS NOT DISTINCT FROM CAST(:b AS uuid) AND deleted_at IS NULL
+                              AND data->>'content_id'=:c AND id<>CAST(:i AS uuid) LIMIT 1""",
+                     w=ws, b=brand, c=cid, i=op["entity_id"])
+        if dup is not None:
+            refuse(("/data/content_id", "brief_exists"))   # existing duplicates are kept; only a new one is refused
+
+
 def apply_op(conn, actor: Actor, device_id: str | None, ws_row, req_brand, op: dict, origin_op_id: str | None) -> dict:
     """Applies one op inside `conn` (a scoped transaction). Returns an Accepted result or raises OpOutcome."""
     kind = op["entity"]
     ws = str(ws_row["workspace_id"])
     tenant = str(ws_row["tenant_id"])
     target_brand = _target_brand(kind, op, req_brand)
-    action = "manage_brand" if kind == "brand" else ("delete" if op["op"] == "delete" else "write")
+    # PH03-W02-I02 P-01: an approval entity is a decision that needs `approve` (roles.v1), not `write`
+    action = "manage_brand" if kind == "brand" else "approve" if kind == "approval" else ("delete" if op["op"] == "delete" else "write")
     try:
         authz.check(actor, action, tenant, target_brand)
     except ApiError as e:
@@ -279,6 +312,7 @@ def apply_op(conn, actor: Actor, device_id: str | None, ws_row, req_brand, op: d
                     raise _rej(op, "validation_failed", errors=[{"pointer": "/data" + f, "code": "immutable"}])
             if kind == "approval" and head["data"].get("revoked_at") is not None and data.get("revoked_at") is None:
                 raise _rej(op, "validation_failed", errors=[{"pointer": "/data/revoked_at", "code": "revoke_only"}])
+    _check_stage_policy(conn, kind, op, head, data, ws, target_brand)
     if data is not None:
         _check_refs(conn, kind, data, ws, target_brand, op)
 

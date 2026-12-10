@@ -91,7 +91,11 @@ bbsem_ctx *bbsem_ctx_create(const bbsem_ctx_config *cfg) {
 }
 static int on_ui(bbsem_ctx *c) { return c->cfg.is_ui_thread && c->cfg.is_ui_thread(c->cfg.user); }
 
-int bbsem_ctx_load_model(bbsem_ctx *c, const bbsem_model_spec *spec, bbsem_cancel *cancel, bbsem_err *e) {
+typedef int (*model_opener)(const void *spec, bbsem_cancel *cancel, bbsem_model **out, bbsem_err *e);
+static int open_path(const void *s, bbsem_cancel *cancel, bbsem_model **out, bbsem_err *e) { return bbsem_model_open((const bbsem_model_spec *)s, cancel, out, e); }
+static int open_services(const void *s, bbsem_cancel *cancel, bbsem_model **out, bbsem_err *e) { return bbsem_model_open_services((const bbsem_model_services_spec *)s, cancel, out, e); }
+
+static int load_common(bbsem_ctx *c, model_opener opener, const void *spec, bbsem_cancel *cancel, bbsem_err *e) {
     bbsem_model *m = NULL; int rc;
     if (!c) { bbsem_seterr(e, BBSEM_E_ARG, "no context"); return BBSEM_E_ARG; }
     if (on_ui(c)) { bbsem_seterr(e, BBSEM_E_THREAD, "model load must run on a host job thread, not the UI thread"); return BBSEM_E_THREAD; }
@@ -100,7 +104,7 @@ int bbsem_ctx_load_model(bbsem_ctx *c, const bbsem_model_spec *spec, bbsem_cance
     c->loading = 1;
     bbsem_mutex_unlock(c->mu);
     if (cancel && bbsem_cancel_requested(cancel)) { rc = BBSEM_E_CANCELLED; bbsem_seterr(e, rc, "cancelled before load"); }
-    else rc = bbsem_model_open(spec, cancel, &m, e);
+    else rc = opener(spec, cancel, &m, e);
     bbsem_mutex_lock(c->mu);
     c->loading = 0;
     if (!rc && cancel && bbsem_cancel_requested(cancel)) { bbsem_model_close(m); m = NULL; rc = BBSEM_E_CANCELLED; bbsem_seterr(e, rc, "cancelled during load (model released)"); }
@@ -108,6 +112,12 @@ int bbsem_ctx_load_model(bbsem_ctx *c, const bbsem_model_spec *spec, bbsem_cance
     bbsem_cond_broadcast(c->cv);
     bbsem_mutex_unlock(c->mu);
     return rc;
+}
+int bbsem_ctx_load_model(bbsem_ctx *c, const bbsem_model_spec *spec, bbsem_cancel *cancel, bbsem_err *e) {
+    return load_common(c, open_path, spec, cancel, e);
+}
+int bbsem_ctx_load_model_services(bbsem_ctx *c, const bbsem_model_services_spec *spec, bbsem_cancel *cancel, bbsem_err *e) {
+    return load_common(c, open_services, spec, cancel, e);
 }
 int bbsem_ctx_model_loaded(bbsem_ctx *c) { int r; bbsem_mutex_lock(c->mu); r = c->model != NULL; bbsem_mutex_unlock(c->mu); return r; }
 double bbsem_ctx_model_load_ms(bbsem_ctx *c) { double r; bbsem_mutex_lock(c->mu); r = c->load_ms; bbsem_mutex_unlock(c->mu); return r; }

@@ -12,7 +12,7 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
   push:
     # Branch work is covered by its pull request run; pushes run only on integration lines.
-    branches: ["phase03/integration", "phase03/integration-candidate", "integration/**", "main"]
+    branches: ["phase03/integration", "phase03/integration-candidate", "phase03/content-domain-int01", "integration/**", "main"]
 
 concurrency:
   group: server-ci-${{ github.event_name }}-${{ github.ref }}

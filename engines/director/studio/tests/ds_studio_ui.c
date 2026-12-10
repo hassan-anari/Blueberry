@@ -134,6 +134,17 @@ static void dbg_dump(const char *tag) {
         printf("DBG  [%d] id=%llx role=%d name='%s' value='%s' rect=%.0f,%.0f %.0fx%.0f\n", i, (unsigned long long)t->nodes[i].id, (int)t->nodes[i].role,
                t->nodes[i].name ? t->nodes[i].name : "", t->nodes[i].value ? t->nodes[i].value : "", t->nodes[i].rect.x, t->nodes[i].rect.y, t->nodes[i].rect.w, t->nodes[i].rect.h);
 }
+/* text overflow: every named text node lies horizontally inside the window (the content scroll area may clip vertically,
+ * the inspector may scroll); returns the number of offenders and logs the first few */
+static int text_escapes(const char *tag) {
+    const cui_a11y_tree *t = cui_a11y_tree_get(tk_ui(g_sh)); cui_vec2 vs = cui_viewport_size(tk_ui(g_sh)); int i, n = 0;
+    for (i = 0; t && i < t->count; i++) {
+        const cui_a11y_node *x = &t->nodes[i];
+        if (x->role != CUI_A11Y_TEXT || !x->name || !x->name[0] || x->rect.w <= 0) continue;
+        if (x->rect.x < -0.5f || x->rect.x + x->rect.w > vs.x + 0.5f) { if (n++ < 4) logf_("INFO %s text outside the window: '%s' x %.0f w %.0f (window %.0f)\n", tag, x->name, x->rect.x, x->rect.w, vs.x); }
+    }
+    return n;
+}
 static char *doc_json(bbf_store *s, const bbf_scope *sc, const char *id) { bbf_error e; return bbf_entity_get_json(s, sc, "document", id, &e); }
 /* unreleased pins held by a content item (any state) */
 static int live_pins(bbf_store *s, const bbf_scope *sc, const char *holder) {
@@ -407,6 +418,23 @@ int main(int argc, char **argv) {
             snap(nm);
             STEP(k == 0 ? "U050.studio_variant_rendered" : "U05x.studio_variant_rendered", d->state == BB_DS_READY && d->vp_w > 0 && d->frames_released == d->frames_received,
                  "%s viewport frame %dx%d (was %d) frames %u/%u", nm, d->vp_w, d->vp_h, w0, d->frames_released, d->frames_received);
+            STEP("U05y.no_text_escapes_the_window", text_escapes(nm) == 0, "%s", nm);
+        }
+        /* supported DPI scales (headless shell at the scale a 120 / 144 / 192 DPI window uses): the viewport renders at
+         * device pixels (frame = canvas points x scale, capped by the engine's render limit) and nothing escapes */
+        {   static const float SC[] = { 1.25f, 1.5f, 2.0f };
+            size_t q;
+            for (q = 0; q < sizeof SC / sizeof SC[0]; q++) {
+                cui_rect vr; int fa = (int)(q & 1);
+                bb_shell_resize(g_sh, 1280, 720, SC[q]);
+                theme(fa, fa);
+                settle(90);
+                vr = node_rect(bb_t(g_sh, "ds.viewport"));
+                snprintf(nm, sizeof nm, "DS21_studio_%s-%s_1280x720_scale%03d", fa ? "fa" : "en", fa ? "light" : "dark", (int)(SC[q] * 100 + 0.5f));
+                snap(nm);
+                STEP("U055.dpi_scale_viewport_in_device_pixels", d->state == BB_DS_READY && d->vp_w > 0 && (d->vp_w >= (int)(vr.w * SC[q]) - 2 || d->vp_w >= 1590) && text_escapes(nm) == 0,
+                     "%s canvas %.0fx%.0f pt frame %dx%d px", nm, vr.w, vr.h, d->vp_w, d->vp_h);
+            }
         }
         bb_shell_resize(g_sh, 1600, 1000, 1.0f); g_st.sidebar_collapsed = 0; theme(0, 0); settle(60); }
 
@@ -451,10 +479,14 @@ int main(int argc, char **argv) {
 
 #ifdef BB_UI_WIN32
     /* ---- the same Studio in a REAL Win32 window (hidden self-test window; frames the Win32 backend presented) */
-    {   static bb_selftest_shot shots[] = {
-            { "DIR-03", 0, 0, 1600, 1000, 0, 0, 1, "DS-WIN_studio" }, { "DIR-03", 1, 0, 1600, 1000, 0, 0, 0, "DS-WIN_studio" },
-            { "DIR-03", 0, 1, 1600, 1000, 0, 0, 1, "DS-WIN_studio" }, { "DIR-03", 1, 1, 1600, 1000, 0, 0, 0, "DS-WIN_studio" },
-            { "DIR-03", 0, 0, 1280, 720, 0, 0, 0, "DS-WIN_studio" },  { "DIR-03", 1, 1, 1920, 1080, 1, 0, 0, "DS-WIN_studio" } };
+    {   /* EN/LTR and FA/RTL x Light and Dark at 1600x1000 and 1280x720 (+ collapsed 1920x1080): populated, selected object,
+         * shot preview; UIA walked on one capture per locale/theme pair at 1600x1000 */
+        static bb_selftest_shot shots[] = {
+            { "DIR-03", 0, 0, 1600, 1000, 0, 0, 1, "DS-WIN_studio" }, { "DIR-03", 1, 0, 1600, 1000, 0, 0, 1, "DS-WIN_studio" },
+            { "DIR-03", 0, 1, 1600, 1000, 0, 0, 1, "DS-WIN_studio" }, { "DIR-03", 1, 1, 1600, 1000, 0, 0, 1, "DS-WIN_studio" },
+            { "DIR-03", 0, 0, 1280, 720, 0, 0, 0, "DS-WIN_studio" },  { "DIR-03", 1, 0, 1280, 720, 0, 0, 0, "DS-WIN_studio" },
+            { "DIR-03", 0, 1, 1280, 720, 0, 0, 0, "DS-WIN_studio" },  { "DIR-03", 1, 1, 1280, 720, 0, 0, 0, "DS-WIN_studio" },
+            { "DIR-03", 1, 1, 1920, 1080, 1, 0, 0, "DS-WIN_studio" } };
         char dir[1200]; bb_shell *wsh; int rc;
         bb_shell_destroy(g_sh); g_sh = NULL;
         bb_ds_open_scene(first_scene);

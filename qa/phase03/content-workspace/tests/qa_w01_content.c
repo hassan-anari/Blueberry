@@ -46,8 +46,14 @@
 #endif
 
 static int g_defects, g_pass, g_obs;
+#if defined(__MINGW32__)
+#define QA_PRINTF gnu_printf
+#else
+#define QA_PRINTF printf
+#endif
 #if defined(__GNUC__)
-static void report(const char *id, int ok, const char *fmt, ...) __attribute__((format(printf, 3, 4)));
+/* gnu_printf: UCRT vprintf supports C99 %zu / %lld (ms_printf checking would reject %zu) */
+static void report(const char *id, int ok, const char *fmt, ...) __attribute__((format(QA_PRINTF, 3, 4)));
 #endif
 static void report(const char *id, int ok, const char *fmt, ...) {
     va_list ap;

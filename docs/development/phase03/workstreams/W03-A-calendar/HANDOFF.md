@@ -1,9 +1,84 @@
 # PH03-W03-A — PLAN-02 Calendar product slice — HANDOFF
 
-Status: **READY-FOR-CALENDAR-W03A-ACCEPTANCE.** Branch `phase03/calendar-w03a`, Draft PR #87 to `phase03/integration`.
-Do not merge. A Draft PR is a checkpoint, not acceptance. G-OWNER (physical owner GUI test) stays open.
+Status: **READY-FOR-CALENDAR-CAL06-DELTA-ACCEPTANCE** (task PH03-W03-A-R01, targeted CAL-06 correction after QA #102).
+Branch `phase03/calendar-w03a`, Draft PR #87 to `phase03/integration`. Do not merge; no production activation.
+G-OWNER (physical owner GUI test) stays open. The original W03-A record follows the R01 section unchanged.
 
-## Candidate identity
+## R01 — CAL-06-B1 + CAL-06-F2 correction (delta only)
+
+### Identity
+
+| Item | Value |
+|---|---|
+| **Executable candidate (exact head CI ran on)** | `4c7b225e0f0b0d902b19dae959815dee667aaa37` |
+| Previous executable / records | `33b694696177c151add1e8c2a3b784849a2897ce` / `4846d63be51669e1ed4eda01c0a9e39190e94be9` |
+| QA input | PR #102 `929638c722f510028d9fb8849fa251b0cb4a3252` (NOT ACCEPTED CAL-06; CAL-01..05/07..09 ACCEPTED) |
+| Promoted baseline | `ac7f57bfc85978a27d2343b7bb54ac5f97ef0c0c`, merged forward into the branch (`caa262d8`, clean, no W03-A overlap) |
+| Combined-baseline merge ref (PR build) | `5cb10edb78aeadf9d7f345ffd84af3f9b59d10e8` = "Merge 4c7b225 into ac7f57bf" |
+| Forward commits | `caa262d8` baseline merge · `26aecc8b` fix · `db06a6f9` regressions · `4c7b225e` gcc format-truncation fix in the new tests; this HANDOFF is docs-only `[skip ci]` |
+| Native ABI / wire | unchanged (no `include/` header touched). Product delta = `src/ui/bb_ui_state.{c,h}`, `bb_shell_settings.c`, `bb_shell_calendar.c` |
+
+### What changed
+
+* **B1** `bb_ui_state.calendar_explicit`: set when a valid `ui.calendar` is read from the settings file or when the
+  user chooses a system (`bb_ui_state_set_calendar`, the single call both controls make; it persists `ui.calendar`).
+  `bb_ui_state_set_locale` changes the calendar only while no explicit choice exists (initial language default:
+  EN Gregorian, FA Jalali) and never writes `ui.calendar`. An invalid stored value stays "not a choice" (default,
+  not rewritten), as before.
+* **F2** one semantic segment order `BB_CALSEG_GREGORIAN = 0, BB_CALSEG_JALALI = 1` with shared label keys
+  (`bb_calseg_label_key`) on Settings > Calendar and the Calendar toolbar; the segmented control mirrors it in RTL
+  (FA: Jalali left, Gregorian right on both screens). Settings' control now also carries the `set.calendar` a11y node.
+* Date handling untouched: selection is an absolute day number, entries store Gregorian `start_date`/`end_date`.
+
+### Regression results
+
+| Check | Where | Result |
+|---|---|---|
+| QA `qa_cal06_probe` (unchanged QA source from #102, real storage + real settings file, pointer clicks) | local Linux headless, zig cc 0.17.1 | **after: 30/30 PASS, `probe fails=0`** (24 click/look/view + 4 independence + 2 restart); same probe on the old UI code: `probe fails=4` (the 4 independence rows) |
+| `test_ui_calendar_pref` (new) R01 unset default + no write, R02 one order LTR/RTL on both controls, R03 4 looks x 2 systems x 2 controls x Month/Week/List by clicks (48 renders), R04 4 language/calendar combinations x 6 repeated language switches x 3 views, R05 restart for all 4 combinations after a language change; stored Gregorian dates and selected day asserted throughout | local Linux; Windows CI release + debug-asserts | **208 passed, 0 failed** (local); PASS in both CI configs. On the old UI code the same test fails 75 checks (R02 settings order, R03, R04, R05) |
+| `test_ui_calendar_pref_window` (new) real Win32 window, populated PLAN-02, 8 separate processes over one real settings file: before (unset) -> Jalali chosen (Month/Week/List) -> restart + Gregorian chosen (Month/Week/List) -> restart; 4 looks each, language changed between every shot | Windows CI | PASS; 32 PNGs + 8 UIA walks. UIA text of the real window: before EN `10 December 2026` / FA `۱۹ آذر ۱۴۰۵`; Jalali: EN `19 Azar 1405`, FA `۱۹ آذر ۱۴۰۵`; Gregorian: EN `10 December 2026`, FA `۱۰ دسامبر ۲۰۲۶`; restart: Gregorian kept in EN and FA; other system's label absent in every walk |
+| All ui suites (exact head) | W03-A workflow | 32/32 release, 32/32 debug-asserts (incl. `test_ui_calendar`, `test_ui_calendar_window`, W01 suites, router, i18n) |
+| All suites (combined-baseline merge ref `5cb10ed`) | phase03-build | stubs, release **147/147**, debug-asserts **147/147** |
+
+Note: ctest keeps only the first 1 KiB of a passing test's output, so the CI junit shows the first R02/phase lines;
+the full per-case lines are in `cal06-r01/local-linux/*.log` and the CI evidence carries the PNGs + UIA TSVs.
+
+### CI (exact head `4c7b225`, combined merge ref `5cb10ed`)
+
+| Workflow | Run | Result |
+|---|---|---|
+| phase03-w03a-calendar (push, exact head) | https://github.com/hassan-anari/Blueberry/actions/runs/48636545515 | release + debug-asserts PASS |
+| phase03-build (pull_request, merge ref `5cb10ed` = head + `ac7f57bf`) | https://github.com/hassan-anari/Blueberry/actions/runs/48636558121 | stubs, release, debug-asserts PASS |
+| phase03-win-e2e / phase03-e2e / contracts-v1 / server-ci / qa-phase03-backend-validation | runs 48636558080 / 48636558151 / 48636558256 + 48636545558 / 48636558407 / 48636558084 | PASS |
+
+Superseded own runs cancelled: 48635999848 / 48636020991 (head `db06a6f`, gcc `-Werror=format-truncation` in the new test).
+
+### Artifacts (separate; digests as GitHub reports them)
+
+| Kind | Artifact | Digest |
+|---|---|---|
+| Runnable (exact head) | `blueberry-w03a-win64-4c7b225e0f0b` (id 16452566507) | `sha256:a27983030e5629d6c180a925b3cb611b64dd0409eeed1b2c70f912847a1f8e4e`; `blueberry.exe` `286f3e20384cc10e9f7582629ce6d2a99c0ac3565e7b6f7605b1ad13270927de` |
+| Evidence (exact head, release) | `blueberry-w03a-evidence-release-1` (id 16452536506) | `sha256:fbcf0ab8a3017940c38f9fbaec2080b04d8a0ed1de6650c263e538ab00afa53c` (`ui-window-w03a/cal06/<phase>/`, `ui/W03A_CAL06_*.png`, `cal06_summary.txt`) |
+| Evidence (exact head, debug-asserts) | `blueberry-w03a-evidence-debug-asserts-1` (id 16452696704) | `sha256:dc4d2ccd0a644c43c3c799ca03773c1d6915281d083662f3a1d9a7f0b6183e3e` |
+| Runnable (combined merge ref) | `blueberry-ph03-win64-5cb10edb78ae` (id 16451863039) | `sha256:4f1356994ba90f63324736fbe035c6d792e8e3b1a727e5eb65623f49f1b5d32c` |
+| Evidence (combined merge ref) | release / debug-asserts / stubs (ids 16452840573 / 16451238307 / 16449564896) | `sha256:a3d3037b…b208b` / `sha256:a918791d…d82a` / `sha256:7c6f758f…16d5f` |
+| Local Linux logs | `cal06-r01/local-linux/` (probe before/after, regression before/after, ui ctest summary, PNG hashes) | in this commit |
+
+### Scope kept
+
+CAL-01..05 and CAL-07..09 not reopened (no change to their code paths); W01 flake (#90) not touched; no Calendar
+feature added. Non-blocking QA findings F-3 (1280x720 ellipsis) and F-4 (message language) remain as recorded by QA.
+
+### Next action
+
+Focused CAL-06 delta acceptance on `4c7b225`: rerun `qa_cal06_probe` (expect `probe fails=0`), inspect
+`ui-window-w03a/cal06/*` (EN + Jalali, FA + Gregorian, restart). Then owner merge decision per QA #102 section 8.
+
+---
+
+## W03-A original record (candidate `33b6946`)
+
+### Candidate identity
 
 | Item | Value |
 |---|---|

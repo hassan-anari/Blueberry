@@ -67,11 +67,12 @@ env:
   #   0.8.0  produced once by run 48643086342 (source e9b43ed1cb0bd5719e2c9f63643ecdb8b4d42934; archive a5eb42414d60315d...,
   #          manifest e9ab33223df2eb3f..., sig d932c8fff5a3c340...) - SUPERSEDED, not for use: the GPU runtime was session-
   #          resident, so 50 Studio session cycles grew +50 OS handles on the Mesa ICD (G021, budget +8).
-  #   0.8.1  the same plus generation-scoped runtime residency: produced ONCE by the run designated below (empty: this run).
-  CANON_RUN_ID: ""
-  CANON_ZIP_PREFIX: ""
-  CANON_SOURCE: ""
-  CANON_SUMS: ""
+  #   0.8.1  the same plus generation-scoped runtime residency: produced ONCE by run 48646656304 (source 1aedea2c...);
+  #          every later run downloads exactly those bytes and verifies them (designated below).
+  CANON_RUN_ID: "48646656304"
+  CANON_ZIP_PREFIX: "0554be4d5e70803d"
+  CANON_SOURCE: "1aedea2cfe1d64d7645d33738071a9f616408be0"
+  CANON_SUMS: "0554be4d5e70803d5c246f1a5ecf12be47fd984870c9161649a89c7772ce2d28 bb.director-0.8.1.zip;e96dc1e2c55f0b652fc0cfdde276fe76627ce446958611aa84b1d5fc638367ba bb.director-0.8.1.manifest.json;7b4a9df5718ae1ccea7480a5fed9a96adf7b8ed319663df72493338343e79a73 bb.director-0.8.1.manifest.json.sig"
 
 jobs:
   windows-engine:
@@ -369,7 +370,7 @@ jobs:
           cmake -S . -B bt $C -DBB_FAULT_INJECTION=ON > evidence/configure_test.txt 2>&1 || { tail -40 evidence/configure_test.txt; exit 1; }
           cmake --build bt --target ds_lifecycle ds_studio_ui dir_host_gpu -j4 > evidence/build_test.log 2>&1 || { grep -E "error|Error" evidence/build_test.log | head -40; exit 1; }
           cp be/stage/Blueberry/BUILD_CONFIG.txt evidence/build_config.txt; cp bt/stage/Blueberry/BUILD_CONFIG.txt evidence/build_config_test.txt 2>/dev/null || true
-          grep -q "fault_injection=OFF" evidence/build_config.txt && echo "runnable build: fault injection OFF (test hooks compiled out)" | tee evidence/fault_injection_check.txt
+          grep -q "^fault_injection=0" evidence/build_config.txt && grep -q "^fault_injection=1" evidence/build_config_test.txt && echo "runnable build fault_injection=0 (test hooks compiled out); test build fault_injection=1" | tee evidence/fault_injection_check.txt
           ldd bt/ds_studio_ui.exe | tee evidence/ds_studio_ui_dependencies.txt
       - name: Test - DS-03/04/05 lifecycle through the real host, ASCII root
         id: t_life_ascii

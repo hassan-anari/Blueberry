@@ -34,7 +34,69 @@ Rules engine. Not engine development: `engines/subtitle/**`, `engines/semantic/*
 5. Workflow `phase06-subtitle-studio.yml`: canonical accepted packages (digest-verified), engineering build, functional
    suite, captures, separate deliverable and evidence artifacts.
 
-## Status: STOPPED BY OWNER (handover), 2026-12-10 22:05 +03:30
+## Status: READY-FOR-SUBTITLE-STUDIO-I01-ACCEPTANCE (PH06-SS-I01-CONT), 2026-12-10
+Candidate (exact executable source): **`0f41f4624f73d989e7d9f0ceae2faa8b2a1ba87f`**. Later commits on the branch are
+documentation only (`[skip ci]`). Author evidence; independent acceptance, D-SS-01 and the FA language review are open.
+SS matrix, evidence and findings: [SS_ACCEPTANCE.md](SS_ACCEPTANCE.md). Persistence finding: [PERSISTENCE_DECISION.md](PERSISTENCE_DECISION.md).
+FA L1 text for review: [L1_FA_REVIEW.md](L1_FA_REVIEW.md).
+
+Recovery check (continuation): the handover commit `b69cbd60` contained the functional suite, `make_kit_samples.py`, the
+catalog lease consumer fix, the build configuration (`cmake/BBEngSubtitleStudio.cmake`, `ss_targets.cmake`, from
+checkpoint 2) and the interrupted a11y/tab edits. Everything was **recovered from the remote**; nothing was reconstructed.
+
+### CI on the candidate (all success)
+| Gate | Run |
+|---|---|
+| phase06-subtitle-studio (kit identities + Windows functional + Win32 captures) | [48636033732](https://github.com/hassan-anari/Blueberry/actions/runs/48636033732) — ss_studio_ui 106/0, 12/12 captures, 4/4 UIA |
+| phase03-build (release / debug-asserts / stubs) | [48636046949](https://github.com/hassan-anari/Blueberry/actions/runs/48636046949) |
+| phase03-win-e2e | [48636046934](https://github.com/hassan-anari/Blueberry/actions/runs/48636046934) |
+| phase03-e2e | [48636046876](https://github.com/hassan-anari/Blueberry/actions/runs/48636046876) |
+| server-ci | [48636046878](https://github.com/hassan-anari/Blueberry/actions/runs/48636046878) |
+| contracts-v1 (PR + push) | [48636046961](https://github.com/hassan-anari/Blueberry/actions/runs/48636046961), [48636033908](https://github.com/hassan-anari/Blueberry/actions/runs/48636033908) |
+| qa-phase03-backend-validation | [48636046836](https://github.com/hassan-anari/Blueberry/actions/runs/48636046836) |
+
+### Artifacts of run 48636033732 (separate; deliverable never mixed with evidence)
+| Kind | Artifact | Identity |
+|---|---|---|
+| Engineering deliverable (blueberry.exe + `engineering/subtitle` kit + licences; NOT a release, unsigned, TEST trust) | [`blueberry-subtitle-studio-eng-win64-0f41f4624f73`](https://github.com/hassan-anari/Blueberry/actions/runs/48636033732/artifacts/16451326181) (id 16451326181) | artifact digest `sha256:23aa44d27e60c89e4a3eeb9495bed30c45589b99741285a0032109b6565aba67`; inner zip `7b71553cc3c84ca83bd0d2dab2e3c4e8a180103af951491e26226f0c8b003815`; blueberry.exe `f9dfe3e7f98ac43e22794eb0ae2df7bfbaa2df9883b2e8e0bd966aeb6d5dc6f3` |
+| Windows evidence (console, logs, 52 headless snapshots, 12 Win32 captures, UIA TSVs, identities, SHA256SUMS) | [`phase06-subtitle-studio-evidence-windows-1`](https://github.com/hassan-anari/Blueberry/actions/runs/48636033732/artifacts/16451496001) (id 16451496001) | `sha256:ed551f569b7ba067ea4f89de5929f93ddd5c10ced672d41d69d6134f6aac3953` |
+| Canonical kit (accepted packages, TEST key, samples) | [`phase06-subtitle-studio-kit-1`](https://github.com/hassan-anari/Blueberry/actions/runs/48636033732/artifacts/16449489563) (id 16449489563) | `sha256:e05d6a2e309da25999aad1c8e7a04070e040ec498e5c7ab577b277f6ff9e6a02` |
+| Kit identity evidence | [`phase06-subtitle-studio-kit-evidence-1`](https://github.com/hassan-anari/Blueberry/actions/runs/48636033732/artifacts/16449324615) (id 16449324615) | `sha256:1eaf05b1c64ee767410adf947e98bd32b9e435fac120724a41cf4cbbd5fd2458` |
+
+### Defects fixed in this continuation (genuine, no acceptance assertion weakened)
+1. Tab restructuring completed: `BB_SEM_NAV_BACK`, `ss.back_to_studio` EN/FA, suite navigates the real router; an
+   imported/opened project lands on SUB-02.
+2. `jcs_sha` used the JSON text after freeing it (`bj_parse` does not copy) → nondeterministic `transcript_sha256`
+   → compose refused VERIFY/ARG. Fixed.
+3. compose requires `transcript.content_id == input.content_id`: the project's transcript copy is bound to the project
+   content item (source document and source file unchanged).
+4. Playhead slider re-snapped every frame (10 ms step vs word midpoints) → endless preview re-queue (livelock); and the
+   slider undid a word-navigation seek in the same frame. Fixed.
+5. Word deletion / undo left the playhead on the gap → selection follows the replacing word.
+6. SRT import produced a transcript without the required `created_at` → compose refused. Fixed.
+7. Windows: narrow `argv` cannot carry the Persian scratch root → UTF-16 command line.
+8. Real window showed an empty preview (texture of the destroyed headless context) → reloaded into the new context.
+9. Active cue / pinned template rows on `ACCENT_SOFT` (strong tint) → low contrast in Light; now elevated + accent border.
+10. `-Werror` Release: UTF-8-safe bounded copy, export path length refused instead of truncated.
+Suite corrections: U119 was vacuous (`|| 1`) → asserts the model row and its UNAVAILABLE value; U131 also asserts the
+window preview texture; the drop-orphans control is revealed before its click; the emphasis frame-change assertion moved
+to off → colour (bb.outline has no `states.highlight`, so template vs off is truthfully the same frame) with an
+emphasised neighbour on screen.
+
+### Remaining dependencies (finite)
+| # | Dependency | Owner | Blocks |
+|---|---|---|---|
+| 1 | D-SS-01 `subtitle_doc` body schema (A recommended) — Content Domain I02 coordinated contract change | owner / Content Domain | admission of the persistence representation (engineering flag until then) |
+| 2 | Persian review of the L1 text and Studio terminology (L1_FA_REVIEW.md) | owner (Persian speaker) | SS-09 FA sign-off |
+| 3 | render@1 admission (RS-6): burn-in export and "preview equals export render" stay gated / NOT RUN | contract owner | SS-07 sub-criterion |
+| 4 | Media integration: no video under the preview (stated in the UI) | Media workstream | video-backed preview |
+| 5 | F-2 shared text-input paragraph direction (paths with Persian segments) — coordinate with Agent PR #67 | shared bidi owner | none (cosmetic) |
+| 6 | Physical DPI validation (only renderer scale 1.25/1.5 headless was run) | owner physical test | none for engineering acceptance |
+| 7 | Independent targeted acceptance of this candidate | QA | acceptance |
+Unchanged and preserved: RS-1..RS-8 (INTEGRATION_IJ_INT01.md), Rules default, optional FP32 model not enabled (#69),
+production signing, N-12 activation, merge.
+
+## Status (historical): STOPPED BY OWNER (handover), 2026-12-10 22:05 +03:30
 Implementation and validation were stopped on owner instruction. Everything below is UNVERIFIED: no Windows CI has run,
 no SS item is DONE (SUBTITLE_STUDIO_TRACKING.md unchanged: all OPEN). Incomplete code and failing tests are preserved
 as they were; nothing was fixed or re-run after the stop.
@@ -44,7 +106,12 @@ as they were; nothing was fixed or re-run after the stop.
 |---|---|---|
 | 1 | `4b550226495327519deb946a766ed284486f6243` | branch, plan, handoff [skip ci] |
 | 2 | `bb6cdac4f105b23b500585f74a0999d5ba4fcab3` | model + host binding, SUB-01/02/04 view, engineering configuration, EN/FA strings, `cmake/BBEngSubtitleStudio.cmake`, `tests/subtitle_studio/ss_targets.cmake` [skip ci] |
-| 3 | this handover commit (SHA in PR #93) | functional suite `ss_studio_ui.c`, `make_kit_samples.py`, catalog lease consumer fix, in-progress a11y + tab restructuring (interrupted) [skip ci] |
+| 3 | `b69cbd60ebb4c3af60656cfce15cca259098ac9e` | functional suite `ss_studio_ui.c`, `make_kit_samples.py`, catalog lease consumer fix, in-progress a11y + tab restructuring (interrupted) [skip ci] |
+| 4 | `6eca3a50c153614da7fb1ec09f8629a63c1269bc` | CONT: tab restructuring completed, jcs use-after-free, content_id binding [skip ci] |
+| 5 | `e3766dc63cd1e3ebe595273068f7c40eddbe25a7` | CONT: SUB-02 landing, workflow `phase06-subtitle-studio.yml` |
+| 6 | `f86a1e729a07fc0553d7fb701d5c7e0e66131bab` | CONT: -Werror fixes (Windows run 48628412539 failed: narrow argv) |
+| 7 | `ac052126cb628133f54e981fdf90567455ef9076` | CONT: livelock, created_at, UTF-16 argv; Windows run 48634547380 106/0 |
+| 8 | `0f41f4624f73d989e7d9f0ceae2faa8b2a1ba87f` | CONT: **candidate** — real-window preview texture, contrast, U119/U131; Windows run 48636033732 106/0 |
 
 ## Files (this task)
 | Path | State |
@@ -57,7 +124,7 @@ as they were; nothing was fixed or re-run after the stop.
 | `tests/subtitle_studio/make_kit_samples.py` | kit samples: make_fixtures.py output + `not_a_transcript.json` + `markup_l1.srt` |
 | `assets/i18n/en.json`, `fa.json` | 172 `ss.*` keys incl. L1 text (FA pending Persian-speaker review). NOTE: the handover view uses `ss.back_to_studio`, which is NOT yet in the catalogs (missing key) |
 
-## Interrupted work (exact state at the stop)
+## Interrupted work (historical, at the stop — all resolved in PH06-SS-I01-CONT, see Status)
 1. **Catalog lease consumer correction (done, compiled, locally verified):** `bbf_pkg_lease_asset` consumer changed from
    "bb.subtitle-studio" to `SS_MODULE` ("bb.subtitle"); the package manager requires an installed engine consumer. U021
    (13 templates from the verified lease) passed locally after it.
@@ -98,7 +165,7 @@ Windows (intended, not yet written): kit from the CANONICAL artifact 16424446582
 `evidence/test_key.json`, digest `d92e3513…22f2` verified) + `make_kit_samples.py`; engineering build as above with
 MSYS2 UCRT64 (`tools/ci/msys2-ucrt64.lock`), `ss_studio_ui.exe ROOT KIT EVIDENCE` (Win32 captures under EVIDENCE/window).
 
-## Local test results (last run, Linux arm64 headless, checkpoint 2 + catalog fix + test file; BEFORE the a11y/tab edits)
+## Local test results (historical, before the continuation; current: Linux headless 102/102, Windows 106/106)
 PASS: U000, U000b, U001 (gate size 112), U002, U010, U011, U012, U013, U014 (canonical-layout kit installed by the page
 action, engine resolved through the host), U020, U021 (13 templates, bb.tpl.core 1.0.0, verified lease), U022 (non-
 transcript refused BBF_E_FORMAT, nothing stored), U034 (vacuous), U041 (vacuous).
@@ -106,7 +173,7 @@ FAIL: U023 onward - root cause item 2 above (mislabelled import button), so no p
 failed or ran on an empty model. The full suite has never run to completion. Snapshot SS03 (projects page, EN dark
 1600x1000) rendered correctly apart from the duplicated tab bar (item 3).
 
-## Outstanding issues (finite)
+## Outstanding issues (historical list of the stop; current list: Status → Remaining dependencies)
 1. Compile and re-run after items 2-3; fix test navigation (item 3c) and add `ss.back_to_studio` strings.
 2. Workflow `phase06-subtitle-studio.yml` not written: canonical artifact download + digest check, kit, engineering
    build, `ss_studio_ui`, real Win32 captures (EN/FA x Light/Dark x 1280x720 / 1600x1000, UIA), smoke, separate

@@ -1306,7 +1306,7 @@ static void t_remediation(T *x) {
     /* ---- PH06-IJ-ADOPT01 #68 F7-R1: outline + shadow offset + shadow blur TOGETHER (QA #57 delta: outline 10, dy -12,
      * blur 8 ended 9 px above the safe top in both orientations). Combined effects, every anchor, upward and downward
      * shadow; the measured ink (alpha > 0 of the real PNG, shadow included) must stay inside the safe area. */
-    BEGIN("Q7b", "F7-R1: combined outline + upward/downward shadow + blur: ink top inside the safe area for every anchor, whole cue inside for top_center/center (portrait and landscape); bottom_center bottom edge reported");
+    BEGIN("Q7b", "F7-R1 + O3: combined outline + upward/downward shadow + blur keeps the whole ink inside the safe area (top/center/bottom anchors, portrait and landscape)");
     { static const char *const TW2[] = {"کِتابِ", "پُژوهشگاه‌چی", "واقعاً", "سؤال", "إنَّ", "آیا", "می‌خواهم", "بخوانیم؟"};
       char *tc2 = rd_cue(TW2, 8, -1, NULL); int ok7b = 1; char d7b[1400] = "";
       for (int sh = 0; sh < 2; sh++) for (int o = 0; o < 2; o++) for (int a = 0; a < 3; a++) {
@@ -1320,14 +1320,10 @@ static void t_remediation(T *x) {
         int st = rd_preview(x, d7d, 1500000, W, H, nm, path, sizeof path, NULL, msg, sizeof msg); int w = 0, h = 0; uint8_t *px = st == BBF_OK ? png_decode(path, &w, &h) : NULL;
         bbox b = {0, 0, -1, -1, 0}; if (px) { b.x0 = w; b.y0 = h; for (int y = 0; y < h; y++) for (int xx = 0; xx < w; xx++) if (px[((size_t)y * w + xx) * 4 + 3] > 0) { b.n++; if (xx < b.x0) b.x0 = xx; if (xx > b.x1) b.x1 = xx; if (y < b.y0) b.y0 = y; if (y > b.y1) b.y1 = y; } }
         int sy0 = (int)(0.1 * H), sy1 = (int)(H - 0.12 * H);
-        /* F7-R1 scope: the top edge for every anchor (the overshoot QA measured), the whole cue for top_center and center.
-         * bottom_center keeps its I02 placement (golden frames unchanged); its bottom edge is measured and reported
-         * (BOTTOM+n = rows past the last whole safe row), not gated: residual observation, see REMEDIATION_ADOPT01. */
-        int top_ok = px && b.n > 0 && b.y0 >= sy0, bot_in = px && b.y1 < sy1;
-        int good = top_ok && (a == 2 || bot_in); ok7b &= good;
-        size_t l = strlen(d7b); snprintf(d7b + l, sizeof d7b - l, "%s %dx%d %s %d..%d/%d..%d%s", sh ? "dn" : "up", W, H, an, b.y0, b.y1, sy0, sy1, good ? "" : " OUT");
-        l = strlen(d7b); if (a == 2 && px && !bot_in) snprintf(d7b + l, sizeof d7b - l, " BOTTOM+%d", b.y1 - sy1 + 1);
-        l = strlen(d7b); snprintf(d7b + l, sizeof d7b - l, "; ");
+        /* #68 F7-R1 + O3: the whole cue (top and bottom edge) inside the safe area for every anchor. (The interim
+         * top-only assertion of this pass was withdrawn: ADOPT01_EVIDENCE/linux_selftest_Q7b_O3_bottom_overshoot.txt.) */
+        int good = px && b.n > 0 && b.y0 >= sy0 && b.y1 < sy1; ok7b &= good;
+        size_t l = strlen(d7b); snprintf(d7b + l, sizeof d7b - l, "%s %dx%d %s %d..%d/%d..%d%s; ", sh ? "dn" : "up", W, H, an, b.y0, b.y1, sy0, sy1, good ? "" : " OUT");
         free(px); cJSON_Delete(d7d);
       }
       REC(ok7b, "%s", d7b);
@@ -1452,28 +1448,36 @@ static void t_remediation(T *x) {
       }
       REC(ok3, "%s", d3); cJSON_Delete(in0); }
     END;
-    BEGIN("SEM4", "Active Word animation and Semantic Emphasis stay independent (owner D1): emphasis on another word leaves the active word identical; the active-word animation persists on an emphasised active word; the emphasis colour appears only with CueWord.highlight");
+    BEGIN("SEM4", "D1: Active Word animation and Semantic Emphasis are independent controls with a deterministic coincidence rule: the active word looks identical whether it, another word or no word is emphasised (active wins on the same word); emphasis shows on the same word whenever it is not active; changing the emphasis colour never changes the active word");
     { char osha[65] = ""; free(read_template(e, "bb.outline", "1.0.0", osha));
       static const char *const W4[] = {"سلام", "دنیا", "خوب"};
-      int act[3] = {-1, -1, -1}; int ok4 = 1;
-      for (int k = 0; k < 3; k++) {   /* k = 0: no highlight; 1: highlight on the active word (index 1 at 1.5 s); 2: on word 2 */
-        char *c4 = rd_cue(W4, 3, k == 0 ? -1 : k == 1 ? 1 : 2, NULL);
+      /* runs: {highlighted word, time, Style.highlight colour}; at 1.5 s word 1 is active, at 0.5 s word 0 is */
+      struct { int hl; int64_t t; const char *col; int gr, gg, gb; } rn[] = {
+        {-1, 1500000, "#00ff00ff", 0, 255, 0}, {1, 1500000, "#00ff00ff", 0, 255, 0}, {2, 1500000, "#00ff00ff", 0, 255, 0},
+        {1, 1500000, "#0000ffff", 0, 0, 255}, {1, 500000, "#00ff00ff", 0, 255, 0}, {1, 500000, "#0000ffff", 0, 0, 255} };
+      int act[6], emc[6]; char sh[6][65]; int ok4 = 1;
+      for (int k = 0; k < 6; k++) {
+        char *c4 = rd_cue(W4, 3, rn[k].hl, NULL);
         cJSON *rf = cJSON_CreateObject(); cJSON_AddStringToObject(rf, "template_id", "bb.outline"); cJSON_AddStringToObject(rf, "template_version", "1.0.0");
         cJSON_AddStringToObject(rf, "template_sha256", osha); cJSON_AddObjectToObject(rf, "params");
-        char *st4 = rd_style("\"highlight\":\"#00ff00ff\""); cJSON *d4 = rd_doc(st4, rf, c4, 1080, 1920); free(st4);
+        char more[64]; snprintf(more, sizeof more, "\"highlight\":\"%s\"", rn[k].col);
+        char *st4 = rd_style(more); cJSON *d4 = rd_doc(st4, rf, c4, 1080, 1920); free(st4);
         cJSON_ReplaceItemInObjectCaseSensitive((cJSON *)G(d4, "style"), "font_size_px", cJSON_CreateNumber(80));
-        char nm[64]; snprintf(nm, sizeof nm, "d1_active_%d.png", k);
-        int st = rd_preview(x, d4, 1500000, 1080, 1920, nm, path, sizeof path, NULL, msg, sizeof msg); int w = 0, h = 0; uint8_t *px = st == BBF_OK ? png_decode(path, &w, &h) : NULL;
+        char nm[64]; snprintf(nm, sizeof nm, "d1_coincide_%d.png", k);
+        int st = rd_preview(x, d4, rn[k].t, 1080, 1920, nm, path, sizeof path, NULL, msg, sizeof msg); int w = 0, h = 0; uint8_t *px = st == BBF_OK ? png_decode(path, &w, &h) : NULL;
         act[k] = px ? rd_count_colour(px, w, h, 0xFF, 0x4D, 0x6D, 24) : -1;
-        int green = px ? rd_count_colour(px, w, h, 0, 255, 0, 40) : -1;
-        if (k == 0) ok4 &= green == 0; else ok4 &= green > 0;
+        emc[k] = px ? rd_count_colour(px, w, h, rn[k].gr, rn[k].gg, rn[k].gb, 40) : -1;
+        sh[k][0] = 0; if (px) bb_sha256_hex(px, (size_t)w * h * 4, sh[k]);
         free(px); cJSON_Delete(d4); free(c4);
       }
-      /* independence: emphasis on another word never changes the active word; on the active word itself the active-word
-       * animation is still drawn (bb.outline: accent stroke) while the emphasis fill is layered over the active fill
-       * (compositor state order: timing state, then highlight; unchanged since I02, QA #57 §5) */
-      ok4 &= act[0] > 0 && act[0] == act[2] && act[1] > 0;
-      REC(ok4, "active-word colour px (bb.outline #FF4D6D): none=%d highlight-on-other=%d (identical) highlight-on-active=%d (active stroke kept, emphasis fill layered)", act[0], act[2], act[1]); }
+      /* active word identical with no / same-word / other-word emphasis, and for either emphasis colour */
+      ok4 &= act[0] > 0 && act[1] == act[0] && act[2] == act[0] && act[3] == act[0];
+      ok4 &= emc[0] == 0 && emc[1] == 0 && emc[3] == 0;            /* same word active: no emphasis colour drawn */
+      ok4 &= !strcmp(sh[1], sh[0]) && !strcmp(sh[3], sh[0]);      /* active+emphasised frame == plain active frame (byte-identical) */
+      ok4 &= emc[2] > 0;                                           /* emphasis on another word visible while word 1 is active */
+      ok4 &= emc[4] > 0 && emc[5] > 0;                             /* same word, not active: emphasis visible, colour follows Style.highlight */
+      REC(ok4, "active px none=%d same-word=%d other-word=%d same-word(blue emphasis)=%d; emphasis px at active time same=%d/%d other=%d; word not active: green=%d blue=%d; active+emphasised frame == plain active frame: %s",
+          act[0], act[1], act[2], act[3], emc[1], emc[3], emc[2], emc[4], emc[5], !strcmp(sh[1], sh[0]) ? "yes" : "no"); }
     END;
     /* ---- F8: Style vs template precedence */
     BEGIN("Q8a", "F8: absent = template, null = off (with coherent foreground), value = override: background (word pill), highlight, outline");

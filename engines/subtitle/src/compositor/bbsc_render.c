@@ -416,21 +416,67 @@ static void phrase_ink(const bbsi_renderer *r, const phrase_t *P, float *top, fl
     if ((t->bg.kind == BG_BOX || t->bg.kind == BG_PILL) && P->y1 > P->y0) { float py = t->bg.pad_y * r->em; if (P->y0 - py < y0) y0 = P->y0 - py; if (P->y1 + py > y1) y1 = P->y1 + py; }
     *top = y0; *bot = y1;
 }
-/* top_center: moves a cue down so its ink top is at or below the safe-area top. The line box is placed at the safe top
- * (unchanged), but marks above the nominal ascent (dots, kasra/fatha/shadda, tanwin, hamza, the outline and shadow
- * margins) used to reach up to ~6 px above it (QA F7). PH06-IJ-ADOPT01 (#68 F7-R1): the ink estimate now composes
- * outline + shadow offset + shadow blur (phrase_ink), which is what closes F7-R1; the fit rule itself is unchanged.
- * bottom_center and center keep their placement (their ink was inside the safe area in every QA and golden frame; the
- * golden frames are unchanged; extending this fit to the bottom edge was measured to move 9 of 18 golden frames because
- * the estimate is conservative there, so it was not adopted); custom positions are as given. */
+/* exclusive bottom row of a coverage drawn with its row 0 at frame y `y0` (bilinear sampling reaches the next row) */
+static float cov_bottom(const cov_t *c, float y0) {
+    if (!c || !c->a) return -1e30f;
+    for (int y = c->h - 1; y >= 0; y--) for (int x = 0; x < c->w; x++) if (c->a[(size_t)y * c->w + x]) return ceilf(y0 + y + 1.f);
+    return -1e30f;
+}
+static int effect_px_quiet(float v, int *out) { if (!(v >= 0) || v > BBSC_MAX_EFFECT_PX + 0.49f) return -1; *out = (int)lroundf(v); return 0; }
+/* PH06-IJ-ADOPT01 (#68 O3): MEASURED bottom of the ink a cue draws in its base state: fill, outline (the cached stroke
+ * coverage the draw uses) and drop shadow (the cached blurred coverage the draw uses, at its offset), plus the template
+ * background. Exact rows of the very bitmaps draw_word paints (primed into the same caches, so no extra work at draw
+ * time), not an estimate: the I02/F7-R1 estimate is conservative by up to the blur radius plus 2 rows at the bottom,
+ * which made it move cues that were already inside the safe area. Animated offsets are not part of the base state
+ * (as for the top fit). */
+static float phrase_ink_bottom(bbsi_renderer *r, const phrase_t *P) {
+    const bbsi_tpl *t = r->t; float y1 = -1e30f;
+    for (int k = P->first; k <= P->last; k++) {
+        wsprite *s = &r->ws[k]; if (!s->fill.a) continue;
+        float em = s->size_px, half = (s->asc_px - s->desc_px) / 2.f, b;
+        b = cov_bottom(&s->fill, s->y - (s->fill.oy - half)); if (b > y1) y1 = b;
+        int spx = 0, outlined = t->base.stroke.a > 0 && t->base.stroke_w > 0 && !effect_px_quiet(t->base.stroke_w * em, &spx);
+        const cov_t *sc = NULL;
+        if (outlined) { sc = stroke_cov(r, s, spx > 0 ? spx : 1); if (sc) { b = cov_bottom(sc, s->y - (sc->oy - half)); if (b > y1) y1 = b; } }
+        int bpx;
+        if (t->base.shadow.a > 0 && !effect_px_quiet(t->base.shadow_blur * em * 0.5f, &bpx)) {
+            if (!s->blur_cache.a || s->blur_px != bpx) { free(s->blur_cache.a); s->blur_cache.a = NULL; s->blur_px = -1;
+                const cov_t *src = outlined && sc ? stroke_cov(r, s, spx) : &s->fill;
+                if (src && !box_blur(r, src, &s->blur_cache, bpx)) s->blur_px = bpx; }
+            if (s->blur_cache.a) { b = cov_bottom(&s->blur_cache, s->y + t->base.shadow_dy * em - (s->blur_cache.oy - half)); if (b > y1) y1 = b; }
+        }
+        if (t->bg.kind == BG_LINE_BOX) { b = ceilf(s->y + em * 0.62f + t->bg.pad_y * r->em); if (b > y1) y1 = b; }
+        else if (t->bg.kind == BG_WORD_PILL) { b = ceilf(s->y + em * 0.6f + t->bg.pad_y * em); if (b > y1) y1 = b; }
+    }
+    if ((t->bg.kind == BG_BOX || t->bg.kind == BG_PILL) && P->y1 > P->y0) { float b = ceilf(P->y1 + t->bg.pad_y * r->em); if (b > y1) y1 = b; }
+    return y1;
+}
+/* Ink fit (QA F7, #68 F7-R1, #68 O3). The safe area is [safe_y0, safe_y1); ink rows must lie in it (the last ink row is
+ * below floor(safe_y1), the QA #57 measurement convention).
+ *   top edge    (top_center, center): the conservative estimate of phrase_ink (fill marks, outline, outline + blurred
+ *               shadow + offset, backgrounds); a cue whose ink would start above safe_y0 moves down. Unchanged from
+ *               the accepted F7 fix except that the shadow extent composes outline + blur + offset (F7-R1).
+ *   bottom edge (bottom_center, center): the MEASURED exclusive bottom (phrase_ink_bottom); a cue whose ink would reach
+ *               floor(safe_y1) or below moves up by exactly the overshoot (O3).
+ * A cue whose ink is inside both edges is never moved, so frames whose ink was already inside keep their bytes. When a
+ * cue is taller than the safe area the top edge wins (text start visible, as for top_center). Custom positions are as
+ * given (the user placed them). */
 static void ink_fit(bbsi_renderer *r, phrase_t *P, float safe_y0, float safe_y1) {
-    (void)safe_y1;
-    if (r->d->anchor != BBSI_ANCHOR_TOP) return;
+    int an = r->d->anchor;
+    if (an != BBSI_ANCHOR_TOP && an != BBSI_ANCHOR_BOTTOM && an != BBSI_ANCHOR_CENTER) return;
     float top, bot; phrase_ink(r, P, &top, &bot);
     if (top > bot) return;
-    float d = top < safe_y0 ? safe_y0 - top : 0;
+    float d = 0;
+    if (an != BBSI_ANCHOR_BOTTOM && top < safe_y0) d = ceilf(safe_y0 - top);
+    if (d == 0 && an != BBSI_ANCHOR_TOP) {
+        float mb = phrase_ink_bottom(r, P), lim = floorf(safe_y1);
+        if (mb > lim) {
+            d = -(mb - lim);
+            if (top + d < safe_y0 && an == BBSI_ANCHOR_CENTER) d = 0;            /* taller than the safe area: keep the top */
+            else if (top + d < safe_y0) d = -floorf(top - safe_y0 > 0 ? top - safe_y0 : 0);   /* bottom: move up only as far as the top allows */
+        }
+    }
     if (d == 0) return;
-    d = d > 0 ? ceilf(d) : floorf(d);
     for (int k = P->first; k <= P->last; k++) r->ws[k].y += d;
     P->y0 += d; P->y1 += d;
 }
@@ -735,10 +781,19 @@ static void fill_rrect(bbsi_renderer *r, bbsi_frame *dst, float x0, float y0, fl
 }
 
 static word_style merged_style(const bbsi_tpl *t, const wsprite *s, int state) {
-    word_style o = t->base; const word_style *ov[4]; int n = 0;
-    ov[n++] = state == 0 ? &t->st_upcoming : state == 1 ? &t->st_active : &t->st_past;
+    /* PH06-IJ-ADOPT01 (#68 D1, owner-accepted interpretation): Active Word (template states.active, the timing channel)
+     * and Semantic Emphasis (CueWord.highlight -> template states.highlight bound to Style.highlight) are independent
+     * controls. Deterministic rule when both apply to the same word: the emphasis overlay is applied first and the
+     * ACTIVE state over it (question/price overlays keep their place after the timing state), so every property the active state sets (its fill/stroke/scale/glow...) is exactly what a
+     * non-emphasised active word shows - the active word stays visually distinguishable - while emphasis properties the
+     * active state does not set (e.g. an emphasis scale) still apply, and the word returns to its emphasis styling as soon
+     * as it is no longer active. Upcoming/past words: timing state first, then emphasis (unchanged). Before this pass the
+     * emphasis overlay was applied after the active state and replaced its fill (ADOPT01_EVIDENCE SEM4 original FAIL). */
+    word_style o = t->base; const word_style *ov[5]; int n = 0;
+    if (state == 1) { if (s->highlight) ov[n++] = &t->st_highlight; ov[n++] = &t->st_active; }
+    else ov[n++] = state == 0 ? &t->st_upcoming : &t->st_past;
     if (s->question) ov[n++] = &t->st_question;
-    if (s->highlight) ov[n++] = &t->st_highlight;
+    if (s->highlight && state != 1) ov[n++] = &t->st_highlight;
     if (s->price && t->price_style) ov[n++] = &t->st_price;
     for (int i = 0; i < n; i++) {
         const word_style *v = ov[i];

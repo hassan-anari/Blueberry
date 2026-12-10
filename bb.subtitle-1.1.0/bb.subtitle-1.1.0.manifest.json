@@ -1,0 +1,95 @@
+{
+ "schema": 1,
+ "id": "bb.subtitle",
+ "version": "1.1.0",
+ "kind": "native_module",
+ "signing_class": "native",
+ "title": "Blueberry subtitle engine (engineering)",
+ "license": "LicenseRef-Blueberry-pending",
+ "platforms": [
+  "windows-x64"
+ ],
+ "module_abi": 1,
+ "entry": "bb_subtitle.dll",
+ "capabilities": [
+  "subtitle@1"
+ ],
+ "locales": [
+  "fa",
+  "en"
+ ],
+ "core_api": {
+  "min": 1,
+  "max": 1
+ },
+ "archive": {
+  "url": "bb.subtitle-1.1.0.zip",
+  "sha256": "ac5dd6362a06e67d1817166875076365976fe56e05cfaaf6e01e03bb2fe710c9",
+  "bytes": 1212844,
+  "unpacked_bytes": 2961547
+ },
+ "files": [
+  {
+   "path": "SOURCES.txt",
+   "sha256": "c7d43a0fa3cc4597d682a62e66bf78805db4bfb7a460d48874a7e3104f68e2be",
+   "bytes": 318
+  },
+  {
+   "path": "THIRD_PARTY_NOTICES.txt",
+   "sha256": "36653908f552584dfe9798208906f76d7c727b07b3d280cab944efd131fec11e",
+   "bytes": 1391
+  },
+  {
+   "path": "bb_subtitle.dll",
+   "sha256": "05a79857dc848f5dd7af2358e50ebe8d98da14d1cec2ede52e772692ebc3afc3",
+   "bytes": 2918816
+  },
+  {
+   "path": "engine.manifest.json",
+   "sha256": "475c0cad0db713e95381aff158793fcdad7aa7cfc43dee23d50692c91539827b",
+   "bytes": 878
+  },
+  {
+   "path": "licenses/cJSON-LICENSE.txt",
+   "sha256": "a36dda207c36db5818729c54e7ad4e8b0c6fba847491ba64f372c1a2037b6d5c",
+   "bytes": 1084
+  },
+  {
+   "path": "licenses/freetype-FTL.txt",
+   "sha256": "5a5ee54c5001bbad1cdc1a57cc3dd4c42199b2da09d39c7ee41fab002d02967f",
+   "bytes": 6743
+  },
+  {
+   "path": "licenses/freetype-LICENSE.txt",
+   "sha256": "bd36c8b474855fa294c2ec5c184544478ef3720aad37d65a6296a4f264fd2d3b",
+   "bytes": 2149
+  },
+  {
+   "path": "licenses/fribidi-COPYING-LGPL-2.1.txt",
+   "sha256": "32434afcc8666ba060e111d715bfdb6c2d5dd8a35fa4d3ab8ad67d8f850d2f2b",
+   "bytes": 26440
+  },
+  {
+   "path": "licenses/harfbuzz-COPYING.txt",
+   "sha256": "ba8f810f2455c2f08e2d56bb49b72f37fcf68f1f4fade38977cfd7372050ad64",
+   "bytes": 1971
+  },
+  {
+   "path": "licenses/libass-COPYING.txt",
+   "sha256": "f7e30699d02798351e7f839e3d3bfeb29ce65e44efa7735c225464c4fd7dfe9c",
+   "bytes": 755
+  },
+  {
+   "path": "licenses/zlib.txt",
+   "sha256": "845efc77857d485d91fb3e0b884aaa929368c717ae8186b66fe1ed2495753243",
+   "bytes": 1002
+  }
+ ],
+ "source": "https://github.com/hassan-anari/Blueberry",
+ "provenance": {
+  "builder": "engines/subtitle/packaging/make_packages.py",
+  "source_sha": "5a83c716fcfbb142a3f01d8df75b3754bb35872c",
+  "engineering_build": true,
+  "signing": "test fixture key (not a release signature)"
+ }
+}

@@ -1,0 +1,99 @@
+{
+ "schema": 1,
+ "id": "bb.tpl.core",
+ "version": "1.0.0",
+ "kind": "template-pack",
+ "signing_class": "data",
+ "title": "Core subtitle templates (declarative data)",
+ "license": "LicenseRef-Blueberry-pending",
+ "platforms": [
+  "any"
+ ],
+ "locales": [
+  "any"
+ ],
+ "core_api": {
+  "min": 1,
+  "max": 1
+ },
+ "archive": {
+  "url": "bb.tpl.core-1.0.0.zip",
+  "sha256": "e34e7d08c07fb177e8ade83a1ed1ca55b8c1879d64eb1016a4407e39c3995fc4",
+  "bytes": 19449,
+  "unpacked_bytes": 44721
+ },
+ "files": [
+  {
+   "path": "templates/bb.animated-pill/1.0.0/template.json",
+   "sha256": "11d2c494600d7582ea097b1e661117583cf8cc2b21c496385d88d6e8fcb0709d",
+   "bytes": 3503
+  },
+  {
+   "path": "templates/bb.clean-education/1.0.0/template.json",
+   "sha256": "7fa5f72525176b16a8d42fce48929b5a31886122f6a0666cf973067356234176",
+   "bytes": 2987
+  },
+  {
+   "path": "templates/bb.karaoke/1.0.0/template.json",
+   "sha256": "d8ea77986b503e662ebb3add6baa1ac271c0137a785d840481d18ca65e0c570e",
+   "bytes": 2984
+  },
+  {
+   "path": "templates/bb.kinetic-energy/1.0.0/template.json",
+   "sha256": "45af9d98dd4265f4ec1c8e0b850817f44a06a6f35a121a86ad1a0bd95c9763a0",
+   "bytes": 4135
+  },
+  {
+   "path": "templates/bb.layered/1.0.0/template.json",
+   "sha256": "d9af84ba9d959c3c2e929f93e805a00886ce52f9ec1e70c83cf269b0ede74db9",
+   "bytes": 3420
+  },
+  {
+   "path": "templates/bb.neon-glow/1.0.0/template.json",
+   "sha256": "5fa774d01b9441d1cc912bb078ec4c75f91a57f7cd6aa3307c9143d1cf14f61d",
+   "bytes": 3373
+  },
+  {
+   "path": "templates/bb.outline/1.0.0/template.json",
+   "sha256": "817cd5159db29f305f142a7df1c7001cc6885086fe4f2a1f87c0e43e040ce82c",
+   "bytes": 3108
+  },
+  {
+   "path": "templates/bb.phrase-stacking/1.0.0/template.json",
+   "sha256": "109def4fd0ee66cdbe9974de3944b8d5b1af16458008762ed8b1162c5950d569",
+   "bytes": 3177
+  },
+  {
+   "path": "templates/bb.product-price/1.0.0/template.json",
+   "sha256": "e093d4184dd76e1c9691f60348182a16e134d3d433f2d23e727ac759748eea82",
+   "bytes": 3396
+  },
+  {
+   "path": "templates/bb.subject-depth/1.0.0/template.json",
+   "sha256": "969f56bd7be39841dad4411964e20ed720a96b2e071b8e34f278a41124994213",
+   "bytes": 3300
+  },
+  {
+   "path": "templates/bb.viral-bold/1.0.0/template.json",
+   "sha256": "2de56d06e42bfc97917998a49379e90356113934ceb2929d614ab42a8c9afb63",
+   "bytes": 3438
+  },
+  {
+   "path": "templates/bb.word-pop/1.0.0/template.json",
+   "sha256": "f68b822d6a10cb92284e658e3c0df2abebf3c505117fe30a924f01b8a06341d2",
+   "bytes": 3192
+  },
+  {
+   "path": "templates/community.sticker-tilt/1.0.1/template.json",
+   "sha256": "4ba95e4e6e73b3fa95cb9a3c9acb982178327599ffe254c50cbaa0d406690991",
+   "bytes": 4708
+  }
+ ],
+ "source": "https://github.com/hassan-anari/Blueberry",
+ "provenance": {
+  "builder": "engines/subtitle/packaging/make_packages.py",
+  "source_sha": "9e4c1d3f8f017f699bd9bb7088b4d1c106c4dc5b",
+  "engineering_build": true,
+  "signing": "test fixture key (not a release signature)"
+ }
+}

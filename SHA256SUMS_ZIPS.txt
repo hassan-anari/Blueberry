@@ -1,0 +1,2 @@
+d92e35132517f2d31dd26b2baf16fdc92912eb5e7550705433d9ea99815622f2  phase06-subtitle-windows-x64-1.artifact-16424446582.zip
+a9ab9272df1fb1e5e5ee4632f060ec0e418dfaeac59b10d078f0f9e6da72feb6  phase06-qa-subtitle-adopt-evidence-1.artifact-16427347964.zip

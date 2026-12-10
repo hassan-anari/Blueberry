@@ -1,0 +1,1 @@
+05a79857dc848f5dd7af2358e50ebe8d98da14d1cec2ede52e772692ebc3afc3 *phroot/packages/store/bb.subtitle/1.1.0/payload/bb_subtitle.dll

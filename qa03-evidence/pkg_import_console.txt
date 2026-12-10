@@ -1,0 +1,23 @@
+platform=windows-x64 core_api=1 trust=test-fixture key=test-bb-subtitle-ci
+PASS I01  bbf_pkg_open + bbf_pkg_bind_storage on a clean root
+PASS I02a import before any key is trusted is refused :: signer "test-bb-subtitle-ci" is not in the trust store (production trust store is empty: fail-closed, PH02-DEC-009)
+PASS I03a fixture key added with allow=data only
+PASS I03b native module signed by a data-only key is refused :: key "test-bb-subtitle-ci" is not allowed to sign this class (separate native/data trust)
+PASS I02b unsigned offline import refused (BBF_E_UNTRUSTED) :: offline import of an unsigned package refused
+PASS I02c manifest altered after signing is refused :: signature by "test-bb-subtitle-ci" does not verify (tampered or wrong document type)
+PASS I02d nothing installed by the refused imports
+PASS I04a fixture key added with allow=native,data
+PASS I04b import font.base@1.0.0 (signature, archive SHA-256/size, inventory, file hashes)
+PASS I04c import bb.tpl.core@1.0.0 (signature, archive SHA-256/size, inventory, file hashes)
+PASS I04d import bb.subtitle@1.1.0 (signature, archive SHA-256/size, inventory, file hashes)
+PASS I05a bbf_pkg_verify font.base
+PASS I05b bbf_pkg_verify bb.tpl.core
+PASS I05c bbf_pkg_verify bb.subtitle
+font.base active=1 version=1.0.0 dir=D:/a/Blueberry/Blueberry/pmroot/clean/packages\store\font.base\1.0.0\payload
+PASS I06a font.base@1.0.0 active
+ENTRY=D:/a/Blueberry/Blueberry/pmroot/clean/packages\store\bb.subtitle\1.1.0\payload\bb_subtitle.dll
+PASS I06b bbf_pkg_native_entry_ex resolves the installed bb_subtitle.dll as a signed ENGINE package (engine.manifest.json)
+PASS I06c plain bbf_pkg_native_entry refuses the signed engine package (descriptor/table checks required) :: bb.subtitle is a signed engine package: it is handed out only through bbf_pkg_native_entry_ex to a host that verifies the module descriptor and capability tables (1.4.0)
+PKGROOT=D:/a/Blueberry/Blueberry/pmroot/clean/packages
+list={"trust_mode":"test-fixture","trusted_keys":1,"registry_backend":"pkgreg","registry_format":3,"membership":true,"storage_bound":true,"verification_pending":0,"fences":[],"packages":[{"state":"installed","class":"data","kind":"font","source":"offline-import","manifest_sha256":"0993ecd5567fa1cab7ec78bba1690c9bad04d50473466776f3652acd547c9ff3","signer":"test-bb-subtitle-ci","disk_bytes":4156173,"installed_ms":1796920710458,"capabilities":[],"dependencies":[],"id":"font.base","version":"1.0.0","active":true,"loaded":false,"pins":0},{"state":"installed","class":"data","kind":"template-pack","source":"offline-import","manifest_sha256":"e3a06a25001244317918fef3344483004ac248ba2c92d48fdd878f2cf204fcc3","signer":"test-bb-subtitle-ci","disk_bytes":44721,"installed_ms":1796920710481,"capabilities":[],"dependencies":[],"id":"bb.tpl.core","version":"1.0.0","active":true,"loaded":false,"pins":0},{"state":"installed","class":"native","kind":"native_module","source":"offline-import","manifest_sha256":"d30b47065721ad31a2bf21c74aa9eb5aea2961966918a2f2ecd566229440317b","signer":"test-bb-subtitle-ci","disk_bytes":2961547,"installed_ms":1796920710539,"capabilities":["subtitle@1"],"dependencies":[],"id":"bb.subtitle","version":"1.1.0","active":true,"loaded":false,"pins":0}]}
+RESULT pass=17 fail=0

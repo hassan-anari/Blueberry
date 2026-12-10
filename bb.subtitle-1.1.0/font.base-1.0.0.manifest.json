@@ -1,0 +1,95 @@
+{
+ "schema": 1,
+ "id": "font.base",
+ "version": "1.0.0",
+ "kind": "font",
+ "signing_class": "data",
+ "title": "Base fonts (Vazirmatn, Inter, Noto Emoji)",
+ "license": "OFL-1.1",
+ "platforms": [
+  "any"
+ ],
+ "locales": [
+  "fa",
+  "en"
+ ],
+ "core_api": {
+  "min": 1,
+  "max": 1
+ },
+ "archive": {
+  "url": "font.base-1.0.0.zip",
+  "sha256": "6a8db242ca1a9163263ace6a044e36a44bef5c949b41e825391012696b2faa61",
+  "bytes": 2313891,
+  "unpacked_bytes": 4156173
+ },
+ "files": [
+  {
+   "path": "fonts/Inter-Bold.ttf",
+   "sha256": "288316099b1e0a47a4716d159098005eef7c0066921f34e3200393dbdb01947f",
+   "bytes": 420428
+  },
+  {
+   "path": "fonts/Inter-Medium.ttf",
+   "sha256": "97ad806f526e41546d46365bb3a393145f75b7b1568913db74549ad8b8dba872",
+   "bytes": 417300
+  },
+  {
+   "path": "fonts/Inter-OFL.txt",
+   "sha256": "262481e844521b326f5ecd053e59b98c8b2da78c8ee1bdbb6e8174305e54935a",
+   "bytes": 4380
+  },
+  {
+   "path": "fonts/Inter-Regular.ttf",
+   "sha256": "40d692fce188e4471e2b3cba937be967878f631ad3ebbbdcd587687c7ebe0c82",
+   "bytes": 411640
+  },
+  {
+   "path": "fonts/Inter-SemiBold.ttf",
+   "sha256": "78a843fade9d4612a5567302fb595b56976eb5fcebf4fea5a5912d638bafcde3",
+   "bytes": 419744
+  },
+  {
+   "path": "fonts/NotoEmoji-OFL.txt",
+   "sha256": "500bb1ccf43df7bbb522112f9133a52b16e1c35e809632f5d8609b179152de5b",
+   "bytes": 4330
+  },
+  {
+   "path": "fonts/NotoEmoji[wght].ttf",
+   "sha256": "de6c18832938afc99caf132b39d6a30a19bac7f2e812e28db2535b4608d27551",
+   "bytes": 1982596
+  },
+  {
+   "path": "fonts/Vazirmatn-Bold.ttf",
+   "sha256": "f635fdbea28f265de395ba83b4b1570dcf2f58d13c65469e61903b1c2d2ae723",
+   "bytes": 123036
+  },
+  {
+   "path": "fonts/Vazirmatn-Medium.ttf",
+   "sha256": "b986623e4ddef10755e04be39f8ea7bcb1dc08bfe8dd0aa6af395736f256ad4a",
+   "bytes": 122656
+  },
+  {
+   "path": "fonts/Vazirmatn-OFL.txt",
+   "sha256": "17e355067c8284f47743a1ee3b1ef7ff684ff0601eda357f9353b10b3016ab31",
+   "bytes": 4391
+  },
+  {
+   "path": "fonts/Vazirmatn-Regular.ttf",
+   "sha256": "b69fd4c680b8f3f225feabcc655a2c585d97627b8f5f5c0f9985e894069f3a56",
+   "bytes": 122752
+  },
+  {
+   "path": "fonts/Vazirmatn-SemiBold.ttf",
+   "sha256": "3f239d8364c14ee32c46b6839fa197c28958358b82a9673d2c6acc8506d78bc5",
+   "bytes": 122920
+  }
+ ],
+ "source": "https://github.com/hassan-anari/Blueberry",
+ "provenance": {
+  "builder": "engines/subtitle/packaging/make_packages.py",
+  "source_sha": "9e4c1d3f8f017f699bd9bb7088b4d1c106c4dc5b",
+  "engineering_build": true,
+  "signing": "test fixture key (not a release signature)"
+ }
+}

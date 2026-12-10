@@ -220,6 +220,12 @@ int bb_ws_dirty(bb_shell *sh);              /* drafts in the workspace / account
 /* PH03-W01 Content Workspace (bb_shell_content.c): PLAN-01 board, PLAN-04 detail on the canonical content model */
 void bb_view_board(bb_shell *sh);           /* PLAN-01 work/board */
 void bb_view_content(bb_shell *sh);         /* PLAN-04 work/content/:id */
+#ifdef BB_ENG_SUBTITLE_STUDIO
+int bb_ss_topbar(bb_shell *sh, int part);   /* PH06-SS-I01: 0 title (1 when drawn), 1 header actions */
+void bb_view_subtitles(bb_shell *sh);       /* PH06-SS-I01 SUB-01/02/04 Subtitle Studio (engineering configuration only) */
+int bb_ss_view_tab(void);
+void bb_ss_view_set_tab(int tab);
+#endif
 /* open PLAN-04 on an exact content id; rev > 0 = the revision the opener displayed (a mismatch is reported) */
 void bb_content_request(bb_shell *sh, const char *id, long long rev);
 /* tests */

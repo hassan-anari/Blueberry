@@ -171,6 +171,7 @@ static vp_px vp_pixels(cui_ctx *ui, const unsigned char *px, int W, int H) {
 static vp_px vp_headless(void) { int w = 0, h = 0; const unsigned char *px = bb_shell_pixels(g_sh, &w, &h); return vp_pixels(tk_ui(g_sh), px, w, h); }
 static void snapv(const char *name) {
     vp_px v;
+    settle(30);   /* a layout change (a notice above the editor) resizes the canvas: capture once its frame arrived */
     snap(name);
     v = vp_headless();
     STEP("U100.headless_viewport_pixels_match_frame", v.ok, "%s " VP_FMT, name, VP_ARGS(v));

@@ -1067,7 +1067,7 @@ int bb_ss_save(void) {
                 data = doc_data(m, SS_DOC_KIND, SS_PROJ_SCHEMA, g.content_id, g.title);
                 cJSON_Delete(m);
             }
-        } else data = doc_data(g_body, SS_DOC_KIND, SS_DOC_SCHEMA, g.content_id, g.title);
+        }   /* else: data already holds the single compose-request document planned above */
         if (st == BBF_OK && !data) st = BBF_E_FORMAT;
         if (st == BBF_OK) {
             BBF_STRUCT_INIT_HEADER(ref, bbf_rev_ref, 1);

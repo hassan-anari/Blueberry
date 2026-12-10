@@ -34,7 +34,14 @@ Rules engine. Not engine development: `engines/subtitle/**`, `engines/semantic/*
 5. Workflow `phase06-subtitle-studio.yml`: canonical accepted packages (digest-verified), engineering build, functional
    suite, captures, separate deliverable and evidence artifacts.
 
-## Status: READY-FOR-SUBTITLE-STUDIO-I01-ACCEPTANCE (PH06-SS-I01-CONT), 2026-12-10
+## Status: PH06-SS-I02 final product remediation — IN PROGRESS (CI on the candidate pending), 2026-12-11
+Record: [I02_REMEDIATION.md](I02_REMEDIATION.md) (QF-1…QF-6, M1–M5, D, E, F) and [STORAGE_DECISION_D_SS_02.md](STORAGE_DECISION_D_SS_02.md).
+Checkpoints (remote): cp0 `75aaa9c9` baseline d16969a0 merged · cp1 `3cd804a9` PR #109 foundation merged · cp2 `7d321358`
+· cp3 `44c3b108` · candidate: see the PR body (pushed after this file; a commit cannot name its own SHA).
+Local (Linux arm64, not Windows evidence): `ss_studio_ui` 188/0; ASan + UBSan + LSan 188/0 with 0 reports (one real leak
+fixed first). Exact next action: Windows run of `phase06-subtitle-studio` on the candidate, then the shared gates.
+
+## Status (historical): READY-FOR-SUBTITLE-STUDIO-I01-ACCEPTANCE (PH06-SS-I01-CONT), 2026-12-10
 Candidate (exact executable source): **`0f41f4624f73d989e7d9f0ceae2faa8b2a1ba87f`**. Later commits on the branch are
 documentation only (`[skip ci]`). Author evidence; independent acceptance, D-SS-01 and the FA language review are open.
 SS matrix, evidence and findings: [SS_ACCEPTANCE.md](SS_ACCEPTANCE.md). Persistence finding: [PERSISTENCE_DECISION.md](PERSISTENCE_DECISION.md).

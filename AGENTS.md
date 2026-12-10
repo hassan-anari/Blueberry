@@ -21,6 +21,14 @@ Owner-approved development policy, 2026-12-06. Applies to every development, fea
 - Report PASS, FAIL, PARTIAL, BLOCKED and NOT RUN accurately. Distinguish source presence, native execution, synthetic fixtures, live provider calls, Windows CI and physical owner tests. Record exact source SHA, CI run/job URLs, artifact URLs and SHA-256, measurements, limitations and reproducible commands.
 - Preserve project data and immutable referenced package versions. Use declarative data-only templates/assets; approved executable modules require a separate trust boundary. Keep credentials and owner media out of public commits and public artifacts. Validate scope, tenant/brand isolation and recovery before claiming production readiness.
 
+## Separate deliverables and evidence (owner requirement, 2026-12-10)
+
+- For every milestone producing a usable binary, portable build, package, exported deliverable or other generated output, publish the actual deliverable and the verification evidence as **separate downloadable artifacts**. Never place the deliverable and evidence together in one ZIP or other combined archive.
+- A Windows portable deliverable archive contains only what is required to run and distribute that engineering build (including its required runtime files, licences and usage notes); no screenshots, test logs, QA reports, benchmark dumps or evidence folders. Do not mix independent deliverables merely for convenience.
+- Put screenshots, UIA captures, logs, test reports, benchmark data, provenance manifests and reproduction material in separately named evidence artifacts; evidence may be split by platform or configuration. Documentation-only tasks need no artificial executable artifact. Do not upload empty placeholders to satisfy this rule.
+- The final handoff and PR description must link each deliverable and each evidence artifact separately, with the exact source SHA, run/job identity and SHA-256 where applicable. Identify engineering/test-only outputs honestly; never claim signing or release approval.
+- This applies prospectively to current and future handoffs. Preserve earlier artifacts and their hashes; no expensive rebuild solely to repackage historical evidence. If an already-produced archive mixes them, split the existing bytes where possible and record provenance without rebuilding. If artifact upload is unavailable, state the blocker and keep separate paths in the handoff; do not silently substitute a combined archive.
+
 ## Product boundaries
 
 - Native C99/CUI Windows-first, lightweight core, FA/EN UI, Persian-first V1, offline local processing where possible. Optional engines, models, templates and assets are loaded/downloaded on demand. See the current decision register for selection status and exceptions.

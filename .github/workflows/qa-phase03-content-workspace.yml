@@ -107,10 +107,14 @@ jobs:
           tar --exclude=./.git --exclude=./msys2-pkg-cache --exclude=./deps-cache -cf - . | tar -xf - -C "$OV"
           cp "$OV/tests/ui/CMakeLists.txt" "$QT/tests_ui_CMakeLists.reviewed.txt"
           echo 'include(${CMAKE_SOURCE_DIR}/qa/phase03/content-workspace/tests/qa_targets.cmake)' >> "$OV/tests/ui/CMakeLists.txt"
-          diff -u "$QT/tests_ui_CMakeLists.reviewed.txt" "$OV/tests/ui/CMakeLists.txt" | tee evidence/overlay.diff || true
-          test "$(diff "$QT/tests_ui_CMakeLists.reviewed.txt" "$OV/tests/ui/CMakeLists.txt" | grep -c '^>')" = 1
+          # coreutils only (MSYS2 base has no diffutils): reviewed bytes + exactly one appended line
+          a=$(sha256sum < "$QT/tests_ui_CMakeLists.reviewed.txt" | cut -d' ' -f1)
+          b=$(head -n -1 "$OV/tests/ui/CMakeLists.txt" | sha256sum | cut -d' ' -f1)
+          { echo "reviewed tests/ui/CMakeLists.txt sha256=$a"; echo "overlay minus last line sha256=$b"; echo "appended: $(tail -n 1 "$OV/tests/ui/CMakeLists.txt")"; } | tee evidence/overlay.txt
+          test "$a" = "$b"
       - name: Configure + build (warnings as errors)
         run: |
+          set -o pipefail
           cd "$OV"
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=${{ matrix.build_type }} -DBB_WERROR=ON ${{ matrix.extra }} \
             -DBB_DEPS_DIR="$WS/deps-cache" -DBB_SOURCE_SHA=$BB_SHA -DCMAKE_EXE_LINKER_FLAGS="-static" 2>&1 | tee "$WS/evidence/configure.log"

@@ -16,7 +16,7 @@ moved here unchanged. It enters `contracts/` only through the admission steps be
 |---|---|
 | Capability id | `director_view@1` (struct table, `table_abi` 1, `table_min_size` = 8 + 7 function pointers; x64: 64 B) |
 | Declarations | `bbf_director_view_v1.h` in this directory — verbatim CONTRACT_DELTA §9 (Director IR-07), unchanged |
-| Provider | `bb.director` **0.7.0** and later only (descriptor `provides` = `director@1,director_view@1`; signed `engine.manifest.json` lists both). 0.6.0 is never re-emitted: CMake refuses `DIR_ADVERTISE_VIEW` for a version ≤ 0.6.0 |
+| Provider | `bb.director` **0.7.1** (candidate; 0.7.0 superseded) and later only (descriptor `provides` = `director@1,director_view@1`; signed `engine.manifest.json` lists both). 0.6.0 is never re-emitted: CMake refuses `DIR_ADVERTISE_VIEW` for a version ≤ 0.6.0 |
 | Consumers | Director Studio (DIR-03) in the product UI, through `bbf_host_require("director_view@1")`; every session call on a host job of `bb.director` |
 | Semantics | the normative list in the header comment (open/render/pick/edit/commit/close; BGRA8 premultiplied producer-owned frames released exactly once; open session + undelivered frame = active work; NOT_FOUND vs VERIFY on open; exact-base commit, host persists; set_light session-only, DS-08) |
 | Not proposed | GPU in Studio (F4 NO-GO stays), Agent-proposed edits (DS-07 gate), lights in the scene contract (DS-08 decision), production signing |
@@ -44,13 +44,5 @@ Windows x64 workflow `.github/workflows/phase05-director-studio.yml` (run and SH
   package, never re-signed. The workflow compiles the 0.6.0 configuration only to re-run the accepted engine suite.
 - **Packs 1.0.1 reused**: one identity; the producing run re-creates them from `0f17e0b3` and fails unless every file
   equals the canonical accepted bytes (no new pack identity is issued).
-- **0.7.0 candidate**: produced ONCE by run 48607030589 (source `5b5bdbcf…`, archive sha256 `7db530c5aab480…`; full digests in the handoff). That run is designated in
-  the workflow (`CANON_070_RUN_ID`, `CANON_070_SUMS`) and every later run downloads and verifies exactly those bytes; a
-  different 0.7.0 is never emitted. Any engine change after designation requires a new version (0.7.1, …).
-
-## 5. Owner decision requested (finite)
-| Option | Effect |
-|---|---|
-| **A — admit** `director_view@1` as specified (recommended) | steps of §2; DS-01 closes after one focused independent QA of the host resolution on the admitted tree |
-| B — admit with changes | name the changes; the candidate is revised and re-proposed (new engine version) |
-| C — defer | Studio stays engineering-only behind `BB_ENG_DIRECTOR_STUDIO`; DS-01 stays OPEN with this proposal as its input |
+- **0.7.0**: produced once by run 48607030589 (archive `7db530c5…`) — **superseded, not for use** (Windows L005: 3 process handles leaked per load/unload).
+- **0.7.1 candidate**: produced ONCE by run 48618151558 (source `bca282f0…`; archive `23a3efa5b46f897f…`, manifest `8955e228…`, sig `7b97929e…`; full digests in the handoff), pinned in the workflow (`CANON_070_*`); every later run downloads and verifies exactly those bytes. Any engine change requires a new version.

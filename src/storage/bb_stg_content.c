@@ -4,6 +4,7 @@
  * functions); Phase 02 keeps only identity/title/status (feature fields are Phase 03 extensions via new migrations). */
 #include "bb_stg_internal.h"
 #include "bb_stg_sync_internal.h"
+#include "bb_stg_policy.h"
 #include <string.h>
 
 #define SNAPSHOT_SQL "json_object('id',id,'title',title,'status',status,'rev',rev,'created_ms',created_ms,'updated_ms',updated_ms,'deleted_ms',deleted_ms)"
@@ -227,6 +228,21 @@ static int purged_rev(bbf_store *s, const char *content_id, int64_t rev) {
     return p;
 }
 
+/* PH03-W02-I02-R01 B-3 (OD-PL-04): a linked workspace has no server-authoritative approval until W-5. Every admitted
+ * approval entry point, legacy (bbf_approval_grant/check) and 1.4.0 (bbf_approval_grant_ref/check_ref), refuses to
+ * grant and never reports an approval as valid there: BBF_E_UNSUPPORTED "linked_approval_unavailable". Existing approval
+ * records are kept untouched (history; bb_content_approval_state_json lists them), revocation stays available. */
+static int linked_unavailable(bbf_store *s) {
+#ifdef BB_STG_TEST_HOOKS
+    if (s->test_linked_approval_primitives) return 0;   /* test fixtures: pre-R01 linked approval records (binding layer) */
+#endif
+    return s->schema >= BB_STG_SCHEMA_SYNC && bb_stg_sync_active(s);
+}
+#ifdef BB_STG_TEST_HOOKS
+void bb_stg_test_linked_approval_primitives(bbf_store *s, int on) { if (s) s->test_linked_approval_primitives = on; }
+#endif
+#define LINKED_REFUSAL(err) bbf_err((err), BBF_E_UNSUPPORTED, "storage", "linked_approval_unavailable: approval of linked content needs server-authoritative approval")
+
 int bbf_approval_grant(bbf_store *s, const bbf_scope *sc, const char *content_id, int64_t content_rev, const char *approver,
                       char out_id[37], bbf_error *err) {
     int rc;
@@ -237,6 +253,8 @@ int bbf_approval_grant(bbf_store *s, const bbf_scope *sc, const char *content_id
         return bbf_err(err, BBF_E_ARG, "storage", "invalid approval");
     rc = locate(s, sc, "content_item", content_id, err);
     if (rc) return rc;
+    if (s->schema >= BB_STG_SCHEMA_SYNC && (rc = bb_stg_authz(s, "approve", err))) return rc;   /* PH03-W02-I02 P-01 */
+    if (linked_unavailable(s)) return LINKED_REFUSAL(err);   /* PH03-W02-I02-R01 B-3 (OD-PL-04, W-5) */
     if (purged_rev(s, content_id, content_rev)) return bbf_err(err, BBF_E_STATE, "storage", "revision payload was purged: it cannot be approved");
     if (bb_stg_uuid(out_id)) return bbf_err(err, BBF_E_INTERNAL, "storage", "no OS randomness for ids");
     rc = bb_stg_wbegin(s, err);
@@ -257,12 +275,18 @@ int bbf_approval_revoke(bbf_store *s, const bbf_scope *sc, const char *approval_
     if (!bb_stg_valid_id(approval_id)) return bbf_err(err, BBF_E_ARG, "storage", "invalid approval id");
     rc = locate(s, sc, "approval", approval_id, err);
     if (rc) return rc;
+    if (s->schema >= BB_STG_SCHEMA_SYNC && (rc = bb_stg_authz(s, "approve", err))) return rc;   /* PH03-W02-I02 P-01 */
     rc = bb_stg_wbegin(s, err);
     if (rc) return rc;
     rc = bb_stg_step_done(bb_stg_prep(s->db, "UPDATE approval SET revoked_ms=? WHERE id=? AND workspace_id=? AND brand_id=? AND revoked_ms IS NULL",
                                       "Isss", bbf_unix_ms(), approval_id, sc->workspace_id, sc->brand_id));
     if (rc) rc = bb_stg_map(s->db, rc, err, "revoke approval");
     else if (sqlite3_changes(s->db) != 1) rc = bbf_err(err, BBF_E_STATE, "storage", "approval already revoked");
+    if (!rc) {   /* PH03-W02-I02 D-03: revoking the last effective approval of an approved head demotes it in this transaction */
+        char *cid = bb_stg_query_json(s->db, "SELECT content_id FROM approval WHERE id=?", "s", approval_id);
+        if (cid) { s->authz_checked = 1; rc = bb_stg_after_revoke(s, sc, cid, err); s->authz_checked = 0; }
+        bbf_free(cid);
+    }
     return bb_stg_wend(s, rc, err);
 }
 
@@ -279,6 +303,7 @@ int bbf_approval_check(bbf_store *s, const bbf_scope *sc, const char *approval_i
     sqlite3_finalize(st);
     if (!found) return locate(s, sc, "approval", approval_id, err);
     if (revoked) return bbf_err(err, BBF_E_STATE, "storage", "approval was revoked");
+    if (linked_unavailable(s)) return LINKED_REFUSAL(err);   /* R01 B-3: never valid on a linked store */
     if (bound != head) return bbf_err(err, BBF_E_CONFLICT, "storage", "stale approval: bound to rev %lld, content is at rev %lld", (long long)bound, (long long)head);
     if (s->schema >= 6) {
         /* O-3: the entity RevisionRef is authoritative. An approval bound to (rev, sha256) is valid only while the content's
@@ -344,6 +369,8 @@ int bb_approval_grant_ref(bbf_store *s, const bbf_scope *sc, const char *content
         return bbf_err(err, BBF_E_ARG, "storage", "invalid approval");
     rc = locate(s, sc, "content_item", content_id, err);
     if (rc) return rc;
+    if (!s->authz_checked && (rc = bb_stg_authz(s, "approve", err))) return rc;   /* PH03-W02-I02 P-01 */
+    if (linked_unavailable(s)) return LINKED_REFUSAL(err);   /* R01 B-3 (bb_content_approve refuses before reaching here) */
     rc = bb_stg_wbegin(s, err);
     if (rc) return rc;
     st = bb_stg_prep(s->db, "SELECT rev, sha256, deleted_ms IS NOT NULL FROM entity_head WHERE kind='content_item' AND id=? AND workspace_id=?"
@@ -415,6 +442,7 @@ int bb_approval_check_ref(bbf_store *s, const bbf_scope *sc, const char *approva
         if (out_sha) snprintf(out_sha, 65, "%s", bsha);
     }
     if (revoked) return bbf_err(err, BBF_E_STATE, "storage", "approval was revoked");
+    if (linked_unavailable(s)) return LINKED_REFUSAL(err);   /* R01 B-3: never valid on a linked store (out_bound kept: provenance) */
     if (!bound) return bbf_err(err, BBF_E_STATE, "storage", "approval has no RevisionRef binding (legacy counter-only approval)");
     if (purged) return bbf_err(err, BBF_E_STATE, "storage", "approval refers to a purged revision");
     if (!hfound || hdel) return bbf_err(err, BBF_E_STATE, "storage", "approved content no longer has a live head");

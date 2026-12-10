@@ -13,8 +13,10 @@
 #include "bbf/bbf_storage.h"
 #include "bbf/bbf_storage_ext.h"
 #include "bbf/bbf_storage_sync.h"
+#include "../../src/storage/bb_stg_policy.h"   /* PH03-W02-I02 test migration: fixture stages via the canonical paths */
 #include <cJSON.h>
 #include <stdlib.h>
+#include <string.h>
 #include <direct.h>
 #ifndef BB_TEST_WORK_DIR
 #define BB_TEST_WORK_DIR "."
@@ -75,20 +77,48 @@ static char *brief(const char *cid, const char *topic, const char *goal, const c
     cJSON_free(t);
     return r;
 }
+/* PH03-W02-I02 (D-02/D-03) test migration: /stage is no longer written by bbf_entity_update. The fixture writes the
+ * other members with the stage unchanged, then walks the canonical user edges (bb_content_stage_set) and approves through
+ * the atomic approval path. "scheduled" is a server-only state (publication service) and can no longer be written by a
+ * local fixture; that card now shows the reachable "approved" stage instead. */
+static void head_ref(bbf_store *s, const bbf_scope *sc, const char *id, bb_rev_ref *r) {
+    char *j = bbf_entity_get_json(s, sc, "content_item", id, NULL);
+    cJSON *o = j ? cJSON_Parse(j) : NULL, *rv = o ? cJSON_GetObjectItem(o, "rev") : NULL, *h = o ? cJSON_GetObjectItem(o, "sha256") : NULL;
+    memset(r, 0, sizeof *r);
+    r->rev = cJSON_IsNumber(rv) ? (int64_t)rv->valuedouble : 0;
+    if (cJSON_IsString(h)) bbf_strlcpy(r->sha256, h->valuestring, sizeof r->sha256);
+    cJSON_Delete(o);
+    bbf_free(j);
+}
 static void item(bbf_store *s, const bbf_scope *sc, const char *title, const char *stage, const char *format, char id[37]) {
+    static const char *const path[] = {"scripting", "pre_production", "filming", "editing", "review", NULL};
     char *d = doc2("title", title, "stage", "draft");
+    bb_rev_ref r;
+    bbf_error e;
+    int i;
     CHECK_EQ_INT(create(s, sc, "content_item", d, id), BBF_OK);
     bbf_free(d);
-    if (strcmp(stage, "draft") || format) {
+    if (format) {
         cJSON *o = cJSON_CreateObject();
         char *t;
         cJSON_AddStringToObject(o, "title", title);
-        cJSON_AddStringToObject(o, "stage", stage);
-        if (format) cJSON_AddStringToObject(o, "format", format);
+        cJSON_AddStringToObject(o, "stage", "draft");
+        cJSON_AddStringToObject(o, "format", format);
         t = cJSON_PrintUnformatted(o);
         cJSON_Delete(o);
         CHECK_EQ_INT(update(s, sc, "content_item", id, t), BBF_OK);
         cJSON_free(t);
+    }
+    if (!strcmp(stage, "scheduled")) stage = "approved";
+    head_ref(s, sc, id, &r);
+    if (!strcmp(stage, "planned")) { CHECK_EQ_INT(bb_content_stage_set(s, sc, id, r.rev, r.sha256, "planned", &r, NULL, &e), BBF_OK); return; }
+    for (i = 0; strcmp(stage, "draft") && path[i]; i++) {
+        CHECK_EQ_INT(bb_content_stage_set(s, sc, id, r.rev, r.sha256, path[i], &r, NULL, &e), BBF_OK);
+        if (!strcmp(stage, path[i])) return;
+    }
+    if (!strcmp(stage, "approved")) {
+        char appr[37];
+        CHECK_EQ_INT(bb_content_approve(s, sc, id, r.rev, r.sha256, "owner", &r, appr, NULL, &e), BBF_OK);
     }
 }
 
@@ -177,6 +207,7 @@ int main(void) {
     /* a linked workspace with one acknowledged history and one server refusal (storage-level results, NO server) */
     CHECK_EQ_INT(bbf_sync_link(wa, "0a0a0a0a-0000-4000-8000-0000000000a1", "0b0b0b0b-0000-4000-8000-0000000000b1",
                                "0d0d0d0d-0000-4000-8000-0000000000d1", &e), BBF_OK);
+    CHECK_EQ_INT(bb_store_set_authority(wa, "admin", 1, "0a0a0a0a-0000-4000-8000-0000000000a1", 0, &e), BBF_OK);   /* R01 B-2: link alone = unknown until /me; the composition root's role */
     for (i = 0; i < 60; i++) {
         char *req = bbf_sync_push_begin(wa, &s1, bbf_unix_ms(), 25, &e);
         cJSON *rq = req ? cJSON_Parse(req) : NULL, *ops = rq ? cJSON_GetObjectItem(rq, "ops") : NULL, *op;

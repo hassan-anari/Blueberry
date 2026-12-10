@@ -183,5 +183,74 @@ int bb_approval_grant_ref(bbf_store *s, const bbf_scope *sc, const char *content
 int bb_approval_check_ref(bbf_store *s, const bbf_scope *sc, const char *approval_id, int64_t *out_rev, char out_sha256[65],
                           bbf_error *err);
 
+/* ---------------------------------------------------------------- PH03-W02-I01: exact revision read, restore, undo
+ * (Content Domain R-01/R-02; design #78 REVISION_AND_UNDO; owner disposition #79 OD-RU-01/02/03). STORAGE-PRIVATE:
+ * not part of native contract 1.5.0. The proposed public form is isolated in include/bbf/bbf_storage_revision.h and
+ * docs/development/phase03/workstreams/W02-I01-revision-restore/INTERFACE_DELTA.md (not adopted).
+ *
+ * Revision identity is (kind, id, rev, sha256): a rev number alone is ambiguous before acknowledgement, so every
+ * function below REQUIRES the digest. Scope rules are those of bb_entity_get_json (another brand -> BBF_E_FORBIDDEN;
+ * absent or another workspace -> BBF_E_NOT_FOUND); the revision row itself must also lie in the caller's scope.
+ * Nothing here reads remote_revision, reconstructs a payload or contacts the server.
+ *
+ * Revision state (exactly one):
+ *   available    stored payload present and SHA-256(JCS(data)) equals the recorded sha256
+ *   tombstone    the delete revision (op delete): no payload by definition; never restorable (no resurrection)
+ *   purged       payload removed by retention (payload_purged = 1); identity and digest kept
+ *   mismatched   payload present but no longer hashes to the recorded digest: never returned, never restored
+ *   unavailable  no such (rev, sha256) stored on this device for this entity (e.g. only on the server)
+ * Workspace schema 9 (m0009) is required by restore/undo (provenance); the reads need schema 5. */
+#define BB_STG_SCHEMA_PROVENANCE 9
+/* state of one exact revision; out_state receives one of the tokens above; BBF_OK for every state (including
+ * unavailable) once the entity itself is in scope */
+int bb_entity_revision_state(bbf_store *s, const bbf_scope *sc, const char *kind, const char *id, int64_t rev,
+                             const char *sha256, char out_state[16], bbf_error *err);
+/* {"kind","id","rev","sha256","parent_rev"|null,"parent_sha256"|null,"op","origin","op_id"|null,"origin_device_id"|null,
+ *  "created_at","changed_fields"|null,"state":<state>,"payload":"present"|"purged"|"tombstone","data":{..}|null,
+ *  "is_head":bool,"acknowledged":true|false|null,"provenance":{..}|null}
+ * data is the stored document verbatim (unknown members kept) and only when state is available. acknowledged: true when
+ * this exact revision lies on the acknowledged chain (entity_head.synced_rev/synced_sha256 and its parents), false when
+ * it does not (or nothing was acknowledged), null when the stored chain cannot prove either (a missing link): never
+ * guessed. provenance: the m0009 row of this revision ({"action","source":{"rev","sha256"}|null,"base":{"rev","sha256"},
+ * "actor","kept_fields":[..],"op_id"|null,"created_at"}) or null.
+ * Errors: unavailable -> BBF_E_NOT_FOUND ("unavailable"); mismatched -> BBF_E_VERIFY; purged and tombstone are NOT
+ * errors (state tells, data null). */
+char *bb_entity_revision_get_json(bbf_store *s, const bbf_scope *sc, const char *kind, const char *id, int64_t rev,
+                                  const char *sha256, bbf_error *err);
+/* R-02 (additive, without changing bb_entity_history_json of contract 1.5.0): the history rows of bb_entity_history_json
+ * plus "payload":"present"|"purged"|"tombstone" and "provenance":{"action","source_rev"|null,"source_sha256"|null,
+ * "base_rev","base_sha256"}|null (schema >= 9; null below). Lets a UI disable Compare/Restore on purged/tombstone rows
+ * without a read. A digest mismatch is detected only by the exact read (state "mismatched"). */
+char *bb_entity_history_ex_json(bbf_store *s, const bbf_scope *sc, const char *kind, const char *id, bbf_error *err);
+/* compare primitive: BBF_OK when the live head is exactly (rev, sha256); BBF_E_CONFLICT ("stale_base") when the head
+ * is another revision; BBF_E_STATE ("deleted") when the head is a tombstone. out_head (may be NULL) receives the head
+ * ref whenever the entity is in scope, else is cleared. */
+int bb_entity_head_check(bbf_store *s, const bbf_scope *sc, const char *kind, const char *id, int64_t rev, const char *sha256,
+                         bb_rev_ref *out_head, bbf_error *err);
+/* manual restore: ONE transaction (BEGIN IMMEDIATE): the head must be exactly (base_rev, base_sha256) (else
+ * BBF_E_CONFLICT "stale_base", BBF_E_STATE "deleted"); the source (source_rev, source_sha256) must be available
+ * (unavailable -> BBF_E_NOT_FOUND, purged/tombstone -> BBF_E_STATE, mismatched -> BBF_E_VERIFY); merge.v1 immutable
+ * fields must be equal in source and head (else BBF_E_STATE "immutable_differs", nothing written); stage-controlled
+ * fields (content_item /stage, /legacy_status) are taken from the head, never from the source; a result equal to the
+ * head is BBF_E_STATE ("no_change"). Kinds workspace, brand and approval are BBF_E_UNSUPPORTED (their lifecycle is
+ * not a document restore). Success writes the new revision (rev = base_rev + 1, origin local, the Phase 02 projection,
+ * the outbox op when linked) and its provenance row (action restore) in the same transaction. actor: 1..200 bytes.
+ * Approvals are never touched: an approval bound to any earlier revision stays bound to it (no equal-digest rebinding,
+ * OD-RU-01). Nothing is retried. Out-parameters are cleared on every failure. */
+int bb_entity_restore(bbf_store *s, const bbf_scope *sc, const char *kind, const char *id, int64_t source_rev,
+                      const char *source_sha256, int64_t base_rev, const char *base_sha256, const char *actor, bb_rev_ref *out,
+                      char out_op_id[37], bbf_error *err);
+/* compare-and-apply undo of ONE exactly identified applied change (applied = the result ref the applier recorded):
+ * ONE transaction; the head must still be exactly applied (else BBF_E_CONFLICT "target_changed_since_apply", nothing
+ * written: also when only a later edit of other fields moved it, and for the undo of a create). expect_prev_rev /
+ * expect_prev_sha256 (0/NULL = not checked) must equal the applied revision's parent (else BBF_E_CONFLICT
+ * "previous_mismatch"). applied op create -> the entity is tombstoned (base = applied); applied op update -> the parent
+ * payload is restored under the same rules as bb_entity_restore (stage-controlled fields kept from the head; parent
+ * purged/mismatched/unavailable refused; "nothing_to_undo" when only stage-controlled fields changed); applied op
+ * delete -> BBF_E_STATE ("not_undoable": no resurrection). Provenance action undo (source = parent, NULL for a create). */
+int bb_entity_undo(bbf_store *s, const bbf_scope *sc, const char *kind, const char *id, int64_t applied_rev,
+                   const char *applied_sha256, int64_t expect_prev_rev, const char *expect_prev_sha256, const char *actor,
+                   bb_rev_ref *out, char out_op_id[37], bbf_error *err);
+
 BBF_EXTERN_C_END
 #endif

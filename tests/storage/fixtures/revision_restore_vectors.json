@@ -1,0 +1,196 @@
+{
+ "generator": "tests/storage/fixtures/gen_revision_restore_vectors.py",
+ "content_id": "c1c1c1c1-0000-4000-8000-000000000001",
+ "cases": [
+  {
+   "name": "V1_title_format_restored_stage_kept",
+   "kind": "content_item",
+   "source": {
+    "title": "پیش‌نویس اول",
+    "stage": "draft",
+    "format": "reel",
+    "tags": [
+     "launch"
+    ]
+   },
+   "source_sha256": "a1c4ac3bd92a370cfe04dcab826539b1b49542d7cf2fc29c458dfb4b270d2b0f",
+   "head": {
+    "title": "Second take",
+    "stage": "review",
+    "format": "carousel",
+    "tags": []
+   },
+   "head_sha256": "ee42038b337321d8a0be3baf42ac0447212dcdaeab3de7af400c2e1853eca542",
+   "outcome": "restored",
+   "result": {
+    "title": "پیش‌نویس اول",
+    "stage": "review",
+    "format": "reel",
+    "tags": [
+     "launch"
+    ]
+   },
+   "result_sha256": "96ddd483b9d43fb4bc79cce9efff00ffc9781b00be03be6e71c7ae2ac713ea76",
+   "kept_fields": [
+    "/stage"
+   ]
+  },
+  {
+   "name": "V2_legacy_status_absent_in_head",
+   "kind": "content_item",
+   "source": {
+    "title": "A",
+    "stage": "draft",
+    "legacy_status": "idea"
+   },
+   "source_sha256": "8debfd218604cfcbbed0a60dd6e8d15250b176ebd05867bf5bab9bb486a307e4",
+   "head": {
+    "title": "B",
+    "stage": "draft"
+   },
+   "head_sha256": "a6ac3e2a617e424b23f1ae79fc6c6e2a1b73ecc2c2014e4f2695db8febe220b6",
+   "outcome": "restored",
+   "result": {
+    "title": "A",
+    "stage": "draft"
+   },
+   "result_sha256": "ae9ebca02a3d07a1f6c8dfaee6e0b721799b45d153e86115762a19e1f5ef6c3c",
+   "kept_fields": [
+    "/legacy_status"
+   ]
+  },
+  {
+   "name": "V3_stage_and_legacy_status_from_head",
+   "kind": "content_item",
+   "source": {
+    "title": "A",
+    "stage": "draft"
+   },
+   "source_sha256": "ae9ebca02a3d07a1f6c8dfaee6e0b721799b45d153e86115762a19e1f5ef6c3c",
+   "head": {
+    "title": "B",
+    "stage": "scripting",
+    "legacy_status": "wip"
+   },
+   "head_sha256": "eb20f8d63b3ac5721943cc593273404396ee9997d264bb588aca1a236fd22fbf",
+   "outcome": "restored",
+   "result": {
+    "title": "A",
+    "stage": "scripting",
+    "legacy_status": "wip"
+   },
+   "result_sha256": "b2f4e983d4f8c03a596d14ad8ced52ab8bc7e03bca5dde9ed79cd829c45065ed",
+   "kept_fields": [
+    "/stage",
+    "/legacy_status"
+   ]
+  },
+  {
+   "name": "V4_only_stage_differs_no_change",
+   "kind": "content_item",
+   "source": {
+    "title": "Same",
+    "stage": "draft"
+   },
+   "source_sha256": "9ccae737542437a71924826cb446b537d4f9f6dfce8ce2e698b6ea5622a07e61",
+   "head": {
+    "title": "Same",
+    "stage": "review"
+   },
+   "head_sha256": "d4813eaa90aca2149f2b2222c51f9245dbe496502698849e5d622ff09036b304",
+   "outcome": "no_change"
+  },
+  {
+   "name": "V5_document_body_restored",
+   "kind": "document",
+   "source": {
+    "content_id": "c1c1c1c1-0000-4000-8000-000000000001",
+    "doc_kind": "script",
+    "schema": "blueberry.script.v1",
+    "title": "v1",
+    "body": {
+     "lines": [
+      "سلام",
+      "hello"
+     ]
+    }
+   },
+   "source_sha256": "65c4276178b3b0e8443cad0259da40e5805a4f989d0c4f83d5663c524a625c78",
+   "head": {
+    "content_id": "c1c1c1c1-0000-4000-8000-000000000001",
+    "doc_kind": "script",
+    "schema": "blueberry.script.v1",
+    "title": "v2",
+    "body": {
+     "lines": [
+      "changed"
+     ]
+    }
+   },
+   "head_sha256": "0facaef57a481a2627c0e1f62d326c0fce5b03a603f3118abb58b40b8b9c8f2d",
+   "outcome": "restored",
+   "result": {
+    "content_id": "c1c1c1c1-0000-4000-8000-000000000001",
+    "doc_kind": "script",
+    "schema": "blueberry.script.v1",
+    "title": "v1",
+    "body": {
+     "lines": [
+      "سلام",
+      "hello"
+     ]
+    }
+   },
+   "result_sha256": "65c4276178b3b0e8443cad0259da40e5805a4f989d0c4f83d5663c524a625c78",
+   "kept_fields": []
+  },
+  {
+   "name": "V6_document_doc_kind_differs",
+   "kind": "document",
+   "source": {
+    "content_id": "c1c1c1c1-0000-4000-8000-000000000001",
+    "doc_kind": "note",
+    "schema": "blueberry.note.v1",
+    "title": "n",
+    "body": {}
+   },
+   "source_sha256": "03515953728ba4558df054c2d1220d93453bf028a8142af0543cc88141a5f24b",
+   "head": {
+    "content_id": "c1c1c1c1-0000-4000-8000-000000000001",
+    "doc_kind": "script",
+    "schema": "blueberry.script.v1",
+    "title": "s",
+    "body": {}
+   },
+   "head_sha256": "45cccdfab454ffcf7947f98877af86fff22f4df051f47ebc789e898b0044369a",
+   "outcome": "immutable_differs",
+   "field": "/doc_kind"
+  },
+  {
+   "name": "V7_brief_restored",
+   "kind": "brief",
+   "source": {
+    "content_id": "c1c1c1c1-0000-4000-8000-000000000001",
+    "topic": "موضوع",
+    "goal": "reach",
+    "hook": "first hook"
+   },
+   "source_sha256": "478a9808bb54b1bb0b0eb87b79f2dcf5522ecf685b24ff6536a1bee0e54ac01c",
+   "head": {
+    "content_id": "c1c1c1c1-0000-4000-8000-000000000001",
+    "topic": "topic 2",
+    "goal": "reach"
+   },
+   "head_sha256": "bae8d2e74bc309cf4930b6ad7ed624512fce6e28141986a9fe95240311a8c0ac",
+   "outcome": "restored",
+   "result": {
+    "content_id": "c1c1c1c1-0000-4000-8000-000000000001",
+    "topic": "موضوع",
+    "goal": "reach",
+    "hook": "first hook"
+   },
+   "result_sha256": "478a9808bb54b1bb0b0eb87b79f2dcf5522ecf685b24ff6536a1bee0e54ac01c",
+   "kept_fields": []
+  }
+ ]
+}

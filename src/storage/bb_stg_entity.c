@@ -5,6 +5,7 @@
 #include "bb_stg_internal.h"
 #include "bb_stg_json.h"
 #include "bb_stg_sync_internal.h"
+#include "bb_stg_policy.h"
 #include <stdlib.h>
 #include <string.h>
 #define BB_STG_M0005_MACROS_ONLY
@@ -92,6 +93,7 @@ static const char *const *immutable_of(const char *kind) {
     if (!strcmp(kind, "approval")) return IMM_APPROVAL;
     return NULL;
 }
+const char *const *bb_stg_immutable_fields(const char *kind) { return kind ? immutable_of(kind) : NULL; }
 static size_t cp_len(const char *s) {   /* code points of valid UTF-8 */
     size_t n = 0;
     for (; *s; s++) if (((unsigned char)*s & 0xC0) != 0x80) n++;
@@ -406,7 +408,13 @@ int bb_stg_entity_write(bbf_store *s, const bbf_scope *sc, const char *kind, con
     bb_stg_rev_in r;
     int create = !strcmp(op, "create"), del = !strcmp(op, "delete"), rc = BBF_OK;
     int64_t now = bbf_unix_ms();
+    char *policy_doc = NULL;
     if (out_op_id) out_op_id[0] = 0;
+    /* PH03-W02-I02 P-01: the store's authority before any content outcome (every local writer passes here) */
+    if (s->schema >= BB_STG_SCHEMA_SYNC && !s->authz_checked) {
+        rc = bb_stg_authz(s, !strcmp(kind, "approval") ? "approve" : !strcmp(kind, "brand") ? "manage_brand" : del ? "delete" : "write", err);
+        if (rc) return rc;
+    }
     bb_stg_head_load(s, kind, id, &h);
     if (create) {
         if (h.found) { bb_stg_head_free(&h); return bbf_err(err, BBF_E_CONFLICT, "storage", "already_exists: %s %s exists (ids are never reused)", kind, id); }
@@ -416,6 +424,10 @@ int bb_stg_entity_write(bbf_store *s, const bbf_scope *sc, const char *kind, con
         if (h.rev != base_rev || (base_sha && strcmp(base_sha, h.sha256)))
             { rc = bbf_err(err, BBF_E_CONFLICT, "storage", "stale_base: base rev %lld, head rev %lld", (long long)base_rev, (long long)h.rev); bb_stg_head_free(&h); return rc; }
     }
+    /* PH03-W02-I02 D-01/D-02/D-03 + brief uniqueness: may refuse, rewrite /stage (demotion) or demote a parent first */
+    rc = bb_stg_policy_write(s, sc, kind, id, op, origin, &h, data_json, &policy_doc, err);
+    if (rc) { bb_stg_head_free(&h); return rc; }
+    if (policy_doc) data_json = policy_doc;
     if (!del) {
         char perr[96];
         if (!data_json || strlen(data_json) > BB_STG_ENTITY_MAX_BYTES) { bb_stg_head_free(&h); return bbf_err(err, BBF_E_ARG, "storage", "entity data missing or larger than %u bytes", (unsigned)BB_STG_ENTITY_MAX_BYTES); }
@@ -456,7 +468,7 @@ int bb_stg_entity_write(bbf_store *s, const bbf_scope *sc, const char *kind, con
         }
         if (!rc && out) { out->rev = r.rev; bbf_strlcpy(out->sha256, sha, sizeof out->sha256); }
     }
-    bb_json_free(d); bb_json_free(bd); bbf_free(canon); bbf_free(changed); bb_stg_head_free(&h);
+    bb_json_free(d); bb_json_free(bd); bbf_free(canon); bbf_free(changed); bb_stg_head_free(&h); bbf_free(policy_doc);
     return rc;
 }
 
@@ -778,6 +790,7 @@ int bb_autosave_save(bbf_store *s, const bbf_scope *sc, const char *kind, const 
     if (!bb_stg_kind_valid(kind) || !strcmp(kind, "workspace") || !bb_stg_valid_id(id) || !base_sha256 || !data_json)
         return bbf_err(err, BBF_E_ARG, "storage", "invalid autosave");
     if (strlen(data_json) > BB_STG_ENTITY_MAX_BYTES) return bbf_err(err, BBF_E_ARG, "storage", "draft too large");
+    if ((rc = bb_stg_authz(s, "write", err))) return rc;   /* PH03-W02-I02 P-01 */
     d = bb_json_parse(data_json, strlen(data_json), NULL, 0);
     if (!d || d->t != BB_JOBJ) { bb_json_free(d); return bbf_err(err, BBF_E_FORMAT, "storage", "draft must be a JSON object"); }
     bb_json_free(d);

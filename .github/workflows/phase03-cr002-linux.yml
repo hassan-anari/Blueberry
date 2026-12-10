@@ -22,6 +22,8 @@ on:
       - "contracts/**"
       - "tools/contracts/**"
       - ".github/workflows/phase03-cr002-linux.yml"
+      - "tools/ci/dll13_*.py"
+      - "tools/ci/test_dll13_*.py"
 concurrency:
   group: phase03-cr002-linux-${{ inputs.ref || github.ref }}
   cancel-in-progress: true
@@ -69,19 +71,21 @@ jobs:
           rc=${PIPESTATUS[0]}
           set -e
           grep -E "tests passed|\*\*\*Failed|\*\*\*Timeout|\*\*\*Exception" evidence/ctest.log | tee evidence/summary.txt || true
-          # qa_dll DLL-13 measures private-byte growth over 150 load/unload cycles; under ASan the allocator quarantine and
-          # per-dlopen shadow/metadata make that number meaningless (first ASan run 48420377153: +4.4 MB, every other
-          # retention count flat). It is classified SANITIZER-ENVIRONMENT here only when it is the sole failing check of
-          # qa_dll and qa_dll the sole failing test; DLL-13 stays authoritative on Windows (phase03-build).
-          if [ $rc != 0 ]; then
-            failed=$(grep -E "^ *[0-9]+/[0-9]+ Test +#[0-9]+: " evidence/ctest.log | grep -vE " Passed " | sed -E 's/.*Test +#[0-9]+: ([^ ]+).*/\1/' | sort -u || true)
-            dllfails=$(grep -E "^[0-9]+: \[FAIL\] dll/" evidence/ctest.log | sed -E 's/.*\[FAIL\] (dll\/DLL-[0-9]+).*/\1/' | sort -u || true)
-            echo "failed tests: $failed" | tee -a evidence/summary.txt
-            if [ "$failed" = "qa_dll" ] && [ "$dllfails" = "dll/DLL-13" ]; then
-              echo "SANITIZER-ENVIRONMENT: qa_dll DLL-13 (private-byte growth under ASan); not a pass, not counted as a failure here" | tee -a evidence/summary.txt
+          # G-4 (D-CR002-QA01-06): DLL-13 under ASan is a DIAGNOSTIC classification, never a pass. tools/ci/dll13_classify.py
+          # accepts the run only when qa_dll DLL-13 is the sole failing check of the sole failing test, no sanitizer report
+          # exists, threads/modules are unchanged and handles not grown, and private growth is in (0, 8 MiB] (diagnostic
+          # cap, not an acceptance threshold). It stays reported as FAIL (inconclusive); the strict controls are the
+          # linux-native job below and phase03-build on Windows, where DLL-13 must PASS its original < 1 MiB criterion.
+          python3 tools/ci/test_dll13_classify.py | tee evidence/dll13_classify_selftest.txt
+          if python3 tools/ci/dll13_classify.py evidence/ctest.log | tee evidence/dll13.txt; then
+            if grep -q "dll13_classification=SANITIZER-DIAGNOSTIC" evidence/dll13.txt; then
+              echo "::warning::qa_dll DLL-13 FAIL under ASan classified SANITIZER-DIAGNOSTIC (inconclusive, not a pass) - see evidence/dll13.txt"
               rc=0
             fi
+          else
+            rc=1
           fi
+          cat evidence/dll13.txt >> evidence/summary.txt
           for m in "interop_abi=checked pointer_bits=64 platform=linux" cr002_install=checked cr002_assets=checked cr002_runtime=checked \
                    cr002_dispatch=checked cr002_lifecycle=checked cr002_recovery=checked; do
             grep -q "$m" evidence/ctest.log || { echo "::error::marker $m missing"; rc=1; }
@@ -96,3 +100,39 @@ jobs:
           name: cr002-linux-sanitizers-${{ github.run_attempt }}
           path: evidence/
           retention-days: 30
+  linux-native:
+    # G-4 strict control: gcc Debug WITHOUT sanitizers, same tree; every test must pass, DLL-13 under its original
+    # criterion (< 1 MiB, flat counts). No classification of any kind in this job.
+    name: Linux x64 gcc native (strict control, CR-002 I01)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          fetch-depth: 1
+      - name: Toolchain
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends ninja-build >/dev/null
+          mkdir -p evidence
+          { echo "source_sha=$(git rev-parse HEAD)"; echo "github_sha=${{ github.sha }}"; gcc --version | head -1; cmake --version | head -1; } | tee evidence/toolchain.txt
+      - name: Configure + build (Debug, asserts, fault injection, no sanitizer, warnings as errors)
+        run: |
+          set -o pipefail
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBB_WERROR=ON -DBB_FETCH_DEPS=ON -DBB_ASSERTS=ON -DBB_FAULT_INJECTION=ON \
+            -DBB_DEPS_DIR="$PWD/deps-cache" -DBB_SOURCE_SHA=$(git rev-parse HEAD) 2>&1 | tee evidence/configure.log
+          cmake --build build -j4 2>&1 | tee evidence/build.log
+      - name: CTest (heavy excluded), strict
+        run: |
+          set -o pipefail
+          ctest --test-dir build --output-on-failure -V -LE heavy --timeout 600 2>&1 | tee evidence/ctest.log
+          grep -E "tests passed" evidence/ctest.log | tee evidence/summary.txt
+          grep -q "\[PASS\] dll/DLL-13" evidence/ctest.log || { echo "::error::DLL-13 strict Linux control did not PASS"; exit 1; }
+          grep -E "retention: threads" evidence/ctest.log | head -1 | sed 's/^/dll13_control_linux_native /' | tee -a evidence/summary.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: cr002-linux-native-${{ github.run_attempt }}
+          path: evidence/
+          retention-days: 30
+

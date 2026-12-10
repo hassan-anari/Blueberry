@@ -209,6 +209,9 @@ jobs:
             grep -qE "QA-SUMMARY suite=$suite pass=[1-9][0-9]* fail=0 blocked=0 open=0 .*verdict=PASS" evidence/ctest.log || { echo "::error::E suite $suite is not a clean PASS"; exit 1; }
           done
           grep -q "reparse_parse=checked" evidence/ctest.log || { echo "::error::reparse parser regression did not run"; exit 1; }
+          # G-4 strict Windows control (D-CR002-QA01-06): DLL-13 must PASS here under its original criterion
+          grep -q "\[PASS\] dll/DLL-13" evidence/ctest.log || { echo "::error::DLL-13 strict Windows control did not PASS"; exit 1; }
+          grep -E "retention: threads" evidence/ctest.log | head -1 | sed 's/^/dll13_control_windows /' | tee -a evidence/dll13.txt
           # PH03-CR-002 I01 (native contract 1.5.0): ABI executed on Windows, validator parity, mechanism suite
           grep -q "interop_abi=checked pointer_bits=64 platform=windows" evidence/ctest.log || { echo "::error::1.5.0 ABI execution did not run on Windows"; exit 1; }
           grep -qE "schema_parity=([0-9]+)/\1 regex_parity=([0-9]+)/\2" evidence/ctest.log || { echo "::error::host validator parity incomplete"; exit 1; }
@@ -289,12 +292,24 @@ jobs:
           (cd dist && sha256sum $NAME.zip $NAME/blueberry.exe) | tee evidence/SHA256SUMS.txt
           python tools/ci/size_inventory.py dist/$NAME dist/$NAME.zip | tee evidence/size_inventory.json
           echo "ARTIFACT_NAME=$NAME" >> $GITHUB_ENV
+      # Mandatory artifact separation (CR-002 final corrections): the runnable Windows deliverable and the verification
+      # evidence are two separate downloadable artifacts, never one ZIP. The deliverable artifact holds only the
+      # engineering ZIP; its SHA-256 (and the exe's) is in the evidence artifact (SHA256SUMS.txt) and the job summary.
+      - name: Deliverable SHA-256 (job summary)
+        if: matrix.artifact && env.ARTIFACT_NAME
+        run: |
+          { echo "### Deliverable ${ARTIFACT_NAME} (source ${BB_SHA})"; echo '```'; cat evidence/SHA256SUMS.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: matrix.artifact && env.ARTIFACT_NAME
+        with:
+          name: ${{ env.ARTIFACT_NAME }}
+          path: dist/${{ env.ARTIFACT_NAME }}.zip
+          if-no-files-found: error
+          retention-days: 30
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
         if: always()
         with:
-          name: ${{ env.ARTIFACT_NAME || format('blueberry-ph03-evidence-{0}-{1}', matrix.config, github.run_attempt) }}
-          path: |
-            dist/*.zip
-            evidence/
+          name: ${{ format('blueberry-ph03-evidence-{0}-{1}', matrix.config, github.run_attempt) }}
+          path: evidence/
           if-no-files-found: warn
           retention-days: 30

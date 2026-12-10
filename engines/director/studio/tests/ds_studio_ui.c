@@ -602,6 +602,54 @@ int main(int argc, char **argv) {
         STEP("U071.quiesce_closes_session", bb_ds_quiesce(10000) == BBF_OK && bbf_pkg_lease_count(pm, NULL) == 0, "leases %d", bbf_pkg_lease_count(pm, NULL));
     }
 
+
+    /* ---- PH05-DS-I02 (consolidation): renderer choice / backend actually used, partial pin acquisition and failed pin
+     * cleanup (observable, recoverable), hidden-view session cleanup (unsaved kept, stored closed + resumed) */
+    {   char cid[37], sid[37]; vp_px v; unsigned hc0, hr0; int gpu_ok = 0;
+        STEP("U110.fault_hooks_present_only_in_fault_injection_build", bb_ds_test_fail_next(0) == BBF_OK, "test build compiled with BB_FAULT_INJECTION");
+        bb_ds_new_scene("Pins and hidden view"); settle(120);
+        bbf_strlcpy(cid, d->content_id, sizeof cid); bbf_strlcpy(sid, d->scene_id, sizeof sid);
+        STEP("U111.backend_actually_used_reported", d->state == BB_DS_READY && (!d->engine_reports_backend || d->backend_used == 1) && d->gpu_status == 0,
+             "engine reports %d backend %d status %d runtime installed %d", d->engine_reports_backend, d->backend_used, d->gpu_status, d->gpu_runtime_installed);
+        {   int r = bb_ds_set_gpu(1); settle(60);
+            v = vp_headless();
+            if (!d->gpu_runtime_installed) gpu_ok = r == BBF_E_NOT_FOUND && d->want_gpu == 0 && d->backend_used != 2;
+            else if (getenv("DS_EXPECT_GPU") && !strcmp(getenv("DS_EXPECT_GPU"), "gpu")) gpu_ok = r == BBF_OK && d->backend_used == 2 && d->gpu_status == 0;
+            else gpu_ok = r == BBF_OK && d->backend_used == 1 && d->gpu_status != 0 && d->gpu_reason[0];   /* truthful CPU fallback */
+            STEP("U112.gpu_choice_truthful_backend_and_real_pixels", gpu_ok && v.ok, "set_gpu -> %d want %d backend %d status %d reason '%.120s' " VP_FMT, r, d->want_gpu, d->backend_used, d->gpu_status, d->gpu_reason, VP_ARGS(v));
+            snapv(d->backend_used == 2 ? "DS40_gpu-rendered_en-dark_1600x1000" : "DS40_gpu-fallback-or-not-installed_en-dark_1600x1000");
+            theme(1, 1); snap("DS40_gpu-state_fa-light_1600x1000"); theme(0, 0);
+            bb_ds_set_gpu(0); settle(60);
+            STEP("U113.back_to_cpu", d->backend_used == 1 || !d->engine_reports_backend, "backend %d", d->backend_used); }
+        /* hidden while unsaved (never stored): the session is kept */
+        hc0 = d->hidden_closes;
+        bb_router_navigate_id(&g_st.router, "HOME-01", NULL, 0, &e); tk_frames(g_sh, 6); settle(30);
+        STEP("U114.hidden_unsaved_session_kept", d->hidden_closes == hc0 && d->state == BB_DS_READY && bbf_pkg_lease_count(pm, NULL) > 0, "closes %u state %d leases %d", d->hidden_closes, d->state, bbf_pkg_lease_count(pm, NULL));
+        bb_router_navigate_id(&g_st.router, "DIR-03", NULL, 0, &e); tk_frames(g_sh, 6); settle(30);
+        /* partial pin acquisition: the first pack pinned, the second refused -> the first pin released, nothing stored */
+        bb_ds_test_fail_next(3); click("ds.save"); settle(60);
+        STEP("U115.partial_pin_acquisition_rolled_back", d->save_status == BBF_E_STATE && stored_rev(ws, &scope, sid, NULL, NULL) == -1 && live_pins(ws, &scope, cid) == 0 && d->pin_cleanup_pending == 0,
+             "save %d stored %lld live pins %d pending %d", d->save_status, stored_rev(ws, &scope, sid, NULL, NULL), live_pins(ws, &scope, cid), d->pin_cleanup_pending);
+        /* the same, and the release of the first pin fails: observable, then recovered */
+        bb_ds_test_fail_next(4); click("ds.save"); settle(60);
+        STEP("U116.failed_pin_cleanup_observable", d->save_status == BBF_E_STATE && d->pin_cleanup_pending == 1 && d->pin_cleanup_failures >= 1 && live_pins(ws, &scope, cid) == 1 && tk_find(g_sh, bb_t(g_sh, "ds.pin_cleanup_pending"), NULL) >= 0,
+             "save %d pending %d failures %u live pins %d", d->save_status, d->pin_cleanup_pending, d->pin_cleanup_failures, live_pins(ws, &scope, cid));
+        snapv("DS41_pin-cleanup-pending_en-dark_1600x1000");
+        click("ds.pin_cleanup_retry"); settle(30);
+        STEP("U117.failed_pin_cleanup_recovered", d->pin_cleanup_pending == 0 && d->pin_cleanup_retries >= 1 && live_pins(ws, &scope, cid) == 0, "pending %d retries %u live pins %d", d->pin_cleanup_pending, d->pin_cleanup_retries, live_pins(ws, &scope, cid));
+        click("ds.save"); settle(60);
+        STEP("U118.save_after_recovery", d->save_status == BBF_OK && !d->dirty && stored_rev(ws, &scope, sid, NULL, NULL) == 1 && live_pins(ws, &scope, cid) == 2, "save %d live pins %d", d->save_status, live_pins(ws, &scope, cid));
+        /* hidden while stored and clean: the session closes (leases + any GPU runtime released), reopened when shown */
+        hc0 = d->hidden_closes; hr0 = d->hidden_resumes;
+        bb_router_navigate_id(&g_st.router, "HOME-01", NULL, 0, &e); tk_frames(g_sh, 6); settle(30); tk_frames(g_sh, 4);
+        STEP("U119.hidden_clean_session_closed", d->hidden_closes == hc0 + 1 && bbf_pkg_lease_count(pm, NULL) == 0 && d->state == BB_DS_NO_SCENE, "closes %u leases %d state %d", d->hidden_closes, bbf_pkg_lease_count(pm, NULL), d->state);
+        bb_router_navigate_id(&g_st.router, "DIR-03", NULL, 0, &e); tk_frames(g_sh, 6); settle(120);
+        v = vp_headless();
+        STEP("U120.shown_again_resumed_with_real_pixels", d->hidden_resumes == hr0 + 1 && d->state == BB_DS_READY && !strcmp(d->scene_id, sid) && v.ok, "resumes %u state %d " VP_FMT, d->hidden_resumes, d->state, VP_ARGS(v));
+        snapv("DS42_resumed-after-hidden_en-dark_1600x1000");
+        bb_ds_close(); settle(60);
+    }
+
     /* ---- B1 (PH05-DS-I02): frames and UI contexts. A frame that arrives with no UI context is released but NOT counted
      * as displayed, nothing can be picked on it and the next context asks for its own frame; a second context (another
      * shell) replaces the textures and gets its own frame of ITS canvas size; resize follows the drawable canvas; picking
@@ -697,6 +745,7 @@ int main(int argc, char **argv) {
         }
         /* window 2: a NEW window context; the stored scene is reopened inside it */
         bb_ds_open_scene(first_scene); bb_ds_wait_idle(NULL, 120000);
+        snprintf(dir, sizeof dir, "%s/window2", EVID); bbf_mkdirs(dir); _putenv_s("BB_UI_SELFTEST_DIR", dir);   /* own manifest.tsv */
         bb_shell_selftest_shots(shots2, (int)(sizeof shots2 / sizeof shots2[0]));
         memset(&g_win, 0, sizeof g_win); g_win.window = 2;
         wsh = bb_shell_create(&g_st, &e);

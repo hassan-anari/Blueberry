@@ -49,6 +49,9 @@ int dir_gpu_close(dir_gpu *g, int timeout_ms);
  * (1280x720 -> 2921 ms, 1600x1100 -> 3760 ms, 1920x1080 -> 4073 ms). A command that exceeds it abandons the backend
  * (bounded), the frame is rendered on the CPU, GPU stays off for the session and - as before - for the process. */
 int dir_gpu_budget_ms(int w, int h);
+/* 0, or the bbf status of a process-wide GPU refusal (stall earlier: BBF_E_TIMEOUT; precheck refused the driver:
+ * BBF_E_UNSUPPORTED) with its reason; the caller then renders on the CPU without acquiring the runtime */
+int dir_gpu_process_refusal(char *why, size_t whycap);
 int dir_gpu_threads_alive(void);     /* GPU threads not yet finished (process-wide; 0 after clean closes) */
 int dir_gpu_backends_held(void);
 #define DIR_GPU_DIAG_REUSE_PRECHECK 1u   /* F4 diagnosis: skip the throw-away probe context after the first successful precheck */

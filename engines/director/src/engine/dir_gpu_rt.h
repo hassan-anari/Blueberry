@@ -24,7 +24,8 @@
 #define DIR_GPU_RUNTIME_LIBRARY "bb3d_gpu_r3d.dll"
 #define DIR_GPU_INTERFACE_ABI   "bb3d_gpu@2"
 /* PH05-DS-I02 (C5): exact runtime identity. The canonical producer binds the accepted runtime manifest SHA-256
- * (bb.director.gpu.r3d 0.7.0, archive 12d4c0a4..e10b, manifest 5547f840..1722); the host-reported manifest digest must
+ * (bb.director.gpu.r3d 0.7.0: archive 12d4c0a4..e10b, package manifest f6de234c..82db, bb3d_gpu_r3d.dll 5547f840..1722);
+ * the host-reported package-manifest digest (bbf_runtime_info.manifest_sha256) must
  * equal it, else BBF_E_VERIFY and CPU. Empty (test-hook identities only) = version binding alone. */
 #ifndef DIR_GPU_RUNTIME_MANIFEST_SHA256
 #define DIR_GPU_RUNTIME_MANIFEST_SHA256 ""

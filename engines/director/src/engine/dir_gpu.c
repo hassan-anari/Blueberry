@@ -1,5 +1,6 @@
 #include "dir_gpu.h"
 #include "director_3d_gpu.h"
+#include "bbf/bbf_core.h"
 #include "../core/bb3d_material.h"
 #include "../core/bb3d_sys.h"
 #include <errno.h>
@@ -31,6 +32,16 @@ struct dir_gpu {
     pthread_mutex_t hostmu;   /* serialises host calls; close() from another thread waits for an in-flight frame (bounded) */
 };
 static volatile int g_hung_once;   /* a backend that hung once is not used again in this process */
+/* PH05-DS-I02: a driver the backend's precheck refused (no OpenGL 3.3+) is not probed again in this process: each probe
+ * maps and unmaps opengl32 + the ICD (one OS handle per cycle on Windows, run 48598081727 G012 sysgl); new sessions get
+ * the same refusal without acquiring the runtime. A restart (or a new engine generation) probes again. */
+static volatile int g_refused_once;
+static char g_refused_why[240];
+int dir_gpu_process_refusal(char *why, size_t wc) {
+    if (g_hung_once) { if (why && wc) snprintf(why, wc, "GPU backend stalled earlier in this process: CPU renderer until restart"); return BBF_E_TIMEOUT; }
+    if (g_refused_once) { if (why && wc) snprintf(why, wc, "%s (refused earlier in this process; CPU until restart)", g_refused_why); return BBF_E_UNSUPPORTED; }
+    return 0;
+}
 
 static volatile int g_threads_alive, g_backends_held;
 /* PH05-M-GPU01 F4 diagnosis switches (set only by the ENGINEERING build from BB_DIR_GPU_DIAG; product builds never call
@@ -198,7 +209,11 @@ dir_gpu *dir_gpu_open_backend(const bb3d_gpu_backend *be, dir_gpu_release_fn rel
     if (r == -2) { snprintf(why, wc, "GPU precheck timed out after %d ms (backend abandoned, CPU renderer)", g->timeout_ms); handle_free(g); return NULL; }
     snprintf(g->info.renderer, sizeof g->info.renderer, "%s | %s | GL %d.%d", s->caps.vendor, s->caps.renderer, s->caps.gl_major, s->caps.gl_minor);
     g->info.software = s->caps.software;
-    if (r != 0) { snprintf(why, wc, "GPU precheck refused: %.200s", s->err[0] ? s->err : "unsupported"); dir_gpu_close(g, g->timeout_ms); return NULL; }
+    if (r != 0) {
+        snprintf(why, wc, "GPU precheck refused: %.200s", s->err[0] ? s->err : "unsupported");
+        snprintf(g_refused_why, sizeof g_refused_why, "%s", why); g_refused_once = 1;
+        dir_gpu_close(g, g->timeout_ms); return NULL;
+    }
     t0 = bb3d_now_ms();
     r = post(g, CMD_CREATE, g->timeout_ms);
     g->info.create_ms = bb3d_now_ms() - t0;

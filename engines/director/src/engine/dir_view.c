@@ -152,8 +152,10 @@ static int v_render(bbf_director_session *s, const char *view_json, int32_t w, i
         else if (!s->gpu && !s->gpu_refused) {
             const dir_resolution *res = dir_session_resolution(s->ss); char why[320] = ""; const char *dirs[DIR_MAX_PACKAGES * 2]; int k;
             for (k = 0; k < res->n_pack_dirs && k < DIR_MAX_PACKAGES * 2; k++) dirs[k] = res->pack_dirs[k];   /* verified bbf-lease mounts */
-            if (!s->rt) s->rt = dir_gpu_rt_acquire(dir_engine_asset_src(s->owner), &s->gpu_status, why, sizeof why);
-            if (s->rt) s->gpu = dir_gpu_rt_open(s->rt, dirs, k, w, h, s->gpu_budget = dir_gpu_budget_ms(w, h), why, sizeof why);
+            int pr = dir_gpu_process_refusal(why, sizeof why);
+            if (pr) s->gpu_status = pr;
+            else if (!s->rt) s->rt = dir_gpu_rt_acquire(dir_engine_asset_src(s->owner), &s->gpu_status, why, sizeof why);
+            if (!pr && s->rt) s->gpu = dir_gpu_rt_open(s->rt, dirs, k, w, h, s->gpu_budget = dir_gpu_budget_ms(w, h), why, sizeof why);
             if (!s->gpu) {
                 s->gpu_refused = 1;   /* unusable here (refused runtime, precheck, create): nothing stays held */
                 if (s->rt) { dir_gpu_rt_release(s->rt); s->rt = NULL; s->gpu_status = BBF_E_UNAVAILABLE; }

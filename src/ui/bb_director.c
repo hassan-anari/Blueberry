@@ -20,6 +20,11 @@
 #include <string.h>
 
 #define DS_MODULE "bb.director"
+/* the optional GPU runtime the combined engine binds (exact version in its signed manifest, exact package-manifest digest
+ * compiled into the canonical engine) and the install lock's archive pin (QA01 C5) */
+#define DS_GPU_RT_ID "bb.director.gpu.r3d"
+#define DS_GPU_RT_VERSION "0.7.0"
+#define DS_GPU_RT_ARCHIVE_SHA256 "12d4c0a49ff901261af81dd147184a7d7acba899aedb1c57682bf24b51a6e10b"
 #define DS_MAX_RENDER_W 1600
 #define DS_MAX_RENDER_H 1100
 #define DS_MAX_EDITS 16
@@ -270,6 +275,26 @@ static int install_kit(ds_job *jb) {
             memset(&e, 0, sizeof e);
             st = bbf_pkg_import((bbf_pkgmgr *)jb->pm, jb->kit, id, ver, NULL, &e);
             if (st != BBF_OK) snprintf(jb->err, sizeof jb->err, "import %.40s %.20s: %.300s", id, ver ? ver : "?", e.message);
+            break;
+        }
+    }
+    /* PH05-DS-I02 (C5): the optional GPU runtime, only when the kit carries it AND its archive is the pinned accepted
+     * identity (install lock: archive SHA-256 checked on the file before import); absent or different -> not installed,
+     * the Studio renders on the CPU without prompting. Never a reverse dependency of the engine. */
+    if (st == BBF_OK) {
+        cJSON_ArrayForEach(r, rows) {
+            const char *id = js(r, "id"), *ver = js(r, "version"), *arc = js(r, "archive");
+            char have[65] = "", path[1300], sha[65] = ""; uint64_t nb = 0;
+            if (!id || strcmp(id, DS_GPU_RT_ID) || !ver || !arc) continue;
+            if (bbf_pkg_active((bbf_pkgmgr *)jb->pm, id, have, sizeof have, NULL, 0) == 1 && !strcmp(have, ver)) break;
+            snprintf(path, sizeof path, "%s/%s", jb->kit, arc);
+            if (strcmp(ver, DS_GPU_RT_VERSION) || bbf_sha256_file(path, sha, &nb) != BBF_OK || strcmp(sha, DS_GPU_RT_ARCHIVE_SHA256)) {
+                snprintf(jb->err, sizeof jb->err, "optional GPU runtime %.40s %.20s not installed: not the pinned identity (%.16s)", id, ver, sha);
+                break;
+            }
+            memset(&e, 0, sizeof e);
+            if (bbf_pkg_import((bbf_pkgmgr *)jb->pm, jb->kit, id, ver, NULL, &e) != BBF_OK)
+                snprintf(jb->err, sizeof jb->err, "optional GPU runtime not installed: %.300s", e.message);   /* optional: CPU */
             break;
         }
     }
@@ -699,7 +724,7 @@ static void engine_resolve(void) {
         return;
     }
     g.engine_reports_backend = V->size >= BBF_DIRECTOR_VIEW_V1_INFO_SIZE && V->frame_info != NULL;
-    {   char rv[64] = ""; g.gpu_runtime_installed = bbf_pkg_active(pm(), "bb.director.gpu.r3d", rv, sizeof rv, NULL, 0) == 1; }
+    {   char rv[64] = ""; g.gpu_runtime_installed = bbf_pkg_active(pm(), DS_GPU_RT_ID, rv, sizeof rv, NULL, 0) == 1 && !strcmp(rv, DS_GPU_RT_VERSION); }
     if (!g.gpu_runtime_installed || !g.engine_reports_backend) g.want_gpu = 0;   /* optional runtime absent: CPU, no prompt */
     BBF_STRUCT_INIT_HEADER(mi, bbf_mod_info, 1);
     if (bbf_host_info_by_id(g_host, DS_MODULE, &mi) == BBF_OK) g_loads = mi.loads;

@@ -17,12 +17,20 @@ gates: Issue #69 (owner disposition 2026-12-10), QA #58 DELTA_REVIEW (QA3-C1..C3
 ## Candidates (fixed now; at most two)
 | Id | Method (model/f2_candidates.py) | SHA-256 | Bytes |
 |---|---|---|---|
-| C1 `int8w` | weight-only INT8: every MatMul weight → `MatMulNBits` bits 8, block 32, symmetric, accuracy_level 0 (FP32 activations and accumulation); embeddings/LayerNorm/head FP32 | `2f995f7f28a073d7517450181c0e9ceaecb29cb306f4b259f5d82b5458745599` | 405 067 298 |
+| C1 `int8w` | weight-only INT8: every MatMul weight → `MatMulNBits` bits 8, block 32, symmetric, accuracy_level 0 (FP32 activations and accumulation); embeddings/LayerNorm/head FP32 | `a5dfc3e7695f2d881a6b9f4cd120717be32ea093c6ed70c9df0de4a9f2009e50` (x86_64 CI converter; see amendment A1) | 405 067 298 (aarch64 copy) |
 | C2 `int8pc` | dynamic INT8 with per-channel weight scales (`quantize_dynamic` QInt8, per_channel=True); otherwise as the current INT8 | `fad041ca27f0d82bf29afafa0bc939cfac8feada8cb6a8ca85547c8538be7aa1` | 163 459 425 |
 Rationale (a priori, no measurement used to choose): QA localised the INT8 failures to near-tie pair swaps (FP32 gap
 ~0.007) caused by score noise. C1 removes activation quantisation (the dominant dynamic-INT8 error source); C2 keeps the
 fast integer kernels and only reduces weight error. Both are deterministic (hashes reproduced twice locally and in CI).
 No training, no calibration data, no corpus change.
+
+### Amendment A1 (before any recorded run; no measurement exists)
+Run 48560587453 (checkpoint 1, `29cd8b9`) stopped in `convert` before any evaluation: C1's bytes from the canonical
+x86_64 CI converter are `a5dfc3e7…9e50`, not the linux-aarch64 sandbox bytes `2f995f7f…5599` (the MatMulNBits
+quantiser is host-architecture dependent). Method and settings are unchanged; the pin now names the CI converter's
+bytes, as for the frozen FP32/INT8 pins. No eval/bench job ran (eval-a/b/c skipped), so nothing was measured.
+The F2 workflow is now started only by an explicit workflow_dispatch so that later source checkpoints cannot start a
+second recorded run.
 
 ## Gates (per candidate, per CPU family, from `qa_int8.py` pair `fp32:<candidate>`)
 - **Highlight decision agreement ≥ 99.0 %** (`highlight_agreement_pct`).

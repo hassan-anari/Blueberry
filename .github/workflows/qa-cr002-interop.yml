@@ -366,3 +366,86 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with: { name: qa-cr002-close-wait-windows, path: out/, retention-days: 30 }
+
+  # PH03-CR002-QA02: the unchanged probe re-executed once on the final candidate (pkg_owner_close changed after 3b77cfb);
+  # runs only on a commit marked [qa-followup:close-wait-097c4b9]. Mutation sensitivity was shown in QA01 (runs 48506881223/48507389871).
+  close-wait-final-linux:
+    name: QA02 owner close-wait probe on 097c4b9 Linux x64 (gcc Debug; fixed only)
+    if: ${{ contains(github.event.head_commit.message, '[qa-followup:close-wait-097c4b9]') }}
+    env:
+      CAND_SHA: 097c4b96602b9e19f7b7f5933e2eeec6fc26bdaa
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: { path: qa, fetch-depth: 1 }
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: { path: cand, ref: "${{ env.CAND_SHA }}", fetch-depth: 0 }
+      - name: Scratch tree + build + run fixed, then pre-fix (each once)
+        run: |
+          set +e
+          sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends ninja-build >/dev/null
+          mkdir -p out
+          test "$(git -C cand rev-parse HEAD)" = "$CAND_SHA" || exit 1
+          git -C cand show d7cfd438ee37f474c301dd285fd3487ec6a6ec0d:src/packages/pkg_owner.c > pkg_owner_prefix.c || exit 1
+          mkdir scratch && git -C cand archive HEAD | tar -x -C scratch
+          cp qa/qa/phase03/cr002-interop/probes/qa_owner_close_wait.c scratch/tests/qa_validation/e03/
+          echo 'qa_val_test(qa_owner_close_wait qa_owner_close_wait.c qa_e03_common.c)   # PH03-CR002-QA01 scratch-only' >> scratch/tests/qa_validation/e03/qa_targets.cmake
+          { echo "cand=$CAND_SHA"; gcc --version | head -1; sha256sum pkg_owner_prefix.c scratch/src/packages/pkg_owner.c; } | tee out/env.txt
+          cmake -S scratch -B b -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBB_WERROR=ON -DBB_FETCH_DEPS=ON -DBB_DEPS_DIR="$PWD/deps" -DBB_SOURCE_SHA=$CAND_SHA > out/configure.log 2>&1 || { tail -30 out/configure.log; exit 1; }
+          cmake --build b -j4 --target qa_owner_close_wait > out/build-fixed.log 2>&1 || { tail -30 out/build-fixed.log; exit 1; }
+          (cd b && timeout 120 ./qa_owner_close_wait) > out/fixed.log 2>&1; echo "fixed exit=$?" | tee -a out/summary.txt; cat out/fixed.log | tee -a out/summary.txt
+          exit 0
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with: { name: qa-cr002-qa02-close-wait-linux, path: out/, retention-days: 30 }
+
+  close-wait-final-windows:
+    name: QA02 owner close-wait probe on 097c4b9 Windows x64 (locked UCRT64, release flags; fixed only)
+    if: ${{ contains(github.event.head_commit.message, '[qa-followup:close-wait-097c4b9]') }}
+    env:
+      CAND_SHA: 097c4b96602b9e19f7b7f5933e2eeec6fc26bdaa
+    runs-on: windows-2025
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - name: Git line endings
+        shell: pwsh
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: { path: qa, fetch-depth: 1 }
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: { path: cand, ref: "${{ env.CAND_SHA }}", fetch-depth: 0 }
+      - name: Exact SHA, pre-fix file and scratch tree (Windows git, before MSYS2)
+        shell: pwsh
+        run: |
+          if ((git -C cand rev-parse HEAD).Trim() -ne $env:CAND_SHA) { throw "cand SHA" }
+          git -C cand show d7cfd438ee37f474c301dd285fd3487ec6a6ec0d:src/packages/pkg_owner.c | Out-File -FilePath pkg_owner_prefix.c -Encoding ascii
+          $zip = Join-Path (Get-Location).Path "scratch.zip"
+          git -C cand archive --format=zip -o "$zip" HEAD
+          if (-not (Test-Path $zip)) { throw "scratch archive missing" }
+          Expand-Archive $zip -DestinationPath scratch
+      - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c   # v2.34.0, as phase03-build
+        with: { msystem: UCRT64, release: true, update: false }
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: msys2-pkg-cache
+          key: msys2-ucrt64-${{ hashFiles('cand/tools/ci/msys2-ucrt64.lock') }}
+      - name: Build + run fixed, then pre-fix (each once)
+        run: |
+          set +e
+          mkdir -p out
+          bash cand/tools/ci/msys2_install_locked.sh cand/tools/ci/msys2-ucrt64.lock msys2-pkg-cache 2>&1 | tail -3
+          cp qa/qa/phase03/cr002-interop/probes/qa_owner_close_wait.c scratch/tests/qa_validation/e03/
+          echo 'qa_val_test(qa_owner_close_wait qa_owner_close_wait.c qa_e03_common.c)   # PH03-CR002-QA01 scratch-only' >> scratch/tests/qa_validation/e03/qa_targets.cmake
+          { echo "cand=$CAND_SHA"; gcc --version | head -1; sha256sum pkg_owner_prefix.c scratch/src/packages/pkg_owner.c cand/src/packages/pkg_owner.c; } | tee out/env.txt
+          cmake -S scratch -B b -G Ninja -DCMAKE_BUILD_TYPE=Release -DBB_WERROR=ON -DBB_FETCH_DEPS=ON -DBB_ASSERTS=OFF -DBB_FAULT_INJECTION=OFF \
+            -DBB_DEPS_DIR="$PWD/deps" -DBB_SOURCE_SHA=$CAND_SHA -DCMAKE_EXE_LINKER_FLAGS="-static" > out/configure.log 2>&1 || { tail -30 out/configure.log; exit 1; }
+          cmake --build b -j4 --target qa_owner_close_wait > out/build-fixed.log 2>&1 || { tail -30 out/build-fixed.log; exit 1; }
+          (cd b && timeout 120 ./qa_owner_close_wait.exe) > out/fixed.log 2>&1; echo "fixed exit=$?" | tee -a out/summary.txt; cat out/fixed.log | tee -a out/summary.txt
+          exit 0
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with: { name: qa-cr002-qa02-close-wait-windows, path: out/, retention-days: 30 }

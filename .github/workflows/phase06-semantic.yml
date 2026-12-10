@@ -1,0 +1,476 @@
+name: phase06-semantic
+# PH06-J01/J02 (J-SEMANTIC): Windows x64 acceptance of the semantic component (engines/semantic). Owner: J-SEMANTIC.
+# J02: Rules default; ORT 1.32.0 CPU INT8 = selected ENGINEERING runtime candidate, loaded only from a verified runtime
+#      bundle (bbsem-runtime.json, app-local VC++ closure, Authenticode + SHA-256 checked); Tract = engineering reference
+#      only (built, compared, not gating, no further remediation); product library refuses runtime plugins (D4 open).
+#   convert : ubuntu-24.04, dev-time only. ShenavaSanj-v1.0 @ c1f2c77 snapshot (SHA-256 verified against model/PIN.txt)
+#             -> FP32/INT8 ONNX with the PR #8 reference.py (unchanged; pinned torch/transformers/onnxruntime), ONNX hashes
+#             checked against the frozen pins, plus upstream-tokenizer and Python-ORT references (JSON only).
+#             The ONNX/vocab are handed to the Windows job through a repository-scoped actions/cache entry; model weights
+#             are NEVER uploaded as artifacts or published (redistribution not authorised, G11).
+#   windows : windows-2025. MinGW-w64 UCRT64 (locked toolchain, as phase02-build/phase06-asr) C99 component + CLI +
+#             tests; Tract provider plugin (Rust MSVC, static CRT, --locked); TB-016 ORT comparison plugin against the
+#             pinned official onnxruntime-win-x64-1.32.0 (SHA-256 checked). Runs: component tests, Rules-only/no-runtime,
+#             tokenizer parity, model parity, machine-assisted semantic metrics, Tract vs ORT benchmarks, lifecycle,
+#             load/unload cycles, real package-manager probe, offline (firewalled) and clean-extraction runs, DLL closure.
+# No release, no real signing keys, no secrets, no live providers. Engineering artifacts contain no model weights.
+on:
+  workflow_dispatch:
+    inputs:
+      bench_runs:
+        description: "warm runs per benchmark point"
+        default: "7"
+  push:
+    branches: [phase06/semantic]
+    paths:
+      - "engines/semantic/**"
+      - "!engines/semantic/author-validation/**"   # author-side copy of the QA harness: its own workflow
+      - ".github/workflows/phase06-semantic.yml"
+
+concurrency:
+  group: phase06-semantic-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  PYTHONIOENCODING: utf-8
+  PYTHONUTF8: "1"
+  HF_REPO: Reza2kn/ShenavaSanj-v1.0
+  HF_REV: c1f2c771b50e3febf38c095d2c2093063128e195
+  RUST_TOOLCHAIN: "1.100.1"
+  ORT_VERSION: "1.32.0"
+  ORT_ZIP_SHA256: aaa1d04fcf86bd31e84b90bc0cbde80e632bd0720dcc5d8ba05c4fe45c09d127
+  SEM: engines/semantic
+
+jobs:
+  convert:
+    name: ShenavaSanj ONNX conversion + references (dev-time, Linux)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065   # v5.6.0
+        with:
+          python-version: "3.12"
+      - name: Pinned model snapshot (SHA-256 verified against model/PIN.txt)
+        run: |
+          set -eo pipefail
+          mkdir -p hf
+          for f in model.safetensors head.pt tokenizer.json vocab.txt config.json tokenizer_config.json special_tokens_map.json LICENSE; do
+            curl -fsSL --retry 3 -o hf/$f "https://huggingface.co/$HF_REPO/resolve/$HF_REV/$f"; done
+          grep '^sha256' $SEM/model/PIN.txt | awk '{print $3"  hf/"$2}' | sha256sum -c -
+          sha256sum hf/LICENSE
+      - name: Dev-time Python (versions of the PR #8 conversion)
+        run: |
+          pip install -q --index-url https://download.pytorch.org/whl/cpu torch==2.15.0
+          pip install -q transformers==5.26.0 tokenizers==0.23.3 onnx onnxruntime==1.32.0 numpy safetensors
+          pip freeze > pip_freeze.txt
+      - name: FP32 reference + ONNX export + INT8 quantisation (PR #8 reference.py, unchanged)
+        run: |
+          set -eo pipefail
+          mkdir -p onnx refs
+          REF_THREADS=4 python $SEM/model/reference.py hf $SEM/eval/semantic_eval_fa.jsonl onnx --export --quant 2>&1 | tail -30
+          rm -f onnx/shenavasanj_int4.onnx onnx/*-inferred.onnx
+          (cd onnx && sha256sum shenavasanj_fp32.onnx shenavasanj_int8.onnx | tee ../refs/onnx_sha256.txt)
+          cp onnx/reference_summary.json refs/; cp pip_freeze.txt refs/
+          python - <<'EOF'
+          import json
+          a = {j["id"]: j for j in map(json.loads, open("onnx/fp32_reference.jsonl", encoding="utf-8"))}
+          b = {j["id"]: j for j in map(json.loads, open("engines/semantic/eval/fp32_reference.jsonl", encoding="utf-8"))}
+          mx = max(abs(x - y) for k in b for x, y in zip(a[k]["scores"], b[k]["scores"]))
+          same_ids = all(a[k]["input_ids"] == b[k]["input_ids"] and a[k]["word_ids"] == b[k]["word_ids"] for k in b)
+          r = {"examples": len(b), "regenerated_vs_committed_pr8_fp32_max_abs": mx, "identical_ids": same_ids}
+          print(json.dumps(r)); json.dump(r, open("refs/fp32_reference_regeneration.json", "w"))
+          EOF
+          grep -q "189cd1a588b9c7c18bb564a51638d0a5c65646d6d3aa4342a75e3eee89e3f6c2  shenavasanj_fp32.onnx" refs/onnx_sha256.txt && echo "FP32 ONNX = frozen pin" || echo "FP32 ONNX DIFFERS from frozen pin"
+          grep -q "ae0fce4fb1f818bac30efeaa7af2a2c3ecc1bd47947c69a8a7e71380a3694168  shenavasanj_int8.onnx" refs/onnx_sha256.txt && echo "INT8 ONNX = frozen pin" | tee refs/int8_pin.txt || echo "INT8 ONNX DIFFERS from frozen pin" | tee refs/int8_pin.txt
+      - name: Upstream-tokenizer and Python-ORT references (JSON only)
+        run: |
+          python $SEM/ci/hf_reference.py hf onnx refs eval=$SEM/eval/semantic_eval_fa.jsonl j4=$SEM/eval/j4_regressions_fa.jsonl
+      - name: J02 R1 - normaliser table regenerated from the pinned upstream tokenizer must equal the committed table
+        run: |
+          set -eo pipefail
+          python $SEM/tools/gen_bertnorm_table.py hf/tokenizer.json $SEM/src/bbsem_bertnorm_table.h --check | tee refs/bertnorm_table_check.txt
+      - name: J02 R1 - upstream-tokenizer references for the 170 independent QA cases (QA-owned generator, copied) and 20000 fuzz cases
+        run: |
+          set -eo pipefail
+          V=$SEM/author-validation/qa01/tools
+          python $V/qa_tok_cases.py refs/qa_cases.jsonl
+          python $V/qa_tok_ref.py hf/tokenizer.json refs/qa_cases.jsonl refs/qa_tok_ref.jsonl --max-len 0
+          python $SEM/ci/tokenizer_fuzz.py gen $SEM/src/bbsem_bertnorm_table.h 20000 refs/fuzz_cases.jsonl
+          python $SEM/ci/tokenizer_fuzz.py ref hf/tokenizer.json refs/fuzz_cases.jsonl refs/fuzz_ref.jsonl
+          wc -l refs/qa_cases.jsonl refs/qa_tok_ref.jsonl refs/fuzz_cases.jsonl refs/fuzz_ref.jsonl
+      - name: Hand the INT8 model to the Windows job (repository cache, not an artifact)
+        run: |
+          rm -rf model-cache && mkdir -p model-cache
+          cp onnx/shenavasanj_int8.onnx onnx/shenavasanj_fp32.onnx hf/vocab.txt hf/LICENSE model-cache/
+          (cd model-cache && sha256sum * | tee ../refs/model_cache_sha256.txt)
+      - uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: model-cache
+          key: sem-onnx-c1f2c77-${{ hashFiles('engines/semantic/model/reference.py', 'engines/semantic/model/PIN.txt') }}-v1-${{ github.run_id }}
+          enableCrossOsArchive: true   # saved on Linux, restored on Windows (cache version includes the OS otherwise)
+      - name: Cache key for the Windows job
+        id: key
+        run: echo "key=sem-onnx-c1f2c77-${{ hashFiles('engines/semantic/model/reference.py', 'engines/semantic/model/PIN.txt') }}-v1-${{ github.run_id }}" >> $GITHUB_OUTPUT
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        with:
+          name: semantic-references-json
+          path: refs
+          retention-days: 14
+    outputs:
+      cache_key: ${{ steps.key.outputs.key }}
+
+  windows:
+    name: Windows x64 component, Tract vs ORT, lifecycle, packaging, offline/clean
+    needs: convert
+    runs-on: windows-2025
+    timeout-minutes: 150
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Git line endings
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065   # v5.6.0
+        with:
+          python-version: "3.12"
+      - name: Source SHA + CI machine
+        run: |
+          $sha = (git rev-parse HEAD).Trim()
+          "BB_SHA=$sha" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          New-Item -ItemType Directory -Force ev, out | Out-Null
+          "source_sha=$sha run=${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }} attempt=${{ github.run_attempt }}" | Tee-Object ev/run.txt
+          Get-CimInstance Win32_Processor | Select-Object Name,NumberOfCores,NumberOfLogicalProcessors,MaxClockSpeed | Format-List | Out-File ev/ci_machine.txt
+          Get-CimInstance Win32_OperatingSystem | Select-Object Caption,Version,TotalVisibleMemorySize | Format-List | Out-File -Append ev/ci_machine.txt
+          Get-Content ev/ci_machine.txt
+      - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c   # v2.34.0
+        with:
+          msystem: UCRT64
+          release: true
+          update: false
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: msys2-pkg-cache
+          key: msys2-ucrt64-${{ hashFiles('tools/ci/msys2-ucrt64.lock') }}
+      - name: Locked MSYS2 UCRT64 toolchain (tools/ci/msys2-ucrt64.lock)
+        shell: msys2 {0}
+        run: |
+          set -eo pipefail
+          bash tools/ci/msys2_install_locked.sh tools/ci/msys2-ucrt64.lock msys2-pkg-cache 2>&1 | tail -3
+          { gcc --version | head -1; gcc -dumpmachine; cmake --version | head -1; echo "ninja $(ninja --version)"; } | tee ev/toolchain.txt
+      - name: Rust toolchain (pinned, MSVC)
+        run: |
+          rustup toolchain install $env:RUST_TOOLCHAIN --profile minimal --target x86_64-pc-windows-msvc
+          rustup default $env:RUST_TOOLCHAIN
+          rustc -Vv | Tee-Object -Append ev/toolchain.txt; cargo -V | Tee-Object -Append ev/toolchain.txt
+      - name: ONNX Runtime 1.32.0 (selected engineering candidate; official release zip, SHA-256 pinned)
+        run: |
+          $u = "https://github.com/microsoft/onnxruntime/releases/download/v$env:ORT_VERSION/onnxruntime-win-x64-$env:ORT_VERSION.zip"
+          Invoke-WebRequest $u -OutFile ort.zip
+          $h = (Get-FileHash ort.zip -Algorithm SHA256).Hash.ToLower()
+          if ($h -ne $env:ORT_ZIP_SHA256) { throw "onnxruntime zip hash $h" }
+          Expand-Archive ort.zip -DestinationPath . ; Rename-Item "onnxruntime-win-x64-$env:ORT_VERSION" ort
+          "ort_zip_bytes=$((Get-Item ort.zip).Length) sha256=$h onnxruntime.dll=$((Get-FileHash ort/lib/onnxruntime.dll -Algorithm SHA256).Hash.ToLower())" | Tee-Object ev/ort_download.txt
+      - name: Build Tract provider plugin (ENGINEERING REFERENCE only; release, static CRT, --locked)
+        env:
+          RUSTFLAGS: -C target-feature=+crt-static
+        run: |
+          cargo build --release --locked --manifest-path $env:SEM/providers/tract/Cargo.toml 2>&1 | Tee-Object ev/cargo_build.txt
+          if ($LASTEXITCODE -ne 0) { throw "cargo build failed" }
+          Copy-Item $env:SEM/providers/tract/target/release/bb_sem_shenavasanj.dll out/
+      - name: Dependency licence inventory (Tract reference, regenerated from Cargo.lock)
+        run: |
+          python $env:SEM/ci/license_inventory.py $env:SEM/providers/tract ev/license_inventory.json ev/license_inventory.md | Tee-Object ev/license_inventory.txt
+          if ($LASTEXITCODE -ne 0) { throw "licence inventory: crate outside the allow list" }
+      - name: Build component (product + engineering variants), CLI, tests, gate probe, fake + ORT plugins (C99, MinGW-w64 UCRT GCC, static)
+        shell: msys2 {0}
+        run: |
+          set -eo pipefail
+          cmake -S $SEM -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBBSEM_ORT_INCLUDE="$PWD/ort/include" \
+            -DCMAKE_EXE_LINKER_FLAGS="-static" -DCMAKE_SHARED_LINKER_FLAGS="-static-libgcc -static" 2>&1 | tail -3
+          cmake --build build 2>&1 | tee ev/c_build.txt | grep -E "warning|error" || true
+          cp build/bbsem.exe build/bbsem_tests.exe build/bbsem_gate_probe.exe build/bbss_fake.dll build/bbss_ort.dll out/
+          ls -l out | tee ev/out_sizes.txt
+      - name: Dependency closure of Blueberry binaries (system DLLs only; no MinGW/MSYS/VC runtime DLL)
+        shell: msys2 {0}
+        run: |
+          set -eo pipefail
+          bad=0
+          for f in out/bbsem.exe out/bbsem_tests.exe out/bbsem_gate_probe.exe out/bb_sem_shenavasanj.dll out/bbss_ort.dll; do
+            echo "== $f"; objdump -p "$f" | grep "DLL Name" | tee -a ev/dll_imports.txt
+            objdump -p "$f" | grep "DLL Name" | grep -i -E "libgcc|libwinpthread|libstdc|msys|ucrt64|vcruntime|msvcp|onnxruntime" && bad=1 || true
+          done
+          test $bad = 0
+      - name: J02 R3 - ORT engineering runtime bundle (app-local VC++ closure, Authenticode + SHA-256, manifest)
+        run: |
+          $ErrorActionPreference = "Stop"
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          $crt = Get-ChildItem "$vs\VC\Redist\MSVC" -Directory | Where-Object { Test-Path "$($_.FullName)\x64\Microsoft.VC143.CRT\msvcp140.dll" } | Sort-Object { [version]($_.Name -replace '[^0-9.]', '') } | Select-Object -Last 1
+          $crtdir = "$($crt.FullName)\x64\Microsoft.VC143.CRT"
+          "vc_redist_dir=$crtdir version=$($crt.Name)" | Tee-Object ev/runtime_bundle.txt
+          $sig = @{}
+          foreach ($f in "$crtdir\vcruntime140.dll", "$crtdir\vcruntime140_1.dll", "$crtdir\msvcp140.dll", "$crtdir\msvcp140_1.dll", "ort\lib\onnxruntime.dll") {
+            $s = Get-AuthenticodeSignature $f; $v = (Get-Item $f).VersionInfo
+            $sig[[IO.Path]::GetFileName($f)] = @{ status = "$($s.Status)"; subject = "$($s.SignerCertificate.Subject)"; file_version = "$($v.FileVersion)"; product = "$($v.ProductName)" }
+          }
+          $sig | ConvertTo-Json -Depth 4 | Out-File -Encoding utf8 ev/runtime_authenticode.json
+          Get-Content ev/runtime_authenticode.json
+          python $env:SEM/packaging/make_runtime_bundle.py --plugin out/bbss_ort.dll --ort-dir ort --vc-dir $crtdir --vc-version $crt.Name --authenticode ev/runtime_authenticode.json --out out/ort-bundle --source-sha $env:BB_SHA --run-url "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" | Tee-Object -Append ev/runtime_bundle.txt
+          if ($LASTEXITCODE) { throw "runtime bundle assembly refused" }
+          Copy-Item out/ort-bundle/bbsem-runtime.json ev/
+          python -m pip install -q pefile==2024.8.26
+          python $env:SEM/ci/runtime_closure.py out/ort-bundle ev/runtime_closure.json | Tee-Object ev/runtime_closure.txt
+          if ($LASTEXITCODE) { throw "runtime dependency closure has unresolved imports" }
+
+      - name: T - component tests (fake provider, test-pins engineering build)
+        run: |
+          out/bbsem_tests.exe $env:SEM/tests/fixtures out/bbss_fake.dll $env:RUNNER_TEMP/semtests contracts/v1/fixtures/native 2>&1 | Tee-Object ev/component_tests.txt
+          if ($LASTEXITCODE -ne 0) { throw "component tests failed" }
+      - name: T - production pins reject the fake model (identity check is real)
+        run: |
+          out/bbsem.exe analyze contracts/v1/fixtures/native/transcript-fa.json --provider model --model $env:SEM/tests/fixtures/fake_model --plugin out/bbss_fake.dll 2>&1 | Tee-Object ev/prod_pin_rejects_fake.txt
+          if ($LASTEXITCODE -ne 14) { throw "expected exit 14 (E_INCOMPATIBLE), got $LASTEXITCODE" }
+          "PASS production pins reject fixture model (exit 14 = E_INCOMPATIBLE)" | Tee-Object -Append ev/prod_pin_rejects_fake.txt
+          exit 0   # the runner's pwsh wrapper would otherwise exit with the expected native code 14
+
+      - name: T - Rules-only, no model, no runtime (isolated folder holding only bbsem.exe)
+        run: |
+          New-Item -ItemType Directory -Force C:\rulesonly | Out-Null; Copy-Item out/bbsem.exe C:\rulesonly\
+          $keep = $env:PATH; $env:PATH = "C:\Windows\System32;C:\Windows"
+          C:\rulesonly\bbsem.exe analyze contracts/v1/fixtures/native/transcript-fa.json --provider auto --out ev/rules_transcript_fa.json
+          if ($LASTEXITCODE -ne 0) { throw "rules analyze failed" }
+          C:\rulesonly\bbsem.exe eval $env:SEM/eval/semantic_eval_fa.jsonl ev/rules_eval.jsonl --provider rules
+          C:\rulesonly\bbsem.exe eval $env:SEM/eval/j4_regressions_fa.jsonl ev/rules_j4.jsonl --provider rules
+          C:\rulesonly\bbsem.exe eval $env:SEM/eval/semantic_eval_fa.jsonl ev/rules_eval_repeat.jsonl --provider rules
+          $env:PATH = $keep
+          python $env:SEM/ci/rules_parity.py $env:SEM/eval/pr8_win_rules.jsonl ev/rules_eval.jsonl | Tee-Object ev/rules_parity.txt
+          if ($LASTEXITCODE -ne 0) { throw "rules parity failed" }
+          python -c "import json,sys;a=[json.loads(l)['scores'] for l in open('ev/rules_eval.jsonl',encoding='utf-8')];b=[json.loads(l)['scores'] for l in open('ev/rules_eval_repeat.jsonl',encoding='utf-8')];print('rules determinism', a==b);sys.exit(0 if a==b else 1)" | Tee-Object -Append ev/rules_parity.txt
+
+      - uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: model-cache
+          key: ${{ needs.convert.outputs.cache_key }}
+          fail-on-cache-miss: true
+          enableCrossOsArchive: true
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
+        with:
+          name: semantic-references-json
+          path: refs
+      - name: Model data folder (descriptor generated from the verified files)
+        run: |
+          Get-Content refs/int8_pin.txt | Tee-Object ev/int8_pin.txt
+          New-Item -ItemType Directory -Force C:\m\int8 | Out-Null
+          Copy-Item model-cache\shenavasanj_int8.onnx, model-cache\vocab.txt C:\m\int8\
+          python $env:SEM/packaging/make_packages.py descriptor --onnx C:\m\int8\shenavasanj_int8.onnx --vocab C:\m\int8\vocab.txt --variant int8 --out C:\m\int8\bbsem-model.json
+          New-Item -ItemType Directory -Force C:\m\fp32 | Out-Null
+          Copy-Item model-cache\shenavasanj_fp32.onnx, model-cache\vocab.txt C:\m\fp32\
+          python $env:SEM/packaging/make_packages.py descriptor --onnx C:\m\fp32\shenavasanj_fp32.onnx --vocab C:\m\fp32\vocab.txt --variant fp32 --out C:\m\fp32\bbsem-model.json
+          Get-FileHash C:\m\int8\*, C:\m\fp32\* -Algorithm SHA256 | Format-Table Hash,Path | Out-String -Width 200 | Tee-Object ev/model_files.txt
+          Get-ChildItem refs -File | Where-Object { $_.Length -lt 20MB } | Copy-Item -Destination ev/
+      - name: J02 R5 - product library refuses executable runtime plugins (D4 open); Rules kept
+        run: |
+          out/bbsem_gate_probe.exe C:\m\int8 out/ort-bundle/bbss_ort.dll 2>&1 | Tee-Object ev/product_gate.txt
+          if ($LASTEXITCODE -ne 0) { throw "product library loaded a runtime plugin" }
+      - name: J02 R1 - tokenizer parity (115 + 36 fixtures, 170 independent QA cases, 20000 fuzz cases) vs pinned upstream tokenizer
+        run: |
+          $f = 0
+          out/bbsem.exe tokenize C:\m\int8\vocab.txt $env:SEM/eval/semantic_eval_fa.jsonl ev/native_tok_eval.jsonl
+          python $env:SEM/ci/tokenizer_parity.py ev/native_tok_eval.jsonl $env:SEM/eval/fp32_reference.jsonl | Tee-Object ev/tokenizer_parity.txt; if ($LASTEXITCODE) { $f++ }
+          out/bbsem.exe tokenize C:\m\int8\vocab.txt $env:SEM/eval/j4_regressions_fa.jsonl ev/native_tok_j4.jsonl
+          python $env:SEM/ci/tokenizer_parity.py ev/native_tok_j4.jsonl refs/tok_j4.jsonl | Tee-Object -Append ev/tokenizer_parity.txt; if ($LASTEXITCODE) { $f++ }
+          out/bbsem.exe tokenize C:\m\int8\vocab.txt refs/qa_cases.jsonl ev/native_tok_qa.jsonl --max-len 0
+          python $env:SEM/author-validation/qa01/tools/qa_tok_diff.py refs/qa_cases.jsonl refs/qa_tok_ref.jsonl ev/native_tok_qa.jsonl C:\m\int8\vocab.txt ev/tok_qa_diff.json | Tee-Object -Append ev/tokenizer_parity.txt
+          python -c "import json,sys;d=json.load(open('ev/tok_qa_diff.json',encoding='utf-8'));sys.exit(0 if d['identical']==d['cases']==170 else 1)"; if ($LASTEXITCODE) { $f++ }
+          out/bbsem.exe tokenize C:\m\int8\vocab.txt refs/fuzz_cases.jsonl ev/native_tok_fuzz.jsonl --max-len 0
+          python $env:SEM/ci/tokenizer_fuzz.py cmp refs/fuzz_cases.jsonl refs/fuzz_ref.jsonl ev/native_tok_fuzz.jsonl | Tee-Object -Append ev/tokenizer_parity.txt; if ($LASTEXITCODE) { $f++ }
+          Remove-Item ev/native_tok_fuzz.jsonl
+          if ($f) { throw "$f tokenizer parity checks failed" }
+      - name: T - model inference (FP32 identity proof; ORT INT8 candidate; Tract reference, non-gating) + word alignment
+        run: |
+          $ort = "out/ort-bundle/bbss_ort.dll"
+          foreach ($s in @("eval:$env:SEM/eval/semantic_eval_fa.jsonl", "j4:$env:SEM/eval/j4_regressions_fa.jsonl")) {
+            $n, $f = $s.Split(":", 2)
+            foreach ($v in "int8", "fp32") {
+              out/bbsem.exe eval $f "ev/ort_$($v)_$n.jsonl" --provider model --model C:\m\$v --plugin $ort --threads 2
+              if ($LASTEXITCODE -ne 0) { throw "ort $v eval $n" }
+              out/bbsem.exe eval $f "ev/tract_$($v)_$n.jsonl" --provider model --model C:\m\$v --plugin out/bb_sem_shenavasanj.dll --threads 2
+              if ($LASTEXITCODE -ne 0) { "WARN tract reference $v eval $n exit $LASTEXITCODE" | Tee-Object -Append ev/tract_reference_warnings.txt }
+            }
+          }
+          out/bbsem.exe eval $env:SEM/eval/semantic_eval_fa.jsonl ev/ort_int8_eval_repeat.jsonl --provider model --model C:\m\int8 --plugin $ort --threads 2
+          $c = "$env:SEM/ci/compare_scores.py"; $fail = 0
+          # GATING (ORT candidate). FP32 identity proof + same-machine INT8 budget + determinism
+          python $c refs/ortpy_fp32_eval.jsonl ev/ort_fp32_eval.jsonl 0.0001 --label "G1 native ORT FP32 vs Python ORT FP32 (115)" --json ev/cmp_g1_ort_fp32_vs_ortpy.json; if ($LASTEXITCODE) { $fail++ }
+          python $c refs/ortpy_fp32_j4.jsonl ev/ort_fp32_j4.jsonl 0.0001 --label "G2 native ORT FP32 vs Python ORT FP32 (J4 single-window)" --json ev/cmp_g2_ort_fp32_vs_ortpy_j4.json; if ($LASTEXITCODE) { $fail++ }
+          python $c $env:SEM/eval/fp32_reference.jsonl ev/ort_fp32_eval.jsonl 0.0001 --label "G3 ORT FP32 vs PyTorch FP32 (115)" --json ev/cmp_g3_ort_fp32_vs_torch.json; if ($LASTEXITCODE) { $fail++ }
+          python $c $env:SEM/eval/fp32_reference.jsonl ev/ort_int8_eval.jsonl 0.05 --label "G8 ORT INT8 vs PyTorch FP32 (115, 0.05 budget)" --json ev/cmp_g8_ort_vs_torch.json; if ($LASTEXITCODE) { $fail++ }
+          python $c ev/ort_int8_eval.jsonl ev/ort_int8_eval_repeat.jsonl 0.0 --label "G9 ORT INT8 repeat determinism (115)" --json ev/cmp_g9_ort_determinism.json; if ($LASTEXITCODE) { $fail++ }
+          # REFERENCE (Tract retired from product scope; recorded, not gating)
+          python $c ev/ort_fp32_j4.jsonl ev/tract_fp32_j4.jsonl 0.0001 --label "R4 Tract FP32 vs ORT FP32 (J4 incl. multi-window) [reference]" --json ev/cmp_r4_tract_vs_ort_fp32_j4.json
+          python $c ev/ort_int8_eval.jsonl ev/tract_int8_eval.jsonl 0.05 --label "R5 Tract INT8 vs ORT INT8 (115) [reference]" --json ev/cmp_r5_tract_vs_ort_eval.json
+          # INFORMATIONAL: INT8 kernels are CPU-ISA dependent (QA REVIEW §3 reclassification judged justified)
+          python $c refs/ortpy_int8_eval.jsonl ev/ort_int8_eval.jsonl 0.0005 --label "I1 native ORT INT8 (this runner) vs Python ORT INT8 (Linux runner) (115)" --json ev/cmp_i1_ort_vs_ortpy_int8.json
+          Get-ChildItem ev/cmp_*.json | ForEach-Object { Get-Content $_ -Raw } | Tee-Object ev/model_parity.txt
+          if ($fail) { throw "$fail gating parity checks failed" }
+          exit 0
+      - name: T - machine-assisted semantic metrics (PR #8 sem_eval.py; references are AI-authored, not human)
+        run: |
+          pip install -q numpy
+          python $env:SEM/ci/sem_eval.py $env:SEM/eval/semantic_eval_fa.jsonl $env:SEM/eval/fp32_reference.jsonl ev/semantic rules=ev/rules_eval.jsonl ort_int8=ev/ort_int8_eval.jsonl tract_int8_reference=ev/tract_int8_eval.jsonl
+          Get-Content ev/semantic/semantic_results.md
+      - name: J02 R6 - ORT lifecycle (cancel before load / during 2200 words, limit 2 of 4, unload refusal, ownership)
+        run: |
+          out/bbsem.exe lifecycle --model C:\m\int8 --plugin out/ort-bundle/bbss_ort.dll --threads 4 ev/lifecycle_ort.json
+          $rc = $LASTEXITCODE; Get-Content ev/lifecycle_ort.json
+          if ($rc) { throw "ORT lifecycle failed" }
+      - name: J6 - benchmarks (ORT candidate threads 1/2/4; Tract reference 4 threads), separate processes
+        run: |
+          $r = "${{ github.event.inputs.bench_runs }}"; if (-not $r) { $r = "7" }
+          New-Item -ItemType Directory -Force ev/bench | Out-Null
+          foreach ($t in 1,2,4) {
+            out/bbsem.exe bench --model C:\m\int8 --plugin out/ort-bundle/bbss_ort.dll --threads $t --runs $r "ev/bench/ort_int8_t$t.json"
+            if ($LASTEXITCODE) { throw "ort bench t$t" }
+          }
+          out/bbsem.exe bench --model C:\m\int8 --plugin out/bb_sem_shenavasanj.dll --threads 4 --runs 3 "ev/bench/tract_int8_t4_reference.json"
+          Get-ChildItem ev/bench/*.json | ForEach-Object { "$($_.Name): $(Get-Content $_ -Raw)" } | Tee-Object ev/bench_all.txt
+      - name: J02 R6 - ORT repeated load/analyse/unload, 100 cycles, original QA5 classification (one run)
+        run: |
+          out/bbsem.exe cycles --model C:\m\int8 --plugin out/ort-bundle/bbss_ort.dll --threads 4 --cycles 100 ev/bench/cycles_ort_100.json | Out-File ev/bench/cycles_ort_100.txt
+          $rc = $LASTEXITCODE
+          python $env:SEM/ci/cycles_classify.py ev/cycles_classification.json ort=ev/bench/cycles_ort_100.json | Tee-Object ev/cycles_classification.txt
+          if ($rc -or $LASTEXITCODE) { throw "cycle calls failed (accounting)" }
+
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: deps-cache
+          key: bb-deps-${{ hashFiles('cmake/BBDepsLock.cmake') }}
+      - name: Real package manager probe build (unmodified tree, test-trust build, injected via CMAKE_PROJECT_INCLUDE)
+        shell: msys2 {0}
+        run: |
+          set -eo pipefail
+          cmake -S . -B corebuild -G Ninja -DCMAKE_BUILD_TYPE=Release -DBB_FETCH_DEPS=ON -DBB_BUILD_TESTS=ON \
+            -DBB_DEPS_DIR="$PWD/deps-cache" -DBB_SOURCE_SHA=$BB_SHA -DCMAKE_EXE_LINKER_FLAGS="-static" \
+            -DCMAKE_PROJECT_INCLUDE="$PWD/$SEM/tests/pkgprobe/probe_inject.cmake" > ev/probe_configure.txt 2>&1 || { tail -40 ev/probe_configure.txt; exit 1; }
+          cmake --build corebuild --target sem_pkg_probe -j4 2>&1 | tail -3
+          cp corebuild/sem_pkg_probe.exe out/
+      - name: J8 - test-signed model data package via the real PM; ORT runtime bundle analysis from the PM-installed model
+        run: |
+          python $env:SEM/packaging/make_packages.py model --onnx-dir C:\m\int8 --license model-cache\LICENSE --out C:\dist --source-sha $env:BB_SHA --run-url "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" | Out-Null
+          if ($LASTEXITCODE) { throw "model package build failed" }
+          Copy-Item C:\dist\SIZES.json, C:\dist\test-trust.json ev/; Get-Content C:\dist\SIZES.json
+          out/sem_pkg_probe.exe install C:\pmroot C:\dist bb.semantic.shenavasanj-int8 1.0.0 2>&1 | Tee-Object ev/pkg_probe.txt
+          if ($LASTEXITCODE -ne 0) { throw "package manager probe failed" }
+          $md = ((Select-String -Path ev/pkg_probe.txt -Pattern '^model_dir=(.*)$').Matches[0].Groups[1].Value).Trim()
+          "MODEL_DIR=$md" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          out/bbsem.exe analyze contracts/v1/fixtures/native/transcript-fa.json --provider model --model $md --plugin out/ort-bundle/bbss_ort.dll --threads 2 --out ev/pm_installed_analysis.json
+          if ($LASTEXITCODE -ne 0) { throw "analysis from PM-installed package failed" }
+          "PASS P10 bbsem (ORT bundle) loads the PM-installed semantic-model package ($md)" | Tee-Object -Append ev/pkg_probe.txt
+      - name: J02 R3 - runtime bundle negative checks (tampered/missing closure file, impostor plugin name, unpinned onnxruntime)
+        run: |
+          $t = "ev/runtime_bundle_negative.txt"; $tr = "contracts/v1/fixtures/native/transcript-fa.json"; $f = 0
+          $cases = @(
+            @{ n = "N1 vcruntime140.dll byte flipped"; want = 15; fx = { param($d) $b = [IO.File]::ReadAllBytes("$d\vcruntime140.dll"); $b[4000] = $b[4000] -bxor 1; [IO.File]::WriteAllBytes("$d\vcruntime140.dll", $b) } },
+            @{ n = "N2 msvcp140.dll removed (no VC++ closure, never assumed installed)"; want = 13; fx = { param($d) Remove-Item "$d\msvcp140.dll" } },
+            @{ n = "N3 bbss_ort.dll replaced by the Tract plugin under the same name"; want = 15; fx = { param($d) Copy-Item out/bb_sem_shenavasanj.dll "$d\bbss_ort.dll" -Force } },
+            @{ n = "N4 manifest without runtime closure + onnxruntime.dll only beside the plugin (no discovery)"; want = 16; fx = { param($d) $m = Get-Content "$d\bbsem-runtime.json" -Raw | ConvertFrom-Json; $m.load_order = @(); $m | ConvertTo-Json -Depth 6 | Set-Content -Encoding utf8NoBOM "$d\bbsem-runtime.json" } },
+            @{ n = "N5 manifest claims activation"; want = 14; fx = { param($d) (Get-Content "$d\bbsem-runtime.json" -Raw).Replace("engineering-candidate-not-activated", "activated") | Set-Content -NoNewline "$d\bbsem-runtime.json" } }
+          )
+          foreach ($c in $cases) {
+            Remove-Item -Recurse -Force C:\rtneg -ErrorAction SilentlyContinue; Copy-Item -Recurse out/ort-bundle C:\rtneg
+            & $c.fx C:\rtneg
+            $msg = (out/bbsem.exe analyze $tr --provider model --model C:\m\int8 --plugin C:\rtneg\bbss_ort.dll --threads 2 --out "$env:RUNNER_TEMP\n.json" 2>&1 | Out-String).Trim(); $rc = $LASTEXITCODE
+            out/bbsem.exe analyze $tr --provider auto --model C:\m\int8 --plugin C:\rtneg\bbss_ort.dll --out "$env:RUNNER_TEMP\na.json" 2>$null
+            $auto = (Get-Content "$env:RUNNER_TEMP\na.json" -Raw) -match '"provider":"rules"'
+            $ok = ($rc -eq $c.want) -and $auto; if (-not $ok) { $f++ }
+            "$(if ($ok) {'PASS'} else {'FAIL'}) $($c.n): exit $rc (expect $($c.want)); AUTO falls back to rules: $auto; $msg" | Tee-Object -Append $t
+          }
+          if ($f) { throw "$f runtime bundle negative checks failed" }
+      - name: T - offline (outbound firewall block) + clean extraction (PATH = Windows only), Rules and ORT bundle
+        run: |
+          New-Item -ItemType Directory -Force C:\stage\bbsem | Out-Null
+          Copy-Item out/bbsem.exe C:\stage\bbsem\; Copy-Item -Recurse out/ort-bundle C:\stage\bbsem\ort-bundle
+          Compress-Archive -Path C:\stage\bbsem\* -DestinationPath C:\stage\bbsem-clean.zip
+          Expand-Archive C:\stage\bbsem-clean.zip -DestinationPath C:\clean
+          New-NetFirewallRule -DisplayName bbsem-offline -Direction Outbound -Program C:\clean\bbsem.exe -Action Block | Out-Null
+          Get-ChildItem Env: | Where-Object { $_.Name -match 'MSYS|MINGW|PYTHON|CARGO|RUSTUP|VCPKG|BBSS' } | ForEach-Object { Remove-Item "Env:$($_.Name)" }
+          $keep = $env:PATH; $env:PATH = "C:\Windows\System32;C:\Windows"
+          C:\clean\bbsem.exe analyze contracts/v1/fixtures/native/transcript-fa.json --provider rules --out ev/clean_rules.json
+          if ($LASTEXITCODE -ne 0) { throw "clean rules failed" }
+          C:\clean\bbsem.exe analyze contracts/v1/fixtures/native/transcript-fa.json --provider model --model $env:MODEL_DIR --plugin C:\clean\ort-bundle\bbss_ort.dll --threads 2 --out ev/clean_offline_ort.json
+          if ($LASTEXITCODE -ne 0) { throw "clean offline ORT failed" }
+          $env:PATH = $keep
+          python -c "import json;p=json.load(open('ev/clean_offline_ort.json',encoding='utf-8'))['provenance'];m=p['model'];print(json.dumps({'provider':p['provider'],'activation':p['activation'],'runtime':m['runtime'],'runtime_identity':m['runtime_identity'],'runtime_trust':m['runtime_trust']},indent=1))" | Tee-Object ev/offline_clean.txt
+          "PASS clean extraction + outbound-blocked: rules and ORT-bundle analysis ran with PATH=Windows only" | Tee-Object -Append ev/offline_clean.txt
+          Remove-NetFirewallRule -DisplayName bbsem-offline
+      - name: J02 R3 - clean Windows container without the VC++ runtime (servercore ltsc2025, process isolation; informational)
+        continue-on-error: true
+        timeout-minutes: 35
+        run: |
+          $o = "ev/container_clean_vcrt.txt"
+          docker version 2>&1 | Out-String | Tee-Object $o
+          docker pull mcr.microsoft.com/windows/servercore:ltsc2025 2>&1 | Select-Object -Last 3 | Tee-Object -Append $o
+          New-Item -ItemType Directory -Force C:\ctr\m, C:\ctr\app | Out-Null
+          Copy-Item C:\m\int8\* C:\ctr\m\; Copy-Item out/bbsem.exe C:\ctr\app\; Copy-Item -Recurse out/ort-bundle C:\ctr\app\ort-bundle
+          Copy-Item contracts/v1/fixtures/native/transcript-fa.json C:\ctr\app\
+          Remove-Item -Recurse -Force C:\ctr\app\ort-novc -ErrorAction SilentlyContinue; Copy-Item -Recurse out/ort-bundle C:\ctr\app\ort-novc
+          Remove-Item C:\ctr\app\ort-novc\vcruntime140*.dll, C:\ctr\app\ort-novc\msvcp140*.dll
+          $script = 'foreach ($n in "vcruntime140.dll","vcruntime140_1.dll","msvcp140.dll","msvcp140_1.dll") { "System32\$n present: $(Test-Path C:\Windows\System32\$n)" }; ' +
+                    'C:\app\bbsem.exe analyze C:\app\transcript-fa.json --provider model --model C:\m --plugin C:\app\ort-bundle\bbss_ort.dll --threads 2 --out C:\app\out_bundle.json; "bundle exit $LASTEXITCODE"; ' +
+                    'C:\app\bbsem.exe analyze C:\app\transcript-fa.json --provider model --model C:\m --plugin C:\app\ort-novc\bbss_ort.dll --threads 2 --out C:\app\out_novc.json; "bundle-without-VC++-files exit $LASTEXITCODE (expect 13 E_MISSING)"; ' +
+                    'C:\app\bbsem.exe analyze C:\app\transcript-fa.json --provider rules --out C:\app\out_rules.json; "rules exit $LASTEXITCODE"'
+          docker run --rm --isolation=process -v C:\ctr\m:C:\m -v C:\ctr\app:C:\app mcr.microsoft.com/windows/servercore:ltsc2025 powershell -NoProfile -Command $script 2>&1 | Tee-Object -Append $o
+          if (Test-Path C:\ctr\app\out_bundle.json) { python -c "import json;p=json.load(open(r'C:\ctr\app\out_bundle.json',encoding='utf-8'))['provenance'];print('container provenance:',p['provider'],p['model']['runtime_identity']['dependency_closure'])" | Tee-Object -Append $o }
+      - name: J8 - remove the model package via the PM; component reports it missing; Rules still works
+        run: |
+          out/sem_pkg_probe.exe remove C:\pmroot bb.semantic.shenavasanj-int8 2>&1 | Tee-Object -Append ev/pkg_probe.txt
+          if ($LASTEXITCODE -ne 0) { throw "remove failed" }
+          out/bbsem.exe analyze contracts/v1/fixtures/native/transcript-fa.json --provider auto --model $env:MODEL_DIR --plugin out/ort-bundle/bbss_ort.dll --out ev/after_remove_auto.json 2>&1 | Tee-Object -Append ev/pkg_probe.txt
+          if ($LASTEXITCODE -ne 0) { throw "auto after remove failed" }
+          if (-not (Select-String -Path ev/after_remove_auto.json -Pattern '"provider":"rules"' -Quiet)) { throw "auto did not fall back to rules" }
+          "PASS P11 removed package -> model E_MISSING, AUTO falls back to Rules (labelled rules)" | Tee-Object -Append ev/pkg_probe.txt
+
+      - name: Assemble engineering artifacts (NO model weights) + SHA-256
+        if: always()
+        run: |
+          New-Item -ItemType Directory -Force art/engineering, art/runtime | Out-Null
+          foreach ($f in "bbsem.exe","bbsem_tests.exe","bbsem_gate_probe.exe","bbss_fake.dll","bb_sem_shenavasanj.dll","sem_pkg_probe.exe") { if (Test-Path "out/$f") { Copy-Item "out/$f" art/engineering/ } }
+          Copy-Item -Recurse $env:SEM/tests/fixtures art/engineering/fixtures
+          if (Test-Path out/ort-bundle) { Copy-Item -Recurse out/ort-bundle art/runtime/ort-1.32.0-cpu-win-x64; Copy-Item out/bbss_ort.dll art/engineering/ }
+          if (Test-Path out/bbsem-runtime-ort-1.32.0-win64-engineering.zip) { Copy-Item out/bbsem-runtime-ort-1.32.0-win64-engineering.zip art/ }
+          Get-ChildItem -Recurse art -File | Where-Object { $_.Length -gt 50MB -or $_.Name -match '\.(safetensors|pt)$' -or ($_.Name -match '\.onnx$' -and $_.Length -gt 1MB) } | ForEach-Object { throw "model weights in artifact: $_" }
+          Compress-Archive -Path art/engineering/* -DestinationPath art/bbsem-engineering-win64.zip
+          Compress-Archive -Path ev/* -DestinationPath art/bbsem-evidence.zip
+          $sums = @()
+          $sums += Get-FileHash art/*.zip, art/engineering/*.exe, art/engineering/*.dll -Algorithm SHA256 | ForEach-Object { "$($_.Hash.ToLower())  $([IO.Path]::GetFileName($_.Path))  $((Get-Item $_.Path).Length)" }
+          if (Test-Path art/runtime) { $sums += Get-ChildItem art/runtime -Recurse -File | ForEach-Object { "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower())  runtime/$($_.Name)  $($_.Length)" } }
+          $sums | Tee-Object art/SHA256SUMS.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: bbsem-engineering-win64
+          path: |
+            art/bbsem-engineering-win64.zip
+            art/SHA256SUMS.txt
+          retention-days: 30
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: bbsem-evidence
+          path: |
+            art/bbsem-evidence.zip
+            art/SHA256SUMS.txt
+          retention-days: 30
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: bbsem-runtime-ort-engineering
+          path: |
+            art/runtime
+            art/bbsem-runtime-ort-1.32.0-win64-engineering.zip
+            art/SHA256SUMS.txt
+          retention-days: 30

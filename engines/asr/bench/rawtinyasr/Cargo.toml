@@ -1,0 +1,18 @@
+# Test/CI-only same-machine baseline (never shipped): calls the frozen tinyasr directly, exactly as the PR #7
+# feasibility plugin did (Models::load, set_threads(4), Transcription::new(.., beam 4)), on the same WAV list the
+# asr@1 module is benchmarked on, so the module's own overhead can be separated from runner-to-runner CPU variance.
+[package]
+name = "rawtinyasr"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+publish = false
+
+[dependencies]
+tinyasr = { path = "../../_deps/tinyasr", default-features = false, features = ["std"] }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+panic = "unwind"

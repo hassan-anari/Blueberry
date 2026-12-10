@@ -1,0 +1,29 @@
+[package]
+name = "bb_asr"
+version = "1.1.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+description = "Blueberry asr@1 native engine (PH06-H01): tinyasr Rust plugin behind module ABI 1 / bbf_asr_v1"
+publish = false
+rust-version = "1.89"   # tinyasr 70dc778 x86_64 AVX-512 kernels (stable since 1.89); CI and PR #7 use 1.100.1
+
+[lib]
+name = "bb_asr"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+# dkaraush/tinyasr pinned at 70dc7786290e6481693242ab9f296b6e446576e1 (F05), fetched by scripts/fetch_tinyasr.sh
+# (sparse: src/include/Cargo.toml/LICENSE/README only; no model blobs). Used unmodified.
+tinyasr = { path = "_deps/tinyasr", default-features = false, features = ["std"] }
+serde_json = { version = "=1.0.145", default-features = false, features = ["std"] }
+flate2 = { version = "=1.1.5", default-features = false, features = ["rust_backend"] }
+sha2 = { version = "=0.10.9", default-features = false }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+# unwind, not abort: every FFI entry point catches panics (corrupt model data, internal bugs) and reports
+# BBF_E_INTERNAL / BBF_E_FORMAT instead of terminating the host process.
+panic = "unwind"
+debug = false

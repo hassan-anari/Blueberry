@@ -5,12 +5,12 @@ from helpers import assert_problem, assert_schema
 
 SCOPED = ["tenants", "memberships", "idempotency_records", "workspace_links", "brands", "entity_heads",
           "entity_revisions", "purge_markers", "derived_index", "stream_heads", "events", "jobs", "objects",
-          "upload_consents", "deletion_requests"]
+          "upload_consents", "deletion_requests", "revision_provenance"]   # PH03-W02-I01: 0007 provenance is RLS-scoped too
 
 
 def test_migrated_to_head(owner_engine):
     with owner_engine.begin() as c:
-        assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0006"
+        assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "0007"   # PH03-W02-I01: 0007_revision_provenance (forward-only)
 
 
 def test_app_role_cannot_bypass_rls(owner_engine):

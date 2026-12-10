@@ -1,0 +1,83 @@
+{
+ "schema": 1,
+ "id": "bb.asr.fa.tinyasr-en-fa",
+ "version": "2026.12.5",
+ "kind": "asr-model",
+ "title": "tinyasr en-fa (60M Zipformer2 RNN-T, int4)",
+ "license": "LicenseRef-model-weights-unapproved",
+ "signing_class": "model",
+ "platforms": [
+  "any"
+ ],
+ "core_api": {
+  "min": 1,
+  "max": 1
+ },
+ "description": "asr@1 model pack (fallback) for engine tinyasr 70dc7786290e6481693242ab9f296b6e446576e1",
+ "locales": [
+  "fa"
+ ],
+ "dependencies": [
+  {
+   "id": "module.asr",
+   "version": ">=1.0.0"
+  }
+ ],
+ "source": {
+  "upstream": {
+   "repo": "https://github.com/dkaraush/tinyasr",
+   "revision": "70dc7786290e6481693242ab9f296b6e446576e1",
+   "training_data": "YODAS v3 (CC BY 3.0) primarily, per upstream README"
+  },
+  "blueberry": {
+   "repository": "https://github.com/hassan-anari/Blueberry",
+   "revision": "3ed2ee578afb430edf7382e5d774ff523a6a0c23"
+  }
+ },
+ "provenance": {
+  "files": [
+   {
+    "name": "en-fa.tzf.gz",
+    "url": "https://raw.githubusercontent.com/dkaraush/tinyasr/70dc7786290e6481693242ab9f296b6e446576e1/models/en-fa.tzf.gz",
+    "sha256": "026ec5da9f9eede7619f2c18e1fe2766a389dd6368f998572d2edc7cb9e36411",
+    "bytes": 30111631
+   },
+   {
+    "name": "silero_vad.onnx.gz",
+    "url": "https://raw.githubusercontent.com/dkaraush/tinyasr/70dc7786290e6481693242ab9f296b6e446576e1/models/silero_vad.onnx.gz",
+    "sha256": "4f4fd094f7d05a852d037c5c190c91fd2c0b87047f4f788da63ad7322e7fbc13",
+    "bytes": 1936861
+   }
+  ],
+  "license_declared": "GPL-3.0-or-later (engine and weights, upstream repository)",
+  "redistribution": "not authorised; engineering test acquisition only"
+ },
+ "archive": {
+  "url": "bb.asr.fa.tinyasr-en-fa-2026.12.5.zip",
+  "sha256": "7100e39835a830de6e9466a6566d9c4167162915e8b1aa3d2a1892676b4f8343",
+  "bytes": 32026058,
+  "unpacked_bytes": 32049814
+ },
+ "files": [
+  {
+   "path": "PROVENANCE.json",
+   "sha256": "8d1422c0a89c2e96d9e8bf0d44c3a5a138787cc7ae90ab5e48d1da33c5ccd60a",
+   "bytes": 957
+  },
+  {
+   "path": "bb-asr-model.json",
+   "sha256": "db31757874dbb79f14b247a164f93df26308be014943fb0d035495a76ab27dbd",
+   "bytes": 365
+  },
+  {
+   "path": "en-fa.tzf.gz",
+   "sha256": "026ec5da9f9eede7619f2c18e1fe2766a389dd6368f998572d2edc7cb9e36411",
+   "bytes": 30111631
+  },
+  {
+   "path": "silero_vad.onnx.gz",
+   "sha256": "4f4fd094f7d05a852d037c5c190c91fd2c0b87047f4f788da63ad7322e7fbc13",
+   "bytes": 1936861
+  }
+ ]
+}

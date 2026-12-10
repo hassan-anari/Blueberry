@@ -295,22 +295,22 @@ int main(void) {
     snap("QA-L-03_following_en-dark_1600x1000");
     wheel_over_transcript(14);
     {
-        int a = node("L02-B second question", 0, 0), j;
+        int a = node_last("L02-B second question"), j;   /* the transcript's bubble (the header shows the title) */
         cui_rect before;
-        if (!in_page_view(a)) a = node("L02-A first question", 0, 0);
+        if (!in_page_view(a)) a = node_last("L02-A first question");
         CHECK(in_page_view(a));
         before = rect_of(a);
         CHECK(!in_page_view(run_stop(0)));
         steps(10);   /* incoming text */
         CHECK(a >= 0);
-        a = node(tree()->nodes[a].name, 0, 0);
+        a = node_last(tree()->nodes[a].name);
         CHECK(rect_of(a).y > before.y - 1.5f && rect_of(a).y < before.y + 1.5f);   /* reading position kept */
         CHECK(!in_page_view(run_stop(0)));
         j = node("Jump to latest", 0, 0);
         CHECK(j >= 0 && (state_of(j) & CUI_A11Y_FOCUSABLE));
         snap("QA-L-03_reading-older_en-dark_1600x1000");
         finish();    /* the run completes while the reader is up */
-        a = node(tree()->nodes[a].name, 0, 0);
+        a = node_last(tree()->nodes[a].name);
         CHECK(rect_of(a).y > before.y - 1.5f && rect_of(a).y < before.y + 1.5f);
         CHECK(node("Jump to latest", 0, 0) >= 0);
         /* tool cards: a run started elsewhere (not from this composer) streams tool status, citation, artifact and
@@ -318,10 +318,10 @@ int main(void) {
         fx_set_script(g_s, FX_SCRIPT_RICH);
         CHECK(bb_agent_send(g_m, "L02-D sent from elsewhere", NULL) == BBF_OK);
         steps(6);
-        a = node(tree()->nodes[a].name, 0, 0);
+        a = node_last(tree()->nodes[a].name);
         CHECK(rect_of(a).y > before.y - 1.5f && rect_of(a).y < before.y + 1.5f);
         finish();
-        a = node(tree()->nodes[a].name, 0, 0);
+        a = node_last(tree()->nodes[a].name);
         CHECK(rect_of(a).y > before.y - 1.5f && rect_of(a).y < before.y + 1.5f);
         CHECK(node("Jump to latest", 0, 0) >= 0);
         /* resize: the message being read stays in view (at the top of the transcript) */
@@ -330,18 +330,18 @@ int main(void) {
             char keep[160];
             int q;
             snprintf(keep, sizeof keep, "%s", tree()->nodes[a].name);
-            for (q = 0; q < 4; q++) if (in_page_view(node(asked[q], 0, 0))) { snprintf(keep, sizeof keep, "%s", asked[q]); break; }   /* topmost read */
+            for (q = 0; q < 4; q++) if (in_page_view(node_last(asked[q]))) { snprintf(keep, sizeof keep, "%s", asked[q]); break; }   /* topmost read */
             printf("QA-L-03 reading anchor before resize: '%s'\n", keep);
             look(0, 0, 1280, 720);
             frames(40);   /* the rail collapses below 1360 px and the text reflows; the scroll to the anchor is animated */
-            a = node(keep, 0, 0);
+            a = node_last(keep);
             { cui_rect cc; composer(&cc, 0, 1e9f); printf("QA-L-03 after resize: '%s' at y %.0f (h %.0f), composer top %.0f\n", keep, rect_of(a).y, rect_of(a).h, cc.y); }
             CHECK(in_page_view(a));
             CHECK(node("Jump to latest", 0, 0) >= 0);
             snap("QA-L-03_reading-older-resized_en-dark_1280x720");
             look(0, 0, 1600, 1000);
             frames(10);
-            a = node(keep, 0, 0);
+            a = node_last(keep);
             CHECK(in_page_view(a));
             /* dock <-> full page: the dock opens on the same reading position, Expand returns to it */
             go("HOME-01");
@@ -350,14 +350,14 @@ int main(void) {
             {
                 cui_rect dc;
                 int f = composer(&dc, 900, 1e9f);
-                a = node(keep, 0, 0);
+                a = node_last(keep);
                 CHECK(f >= 0 && a >= 0 && rect_of(a).x >= dc.x - 20 && rect_of(a).y + rect_of(a).h <= dc.y && rect_of(a).y > 80);
                 CHECK(node("Jump to latest", 0, 0) >= 0);
                 snap("QA-L-03_dock-keeps-position_en-dark_1600x1000");
             }
             CHECK(tk_click(g_sh, "Open full Agent workspace"));
             frames(40);
-            a = node(keep, 0, 0);
+            a = node_last(keep);
             CHECK(in_page_view(a));
         }
         /* Jump to latest: back to the end, following again */

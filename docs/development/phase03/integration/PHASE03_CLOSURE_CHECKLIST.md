@@ -1,6 +1,6 @@
 # Phase 03 — closure checklist (finite)
 
-State as of the final PH03-INT01 candidate head (see TEST_EVIDENCE.md for the exact SHA and runs). ✅ done · ⏳ running/pending · ⛔ gated · ☐ open.
+Historical INT01 checklist below; current INT02/combined disposition in §9 supersedes earlier open statuses (see HANDOFF.md for evidence). ✅ done · ⏳ running/pending · ⛔ gated · ☐ open.
 
 ## 1. Accepted component work (independent component acceptance on record)
 - ✅ Core PH03-CR-001 / N-7 / N-11 — #36 `a8984d8`, QA #37 GO
@@ -21,7 +21,7 @@ State as of the final PH03-INT01 candidate head (see TEST_EVIDENCE.md for the ex
 - ✅ A04 targeted gates (run 48361246322, 6/6 jobs) (original suites 10 NOT reproduced, QA strict copy, delta D-1..D-4 ×6, create ×6, author suites, exe/PS parity) on the combined head
 - ✅ phase03-native-remediation (A03 R1–R6 gates) on the combined head (run 48361253311)
 
-## 3. Owner decisions (2026-12-09, P03-D-09..17) and 1.4.0 completion
+## 3. Owner decisions (2026-12-09, P03-D-22, P03-D-23, P03-D-11..17) and 1.4.0 completion
 - ✅ OD-1 `bbf_storage_sync.h` published (size gates, outs cleared, stubs + seed asserts) — `da03137`
 - ✅ OD-4 `bbf_approval_grant_ref` / `bbf_approval_check_ref` (exact rev + sha256) — `da03137`
 - ✅ OD-6 `bbf_ui_workspace_ops` · ✅ OD-8 `bbf_ui_account_ops` · ✅ OD-9 `bbf_ui_recovery_ops` + `bbf_app_packages_resume` — `22eb96f`
@@ -59,3 +59,12 @@ backlog O-1..O-5 and review observations ΔO3/ΔO4/ΔO7 (unchanged, not in scope
 
 ## 8. Production signing and trust
 - ☐ DEC-009; production trust roots empty; no signing, release, deployment or provider call performed.
+
+## 9. Current INT02 disposition (2026-12-10)
+- Independent #61 `8b99c51`: R1–R5 technically PASS; foundation GO; A04 6/6. Reviewed `5382803`, docs `374d616`; PR-event evidence tree-exact rather than commit-exact (QA02-O6).
+- O-OD2 applied and both exact digests confirmed (P03-D-27). E-QA guard patch applied at `81d4de6f`; actual backend validation 50/50 still required.
+- OD-10 approved for coordinated native 1.5.0 (P03-D-24); adoption and exact ABI checks pending.
+- Origin policy approved (P03-D-25), no exact staging/production endpoint approved. Automated Windows TLS E2E accepted (P03-D-28); manual smoke separate.
+- R-10: explicit owner-approved Phase 03 scope exception (P03-D-26): API/storage/E2E accepted, content approval UI deferred to Phase 04; OD-5 unchanged.
+- C-STORAGE acknowledgement and QA02-F1 fix before combined acceptance mandatory (P03-D-29); #71 tracks all finite follow-ups, no separate comprehensive INT03.
+- QA02-O2/O3/O6/O7 at combined closure; O4/O5 release backlog. Owner profile, physical/staging smoke, production trust/signing and activation remain open.

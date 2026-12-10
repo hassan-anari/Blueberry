@@ -1,4 +1,4 @@
-/* Blueberry storage sync API — native contract 1.4.0, owner decision OD-1 (S-1) + OD-4 (S-4) (P03-D-09, P03-D-13).
+/* Blueberry storage sync API — native contract 1.4.0, owner decision OD-1 (S-1) + OD-4 (S-4) (P03-D-22, P03-D-13).
  *
  * Owner: A-CORE (header, published with the 1.4.0 adoption); implementation and stubs: C-STORAGE (src/storage).
  * Normative text: CR-C-P03-01 §1 and the function comments of src/storage/bb_storage_sync.h; every bbf_<x> below is the
@@ -105,7 +105,10 @@ BBF_API int   bbf_purge_tombstoned_payloads(bbf_store *s, int64_t cutoff_ms, int
  * binding is frozen with the approval (approval_binding, immutable).
  * check_ref: BBF_OK only when the approval is unrevoked, bound to a RevisionRef, and that ref equals the content's current
  * entity head exactly (rev and sha256); BBF_E_CONFLICT when the head is another revision; BBF_E_STATE when revoked,
- * purged or when the approval has no RevisionRef binding (a legacy counter-only approval never passes this check).
+ * purged or when the approval has no RevisionRef binding. An approval without a RevisionRef binding (granted before
+ * schema 6, the unbound legacy case) never passes this check. A counter grant made through bbf_approval_grant on
+ * schema >= 6 is bound by the schema to that revision's exact entity RevisionRef: it passes only while that ref is the
+ * head and goes stale exactly like a grant_ref approval (F-INT-05; identity stays exact, so this is not a bypass).
  * out_bound (may be NULL, size-gated) receives the bound ref whenever the approval exists, else is cleared. */
 BBF_API int   bbf_approval_grant_ref(bbf_store *s, const bbf_scope *sc, const char *content_id, const bbf_rev_ref *ref,
                                      const char *approver, char out_id[37], bbf_error *err);

@@ -65,6 +65,9 @@ def main(argv):
         r = httpx.post(API + "/auth/verify-email", json={"token": code})
         assert r.status_code == 204, r.text
         print("verified")
+    elif cmd == "mail-code":                  # PH03-INT02: the user reads the code in the verification mail (UI types it)
+        print(sql("SELECT code FROM dev_mail_capture WHERE to_email=%s AND purpose='verify_email' ORDER BY id DESC LIMIT 1",
+                  argv[1].lower())[0][0])
     elif cmd == "remote-update":              # second device: new revision of an entity (base = server head)
         email, kind, eid, field, value = argv[1:6]
         tok = login(email)["access_token"]

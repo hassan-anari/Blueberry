@@ -7,7 +7,7 @@
  *
  * One host per process (the module ABI's host callbacks carry no user pointer). Main-thread functions assert affinity
  * in assert builds; bbf_host_submit / bbf_host_is_loaded are callable from any thread (host mutex). */
-#include "bbf/bbf_host.h"
+#include "bbf_host_internal.h"
 #include "bbf/bbf_platform.h"
 #include "bbf/bbf_file.h"
 #include "bbf/bbf_crypto.h"
@@ -16,45 +16,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define MAX_MODULES 64
-#define MAX_CAPS 128
-#define MAX_SUBS 16
-
-typedef struct module {
-    char id[64], package_id[128], version[64], provides[512], message[480], binary[64];
-    const bbf_module_desc *builtin;
-    const bbf_module_desc *desc;          /* valid while loaded */
-    bbf_module_inst *inst;
-    void *lib;
-    bbf_file *held;                       /* PH03 A03 R1: the verified entry, open across LoadLibrary */
-    int state, last_status, incompatible;
-    int loads, unloads;
-    double last_load_ms, last_unload_ms;
-    unsigned char depends_on[MAX_MODULES];   /* edges recorded by require(): this module uses module j */
-    int gate_checked;                     /* CR-D2: tables of this load are verified by the gate */
-    int nverified;                        /* CR-D2: tables verified in this load generation */
-    struct { char cap_id[64]; const void *table; } verified[16];
-} module;
-
-typedef struct cap_entry { char cap_id[64]; int module; } cap_entry;
-
-struct bbf_host {
-    bbf_mutex *mu;
-    bbf_jobs *jobs;
-    bbf_trust_gate trust;
-    int has_trust;
-    char roots[BBF_ROOT_COUNT][1024];
-    char locale[8];
-    module mods[MAX_MODULES];
-    int nmods;
-    cap_entry caps[MAX_CAPS];
-    int ncaps;
-    struct { void (*fn)(void *, const char *, int); void *user; } subs[MAX_SUBS];
-    int nsubs;
-    bbf_host_api api;
-};
-
-static bbf_host *g_host;   /* one host per process */
+bbf_host *g_host;   /* one host per process */
 
 /* ------------------------------------------------------------------ helpers */
 static int find_mod(bbf_host *h, const char *id) {
@@ -194,6 +156,9 @@ bbf_host *bbf_host_new(const bbf_host_config *cfg, bbf_error *err) {
     h->api.path = api_path;
     h->api.locale = api_locale;
     h->api.network_available = api_network;
+    h->api.module_ctx = NULL;      /* 1.5.0: set per generation (host_generation_begin) */
+    h->api.services = NULL;
+    host_interop_init(h);
     g_host = h;
     bbf_err_clear(err);
     return h;
@@ -215,6 +180,7 @@ void bbf_host_free(bbf_host *h) {
     for (i = 0; i < h->nmods; i++)
         if (is_loaded_state(h->mods[i].state))
             bbf_log(BBF_LOG_ERROR, "host", "module %s could not be unloaded at shutdown (left mapped)", h->mods[i].id);
+    host_interop_free(h);   /* 1.5.0: reaper + process-pinned leases */
     if (g_host == h) g_host = NULL;
     bbf_mutex_free(h->mu);
     free(h);
@@ -251,15 +217,23 @@ int bbf_host_declare(bbf_host *h, const char *module_id, const char *package_id,
     return BBF_OK;
 }
 
+static int do_unload(bbf_host *h, int mi);
 void bbf_host_refresh(bbf_host *h) {
     int i;
     if (!h) return;
     BBF_ASSERT_MAIN_THREAD();
+    host_reap(h);   /* 1.5.0: released runtime sets are unmapped here, on the main thread (Amendment A) */
+    for (i = 0; i < h->nmods; i++) {   /* quarantine: unload only through the idle path, never while work is outstanding */
+        module *m = &h->mods[i];
+        if (m->quarantined && (m->state == BBF_MOD_READY || m->state == BBF_MOD_BUSY) && m->calls == 0 &&
+            bbf_jobs_active(h->jobs, m->id) == 0 && !(m->desc->active_work && m->desc->active_work(m->inst) > 0) && dependents_of(h, i) == 0)
+            do_unload(h, i);
+    }
     for (i = 0; i < h->nmods; i++) {
         module *m = &h->mods[i];
         int old = m->state;
         if (is_loaded_state(m->state)) {
-            int busy = bbf_jobs_active(h->jobs, m->id) > 0 || (m->desc->active_work && m->desc->active_work(m->inst) > 0);
+            int busy = m->calls > 0 || bbf_jobs_active(h->jobs, m->id) > 0 || (m->desc->active_work && m->desc->active_work(m->inst) > 0);
             if (m->state == BBF_MOD_READY || m->state == BBF_MOD_BUSY) m->state = busy ? BBF_MOD_BUSY : BBF_MOD_READY;
         } else if (!m->builtin && m->state != BBF_MOD_LOADING) {
             int ps = BBF_CAP_NOT_INSTALLED;
@@ -361,7 +335,10 @@ static int verify_all_tables(bbf_host *h, int mi, char *msg, size_t mcap) {
 
 static int load_fail(bbf_host *h, int mi, int status, bbf_error *err, const char *msg) {
     module *m = &h->mods[mi];
+    host_generation_end(h, mi);   /* 1.5.0: services refused; leftover references released */
     if (m->lib) { bbf_dl_close(m->lib); m->lib = NULL; }
+    host_release_generation_maps(h, mi);
+    host_reap(h);
     if (m->held) { bbf_file_close(m->held); m->held = NULL; }
     m->desc = NULL;
     m->inst = NULL;
@@ -392,6 +369,7 @@ int bbf_host_load(bbf_host *h, const char *id, bbf_error *err) {
     t0 = bbf_now();
     memset(m->depends_on, 0, sizeof m->depends_on);   /* edges are re-recorded by require() during create() */
     set_state(h, mi, BBF_MOD_LOADING);
+    m->engine_pkg = 0;
     if (m->builtin) {
         m->desc = m->builtin;
     } else {
@@ -409,6 +387,14 @@ int bbf_host_load(bbf_host *h, const char *id, bbf_error *err) {
         else
             r = h->trust.verify_native_entry(h->trust.user, m->package_id, dll, sizeof dll, &te);
         if (r != BBF_OK || !dll[0]) return load_fail(h, mi, r != BBF_OK ? r : BBF_E_VERIFY, err, te.message[0] ? te.message : "trust gate refused the binary");
+        m->engine_pkg = (eflags & BBF_TRUST_ENTRY_ENGINE) != 0;
+        /* 1.5.0 (CR-002 I01): load-time runtimes are leased and mapped (audited, System32-only search) BEFORE the
+         * module, so its imports bind to verified images by name. The gate reports how many there are
+         * (";runtimes=N"); a v1.5 gate that does not say is asked anyway (fail closed). */
+        {
+            const char *tl = dll + strlen(dll) + 1, *rk = strstr(tl, ";runtimes=");
+            if ((!rk || atoi(rk + 10) > 0) && (r = host_load_runtimes(h, mi, cerr, sizeof cerr)) != BBF_OK) return load_fail(h, mi, r, err, cerr);
+        }
         /* CR-D2: a signed native engine package needs both host verification hooks: fail closed before LoadLibrary */
         if ((eflags & BBF_TRUST_ENTRY_ENGINE) && (!h->trust.verify_descriptor || !h->trust.verify_table))
             return load_fail(h, mi, BBF_E_INCOMPATIBLE, err, "signed engine package: the trust gate provides no descriptor/table verification (CR-D2), load refused");
@@ -443,8 +429,11 @@ int bbf_host_load(bbf_host *h, const char *id, bbf_error *err) {
                     return load_fail(h, mi, BBF_E_VERIFY, err, "entry binary changed after verification (does not match the signed hash): load refused, nothing executed");
                 if (bbf_file_identity(m->held, &vol, &fid) != BBF_OK || bbf_file_load_path(m->held, lp, sizeof lp) != BBF_OK)
                     return load_fail(h, mi, BBF_E_UNSAFE, err, "the verified entry binary cannot be bound to the loader on this platform: load refused");
-                m->lib = bbf_dl_open(lp, &te);
-                if (!m->lib) return load_fail(h, mi, BBF_E_MODULE, err, te.message);
+                {   /* 1.5.0: LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | SYSTEM32 + mapping audit (RUNTIME_TRUST §3) */
+                    int ms = BBF_OK;
+                    m->lib = host_map_module(h, lp, cerr, sizeof cerr, &ms);
+                    if (!m->lib) return load_fail(h, mi, ms, err, cerr);
+                }
                 /* defence in depth: the image the loader mapped is the held, verified file */
                 if (bbf_dl_path(m->lib, BBF_MODULE_ENTRY_SYMBOL, lp, sizeof lp) != BBF_OK || bbf_path_identity(lp, &vol2, &fid2) != BBF_OK || vol2 != vol || fid2 != fid)
                     return load_fail(h, mi, BBF_E_VERIFY, err, "the loaded image is not the verified entry binary: load refused");
@@ -472,7 +461,8 @@ int bbf_host_load(bbf_host *h, const char *id, bbf_error *err) {
             while (n && dll[n - 1] != '/' && dll[n - 1] != '\\') n--;
             if (n) dll[n - 1] = 0;
         }
-        r = m->desc->create(&h->api, dll, &m->inst, cerr, sizeof cerr);
+        host_generation_begin(h, mi);   /* 1.5.0: this generation's module_ctx + host API copy (+ services) */
+        r = m->desc->create(&m->ctx.api, dll, &m->inst, cerr, sizeof cerr);
         if (r != BBF_OK || !m->inst) return load_fail(h, mi, r != BBF_OK ? r : BBF_E_MODULE, err, cerr[0] ? cerr : "create() failed");
         if (m->gate_checked && (r = verify_all_tables(h, mi, cerr, sizeof cerr)) != BBF_OK) {
             /* roll back: the instance is destroyed and the library released before the module is ever READY */
@@ -499,7 +489,8 @@ int bbf_host_load(bbf_host *h, const char *id, bbf_error *err) {
         if (m->held) { bbf_file_close(m->held); m->held = NULL; }
     }
     if (m->builtin) {
-        r = m->desc->create(&h->api, "", &m->inst, cerr, sizeof cerr);
+        host_generation_begin(h, mi);
+        r = m->desc->create(&m->ctx.api, "", &m->inst, cerr, sizeof cerr);
         if (r != BBF_OK || !m->inst) return load_fail(h, mi, r != BBF_OK ? r : BBF_E_MODULE, err, cerr[0] ? cerr : "create() failed");
     }
     bbf_mutex_lock(h->mu);
@@ -534,8 +525,8 @@ const void *bbf_host_require(bbf_host *h, const char *cap_id, bbf_module_inst **
                 if (pass == 0) return NULL;
                 continue;
             }
-            if (m->state == BBF_MOD_UNLOADING || m->state == BBF_MOD_CANCELLING) {
-                bbf_err(err, BBF_E_STATE, "host", "provider %s is unloading", m->id);
+            if (m->state == BBF_MOD_UNLOADING || m->state == BBF_MOD_CANCELLING || m->quarantined) {
+                bbf_err(err, BBF_E_STATE, "host", "provider %s is unloading or quarantined", m->id);
                 return NULL;
             }
             if (!bbf_cap_list_contains(m->provides, cap_id)) continue;
@@ -573,8 +564,8 @@ int bbf_host_unload_check(bbf_host *h, const char *id, int *jobs_active, int *mo
     BBF_ASSERT_MAIN_THREAD();
     if ((mi = find_mod(h, id)) < 0) return BBF_E_NOT_FOUND;
     if (!is_loaded_state(h->mods[mi].state)) return BBF_E_STATE;
-    ja = bbf_jobs_active(h->jobs, id);
-    mw = h->mods[mi].desc->active_work ? h->mods[mi].desc->active_work(h->mods[mi].inst) : 0;
+    ja = bbf_jobs_active(h->jobs, id) + h->mods[mi].calls;   /* account 1: jobs + host-dispatched calls */
+    mw = h->mods[mi].desc->active_work ? h->mods[mi].desc->active_work(h->mods[mi].inst) : 0;   /* account 2 */
     dp = dependents_of(h, mi);
     if (jobs_active) *jobs_active = ja;
     if (module_work) *module_work = mw;
@@ -586,21 +577,27 @@ static int do_unload(bbf_host *h, int mi) {
     module *m = &h->mods[mi];
     double t0 = bbf_now();
     int still_mapped = 0;
+    int quarantined = m->quarantined;
     set_state(h, mi, BBF_MOD_UNLOADING);
-    m->desc->destroy(m->inst);
+    m->desc->destroy(m->inst);   /* the instance releases its own references (account 3) */
     m->inst = NULL;
+    host_generation_end(h, mi);  /* leftovers force-released (logged), services refused */
     if (m->lib) {
         bbf_dl_close(m->lib);
         m->lib = NULL;
         still_mapped = m->binary[0] && bbf_dl_is_loaded(m->binary);
     }
+    host_release_generation_maps(h, mi);   /* account 4 */
+    host_reap(h);
     bbf_mutex_lock(h->mu);
     m->desc = NULL;
     m->unloads++;
     m->last_unload_ms = (bbf_now() - t0) * 1000.0;
     memset(m->depends_on, 0, sizeof m->depends_on);
     if (still_mapped) bbf_strlcpy(m->message, "binary still mapped after FreeLibrary (another reference holds it)", sizeof m->message);
-    m->state = BBF_MOD_INSTALLED;
+    m->state = quarantined ? BBF_MOD_FAILED : BBF_MOD_INSTALLED;
+    if (quarantined) { bbf_strlcpy(m->message, "unloaded after an invalid result (quarantine); load again to retry", sizeof m->message); m->last_status = BBF_E_FORMAT; }
+    m->quarantined = 0;
     bbf_mutex_unlock(h->mu);
     notify(h, mi);
     bbf_log(BBF_LOG_INFO, "host", "unloaded %s in %.1f ms%s", m->id, m->last_unload_ms, still_mapped ? " (still mapped)" : "");
@@ -635,7 +632,7 @@ int bbf_host_unload(bbf_host *h, const char *id, int timeout_ms, bbf_error *err)
     deadline = bbf_now() + (timeout_ms < 0 ? 0 : timeout_ms) / 1000.0;
     seq = bbf_jobs_sequence(h->jobs);
     for (;;) {
-        int jobs = bbf_jobs_active(h->jobs, id);
+        int jobs = bbf_jobs_active(h->jobs, id) + m->calls;
         int work = m->desc->active_work ? m->desc->active_work(m->inst) : 0;
         int left = (int)((deadline - bbf_now()) * 1000.0);
         if (jobs == 0 && work == 0) break;
@@ -659,9 +656,9 @@ bbf_job *bbf_host_submit(bbf_host *h, const char *module_id, const char *title, 
     bbf_mutex_lock(h->mu);
     mi = find_mod(h, module_id);
     st = mi >= 0 ? h->mods[mi].state : -1;
-    if (st != BBF_MOD_READY && st != BBF_MOD_BUSY) {
+    if ((st != BBF_MOD_READY && st != BBF_MOD_BUSY) || (mi >= 0 && h->mods[mi].quarantined)) {
         bbf_mutex_unlock(h->mu);
-        bbf_err(err, mi < 0 ? BBF_E_NOT_FOUND : BBF_E_STATE, "host", "%s is not loaded or is unloading", module_id);
+        bbf_err(err, mi < 0 ? BBF_E_NOT_FOUND : BBF_E_STATE, "host", "%s is not loaded, is unloading or is quarantined", module_id);
         return NULL;
     }
     j = bbf_job_submit(h->jobs, module_id, title, fn, arg, err);   /* under the host mutex: unload cannot interleave */
@@ -749,3 +746,8 @@ int bbf_caps_subscribe(bbf_host *h, void (*fn)(void *user, const char *cap_id, i
     h->nsubs++;
     return BBF_OK;
 }
+
+/* ------------------------------------------------------------------ 1.5.0 internal accessors (bbf_host_interop.c) */
+int host_find_mod(bbf_host *h, const char *id) { return find_mod(h, id); }
+int host_is_loaded_state(int s) { return is_loaded_state(s); }
+void host_set_state(bbf_host *h, int mi, int st) { set_state(h, mi, st); }

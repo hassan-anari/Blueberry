@@ -48,6 +48,8 @@ const bb_ws_service *bb_services_ws(void) {
         w->open = o->open;
         w->brands_json = o->brands_json;
         w->brand_create = o->brand_create;
+        w->close = o->close;                     /* F-INT-02: OD-6 close and last selection are bound too */
+        w->last_selection = o->last_selection;
     }
     return w;
 }
@@ -70,6 +72,16 @@ const bb_account_service *bb_services_account(void) {
             a->sign_out = o->sign_out;
             a->recover = o->recover;
             a->sync_json = o->sync_json;
+            a->register_account = o->register_account;   /* F-INT-02: OD-8 registration is bound */
+            /* OD-10 (native contract 1.5.0, P03-D-24): each appended member is read only when the root's size covers it
+             * (exact per-member size negotiation); a 1.4.0 root (BBF_UI_ACCOUNT_OPS_V1_SIZE 72) has none of them and the
+             * UI shows the online actions as unavailable (sync.online_unavailable) without calling anything */
+            if (BBF_STRUCT_HAS(o, bbf_ui_account_ops, verify_email)) a->verify_email = o->verify_email;
+            if (BBF_STRUCT_HAS(o, bbf_ui_account_ops, link_workspace)) a->link_workspace = o->link_workspace;
+            if (BBF_STRUCT_HAS(o, bbf_ui_account_ops, sync_now)) a->sync_now = o->sync_now;
+            if (BBF_STRUCT_HAS(o, bbf_ui_account_ops, set_live)) a->set_live = o->set_live;
+            if (BBF_STRUCT_HAS(o, bbf_ui_account_ops, export_start)) a->export_start = o->export_start;
+            if (BBF_STRUCT_HAS(o, bbf_ui_account_ops, status_json)) a->status_json = o->status_json;
         }
     }
     return a;
@@ -147,6 +159,61 @@ int bb_sync_parse(const char *json, bb_sync_info *out) {
     out->pending_ops = jint(o, "pending_ops");
     out->conflicts = jint(o, "conflicts");
     cpy(out->last_sync, sizeof out->last_sync, jstr(o, "last_sync"));
+    cJSON_Delete(o);
+    return BBF_OK;
+}
+
+int bb_origin_valid(const char *o) {
+    const char *h, *p;
+    size_t hl;
+    int loop = 0;
+    if (!o) return 0;
+    if (!strncmp(o, "https://", 8)) h = o + 8;
+    else if (!strncmp(o, "http://", 7)) { h = o + 7; loop = 1; }
+    else return 0;
+    for (p = h; *p && *p != ':'; p++)
+        if (!((*p >= 'a' && *p <= 'z') || (*p >= 'A' && *p <= 'Z') || (*p >= '0' && *p <= '9') || *p == '.' || *p == '-')) return 0;
+    hl = (size_t)(p - h);
+    if (hl == 0 || hl > 253 || h[0] == '.' || h[0] == '-' || h[hl - 1] == '.') return 0;
+    if (*p == ':') {
+        const char *q = p + 1;
+        long port = 0;
+        if (!*q) return 0;
+        for (; *q; q++) { if (*q < '0' || *q > '9') return 0; port = port * 10 + (*q - '0'); if (port > 65535) return 0; }
+        if (port < 1) return 0;
+    }
+    if (loop) return (hl == 9 && !strncmp(h, "127.0.0.1", 9)) || (hl == 9 && !strncmp(h, "localhost", 9));
+    return 1;
+}
+
+static int jbool(const cJSON *o, const char *k) { return cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(o, k)) ? 1 : 0; }
+int bb_online_status_parse(const char *json, bb_online_status *out) {
+    cJSON *o = json ? cJSON_Parse(json) : NULL;
+    const cJSON *sv, *ac, *ws, *lv, *ex;
+    memset(out, 0, sizeof *out);
+    if (!cJSON_IsObject(o)) { cJSON_Delete(o); return BBF_E_FORMAT; }
+    sv = cJSON_GetObjectItemCaseSensitive(o, "server");
+    ac = cJSON_GetObjectItemCaseSensitive(o, "account");
+    ws = cJSON_GetObjectItemCaseSensitive(o, "workspace");
+    lv = cJSON_GetObjectItemCaseSensitive(o, "live");
+    ex = cJSON_GetObjectItemCaseSensitive(o, "export");
+    cpy(out->origin, sizeof out->origin, jstr(sv, "origin"));
+    cpy(out->source, sizeof out->source, jstr(sv, "source"));
+    out->configured = jbool(sv, "configured");
+    cpy(out->acct_state, sizeof out->acct_state, jstr(ac, "state"));
+    cpy(out->last_error, sizeof out->last_error, jstr(ac, "last_error"));
+    cpy(out->request, sizeof out->request, jstr(ac, "request"));
+    cpy(out->verify, sizeof out->verify, jstr(ac, "verify"));
+    out->network = jbool(ac, "network");
+    out->ws_open = jbool(ws, "open");
+    out->linked = jbool(ws, "linked");
+    out->other_account = jbool(ws, "other_account");
+    out->linking = jbool(ws, "linking");
+    cpy(out->live_mode, sizeof out->live_mode, *jstr(lv, "mode") ? jstr(lv, "mode") : "disconnected");
+    out->live_on = jbool(lv, "on");
+    cpy(out->export_state, sizeof out->export_state, *jstr(ex, "state") ? jstr(ex, "state") : "idle");
+    cpy(out->export_path, sizeof out->export_path, jstr(ex, "path"));
+    cpy(out->export_error, sizeof out->export_error, jstr(ex, "error"));
     cJSON_Delete(o);
     return BBF_OK;
 }

@@ -23,3 +23,7 @@
 | PH03-INT01-4 | Registry recovery (INT4) | A (+B) | DONE | controller + OD-9 ops + UI panel (R-9) |
 | PH03-INT01-5 | Combined validation (INT5) | A | DONE on the final head | integration/TEST_EVIDENCE.md |
 | PH03-INT01-6 | Closure checklist (INT6) | A | DONE | integration/PHASE03_CLOSURE_CHECKLIST.md |
+| PH03-INT02-QA02 | Targeted delta R1–R5 | E | DONE (foundation GO; technical product acceptance) | #61 `8b99c51` |
+| PH03-INT02-OD | Owner dispositions ODR-01…07 | Owner | DECISIONS RECORDED | P03-D-24…31; #71; guard patch 81d4de6f, CI pending |
+| PH03-C-QA02-F1 | Storage invariant + ownership acknowledgement | C | OPEN — before combined acceptance | #71; forward migration and targeted independent QA |
+| PH03-COMBINED-1.5 | CR-002 + INT02 combined contract, ABI, guards, acceptance | A/C/D/E/F | GATED | #64 independent mechanisms, #71, N-12/N-13; no activation |

@@ -2,7 +2,7 @@
  * persistent side of desktop sync (outbox push/ACK, reconcile mapping, remote change application, quarantine, cursor,
  * account separation, purge). Workspace schema 5 (m0005).
  *
- * PUBLISHED (native contract 1.4.0, owner decision OD-1, P03-D-09) as include/bbf/bbf_storage_sync.h: the bbf_ names are
+ * PUBLISHED (native contract 1.4.0, owner decision OD-1, P03-D-22) as include/bbf/bbf_storage_sync.h: the bbf_ names are
  * the 1:1 public renames (src/storage/bbf_storage_sync.c adds the size gates). Consumers outside src/storage and
  * tests/storage include the public header only; this header stays storage-private.
  *
@@ -22,7 +22,8 @@ BBF_EXTERN_C_BEGIN
 
 #define BB_STG_SCHEMA_SYNC 5
 #define BB_STG_SCHEMA_SCOPE 6
-#define BB_STG_OBSOLETE_REASON "obsoleted_by_resolution"   /* F-1 reason (last_error) until the state-machine amendment */   /* m0006: explicit outbox scope, effect evidence, legacy purge, approval binding */
+#define BB_STG_SCHEMA_OBSOLETE_FAILED 7   /* m0007 (O-OD2): obsoleted_by_resolution is pending|blocked -> failed */
+#define BB_STG_OBSOLETE_REASON "obsoleted_by_resolution"   /* F-1 reason (last_error); schema 6 interim: blocked, schema >= 7: failed */   /* m0006: explicit outbox scope, effect evidence, legacy purge, approval binding */
 
 typedef struct bb_rev_ref { int64_t rev; char sha256[65]; } bb_rev_ref;
 

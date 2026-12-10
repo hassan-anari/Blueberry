@@ -1,0 +1,12 @@
+
+Subject    : CN=Blueberry E2E throw-away CA
+Thumbprint : 2CBABE132DA6235382D370C1265F476C15B3CEF3
+
+subject=CN=localhost
+issuer=CN=Blueberry E2E throw-away CA
+X509v3 Subject Alternative Name: 
+    DNS:localhost, IP Address:127.0.0.1
+X509v3 CRL Distribution Points: 
+    Full Name:
+      URI:http://127.0.0.1:8099/ca.crl
+

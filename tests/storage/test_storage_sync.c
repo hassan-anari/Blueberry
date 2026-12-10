@@ -208,7 +208,9 @@ static void test_conflicts(stg_env *v) {
     /* the merged revision is rev 3 on the server head (rev 2): the conflicted op failed, the later local op is obsolete, a new op is queued */
     CHECK(rr.rev == 3);
     CHECK(qi(w.s, "SELECT state='failed' AND resolution='merged' FROM pending_operation WHERE op_id=?", op1) == 1);
-    CHECK(qi(w.s, "SELECT count(*) FROM pending_operation WHERE entity_id=? AND resolution='obsolete' AND state='blocked'", cid) == 1);
+    /* PH03-INT02 R3 (O-OD2, m0007): the obsolete op ends failed (schema 6 interim: blocked; see test_storage_m0006/m0007) */
+    CHECK(qi(w.s, "SELECT count(*) FROM pending_operation WHERE entity_id=? AND resolution='obsolete' AND state='failed'"
+                  " AND last_error='obsoleted_by_resolution'", cid) == 1);
     CHECK(qi(w.s, "SELECT origin='merge' AND rev=3 FROM entity_head WHERE id=?", cid) == 1);
     CHECK(qi(w.s, "SELECT count(*) FROM entity_revision WHERE id=? AND rev=3", cid) == 2);   /* local rev 3 (replaced) + merged rev 3 */
     push_one(&w, op2, got);   /* the resolved conflict no longer blocks; the obsolete op never does */
@@ -374,6 +376,7 @@ static void test_pull(stg_env *v) {
     items[3][strlen(items[3]) - 4] = 'X';   /* alter the document after the digest was computed */
     page = page_of((const char **)items, 4, "cur_1");
     CHECK(bb_sync_apply_changes(w.s, page, &ps, &e) == BBF_OK);
+    { int k; for (k = 0; k < 4; k++) bbf_free(items[k]); }   /* LeakSanitizer hygiene (CR-002 I01 ASan job) */
     CHECK(ps.applied == 2 && ps.quarantined == 2);
     CHECK(qi(w.s, "SELECT json_extract(data,'$.stage')='future_stage' AND synced_rev=2 FROM entity_head WHERE id=?", cid) == 1);   /* verbatim */
     CHECK(qi(w.s, "SELECT title='theirs' AND stage='draft' FROM content_item WHERE id=?", cid) == 1);   /* unknown stage: local column keeps a known one */
@@ -621,6 +624,7 @@ static int child(int argc, char **argv) {
         char *page = page_of((const char **)&it, 1, "crash_cursor");
         int rc = bb_sync_apply_changes(s, page, NULL, &e);
         bbf_store_close(s);
+        bbf_free(it); bbf_free(page); bbf_free(ws); bbf_free(br);   /* LeakSanitizer hygiene (CR-002 I01 ASan job) */
         return rc ? 4 : 0;
     } else if (!strcmp(mode, "commit")) {
         bb_rev_ref r;
@@ -628,6 +632,7 @@ static int child(int argc, char **argv) {
         if (bb_stg_read_file(p, &doc, &n, 64)) return 2;
         bb_autosave_commit(s, &sc, "document", doc, &r, NULL, &e);
         bbf_store_close(s);
+        bbf_free(doc); bbf_free(ws); bbf_free(br);
         return 0;
     }
     return 5;

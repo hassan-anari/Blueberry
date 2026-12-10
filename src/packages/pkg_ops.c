@@ -400,6 +400,8 @@ int pkg_lease_busy(bbf_pkgmgr *pm, const char *id, bbf_error *err) {
     int i;
     if (!id) return BBF_OK;
     lease_sweep(pm);
+    if (pkg_leases_busy(pm, id))   /* 1.5.0 (CR-002 I01): runtime and asset leases (pkg_lease.c) */
+        return bbf_err(err, BBF_E_BUSY, "pkg", "%s is in use (runtime or asset lease held by a loaded module): unload it first; nothing changed", id);
     if (!pm->is_loaded) return BBF_OK;
     for (i = 0; i < PKG_LEASE_MAX; i++)
         if (pm->leases[i].id[0] && !strcmp(pm->leases[i].id, id))
@@ -443,6 +445,7 @@ static int hash_open(const char *path, bbf_file **out, char hex[65], uint64_t *n
 
 /* lease: 0 = legacy (verify, close every handle); 1 = activation (keep the handles in a lease, append the signed hash) */
 static int native_entry_impl(bbf_pkgmgr *pm, const char *id, char *dll_path, size_t cap, int lease, bbf_error *err) {
+    int nrt = 0;
     char ver[PKG_VER_MAX], dir[PKG_PATH_MAX], payload[PKG_PATH_MAX], p[PKG_PATH_MAX], h[65], esha[65] = "";
     pkg_manifest m;
     uint64_t n = 0, ebytes = 0;
@@ -460,6 +463,7 @@ static int native_entry_impl(bbf_pkgmgr *pm, const char *id, char *dll_path, siz
     if (!cJSON_IsString(st) || strcmp(st->valuestring, "installed")) return bbf_err(err, BBF_E_VERIFY, "pkg", "%s@%s is marked broken", id, ver);
     if ((rc = pkg_load_installed(pm, id, ver, &m, dir, sizeof dir, err)) != BBF_OK) return rc;   /* signature now */
     if (m.cls != BBF_PKG_NATIVE) { pkg_manifest_free(&m); return bbf_err(err, BBF_E_UNTRUSTED, "pkg", "%s is a data-only package: no code may be loaded from it", id); }
+    if (pkg_is_runtime_kind(m.kind)) { pkg_manifest_free(&m); return bbf_err(err, BBF_E_INCOMPATIBLE, "pkg", "%s is a runtime library package: it is never loaded as a module (only the host maps it under a runtime lease, CR-002)", id); }
     if ((rc = pkg_manifest_compatible(&m, pm->platform, pm->core_api, err)) != BBF_OK) { pkg_manifest_free(&m); return rc; }
     bbf_path_join(payload, sizeof payload, dir, "payload");
     bbf_path_join(p, sizeof p, payload, m.entry);
@@ -500,6 +504,15 @@ static int native_entry_impl(bbf_pkgmgr *pm, const char *id, char *dll_path, siz
             return erc;
         }
     }
+    if (rc == BBF_OK) {   /* 1.5.0 (CR-002 I01): how many load-time runtime dependencies the host must lease first */
+        int d;
+        for (d = 0; d < m.ndeps; d++) {
+            const char *a = pkg_reg_active(pm, m.deps[d].id);
+            pkg_manifest dm;
+            char dd[PKG_PATH_MAX];
+            if (a && pkg_load_installed(pm, m.deps[d].id, a, &dm, dd, sizeof dd, NULL) == BBF_OK) { nrt += pkg_is_runtime_kind(dm.kind); pkg_manifest_free(&dm); }
+        }
+    }
     pkg_manifest_free(&m);
     if (rc != BBF_OK) {
         for (i = 0; i < nh; i++) bbf_file_close(held[i]);
@@ -512,7 +525,7 @@ static int native_entry_impl(bbf_pkgmgr *pm, const char *id, char *dll_path, siz
     {
         char tail[128];
         size_t lp = strlen(p);
-        snprintf(tail, sizeof tail, "sha256=%s;bytes=%llu", esha, (unsigned long long)ebytes);
+        snprintf(tail, sizeof tail, "sha256=%s;bytes=%llu;runtimes=%d", esha, (unsigned long long)ebytes, nrt);
         if (lp + 1 + (lease ? strlen(tail) + 1 : 0) > cap) { for (i = 0; i < nh; i++) bbf_file_close(held[i]); return bbf_err(err, BBF_E_ARG, "pkg", "output buffer too small"); }
         memcpy(dll_path, p, lp + 1);
         if (lease) memcpy(dll_path + lp + 1, tail, strlen(tail) + 1);

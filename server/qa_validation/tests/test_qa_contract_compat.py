@@ -1,6 +1,8 @@
 """PH03-E02 — contract compatibility of the P-1/P-2 delta.
 
-* The delta against the accepted baseline is exactly the 10 pinned files and nothing else under contracts/.
+* The delta against the accepted baseline is exactly the 10 pinned files plus the two O-OD2 amendment files (exact
+  SHA-256, PH03-INT-QA02) plus the 10 CR-002 native interop files (exact SHA-256, PH03-INT03 / R-4) and nothing else
+  under contracts/.
 * Responses the CANDIDATE server emits for 1.1 shapes (account/workspace/brand jobs, the export intent's sibling
   getJob/listJobs, job.updated envelopes) are accepted by the BASELINE 1.0 reader profile, built from the baseline
   commit's own contract files in a separate process (BLUEBERRY_CONTRACT_DIR), so 1.0 readers keep working.
@@ -9,6 +11,7 @@
 * The 1.0 OpenAPI has no P-1 operation, so a 1.0 client cannot call it by accident (additive)."""
 from __future__ import annotations
 
+import hashlib
 import io
 import json
 import pathlib
@@ -32,6 +35,37 @@ PINNED = {"contracts/v1/SPEC.md", "contracts/v1/examples/index.json",
           "contracts/v1/examples/valid/job-workspace-scope.json", "contracts/v1/openapi/blueberry-api.v1.yaml",
           "contracts/v1/policy/compat.v1.json", "contracts/v1/policy/limits.v1.json",
           "contracts/v1/schemas/domain.v1.json"}
+# PH03-INT-QA02 (E-QA, independent targeted delta review of PR #55 @ 5382803): the owner-approved O-OD2 F-1 amendment
+# (P03-D-15; OD2_F1_DELTA.md §1, applied by PH03-INT02 R3 in 8e6a590) adds exactly these two files to the delta. Admitted
+# by name AND by exact SHA-256 independently verified by E-QA against OD2_F1_DELTA.md §1 (ODR-INT02-04/-07); any other
+# file, or any later edit of these two, fails this guard. qa/phase03/combined-integration/delta/DELTA_REVIEW.md §R3.
+O_OD2_AMENDMENT = {"contracts/v1/fixtures/state/sequences.json":
+                   "332bdc695da8e968831726803d3f0ba862137dbf55259752eb3a77a0d4524891",
+                   "contracts/v1/policy/state-machines.v1.json":
+                   "a1fa5d3eabad69180c79bb6526802f4cf47c1058523e80a3f40f8ca9a4c8a2db"}
+
+# PH03-INT03 (combined Native 1.5.0 head, RECONCILIATION_1_5_0.md R-4 / ODR-07, QA01+QA02 of PR #64/#75): the CR-002
+# native interop contract files join the delta. Admitted by name AND exact SHA-256 as independently computed by QA
+# (RECONCILIATION_1_5_0.md R-4, identical to #64's CONTRACT_DELTA_P1_P2.sha256 lines) and re-verified unchanged at the
+# combined head; no pattern. Any other file, or any later edit of one of these, fails this guard.
+CR002_NATIVE = {
+    "contracts/v1/fixtures/native/index.json": "3abb7c286d63c81eb4181314bfa7f874d9871e2464744183e7efcfc4d8bbc7ab",
+    "contracts/v1/fixtures/native/op-asr-transcribe-request-pinned-invalid.json":
+        "6bcdadc4188b8b00453f085545950dfc1a1309ccb4ba576c241e866d822d7919",
+    "contracts/v1/fixtures/native/op-asr-transcribe-request-pinned.json":
+        "06b18e0fc7c719adb00b4e58c8be2ded983ca431d6840e34ad46a54951d13f85",
+    "contracts/v1/fixtures/native/runtime-manifest-ffmpeg.json":
+        "92e7565810648c6668f9e9ee1562e550b2feb59f4f4f89fcd7afbcdfeedcfcf2",
+    "contracts/v1/fixtures/native/runtime-manifest-interface.json":
+        "23b8c747aecd53c9c37114ea85554ab7104460a2ba70a11867a09a851e941e7a",
+    "contracts/v1/fixtures/native/runtime-manifest-shadow-invalid.json":
+        "c05acf7f6dba5f980d11addd211ad434032fff51eeba06cc56cc430dd9625ce5",
+    "contracts/v1/fixtures/native/runtime-manifest-vcrt-system-invalid.json":
+        "5f797b2105e2ea630a806dd17989d2944e78e55ec8282794cff088a7039a1c8d",
+    "contracts/v1/schemas/native/engine.v1.json": "452a6cb45a4eff81fd8ee1ff6baaec120fe70ff3075cef9ad8bcb52e91aa5ac9",
+    "contracts/v1/schemas/native/operations.v1.json": "0bdcb27aa2ab7591d92b8580277020c44a0190dc03749c4fe1c8d7a44dc3cd56",
+    "contracts/v1/schemas/native/runtime.v1.json": "e37889948016a7f3e24ad66790c9d18c1e84e5277f0fbd6189da647a79ecbc70",
+}
 
 pytestmark = pytest.mark.skipif(
     subprocess.run(["git", "-C", str(REPO_ROOT), "cat-file", "-e", BASELINE], capture_output=True).returncode != 0,
@@ -73,7 +107,9 @@ print(json.dumps(out))
 
 def test_delta_is_exactly_the_pinned_files():
     changed = set(_git("diff", "--name-only", BASELINE, "HEAD", "--", "contracts/").split())
-    assert changed == PINNED
+    assert changed == PINNED | set(O_OD2_AMENDMENT) | set(CR002_NATIVE)
+    for path, digest in {**O_OD2_AMENDMENT, **CR002_NATIVE}.items():   # exact content, independent of the F-owned pin file
+        assert hashlib.sha256((REPO_ROOT / path).read_bytes()).hexdigest() == digest, path
     # the delta guard itself passes on this tree
     subprocess.run([sys.executable, str(REPO_ROOT / "server" / "scripts" / "contract_delta.py"), BASELINE], check=True,
                    capture_output=True)

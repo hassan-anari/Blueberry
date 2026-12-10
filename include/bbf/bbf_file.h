@@ -62,6 +62,8 @@ BBF_API void bbf_file_unlock(bbf_file_lock *l);          /* NULL is a no-op */
  * /proc/self/fd/N; other systems BBF_E_NOT_IMPLEMENTED). path_identity: identity of what a path names now. */
 BBF_API int bbf_file_identity(bbf_file *f, uint64_t *volume, uint64_t *file_id);
 BBF_API int bbf_file_rewind(bbf_file *f);
+/* v1.5 additive (PH03-CR-002 I01): absolute position for reads through a held handle (asset_file_read) */
+BBF_API int bbf_file_seek(bbf_file *f, uint64_t offset);
 BBF_API int bbf_file_load_path(bbf_file *f, char *out, size_t cap);
 BBF_API int bbf_path_identity(const char *path, uint64_t *volume, uint64_t *file_id);
 

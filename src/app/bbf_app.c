@@ -899,6 +899,18 @@ static int ac_register(void *user, const char *email, const char *password, cons
 static int ac_sign_out(void *user, int keep, bbf_error *err) { return bb_online_sign_out(((bbf_app *)user)->online, keep, err); }
 static int ac_recover(void *user, const char *email, bbf_error *err) { return bb_online_recover(((bbf_app *)user)->online, email, err); }
 static char *ac_sync(void *user, bbf_error *err) { return bb_online_sync_json(((bbf_app *)user)->online, err); }
+/* OD-10 (proposal, PH03-INT02 R2): the existing composition operations, each only on the user's explicit action */
+static int ac_verify(void *user, const char *code, bbf_error *err) { return bb_online_verify_email(((bbf_app *)user)->online, code, err); }
+static int ac_link(void *user, bbf_error *err) { return bb_online_link(((bbf_app *)user)->online, err); }
+static int ac_sync_now(void *user, bbf_error *err) { return bb_online_sync_now(((bbf_app *)user)->online, err); }
+static int ac_set_live(void *user, int on, bbf_error *err) {
+    bb_online *o = ((bbf_app *)user)->online;
+    if (on) return bb_online_stream_start(o, err);
+    bb_online_stream_stop(o);
+    return BBF_OK;
+}
+static int ac_export_start(void *user, bbf_error *err) { return bb_online_export_start(((bbf_app *)user)->online, err); }
+static char *ac_status(void *user, bbf_error *err) { return bb_online_status_json(((bbf_app *)user)->online, err); }
 
 /* OD-9 recovery operations: always a fresh diagnosis; the confirmation must be the token of the diagnosis shown */
 static char *rc_diagnose(void *user, bbf_error *err) {
@@ -980,6 +992,12 @@ static void install_ops(bbf_app *a) {
     a->acops.sign_out = ac_sign_out;
     a->acops.recover = ac_recover;
     a->acops.sync_json = ac_sync;
+    a->acops.verify_email = ac_verify;      /* OD-10 proposal (size-gated) */
+    a->acops.link_workspace = ac_link;
+    a->acops.sync_now = ac_sync_now;
+    a->acops.set_live = ac_set_live;
+    a->acops.export_start = ac_export_start;
+    a->acops.status_json = ac_status;
     a->ctx.account_ops = a->online ? &a->acops : NULL;
     if (a->online) {   /* offline-first: publishing opens no connection; the transport refuses until the user signs in */
         memset(&a->agent_host, 0, sizeof a->agent_host);
@@ -1004,3 +1022,4 @@ static void install_ops(bbf_app *a) {
 bb_online *bbf_app__online(bbf_app *a) { return a ? a->online : NULL; }
 const bbf_ui_context *bbf_app__context(bbf_app *a) { return a ? &a->ctx : NULL; }
 bbf_jobs *bbf_app__jobs(bbf_app *a) { return a ? a->jobs : NULL; }
+bbf_settings *bbf_app__settings(bbf_app *a) { return a ? a->settings : NULL; }   /* PH03-INT02: UI-driven E2E binds the shell like bbf_ui_new */

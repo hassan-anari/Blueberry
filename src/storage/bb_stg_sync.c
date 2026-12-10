@@ -604,7 +604,9 @@ int bb_sync_push_result(bbf_store *s, const bbf_scope *sc, const char *op_id, co
         if (!rc && out_state) bbf_strlcpy(out_state, "unknown", 16);
     }
     bb_json_free(j);
-    return bb_stg_wend(s, rc, err);
+    rc = bb_stg_wend(s, rc, err);
+    if (rc && out_state) out_state[0] = 0;   /* F-INT-01: the state names a committed transition only */
+    return rc;
 }
 
 /* ---------------------------------------------------------------- reconcile */
@@ -649,7 +651,9 @@ int bb_sync_reconcile_result(bbf_store *s, const bbf_scope *sc, const char *op_i
         /* malformed: no decision; the op stays unknown and is asked about again */
         rc = bb_stg_step_done(bb_stg_prep(s->db, "UPDATE pending_operation SET reconcile_state='malformed', reconcile_ms=? WHERE op_id=?", "Is", bbf_unix_ms(), op_id));
         if (!rc && out_state) bbf_strlcpy(out_state, "unknown", 16);
-        return bb_stg_wend(s, rc ? bb_stg_map(s->db, rc, err, "reconcile") : BBF_OK, err);
+        rc = bb_stg_wend(s, rc ? bb_stg_map(s->db, rc, err, "reconcile") : BBF_OK, err);
+        if (rc && out_state) out_state[0] = 0;   /* F-INT-01 */
+        return rc;
     }
     if (head->t == BB_JOBJ) {
         const bb_json *dl = bb_json_get(head, "deleted");
@@ -720,7 +724,9 @@ int bb_sync_reconcile_result(bbf_store *s, const bbf_scope *sc, const char *op_i
         } else if (!rc && out_state) bbf_strlcpy(out_state, "conflict", 16);
     }
     bb_json_free(j);
-    return bb_stg_wend(s, rc, err);
+    rc = bb_stg_wend(s, rc, err);
+    if (rc && out_state) out_state[0] = 0;   /* F-INT-01: the state names a committed transition only */
+    return rc;
 }
 
 /* ---------------------------------------------------------------- conflicts */
@@ -892,10 +898,15 @@ int bb_conflict_resolve(bbf_store *s, const bbf_scope *sc, const char *conflict_
         bbf_free(mine);
     }
     if (!rc && s->schema >= BB_STG_SCHEMA_SCOPE) {
-        /* later local ops carried revisions the resolution replaced. Interim (until the F-1 state-machine amendment adds
-         * pending|blocked -> failed on obsoleted_by_resolution): the existing pending -> blocked edge with
-         * resolution='obsolete', proven unsent/no-effect only (also enforced by trigger); identity and evidence kept */
-        rc = bb_stg_step_done(bb_stg_prep(s->db, "UPDATE pending_operation SET state='blocked', resolution='obsolete', last_error=?, updated_ms=?"
+        /* later local ops carried revisions the resolution replaced: obsoleted_by_resolution, proven unsent/no-effect only
+         * (also enforced by trigger); identity and evidence kept. Schema >= 7 (O-OD2 amendment, state-machines.v1 outbox_op
+         * since_phase 3): pending|blocked -> failed. Schema 6 keeps the interim form: -> blocked with resolution='obsolete'. */
+        rc = bb_stg_step_done(bb_stg_prep(s->db, s->schema >= BB_STG_SCHEMA_OBSOLETE_FAILED
+                                                 ? "UPDATE pending_operation SET state='failed', resolution='obsolete', last_error=?, updated_ms=?"
+                                                 " WHERE entity=? AND entity_id=? AND seq>(SELECT seq FROM pending_operation WHERE op_id=?)"
+                                                 " AND state IN ('pending','blocked') AND effect IN ('unsent','no_effect') AND resolution IS NOT 'obsolete'"
+                                                 " AND op_id IS NOT ? AND op_kind IS NOT NULL"
+                                                 : "UPDATE pending_operation SET state='blocked', resolution='obsolete', last_error=?, updated_ms=?"
                                                  " WHERE entity=? AND entity_id=? AND seq>(SELECT seq FROM pending_operation WHERE op_id=?)"
                                                  " AND state IN ('pending','blocked') AND effect IN ('unsent','no_effect') AND resolution IS NOT 'obsolete'"
                                                  " AND op_id IS NOT ? AND op_kind IS NOT NULL", "sIssss", BB_STG_OBSOLETE_REASON,
@@ -1188,10 +1199,13 @@ int bb_sync_quarantine_retry(bbf_store *s, int *applied, bbf_error *err) {
         if (r != 3 && !rc) n++;
         bb_json_free(item);
     }
-    sqlite3_finalize(st);
+    /* F-INT-01: map before finalizing the cursor (finalize resets sqlite3_errmsg to "not an error"); the count is
+     * published only once the transaction committed, and stays 0 on rollback or COMMIT failure */
     if (rc > 0) rc = bb_stg_map(s->db, rc, err, "quarantine retry");
-    if (applied) *applied = n;
-    return bb_stg_wend(s, rc, err);
+    sqlite3_finalize(st);
+    rc = bb_stg_wend(s, rc, err);
+    if (applied) *applied = rc ? 0 : n;
+    return rc;
 }
 
 char *bb_sync_quarantine_list_json(bbf_store *s, bbf_error *err) {
@@ -1248,8 +1262,9 @@ int bb_purge_tombstoned_payloads(bbf_store *s, int64_t cutoff_ms, int *purged, b
     }
     if (!rc) bbf_crash_point("storage.purge.before_commit");
     if (rc) rc = bb_stg_map(s->db, rc, err, "purge");
-    if (!rc && purged) *purged = n;
-    return bb_stg_wend(s, rc, err);
+    rc = bb_stg_wend(s, rc, err);
+    if (purged) *purged = rc ? 0 : n;   /* F-INT-01: committed count only; 0 on rollback or COMMIT failure */
+    return rc;
 }
 
 /* a fetched server Entity (GET /entities/{kind}/{id}) for a conflict whose head document is not cached yet; unresolved

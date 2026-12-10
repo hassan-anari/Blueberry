@@ -153,7 +153,7 @@ struct bbf_file;
  * module loaded - LOADING counts - the lease reserves the id: remove, rollback, import and install of that id are BUSY.
  * Swept (released) as soon as the host reports the module not loaded (failure, cancellation, unload). */
 #define PKG_LEASE_MAX 8
-#define PKG_LEASE_FILES 16
+#define PKG_LEASE_FILES 64   /* 1.5.0: every binary of the module package stays held for the whole load generation */
 typedef struct pkg_lease { char id[128], version[PKG_VER_MAX]; struct bbf_file *h[PKG_LEASE_FILES]; int nh; } pkg_lease;
 struct bbf_pkgmgr {
     struct bbf_file_lock *root_lock;   /* CR-D1: <root>/packages.lock held SHARED for the handle's lifetime */
@@ -334,7 +334,7 @@ void pkg_owner_init(void);
 int pkg_owner_enter(bbf_pkgmgr *pm, bbf_error *err);           /* BBF_OK or BBF_E_BUSY (main thread, contended) */
 int pkg_owner_enter_wait(bbf_pkgmgr *pm, bbf_error *err);      /* waits on every thread (open/close/configuration) */
 void pkg_owner_leave(bbf_pkgmgr *pm);
-void pkg_owner_close(bbf_pkgmgr *pm);                          /* takes ownership, retires the handle, wakes waiters */
+int pkg_owner_close(bbf_pkgmgr *pm);                          /* takes ownership, retires the handle, wakes waiters */
 void pkg_live_del(bbf_pkgmgr *pm);
 #ifdef BBF_PKG_TEST_TRUST
 void bbf_pkg__test_hold_owner(bbf_pkgmgr *pm, volatile int *release, volatile int *held);   /* blocks until *release */
@@ -362,12 +362,21 @@ int pkg_u_reconcile_pins(bbf_pkgmgr *pm, const char *pin_list_json, char **repor
 /* ------------------------------------------------------------------ N-12 native activation (pkg_engine.c) */
 #define PKG_ENGINE_MANIFEST "engine.manifest.json"
 #define PKG_ENGINE_MAX_CAPS 16
-typedef struct pkg_engine_cap { char id[64]; uint32_t table_abi, min_size; int nops; } pkg_engine_cap;
+#define PKG_ENGINE_MAX_NAMES 16
+#define PKG_ENGINE_MAX_OPT 32
+typedef struct pkg_engine_cap {
+    char id[64]; uint32_t table_abi, min_size; int nops;
+    char ops[PKG_ENGINE_MAX_NAMES][48];             /* 1.5.0: names kept for host dispatch (binding JSON) */
+    char feats[PKG_ENGINE_MAX_NAMES][48]; int nfeats;
+} pkg_engine_cap;
+typedef struct pkg_engine_opt { char package_id[PKG_ID_MAX]; char purpose[24]; char version[PKG_VER_MAX]; } pkg_engine_opt;
 typedef struct pkg_engine {
     char module_id[PKG_ID_MAX];
     uint32_t core_min, core_max;
     pkg_engine_cap provides[PKG_ENGINE_MAX_CAPS]; int nprov;
     char requires[PKG_ENGINE_MAX_CAPS][64]; int nreq;
+    pkg_engine_opt opt[PKG_ENGINE_MAX_OPT]; int nopt;      /* 1.5.0: optional_packages (+ optional exact version) */
+    char consumes[PKG_ENGINE_MAX_NAMES][48]; int nconsumes;   /* 1.5.0: asset kinds this module may lease */
 } pkg_engine;
 uint32_t pkg_cap_min_size(const char *cap_id);       /* 0 when not approved */
 int pkg_cap_approved_count(void);
@@ -380,4 +389,25 @@ int pkg_engine_resolve(bbf_pkgmgr *pm, const pkg_manifest *m, const pkg_engine *
 int bbf_pkg__check_module_desc(bbf_pkgmgr *pm, const char *package_id, const bbf_module_desc *d, bbf_error *err);
 int bbf_pkg__check_cap_table(bbf_pkgmgr *pm, const char *package_id, const char *cap_id, const void *table, bbf_error *err);
 char *bbf_pkg__native_binding_json(bbf_pkgmgr *pm, const char *package_id, bbf_error *err);
+/* ------------------------------------------------------------------ 1.5.0 runtime/asset leases (pkg_lease.c, pkg_runtime.c) */
+#define PKG_RUNTIME_MANIFEST "runtime.manifest.json"
+typedef struct pkg_rt_lib { char path[256]; char base[128]; } pkg_rt_lib;
+typedef struct pkg_runtime {
+    char runtime_id[PKG_ID_MAX], version[PKG_VER_MAX], platform[32], unload_policy[16];
+    pkg_rt_lib libs[64]; int nlibs;
+    char iface_lib[128], iface_symbol[128], iface_abi[64];
+    char sys_imports[64][64]; int nsys;
+} pkg_runtime;
+int pkg_is_runtime_kind(const char *kind);
+/* parse + validate runtime.manifest.json (bytes already verified against the inventory) */
+int pkg_runtime_parse(const char *bytes, size_t n, const pkg_manifest *m, pkg_runtime *out, bbf_error *err);
+/* reads + hash-checks + parses runtime.manifest.json, then checks the closure of every library (install + lease) */
+int pkg_runtime_load(bbf_pkgmgr *pm, const pkg_manifest *m, const char *payload_dir, pkg_runtime *out, bbf_error *err);
+/* imports of a PE (incl. delay imports) or ELF (DT_NEEDED) image; names written to out (cap entries); count or <0 */
+int pkg_image_imports(const uint8_t *img, size_t n, char (*out)[128], int cap);
+int pkg_leases_busy(bbf_pkgmgr *pm, const char *id);   /* 1 when a runtime/asset lease names id */
+void pkg_leases_drop_all(bbf_pkgmgr *pm);             /* bbf_pkg_close */
+void pkg_leases_init(void);                            /* pkg_owner_init */
+int pkg_owner_enter_bounded(bbf_pkgmgr *pm, int max_ms, bbf_error *err);
+#define PKG_SERVICE_WAIT_MS 2000
 #endif

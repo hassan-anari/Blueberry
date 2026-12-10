@@ -42,6 +42,13 @@ struct bb_ws_view {
     int recover_sent;
     bool signout_confirm;
     int acct_state_seen;
+    /* PH03-INT02 R2 (F-INT-02) */
+    int acct_mode;                   /* AUTH-01 signed out: 0 sign in, 1 create account */
+    char reg_email[128], reg_password[128], reg_invite[96];
+    int reg_sent;                    /* the service accepted the request (result follows through state/status) */
+    char server[160], server_msg[200], verify_code[128];
+    int server_loaded, server_role;
+    char ws_msg[200];
 };
 
 static struct bb_ws_view g_view;
@@ -196,7 +203,7 @@ int bb_ws_busy(bb_shell *sh) {
 }
 int bb_ws_dirty(bb_shell *sh) {
     struct bb_ws_view *v = V(sh);
-    return v->new_ws[0] || v->new_brand[0] || v->email[0] || v->password[0];
+    return v->new_ws[0] || v->new_brand[0] || v->email[0] || v->password[0] || v->reg_email[0] || v->reg_password[0] || v->reg_invite[0];
 }
 
 /* workspace-scoped UI state: nothing of the previous workspace/brand may stay on screen */
@@ -250,6 +257,176 @@ static int do_switch(bb_shell *sh) {
     v->switches++;
     if (sh->ui) cui_request_redraw(sh->ui);
     return BBF_OK;
+}
+
+/* F-INT-02: close the open workspace (OD-6 close). Same guards as a switch: in-flight work keeps it open; UI service
+ * operations are quiesced first; nothing of the closed workspace stays on screen. */
+int bb_ws_close(bb_shell *sh) {
+    struct bb_ws_view *v = V(sh);
+    const bb_ws_service *s = bb_services_ws();
+    bbf_error e;
+    int rc;
+    v->ws_msg[0] = 0;
+    if (!s->close || !*s->open_ws) { snprintf(v->ws_msg, sizeof v->ws_msg, "%s", bb_t(sh, s->why_key ? s->why_key : "ws.ops_not_in_contract")); return BBF_E_UNAVAILABLE; }
+    if (bb_ws_busy(sh)) { snprintf(v->ws_msg, sizeof v->ws_msg, "%s", bb_t(sh, "ws.confirm_busy")); return BBF_E_BUSY; }
+    if (bb_ops_quiesce(3000) != BBF_OK) { snprintf(v->ws_msg, sizeof v->ws_msg, "%s", bb_t(sh, "ws.switch_busy")); return BBF_E_BUSY; }
+    memset(&e, 0, sizeof e);
+    rc = s->close(s->user, &e);
+    if (rc != BBF_OK) { err_text(sh, "ws.close_failed", &e, v->ws_msg, sizeof v->ws_msg); reload(sh); return rc; }
+    clear_scoped(sh);
+    preserve_context(sh);
+    reload(sh);
+    if (sh->ui) cui_request_redraw(sh->ui);
+    return BBF_OK;
+}
+/* the last persisted selection ("" none); only offered, never opened implicitly */
+static int last_sel(char ws[37], char brand[37]) {
+    const bb_ws_service *s = bb_services_ws();
+    ws[0] = brand[0] = 0;
+    if (!s->last_selection || s->last_selection(s->user, ws, brand) != BBF_OK) return 0;
+    return strlen(ws) == 36;
+}
+
+/* ------------------------------------------------------------------ OD-10 (proposal): explicit online actions
+ * Shown only when the root provides the OD-10 operations (size-gated); otherwise the reason is shown. Every action is
+ * the user's click (the network authorisation); status is the root's status_json, never a synthetic success. */
+static int online_status(bb_online_status *os) {
+    const bb_account_service *a = bb_services_account();
+    bbf_error e;
+    char *j;
+    int rc;
+    memset(os, 0, sizeof *os);
+    if (!a->status_json) return BBF_E_UNAVAILABLE;
+    memset(&e, 0, sizeof e);
+    if (!(j = a->status_json(a->user, &e))) return e.code ? e.code : BBF_E_IO;
+    rc = bb_online_status_parse(j, os);
+    bbf_free(j);
+    return rc;
+}
+
+static void bb_account_error_detail(bb_shell *sh) {
+    bb_online_status os;
+    if (online_status(&os) == BBF_OK && os.last_error[0]) {
+        char l[240];
+        snprintf(l, sizeof l, "%s %s", bb_t(sh, "acct.server_said"), os.last_error);
+        bb_status_line(sh, "circle-alert", BB_ROLE_WARNING, l);
+    }
+}
+
+static void act_result(bb_shell *sh, int rc, const bbf_error *e) {
+    struct bb_ws_view *v = V(sh);
+    if (rc == BBF_OK) v->ws_msg[0] = 0;
+    else err_text(sh, "acct.error", e, v->ws_msg, sizeof v->ws_msg);
+}
+
+static void bb_ws_online_controls(bb_shell *sh) {
+    cui_ctx *ui = sh->ui;
+    const bb_account_service *a = bb_services_account();
+    const bb_ws_service *s = bb_services_ws();
+    const bb_ws_row *r = row_of(sh, s->open_ws);
+    bb_online_status os;
+    bbf_error e;
+    char l[300], iso[200];
+    if (!a->status_json) {
+        if (a->state) bb_status_line(sh, "cloud-off", BB_ROLE_TEXT_MUTED, bb_t(sh, "sync.online_unavailable"));
+        return;
+    }
+    if (online_status(&os) != BBF_OK) { bb_status_line(sh, "circle-x", BB_ROLE_ERROR, bb_t(sh, "sync.error")); return; }
+    if (os.linked && r && strcmp(r->kind, "online")) reload(sh);   /* the link completed: the list says online now */
+    /* connection: which server (or none) and whether this run holds network access */
+    if (!os.configured) bb_status_line(sh, "cloud-off", BB_ROLE_TEXT_MUTED, bb_t(sh, "acct.server_none"));
+    else {
+        bb_bidi_isolate_ltr(os.origin, iso, sizeof iso);
+        snprintf(l, sizeof l, "%s %s", bb_t(sh, "sync.connection"), iso);
+        bb_status_line(sh, os.network ? "cloud" : "cloud-off", BB_ROLE_TEXT_SECONDARY, l);
+    }
+    memset(&e, 0, sizeof e);
+    if (!os.linked) {
+        int signed_in = !strcmp(os.acct_state, "signed_in");
+        int dis = !signed_in || os.linking || !a->link_workspace;
+        if (cui_button(ui, bb_t(sh, "sync.link"), .variant = CUI_BUTTON_PRIMARY, .size = CUI_SIZE_SM, .icon = bb_icon_glyph("cloud-sync", 0),
+                       .disabled = dis, .tooltip = bb_t(sh, signed_in ? "sync.link_hint" : "sync.link_needs_account")))
+            act_result(sh, a->link_workspace(a->user, &e), &e);
+        bb_a11y(sh, 0, CUI_A11Y_BUTTON, bb_t(sh, "sync.link"), "", dis ? CUI_A11Y_DISABLED : 0u);
+        if (!signed_in) cui_text(ui, bb_t(sh, "sync.link_needs_account"), .size = 12, .color = bb_c(sh, BB_ROLE_TEXT_MUTED), .width = CUI_FILL);
+        if (os.linking) bb_thinking(sh, bb_t(sh, "sync.syncing"));
+    } else if (!os.other_account) {
+        bool live = os.live_on ? true : false, was = live;
+        int dis = !a->sync_now;
+        cui_row(ui, .gap = 10, .align = CUI_ALIGN_CENTER) {
+            if (cui_button(ui, bb_t(sh, "sync.now"), .variant = CUI_BUTTON_OUTLINE, .size = CUI_SIZE_SM, .icon = bb_icon_glyph("refresh-cw", 0),
+                           .disabled = dis))
+                act_result(sh, a->sync_now(a->user, &e), &e);
+            bb_a11y(sh, 0, CUI_A11Y_BUTTON, bb_t(sh, "sync.now"), "", dis ? CUI_A11Y_DISABLED : 0u);
+            cui_switch(ui, bb_t(sh, "sync.live"), &live, .disabled = !a->set_live);
+            bb_a11y(sh, cui_last_id(ui), CUI_A11Y_SWITCH, bb_t(sh, "sync.live"), live ? "on" : "off",
+                    (live ? CUI_A11Y_CHECKED : 0u) | (a->set_live ? 0u : CUI_A11Y_DISABLED));
+            if (live != was && a->set_live) act_result(sh, a->set_live(a->user, live ? 1 : 0, &e), &e);
+        }
+        snprintf(l, sizeof l, "%s %s", bb_t(sh, "sync.live_state"), os.live_on ? os.live_mode : "off");
+        bb_status_line(sh, "radio", !strcmp(os.live_mode, "degraded") ? BB_ROLE_WARNING : BB_ROLE_TEXT_SECONDARY, l);
+    }
+    {   /* conflicts: visible with where to look; local data is never touched by a conflict */
+        bb_sync_info si;
+        char *j = a->sync_json ? a->sync_json(a->user, NULL) : NULL;
+        if (j && bb_sync_parse(j, &si) == BBF_OK && si.conflicts > 0)
+            bb_status_line(sh, "triangle-alert", BB_ROLE_WARNING, bb_t(sh, "sync.conflicts_open"));
+        bbf_free(j);
+    }
+    if (os.last_error[0]) {
+        snprintf(l, sizeof l, "%s %s", bb_t(sh, "acct.server_said"), os.last_error);
+        bb_status_line(sh, "circle-alert", BB_ROLE_WARNING, l);
+    }
+}
+
+/* account export (OD-10): explicit request; state and the verified file path come from the root */
+static void export_panel(bb_shell *sh) {
+    cui_ctx *ui = sh->ui;
+    struct bb_ws_view *v = V(sh);
+    const bb_account_service *a = bb_services_account();
+    bb_online_status os;
+    bbf_error e;
+    char l[400];
+    int busy;
+    if (!a->export_start || online_status(&os) != BBF_OK) return;
+    busy = !strcmp(os.export_state, "requested") || !strcmp(os.export_state, "running") || !strcmp(os.export_state, "downloading");
+    if (cui_button(ui, bb_t(sh, "acct.export"), .variant = CUI_BUTTON_OUTLINE, .size = CUI_SIZE_SM, .icon = bb_icon_glyph("download", 0),
+                   .disabled = busy)) {
+        memset(&e, 0, sizeof e);
+        if (a->export_start(a->user, &e) != BBF_OK) err_text(sh, "acct.error", &e, v->acct_err, sizeof v->acct_err);
+    }
+    bb_a11y(sh, 0, CUI_A11Y_BUTTON, bb_t(sh, "acct.export"), "", busy ? CUI_A11Y_DISABLED : 0u);
+    if (strcmp(os.export_state, "idle")) {
+        if (!strcmp(os.export_state, "verified")) snprintf(l, sizeof l, "%s %s", bb_t(sh, "acct.export_saved_to"), os.export_path);
+        else snprintf(l, sizeof l, "%s %s%s%s", bb_t(sh, "acct.export_state"), os.export_state, os.export_error[0] ? " \xC2\xB7 " : "", os.export_error);
+        int ok = !strcmp(os.export_state, "verified"), bad = !strcmp(os.export_state, "failed");
+        bb_status_line(sh, ok ? "circle-check" : bad ? "circle-x" : "clock", ok ? BB_ROLE_SUCCESS : bad ? BB_ROLE_ERROR : BB_ROLE_INFO, l);
+    }
+}
+
+/* e-mail verification (OD-10): the code from the verification e-mail */
+static void verify_form(bb_shell *sh) {
+    cui_ctx *ui = sh->ui;
+    struct bb_ws_view *v = V(sh);
+    const bb_account_service *a = bb_services_account();
+    bb_online_status os;
+    int dis;
+    if (!a->verify_email) return;
+    cui_input(ui, "acct-verify-code", v->verify_code, sizeof v->verify_code, .label = bb_t(sh, "acct.verify_code"), .width = CUI_FILL);
+    bb_a11y(sh, 0, CUI_A11Y_EDIT, bb_t(sh, "acct.verify_code"), "", 0);
+    dis = !v->verify_code[0];
+    if (cui_button(ui, bb_t(sh, "acct.verify"), .variant = CUI_BUTTON_OUTLINE, .size = CUI_SIZE_SM, .disabled = dis)) {
+        bbf_error e;
+        memset(&e, 0, sizeof e);
+        if (a->verify_email(a->user, v->verify_code, &e) == BBF_OK) v->verify_code[0] = 0;
+        else err_text(sh, "acct.error", &e, v->acct_err, sizeof v->acct_err);
+    }
+    bb_a11y(sh, 0, CUI_A11Y_BUTTON, bb_t(sh, "acct.verify"), "", dis ? CUI_A11Y_DISABLED : 0u);
+    if (online_status(&os) == BBF_OK && strcmp(os.verify, "none")) {
+        int ok = !strcmp(os.verify, "accepted"), bad = !strcmp(os.verify, "refused");
+        bb_status_line(sh, ok ? "circle-check" : bad ? "circle-x" : "clock", ok ? BB_ROLE_SUCCESS : bad ? BB_ROLE_ERROR : BB_ROLE_INFO,
+                       bb_t(sh, ok ? "acct.verify_done" : bad ? "acct.verify_refused" : "acct.verify_sent"));
+    }
 }
 
 /* request a switch: asks first when work is in flight or a draft would be lost. Returns BBF_OK when switched now. */
@@ -403,6 +580,25 @@ void bb_view_workspaces(bb_shell *sh) {
     cui_text(ui, ws, .font = sh->f_semibold, .size = 18, .color = bb_c(sh, BB_ROLE_TEXT));
     if (*br) cui_text(ui, br, .size = 13.5f, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY));
     bb_status_line(sh, icon, role, line);
+    if (*s->open_ws) {
+        if (cui_button(ui, bb_t(sh, "ws.close"), .variant = CUI_BUTTON_OUTLINE, .size = CUI_SIZE_SM, .disabled = !s->close,
+                       .tooltip = !s->close ? bb_t(sh, s->why_key ? s->why_key : "ws.ops_not_in_contract") : bb_t(sh, "ws.close_hint")))
+            bb_ws_close(sh);
+        bb_a11y(sh, 0, CUI_A11Y_BUTTON, bb_t(sh, "ws.close"), "", s->close ? 0u : CUI_A11Y_DISABLED);
+        bb_ws_online_controls(sh);   /* OD-10 (when the root provides it): link / sync now / live updates */
+    } else {
+        char lw[37], lb[37];
+        if (last_sel(lw, lb)) {
+            const bb_ws_row *r = row_of(sh, lw);
+            char l2[240];
+            snprintf(l2, sizeof l2, "%s: %s", bb_t(sh, "ws.last_selection"), r && *r->name ? r->name : lw);
+            bb_status_line(sh, "history", BB_ROLE_TEXT_SECONDARY, l2);
+            if (cui_button(ui, bb_t(sh, "ws.reopen_last"), .variant = CUI_BUTTON_PRIMARY, .size = CUI_SIZE_SM, .disabled = !s->open || !r))
+                bb_ws_request_switch(sh, lw, lb[0] ? lb : NULL);
+            bb_a11y(sh, 0, CUI_A11Y_BUTTON, bb_t(sh, "ws.reopen_last"), "", s->open && r ? 0u : CUI_A11Y_DISABLED);
+        }
+    }
+    if (v->ws_msg[0]) bb_status_line(sh, "circle-x", BB_ROLE_ERROR, v->ws_msg);
     bb_panel_end(sh);
     cui_row(ui, .width = CUI_FILL, .gap = 16, .align = CUI_ALIGN_START) {
         /* workspaces */
@@ -516,6 +712,84 @@ void bb_view_workspaces(bb_shell *sh) {
     }
 }
 
+/* ------------------------------------------------------------------ AUTH-01 server origin (F-INT-02)
+ * The user's own setting api.origin (the composition reads it only when the user signs in, registers or recovers;
+ * saving it touches no network). Empty = the build default, which is empty in every stock build. Changed only while
+ * signed out, so no session ever moves to another server. */
+static void server_panel(bb_shell *sh, int st) {
+    cui_ctx *ui = sh->ui;
+    struct bb_ws_view *v = V(sh);
+    bbf_settings *set = sh->st->svc.settings;
+    int locked = st == BB_ACCT_SIGNED_IN || st == BB_ACCT_SIGNING_IN;
+    char *cur = set ? bbf_settings_get(set, "api.origin", "") : NULL;
+    bb_panel_begin_id(sh, "acct-server-panel", bb_t(sh, "acct.server_title"), "server");
+    if (!v->server_loaded) { snprintf(v->server, sizeof v->server, "%s", cur ? cur : ""); v->server_loaded = 1; }
+    if (!set) bb_status_line(sh, "cloud-off", BB_ROLE_TEXT_MUTED, bb_t(sh, "acct.server_unavailable"));
+    else {
+        char line[240], iso[200];
+        if (cur && *cur) { bb_bidi_isolate_ltr(cur, iso, sizeof iso); snprintf(line, sizeof line, "%s %s", bb_t(sh, "acct.server_current"), iso); }
+        else snprintf(line, sizeof line, "%s", bb_t(sh, "acct.server_none"));
+        bb_status_line(sh, cur && *cur ? "server" : "info", cur && *cur ? BB_ROLE_TEXT_SECONDARY : BB_ROLE_TEXT_MUTED, line);
+        cui_input(ui, "acct-server", v->server, sizeof v->server, .label = bb_t(sh, "acct.server_label"), .placeholder = "https://",
+                  .disabled = locked, .width = CUI_FILL);
+        bb_a11y(sh, 0, CUI_A11Y_EDIT, bb_t(sh, "acct.server_label"), v->server, locked ? CUI_A11Y_DISABLED : 0u);
+        if (cui_button(ui, bb_t(sh, "acct.server_save"), .variant = CUI_BUTTON_OUTLINE, .size = CUI_SIZE_SM, .disabled = locked,
+                       .tooltip = locked ? bb_t(sh, "acct.server_locked") : NULL)) {
+            bbf_error e;
+            memset(&e, 0, sizeof e);
+            if (v->server[0] && !bb_origin_valid(v->server)) {
+                snprintf(v->server_msg, sizeof v->server_msg, "%s", bb_t(sh, "acct.server_invalid"));
+                v->server_role = BB_ROLE_ERROR;
+            } else if (bbf_settings_set(set, "api.origin", v->server, &e) != BBF_OK) {
+                err_text(sh, "acct.server_save_failed", &e, v->server_msg, sizeof v->server_msg);
+                v->server_role = BB_ROLE_ERROR;
+            } else {
+                snprintf(v->server_msg, sizeof v->server_msg, "%s", bb_t(sh, v->server[0] ? "acct.server_saved" : "acct.server_cleared"));
+                v->server_role = BB_ROLE_SUCCESS;
+            }
+        }
+        bb_a11y(sh, 0, CUI_A11Y_BUTTON, bb_t(sh, "acct.server_save"), "", locked ? CUI_A11Y_DISABLED : 0u);
+        if (v->server_msg[0]) bb_status_line(sh, v->server_role == BB_ROLE_ERROR ? "circle-x" : "circle-check", v->server_role, v->server_msg);
+        cui_text(ui, bb_t(sh, "acct.server_note"), .size = 12, .color = bb_c(sh, BB_ROLE_TEXT_MUTED), .width = CUI_FILL);
+    }
+    bbf_free(cur);
+    bb_panel_end(sh);
+}
+
+/* F-INT-02: invite-only registration (OD-8 register_account). The password is wiped after the call. */
+static void register_form(bb_shell *sh, int busy) {
+    cui_ctx *ui = sh->ui;
+    struct bb_ws_view *v = V(sh);
+    const bb_account_service *a = bb_services_account();
+    int off = busy || !a->register_account;
+    if (!a->register_account) bb_status_line(sh, "cloud-off", BB_ROLE_TEXT_MUTED, bb_t(sh, a->why_key ? a->why_key : "acct.not_in_build"));
+    if (v->reg_sent) bb_status_line(sh, "mail", BB_ROLE_INFO, bb_t(sh, "acct.register_sent"));
+    cui_input(ui, "acct-reg-email", v->reg_email, sizeof v->reg_email, .label = bb_t(sh, "acct.email"), .disabled = off, .width = CUI_FILL);
+    bb_a11y(sh, 0, CUI_A11Y_EDIT, bb_t(sh, "acct.reg_email"), "", off ? CUI_A11Y_DISABLED : 0u);
+    cui_input(ui, "acct-reg-password", v->reg_password, sizeof v->reg_password, .label = bb_t(sh, "acct.password"), .password = true,
+              .disabled = off, .width = CUI_FILL);
+    bb_a11y(sh, 0, CUI_A11Y_EDIT, bb_t(sh, "acct.reg_password"), "", CUI_A11Y_PASSWORD | (off ? CUI_A11Y_DISABLED : 0u));
+    cui_input(ui, "acct-reg-invite", v->reg_invite, sizeof v->reg_invite, .label = bb_t(sh, "acct.invite"), .disabled = off, .width = CUI_FILL);
+    bb_a11y(sh, 0, CUI_A11Y_EDIT, bb_t(sh, "acct.invite"), "", off ? CUI_A11Y_DISABLED : 0u);
+    {
+        int dis = off || !v->reg_email[0] || !v->reg_password[0] || !v->reg_invite[0];
+        bool go = cui_button(ui, bb_t(sh, "acct.register"), .variant = CUI_BUTTON_PRIMARY, .icon = CUI_ICON_PLUS, .disabled = dis);
+        bb_a11y(sh, 0, CUI_A11Y_BUTTON, bb_t(sh, "acct.register"), "", dis ? CUI_A11Y_DISABLED : 0u);
+        if (go) {
+            bbf_error e;
+            memset(&e, 0, sizeof e);
+            v->acct_err[0] = 0;
+            if (a->register_account(a->user, v->reg_email, v->reg_password, v->reg_invite, &e) == BBF_OK) {
+                v->reg_sent = 1;   /* the request was accepted for sending; the server's answer is shown through status */
+                snprintf(v->email, sizeof v->email, "%s", v->reg_email);
+                v->reg_invite[0] = 0;
+            } else err_text(sh, "acct.error", &e, v->acct_err, sizeof v->acct_err);
+            memset(v->reg_password, 0, sizeof v->reg_password);   /* never kept after the call */
+        }
+    }
+    verify_form(sh);
+}
+
 /* ------------------------------------------------------------------ AUTH-01 account, AUTH-02 recovery / session */
 static void continue_local(bb_shell *sh) {
     if (cui_button(sh->ui, bb_t(sh, "acct.continue_local"), .variant = CUI_BUTTON_OUTLINE, .icon = CUI_ICON_FOLDER_OPEN)) {
@@ -544,6 +818,7 @@ void bb_view_account(bb_shell *sh) {
             bb_bidi_isolate_ltr(info.server, srv, sizeof srv);
             cui_text(ui, srv, .size = 12, .color = bb_c(sh, BB_ROLE_TEXT_MUTED), .direction = CUI_DIRECTION_LTR);
             bb_status_line(sh, "info", BB_ROLE_INFO, bb_t(sh, "acct.no_auto_upload"));
+            export_panel(sh);
             cui_row(ui, .gap = 8) {
                 if (cui_button(ui, bb_t(sh, "acct.switch"), .variant = CUI_BUTTON_OUTLINE, .icon = bb_icon_glyph("user-switch", bb_rtl(sh)),
                                .disabled = !a->sign_out))
@@ -555,6 +830,15 @@ void bb_view_account(bb_shell *sh) {
             int busy = st == BB_ACCT_SIGNING_IN, f1, f2;
             if (st == BB_ACCT_EXPIRED) bb_status_line(sh, "clock", BB_ROLE_WARNING, bb_t(sh, "acct.expired"));
             if (st == BB_ACCT_ERROR || v->acct_err[0]) bb_status_line(sh, "circle-x", BB_ROLE_ERROR, v->acct_err[0] ? v->acct_err : bb_t(sh, "acct.error"));
+            bb_account_error_detail(sh);   /* OD-10: the server's answer (problem code), when the root reports it */
+            {
+                const char *modes[2];
+                modes[0] = bb_t(sh, "acct.mode_existing");   /* distinct from the submit buttons' names (UIA / testkit) */
+                modes[1] = bb_t(sh, "acct.mode_new");
+                cui_segmented(ui, "acct-mode", modes, 2, &v->acct_mode, .size = CUI_SIZE_SM);
+            }
+          if (v->acct_mode == 1) register_form(sh, busy);
+          else {
             f1 = cui_input(ui, "acct-email", v->email, sizeof v->email, .label = bb_t(sh, "acct.email"), .disabled = busy || !a->sign_in, .width = CUI_FILL);
             bb_a11y(sh, 0, CUI_A11Y_EDIT, bb_t(sh, "acct.email"), "", busy || !a->sign_in ? CUI_A11Y_DISABLED : 0u);
             f2 = cui_input(ui, "acct-password", v->password, sizeof v->password, .label = bb_t(sh, "acct.password"), .password = true,
@@ -579,14 +863,21 @@ void bb_view_account(bb_shell *sh) {
                     bb_router_navigate_id(&sh->st->router, "AUTH-02", NULL, 0, &e);
                 }
             }
+          }
         }
         bb_panel_end(sh);
+        server_panel(sh, st);
         bb_panel_begin(sh, bb_t(sh, "acct.local_title"), "hard-drive");
         cui_text(ui, bb_t(sh, "acct.local_body"), .size = 13, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY), .width = CUI_FILL);
         continue_local(sh);
         bb_panel_end(sh);
     }
     if (st != BB_ACCT_SIGNED_IN) v->signout_confirm = false;
+    else {   /* signed in: the sign-in / registration entries are done, not drafts a switch would lose */
+        v->email[0] = 0;
+        v->reg_email[0] = v->reg_invite[0] = 0;
+        v->reg_sent = 0;
+    }
     if (v->signout_confirm) {
         cui_dialog(ui, bb_t(sh, "acct.sign_out_title"), &v->signout_confirm, .width = 480, .description = bb_t(sh, "acct.sign_out_body")) {
             if (bb_ws_busy(sh)) bb_status_line(sh, "clock", BB_ROLE_WARNING, bb_t(sh, "ws.confirm_busy"));

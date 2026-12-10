@@ -51,6 +51,53 @@ static int gate_state(void *user, const char *package_id, char *version, size_t 
     return BBF_CAP_INSTALLED;
 }
 
+/* ---- native contract 1.5.0 (PH03-CR-002 I01): leases. Pure adapters: every decision is the package manager's. */
+static int gate_lease_runtime(void *user, const char *consumer_id, const char *runtime_id, uint32_t flags, void **lease,
+                              char **manifest_json, bbf_error *err) {
+    bbf_pkg_lease *l = NULL;
+    int r;
+    if (lease) *lease = NULL;
+    if (!user || !lease) return bbf_err(err, BBF_E_ARG, "trust", "invalid trust-gate call");
+    r = bbf_pkg_lease_runtime((bbf_pkgmgr *)user, consumer_id, runtime_id,
+                              flags == BBF_TRUST_LEASE_LOADTIME ? BBF_PKG_LEASE_LOADTIME : flags == BBF_TRUST_LEASE_ONDEMAND ? BBF_PKG_LEASE_ONDEMAND : 0,
+                              &l, manifest_json, err);
+    *lease = l;
+    return r;
+}
+static int gate_lease_asset(void *user, const char *consumer_id, const char *package_id, const char *version,
+                            const char *manifest_sha256, void **lease, char **info_json, bbf_error *err) {
+    bbf_pkg_lease *l = NULL;
+    int r;
+    if (lease) *lease = NULL;
+    if (!user || !lease) return bbf_err(err, BBF_E_ARG, "trust", "invalid trust-gate call");
+    r = bbf_pkg_lease_asset((bbf_pkgmgr *)user, consumer_id, package_id, version, manifest_sha256, &l, info_json, err);
+    *lease = l;
+    return r;
+}
+static int gate_lease_file(void *user, void *lease, const char *rel_path, struct bbf_file **held, char sha256[65], uint64_t *bytes, bbf_error *err) {
+    if (!user) return bbf_err(err, BBF_E_ARG, "trust", "invalid trust-gate call");
+    return bbf_pkg_lease_file((bbf_pkgmgr *)user, (bbf_pkg_lease *)lease, rel_path, held, sha256, bytes, err);
+}
+static int gate_lease_inventory(void *user, void *lease, char **json, bbf_error *err) {
+    if (json) *json = NULL;
+    if (!user || !json) return bbf_err(err, BBF_E_ARG, "trust", "invalid trust-gate call");
+    *json = bbf_pkg_lease_inventory_json((bbf_pkgmgr *)user, (bbf_pkg_lease *)lease, err);
+    return *json ? BBF_OK : (err && err->code ? err->code : BBF_E_STATE);
+}
+static int gate_list_assets(void *user, const char *consumer_id, const char *kind_filter, char **json, bbf_error *err) {
+    if (json) *json = NULL;
+    if (!user || !json) return bbf_err(err, BBF_E_ARG, "trust", "invalid trust-gate call");
+    *json = bbf_pkg_lease_list_json((bbf_pkgmgr *)user, consumer_id, kind_filter, err);
+    return *json ? BBF_OK : (err && err->code ? err->code : BBF_E_STATE);
+}
+static int gate_binding(void *user, const char *package_id, char **json, bbf_error *err) {
+    if (json) *json = NULL;
+    if (!user || !json || !package_id) return bbf_err(err, BBF_E_ARG, "trust", "invalid trust-gate call");
+    *json = bbf_pkg_native_binding_json((bbf_pkgmgr *)user, package_id, err);
+    return *json ? BBF_OK : (err && err->code ? err->code : BBF_E_STATE);
+}
+static void gate_lease_release(void *user, void *lease) { bbf_pkg_lease_release((bbf_pkgmgr *)user, (bbf_pkg_lease *)lease); }
+
 int bbf_pkg_trust_gate(bbf_pkgmgr *pm, bbf_trust_gate *gate, bbf_error *err) {
     if (gate) memset(gate, 0, sizeof *gate);
     if (!pm || !gate) return bbf_err(err, BBF_E_ARG, "trust", "NULL package manager or gate (fail-closed)");
@@ -62,6 +109,13 @@ int bbf_pkg_trust_gate(bbf_pkgmgr *pm, bbf_trust_gate *gate, bbf_error *err) {
     gate->verify_native_entry_ex = gate_verify_ex;   /* v1.4 (CR-D2): engine packages need the two checks below */
     gate->verify_descriptor = gate_desc;
     gate->verify_table = gate_table;
+    gate->lease_runtime = gate_lease_runtime;     /* v1.5 (CR-002 I01) */
+    gate->lease_asset = gate_lease_asset;
+    gate->lease_file = gate_lease_file;
+    gate->lease_inventory = gate_lease_inventory;
+    gate->list_assets = gate_list_assets;
+    gate->binding_json = gate_binding;
+    gate->lease_release = gate_lease_release;
     bbf_err_clear(err);
     return BBF_OK;
 }

@@ -51,7 +51,17 @@ typedef struct bbf_host_api {
     const char *(*path)(int root_kind);            /* bbf_root_kind directory */
     const char *(*locale)(void);                   /* "fa" or "en" */
     int (*network_available)(void);                /* local-first: modules must not assume network */
+    /* ---- native contract 1.5.0 (PH03-CR-002 interop minor 1), size-gated: read only when size >= BBF_HOST_API_V1_1_SIZE.
+     * The host gives every module load generation its own copy of this table (the functions above are process-wide and
+     * behave identically for every copy). module_ctx: host-owned, opaque, distinct per load generation, valid from
+     * create() until destroy() returns; first argument of every services function. services: NULL when the host offers
+     * none (e.g. a trust gate older than BBF_TRUST_GATE_V1_5_SIZE): asset/runtime-dependent features are then
+     * BBF_E_UNAVAILABLE. From 1.5.0, path(BBF_ROOT_PACKAGES) returns NULL to modules of signed engine packages (OD-10). */
+    void *module_ctx;
+    const struct bbf_host_services_v1 *services;   /* bbf_interop.h */
 } bbf_host_api;
+#define BBF_HOST_API_V1_SIZE   (offsetof(bbf_host_api, network_available) + sizeof(void (*)(void)))
+#define BBF_HOST_API_V1_1_SIZE (offsetof(bbf_host_api, services) + sizeof(void *))
 
 typedef struct bbf_mod_resources {
     uint32_t abi, size;

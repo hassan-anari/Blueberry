@@ -59,11 +59,12 @@ static void native_pkg(const char *repo, const char *id, const char *ver, const 
 /* ------------------------------------------------------------------ 1. contract cross-check */
 static void t_contract(void) {
     char p[1200], *t;
-    cJSON *ops, *c;
+    cJSON *root, *ops, *c;
     int n = 0;
     snprintf(p, sizeof p, "%s/contracts/v1/schemas/native/operations.v1.json", BB_SOURCE_DIR);
     t = fx_read(p, NULL);
-    ops = t ? cJSON_GetObjectItemCaseSensitive(cJSON_Parse(t), "x-operations") : NULL;
+    root = t ? cJSON_Parse(t) : NULL;   /* kept to be freed (LeakSanitizer, CR-002 I01 ASan job) */
+    ops = root ? cJSON_GetObjectItemCaseSensitive(root, "x-operations") : NULL;
     CHECK(cJSON_IsObject(ops));
     cJSON_ArrayForEach(c, ops) {
         const cJSON *x, *fe = cJSON_GetObjectItemCaseSensitive(c, "features"), *op = cJSON_GetObjectItemCaseSensitive(c, "operations");
@@ -84,6 +85,7 @@ static void t_contract(void) {
         CHECK_EQ_INT(pkg_cap_min_size("render@1"), 32);
         CHECK_EQ_INT(pkg_cap_min_size("director@1"), 32);
     }
+    cJSON_Delete(root);
     free(t);
     {   /* the contract's own manifest fixtures */
         static const struct { const char *file, *id, *cap; int expect; } fx[] = {

@@ -192,3 +192,57 @@ outs cleared; `src/storage/bbf_storage_sync.c` + `bbf_storage_sync_stub.c`; seed
 `bbf_approval_grant_ref` / `bbf_approval_check_ref` (exact rev + sha256 of the current entity head) in
 `bb_stg_content.c`, tested in `test_storage_m0006::test_public_od1_od4`. OD-2 is NOT switched: interim F-1 kept; the
 coordinated m0007 + statement change waits for F's amendment (`../integration/OD2_F1_DELTA.md`, obligation O-OD2).
+
+## Integration-authored storage code (F-INT-03, recorded by PH03-INT02)
+Storage is C-STORAGE-owned. The following storage code was written on `phase03/integration-candidate` by integration, not
+on `phase03/storage`, and was not covered by component QA #43:
+- `da03137` (PH03-INT01, OD-4): `bb_approval_grant_ref` / `bb_approval_check_ref` in `src/storage/bb_stg_content.c`, the
+  `bbf_` wrappers in `src/storage/bbf_storage_sync.c` and the stub in `bbf_storage_sync_stub.c`. Independently tested by
+  E-QA on PR #61 (OD4-01…14 PASS, E2E step 9, mutation M2 killed).
+- PH03-INT02 R1 (F-INT-01): committed-only outs in `bb_sync_quarantine_retry`, `bb_purge_tombstoned_payloads`,
+  `bb_sync_push_result`, `bb_sync_reconcile_result` and their `bbf_` wrappers; `test_storage_m0006::test_f_int_01`.
+- PH03-INT02 R3 (O-OD2): migration m0007 and the `bb_conflict_resolve` obsolete statement (see
+  `docs/development/phase03/integration/REMEDIATION_INT02.md` §R3).
+
+**Ownership obligation (open, C-STORAGE to confirm):** C-STORAGE takes ownership of the code above as part of the storage
+boundary and confirms it in this file (or records objections) before Phase 03 storage is declared closed. No code change
+is requested by this obligation.
+
+## PH03-C03 C-STORAGE ownership review and acknowledgement (2026-12-10, branch `phase03/storage-closure`)
+This acknowledgement is made **now**, by C-STORAGE in PH03-C03. Nothing above records an earlier acknowledgement: until this
+section, the F-INT-03 obligation was open (P03-D-29, ODR-INT02-06). Reviewed at the exact base `ae1ebf1`; full record:
+`STORAGE_CLOSURE.md` (this directory).
+
+**Reviewed and accepted as C-STORAGE code (storage boundary, C-STORAGE responsible from this point):**
+- `da03137` OD-4 RevisionRef approvals — `bb_approval_grant_ref` / `bb_approval_check_ref` (`bb_stg_content.c`), `bbf_` wrappers
+  (`bbf_storage_sync.c`) and stub. Grant: scope check, schema >= 6 gate, argument checks, then ONE write transaction
+  (`bb_stg_wbegin`/`wend`) that compares the live `entity_head` (rev, sha256, not deleted) with the requested ref, requires a
+  non-purged `content_revision_meta` row carrying exactly that ref, inserts, and re-reads `approval_binding` to prove the
+  trigger-frozen binding equals the request; `out_id` cleared on every failure. Check: a single read statement (one snapshot),
+  bound ref published whenever the approval exists, stale on any rev or digest difference, refused when revoked, unbound
+  (legacy), purged or the head is gone. Wrapper size-gates `bbf_rev_ref` and requires a terminated sha. No objection.
+- INT02 R1 (`980b528`) committed-only outputs — `bb_sync_push_result`, `bb_sync_reconcile_result` (all three exits),
+  `bb_sync_quarantine_retry` (error mapped before finalize), `bb_purge_tombstoned_payloads` and their wrappers publish
+  `out_state` / counts only after `bb_stg_wend` succeeded, cleared otherwise. No objection. Observation (no change): when the
+  caller already holds a transaction (`bbf_tx_begin`), "committed" means committed into the caller's transaction (SAVEPOINT
+  released), as documented by the storage transaction convention.
+- INT02 R3 (`8e6a590`) m0007 and the `bb_conflict_resolve` schema-dependent obsolete statement — single
+  BEGIN IMMEDIATE step, no rebuild, converts only `blocked/obsolete` rows with `op_kind` and proven `unsent|no_effect`; the
+  statement chooses the interim form on schema 6 and `failed` on schema >= 7. No objection to m0007 itself.
+- **Concrete defect inherited (not an objection to the integration work):** QA02-F1 (m0006-era): `unknown -> failed` was
+  accepted and `pending_operation_effect_none` then derived `no_effect`. Remediated in PH03-C03 by the forward step m0008
+  (below); m0006/m0007 bytes and checksums unchanged. The m0007 header sentence that overstated the invariant is corrected
+  in the m0008 header, not by editing m0007.
+
+**F-INT-03: CLOSED by C-STORAGE (2026-12-10)**, subject to the targeted independent storage delta review of this branch.
+
+## PH03-C03 QA02-F1 remediation — schema step 8 `0008_unknown_exit`
+- Trigger `pending_operation_unknown_exit`: `unknown` leaves only for `succeeded` (exact ACK, still bound by
+  `pending_operation_exact_ack`), `pending` (proven not applied) or `conflict` — exactly the outbox_op policy exit set. No row
+  is rewritten; no API or public contract change.
+- Step identity (engine `step_sum`): `c23fa21bc26322697e853f7685995bc32ae6b07ee5055729365f79e5c0952bca`; header file sha256
+  `4821406286489ba41e0d87306a1b36f8c7cc9d9b6cd6a51e873a40c2842d8ea9`. Released steps 1..7 recorded checksums unchanged and
+  pinned in `test_storage_m0008`.
+- Trust boundary: defence in depth for the application's own connections only; it does not authenticate privileged SQL
+  writers (a writer of the database file can drop triggers).
+- Evidence, SHAs, mutation controls and CI status: `STORAGE_CLOSURE.md`.

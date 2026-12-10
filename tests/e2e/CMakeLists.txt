@@ -4,3 +4,15 @@ bb_add_test(test_e2e_backend e2e test_e2e_backend.c)
 target_include_directories(test_e2e_backend PRIVATE ${CMAKE_SOURCE_DIR}/src/app)
 target_link_libraries(test_e2e_backend PRIVATE bbf_app bb_agent bb_ui_core)
 set_tests_properties(test_e2e_backend PROPERTIES TIMEOUT 900)
+# PH03-INT02 R2/R5: the same flows driven through the REAL product shell (headless, real CUI input + accessible names)
+# bound to the real composition's live context. Skips like test_e2e_backend without BB_E2E_ORIGIN / BB_E2E_HARNESS.
+if(BB_UI_NATIVE)
+  bb_add_test(test_e2e_ui e2e test_e2e_ui.c)
+  target_include_directories(test_e2e_ui PRIVATE ${CMAKE_SOURCE_DIR}/src/app ${CMAKE_SOURCE_DIR}/src/ui ${CMAKE_SOURCE_DIR}/tests/ui
+                             ${CMAKE_BINARY_DIR}/src/ui/gen)
+  target_link_libraries(test_e2e_ui PRIVATE bbf_app cui::cui)
+  set_tests_properties(test_e2e_ui PROPERTIES TIMEOUT 900)
+endif()
+# PH03-INT03 Foundation regression for the shared link-body lifetime defect (M1 report, PR #67). No network; label core.
+bb_add_test(test_online_link_lifetime core test_online_link_lifetime.c)
+target_include_directories(test_online_link_lifetime PRIVATE ${CMAKE_SOURCE_DIR}/src/app)

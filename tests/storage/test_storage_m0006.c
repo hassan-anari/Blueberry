@@ -21,6 +21,9 @@
 #define DEV "0d1e2f3a-4b5c-4d0e-8f1a-2b3c4d5e6f7a"
 
 static const char *g_self;
+/* PH03-INT02 R3: this suite is the schema-6 (interim F-1) evidence and stays pinned to step 6; the m0007 amendment
+ * (latest schema) is covered by test_storage_m0007 */
+#define M6 6
 
 static char *q1(bbf_store *s, const char *sql, const char *a) { return bb_stg_query_json((sqlite3 *)bb_stg_test_sqlite(s), sql, "s", a); }
 static long long qi(bbf_store *s, const char *sql, const char *a) {
@@ -122,7 +125,7 @@ static int make_v5(stg_env *v, char ws[37], char b1[37], char b2[37], char cid[3
         if (bb_workspace_rename(s, &sw, 1, "v5 renamed", &r, op, &e)) { printf("rename: %s\n", e.message); return 0; }
     }
     bbf_store_close(s);
-    bb_stg_test_set_target_schema(0);
+    bb_stg_test_set_target_schema(M6);
     return 1;
 }
 
@@ -137,10 +140,10 @@ static void test_upgrade(stg_env *v) {
     char ws[37], b1[37], b2[37], cid[37], appr[37];
     char *ops5 = NULL, *steps5 = NULL;
     bbf_store *s;
-    if (!make_v5(v, ws, b1, b2, cid, appr)) { CHECK(0); bb_stg_test_set_target_schema(0); return; }
+    if (!make_v5(v, ws, b1, b2, cid, appr)) { CHECK(0); bb_stg_test_set_target_schema(M6); return; }
     bb_stg_test_set_target_schema(5);
     s = bbf_store_open(&v->cfg, ws, &e);
-    bb_stg_test_set_target_schema(0);
+    bb_stg_test_set_target_schema(M6);
     if (!s) { CHECK(0); return; }
     ops5 = q1(s, OPS_IDENTITY_SQL, "x");
     steps5 = q1(s, STEPS_SQL, "x");
@@ -185,18 +188,18 @@ static void test_interrupted(stg_env *v, const char *point) {
     bbf_error e;
     char ws[37], b1[37], b2[37], cid[37], appr[37], p[BB_STG_PATH_MAX], *ops5;
     bbf_store *s;
-    if (!make_v5(v, ws, b1, b2, cid, appr)) { CHECK(0); bb_stg_test_set_target_schema(0); return; }
+    if (!make_v5(v, ws, b1, b2, cid, appr)) { CHECK(0); bb_stg_test_set_target_schema(M6); return; }
     bb_stg_test_set_target_schema(5);
     s = bbf_store_open(&v->cfg, ws, &e);
     ops5 = s ? q1(s, OPS_IDENTITY_SQL, "x") : NULL;
     bbf_store_close(s);
-    bb_stg_test_set_target_schema(0);
+    bb_stg_test_set_target_schema(M6);
     bb_stg_join(p, sizeof p, v->root, "wsid.txt");
     stg_write_text(p, ws);
     CHECK_EQ_INT(stg_child(g_self, "open", v->root, point), 77);
     bb_stg_test_set_target_schema(5);
     s = bbf_store_open(&v->cfg, ws, &e);
-    bb_stg_test_set_target_schema(0);
+    bb_stg_test_set_target_schema(M6);
     CHECK(s && bbf_store_schema_version(s) == 5);   /* nothing of step 6 committed */
     if (s) {
         char *now = q1(s, OPS_IDENTITY_SQL, "x");
@@ -670,7 +673,8 @@ static void test_public_od1_od4(stg_env *v) {
     CHECK(bbf_approval_grant_ref(s, &s1, cid, &r1, "owner", appr, &e) == BBF_OK);
     CHECK(bbf_approval_check_ref(s, &s1, appr, &bound, &e) == BBF_OK && bound.rev == r1.rev && !strcmp(bound.sha256, r1.sha256));
     CHECK(bbf_approval_check(s, &s1, appr, &e) == BBF_OK);
-    /* legacy counter-only approval (no binding) never passes check_ref */
+    /* F-INT-05: a counter grant on schema >= 6 is bound by the m0006 trigger to this revision's exact RevisionRef, so it
+     * passes check_ref while that ref is the head and goes stale with it; only an UNBOUND (pre-schema-6) approval never passes */
     crev = qi(s, "SELECT rev FROM content_item WHERE id=?1", cid);
     CHECK(bbf_approval_grant(s, &s1, cid, crev, "owner", legacy, &e) == BBF_OK);
     CHECK(bbf_approval_check_ref(s, &s1, legacy, &bound, &e) == BBF_OK);   /* m0006 trigger binds it: same ref */
@@ -688,6 +692,138 @@ static void test_public_od1_od4(stg_env *v) {
     CHECK(bbf_approval_check_ref(s, &s1, appr, &bound, &e) == BBF_OK && bound.rev == 2 && !strcmp(bound.sha256, rr.sha256));
     CHECK(bbf_approval_revoke(s, &s1, appr, &e) == BBF_OK);
     CHECK(bbf_approval_check_ref(s, &s1, appr, &bound, &e) == BBF_E_STATE && bound.rev == 2);
+    bbf_store_close(s);
+}
+
+
+/* ================================================================ F-INT-01 (PH03-INT02 R1): committed outs only
+ * Origin: E-QA PH03-QA-INT01 OD1-05 (qa/phase03/combined-integration/tests/qa_int_storage_boundary.c on PR #61, run
+ * 48399946718: "*applied = 1 after rollback"). Every count/state out names a committed result and is cleared when the
+ * transaction rolls back or when COMMIT itself fails. COMMIT failure is forced with a deferred temp foreign key that a
+ * temp trigger violates inside the transaction (the statement succeeds; COMMIT reports FOREIGN KEY constraint failed). */
+static sqlite3 *dbh(bbf_store *s) { return (sqlite3 *)bb_stg_test_sqlite(s); }
+static void commit_fault_on(bbf_store *s, const char *table) {
+    char sql[512];
+    sqlite3_exec(dbh(s), "CREATE TEMP TABLE IF NOT EXISTS f01_parent(id INTEGER PRIMARY KEY);"
+                         "CREATE TEMP TABLE IF NOT EXISTS f01_child(p INTEGER REFERENCES f01_parent(id) DEFERRABLE INITIALLY DEFERRED);", NULL, NULL, NULL);
+    snprintf(sql, sizeof sql, "CREATE TEMP TRIGGER f01_commit AFTER UPDATE ON main.%s BEGIN INSERT INTO f01_child VALUES(42); END;", table);
+    CHECK(sqlite3_exec(dbh(s), sql, NULL, NULL, NULL) == SQLITE_OK);
+}
+static void commit_fault_off(bbf_store *s) {
+    CHECK(sqlite3_exec(dbh(s), "DROP TRIGGER temp.f01_commit; DELETE FROM temp.f01_child;", NULL, NULL, NULL) == SQLITE_OK);
+}
+static char *page_of2(char **items, int n, const char *cursor) {
+    bb_stg_buf b;
+    int i;
+    memset(&b, 0, sizeof b);
+    bb_stg_buf_add(&b, "{\"changes\":[");
+    for (i = 0; i < n; i++) { if (i) bb_stg_buf_add(&b, ","); bb_stg_buf_add(&b, items[i]); }
+    bb_stg_buf_fmt(&b, "],\"next_cursor\":\"%s\",\"has_more\":false,\"server_time\":\"2026-12-09T09:00:02Z\"}", cursor);
+    return bb_stg_buf_take(&b);
+}
+static void test_f_int_01(stg_env *v) {
+    bbf_error e;
+    char ws[37], b1[37], cid[37], op[37], got[37], st[16], *body, *it[3], *page;
+    const char *nb = "9d9d9d9d-1111-4222-8333-444455556666";
+    bbf_store *s;
+    bbf_scope s1;
+    bb_rev_ref r1;
+    bbf_pull_stats ps;
+    int64_t seq = 0;
+    int n, rc;
+    CHECK(bbf_store_create_workspace(&v->cfg, "f-int-01", ws, &e) == BBF_OK);
+    s = bbf_store_open(&v->cfg, ws, &e);
+    if (!s || bbf_brand_create(s, "A", "fa", b1, &e)) { CHECK(0); return; }
+    stg_scope(s, b1, &s1);
+    CHECK(bbf_sync_link(s, ACC, TEN, DEV, &e) == BBF_OK);
+    drain(s, &s1, &seq);
+    BBF_STRUCT_INIT_HEADER(ps, bbf_pull_stats, 1);
+
+    /* (a) quarantine retry, OD1-05: two items wait for an unknown brand; the brand arrives; the 2nd apply raises */
+    it[0] = entity_json("content_item", "9e9e9e9e-1111-4222-8333-444455556661", ws, nb, 1, "{\"title\":\"d1\",\"stage\":\"draft\"}");
+    it[1] = entity_json("content_item", "9e9e9e9e-1111-4222-8333-444455556662", ws, nb, 1, "{\"title\":\"d2\",\"stage\":\"draft\"}");
+    page = page_of2(it, 2, "c1");
+    CHECK(bbf_sync_apply_changes(s, page, &ps, &e) == BBF_OK && ps.quarantined == 2);
+    bbf_free(page);
+    it[2] = entity_json("brand", nb, ws, nb, 1, "{\"name\":\"rb\",\"locale\":\"en\",\"archived_at\":null}");
+    page = page_of2(&it[2], 1, "c2");
+    CHECK(bbf_sync_apply_changes(s, page, &ps, &e) == BBF_OK);
+    bbf_free(page);
+    CHECK(sqlite3_exec(dbh(s), "CREATE TEMP TABLE f01_seen(x);"
+                               "CREATE TEMP TRIGGER f01_mark AFTER UPDATE OF state ON main.sync_quarantine WHEN NEW.state='applied' BEGIN INSERT INTO temp.f01_seen VALUES(1); END;"
+                               "CREATE TEMP TRIGGER f01_abort BEFORE UPDATE OF state ON main.sync_quarantine WHEN NEW.state='applied' AND"
+                               " (SELECT count(*) FROM temp.f01_seen) >= 1 BEGIN SELECT RAISE(ABORT,'f01 fault'); END;", NULL, NULL, NULL) == SQLITE_OK);
+    n = 7;
+    memset(&e, 0, sizeof e);
+    rc = bbf_sync_quarantine_retry(s, &n, &e);
+    printf("  F-INT-01 quarantine retry (statement fault): rc=%d applied=%d msg=%s\n", rc, n, e.message);
+    CHECK(rc != BBF_OK);
+    CHECK(n == 0);                                                                     /* OD1-05 */
+    CHECK(strstr(e.message, "not an error") == NULL && strstr(e.message, "f01 fault") != NULL);   /* the real cause is reported */
+    CHECK(stg_sql_int(s, "SELECT count(*) FROM sync_quarantine WHERE state='applied'") == 0);
+    CHECK(sqlite3_exec(dbh(s), "DROP TRIGGER temp.f01_abort; DROP TRIGGER temp.f01_mark; DELETE FROM temp.f01_seen;", NULL, NULL, NULL) == SQLITE_OK);
+    /* quarantine retry, COMMIT failure */
+    commit_fault_on(s, "sync_quarantine");
+    n = 7;
+    rc = bbf_sync_quarantine_retry(s, &n, &e);
+    printf("  F-INT-01 quarantine retry (COMMIT fault): rc=%d applied=%d msg=%s\n", rc, n, e.message);
+    CHECK(rc != BBF_OK && n == 0);
+    CHECK(stg_sql_int(s, "SELECT count(*) FROM sync_quarantine WHERE state='applied'") == 0);
+    n = 7;
+    CHECK(bb_sync_quarantine_retry(s, &n, &e) != BBF_OK && n == 0);                   /* internal layer too */
+    commit_fault_off(s);
+    n = 7;
+    CHECK(bbf_sync_quarantine_retry(s, &n, &e) == BBF_OK && n == 2);                   /* control */
+
+    /* (b) push result: a claimed op; COMMIT fails -> no state named, op still in_flight; control afterwards */
+    CHECK(bbf_entity_create(s, &s1, "content_item", NULL, "{\"title\":\"p\",\"stage\":\"draft\"}", cid, (bbf_rev_ref *)NULL, op, &e) == BBF_OK);
+    body = claim(s, &s1, 1, got);
+    bbf_free(body);
+    CHECK(!strcmp(got, op));
+    commit_fault_on(s, "pending_operation");
+    memcpy(st, "garbage", 8);
+    rc = bbf_sync_push_result(s, &s1, op, "{}", bbf_unix_ms(), 0, st, &e);
+    printf("  F-INT-01 push_result (COMMIT fault): rc=%d state='%s' msg=%s\n", rc, st, e.message);
+    CHECK(rc != BBF_OK && st[0] == 0);
+    CHECK(qs(s, "SELECT state FROM pending_operation WHERE op_id=?1", op, "in_flight"));
+    memcpy(st, "garbage", 8);
+    CHECK(bb_sync_push_result(s, &s1, op, "{}", bbf_unix_ms(), 0, st, &e) != BBF_OK && st[0] == 0);
+    commit_fault_off(s);
+    CHECK(bbf_sync_push_result(s, &s1, op, "{}", bbf_unix_ms(), 0, st, &e) == BBF_OK && !strcmp(st, "unknown"));   /* control */
+
+    /* (c) reconcile result: the op is unknown; a malformed answer records 'malformed'; COMMIT fails -> no state named */
+    commit_fault_on(s, "pending_operation");
+    memcpy(st, "garbage", 8);
+    rc = bbf_sync_reconcile_result(s, &s1, op, "{}", st, &e);
+    printf("  F-INT-01 reconcile_result (COMMIT fault): rc=%d state='%s' msg=%s\n", rc, st, e.message);
+    CHECK(rc != BBF_OK && st[0] == 0);
+    CHECK(qi(s, "SELECT count(*) FROM pending_operation WHERE op_id=?1 AND reconcile_state IS NOT NULL", op) == 0);
+    memcpy(st, "garbage", 8);
+    CHECK(bb_sync_reconcile_result(s, &s1, op, "{}", st, &e) != BBF_OK && st[0] == 0);
+    commit_fault_off(s);
+    CHECK(bbf_sync_reconcile_result(s, &s1, op, "{}", st, &e) == BBF_OK && !strcmp(st, "unknown"));   /* control */
+    CHECK(qs(s, "SELECT state FROM pending_operation WHERE op_id=?1", op, "unknown"));
+
+    /* (d) tombstone purge: a local (unlinked) workspace purges at once; COMMIT fails -> *purged 0, payload kept */
+    bbf_store_close(s);
+    CHECK(bbf_store_create_workspace(&v->cfg, "f-int-01 purge", ws, &e) == BBF_OK);
+    s = bbf_store_open(&v->cfg, ws, &e);
+    if (!s || bbf_brand_create(s, "A", "fa", b1, &e)) { CHECK(0); return; }
+    stg_scope(s, b1, &s1);
+    CHECK(bb_entity_create(s, &s1, "content_item", NULL, "{\"title\":\"gone\",\"stage\":\"draft\"}", cid, &r1, NULL, &e) == BBF_OK);
+    CHECK(bb_entity_delete(s, &s1, "content_item", cid, 1, r1.sha256, op, &e) == BBF_OK);
+    commit_fault_on(s, "entity_revision");
+    n = 7;
+    rc = bbf_purge_tombstoned_payloads(s, bbf_unix_ms() + 60000, &n, &e);
+    printf("  F-INT-01 purge (COMMIT fault): rc=%d purged=%d msg=%s\n", rc, n, e.message);
+    CHECK(rc != BBF_OK && n == 0);
+    CHECK(qi(s, "SELECT count(*) FROM entity_revision WHERE id=?1 AND data IS NOT NULL", cid) >= 1);
+    n = 7;
+    CHECK(bb_purge_tombstoned_payloads(s, bbf_unix_ms() + 60000, &n, &e) != BBF_OK && n == 0);
+    commit_fault_off(s);
+    n = 7;
+    CHECK(bbf_purge_tombstoned_payloads(s, bbf_unix_ms() + 60000, &n, &e) == BBF_OK && n >= 1);   /* control */
+    bbf_free(it[0]); bbf_free(it[1]); bbf_free(it[2]);
     bbf_store_close(s);
 }
 
@@ -716,6 +852,7 @@ static int child(int argc, char **argv) {
 int main(int argc, char **argv) {
     stg_env v;
     g_self = stg_arg(argc, argv, 0) ? stg_arg(argc, argv, 0) : argv[0];
+    bb_stg_test_set_target_schema(M6);
     if (argc == 3) return child(argc, argv);
     stg_env_init(&v, "m0006");
     test_upgrade(&v);
@@ -728,6 +865,7 @@ int main(int argc, char **argv) {
     test_purge_linked(&v);
     test_approval_rebase(&v);
     test_public_od1_od4(&v);
+    test_f_int_01(&v);
     stg_rmtree(v.root);
     return CHECK_DONE("test_storage_m0006");
 }

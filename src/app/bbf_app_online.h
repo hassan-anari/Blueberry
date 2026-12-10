@@ -47,6 +47,9 @@ int bb_online_device(bb_online *o, char account_id[37], char device_id[37]);   /
 /* the UI wake for every client (any thread calls fn; it must only post) */
 int bb_online_set_wakeup(bb_online *o, void (*fn)(void *u), void *u);
 int bb_online_agent_pending(bb_online *o);
+/* internal (PH03-INT03 lifetime regression): builds the /workspaces/{id}/link body from an entity list JSON. Takes
+ * ownership of ents (scrubbed and freed on every path, after the last use of the parse's raw spans); *body owned. */
+int bb_online__link_body(char *ents, const char *tenant_id, char **body, bbf_error *err);
 void bb_online_free(bb_online *o);          /* cancels everything, releases every grant */
 /* drains the transport and advances every machine; returns the number of events handled */
 int bb_online_pump(bb_online *o);
@@ -79,6 +82,13 @@ void bb_online_stream_stop(bb_online *o);
 /* {"mode","last_seq","resets","snapshots","applied","reason"} */
 char *bb_online_stream_json(bb_online *o, bbf_error *err);
 
+/* ---- PH03-INT02 R2 / OD-10 (proposal): verification and one truthful status document for the UI
+ * {"server":{"origin","source":"setting"|"build"|"none","configured"},"account":{"state","last_error","request","verify",
+ *  "network"},"workspace":{"open","linked","other_account","linking","sync":<sync_json>|null},"live":<stream_json>,
+ *  "export":<export_json>} */
+int bb_online_verify_email(bb_online *o, const char *token, bbf_error *err);
+char *bb_online_status_json(bb_online *o, bbf_error *err);
+
 /* ---- account export (R-7) */
 int bb_online_export_start(bb_online *o, bbf_error *err);
 /* {"state":"idle"|"requested"|"running"|"downloading"|"verified"|"failed"|"cancelled","job_id","path","sha256","size",
@@ -90,4 +100,5 @@ struct bbf_ui_context;
 bb_online *bbf_app__online(struct bbf_app *a);
 const struct bbf_ui_context *bbf_app__context(struct bbf_app *a);
 bbf_jobs *bbf_app__jobs(struct bbf_app *a);
+bbf_settings *bbf_app__settings(struct bbf_app *a);
 #endif

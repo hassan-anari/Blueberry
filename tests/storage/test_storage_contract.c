@@ -346,7 +346,8 @@ static void test_changes(stg_env *v, const bb_json *g) {
         if (!open_ws(&cv, &w, WS01, "Personal", BR01, "کافه بلوبری", "fa", 1)) { CHECK(0); bbf_free(ptxt); stg_rmtree(cv.root); continue; }
         /* the workspace and brand were pushed and acknowledged earlier in the fixture: mark them so here */
         CHECK(stg_sql_exec(w.s, "UPDATE entity_head SET synced_rev=rev, synced_sha256=sha256") == SQLITE_OK);
-        CHECK(stg_sql_exec(w.s, "UPDATE pending_operation SET state='failed', resolution='test_acked' WHERE 1") == SQLITE_OK);
+        /* PH03-INT02 R3: marked as exactly acknowledged (the m0007 edge guard refuses pending -> failed unless proven obsolete) */
+        CHECK(stg_sql_exec(w.s, "UPDATE pending_operation SET state='succeeded', acked_rev=entity_rev, acked_sha256=sha256, server_seq=seq WHERE 1") == SQLITE_OK);
         CHECK(bb_sync_apply_changes(w.s, ptxt, &st, &e) == BBF_OK);
         CHECK_EQ_INT(st.quarantined, 0);
         CHECK_EQ_INT(st.applied + st.unchanged + st.cached, (int)ch->n);
@@ -400,7 +401,9 @@ static void test_policy(void) {
         static const char *const moves[][2] = { { "pending", "in_flight" }, { "retry_wait", "in_flight" }, { "pending", "blocked" },
             { "in_flight", "succeeded" }, { "in_flight", "retry_wait" }, { "in_flight", "failed" }, { "in_flight", "unknown" },
             { "in_flight", "blocked" }, { "in_flight", "conflict" }, { "unknown", "succeeded" }, { "unknown", "pending" },
-            { "unknown", "conflict" }, { "blocked", "pending" }, { "conflict", "failed" }, { NULL, NULL } };
+            { "unknown", "conflict" }, { "blocked", "pending" }, { "conflict", "failed" },
+            { "pending", "failed" }, { "blocked", "failed" },   /* PH03-INT02 R3 / m0007: obsoleted_by_resolution (O-OD2) */
+            { NULL, NULL } };
         const bb_json *tr = bb_json_get(bb_json_get(bb_json_get(j, "machines"), "outbox_op"), "transitions");
         int m;
         for (m = 0; moves[m][0]; m++) {
@@ -410,7 +413,22 @@ static void test_policy(void) {
             if (!found) printf("move %s -> %s is not a contract edge\n", moves[m][0], moves[m][1]);
             CHECK(found);
         }
-        /* storage's local-only "obsolete" marking uses pending -> blocked, an existing edge (CR-C-P03-01 asks for a terminal one) */
+        /* storage's "obsolete" marking: schema 6 interim used pending -> blocked (existing edge); schema >= 7 (m0007) uses the
+         * guarded obsoleted_by_resolution edges pending|blocked -> failed, which must be phase 3 and carry a guard */
+        {
+            int ob = 0;
+            for (i = 0; tr && i < tr->n; i++) {
+                const char *on = bb_json_get_str(tr->v[i], "on");
+                if (on && !strcmp(on, "obsoleted_by_resolution")) {
+                    int64_t ph = 0;
+                    ob++;
+                    CHECK(!strcmp(bb_json_get_str(tr->v[i], "to"), "failed"));
+                    CHECK(bb_json_get_int(tr->v[i], "since_phase", &ph) && ph == 3);
+                    CHECK(bb_json_get_str(tr->v[i], "guard") != NULL);
+                }
+            }
+            CHECK(ob == 2);
+        }
     }
     bb_json_free(j); bbf_free(t);
 }

@@ -76,6 +76,25 @@ static int rd_resume(void *u, const char *conf, int action, char **report, bbf_e
 static int ac_state_calls;
 static int ac_state(void *u) { (void)u; ac_state_calls++; return BBF_ACCT_SIGNED_OUT; }
 static char *ac_none(void *u, bbf_error *err) { (void)u; bbf_err(err, BBF_E_STATE, "t", "signed out"); return NULL; }
+/* OD-10 members (1.5.0): never called by the binding test; any call is counted and fails the test */
+static int od10_calls;
+static int o10_verify(void *u, const char *c, bbf_error *e) { (void)u; (void)c; (void)e; od10_calls++; return BBF_E_STATE; }
+static int o10_live(void *u, int on, bbf_error *e) { (void)u; (void)on; (void)e; od10_calls++; return BBF_E_STATE; }
+static int o10_link(void *u, bbf_error *e) { (void)u; (void)e; od10_calls++; return BBF_E_STATE; }
+static int o10_sync(void *u, bbf_error *e) { (void)u; (void)e; od10_calls++; return BBF_E_STATE; }
+static int o10_export(void *u, bbf_error *e) { (void)u; (void)e; od10_calls++; return BBF_E_STATE; }
+static char *o10_status(void *u, bbf_error *e) { (void)u; (void)e; od10_calls++; return NULL; }
+/* 0: member k unbound; 2: bound to the root's own function; 1: anything else */
+static int od10_bound(const bb_account_service *a, int k) {
+    switch (k) {
+        case 0: return !a->verify_email ? 0 : a->verify_email == o10_verify ? 2 : 1;
+        case 1: return !a->link_workspace ? 0 : a->link_workspace == o10_link ? 2 : 1;
+        case 2: return !a->sync_now ? 0 : a->sync_now == o10_sync ? 2 : 1;
+        case 3: return !a->set_live ? 0 : a->set_live == o10_live ? 2 : 1;
+        case 4: return !a->export_start ? 0 : a->export_start == o10_export ? 2 : 1;
+        default: return !a->status_json ? 0 : a->status_json == o10_status ? 2 : 1;
+    }
+}
 static char *ws_list(void *u, bbf_error *err) { (void)u; (void)err; return bbf_strdup("[]"); }
 
 int main(void) {
@@ -230,6 +249,44 @@ int main(void) {
         ctx.size = BBF_UI_CONTEXT_V1_SIZE;   /* an older root: nothing beyond its size is read */
         CHECK(bb_services_ws()->list_json == NULL && bb_services_account()->state == NULL);
         ctx.size = full;
+        /* OD-10 (native contract 1.5.0, PH03-INT03 / RECONCILIATION R-3): a 1.4.0 root (BBF_UI_ACCOUNT_OPS_V1_SIZE 72) is
+         * accepted with the OD-10 actions unavailable; per-member size negotiation truth table (end-1 absent, end present);
+         * nothing is called by binding */
+        {
+            static const struct { size_t off; int k; } M[] = {
+                { offsetof(bbf_ui_account_ops, verify_email), 0 }, { offsetof(bbf_ui_account_ops, link_workspace), 1 },
+                { offsetof(bbf_ui_account_ops, sync_now), 2 }, { offsetof(bbf_ui_account_ops, set_live), 3 },
+                { offsetof(bbf_ui_account_ops, export_start), 4 }, { offsetof(bbf_ui_account_ops, status_json), 5 } };
+            size_t i;
+            int rows = 0;
+            const bb_account_service *a;
+            ao.verify_email = o10_verify; ao.link_workspace = o10_link; ao.sync_now = o10_sync; ao.set_live = o10_live;
+            ao.export_start = o10_export; ao.status_json = o10_status;
+            CHECK_EQ_INT(BBF_UI_ACCOUNT_OPS_V1_SIZE, 72);
+            CHECK_EQ_INT(sizeof(bbf_ui_account_ops), 120);
+            CHECK_EQ_INT(sizeof(bbf_ui_context), 248);
+            ao.size = BBF_UI_ACCOUNT_OPS_V1_SIZE;   /* 1.4.0 root: accepted, OD-8 bound, OD-10 unavailable */
+            a = bb_services_account();
+            CHECK(a->state == ac_state && a->sync_json == ac_none && a->why_key == NULL);
+            CHECK(!a->verify_email && !a->link_workspace && !a->sync_now && !a->set_live && !a->export_start && !a->status_json);
+            for (i = 0; i < sizeof M / sizeof M[0]; i++) {
+                ao.size = (uint32_t)(M[i].off + sizeof(void (*)(void)) - 1);   /* end - 1: absent */
+                a = bb_services_account();
+                CHECK_EQ_INT(od10_bound(a, M[i].k), 0);
+                CHECK(a->state == ac_state);                                  /* the 1.4.0 prefix stays bound */
+                ao.size = (uint32_t)(M[i].off + sizeof(void (*)(void)));       /* end: present */
+                a = bb_services_account();
+                CHECK_EQ_INT(od10_bound(a, M[i].k), 2);
+                rows++;
+            }
+            ao.size = (uint32_t)sizeof ao;
+            a = bb_services_account();
+            CHECK(a->verify_email == o10_verify && a->status_json == o10_status);
+            CHECK_EQ_INT(rows, 6);
+            CHECK_EQ_INT(od10_calls, 0);
+            printf("int03_od10_negotiation=checked rows=%d\n", rows);
+            ao.verify_email = NULL; ao.link_workspace = NULL; ao.sync_now = NULL; ao.set_live = NULL; ao.export_start = NULL; ao.status_json = NULL;
+        }
         ctx.workspace_ops = NULL;
         ctx.account_ops = NULL;
     }

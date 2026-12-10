@@ -1,5 +1,9 @@
 # I-SUBTITLE — Phase 06 handoff
 
+## PH06-IJ-INT01 (current)
+
+Status: **integration candidate** `integration/subtitle-rules-int01` (Rules-only Subtitle adoption, `bb.subtitle` 1.1.0, accepted by PH06-IJ-QA03 / PR #57). Not promoted; promotion into `phase03/integration` needs scoped owner approval. Record: `INTEGRATION_IJ_INT01.md` (inputs, exact package binding, preservation, C3, CI, Issue #68/#69 dispositions, remaining obligations RS-1..RS-8). Studio: `SUBTITLE_STUDIO_TRACKING.md` (SS-01..SS-09, EN/LTR + FA/RTL × Light + Dark). L1 stays a visible FAIL. The sections below are historical.
+
 ## PH06-I02 (current)
 
 Status: **CONDITIONAL GO — component engineering, PH06-I-QA02 reviewed**. Product integration/activation NO-GO. Owner disposition and remaining adoption work: `OWNER_DISPOSITION_IQA02.md`, issue #68. Draft PR #51 stays Draft; no merge, no activation, no deployment.

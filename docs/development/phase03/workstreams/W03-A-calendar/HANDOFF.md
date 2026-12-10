@@ -1,8 +1,116 @@
 # PH03-W03-A — PLAN-02 Calendar product slice — HANDOFF
 
-Status: **READY-FOR-CALENDAR-CAL06-DELTA-ACCEPTANCE** (task PH03-W03-A-R01, targeted CAL-06 correction after QA #102).
+Status: **READY-FOR-CALENDAR-DESIGN-DELTA-ACCEPTANCE** (task PH03-W03-A-R02, design delta after QA #102 D-01..D-11). R01 (CAL-06) stays accepted.
 Branch `phase03/calendar-w03a`, Draft PR #87 to `phase03/integration`. Do not merge; no production activation.
 G-OWNER (physical owner GUI test) stays open. The original W03-A record follows the R01 section unchanged.
+
+## R02 — Calendar visual and UX completion (QA #102 D-01..D-11; delta only)
+
+Status: **READY-FOR-CALENDAR-DESIGN-DELTA-ACCEPTANCE**. Draft PR #87, do not merge; no activation, no contract admission.
+CAL-01..09 behaviour, CAL-06 independence (language vs calendar), exact-base writes, stored Gregorian dates and the
+LOCAL-only write authority are unchanged. UX-P06 (calendar system as a setting + compact toggle) is **not** implemented:
+it stays a proposal until the owner approves it.
+
+### Identity
+
+| Item | Value |
+|---|---|
+| **Executable candidate (exact head CI ran on)** | `1f16c426e31a1792bb3be10ec4048b1c4331e1b2` |
+| Inputs | accepted executable `4c7b225e`, records `4524313`, QA #102 `4eead7af`, BB-UX01 review #106 `3f7866c8` |
+| Promoted baseline | `phase03/integration` `3e549f73d4c601c2b55a6092db02d38ce9b8ce89`, merged forward clean (`70c27b98`, tree identical to a local merge) |
+| Combined merge ref (PR build) | `9e6755c78a4a101985baad2e780803afe27bdc64` = "Merge 1f16c426 into 3e549f73" |
+| Product delta (vs `70c27b98`) | `src/ui/bb_shell_calendar.{c,h}`, `assets/i18n/{en,fa}.json`, one sub-nav end-slot dispatch in `src/ui/bb_shell.c` (`tab_rail`) |
+| Tests | `tests/ui/test_ui_calendar.c` (+CAL-T15; CAL-T14 setup migrated, below), `tests/ui/test_ui_calendar_window.c` (16 window captures) |
+| ABI / wire / storage | unchanged (no `include/`, storage, settings-key or contract change; `bb_ui_state*` and `bb_shell_settings.c` untouched) |
+
+### Corrections
+
+| ID | Done |
+|---|---|
+| D-01 | Month and Week are one ruled panel (border 1, radius 12, clip). 1 px hairlines are the border colour showing through 1 px gaps: no page background between cells, no per-cell radius, no doubled borders. Cells `surface`, out-of-period `background`. Selected day = inset 1.5 px accent outline |
+| D-02 | Weekday row is the grid's first row: 36 px, `surface`, 12.5 px `textSecondary`, pad 10, start-aligned (mirrored in FA) |
+| D-03 | View switch, calendar-system switch and Previous / Today / Next moved into the shell's sub-nav row, end-aligned, reference order, 8 px gaps. The second toolbar row is gone. Window 1600x1000: Today at y 78–108 (sub-nav row), grid top y 124 (reference 128) |
+| D-04 | Rows fill the real content height to ~20 px above the window bottom (room measured from the body's latest layout, not `height − 270`): grid y 124 → 978 at 1600x1000 (reference 128 → 980). Side column 320 px (290 below 1240 px of body), gap 14 |
+| D-05 | Chips are painted controls: 22 px high, radius 6, `elevated`, 3 px kind stripe as the chip's own inline-start edge, 12 px regular text, kind icon, ellipsis at the full width; sync / attention icon at the inline end. Focusable (Tab, Enter / Space), same accessible name ("Select <kind> · <title>") and selection behaviour |
+| D-06 | PLAN-02 minimum-size rule: when a Month cell would be < 120 x 96 px the page shows Week (or List when Week columns would be < 84 px) and says so in one line ("Showing Week: Month needs day cells of at least 120 × 96 px. Your Month choice is kept…"). The user's choice (`view`) is never rewritten; Month returns by itself when the window grows; an explicit Week / List choice is honoured. No new persisted setting |
+| D-07 | Show: checkbox → colour dot → label → count; order Publication, Filming, Editing deadlines, Approvals, (Other only while such entries exist), Occasions (disabled, with the data-pack reason); labels EN/FA from the prototype |
+| D-08 | Selected-day panel: short heading ("Mon 7 Dec · 16 Azar", FA "دوشنبه ۱۶ آذر · ۷ دسامبر"); entries as two-line cards (kind icon + "Kind · Title"; secondary line = stored all-day range · dependency · sync state; no invented time or location). Full date stays in the accessible name. Inspector unchanged |
+| D-09 | Today = compact accent pill on the day number (radius 6, pad 0 6, 13 px semibold, `onAccent`) |
+| D-10 | Short secondary date: EN "9 Aza" / "9 Dec"; FA day number only, month on the 1st ("۱ دسامبر", "۱ دی") |
+| D-11 | `set.jalali` FA = **شمسی** (shared key: Calendar and Settings stay identical; EN unchanged "Jalali") |
+
+Truthfully gated, unchanged: publication scheduling/status, occasions, blocked days, cadence check and "Ask Agent to
+rebalance", time-zone subtitle and note, chip thumbnails (QA #102 §4.2).
+
+### Shared shell coordination (BB-UX01)
+* The only shell change is the sub-nav **end slot** D-03 needs: `tab_rail` gives its row full width and, for PLAN-02,
+  calls `bb_calendar_subnav()` after a spacer. Every other page renders exactly as before. BB-UX01 P3 owns the shell;
+  this hook should be adopted (or generalised to a per-page dispatch) there rather than duplicated.
+* Not touched (shell owner, QA #102 S-01..S-05 / BB-UX01 P1–P5): back arrow, search field, avatar, sub-nav icons and the
+  "Plan" vs "Plan builder" label, brand mark, shared formatting (`bb_fmt`) and typography. The Calendar uses existing
+  `bb_digits` / i18n keys only; no shared formatter was written here.
+* Calendar-specific responsive rule (BB-UX01 P5 "calendar month → week below 120×96 cells") is implemented in the
+  Calendar page only.
+
+### Baseline-merge test migration (setup only)
+`3e549f73` (PH03-W02-I02 R01 B-2) refuses storage writes on a linked workspace until a role is set. CAL-T14's setup
+write ("another writer on this linked device") now sets the composition root's role first, exactly as
+`test_ui_content` W01-T10 does on the baseline. The page itself still refuses writes (`bb_cal_t_writable() == 0`,
+asserted) because Calendar writes stay LOCAL-only.
+
+### Regressions and targeted visual acceptance
+
+| Check | Where | Result |
+|---|---|---|
+| `test_ui_calendar` CAL-T01..T14 + **CAL-T15** (grid y 124..978, side 320, gap 14, cell 136x163 at 1600x1000; Today in the sub-nav row; 22 px chips; Show labels; 1280x720 expanded → Week with Month kept, reason shown; 1280x800 collapsed → Month in all 4 looks, cell 121x123; Month returns at 1600x1000; explicit Week kept; FA "شمسی" present, "جلالی" absent) | local Linux headless (zig cc 0.17.1) | **268 passed, 0 failed** (`r02/local-linux/test_ui_calendar.log`) |
+| QA `qa_cal06_probe` (QA #102 source, unchanged) | local Linux | **30/30 PASS, `probe fails=0`** |
+| QA02 `qa02_cal06_supp` (unchanged) | local Linux | **`supp fails=0`** |
+| All ui suites | local Linux | 27/27 |
+| All ui suites incl. `test_ui_calendar_window`, `test_ui_calendar_pref(_window)` | W03-A workflow, exact head | **32/32 release, 32/32 debug-asserts** |
+| Full build + tests on merge ref `9e6755c` | phase03-build | release **152/152** (attempt 2), debug-asserts **152/152**, stubs **65/65** |
+
+phase03-build attempt 1 (release) failed 2 checks in `test_ui_content_bounds` B05 (W01, untouched by R02): two
+quick-adds in the same millisecond make `newest_item()` (last row of the list) ambiguous. It passed in the same run's
+debug-asserts, in both W03-A configs on the exact head, locally, and on rerun. Recorded for the W01 owner (test picks
+the newest row by list position, not by the id `quick_add` returned).
+
+### CI
+
+| Workflow | Run | Result |
+|---|---|---|
+| phase03-w03a-calendar (push, exact head `1f16c426`) | https://github.com/hassan-anari/Blueberry/actions/runs/48651005373 | release + debug-asserts PASS |
+| phase03-build (pull_request, merge ref `9e6755c`) | https://github.com/hassan-anari/Blueberry/actions/runs/48651017190 | attempt 2: stubs, release, debug-asserts PASS |
+| contracts-v1, phase03-e2e, phase03-win-e2e, server-ci, qa-phase03-backend-validation | runs 48651016875 / 48651005389, 48651017001, 48651017329, 48651016871, 48651016939 | PASS |
+
+### Artifacts (separate)
+
+| Kind | Artifact | Digest |
+|---|---|---|
+| Runnable (exact head) | `blueberry-w03a-win64-1f16c426e31a` (16459835942) | `sha256:4ac400fea0a3021f9b7cba48afece3b91005ce5a16d51ba223d23cd36f7e2c3b` |
+| Evidence release (exact head) | `blueberry-w03a-evidence-release-1` (16458268501) | `sha256:73acf44082de6bf11664e61fd22e1ea60b094ec9f0aac1c72fcd39d186ea5d09` (downloaded; matches) |
+| Evidence debug-asserts | `blueberry-w03a-evidence-debug-asserts-1` (16458608226) | `sha256:8ab124e775986659bbbc0aef1b55f655a3893caa734a9857f5cdc63511f86ee1` |
+| Runnable (merge ref) | `blueberry-ph03-win64-9e6755c78a4a` (16458489780) | `sha256:17137050caab03d9163cbb5d6735fea927331702562214502c71119b6c9e7418` |
+
+### Windows reference / implementation comparisons
+`r02/compare/cmp_<look>_<size>.jpg`: approved PLAN-02 PNG (left; EN Dark main + `variants/{en-light,fa-dark,fa-light}`)
+beside the **real Win32 window capture** of the exact head (right; evidence `ui-window-w03a`, backend `win32`, 100 %
+DPI, real storage, no fixture) for EN/FA × Dark/Light at **1600x1000, 1280x800 (sidebar expanded), 1280x800 collapsed,
+1280x720**: 16 comparisons. `SOURCES.tsv` and `WIN32_CAPTURES.sha256` tie each JPG to its capture.
+
+| Size | Shown | Why |
+|---|---|---|
+| 1600x1000 | Month | cells 136 x 163 |
+| 1280x800 collapsed (design-system minimum frame) | Month | cells 121 x 123 |
+| 1280x800 sidebar expanded | Week + reason line | Month cells ~95 px wide < 120 |
+| 1280x720 | Week + reason line | Month cells < 120 x 96 |
+
+Differences that remain by design: reference fixture content (publications, thumbnails, occasions, blocked days,
+cadence values, zone subtitle) is gated; shell S-01..S-05 belong to the shell owner; the selected day defaults to the
+run's today (CI ran on 10/11 Dec 2026), so the panel shows that day instead of the reference's 7 Dec.
+
+### Out of scope / still open
+G-OWNER physical GUI check; 125 % / 150 % physical DPI (headless renders only); drag-to-move (PLAN-02-2, not in W03-A);
+UX-P06 owner decision; shell S-01..S-05.
 
 ## R01 — CAL-06-B1 + CAL-06-F2 correction (delta only)
 

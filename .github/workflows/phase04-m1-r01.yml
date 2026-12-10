@@ -404,7 +404,7 @@ jobs:
           BB_E2E_SHOTS: ${{ github.workspace }}/out/agent-ui
         run: |
           ./build/tests/e2e/test_e2e_agent_ui 2>&1 | tee out/e2e_agent_ui.log
-          grep -q "^e2e_agent_ui=checked steps=11 failures=0 shots=" out/e2e_agent_ui.log
+          grep -q "^e2e_agent_ui=checked steps=12 failures=0 shots=" out/e2e_agent_ui.log
           grep -q "^PASS test_e2e_agent_ui" out/e2e_agent_ui.log
       - name: Foundation witness - E2E under ASan (NON-GATING evidence for bbf_app_online.c link-body lifetime, owner A-CORE/INT)
         if: always()
@@ -570,7 +570,7 @@ jobs:
           $env:BB_E2E_SHOTS = "$root\out\agent-ui"
           & .\build\tests\e2e\test_e2e_agent_ui.exe *> out\e2e_agent_ui.log; $ru = $LASTEXITCODE
           Get-Content out\e2e_agent_ui.log -Tail 40
-          $pu = (Select-String -Path out\e2e_agent_ui.log -Pattern "^e2e_agent_ui=checked steps=11 failures=0 shots=" -Quiet) -and (Select-String -Path out\e2e_agent_ui.log -Pattern "^PASS test_e2e_agent_ui" -Quiet)
+          $pu = (Select-String -Path out\e2e_agent_ui.log -Pattern "^e2e_agent_ui=checked steps=12 failures=0 shots=" -Quiet) -and (Select-String -Path out\e2e_agent_ui.log -Pattern "^PASS test_e2e_agent_ui" -Quiet)
           "agent_ui run=${{ matrix.run }} rc=$ru pass=$pu shots=$((Get-ChildItem out\agent-ui -Filter *.png -ErrorAction SilentlyContinue).Count)" | Tee-Object -Append out\outcome.txt
           Get-FileHash .\build\tests\e2e\test_e2e_agent_ui.exe -Algorithm SHA256 | Format-List | Tee-Object -Append out\identity.txt
           if (-not $pb) { Tail out\api.err; Tail out\worker.err; Tail out\relay.err; exit 1 }

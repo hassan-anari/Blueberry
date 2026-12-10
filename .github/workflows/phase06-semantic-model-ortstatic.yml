@@ -1,6 +1,7 @@
 name: phase06-semantic-model-ortstatic
 # PH06-J-MODEL02 Decision 2 + Lifecycle (criteria: docs/development/phase06/agents/J-MODEL/J-MODEL02_CRITERIA.md, committed
-# before this workflow first ran). Owner: J-MODEL. workflow_dispatch only; one recorded run.
+# before this workflow first ran). Owner: J-MODEL. One recorded run: started by the push that adds/changes the trigger file
+# engines/semantic/ci/ortstatic.trigger (a dispatch-only workflow is not registered on a non-default branch), or by dispatch.
 #   1. ONNX Runtime 1.32.0 built from the release tag with the static MSVC runtime (/MT, --enable_msvc_static_runtime):
 #      provenance (tag commit, deps.txt, toolchain, flags, output hashes) and the complete PE import closure
 #      (must contain no VC++ runtime / UCRT redistributable DLL).
@@ -12,6 +13,9 @@ name: phase06-semantic-model-ortstatic
 # No weights, no runtime binaries in artifacts (JSON/text evidence only). No production trust, no activation.
 on:
   workflow_dispatch:
+  push:
+    branches: [phase06/semantic-model]
+    paths: ["engines/semantic/ci/ortstatic.trigger"]
 
 concurrency:
   group: phase06-semantic-model-ortstatic-${{ github.ref }}

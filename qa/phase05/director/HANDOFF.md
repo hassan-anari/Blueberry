@@ -3,6 +3,13 @@
 Status: **FINAL-TARGETED-DELTA-VERDICT delivered** (PH05-M-QA02, DELTA_REVIEW.md §7). The PH05-M-QA01 FINAL-QA-VERDICT
 (REVIEW.md) is preserved unchanged. Draft QA PR #54 (`phase05/qa-director` → `phase05/director`); not merged.
 
+## PH05-M-QA03 — final targeted Director CPU adoption acceptance (read first)
+Record: [ADOPTION_ACCEPTANCE_QA03.md](ADOPTION_ACCEPTANCE_QA03.md) — **FINAL-DIRECTOR-CPU-ADOPTION-VERDICT: ACCEPT WITH
+CONDITIONS** (CPU product integration of bb.director 0.6.0 + packs 1.0.1 on Native 1.5.0; no blocker). Candidate 9ee3102
+(PR #49 docs head af8f555, author run 48560765718). Authoritative QA03 run 48581801588 @ 8630362 (jobs 149277270782
+candidate, 149277270214 baseline-merge; both success). Harness: `adopt03/` + `.github/workflows/qa-phase05-director-adopt03.yml`;
+evidence `evidence/adopt03/`. F4 NO-GO and TB-012 carried forward unchanged. The QA02 status below is history.
+
 ## PH05-M-QA02 — targeted delta review of PH05-M02
 
 | Field | Value |

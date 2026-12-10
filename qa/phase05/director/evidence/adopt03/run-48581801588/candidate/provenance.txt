@@ -1,0 +1,6 @@
+qa_head=8630362cb3cfdd5f42009059cee5bdca3fa08be3 run=https://github.com/hassan-anari/Blueberry/actions/runs/48581801588 attempt=1 tree=candidate
+PR #49 head af8f555d5f159dfce52b3540d9d3e296a4045b22 base phase03/integration state open draft True merged False
+files changed candidate..docs head: 34; outside M-DIRECTOR docs: 
+foundation paths changed c2572623..candidate: 
+tree_under_test=9ee3102bff6e389f37aa240519d51ba1d9009756 worktree_tree=52b9cfe1e8e2146c6772690a624c2ebccaf8ebb3
+PASS provenance

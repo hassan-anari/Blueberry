@@ -1,0 +1,5 @@
+lock_sha256=bf0b0b5e8f7e6beade521266f228c7477f1bc11d31dcff10f158ef89168ff5f2
+gcc.exe (Rev7, Built by MSYS2 project) 16.2.0
+cmake version 4.5.1
+Python 3.14.10
+c14f12ce6a84c29e60cf0100e0f96a1349d0c11f59b7928788c850135cc5c90c *qb/qa03_probe.exe

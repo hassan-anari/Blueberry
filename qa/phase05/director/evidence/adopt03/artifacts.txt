@@ -1,0 +1,14 @@
+PH05-M-QA03 artifacts (zip SHA-256 computed locally by QA = GitHub artifact digest)
+QA03 run 48581801588 head 8630362cb3cfdd5f42009059cee5bdca3fa08be3 success attempt 1
+  job 149277270782 candidate success      artifact 16423540996 qa03-adopt-candidate      sha256 f82e1f49e591d897704fad7e97e4fdaa5bc9fd081f81d4c0651c7db86b189f77
+  job 149277270214 baseline-merge success artifact 16421268471 qa03-adopt-baseline-merge sha256 774b6d68d58ad3950223f5ef89d704530ec22c75ce041a7f4004b1b34692b4eb
+Preserved (harness problems, disclosed): 48578534577 @4beca11 (git not on MSYS2 PATH), 48579148193 @738493d (cancelled: host created before imports),
+  48580837159 @d6966bc (QA criterion error on refusal results; artifacts 16422860739 sha256 8b2998a65cc6ffd268437fa8b883eaf0c41f54cd59f8559a1d5e521ca269a2a9, 16422680838 sha256 e87d0808f9b9cc43fe32ab91a78719993aced2b8b3d31a591474b0919a464f0f)
+Author run 48560765718 head 9ee3102 success: jobs 149202164671 / 149204273606 / 149204273484
+  16411857682 director-adopt-packages 8175e1812b98c5ddb01ab955ce1ae45014aaede9087738c3391bebb8320a1e7d
+  16412003280 director-adopt-engineering-kit-win64 c8f32707503c34627770ae0e691f01cd62af58250ed33e5b02cbc3da49372101
+  16412047466 director-adopt-evidence-engine c7f401e1957a8ba85c1a87de89fb4e9ddc3325047fee28131caadfe0e7f4e44e
+  16413248696 director-adopt-evidence-host d193a8d7d3b3e4c8ef2839f2bbc00412777919f5bddee2c21f5507dfad353385
+  16413158138 director-adopt-evidence-contract-outputs bd530455e4ff58dd5b7a36077422fa593a9c6c9d85b12da4753eaef8010de3f1
+Superseded 0.6.0 build: run 48558976976 head 3a30ac8 artifact 16410509781 director-adopt-packages b401a2dbfffe1bced2ac1927f54ed1b013102c618d5993fab8f8a449c9d38c88
+Accepted 0.5.2: run 48372999699 artifact 16316469747 director-engine-cpu-win64 b1da8d14e6c57ac917a82f7cf546458e190b18e42c9360a0e1738835dc05a98f

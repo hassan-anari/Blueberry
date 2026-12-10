@@ -1,0 +1,9 @@
+qa_head=8630362cb3cfdd5f42009059cee5bdca3fa08be3 run=https://github.com/hassan-anari/Blueberry/actions/runs/48581801588 attempt=1 tree=baseline-merge
+PR #49 head af8f555d5f159dfce52b3540d9d3e296a4045b22 base phase03/integration state open draft True merged False
+files changed candidate..docs head: 34; outside M-DIRECTOR docs: 
+foundation paths changed c2572623..candidate: 
+Automatic merge went well; stopped before committing as requested
+runner-local merge tree e4eca8fe1ca1b0afe1e1a746ff7b307d616ca5b2 (expected e4eca8fe1ca1b0afe1e1a746ff7b307d616ca5b2); nothing is committed or pushed
+native contract / pm / host / engine / toolchain paths differing merge vs candidate: 
+tree_under_test=21c995f507a5d31a1eed7c4160638daf6d445de3 worktree_tree=e4eca8fe1ca1b0afe1e1a746ff7b307d616ca5b2
+PASS provenance

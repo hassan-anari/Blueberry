@@ -1,0 +1,15 @@
+INFO qa03 mode=legacy platform=windows-x64 contract=1.5.0
+PASS L01.accepted_0.5.2_dll_identity - 3bb1853fafc9bb81300d478c01698812496afa9914163e0c3392f7c25d82f96d
+PASS L03.load_0.5.2 - desc version 0.5.2 mapped C:\qa03 legacy\bb.director\0.5.2\bb_director.dll
+PASS L02.candidate_0.6.0_dll_identity - 0ba9d9e37cbb1965fca8cd5348e78f8b68da76254ed473286df3483ae5b5233f
+PASS L04.load_0.6.0 - desc version 0.6.0 mapped C:\qa03 legacy\bb.director\0.6.0\bb_director.dll
+PASS L05.binary_query_director_view@1_NULL - query(director_view@1) on the canonical 0.6.0 DLL
+PASS L10.render_wide_0.5.2_eq_0.6.0 - rc 0/0 0.5.2 fdb66729d0911ad3b88f24a1e1ff7c5cdd76f72636a8d92d9dc87e3302756941 0.6.0 fdb66729d0911ad3b88f24a1e1ff7c5cdd76f72636a8d92d9dc87e3302756941
+PASS L11.render_vertical_0.5.2_eq_0.6.0 - rc 0/0 0.5.2 5a1a1909d6d382d257857368296537facc54e877881cd9807db4ed63145827f7 0.6.0 5a1a1909d6d382d257857368296537facc54e877881cd9807db4ed63145827f7
+PASS L12.render_unpinned_0.5.2_eq_0.6.0 - rc 0/0 0.5.2 71b7c47eb3991eff201beac4e0c1b4a9555901b746b91835063474184128b1c1 0.6.0 71b7c47eb3991eff201beac4e0c1b4a9555901b746b91835063474184128b1c1
+PASS L13.render_close_0.5.2_eq_0.6.0 - rc 0/0 0.5.2 8d3c27b8af951f2c439386b94d0fd88529798dc92e3cdf0141a2ef2707a5b4a0 0.6.0 8d3c27b8af951f2c439386b94d0fd88529798dc92e3cdf0141a2ef2707a5b4a0
+PASS L20.legacy_0.6.0_wide_equals_accepted_golden - fdb66729d0911ad3b88f24a1e1ff7c5cdd76f72636a8d92d9dc87e3302756941 vs fdb66729d0911ad3b88f24a1e1ff7c5cdd76f72636a8d92d9dc87e3302756941
+PASS L21.validate_result_0.5.2_eq_0.6.0 - rc 0/0; results (after request_id) identical
+PASS L22.shot_list_result_0.5.2_eq_0.6.0 - rc 0/0; results (after request_id) identical
+SUMMARY qa03 - legacy pass=12 fail=0
+exit=0

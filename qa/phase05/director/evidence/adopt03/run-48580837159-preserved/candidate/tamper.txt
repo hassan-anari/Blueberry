@@ -1,0 +1,11 @@
+INFO qa03 mode=tamper platform=windows-x64 contract=1.5.0
+FAIL T01.texture_bit_flip_VERIFY - one bit of installed textures/sofa_two_seat_m0_albedo.jpg: tamper 0 -> render -5 (want -5 BBF_E_VERIFY), file 0, result PRESENT, leases 0 "bb.director director@1/render_preview: BBF_E_VERIFY: verified read failed: bb.assets.interior@1.0.1/textures/sofa_two_seat_m0_albedo.jpg: VERIFY bb.assets.interior@1.0.1: textures/sofa_two_seat_m0_albedo.jpg does not match the signed inventory (version marked broke"
+FAIL T02.glb_bit_flip_VERIFY - one bit of installed models/sofa_two_seat.glb: tamper 0 -> render -5 (want -5 BBF_E_VERIFY), file 0, result PRESENT, leases 0 "bb.director director@1/render_preview: BBF_E_VERIFY: verified read failed: bb.assets.interior@1.0.1/models/sofa_two_seat.glb: VERIFY bb.assets.interior@1.0.1: models/sofa_two_seat.glb does not match the signed inventory (version marked broken)"
+FAIL T03.glb_substituted_by_valid_model_VERIFY - models/sofa_two_seat.glb replaced by the pack's own valid chair_arm_modern.glb: tamper 0 -> render -5 (want -5 BBF_E_VERIFY), file 0, result PRESENT, leases 0 "bb.director director@1/render_preview: BBF_E_VERIFY: verified read failed: bb.assets.interior@1.0.1/models/sofa_two_seat.glb: VERIFY bb.assets.interior@1.0.1: models/sofa_two_seat.glb does not match the signed inventory (version marked broken)"
+FAIL T04.materials_json_bit_flip_VERIFY - one bit of installed materials.json (interior): tamper 0 -> render -5 (want -5 BBF_E_VERIFY), file 0, result PRESENT, leases 0 "bb.director director@1/render_preview: BBF_E_VERIFY: verified read failed: bb.assets.interior@1.0.1/materials.json: VERIFY bb.assets.interior@1.0.1: materials.json does not match the signed inventory (version marked broken)"
+2026-12-10T15:32:07.431Z WARN  [host] load bb.director failed: bb.director: entry binary does not match the signed inventory (BBF_E_VERIFY)
+PASS T05.tampered_store_dll_refused_by_host - flip 0 -> load -5 "bb.director: bb.director: entry binary does not match the signed inventory" mapped 0
+PASS T06.tampered_archive_import_refused - tamper 0 -> import -5 "bb.director@0.6.0: archive does not match the signed hash/size"
+PASS T07.unsigned_manifest_edit_import_refused - tamper 0 -> import -5 "signature by "test-director-ci" does not verify (tampered or wrong document type)"
+SUMMARY qa03 - tamper pass=3 fail=4
+exit=1

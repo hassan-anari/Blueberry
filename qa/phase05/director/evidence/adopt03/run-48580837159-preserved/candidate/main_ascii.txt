@@ -1,0 +1,46 @@
+INFO qa03 mode=main platform=windows-x64 contract=1.5.0
+PASS A00.env - real pm under C:/qa03 ascii/root/packages, contract 1.5.0, platform windows-x64
+PASS A01.import_canonical_engine_0.6.0 - rc 0 active 0.6.0 
+PASS A02.registry_records_signed_manifest_identity - manifest 060b8ea62ff79d522fc4c897c2bfaa7cec27213390c540a4d43a4d4126e08d27 present in list_json
+INFO A03.native_entry - bbf_pkg_native_entry rc -7 "bb.director is a signed engine package: it is handed out only through bbf_pkg_native_entry_ex to a host that verifies the module descriptor and capability tables (1.4.0)" path "" (engine packages are bound through the trust gate)
+PASS A03.store_payload_is_canonical_dll - sha 0ba9d9e37cbb1965fca8cd5348e78f8b68da76254ed473286df3483ae5b5233f (want 0ba9d9e37cbb1965fca8cd5348e78f8b68da76254ed473286df3483ae5b5233f) path C:/qa03 ascii/root/packages/store/bb.director/0.6.0/payload/bb_director.dll
+PASS A04.import_canonical_packs_1.0.1 - materials 0 interior 0 
+PASS A05.installed_pack_json_equals_accepted_pins - materials 7ff54f913f56d911 interior 1728aa42f84d2b2e
+PASS A06.second_0.6.0_build_refused_immutable - import of the run-48558976976 bb.director 0.6.0 (3a30ac8, different bytes) -> -14 "bb.director@0.6.0 is installed with different content: versions are immutable"; installed dll still 0ba9d9e37cbb1965
+PASS A07.real_host_loads_store_dll_via_v15_gate - load rc 0, bb_director.dll mapped 1 
+INFO A08.host_diag - {"core_api":1,"module_abi":1,"trust_gate":true,"gate_verifies_descriptor":true,"gate_verifies_tables":true,"modules":[{"id":"bb.director","package":"bb.director","version":"0.6.0","state":"READY","builtin":false,"loads":1,"unloads":0,"jobs_active":0,"threads":0,"bytes_reserved":0,"mapped":true}]}
+PASS A09.director_view@1_not_advertised - host_require -> NULL (no installed provider for director_view@1); pm provider(director_view@1) rc -24 ""; provider(director@1) rc 0 "bb.director"
+PASS A10.director@1_provider_is_bb.director - "bb.director"
+PASS B01.render_pinned_through_host - rc 0 sha fdb66729d0911ad3b88f24a1e1ff7c5cdd76f72636a8d92d9dc87e3302756941 
+PASS B02.render_equals_accepted_golden_fdb66729 - qa fdb66729d0911ad3b88f24a1e1ff7c5cdd76f72636a8d92d9dc87e3302756941 gold fdb66729d0911ad3b88f24a1e1ff7c5cdd76f72636a8d92d9dc87e3302756941
+PASS B03.validate_through_host - rc 0
+INFO B03.result - {"schema":"blueberry.engine_result.v1","request_id":"b2c3d4e5-0000-4000-8000-000000005002","capability":"director@1","operation":"validate_scene","status":"BBF_OK","output":{"schema":"blueberry.director_validation.v1","valid":true,"issues":[]},"message":""}
+PASS B04.shot_list_through_host - rc 0
+INFO B04.result - {"schema":"blueberry.engine_result.v1","request_id":"b2c3d4e5-0000-4000-8000-000000005003","capability":"director@1","operation":"export_shot_list","status":"BBF_OK","output":{"schema":"blueberry.director_shot_list.v1","scene_id":"5c0e1a2b-3c4d-4e5f-8a6b-7c8d9e0f1a2b","revision":1,"shots":[{"shot_id":"wide","order":0,"camera":{"pos":[0,-2.5,1.5],"target":[0,1,0.6],"fov_deg":55},"description":"shot wide: camera at (0.00, -2.50, 1.50) m, height 1.50 m, 3.61 m to target, vertical FOV 55.0 deg; duration unset; no script anchor"},{"shot_id":"close","order":1,"camera":{"pos":[0.8,-0.6,1.2],"target":
+FAIL B05.pin_absent_version_NOT_FOUND - interior 7.7.7 (never installed) -> -3 (want -3) file 0 result PRESENT leases 0 "bb.director director@1/render_preview: BBF_E_NOT_FOUND: pinned asset package 0 is not_installed: bb.assets.interior@7.7.7: NOT_FOUND: bb.assets.interior@7.7.7 is not installed (never substituted)"
+FAIL B06.pin_absent_package_NOT_FOUND - bb.assets.qa_absent 1.0.1 -> -3 (want -3) file 0 result PRESENT leases 0 "bb.director director@1/render_preview: BBF_E_NOT_FOUND: pinned asset package 0 is not_installed: bb.assets.qa_absent@1.0.1: NOT_FOUND: bb.assets.qa_absent@1.0.1 is not installed (never substituted)"
+FAIL B07.pin_swapped_identity_VERIFY - interior 1.0.1 pinned with materials' pack.json digest (real digest, wrong pack) -> -5 (want -5) file 0 result PRESENT leases 0 "bb.director director@1/render_preview: BBF_E_VERIFY: pinned asset package 0 is hash_mismatch: bb.assets.interior@1.0.1: VERIFY: bb.assets.interior@1.0.1: pack.json does not have the pinned content hash"
+FAIL B08.pin_dependency_identity_VERIFY - materials 1.0.1 pinned with interior's digest -> -5 (want -5) file 0 result PRESENT leases 0 "bb.director director@1/render_preview: BBF_E_VERIFY: pinned asset package 1 is hash_mismatch: bb.materials.core@1.0.1: VERIFY: bb.materials.core@1.0.1: pack.json does not have the pinned content hash"
+FAIL B09.pin_zero_digest_VERIFY - interior with zero digest -> -5 (want -5) file 0 result PRESENT leases 0 "bb.director director@1/render_preview: BBF_E_VERIFY: pinned asset package 0 is hash_mismatch: bb.assets.interior@1.0.1: VERIFY: bb.assets.interior@1.0.1: pack.json does not have the pinned content hash"
+PASS B10.non_asset_package_never_leased - pin bb.director@0.6.0 as an asset pack -> -15 "bb.director director@1/render_preview: BBF_E_FORBIDDEN: bb.director@0.6.0: FORBIDDEN: bb.director is not a data, model or asset package: it cannot be leased as an asset"
+PASS B11.unpinned_asset_placeholder_with_IR08_warning - rc 0 {"schema":"blueberry.engine_result.v1","request_id":"b2c3d4e5-0000-4000-8000-000000005010","capability":"director@1","operation":"render_preview","status":"BBF_OK","output":{"schema":"blueberry.preview_result.v1","output":{"handle":"0e1f2a3b-4c5d-4e6f-8a7b-8c9d0e1f2a3b","sha256":"71b7c47eb3991eff201
+PASS C01.packs_leased_by_the_running_call - interior 1 materials 1 inside the call
+PASS C02.unload_if_idle_BUSY_while_call_runs - unload_check rc -10 jobs 2 work 1 deps 0; unload_if_idle -> -10 (want -10), still loaded 1
+PASS C03.import_of_leased_pack_BUSY - re-import interior while leased -> -10 "bb.assets.interior is in use (runtime or asset lease held by a loaded module): unload it first; nothing changed"
+PASS C04.remove_of_leased_dependency_BUSY - remove materials while leased -> -10
+INFO C05.host_diag_during_call - {"core_api":1,"module_abi":1,"trust_gate":true,"gate_verifies_descriptor":true,"gate_verifies_tables":true,"modules":[{"id":"bb.director","package":"bb.director","version":"0.6.0","state":"BUSY","builtin":false,"loads":1,"unloads":0,"jobs_active":1,"threads":0,"bytes_reserved":0,"mapped":true}]}
+PASS C06.held_call_completes_identically_and_releases - rc 0 leases after 0 sha 0f1113df99d64b01
+PASS C07.precancelled_call_CANCELLED_no_result - rc 1 result none file 0 leases 0
+PASS C08.job_level_cancel_mid_render_CANCELLED - in_render 1 rc 1 job result 1 file 0 leases 0 tmp 0 "bb.director director@1/render_preview: BBF_CANCELLED: cancelled"
+PASS C09.deadline_1ms_TIMEOUT_no_result - 4096x4096 deadline 1 -> -21 file 0 leases 0 "bb.director director@1/render_preview: BBF_E_TIMEOUT: deadline_ms exceeded"
+PASS C09.deadline_150ms_TIMEOUT_no_result - 4096x4096 deadline 150 -> -21 file 0 leases 0 "bb.director director@1/render_preview: BBF_E_TIMEOUT: deadline_ms exceeded"
+PASS C09.deadline_600ms_TIMEOUT_no_result - 4096x4096 deadline 600 -> -21 file 0 leases 0 "bb.director director@1/render_preview: BBF_E_TIMEOUT: deadline_ms exceeded"
+PASS C10.generous_deadline_ok_and_not_sticky - rc 0 sha fdb66729d0911ad3 (= B01 fdb66729d0911ad3)
+PASS C11.three_concurrent_calls_own_their_leases - all OK 1, peak interior leases 3 (one per call), after 0
+PASS C12.concurrent_outputs_identical_to_B01 - fdb66729d091 fdb66729d091 fdb66729d091 vs fdb66729d091
+PASS C13.cancel_and_unload_with_call_in_flight - unload -> 0 ""; call rc 1 job 1; file 0; dll mapped 0; leases 0
+PASS C14.reload_after_unload_renders_identically - load 0 render 0 sha fdb66729d0911ad3
+PASS C15.idle_unload_unmaps_dll_nothing_leased - unload_if_idle -> 0 mapped 0 leases 0
+PASS C16.removed_pinned_pack_NOT_FOUND - remove -> 0 (""); render -> -3 "bb.director director@1/render_preview: BBF_E_NOT_FOUND: pinned asset package 0 is not_installed: bb.assets.interior@1.0.1: NOT_FOUND: bb.assets.interior@1.0.1 is not installed (never substituted)"
+SUMMARY qa03 - main pass=33 fail=5
+exit=1

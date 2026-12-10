@@ -91,6 +91,11 @@ static int read_descriptor(const char *dir, file_ent *onnx, file_ent *vocab, cha
     snprintf(variant, 16, "%s", STR("variant"));
     if (!strcmp(variant, "int8")) expect_onnx = BBSEM_PIN_INT8_SHA256;
     else if (!strcmp(variant, "fp32")) expect_onnx = BBSEM_PIN_FP32_SHA256;
+#if defined(BBSEM_PIN_INT8W_SHA256) && defined(BBSEM_PIN_INT8PC_SHA256)
+    /* PH06-J-MODEL01 F2 candidates: engineering builds only (pins absent from product and test-pin builds) */
+    else if (!strcmp(variant, "int8w")) expect_onnx = BBSEM_PIN_INT8W_SHA256;
+    else if (!strcmp(variant, "int8pc")) expect_onnx = BBSEM_PIN_INT8PC_SHA256;
+#endif
     else { bbsem_seterr(e, rc, "model variant '%s' not supported (int8, fp32)", variant); goto out; }
     x = cJSON_GetObjectItemCaseSensitive(root, "tokenizer");
     if (!cJSON_IsObject(x) || !cJSON_IsNumber(cJSON_GetObjectItemCaseSensitive(x, "max_len")) ||

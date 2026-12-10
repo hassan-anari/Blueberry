@@ -1,0 +1,175 @@
+name: phase06-semantic-model
+# PH06-J-MODEL01 (Issue #69, CR-002 plan §4.6): bounded closure of the OPTIONAL Semantic model gates. Owner: J-MODEL.
+#   convert : ubuntu-24.04, dev-time only. Pinned ShenavaSanj-v1.0 snapshot -> FP32/INT8 ONNX with the unchanged PR #8
+#             reference.py (both frozen pins must reproduce), the two PRE-DECLARED alternative quantisations
+#             (model/f2_candidates.py: C1 int8w weight-only INT8, C2 int8pc dynamic per-channel INT8; hashes must equal
+#             the engineering pins in src/bbsem_pins.h), the frozen 321-case corpus regenerated and compared byte-for-byte
+#             with eval/f2_corpus_321.jsonl (= QA #58 delta refs all_cases.jsonl), ORT-format copies for the memory
+#             diagnosis (informational). Models travel to Windows in a repository cache entry, NEVER as an artifact (G11).
+#   eval-a/b/c : Windows x64 F2 runs (reusable workflow phase06-semantic-model-eval.yml). ONE recorded run per candidate
+#             per CPU family: eval-b evaluates only if its CPU family differs from eval-a; eval-c runs only when eval-b
+#             landed on eval-a's family. Same-family jobs record the CPU and skip every measurement.
+#   verdict : aggregates the per-family results with ci/f2_verdict.py (gates unchanged: highlight >= 99 %, strict
+#             top-1 >= 97 %, >= 2 CPU families).
+# No release, no signing, no model weights in artifacts, no activation, no public semantic@1.
+on:
+  workflow_dispatch:
+  push:
+    branches: [phase06/semantic-model]
+    paths:
+      - "engines/semantic/**"
+      - "!engines/semantic/author-validation/**"
+      - ".github/workflows/phase06-semantic-model.yml"
+      - ".github/workflows/phase06-semantic-model-eval.yml"
+
+concurrency:
+  group: phase06-semantic-model-${{ github.ref }}
+  cancel-in-progress: false   # never cancel a recorded F2 run
+
+permissions:
+  contents: read
+
+env:
+  PYTHONIOENCODING: utf-8
+  PYTHONUTF8: "1"
+  HF_REPO: Reza2kn/ShenavaSanj-v1.0
+  HF_REV: c1f2c771b50e3febf38c095d2c2093063128e195
+  SEM: engines/semantic
+  PIN_FP32: 189cd1a588b9c7c18bb564a51638d0a5c65646d6d3aa4342a75e3eee89e3f6c2
+  PIN_INT8: ae0fce4fb1f818bac30efeaa7af2a2c3ecc1bd47947c69a8a7e71380a3694168
+  CORPUS_SHA256: 4d75ec1a97b75cb9b44c69896c50427d9f9b50208d7d01d5a394077d28c7c366
+
+jobs:
+  convert:
+    name: Pinned conversion + F2 candidates + frozen corpus (dev-time, Linux)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065   # v5.6.0
+        with:
+          python-version: "3.12"
+      - name: Pinned model snapshot (SHA-256 verified against model/PIN.txt)
+        run: |
+          set -eo pipefail
+          mkdir -p hf refs
+          for f in model.safetensors head.pt tokenizer.json vocab.txt config.json tokenizer_config.json special_tokens_map.json LICENSE; do
+            curl -fsSL --retry 3 -o hf/$f "https://huggingface.co/$HF_REPO/resolve/$HF_REV/$f"; done
+          grep '^sha256' $SEM/model/PIN.txt | awk '{print $3"  hf/"$2}' | sha256sum -c - | tee refs/upstream_snapshot.txt
+      - name: Dev-time Python (PR #8 conversion versions; onnx + onnx-ir pinned for the F2 quantisation tooling)
+        run: |
+          pip install -q --index-url https://download.pytorch.org/whl/cpu torch==2.15.0
+          pip install -q transformers==5.26.0 tokenizers==0.23.3 onnx==1.23.2 onnx-ir==1.2.0 onnxruntime==1.32.0 numpy safetensors
+          pip freeze > refs/pip_freeze.txt
+      - name: Frozen FP32/INT8 ONNX reproduced (unchanged PR #8 reference.py)
+        run: |
+          set -eo pipefail
+          mkdir -p onnx
+          REF_THREADS=4 python $SEM/model/reference.py hf $SEM/eval/semantic_eval_fa.jsonl onnx --export --quant 2>&1 | tail -5
+          (cd onnx && sha256sum shenavasanj_fp32.onnx shenavasanj_int8.onnx) | tee refs/onnx_sha256.txt
+          grep -q "$PIN_FP32  shenavasanj_fp32.onnx" refs/onnx_sha256.txt && grep -q "$PIN_INT8  shenavasanj_int8.onnx" refs/onnx_sha256.txt
+          echo "PASS FP32 and INT8 ONNX = frozen pins" | tee -a refs/onnx_sha256.txt
+      - name: F2 candidates (pre-declared C1 int8w, C2 int8pc) = engineering pins in src/bbsem_pins.h
+        run: |
+          set -eo pipefail
+          python $SEM/model/f2_candidates.py onnx/shenavasanj_fp32.onnx onnx 2>&1 | grep -v ' INFO ' | tail -80
+          cp onnx/f2_candidates.json refs/
+          for v in int8w int8pc; do
+            want=$(grep -o "BBSEM_PIN_$(echo $v | tr a-z A-Z)_SHA256 \"[0-9a-f]*\"" $SEM/src/bbsem_pins.h | grep -o '[0-9a-f]\{64\}')
+            got=$(sha256sum onnx/shenavasanj_$v.onnx | cut -d' ' -f1)
+            echo "$v got=$got pin=$want" | tee -a refs/f2_candidate_pins.txt
+            test "$got" = "$want"
+          done
+          echo "PASS both F2 candidates reproduce their pins" | tee -a refs/f2_candidate_pins.txt
+      - name: Frozen 321-case corpus (regenerated with QA's generator; must equal eval/f2_corpus_321.jsonl and QA #58 refs)
+        run: |
+          set -eo pipefail
+          python $SEM/author-validation/qa01/tools/qa_tok_cases.py refs/qa_cases.jsonl
+          python - <<'EOF'
+          import json
+          out = open("refs/all_cases_regen.jsonl", "w", encoding="utf-8")
+          for p in ("engines/semantic/eval/semantic_eval_fa.jsonl", "engines/semantic/eval/j4_regressions_fa.jsonl", "refs/qa_cases.jsonl"):
+              for l in open(p, encoding="utf-8"):
+                  if l.strip():
+                      j = json.loads(l); out.write(json.dumps({"id": j["id"], "text": j["text"]}, ensure_ascii=False) + "\n")
+          EOF
+          sha256sum refs/all_cases_regen.jsonl $SEM/eval/f2_corpus_321.jsonl | tee refs/corpus_sha256.txt
+          cmp refs/all_cases_regen.jsonl $SEM/eval/f2_corpus_321.jsonl
+          echo "$CORPUS_SHA256  $SEM/eval/f2_corpus_321.jsonl" | sha256sum -c -
+          test "$(grep -c . $SEM/eval/f2_corpus_321.jsonl)" = 321
+          echo "PASS frozen corpus: 321 cases, sha256 $CORPUS_SHA256" | tee -a refs/corpus_sha256.txt
+      - name: ORT-format copies for the memory diagnosis (INFORMATIONAL; new artefact identity, not adopted)
+        run: |
+          set -eo pipefail
+          python $SEM/ci/ort_format.py onnx/shenavasanj_int8.onnx onnx/shenavasanj_int8.ort | tee refs/ort_format.txt
+      - name: Hand the models to the Windows jobs (repository cache entry, never an artifact)
+        run: |
+          rm -rf model-cache && mkdir -p model-cache
+          cp onnx/shenavasanj_fp32.onnx onnx/shenavasanj_int8.onnx onnx/shenavasanj_int8w.onnx onnx/shenavasanj_int8pc.onnx onnx/shenavasanj_int8.ort hf/vocab.txt hf/LICENSE model-cache/
+          (cd model-cache && sha256sum *) | tee refs/model_cache_sha256.txt
+      - uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: model-cache
+          key: sem-model-f2-${{ github.run_id }}-${{ github.run_attempt }}
+          enableCrossOsArchive: true
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        with:
+          name: semantic-model-refs
+          path: refs
+          retention-days: 30
+    outputs:
+      cache_key: sem-model-f2-${{ github.run_id }}-${{ github.run_attempt }}
+
+  eval-a:
+    needs: convert
+    uses: ./.github/workflows/phase06-semantic-model-eval.yml
+    with:
+      runner: windows-2025
+      slot: a
+      claimed: ""
+      cache_key: ${{ needs.convert.outputs.cache_key }}
+
+  eval-b:
+    needs: [convert, eval-a]
+    uses: ./.github/workflows/phase06-semantic-model-eval.yml
+    with:
+      runner: windows-2022
+      slot: b
+      claimed: ${{ needs.eval-a.outputs.family }}
+      cache_key: ${{ needs.convert.outputs.cache_key }}
+
+  eval-c:
+    needs: [convert, eval-a, eval-b]
+    if: needs.eval-b.outputs.evaluated != 'true'
+    uses: ./.github/workflows/phase06-semantic-model-eval.yml
+    with:
+      runner: windows-2025
+      slot: c
+      claimed: ${{ needs.eval-a.outputs.family }}
+      cache_key: ${{ needs.convert.outputs.cache_key }}
+
+  verdict:
+    name: F2 aggregate verdict (pre-declared gates, >= 2 CPU families)
+    needs: [eval-a, eval-b, eval-c]
+    if: always() && needs.eval-a.result == 'success'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
+        with:
+          pattern: semantic-model-eval-*
+          path: ev
+      - name: Aggregate
+        run: |
+          set -eo pipefail
+          mkdir -p out
+          ls ev
+          files=$(ls ev/*/f2_verdict_cpu.json 2>/dev/null || true)
+          echo "recorded per-family results: $files" | tee out/inputs.txt
+          python $SEM/ci/f2_verdict.py all out/f2_summary.json $files | tee out/f2_summary.txt
+          for d in ev/*/; do echo "== $d"; cat $d/cpu.json 2>/dev/null | head -12; cat $d/status.txt 2>/dev/null; done | tee out/runs.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        with:
+          name: semantic-model-f2-summary
+          path: out
+          retention-days: 30

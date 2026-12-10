@@ -1,0 +1,233 @@
+name: phase06-semantic-model-eval
+# PH06-J-MODEL01 reusable Windows x64 F2 + runtime/memory run (called by phase06-semantic-model.yml only). Owner: J-MODEL.
+# One recorded run per candidate per CPU family: when this runner's CPU family is already in `claimed`, the job records
+# the CPU identity and skips EVERY measurement (no build, no eval, no bench).
+# Measurements (each exactly once in this job): F2 eval of FP32 / C1 int8w / C2 int8pc on the frozen 321-case corpus with
+# --decisions (native bbsem.exe + ORT 1.32.0 runtime bundle, 4 threads); QA's unchanged qa_int8.py (fp32 = same-machine
+# native ORT FP32 reference); latency/peak memory bench 1/2/4 threads per model; Tract INT8 reference bench for QA4's
+# footprint criterion (same machine); 100 load/analyse/unload cycles per candidate + FP32 with the original QA5
+# classification; bounded memory diagnosis (ort_mem_probe: handoff modes + allocator-trim cycles).
+on:
+  workflow_call:
+    inputs:
+      runner: { type: string, required: true }
+      slot: { type: string, required: true }
+      claimed: { type: string, required: false, default: "" }
+      cache_key: { type: string, required: true }
+    outputs:
+      family:
+        value: ${{ jobs.eval.outputs.family }}
+      evaluated:
+        value: ${{ jobs.eval.outputs.evaluated }}
+
+permissions:
+  contents: read
+
+env:
+  PYTHONIOENCODING: utf-8
+  PYTHONUTF8: "1"
+  SEM: engines/semantic
+  QA: engines/semantic/author-validation/qa01
+  QA_HEAD: 0bdc47f2865ba711a5fb88341fd66dc79faba551
+  RUST_TOOLCHAIN: "1.100.1"
+  ORT_VERSION: "1.32.0"
+  ORT_ZIP_SHA256: aaa1d04fcf86bd31e84b90bc0cbde80e632bd0720dcc5d8ba05c4fe45c09d127
+  BENCH_RUNS: "7"
+
+jobs:
+  eval:
+    name: F2 + runtime/memory (${{ inputs.slot }}, ${{ inputs.runner }})
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 240
+    defaults:
+      run:
+        shell: pwsh
+    outputs:
+      family: ${{ steps.cpu.outputs.family }}
+      evaluated: ${{ steps.cpu.outputs.evaluated }}
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065   # v5.6.0
+        with:
+          python-version: "3.12"
+      - name: CPU identity and family (decides whether this job records a run)
+        id: cpu
+        run: |
+          New-Item -ItemType Directory -Force ev, out | Out-Null
+          $sha = (git rev-parse HEAD).Trim()
+          "source_sha=$sha run=${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }} attempt=${{ github.run_attempt }} slot=${{ inputs.slot }} runner=${{ inputs.runner }}" | Tee-Object ev/run.txt
+          python -m pip install -q py-cpuinfo==9.0.0
+          python $env:SEM/ci/cpu_family.py ev/cpu.json
+          Get-CimInstance Win32_OperatingSystem | Select-Object Caption,Version,TotalVisibleMemorySize | Format-List | Out-File ev/os.txt
+          $fam = (Get-Content ev/cpu.json -Raw | ConvertFrom-Json).family_key
+          $claimed = "${{ inputs.claimed }}"
+          $eval = if ($claimed -and ($claimed -split ',') -contains $fam) { "false" } else { "true" }
+          "family=$fam claimed='$claimed' evaluated=$eval" | Tee-Object ev/status.txt
+          "family=$fam" | Out-File -Append $env:GITHUB_OUTPUT -Encoding utf8
+          "evaluated=$eval" | Out-File -Append $env:GITHUB_OUTPUT -Encoding utf8
+          "EVALUATE=$eval" | Out-File -Append $env:GITHUB_ENV -Encoding utf8
+
+      - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c   # v2.34.0
+        if: env.EVALUATE == 'true'
+        with:
+          msystem: UCRT64
+          release: true
+          update: false
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        if: env.EVALUATE == 'true'
+        with:
+          path: msys2-pkg-cache
+          key: msys2-ucrt64-${{ hashFiles('tools/ci/msys2-ucrt64.lock') }}
+      - name: Locked MSYS2 UCRT64 toolchain
+        if: env.EVALUATE == 'true'
+        shell: msys2 {0}
+        run: |
+          set -eo pipefail
+          bash tools/ci/msys2_install_locked.sh tools/ci/msys2-ucrt64.lock msys2-pkg-cache 2>&1 | tail -3
+          { gcc --version | head -1; gcc -dumpmachine; cmake --version | head -1; echo "ninja $(ninja --version)"; } | tee ev/toolchain.txt
+      - name: ONNX Runtime 1.32.0 (official release zip, SHA-256 pinned)
+        if: env.EVALUATE == 'true'
+        run: |
+          Invoke-WebRequest "https://github.com/microsoft/onnxruntime/releases/download/v$env:ORT_VERSION/onnxruntime-win-x64-$env:ORT_VERSION.zip" -OutFile ort.zip
+          $h = (Get-FileHash ort.zip -Algorithm SHA256).Hash.ToLower(); if ($h -ne $env:ORT_ZIP_SHA256) { throw "onnxruntime zip hash $h" }
+          Expand-Archive ort.zip -DestinationPath . ; Rename-Item "onnxruntime-win-x64-$env:ORT_VERSION" ort
+          "ort_zip sha256=$h onnxruntime.dll=$((Get-FileHash ort/lib/onnxruntime.dll -Algorithm SHA256).Hash.ToLower())" | Tee-Object ev/ort_download.txt
+      - name: Build component, CLI, ORT plugin, memory probe (C99, MinGW-w64 UCRT GCC, static) + component tests
+        if: env.EVALUATE == 'true'
+        shell: msys2 {0}
+        run: |
+          set -eo pipefail
+          cmake -S $SEM -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBBSEM_ORT_INCLUDE="$PWD/ort/include" \
+            -DCMAKE_EXE_LINKER_FLAGS="-static" -DCMAKE_SHARED_LINKER_FLAGS="-static-libgcc -static" 2>&1 | tail -3
+          cmake --build build 2>&1 | tee ev/c_build.txt | grep -E "warning|error" || true
+          cp build/bbsem.exe build/bbsem_tests.exe build/bbsem_gate_probe.exe build/bbss_fake.dll build/bbss_ort.dll build/ort_mem_probe.exe out/
+          (cd out && sha256sum *) | tee ev/binaries_sha256.txt
+          out/bbsem_tests.exe $SEM/tests/fixtures out/bbss_fake.dll "$RUNNER_TEMP/semtests" contracts/v1/fixtures/native 2>&1 | tail -3 | tee ev/component_tests.txt
+      - name: Rust toolchain + Tract INT8 reference plugin (QA4 footprint reference only, same machine)
+        if: env.EVALUATE == 'true'
+        env:
+          RUSTFLAGS: -C target-feature=+crt-static
+        run: |
+          rustup toolchain install $env:RUST_TOOLCHAIN --profile minimal --target x86_64-pc-windows-msvc
+          rustup default $env:RUST_TOOLCHAIN
+          cargo build --release --locked --manifest-path $env:SEM/providers/tract/Cargo.toml 2>&1 | Select-Object -Last 3
+          if ($LASTEXITCODE -ne 0) { throw "cargo build failed" }
+          Copy-Item $env:SEM/providers/tract/target/release/bb_sem_shenavasanj.dll out/
+      - name: ORT engineering runtime bundle (app-local VC++ closure, Authenticode + SHA-256, manifest)
+        if: env.EVALUATE == 'true'
+        run: |
+          $ErrorActionPreference = "Stop"
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          $crt = Get-ChildItem "$vs\VC\Redist\MSVC" -Directory | Where-Object { Test-Path "$($_.FullName)\x64\Microsoft.VC143.CRT\msvcp140.dll" } | Sort-Object { [version]($_.Name -replace '[^0-9.]', '') } | Select-Object -Last 1
+          $crtdir = "$($crt.FullName)\x64\Microsoft.VC143.CRT"
+          $sig = @{}
+          foreach ($f in "$crtdir\vcruntime140.dll", "$crtdir\vcruntime140_1.dll", "$crtdir\msvcp140.dll", "$crtdir\msvcp140_1.dll", "ort\lib\onnxruntime.dll") {
+            $s = Get-AuthenticodeSignature $f; $v = (Get-Item $f).VersionInfo
+            $sig[[IO.Path]::GetFileName($f)] = @{ status = "$($s.Status)"; subject = "$($s.SignerCertificate.Subject)"; file_version = "$($v.FileVersion)"; product = "$($v.ProductName)" }
+          }
+          $sig | ConvertTo-Json -Depth 4 | Out-File -Encoding utf8 ev/runtime_authenticode.json
+          python $env:SEM/packaging/make_runtime_bundle.py --plugin out/bbss_ort.dll --ort-dir ort --vc-dir $crtdir --vc-version $crt.Name --authenticode ev/runtime_authenticode.json --out out/ort-bundle --source-sha (git rev-parse HEAD).Trim() | Tee-Object ev/runtime_bundle.txt
+          if ($LASTEXITCODE) { throw "runtime bundle assembly refused" }
+          Copy-Item out/ort-bundle/bbsem-runtime.json ev/
+      - uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        if: env.EVALUATE == 'true'
+        with:
+          path: model-cache
+          key: ${{ inputs.cache_key }}
+          fail-on-cache-miss: true
+          enableCrossOsArchive: true
+      - name: Model data folders (descriptors from the verified files) + identity checks
+        if: env.EVALUATE == 'true'
+        run: |
+          $ErrorActionPreference = "Stop"
+          foreach ($v in "fp32", "int8", "int8w", "int8pc") {
+            New-Item -ItemType Directory -Force "C:\m\$v" | Out-Null
+            Copy-Item "model-cache\shenavasanj_$v.onnx", model-cache\vocab.txt "C:\m\$v\"
+            python $env:SEM/packaging/make_packages.py descriptor --onnx "C:\m\$v\shenavasanj_$v.onnx" --vocab "C:\m\$v\vocab.txt" --variant $v --out "C:\m\$v\bbsem-model.json"
+          }
+          Get-FileHash C:\m\*\* , model-cache\* -Algorithm SHA256 | ForEach-Object { "{0}  {1}  {2}" -f $_.Hash.ToLower(), (Get-Item $_.Path).Length, $_.Path } | Tee-Object ev/model_files.txt
+          # the product library still refuses every runtime plugin and every F2 candidate (engineering-only pins)
+          out/bbsem_gate_probe.exe C:\m\int8 out/ort-bundle/bbss_ort.dll 2>&1 | Tee-Object ev/product_gate_int8.txt
+          out/bbsem_gate_probe.exe C:\m\int8w out/ort-bundle/bbss_ort.dll 2>&1 | Tee-Object ev/product_gate_int8w.txt
+          exit 0
+      - name: QA tool identity (qa_int8.py, qa_cycles.py byte-identical to QA head; cycles_classify.py from J02)
+        if: env.EVALUATE == 'true'
+        run: |
+          git fetch -q --no-tags --depth=1 origin $env:QA_HEAD
+          foreach ($t in "qa_int8.py", "qa_cycles.py") {
+            $a = (git show "$($env:QA_HEAD):qa/phase06/semantic/tools/$t" | Out-String); $b = (Get-Content "$env:QA/tools/$t" -Raw)
+            $ha = (git rev-parse "$($env:QA_HEAD):qa/phase06/semantic/tools/$t").Trim(); $hb = (git hash-object "$env:QA/tools/$t").Trim()
+            "$t qa_head_blob=$ha local_blob=$hb" | Tee-Object -Append ev/qa_tool_identity.txt
+            if ($ha -ne $hb) { throw "$t differs from the QA head" }
+          }
+
+      - name: F2 - one recorded run per model on this CPU family (frozen 321 cases, --decisions, 4 threads)
+        if: env.EVALUATE == 'true'
+        run: |
+          $ErrorActionPreference = "Continue"
+          New-Item -ItemType Directory -Force ev/f2 | Out-Null
+          foreach ($v in "fp32", "int8w", "int8pc") {
+            out/bbsem.exe eval $env:SEM/eval/f2_corpus_321.jsonl "ev/f2/ort_$v.jsonl" --provider model --model "C:\m\$v" --plugin out/ort-bundle/bbss_ort.dll --threads 4 --decisions 2>&1 | Tee-Object -Append ev/f2/eval_log.txt
+            "eval $v exit $LASTEXITCODE" | Tee-Object -Append ev/status.txt
+          }
+          python $env:QA/tools/qa_int8.py ev/f2/qa_int8.json fp32=ev/f2/ort_fp32.jsonl int8w=ev/f2/ort_int8w.jsonl int8pc=ev/f2/ort_int8pc.jsonl --pairs "fp32:int8w,fp32:int8pc" 2>&1 | Tee-Object ev/f2/qa_int8.txt
+          python $env:SEM/ci/f2_verdict.py cpu ev/f2/qa_int8.json ev/cpu.json $env:SEM/eval/f2_corpus_321.jsonl ev/f2_verdict_cpu.json 2>&1 | Tee-Object ev/f2/verdict_cpu.txt
+          exit 0
+      - name: Latency + peak memory (bench 1/2/4 threads per model, separate processes) + Tract INT8 reference (4 threads)
+        if: env.EVALUATE == 'true'
+        run: |
+          New-Item -ItemType Directory -Force ev/bench | Out-Null
+          foreach ($v in "int8", "int8w", "int8pc", "fp32") {
+            foreach ($t in 1, 2, 4) {
+              out/bbsem.exe bench --model "C:\m\$v" --plugin out/ort-bundle/bbss_ort.dll --threads $t --runs $env:BENCH_RUNS "ev/bench/ort_$($v)_t$t.json" 2>&1 | Tee-Object -Append ev/bench/bench_log.txt
+              "bench ort $v t$t exit $LASTEXITCODE" | Tee-Object -Append ev/status.txt
+            }
+          }
+          out/bbsem.exe bench --model C:\m\int8 --plugin out/bb_sem_shenavasanj.dll --threads 4 --runs 3 ev/bench/tract_int8_t4_reference.json 2>&1 | Tee-Object -Append ev/bench/bench_log.txt
+          "bench tract int8 t4 exit $LASTEXITCODE" | Tee-Object -Append ev/status.txt
+          exit 0
+      - name: Retention - 100 load/analyse/unload cycles per F2 model (original QA5 classification), one run each
+        if: env.EVALUATE == 'true'
+        run: |
+          New-Item -ItemType Directory -Force ev/cycles | Out-Null
+          foreach ($v in "int8w", "int8pc", "fp32") {
+            out/bbsem.exe cycles --model "C:\m\$v" --plugin out/ort-bundle/bbss_ort.dll --threads 4 --cycles 100 "ev/cycles/cycles_$v.json" | Out-File "ev/cycles/cycles_$v.txt"
+            "cycles $v exit $LASTEXITCODE" | Tee-Object -Append ev/status.txt
+          }
+          python $env:QA/tools/qa_cycles.py ev/cycles/qa5_classification.json int8w=ev/cycles/cycles_int8w.json int8pc=ev/cycles/cycles_int8pc.json fp32=ev/cycles/cycles_fp32.json 2>&1 | Tee-Object ev/cycles/qa5_classification.txt
+          exit 0
+      - name: Bounded memory diagnosis (ort_mem_probe; fresh process per mode; allocator-trim cycles)
+        if: env.EVALUATE == 'true'
+        run: |
+          New-Item -ItemType Directory -Force ev/mem | Out-Null
+          $ort = (Resolve-Path out/ort-bundle/onnxruntime.dll).Path
+          $env:PATH = "$((Resolve-Path out/ort-bundle).Path);$env:PATH"   # VC++ closure next to onnxruntime.dll
+          foreach ($m in "copy", "copy-noprepack", "path") {
+            out/ort_mem_probe.exe $ort C:\m\int8\shenavasanj_int8.onnx $m 4 "ev/mem/int8_$m.json" 2>&1 | Tee-Object -Append ev/mem/probe_log.txt
+            "probe int8 $m exit $LASTEXITCODE" | Tee-Object -Append ev/status.txt
+          }
+          out/ort_mem_probe.exe $ort model-cache\shenavasanj_int8.ort ortfmt-direct 4 ev/mem/int8_ortfmt-direct.json 2>&1 | Tee-Object -Append ev/mem/probe_log.txt
+          "probe int8 ortfmt-direct exit $LASTEXITCODE" | Tee-Object -Append ev/status.txt
+          foreach ($v in "int8w", "int8pc", "fp32") {
+            out/ort_mem_probe.exe $ort "C:\m\$v\shenavasanj_$v.onnx" copy 4 "ev/mem/$($v)_copy.json" 2>&1 | Tee-Object -Append ev/mem/probe_log.txt
+            "probe $v copy exit $LASTEXITCODE" | Tee-Object -Append ev/status.txt
+          }
+          out/ort_mem_probe.exe $ort C:\m\int8\shenavasanj_int8.onnx cycles 4 ev/mem/int8_allocator_cycles.json 30 2>&1 | Tee-Object -Append ev/mem/probe_log.txt
+          "probe int8 allocator cycles exit $LASTEXITCODE" | Tee-Object -Append ev/status.txt
+          exit 0
+      - name: Evidence (NO model weights) + SHA-256
+        if: always()
+        run: |
+          Get-ChildItem -Recurse ev -File | Where-Object { $_.Length -gt 50MB -or $_.Name -match '\.(safetensors|pt|onnx|ort)$' } | ForEach-Object { throw "model weights or oversized file in evidence: $_" }
+          $root = (Resolve-Path ev).Path
+          $lines = Get-ChildItem -Recurse ev -File | ForEach-Object { "{0}  {1}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(), $_.FullName.Substring($root.Length + 1) }
+          $lines | Out-File "$env:RUNNER_TEMP\SHA256SUMS.txt"; Move-Item -Force "$env:RUNNER_TEMP\SHA256SUMS.txt" ev/SHA256SUMS.txt
+          Get-Content ev/status.txt
+          exit 0
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: semantic-model-eval-${{ inputs.slot }}
+          path: ev
+          retention-days: 30

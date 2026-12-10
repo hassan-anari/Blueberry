@@ -128,6 +128,9 @@ int bb_br_lstate_terminal(bb_br_lstate s);
 /* B0: records a received request once. Returns BBF_OK with *existing = 1 when the action is already known (re-delivery:
  * render its state, never re-gate or re-dispatch). */
 int bb_br_ledger_receive(const bb_br_store *s, const bb_br_request *r, int *existing, bbf_error *err);
+/* PH04-AB-INT01 (QA-M1-D01): fail closed on an unreadable row. A row that exists but cannot be read (corrupt JSON, unknown
+ * state) is never treated as absent (receive refuses with BBF_E_FORMAT and writes nothing) nor as evictable from the
+ * bounded index; only BBF_E_NOT_FOUND means absent. */
 /* A re-delivery carrying another account's identity for an id this ledger holds is refused as BBF_E_NOT_FOUND (no
  * disclosure); a full ledger whose rows are all unreported or non-terminal refuses new actions with BBF_E_BUSY (a
  * pending or uncertain record is never evicted). */

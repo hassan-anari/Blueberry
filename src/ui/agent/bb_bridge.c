@@ -390,11 +390,15 @@ static int index_add(const bb_br_store *s, const char *id) {
     for (i = 0; i < n; i++) if (!strcmp(ids[i], id)) return BBF_OK;
     if (n >= IDX_MAX) {
         /* bounded: evict only the oldest record that is terminal AND reported (its row stays as history); a pending,
-         * dispatching, effect_unknown or unreported record is never evicted, so a full ledger refuses new actions */
+         * dispatching, effect_unknown or unreported record is never evicted, so a full ledger refuses new actions.
+         * PH04-AB-INT01 (QA-M1-D01): fail closed. Only a row that is really absent (BBF_E_NOT_FOUND) may leave the
+         * index without proof; an unreadable / corrupt row (BBF_E_FORMAT or any other error) may hide a DISPATCHING or
+         * unreported action, so it is never evictable. */
         int victim = -1;
         for (i = 0; i < n && victim < 0; i++) {
             bb_br_record rec;
-            if (bb_br_ledger_get(s, ids[i], &rec) != BBF_OK || (bb_br_lstate_terminal(rec.state) && rec.reported)) victim = i;
+            int g = bb_br_ledger_get(s, ids[i], &rec);
+            if (g == BBF_E_NOT_FOUND || (g == BBF_OK && bb_br_lstate_terminal(rec.state) && rec.reported)) victim = i;
         }
         if (victim < 0) return BBF_E_BUSY;
         for (i = victim; i + 1 < n; i++) memcpy(ids[i], ids[i + 1], 37);
@@ -414,7 +418,15 @@ int bb_br_ledger_receive(const bb_br_store *s, const bb_br_request *r, int *exis
     if (!s || !r) return bbf_err(err, BBF_E_ARG, "bridge", "ledger arguments");
     if (l_begin(s) != BBF_OK) return bbf_err(err, BBF_E_IO, "bridge", "ledger transaction");
     /* check-and-insert inside one write transaction (BEGIN IMMEDIATE): two receivers cannot both insert */
-    if (bb_br_ledger_get(s, r->action_id, &rec) == BBF_OK) {
+    rc = bb_br_ledger_get(s, r->action_id, &rec);
+    if (rc != BBF_OK && rc != BBF_E_NOT_FOUND) {
+        /* PH04-AB-INT01 (QA-M1-D01): an unreadable / corrupt row is NOT an absent row. Writing a fresh RECEIVED row over
+         * it could let a DISPATCHING (or effect_unknown) action be confirmed and dispatched again. Fail closed: refuse,
+         * leave the row and the index exactly as they are, report nothing. */
+        l_end(s, BBF_E_FORMAT);
+        return bbf_err(err, BBF_E_FORMAT, "bridge", "local action ledger row unreadable (refused, not re-received)");
+    }
+    if (rc == BBF_OK) {
         l_end(s, BBF_E_STATE);
         if (strcmp(rec.account_id, r->account_id) != 0)
             return bbf_err(err, BBF_E_NOT_FOUND, "bridge", "unknown action");   /* another account: no disclosure */

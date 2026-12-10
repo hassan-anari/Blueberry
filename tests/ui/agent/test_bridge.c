@@ -445,6 +445,106 @@ static void test_ledger_memory(void) {
     mem_free(&m);
 }
 
+/* PH04-AB-INT01 (QA-M1-D01): an unreadable / corrupt ledger row is neither absent nor evictable. Pre-fix, receive wrote
+ * a fresh RECEIVED row over a corrupt DISPATCHING row (so the action could be confirmed and dispatched again) and
+ * index_add evicted a corrupt row from a full ledger. Both now fail closed; the stored bytes are never rewritten. */
+static int d01_receive(bb_br_store *s, const char *id, int *existing, bbf_error *e) {
+    char js[4096];
+    bb_br_request r;
+    int rc;
+    if (!make_request(js, sizeof js, id, GWS, GBR, ACC, DEV, "ui.navigate", "{\"route_id\":\"SET-02\",\"params\":{}}",
+                      "2030-01-01T00:00:00Z", "aa")) return -999;
+    if (bb_br_request_parse(js, strlen(js), &r, e) != BBF_OK) return -998;
+    rc = bb_br_ledger_receive(s, &r, existing, e);
+    bb_br_request_free(&r);
+    return rc;
+}
+static int d01_has_id(bb_br_store *s, const char *id) {
+    char ids[BB_BR_LEDGER_MAX][37];
+    int n = bb_br_ledger_ids(s, ids, BB_BR_LEDGER_MAX), i;
+    for (i = 0; i < n; i++) if (!strcmp(ids[i], id)) return 1;
+    return 0;
+}
+static void test_ledger_unreadable_row(void) {
+    static const char *const corrupt[] = {
+        /* truncated mid-write: a DISPATCHING row that no longer parses */
+        "{\"v\":2,\"action_id\":\"@ID@\",\"account_id\":\"" ACC "\",\"state\":\"dispatching\",\"attempt\":1,\"rep",
+        /* parses, but the state is unknown */
+        "{\"v\":2,\"action_id\":\"@ID@\",\"account_id\":\"" ACC "\",\"digest\":\"aa\",\"state\":\"dispatch?ng\",\"attempt\":1}",
+        /* not JSON at all */
+        "\x01\x02garbage @ID@",
+    };
+    mem_store m;
+    bb_br_store s;
+    bb_br_record rec;
+    bbf_error e;
+    char id[37], key[64], v[900], idx_before[(BB_BR_LEDGER_MAX + 1) * 40 + 8], *now, *idx;
+    int k, i, existing;
+    for (k = 0; k < (int)(sizeof corrupt / sizeof corrupt[0]); k++) {
+        mem_init(&m, &s);
+        action_id_n(id, 500 + k);
+        /* a real row first (indexed), then corrupt its bytes on "disk" */
+        CHECK(d01_receive(&s, id, &existing, &e) == BBF_OK && existing == 0);
+        CHECK(bb_br_ledger_set(&s, id, BB_BRL_PENDING, "", &e) == BBF_OK && bb_br_ledger_set(&s, id, BB_BRL_DISPATCHING, "", &e) == BBF_OK);
+        snprintf(key, sizeof key, "agent.la/%s", id);
+        snprintf(v, sizeof v, "%s", corrupt[k]);
+        CHECK(replace1(v, sizeof v, "@ID@", id));
+        CHECK(s.set(s.user, key, v) == BBF_OK);
+        CHECK(bb_br_ledger_get(&s, id, &rec) != BBF_OK && bb_br_ledger_get(&s, id, &rec) != BBF_E_NOT_FOUND);
+        idx = s.get(s.user, "agent.la.index");
+        snprintf(idx_before, sizeof idx_before, "%s", idx ? idx : "");
+        free(idx);
+        /* re-delivery of the same id: refused, never "existing", never a fresh RECEIVED row */
+        existing = -1;
+        CHECK(d01_receive(&s, id, &existing, &e) == BBF_E_FORMAT && existing == 0);
+        now = s.get(s.user, key);
+        CHECK(now && !strcmp(now, v));   /* bytes untouched */
+        free(now);
+        CHECK(bb_br_ledger_get(&s, id, &rec) != BBF_OK);
+        /* it cannot be confirmed, moved or executed either */
+        CHECK(bb_br_ledger_set(&s, id, BB_BRL_PENDING, "", &e) != BBF_OK);
+        CHECK(bb_br_ledger_set(&s, id, BB_BRL_DISPATCHING, "", &e) != BBF_OK);
+        CHECK(bb_br_ledger_reconcile(&s, probe_committed, NULL) == 0);
+        now = s.get(s.user, key);
+        CHECK(now && !strcmp(now, v));
+        free(now);
+        idx = s.get(s.user, "agent.la.index");
+        CHECK(idx && !strcmp(idx, idx_before));
+        free(idx);
+        mem_free(&m);
+    }
+    /* bounded index: a corrupt row is never the eviction victim */
+    mem_init(&m, &s);
+    for (i = 1; i <= BB_BR_LEDGER_MAX; i++) {
+        action_id_n(id, 600 + i);
+        CHECK(d01_receive(&s, id, &existing, &e) == BBF_OK);
+    }
+    action_id_n(id, 601);                       /* the oldest row (first eviction candidate) is corrupted */
+    snprintf(key, sizeof key, "agent.la/%s", id);
+    snprintf(v, sizeof v, "%s", corrupt[0]);
+    CHECK(replace1(v, sizeof v, "@ID@", id));
+    CHECK(s.set(s.user, key, v) == BBF_OK);
+    action_id_n(id, 9101);
+    CHECK(d01_receive(&s, id, &existing, &e) == BBF_E_BUSY);   /* every other row unreported: refuse, never evict the corrupt one */
+    action_id_n(id, 601);
+    CHECK(d01_has_id(&s, id));
+    /* one readable row becomes terminal + reported: that one (not the corrupt, older one) makes room */
+    action_id_n(id, 602);
+    CHECK(bb_br_ledger_set(&s, id, BB_BRL_CANCELLED, "user_cancelled", &e) == BBF_OK && bb_br_ledger_mark(&s, id, 1, 1) == BBF_OK);
+    action_id_n(id, 9102);
+    CHECK(d01_receive(&s, id, &existing, &e) == BBF_OK && existing == 0);
+    CHECK(d01_has_id(&s, id));
+    action_id_n(id, 602);
+    CHECK(!d01_has_id(&s, id));
+    action_id_n(id, 601);
+    CHECK(d01_has_id(&s, id));
+    now = s.get(s.user, key);
+    CHECK(now && !strcmp(now, v));
+    free(now);
+    mem_free(&m);
+    printf("ledger_unreadable_row=checked\n");
+}
+
 /* ================================================================ confirmation / cancellation / execution (memory) */
 typedef struct nav_fx { int navigated, fail; } nav_fx;
 static int nav_commit(void *u, const bb_br_request *r, int64_t *rev, bbf_error *err) {
@@ -1238,6 +1338,7 @@ int main(int argc, char **argv) {
     test_catalogue(golden);
     test_digest_and_gate(golden);
     test_ledger_memory();
+    test_ledger_unreadable_row();
     test_confirm_execute_memory();
     test_guidance();
     test_store_persistence_and_atomicity();

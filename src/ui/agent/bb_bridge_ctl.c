@@ -397,7 +397,8 @@ int bb_brc_take_block(bb_brc *c, const bb_ag_block *b) {
     rc = bb_br_ledger_receive(&c->ls, &r, &existing, &e);   /* B0 */
     if (rc != BBF_OK) {
         x->local_ui = BB_BRC_REFUSED;
-        bbf_strlcpy(x->local_reason, rc == BBF_E_BUSY ? "ledger_full" : rc == BBF_E_VERIFY ? "digest_mismatch" : "not_recorded", sizeof x->local_reason);
+        bbf_strlcpy(x->local_reason, rc == BBF_E_BUSY ? "ledger_full" : rc == BBF_E_VERIFY ? "digest_mismatch" :
+                    rc == BBF_E_FORMAT ? "ledger_unreadable" /* QA-M1-D01: fail closed, never re-received */ : "not_recorded", sizeof x->local_reason);
         c->stats.refused_local++;
         return BBF_OK;
     }

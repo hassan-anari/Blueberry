@@ -1,3 +1,18 @@
+## PH04-AB-M1-QA02 (current), 2026-12-10
+
+Status: **STOPPED at FINAL-M1-DELTA-VERDICT** (DELTA_REVIEW.md).
+- Verdict: M1 engineering acceptance ACCEPTED for executable `c1f68774803ba1fc7590a04b60dfe266bfde7ef4` (records `f63696f`). No M1 blockers.
+- Follow-ups: QA-M1-D01 (Low, fail closed on an unreadable ledger row), F09 §12.1 annotation (docs, owner approval), QA-M1-D02 (Info, evidence cap 20).
+- Evidence:
+  - author CE run 48529053815 (12/12)
+  - witness 48527938254
+  - QA run 48534881844 (QA `c24cc7c`, Linux job)
+  - local QA lifetime / witness / number-domain logs in `evidence/qa02/`
+- Workflow state: REVIEWED_SOURCE=c1f6877; only the Linux job is enabled (provenance and Windows jobs `if: false` for the delta).
+- To resume: nothing is open for E-QA. Future gates are the deferred list at the end of DELTA_REVIEW.md. Do not repeat §1–§7.
+
+QA01 record (4c78929) follows unchanged.
+
 # PH04-AB-M1-QA01 — Independent engineering acceptance of Agent Capability Bridge M1 — QA handoff
 
 Status: **STOPPED at FINAL-INDEPENDENT-M1-VERDICT** (REVIEW.md). Nothing left in flight for E-QA.

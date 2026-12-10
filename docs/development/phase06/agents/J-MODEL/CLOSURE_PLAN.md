@@ -1,28 +1,30 @@
-# Finite closure plan — #52, #58, #69, #82 (PH06-J-MODEL03 E)
+# Finite closure plan — #52, #58, #69, #82 (updated PH06-J-MODEL-INT01)
 
-No merge, activation or shared-baseline change is performed by this plan; each step names its owner decision.
+No merge, activation or shared-baseline change is performed by this plan. Each exit names the event that closes the
+item; nothing closes on author verification alone. Independent QA records stay separately attributed
+(`QA03_INDEPENDENT_VERDICT.md`, #57, #58).
 
-| # | Item | State now | Finite exit | Owner decision / action |
+| # | Item | State now | Finite exit | Action at exit |
 |---|---|---|---|---|
-| #52 | PR PH06-J01 Semantic engine (`a308d232`, draft) | Rules-only adopted via #51 → promoted `8fbe9f6d`; model path carried by #82 | close as **superseded**: Rules part promoted, model part continued in #82 | Close #52 with a pointer to `8fbe9f6d` (Rules) and #82 (model); no merge |
-| #58 | PR PH06-J-QA01 independent QA (`0fc56e0b`, draft) | QA of #52 complete (DELTA_REVIEW, run 48418243871); human Persian quality open | close after the **human Persian quality** record is filed (owner/linguist review of FP32 outputs on the frozen corpus) | Owner names reviewer; QA files the review, then close #58 |
-| #69 | Issue: Semantic adoption | N1–N3 done (`8fbe9f6d`); FP32 policy recorded (comment 7593865922) | close when (a) FP32 targeted acceptance is accepted or rejected and (b) the model's gated status is recorded in the product | Owner accepts/rejects J-MODEL03 evidence; physical gates scheduled |
-| #82 | PR optional model (draft, do not merge) | READY-FOR-OPTIONAL-FP32-TARGETED-ACCEPTANCE | **Either** owner acceptance → a separate integration PR (below) **or** rejection → close #82 keeping evidence | Owner decisions D1–D6 |
+| #52 | PR PH06-J01 Semantic engine (`a308d232`, draft) | Rules part promoted (`8fbe9f6d` ⊂ `ac7f57bf`); model part carried by #82 and consolidated in `integration/semantic-fp32-int01` | **at INT01 promotion**: close as superseded, no merge | Comment: Rules → `8fbe9f6d`, model → #82 / INT01 promotion commit; close |
+| #82 | PR optional model (draft, do not merge) | independent QA03: accepted for the CI-establishable engineering scope only; consolidated as INT01 candidate (`400f8436` executable) | **at INT01 promotion**: close as integrated via the promotion commit, no direct merge; evidence and tags kept | Comment with promotion SHA, identities (§4 of `INTEGRATION_J_MODEL_INT01.md`), open gates; close |
+| #58 | PR PH06-J-QA01/QA02 independent QA of #52 (`0fc56e0b`, draft) | QA of #52 complete (DELTA_REVIEW, run 48418243871). Human Persian quality not yet filed | **when the human Persian quality record is filed** by the owner-named reviewer (frozen corpus, FP32 outputs) — independent of promotion | QA files the record on its own branch; close #58 (no merge) |
+| #69 | Issue: Semantic adoption | N1–N3 done; FP32 policy recorded (7593865922); FP32 engineering accepted (QA03) | **finite**: close when (a) INT01 is promoted and (b) the remaining product gates are moved to a product-activation tracking issue (physical 8 GB, cold load, peak commit, measured full-app concurrency, installation peak, uninstall, offline, human quality, licensing/redistribution, signing/trust, activation) | Owner opens the activation tracking issue (or approves the author opening it); #69 closes with pointers; FP32 stays unavailable |
 
-## Integration path after acceptance (not started)
-1. New integration branch from the then-current promoted baseline; apply the trial consolidation recipe
-   (`trial/ph06-j-model03-consolidation`, `ef6a5521`): `engines/semantic` from #82, Rules-only files blob-identical
-   to the promoted tree, `bbs_semantic_rules` unchanged (model still `E_UNAVAILABLE` inside bb.subtitle).
-2. Product composition gets the services route only behind the activation switch (product build keeps refusing until
-   D6); Studio implements the handoff (`FP32_INSTALL_HANDOFF.md`) in its own PR.
-3. Independent QA of the integration PR; then owner activation decision.
+## Order
+1. Owner approves the scoped promotion of `integration/semantic-fp32-int01` (records head; executable `400f8436`).
+2. Promotion into `phase03/integration` (re-verify the baseline is still `ac7f57bf`; else re-run the consolidation and §3 CI).
+3. Close #52 and #82 (superseded / integrated) with the promotion SHA.
+4. Open the product-activation tracking issue for the outstanding gates; close #69 with pointers.
+5. #58 closes independently when the human Persian quality record is filed.
 
 ## Remaining owner decisions (finite)
-- **D1** Accept the absolute budget evidence (M1 1 563.7 / M3 1 571.1 MiB on CI-W) as the FP32 engineering result.
-- **D2** Physical acceptance: run J-MODEL03 `j3` on RD-A (8 GB) and RD-B; owner-run, reported as found.
-- **D3** Redistribution: model weights (G11, upstream Apache-2.0, training-data rights unverified) and static MSVC
-  runtime terms.
-- **D4** Production pins: one signed build of `bbss_ort.dll` + `bb_onnxruntime_mt.dll` (plugin rebuilds are not
-  byte-reproducible; ORT rebuild I2 differs only in `.rdata` + timestamp) — or authorise a `/Brepro` deterministic rebuild as a new identity and the model package manifest.
+- **D1** Done by QA03 for the engineering scope (CI evidence accepted); physical gates remain.
+- **D2** Physical acceptance on RD-A (8 GB) and RD-B: J3 harness + cold load, peak commit, full-app concurrency,
+  installation peak, uninstall, offline — owner-run, reported as found.
+- **D3** Redistribution: model weights (G11, upstream Apache-2.0, training-data rights unverified) and static MSVC runtime.
+- **D4** Production pins: one built `bbss_ort.dll` (e.g. `e9cb84df…b3ca`) + `bb_onnxruntime_mt.dll` `5ce3f3fa…3794`, the
+  runtime package manifest, and the model package manifest re-issued under production trust (new identity), or an
+  authorised `/Brepro` deterministic rebuild as a new identity.
 - **D5** Human Persian quality acceptance (#58).
 - **D6** Signing, production trust, activation, public capability (none authorised).

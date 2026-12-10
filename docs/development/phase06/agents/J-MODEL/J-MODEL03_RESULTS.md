@@ -10,7 +10,7 @@ merge, shared-baseline change, activation, signing, redistribution or deployment
 |---|---|
 | Executable source (J-MODEL03) | `2242120ebc30926eb871b18b511ed97cd65a0ed0` (checkpoint 2) |
 | FP32 run | [48616018911](https://github.com/hassan-anari/Blueberry/actions/runs/48616018911) job `fp32` success; artefact `semantic-model-fp32` id 16437793813, zip SHA-256 `a18d7f4c19fc1491d46ac3807051b582570107984e2d9b84d2646aca8c794a12` (text/JSON only; checked: no .onnx/.dll/.exe/.zip) |
-| Regression on the same head | `phase06-semantic-model-runtime` [48616019029](https://github.com/hassan-anari/Blueberry/actions/runs/48616019029) success (Linux + Windows: fake route, Rules-only variant, real ORT route) |
+| Regression on the same head | `phase06-semantic-model-runtime` [48616019029](https://github.com/hassan-anari/Blueberry/actions/runs/48616019029) workflow success. **Corrected (PH06-J-MODEL-INT01, QA03 finding 5):** Linux fake route 17/0 and real official-ORT route 5/0; Windows fake route 17/0 and Rules-only variant (component tests 14/0, parity, N2, refusal) passed; the **Windows official-ORT route did not pass** - O00/O01 FAIL by design (`runtime.vcredist-x64` refused by OD-7: `vcruntime140.dll shadows a system library`; status `ort exit 1`, recorded, not a gate), the same OD-4×OD-7 block as J-MODEL01. Windows real inference is evidenced **only** by the static-CRT route of run 48616018911. The earlier wording "Linux + Windows: … real ORT route" was wrong. |
 | Machine | CI-W: Windows Server 2025 10.0.26100, AMD EPYC 7763 (`amd-zen3-milan`), 2 cores / 4 logical, 16 378 MiB physical (13 426 MiB available at start) |
 | Runtime | static-CRT ORT 1.32.0 `5ce3f3fa46c48c85e15158d8282ebe3af1e0281a66e0f3f643cac62c925f3794` (24 409 600 B; source commit `fab30a46…b53`, deps.txt `55d7f2e1…129cf`) from the J-MODEL02 cache, identity asserted by the workflow; packaged as `bin/bb_onnxruntime_mt.dll`; **no VC++ runtime package** (OD-4/OD-7 unchanged) |
 | Plugin built in this run | `bbss_ort.dll` `e9cb84dfb9b87b8e5b4b65e82f381f7c85a5450914c2e466de014ee0e5f2b3ca` (32 302 B). J-MODEL02 run 2 built `d65cd509…f1b0` from unchanged plugin source: **MinGW plugin rebuilds are not byte-reproducible** → a product pin must name one built artefact (see owner decision D4) |
@@ -21,13 +21,13 @@ merge, shared-baseline change, activation, signing, redistribution or deployment
 | Component tests on the same build | `bbsem_tests` 24 PASS / 0 FAIL; `sem_svc_probe fake` 17 / 0 |
 
 ## A — Resource-aware acceptance (CI-W; services route, real PM / trust gate / host, `unload_policy: process`)
-| Id | Criterion (declared) | Measured | Verdict |
+| Id | Criterion (declared) | Measured (M4: calculated) | Verdict |
 |---|---|---|---|
 | R1 | no model memory before an explicit load | host + component up: WS 7.2 MiB, private 2.4 MiB, `loaded=0` | PASS |
 | M1 | model-attributable peak ≤ 1 700 MiB | **1 563.7 MiB** (process peak 1 571.1, WS before load 7.3) | PASS |
 | M2 | loaded steady state ≤ 800 MiB | **660.2 MiB** (WS 667.5, private 655.3) | PASS |
 | M3 | full host-process peak ≤ 1 900 MiB incl. 2 concurrent analyses | **1 571.1 MiB** (P2 did not raise the peak) | PASS |
-| M4 | M3 + 50 MiB UI + 128 MiB concurrent ASR ≤ 2 100 MiB (arithmetic) | **1 749.1 MiB** | PASS (arithmetic, not a device measurement) |
+| M4 | M3 + 50 MiB UI + 128 MiB concurrent ASR ≤ 2 100 MiB — **CALCULATED** | **1 749.1 MiB (calculated** = measured M3 1 571.1 + UI target 50 + ASR allowance 128; nothing measured beyond M3) | PASS (calculation only; **not** a measurement of full-application memory; measured concurrent full-app memory is an OPEN gate) |
 | M5 | private after unload ≤ before + 64 MiB | 19.9 MiB vs 2.4 MiB (+17.5) | PASS |
 | L1 | 8 words p50 < 100 ms | p50 **14.4 ms**, p95 23.4 ms | PASS |
 | L2 | 220 words p50 < 2 000 ms | p50 **365.3 ms**, p95 378.2 ms | PASS |
@@ -38,17 +38,35 @@ merge, shared-baseline change, activation, signing, redistribution or deployment
 | C1 | pre-cancelled load | `E_CANCELLED`, nothing loaded, no lease | PASS |
 | C2 | cancel 50 ms into 2 200 words | `E_CANCELLED`, no result, 0.1 ms after the request (53.5 ms total) | PASS |
 | C3 | cancel-and-unload in flight | OK in 29.1 ms, analysis `E_CANCELLED`, unloaded | PASS |
-| E2 | load-time admission | forced: `E_NOMEM insufficient memory … 13426 MiB available < 1073741824 MiB required; Rules remains available`; product values (2 048 / 7 168) admitted on CI-W | PASS (logic); **RD-A low-memory behaviour OPEN (physical)** |
-| E1 | device suitability | forced: `E_NOMEM device not suitable … 16378 MiB physical memory < … required` | PASS (logic); install-time check is a host/Studio item (handoff) |
+| E2 | load-time admission | forced: `E_NOMEM insufficient memory for the optional semantic model: 13426 MiB available < 1073741824 MiB required; Rules remains available`; product values (2 048 / 7 168) admitted on CI-W | PASS (logic); **RD-A low-memory behaviour OPEN (physical)** |
+| E1 | device suitability | forced: `E_NOMEM device not suitable for the optional semantic model: 16378 MiB physical memory < 1073741824 MiB required; Rules remains available` | PASS (logic); install-time check is a host/Studio item (handoff) |
 | F1 | explicit model request without model / after refusal | `E_UNAVAILABLE`, **result=none** (no Rules result substituted) | PASS |
 | F2 | explicit Rules | provider `rules`, no fallback reason | PASS |
 | F3 | AUTO (host-internal) | provider `rules`, `fallback=model not loaded` (visible) | PASS |
+
+**Measured vs calculated (PH06-J-MODEL-INT01, QA03 finding 1).** R1, M1, M2, M3, M5, L1–L4, P2, R2, C1–C3 are
+**measured** on CI-W (Windows Server 2025, EPYC 7763, 16 GB) in one host process. **M4 is calculated**, not measured: no
+UI shell and no ASR engine ran beside the model. None of these is a physical 8 GB (RD-A) measurement, a cold-load
+measurement on a consumer disk, a commit-charge (peak commit) measurement, or an installation-peak measurement.
 
 Packaging process (separate, not part of the measured process): peak WS 1 652 MiB while signing the 649 MB package in
 memory — a test-fixture packager property, not a product runtime figure.
 Harness note: the J05/J06/J09 detail strings and the `E1/E2_refusal_message` JSON fields of run 48616018911 show the
 following `state` reply (shared reply buffer); verdicts were evaluated on the load replies, which are in `j3.txt`
 lines 11, 14, 21 (quoted above). Fixed in checkpoint 3 (report text only; not re-run).
+
+**Verified report-field corrections (PH06-J-MODEL-INT01, QA03 finding 4; no experiment repeated).** Source: artefact
+16437793813 (zip `a18d7f4c…4a12`, re-downloaded and re-hashed), `j3.txt` (`c64cee32…5e60`) and `j3.json` (`009cdbe1…c527`)
+of run 48616018911; the probe fix `cfe8585b` (regression run 48620181999 success: fake 17/0 Linux and Windows, Linux ORT
+5/0, Windows Rules-only 14/0) makes future runs report the load reply. Corrected values of the recorded run:
+
+| Field (run 48616018911) | Recorded (wrong: next `state` reply) | Correct (load reply, `j3.txt`) |
+|---|---|---|
+| J05 detail (C1) | `OK loaded=0 active=0 leases=0` | `E_CANCELLED cancelled before load` (then state `loaded=0 active=0 leases=0`) |
+| J06 detail (E2) and `j3.json` `E2_refusal_message` | `OK loaded=0 active=0 leases=0` | `E_NOMEM insufficient memory for the optional semantic model: 13426 MiB available < 1073741824 MiB required; Rules remains available` |
+| J09 detail (E1) and `j3.json` `E1_refusal_message` | `OK loaded=0 active=0 leases=0` | `E_NOMEM device not suitable for the optional semantic model: 16378 MiB physical memory < 1073741824 MiB required; Rules remains available` |
+Verdicts are unchanged (they were evaluated on the load replies). The artefact itself is immutable and keeps the
+original strings; this table is the authoritative reading.
 
 Not established by CI (**OPEN, physical**): RD-A (8 GB, four-core, iGPU) and RD-B latency/peak; Windows 10/11 desktop
 background load; real low-memory refusal and paging behaviour; the UI shell's real idle WS beside the model; ASR and

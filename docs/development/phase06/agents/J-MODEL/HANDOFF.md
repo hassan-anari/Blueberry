@@ -1,15 +1,22 @@
 # J-MODEL handoff — PH06-J-MODEL01 Optional Semantic Model V1 closure
 
-## PH06-J-MODEL03 update (latest) — READY-FOR-OPTIONAL-FP32-TARGETED-ACCEPTANCE
+## PH06-J-MODEL-INT01 update (latest) — READY-FOR-SEMANTIC-FP32-ENGINEERING-PROMOTION
+Candidate `integration/semantic-fp32-int01` = PR #82 (`2242120e` + records `a07ec4cf`) × promoted `phase03/integration`
+`ac7f57bf`; executable `400f8436` (QA03 F2: explicit resource admission mandatory in product variants). Record:
+`INTEGRATION_J_MODEL_INT01.md`; independent verdict (attributed, owner-supplied): `QA03_INDEPENDENT_VERDICT.md`; closure:
+`CLOSURE_PLAN.md`. Engineering scope only; FP32 unavailable in product builds; not promoted; outstanding gates listed in
+the record §7.
+
+## PH06-J-MODEL03 update — READY-FOR-OPTIONAL-FP32-TARGETED-ACCEPTANCE
 Owner policy: #69 comment 7593865922 / #82 comment 7593867189 (FP32 optional, Rules default, QA4 history FAIL kept,
 absolute resource budget). Details: `J-MODEL03_CRITERIA.md` (declared `24fca13`, A1 `2242120`), `J-MODEL03_RESULTS.md`,
 `FP32_INSTALL_HANDOFF.md`, `CLOSURE_PLAN.md`.
 - Executable `2242120e`; FP32 run 48616018911 (job fp32 success, 26/26 J3 checks + Q1/Q2/I1 PASS on CI-W).
 - FP32 services route, static CRT, no VC++ package: model peak 1 563.7 MiB (≤ 1 700), loaded 660.2 MiB (≤ 800), process
-  peak 1 571.1 MiB (≤ 1 900), combined 1 749.1 MiB (≤ 2 100, arithmetic); 8 w p50 14.4 ms, 220 w p50 365.3 ms; load 8.95 s,
+  peak 1 571.1 MiB (≤ 1 900), M4 1 749.1 MiB (≤ 2 100, CALCULATED, not measured); 8 w p50 14.4 ms, 220 w p50 365.3 ms; load 8.95 s,
   unload 26 ms; 20 cycles growth 3.4 MiB; cancel 0.1 ms; admission refusal E_NOMEM; explicit model never substituted.
 - Quality: static FP32 vs frozen PyTorch reference max 5.2e-6 (115 cases); services = path route.
-- Sizes: download ≈ 581 MiB (model 572.8 + runtime 8.2), installed ≈ 644 MiB; packaging byte-reproducible.
+- Sizes: download 609 MB = 581 MiB (model 572.8 + runtime 8.2 MiB), installed 675 MB = 644 MiB (units corrected in PH06-J-MODEL-INT01); packaging byte-reproducible.
 - Consolidation trial `ef6a5521` (#82 × promoted `8fbe9f6d`), branch `trial/ph06-j-model03-consolidation`, not for merge:
   phase06-subtitle run 48619578748 success (selftest 85/0, product host 14/0, semantic 24/0, N2, negative control).
 - I2 ORT rebuild (47.6 min, no cache): not bit-identical (`ffdff52f…`); code/data sections and imports identical, `.rdata` +

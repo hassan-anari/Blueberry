@@ -69,7 +69,7 @@ static void click_at(bb_shell *sh, float x, float y) {
     frames(sh, 1);
 }
 static int click(bb_shell *sh, int role, const char *name) {
-    cui_rect r;
+    cui_rect r = { 0, 0, 0, 0 };
     if (find(sh, role, name, &r) < 0) { fprintf(stderr, "not found: %s\n", name); return 0; }
     click_at(sh, r.x + r.w / 2, r.y + r.h / 2);
     return 1;
@@ -133,7 +133,7 @@ int main(void) {
             snprintf(nm, sizeof nm, "UX02-S06-crumbs_%s-dark_1600x1000", L);
             shot(sh, nm);
             {
-                cui_rect r;
+                cui_rect r = { 0, 0, 0, 0 };
                 CHECK(find_sub(sh, "Spring launch reel", &r) >= 0);
                 click_at(sh, r.x + r.w / 2, r.y + r.h / 2);
             }

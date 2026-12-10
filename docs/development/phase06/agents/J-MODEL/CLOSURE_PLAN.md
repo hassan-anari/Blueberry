@@ -1,4 +1,4 @@
-# Finite closure plan — #52, #58, #69, #82 (updated PH06-J-MODEL-INT01)
+# Finite closure plan — #52, #58, #69, #82 (updated PH06-J-MODEL-INT01; executed at promotion, see `PROMOTION_J_MODEL_INT01.md`)
 
 No merge, activation or shared-baseline change is performed by this plan. Each exit names the event that closes the
 item; nothing closes on author verification alone. Independent QA records stay separately attributed

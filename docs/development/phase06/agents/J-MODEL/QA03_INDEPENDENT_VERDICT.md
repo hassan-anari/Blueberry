@@ -9,9 +9,21 @@ dispositions of these findings are in `INTEGRATION_J_MODEL_INT01.md` §5 and are
 **Scope of the verdict (as supplied).** The FP32 model is accepted for the **CI-establishable engineering scope only**.
 This is not product activation. No further model optimization.
 
-**Completeness.** The owner supplied the verdict and its findings in summary. The full reviewer report (document,
-commit or artifact) was not handed to the author; when the owner or QA provides it, it is added here verbatim, under the
-reviewer's attribution, without author edits.
+**Completeness.** The full reviewer report is now preserved **verbatim** in `QA03_INDEPENDENT_REPORT.md`. The owner supplied it on 2026-12-11 with the promotion approval for PH06-J-MODEL-INT01. The file is a byte-for-byte copy with no author edits, including the original formatting artefacts such as `&#x20;`. Its SHA-256 is `b34a5bca0c0f0795a530d662aa9fc695171cd2ff0549c66074686b7f0254690d` (13 777 B).
+- **Reviewer attribution:** as the report titles itself, *PH06-J-MODEL-QA03 FP32 Targeted Verdict*. The reviewer is independent of J-MODEL and D-PACKAGES and worked read-only.
+- **Verdict line (verbatim):** "FINAL-OPTIONAL-FP32-TARGETED-VERDICT: PASS (CI-establishable scope), CONDITIONAL."
+
+The report numbers its own findings F1–F10. The summary list below was the owner's INT01 instruction, numbered 1–8. The two numberings differ, and the report's text is authoritative.
+
+| Report finding | Where the author recorded it |
+|---|---|
+| F1 | INT01 §2–§3 |
+| F2, F5, F8, F9 | §7 gates and #105 A3–A9 |
+| F3 | §5 item 2 / #105 A10 |
+| F4 | §5 item 3 |
+| F6 | §5 item 5 |
+| F7 | §4 |
+| F10 | PR #82 description |
 
 ## Findings as supplied (verbatim list, owner instruction PH06-J-MODEL-INT01)
 1. Distinguish measured memory from calculated M4.

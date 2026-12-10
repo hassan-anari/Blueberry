@@ -1,3 +1,39 @@
+# Content Workspace QA — HANDOFF
+
+**Current status: FINAL-CONTENT-WORKSPACE-DELTA-VERDICT (PH03-W-QA02, 2026-12-10).** Details: DELTA_REVIEW.md.
+The PH03-W-QA01 record below is preserved unchanged.
+
+## PH03-W-QA02 (delta acceptance of R01)
+
+| Item | Value |
+|---|---|
+| Executable candidate / docs head | `7a0fa41aae40cfef470b69b70ecfcd2dbea76017` / `a5a3e353a0545dac19a5acc237510ac18674a39f` (docs-only delta) |
+| Foundation 1.5.0 | `c2572623458c30697067e02d8f22e0acbda2e91a` (`phase03/integration` = `phase03/integration-candidate`, PR #73's base) |
+| QA checkpoint | `acedc3e7b58cf4431973161d7a6b662f3a7ba223` (delta probe + workflow parameters) |
+| QA Windows run | **48555482167** success: candidate release 132/132, candidate debug-asserts 132/132, trial-merge release 145/145; original probe 19/0, delta probe 11/0, self-test 35/35, UIA 13/13, window 10/10 in all three |
+| QA artifacts | evidence candidate-release 16409473804, candidate-debug 16410843411, trial-merge 16410898705; runnable QA repro 16409763626 (exe `9820002c…3dd9`, NOT a release) |
+| Author evidence verified | runs 48542322766, 48542316864, 48542316683, 48542325419, 48542325497; artifacts 16404696724 (exe `ab16a973…2aa4`), 16404481761, 16403836574 |
+
+| Dimension | Verdict |
+|---|---|
+| Component behaviour (supported slice) | **ACCEPTED** (F-01…F-08 CLOSED) |
+| Design | **ACCEPTED** (D-4 recorded deferral; N-1…N-3 Low) |
+| Authorization | V1 ACCEPTED; shared/team NOT READY (REQ-W01-05) |
+| Integration into Foundation 1.5.0 | **COMPATIBLE — READY TO INTEGRATE** (no conflicts, no ABI change, merged regression green) |
+| Issue #79 cross-device brief uniqueness | OPEN (UI re-read is not atomic) |
+| G-LIVE / G-OWNER | NOT RUN |
+| Product completeness | NOT COMPLETE |
+
+### Finite integration handoff
+1. Integrator merges PR #73 (head a5a3e35) into `phase03/integration-candidate` through the normal PR path (no QA action; no conflicts expected; trial tree 15d171e0).
+2. On the real merge head run phase03-build, phase03-w01-content, contracts-v1, server-ci, phase03-e2e and phase03-win-e2e. Expect phase03-build 143/143 (Foundation 140 + test_ui_content, _bounds, _window), self-test 35/35, UIA 13/13, `--version` contract=1.5.0; W01 workflow 154/0, 1277/0, 123/0 (10/10, 2/2).
+3. Optionally re-run this QA workflow with `exec_sha` = merge head and `foundation_sha` = its first parent: probes must stay 19/0 and 11/0.
+4. Then promote. Still open after integration (not integration blockers): G-LIVE, G-OWNER (incl. >100 % DPI), Issue #79, REQ-W01-05, FA string owner review, N-1…N-3.
+
+QA stops here.
+
+---
+
 # PH03-W-QA01 — Content Workspace independent acceptance — HANDOFF
 
 **Status: FINAL-INDEPENDENT-CONTENT-WORKSPACE-VERDICT**

@@ -43,3 +43,13 @@ Classes: **AUTHOR** = author evidence, re-verified (hash/log); **QA-RS** = QA pr
 | A35 | Layout fidelity vs approved PLAN-01 / PLAN-04 | — | VIS | VIS | NOTES D-1…D-6 |
 | A36 | Reviewed Windows checks reproduced (CTest, 154/0, 35/35, 13/13) | run 48509989941 | QA run 48521553639 (release + debug-asserts) | QA-WIN | PASS — 128/128, 154/0, 35/35, 13/13 in both configs |
 | A37 | Agent controller untouched, no new capability | N3 | `git diff ae1ebf1..506236a --name-only` | CODE | PASS |
+
+
+## PH03-W-QA02 delta (candidate 7a0fa41, QA run 48555482167)
+
+| Probe | release | debug-asserts | trial merge 1.5.0 |
+|---|---|---|---|
+| qa_w01_content Q01a…Q10 (unchanged source) | 19 PASS / 0 DEFECT | 19 / 0 | 19 / 0 |
+| qa_w01_delta X01 astral 2000 / X02 2001 refused / X03 invalid UTF-8 / X04 titles 500-501-empty / X05 untouched + unknown member / X06 first-brief conflict / X07 250 in one column / X08 150 revisions / X09 refusal cleared by ack / X10 FA localized / X11 EN labels | 11 PASS / 0 DEFECT | 11 / 0 | 11 / 0 |
+| All CTest | 132/132 | 132/132 | 145/145 |
+| Self-test / UIA / window | 35/35, 13/13, 10/10 | same | same |

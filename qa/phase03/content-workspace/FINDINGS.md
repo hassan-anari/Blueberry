@@ -102,3 +102,19 @@ refusal would surface only at sync — where today it is invisible (**F-06.1**).
 - **E-1 (Low, evidence class):** Win32 self-test PLAN-01/PLAN-04 screens show only "No workspace is open" (PROVENANCE P-1).
   The HANDOFF phrase "Windows self-test shots for PLAN-01/PLAN-04" is accurate but does not cover populated UI.
 - **E-2 (Low):** historical product artifact mixes runnable ZIP and evidence (PROVENANCE P-3); not repackaged.
+
+
+## R01 disposition (PH03-W-QA02, QA run 48555482167 on 7a0fa41) — original entries above are unchanged
+
+| ID | Disposition |
+|---|---|
+| F-01 | CLOSED — Q03b/c/d PASS; X01–X03, X05 PASS |
+| F-02 | CLOSED — Q09/b/c PASS; X04 PASS |
+| F-03 | CLOSED for the component (UI re-read, refusal, draft kept: Q04, X06). Cross-device atomic uniqueness NOT solved; Issue #79 |
+| F-04 | CLOSED — Q06, X07 |
+| F-05 | CLOSED — Q07, X08 |
+| F-06 | CLOSED at storage level — Q08a/b, X09 (live server: G-LIVE) |
+| F-07 | CLOSED — X02/X03/X06/X10 |
+| F-08 | CLOSED — X08/X10/X11 |
+
+New Low notes: N-1 UTC instead of local timestamps; N-2 FA alignment of LTR dates in history rows; N-3 "Add brief" offered on a server-refused item (REQ-W01-05). See DELTA_REVIEW.md.

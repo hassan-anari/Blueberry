@@ -63,3 +63,8 @@ Expiry of all three: 2027-01-09.
 - **Superseded red runs preserved:** 48506771795 (563d830) and 48509109724 (3fa5aa6) — both `phase03-build`
   failure, kept on GitHub; cause per HANDOFF (`-Werror=format-truncation`), fixed by 3fa5aa6 / 506236a.
 - Companion runs on 506236a: `contracts-v1` 48509990676 (push) and 48509995673 (PR), `server-ci` 48509995678 — success.
+
+
+## PH03-W-QA02 provenance (R01)
+
+See DELTA_REVIEW.md §1–§3: a5a3e35 is docs-only over 7a0fa41; five author runs on 7a0fa41 success; artifacts 16404696724 / 16404481761 / 16403836574 / 16403784592 digests verified, runnable exe `ab16a9731837582e89ec0d3585e21eb462569b438cbd197dea50f695d2b50aa4` embeds 7a0fa41; QA run 48555482167 artifacts 16409473804, 16410843411, 16410898705, 16409763626.

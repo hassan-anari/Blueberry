@@ -493,6 +493,16 @@ int bbsem_system_memory_mib(int64_t *total_mib, int64_t *available_mib) {
 }
 #endif
 
+/* PH06-J-MODEL-INT01: 1 in every product variant (explicit resource admission mandatory on the services route); 0 only
+ * in engineering/test builds (BBSEM_ENGINEERING_RUNTIME without BBSEM_ADMISSION_REQUIRED, never shipped). */
+int bbsem_admission_required(void) {
+#if defined(BBSEM_ENGINEERING_RUNTIME) && !defined(BBSEM_ADMISSION_REQUIRED)
+    return 0;
+#else
+    return 1;
+#endif
+}
+
 #if defined(BBSEM_WITH_BBF_SERVICES)
 #include "bbf/bbf_interop.h"
 static void bbsem_svc_runtime_release(const void *svc, void *lease) {
@@ -569,6 +579,12 @@ int bbsem_model_open_services(const bbsem_model_services_spec *spec, bbsem_cance
     *out = NULL; memset(&be, 0, sizeof be);
     if (!spec || spec->struct_size < BBSEM_MODEL_SERVICES_SPEC_V1_SIZE || !spec->model_package_id || !spec->model_package_version || !spec->runtime_id ||
         !spec->plugin_library || !spec->runtime_library) { bbsem_seterr(e, BBSEM_E_ARG, "incomplete services model spec"); return BBSEM_E_ARG; }
+    /* PH06-J-MODEL-INT01: explicit resource admission is mandatory for product callers (no zero/default bypass); checked
+     * before the host services, the activation gate and any model byte. */
+    if (bbsem_admission_required() && (spec->struct_size < (int)sizeof *spec || spec->min_available_mib <= 0 || spec->min_total_mib <= 0)) {
+        bbsem_seterr(e, BBSEM_E_ARG, "explicit resource admission required: min_available_mib and min_total_mib must both be > 0 "
+                     "(product values 2048 / 7168); the optional semantic model is not loaded; Rules remains available");
+        return BBSEM_E_ARG; }
     s = (const bbf_host_services_v1 *)spec->services;
     if (!svc_ok(s)) { bbsem_seterr(e, BBSEM_E_UNAVAILABLE, "host services 1.5.0 not available: the optional model cannot be loaded without the verified runtime/asset route"); return BBSEM_E_UNAVAILABLE; }
     if (spec->model_manifest_sha256 && !is_hex64(spec->model_manifest_sha256)) { bbsem_seterr(e, BBSEM_E_ARG, "model manifest pin is not 64 lowercase hex"); return BBSEM_E_ARG; }

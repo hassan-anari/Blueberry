@@ -6,6 +6,7 @@ name: phase06-semantic-model-runtime
 #   linux   : fake route (S00-S16) + real ONNX Runtime 1.32.0 linux-x64 route with the pinned INT8 model (O00-O04)
 #   windows : fake route + real ORT 1.32.0 win-x64 with runtime.vcredist-x64 (OD-4); records the package manager's
 #             decision about the VC++ runtime package on a machine whose System32 carries the VC++ runtime (OD-7)
+#   both    : A - PH06-J-MODEL-INT01 explicit resource admission is mandatory in the product library variant
 on:
   workflow_dispatch:
   push:
@@ -62,6 +63,13 @@ jobs:
         run: |
           set -o pipefail
           fb/sem_svc_probe fake 2>&1 | tee ev/svc_fake_linux.txt
+      - name: A - explicit resource admission mandatory in the product variant (PH06-J-MODEL-INT01, no zero/default bypass)
+        run: |
+          set -eo pipefail
+          cmake -S $SEM -B adm -G Ninja -DCMAKE_BUILD_TYPE=Release > /dev/null
+          cmake --build adm --target bbsem_admission_probe bbsem_admission_probe_eng 2>&1 | tail -1
+          adm/bbsem_admission_probe 2>&1 | tee ev/admission_product_linux.txt
+          adm/bbsem_admission_probe_eng 2>&1 | tee ev/admission_eng_linux.txt
       - name: ONNX Runtime 1.32.0 linux-x64 + component plugin
         run: |
           set -eo pipefail
@@ -168,6 +176,13 @@ jobs:
           Get-Content ev/rules_only/model_refusal.txt
           if (-not (Select-String -Quiet "E_UNAVAILABLE" ev/rules_only/model_refusal.txt)) { throw "model route not refused as UNAVAILABLE" }
           if ((Select-String -Quiet "^FAIL " ev/rules_only/tests.txt) -or -not (Select-String -Quiet "bbsem_tests: \d+ PASS, 0 FAIL" ev/rules_only/tests.txt)) { throw "rules-only tests" }
+      - name: A - explicit resource admission mandatory in the product variant (PH06-J-MODEL-INT01, no zero/default bypass)
+        shell: msys2 {0}
+        run: |
+          set -eo pipefail
+          cmake --build semb --target bbsem_admission_probe bbsem_admission_probe_eng 2>&1 | tail -1
+          semb/bbsem_admission_probe.exe 2>&1 | tee ev/admission_product_windows.txt
+          semb/bbsem_admission_probe_eng.exe 2>&1 | tee ev/admission_eng_windows.txt
       - name: S - services route with test pins (fake plugin as runtime package)
         run: |
           fb/sem_svc_probe.exe fake 2>&1 | Tee-Object ev/svc_fake_windows.txt

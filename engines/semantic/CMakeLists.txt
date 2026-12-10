@@ -6,6 +6,7 @@
 #   bbsem_testpins   BBSEM_TEST_PINS + BBSEM_ENGINEERING_RUNTIME (fake fixture model pins) — tests only, never shipped
 #   bbsem_cli        engineering/test CLI (bbsem.exe), linked with bbsem_eng
 #   bbsem_gate_probe product-variant probe: proves the product library refuses runtime plugins
+#   bbsem_admission_probe(_eng) PH06-J-MODEL-INT01: product variant requires explicit resource admission (no 0 bypass)
 #   bbsem_tests      component tests (fake provider)
 #   bbss_fake        fake provider plugin (tests only)
 #   bbss_ort         ONNX Runtime comparison plugin (TB-016 only; needs BBSEM_ORT_INCLUDE)
@@ -96,6 +97,17 @@ set_target_properties(bbsem_gate_probe PROPERTIES ${BBSEM_C99})
 target_link_libraries(bbsem_gate_probe PRIVATE bbsem)
 target_compile_options(bbsem_gate_probe PRIVATE ${BBSEM_WARN})
 target_compile_options(bbsem_cli PRIVATE ${BBSEM_WARN})
+
+# PH06-J-MODEL-INT01: explicit resource admission is mandatory in the product variant (no zero/default bypass)
+add_executable(bbsem_admission_probe tools/bbsem_admission_probe.c)
+set_target_properties(bbsem_admission_probe PROPERTIES ${BBSEM_C99})
+target_link_libraries(bbsem_admission_probe PRIVATE bbsem)
+target_compile_options(bbsem_admission_probe PRIVATE ${BBSEM_WARN})
+add_executable(bbsem_admission_probe_eng tools/bbsem_admission_probe.c)
+set_target_properties(bbsem_admission_probe_eng PROPERTIES ${BBSEM_C99})
+target_link_libraries(bbsem_admission_probe_eng PRIVATE bbsem_eng)
+target_compile_definitions(bbsem_admission_probe_eng PRIVATE BBSEM_ADMISSION_PROBE_ENG)
+target_compile_options(bbsem_admission_probe_eng PRIVATE ${BBSEM_WARN})
 
 add_executable(bbsem_tests tests/bbsem_tests.c)
 set_target_properties(bbsem_tests PROPERTIES ${BBSEM_C99})

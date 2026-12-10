@@ -175,7 +175,12 @@ static int run_fake(void) {
     bbf_host_free(g_h); g_h = NULL;
     if (new_host(MODS + 1, 1)) { rec("S14h", "host", 0, "no host"); return 1; }
     rec("S14", "product build of the component in a host module", use("bb.test.semhost.prod", "bb.test.interop@1") == BBF_OK, "loaded");
-    o = C(cmd); rec("S15", "product build refuses the model route even with valid pins and a trusted runtime (E_UNAVAILABLE)", starts(o, "E_UNAVAILABLE"), "%s", o);
+    /* PH06-J-MODEL-INT01: explicit resource admission is mandatory in product variants - a product caller that omits it
+     * (here: no admission values, i.e. 0 / 0) is refused before the activation gate; with the product admission values
+     * the route still stops at the activation gate (model not activated in product builds). */
+    o = C(cmd); rec("S15a", "product build refuses a services load without explicit resource admission (E_ARG, no zero/default bypass)", starts(o, "E_ARG") && strstr(o, "explicit resource admission required"), "%s", o);
+    { char ca[1100]; snprintf(ca, sizeof ca, "%s 2048 7168", cmd);
+      o = C(ca); rec("S15", "product build refuses the model route even with valid pins, a trusted runtime and explicit admission (E_UNAVAILABLE)", starts(o, "E_UNAVAILABLE"), "%s", o); }
     o = C("analyze سلام,دنیا"); rec("S16", "product build: Rules-only behaviour preserved", starts(o, "OK rules"), "%s", o);
     drop("bb.test.semhost.prod");
     bbf_host_free(g_h); bbf_jobs_free(g_js); bbf_pkg_close(g_pm);

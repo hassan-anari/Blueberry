@@ -222,13 +222,22 @@ typedef struct {
     const char *plugin_library;            /* base name of the plugin inside the runtime package, e.g. "bbss_ort.dll" */
     const char *runtime_library;           /* base name of the runtime library, e.g. "onnxruntime.dll" */
     int threads;
-    /* PH06-J-MODEL03 (resource-aware optional FP32 path, J-MODEL03_CRITERIA.md section 3). Appended; a caller whose
-     * struct_size ends at `threads` keeps the old behaviour (no admission check). 0 = no check. Evaluated before any
-     * model byte is read or any runtime is leased; a refusal returns BBSEM_E_NOMEM and leaves the context Rules-capable. */
+    /* PH06-J-MODEL03 (resource-aware optional FP32 path, J-MODEL03_CRITERIA.md section 3). Appended. Evaluated before
+     * any model byte is read or any runtime is leased; a refusal returns BBSEM_E_NOMEM and leaves the context
+     * Rules-capable.
+     * PH06-J-MODEL-INT01 (QA03 follow-up): resource admission is MANDATORY in every product library variant (built
+     * without BBSEM_ENGINEERING_RUNTIME): a product caller must pass the full struct with min_available_mib > 0 AND
+     * min_total_mib > 0, otherwise the route returns BBSEM_E_ARG ("explicit resource admission required") before the
+     * activation gate, the host services or any byte is touched. There is no zero/default bypass in product paths.
+     * Only engineering/test builds (BBSEM_ENGINEERING_RUNTIME, never shipped) keep the J-MODEL03 measurement semantics
+     * (V1-size struct or 0 = no check) so recorded evidence stays reproducible; BBSEM_ADMISSION_REQUIRED forces the
+     * product rule in an engineering build too. */
     int min_available_mib;                 /* refuse when OS-reported available physical memory is below this (product: 2048) */
     int min_total_mib;                     /* refuse when total physical memory is below this (device suitability, product: 7168) */
 } bbsem_model_services_spec;
 #define BBSEM_MODEL_SERVICES_SPEC_V1_SIZE ((int)offsetof(bbsem_model_services_spec, min_available_mib))
+/* 1 when this library variant requires explicit resource admission on the services route (all product variants). */
+int bbsem_admission_required(void);
 /* PH06-J-MODEL03: OS memory facts used by the admission check (also for the host's install-time suitability check).
  * Returns 0 and fills both values in MiB, or -1 when the platform cannot report them. */
 int bbsem_system_memory_mib(int64_t *total_mib, int64_t *available_mib);

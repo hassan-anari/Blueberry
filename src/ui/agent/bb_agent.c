@@ -1559,6 +1559,11 @@ int bb_agent_versions(const bb_agent *a, int i, int *shown) {
     return a->nbranches;
 }
 
+const char *bb_agent_version_branch(const bb_agent *a, int k) {
+    if (!a || k < 0 || k >= a->nbranches || a->nbranches < 2) return NULL;
+    return a->known_branches[k];
+}
+
 int bb_agent_reconnect(bb_agent *a) {
     if (!a->has_t) return BBF_E_STATE;
     if (a->notice == BB_AGN_OFFLINE) a->notice = BB_AGN_NONE;

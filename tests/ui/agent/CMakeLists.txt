@@ -35,6 +35,12 @@ if(BB_UI_NATIVE)
   target_include_directories(test_ui_agent PRIVATE ${CMAKE_SOURCE_DIR}/tests/ui)
   target_compile_definitions(test_ui_agent PRIVATE BB_UI_EVIDENCE="${BB_UI_EVIDENCE_AGENT}" BB_BIN_DIR="${CMAKE_BINARY_DIR}")
   set_tests_properties(test_ui_agent PROPERTIES TIMEOUT 600)
+  # PH04-L02: targeted regressions for the eight independent-review findings (PR #70) + their before/after captures
+  bb_add_test(test_ui_agent_l02 ui test_ui_agent_l02.c)
+  target_link_libraries(test_ui_agent_l02 PRIVATE bb_agent_fixture cui::cui)
+  target_include_directories(test_ui_agent_l02 PRIVATE ${CMAKE_SOURCE_DIR}/tests/ui)
+  target_compile_definitions(test_ui_agent_l02 PRIVATE BB_UI_EVIDENCE="${BB_UI_EVIDENCE_AGENT}" BB_BIN_DIR="${CMAKE_BINARY_DIR}")
+  set_tests_properties(test_ui_agent_l02 PROPERTIES TIMEOUT 900)
 endif()
 
 # owner-review preview (Windows, native shell + labelled fixture). A test artifact: never staged as blueberry.exe.

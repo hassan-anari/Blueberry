@@ -68,6 +68,24 @@ typedef struct bb_agent_view {
     bb_brc *brc;
     bb_guide *guide;
     char la_err[48];               /* last decision refusal shown on its card */
+    /* PH04-L02 QA-L-03: transcript follow per view (0 = AGENT-01, 1 = OV-01 dock), from the previous frame's layout */
+    int fol[2];                    /* 1: this view follows new output (the reader is near the bottom) */
+    int fol_init[2];
+    unsigned long seen_frame[2];   /* shell frame the view was last built in (0 never) */
+    cui_id view_id[2], top_id[2], end_id[2];
+    float last_off[2], last_vw[2], last_vh[2], last_ch[2];
+    int quiet[2];                  /* frames after a content / size change in which a smaller offset is not the reader */
+    int reveal[2];                 /* frames until the reading anchor is put back at the top of the view */
+    char anchor[2][BB_AG_ID];      /* message at the top of the view while the reader is not following */
+    int nmsg_ids[2];
+    cui_id msg_ids[2][BB_AG_MAX_MSGS];
+    char msg_key[2][BB_AG_MAX_MSGS][BB_AG_ID];
+    /* PH04-L02 QA-L-06: keyboard focus back to the control that opened OV-04 / OV-09 (fallback: the composer) */
+    cui_id opener;                 /* the control that opened the dialog now open (0 none) */
+    cui_id restore_to;             /* focus target after a dialog closed (0: the fallback) */
+    int restore_step;              /* 1: request focus; 2: check it landed, else the fallback */
+    int was_delete_open, was_proposal_open, delete_confirmed;
+    cui_id fb_field, fb_search;    /* fallback targets built this frame (0 when not built / not focusable) */
 } bb_agent_view;
 
 /* ------------------------------------------------------------------ strings */
@@ -116,6 +134,8 @@ static const char *ctl_surface(void *u) {
     return bb_router_id(bb_router_current(&sh->st->router)->index);
 }
 
+static void focus_restore_tick(bb_shell *sh, bb_agent_view *v);
+
 static bb_agent_view *V(bb_shell *sh) {
     if (!sh->ag) {
         bb_brc_env env;
@@ -124,6 +144,7 @@ static bb_agent_view *V(bb_shell *sh) {
         if (!sh->ag) return NULL;
         sh->ag->m = bb_agent_new();
         sh->ag->follow = 1;
+        sh->ag->fol[0] = sh->ag->fol[1] = 1;
         sh->ag->rail_open = 0;   /* below 1360 px the rail is a toggle (closed by default) */
         memset(&env, 0, sizeof env);
         env.user = sh;
@@ -231,6 +252,8 @@ void bb_shell_agent_tick(bb_shell *sh) {
     bb_agent_view *v = V(sh);
     const bb_ws_service *ws = bb_services_ws();
     if (!v) return;
+    focus_restore_tick(sh, v);
+    v->fb_field = v->fb_search = 0;   /* rebuilt by this frame's composer / rail */
     host_bind(sh, v);
     bb_agent_set_scope(v->m, ws ? ws->open_ws : "", ws ? ws->open_brand : "");
     if (bb_agent_tick(v->m, cui_time(sh->ui))) cui_request_redraw(sh->ui);
@@ -389,7 +412,10 @@ static void notice_row(bb_shell *sh) {
 /* ------------------------------------------------------------------ rail */
 static void conv_menu(bb_shell *sh, const bb_ag_conv *c, int icon_only) {
     bb_agent_view *v = V(sh);
+    extern uint32_t cui__hash_str(const char *s, uint32_t seed);
+    cui_id trigger;
     cui_push_id(sh->ui, c->id);
+    trigger = cui__hash_str(CUI_ICON_ELLIPSIS, cui_make_id(sh->ui, T(sh, "more")));   /* the icon-only menu button (cui_icon_button_ex) */
     cui_menu(sh->ui, T(sh, "more"), .icon_only = true, .icon = CUI_ICON_ELLIPSIS, .variant = CUI_BUTTON_GHOST) {
         if (cui_menu_item(sh->ui, T(sh, "rename"), .icon = CUI_ICON_PENCIL)) {
             v->rename_open = true;
@@ -401,6 +427,7 @@ static void conv_menu(bb_shell *sh, const bb_ag_conv *c, int icon_only) {
         if (cui_menu_item(sh->ui, T(sh, "delete"), .icon = CUI_ICON_X, .danger = true)) {
             v->delete_open = true;
             snprintf(v->delete_conv, sizeof v->delete_conv, "%s", c->id);
+            v->opener = trigger;   /* QA-L-06: focus returns to this menu button when OV-09 is dismissed */
         }
     }
     bb_a11y(sh, 0, CUI_A11Y_BUTTON, T(sh, "more"), c->title, 0);
@@ -415,6 +442,7 @@ static void rail(bb_shell *sh, float width) {
     const char *tabs[2];
     cui_column(sh->ui, .width = CUI_PX(width), .height = CUI_FILL, .pad = 12, .gap = 10, .radius = 12, .border = 1,
                .border_color = C(sh, BB_ROLE_BORDER), .bg = C(sh, BB_ROLE_SURFACE), .id = "ag-rail") {
+        v->fb_search = cui_make_id(sh->ui, "ag-search");   /* cui_search's field id (QA-L-06 fallback) */
         if (cui_search(sh->ui, "ag-search", v->search, sizeof v->search, .placeholder = T(sh, "search_chats")) & CUI_CHANGED) {}
         bb_a11y(sh, 0, CUI_A11Y_EDIT, T(sh, "search_chats"), v->search, 0);
         if (strcmp(v->search, v->last_search)) {
@@ -621,10 +649,19 @@ static void block_render(bb_shell *sh, const bb_ag_message *msg, const bb_ag_blo
         case BB_AGK_TOOL_STATUS: {
             const char *st = b->tool_status;
             const char *name = bb_rtl(sh) && b->tool_name_fa[0] ? b->tool_name_fa : b->tool_name_en[0] ? b->tool_name_en : b->tool;
+            /* L-O7 (PH04-L02): a step the provider left `started` runs only while its message is still streaming and its run
+             * is not terminal; once the run ended (unknown, failed, cancelled, completed) the step's own outcome was never
+             * reported, so it reads "outcome unknown" without the running spinner. Nothing is turned into failed, cancelled
+             * or done: the run row keeps the run's own truthful outcome. */
+            const bb_ag_run *rr = bb_agent_run(v->m);
+            int started = !strcmp(st, "started");
+            int live = started && (msg->status == BB_AGM_STREAMING || msg->status == BB_AGM_PENDING) &&
+                       !(rr->output_id[0] && !strcmp(rr->output_id, msg->id) && bb_ag_rstate_terminal(rr->state));
+            if (started && !live) st = "unknown";
             snprintf(line, sizeof line, "b.tool_%s", st);
             cui_row(sh->ui, .id = id, .width = CUI_FILL, .gap = 8, .pad = 8, .radius = 8, .border = 1, .border_color = C(sh, BB_ROLE_BORDER),
                     .align = CUI_ALIGN_CENTER) {
-                if (!strcmp(st, "started")) cui_spinner(sh->ui, 14, .style = CUI_SPINNER_ARC);
+                if (live) cui_spinner(sh->ui, 14, .style = CUI_SPINNER_ARC);
                 else cui_icon(sh->ui, !strcmp(st, "succeeded") ? CUI_ICON_CIRCLE_CHECK : !strcmp(st, "failed") ? CUI_ICON_CIRCLE_X : CUI_ICON_CIRCLE_HELP, 15,
                               C(sh, !strcmp(st, "succeeded") ? BB_ROLE_SUCCESS : !strcmp(st, "failed") ? BB_ROLE_ERROR : BB_ROLE_WARNING));
                 cui_text(sh->ui, name, .size = 13, .color = C(sh, BB_ROLE_TEXT_SECONDARY), .width = CUI_FILL);
@@ -700,6 +737,7 @@ static void block_render(bb_shell *sh, const bb_ag_message *msg, const bb_ag_blo
                            .size = CUI_SIZE_SM, .icon = CUI_ICON_EYE)) {
                 bb_agent_proposal_open(v->m, b->proposal_id, b->digest);
                 v->proposal_open = true;
+                v->opener = cui_last_id(sh->ui);   /* QA-L-06: focus returns here when OV-04 closes */
             }
             cui_pop_id(sh->ui);
             cui_box_end(sh->ui);
@@ -775,16 +813,40 @@ static void msg_text_all(const bb_ag_message *m, char *out, size_t cap) {   /* w
     }
 }
 
+/* QA-L-01 / QA-L-02 (PH04-L02): the version selector of a conversation with more than one known branch. Previous /
+ * next switch the open branch with the contract's existing operation (bb_agent_switch_branch: PATCH active_branch_id);
+ * the branches are the ones this device learned (IR-L-04), and that limitation is visible text, not a hover tooltip.
+ * Unavailable while a send or run is active (switching would leave its stream) and when the Agent is not ready. */
 static void versions_row(bb_shell *sh, int idx) {
     bb_agent_view *v = V(sh);
     int shown = 0, n = bb_agent_versions(v->m, idx, &shown);
+    int locked = bb_agent_busy(v->m) || bb_agent_avail(v->m) != BB_AGA_READY;
     char line[64];
-    (void)v;
     if (n < 2) return;
-    cui_row(sh->ui, .gap = 4, .align = CUI_ALIGN_CENTER) {
-        snprintf(line, sizeof line, "%s %d / %d", T(sh, "version"), shown + 1, n);
-        cui_text(sh->ui, line, .size = 12, .color = C(sh, BB_ROLE_TEXT_MUTED), .tabular = true);
-        cui_tooltip(sh->ui, T(sh, "versions_note"));
+    snprintf(line, sizeof line, "%s %d / %d", T(sh, "version"), shown + 1, n);
+    cui_column(sh->ui, .gap = 0, .align = CUI_ALIGN_END) {
+        cui_row(sh->ui, .gap = 2, .align = CUI_ALIGN_CENTER) {
+            const char *target = NULL;
+            cui_push_id(sh->ui, "ver-prev");
+            if (cui_icon_button(sh->ui, CUI_ICON_CHEVRON_LEFT, .size = CUI_SIZE_SM,
+                                .tooltip = T(sh, "prev_version"), .disabled = locked || shown <= 0) && !locked && shown > 0)
+                target = bb_agent_version_branch(v->m, shown - 1);
+            bb_a11y(sh, 0, CUI_A11Y_BUTTON, T(sh, "prev_version"), line, locked || shown <= 0 ? CUI_A11Y_DISABLED : CUI_A11Y_FOCUSABLE);
+            cui_pop_id(sh->ui);
+            cui_text(sh->ui, line, .size = 12, .color = C(sh, BB_ROLE_TEXT_MUTED), .tabular = true);
+            cui_push_id(sh->ui, "ver-next");
+            if (cui_icon_button(sh->ui, CUI_ICON_CHEVRON_RIGHT, .size = CUI_SIZE_SM,
+                                .tooltip = T(sh, "next_version"), .disabled = locked || shown >= n - 1) && !locked && shown < n - 1)
+                target = bb_agent_version_branch(v->m, shown + 1);
+            bb_a11y(sh, 0, CUI_A11Y_BUTTON, T(sh, "next_version"), line, locked || shown >= n - 1 ? CUI_A11Y_DISABLED : CUI_A11Y_FOCUSABLE);
+            cui_pop_id(sh->ui);
+            if (target) {
+                char b[BB_AG_ID];
+                snprintf(b, sizeof b, "%s", target);   /* the switch clears the list the pointer is in */
+                if (bb_agent_switch_branch(v->m, b) == BBF_OK) v->fol[0] = v->fol[1] = 1;
+            }
+        }
+        cui_text(sh->ui, T(sh, "versions_note"), .size = 11.5f, .color = C(sh, BB_ROLE_TEXT_MUTED));   /* IR-L-04, always visible */
     }
 }
 
@@ -935,22 +997,108 @@ static unsigned long content_sig(const bb_agent *m) {
     return sig;
 }
 
+/* QA-L-03 (PH04-L02): follow the stream only while the reader is near the bottom.
+ * Measured from the previous frame's layout of this view: the viewport (view_id), a marker at the top of the content
+ * (top_id) and one at its end (end_id). The content offset (viewport top - content top) only gets smaller when the
+ * reader scrolls up (new output is appended below, so it never moves the top marker); a smaller offset outside the few
+ * frames that follow a content or size change therefore means "the reader went up": stop following. Reaching the
+ * bottom again (end marker within AG_NEAR px of the viewport bottom) or "Jump to latest" resumes following. While not
+ * following, the message at the top of the view is the reading anchor: a resize keeps it at the top, and the other
+ * view (OV-01 dock <-> AGENT-01) opens on it, so a full-page / dock transition keeps the reader's place. */
+#define AG_NEAR 48.0f
+
+static int msg_index(bb_agent *m, const char *id) {
+    int i;
+    for (i = 0; id[0] && i < bb_agent_msg_count(m); i++) if (!strcmp(bb_agent_msg(m, i)->id, id)) return i;
+    return -1;
+}
+
+static void follow_pre(bb_shell *sh, int c, unsigned long sig) {
+    bb_agent_view *v = V(sh);
+    const char *sid = c ? "ag-dock-transcript" : "ag-transcript";
+    cui_rect vr = v->view_id[c] ? cui_get_rect(sh->ui, v->view_id[c]) : (cui_rect){ 0 };
+    cui_rect tr = v->top_id[c] ? cui_get_rect(sh->ui, v->top_id[c]) : (cui_rect){ 0 };
+    cui_rect er = v->end_id[c] ? cui_get_rect(sh->ui, v->end_id[c]) : (cui_rect){ 0 };
+    int appeared = v->seen_frame[c] != (unsigned long)sh->frame_count;   /* seen_frame = frame + 1 of its last build */
+    int known = vr.h > 0 && vr.w > 0 && tr.w > 0 && er.w > 0;
+    float off = known ? vr.y - tr.y : 0.0f, dist = known ? er.y - (vr.y + vr.h) : 0.0f;
+    float ch = known ? er.y - tr.y : 0.0f;   /* laid-out content height: a reflow (locale, theme, wrap) changes it */
+    int newout = sig != v->last_sig[c];
+    int content = newout || (known && (ch < v->last_ch[c] - 0.5f || ch > v->last_ch[c] + 0.5f));
+    int resized = known && (vr.w < v->last_vw[c] - 0.5f || vr.w > v->last_vw[c] + 0.5f || vr.h < v->last_vh[c] - 0.5f || vr.h > v->last_vh[c] + 0.5f);
+    int i;
+    unsigned long prev_seen = v->seen_frame[c];
+    v->seen_frame[c] = (unsigned long)sh->frame_count + 1;
+    v->last_sig[c] = sig;
+    if (appeared) {
+        const int o = !c;
+        if (v->seen_frame[o] > prev_seen) {   /* the other view was read since this one: same intent, same place */
+            v->fol[c] = v->fol[o];
+            snprintf(v->anchor[c], sizeof v->anchor[c], "%s", v->anchor[o]);
+        }
+        if (v->fol[c] || !v->anchor[c][0]) { v->fol[c] = 1; v->pin_frames[c] = 3; }
+        else v->reveal[c] = 2;   /* this view's rectangles are known one frame from now */
+        v->quiet[c] = 4;
+        v->last_vw[c] = v->last_vh[c] = v->last_ch[c] = 0;
+        return;
+    }
+    if (!known) { if (v->fol[c] && newout) v->pin_frames[c] = 3; return; }
+    if (content || resized) {
+        v->quiet[c] = 4;
+        if (v->fol[c] && (newout || dist > AG_NEAR)) v->pin_frames[c] = 3;   /* new output, or a reflow that hid it: latest in view */
+        else if (!newout && v->anchor[c][0]) v->reveal[c] = 1;  /* resize / reflow: keep the reader's message at the top */
+    } else if (v->quiet[c] > 0) {
+        v->quiet[c]--;
+    } else if (v->pin_frames[c] == 0 && v->reveal[c] == 0) {
+        if (v->fol[c] && off < v->last_off[c] - 1.0f && dist > AG_NEAR) v->fol[c] = 0;   /* the reader scrolled up */
+        else if (!v->fol[c] && dist <= AG_NEAR) v->fol[c] = 1;                            /* back at the bottom */
+    }
+    if (v->reveal[c] > 0 && --v->reveal[c] == 0) {
+        int k = msg_index(v->m, v->anchor[c]);
+        for (i = 0; k >= 0 && i < v->nmsg_ids[c]; i++)
+            if (!strcmp(v->msg_key[c][i], v->anchor[c])) {
+                cui_rect ar = cui_get_rect(sh->ui, v->msg_ids[c][i]);
+                if (ar.w > 0) cui_scroll_to(sh->ui, sid, ar.y - tr.y);
+                break;
+            }
+        v->quiet[c] = 4;
+    } else if (!v->fol[c] && !resized && !content) {   /* reading position: the first message whose bottom is in view */
+        for (i = 0; i < v->nmsg_ids[c]; i++) {
+            cui_rect ar = cui_get_rect(sh->ui, v->msg_ids[c][i]);
+            if (ar.w > 0 && ar.y + ar.h > vr.y + 4.0f) { snprintf(v->anchor[c], sizeof v->anchor[c], "%s", v->msg_key[c][i]); break; }
+        }
+    }
+    if (v->fol[c]) v->anchor[c][0] = 0;
+    v->last_off[c] = off;
+    v->last_ch[c] = ch;
+    v->last_vw[c] = vr.w;
+    v->last_vh[c] = vr.h;
+}
+
+static int jump_needed(bb_shell *sh, int c) {
+    bb_agent_view *v = V(sh);
+    cui_rect vr = v->view_id[c] ? cui_get_rect(sh->ui, v->view_id[c]) : (cui_rect){ 0 };
+    cui_rect er = v->end_id[c] ? cui_get_rect(sh->ui, v->end_id[c]) : (cui_rect){ 0 };
+    return !v->fol[c] && vr.h > 0 && er.w > 0 && er.y - (vr.y + vr.h) > AG_NEAR;
+}
+
 static void transcript(bb_shell *sh, int compact) {
     bb_agent_view *v = V(sh);
     bb_agent *m = v->m;
-    int i, n = bb_agent_msg_count(m);
+    int i, n = bb_agent_msg_count(m), c = compact ? 1 : 0;
     float maxw = compact ? 9999.0f : 760.0f;
-    unsigned long sig = content_sig(m);
-    if (sig != v->last_sig[compact]) {   /* new output: keep the latest in view (the reader can scroll back up) */
-        v->last_sig[compact] = sig;
-        v->pin_frames[compact] = 3;      /* content is laid out a frame later: keep pinning until its height is known */
+    const char *sid = compact ? "ag-dock-transcript" : "ag-transcript";
+    follow_pre(sh, c, content_sig(m));
+    if (v->pin_frames[c] > 0) {   /* content is laid out a frame later: keep pinning until its height is known */
+        v->pin_frames[c]--;
+        cui_scroll_to(sh->ui, sid, 1e7f);
     }
-    if (v->pin_frames[compact] > 0) {
-        v->pin_frames[compact]--;
-        cui_scroll_to(sh->ui, compact ? "ag-dock-transcript" : "ag-transcript", 1e7f);
-    }
-    cui_scroll(sh->ui, .id = compact ? "ag-dock-transcript" : "ag-transcript", .width = CUI_FILL, .height = CUI_FILL, .fade_edges = true) {
+    v->view_id[c] = cui_box_begin(sh->ui, &(cui_box){ .dir = CUI_STACK, .width = CUI_FILL, .height = CUI_FILL, .align = CUI_ALIGN_CENTER,
+                                                      .justify = CUI_JUSTIFY_END, .id = compact ? "ag-dock-view" : "ag-view" });
+    cui_scroll(sh->ui, .id = sid, .width = CUI_FILL, .height = CUI_FILL, .fade_edges = true) {
         cui_column(sh->ui, .width = CUI_FILL, .align = CUI_ALIGN_CENTER, .pad_y = 8) {
+            v->top_id[c] = cui_box_begin(sh->ui, &(cui_box){ .width = CUI_FILL, .height = CUI_PX(1), .id = compact ? "ag-dock-top" : "ag-top" });
+            cui_box_end(sh->ui);
             cui_column(sh->ui, .width = CUI_FILL, .max_width = compact ? 0 : maxw + 120, .gap = 14, .pad_x = compact ? 0 : 8) {
                 if (bb_agent_msgs_loading(m) && n == 0) bb_skeleton_card(sh, 4, 1);
                 else if (n == 0) {
@@ -961,17 +1109,44 @@ static void transcript(bb_shell *sh, int compact) {
                                  .width = CUI_FILL);
                     }
                 }
+                v->nmsg_ids[c] = 0;
                 for (i = 0; i < n; i++) {
                     const bb_ag_message *msg = bb_agent_msg(m, i);
+                    char mid[64];
+                    snprintf(mid, sizeof mid, "agm-%s", msg->id);
+                    {
+                        cui_id bid = cui_column_begin(sh->ui, &(cui_box){ .width = CUI_FILL, .gap = 0, .id = mid });
+                        if (v->nmsg_ids[c] < BB_AG_MAX_MSGS) {
+                            v->msg_ids[c][v->nmsg_ids[c]] = bid;
+                            snprintf(v->msg_key[c][v->nmsg_ids[c]], BB_AG_ID, "%s", msg->id);
+                            v->nmsg_ids[c]++;
+                        }
+                    }
                     if (msg->role == BB_AGR_USER) user_message(sh, msg, i, compact ? 300.0f : maxw);
                     else assistant_message(sh, msg, i, compact);
+                    cui_box_end(sh->ui);
                 }
                 if (n > 0 && bb_agent_msg(m, n - 1)->role == BB_AGR_USER) run_status_row(sh, compact);
                 notice_row(sh);
             }
+            v->end_id[c] = cui_box_begin(sh->ui, &(cui_box){ .width = CUI_FILL, .height = CUI_PX(1), .id = compact ? "ag-dock-end" : "ag-end" });
+            cui_box_end(sh->ui);
         }
-        /* follow the stream only while the reader is near the bottom (a new frame's content is laid out next frame) */
     }
+    if (jump_needed(sh, c)) {   /* the specified "Jump to latest": over the bottom of the transcript, centred */
+        cui_row(sh->ui, .pad_bottom = 10) {
+            cui_push_id(sh->ui, compact ? "ag-dock-jump" : "ag-jump");
+            if (cui_button(sh->ui, T(sh, "jump_latest"), .variant = CUI_BUTTON_OUTLINE, .size = CUI_SIZE_SM, .icon = CUI_ICON_ARROW_DOWN)) {
+                v->fol[c] = 1;
+                v->pin_frames[c] = 3;
+                v->anchor[c][0] = 0;
+                cui_request_redraw(sh->ui);
+            }
+            bb_a11y(sh, 0, CUI_A11Y_BUTTON, T(sh, "jump_latest"), "", CUI_A11Y_FOCUSABLE);
+            cui_pop_id(sh->ui);
+        }
+    }
+    cui_box_end(sh->ui);
 }
 
 /* ------------------------------------------------------------------ composer */
@@ -1004,7 +1179,7 @@ static void do_send(bb_shell *sh, const char *text) {
         bb_ag_send_opts o;
         memset(&o, 0, sizeof o);
         o.mode = v->mode_index > 0 && v->mode_index < bb_agent_caps(v->m)->nmodes ? bb_agent_caps(v->m)->modes[v->mode_index] : NULL;
-        if (bb_agent_send(v->m, text, &o) == BBF_OK) v->follow = 1;
+        if (bb_agent_send(v->m, text, &o) == BBF_OK) { v->follow = 1; v->fol[0] = v->fol[1] = 1; v->pin_frames[0] = v->pin_frames[1] = 3; }
     }
 }
 
@@ -1017,6 +1192,10 @@ static void composer(bb_shell *sh, int compact) {
     int removed = -1, n, flags;
     int ready = bb_agent_avail(m) == BB_AGA_READY;
     bool busy = bb_agent_busy(m) != 0;
+    /* QA-L-04 / L-O6 (PH04-L02): during an OV-07 Retry-After the draft stays editable but Send is unavailable: drawn
+     * disabled (BB-CUI-007), refused for the button and Enter, and exposed disabled to UIA; the notice shows the
+     * countdown and the shell's wake at expiry (bb_agent_next_wake) redraws it available again */
+    int waiting = bb_agent_retry_at(m) > 0;
     n = attach_names(v, names, store, sh);
     /* files dropped on the window are offered as attachments (never uploaded without OV-06 consent) */
     if (ready && !compact) {
@@ -1028,8 +1207,10 @@ static void composer(bb_shell *sh, int compact) {
         cui_push_disabled(sh->ui, !ready);
         flags = cui_chat_composer(sh->ui, compact ? "ag-dock-input" : "ag-input", draft, BB_AG_TEXT_MAX + 1,
                                   .placeholder = T(sh, compact ? "placeholder_dock" : "placeholder"), .busy = busy,
-                                  .attachments = n ? names : NULL, .attachment_count = n, .removed = &removed, .max_lines = compact ? 5 : 8);
+                                  .attachments = n ? names : NULL, .attachment_count = n, .removed = &removed, .max_lines = compact ? 5 : 8,
+                                  .send_disabled = waiting && !busy);
         cui_pop_disabled(sh->ui);
+        if (ready && !compact) v->fb_field = field;   /* QA-L-06 fallback focus target */
         /* CUI's composer leaves its icon buttons unnamed: name them by their ids (send = id ^ 0x5E7D; attach = the
          * icon-button id of its tooltip, cui_icon_button_ex). Pinned CUI internals; test_ui_agent fails if they move. */
         {
@@ -1039,7 +1220,8 @@ static void composer(bb_shell *sh, int compact) {
             cui_push_id(sh->ui, compact ? "ag-dock-input" : "ag-input");   /* the composer builds its toolbar in this scope */
             attach = cui__hash_str(CUI_ICON_PLUS, cui_make_id(sh->ui, "Attach files"));
             cui_pop_id(sh->ui);
-            bb_a11y(sh, base ^ 0x5E7Du, CUI_A11Y_BUTTON, busy ? T(sh, "stop") : T(sh, "send"), "", (draft[0] || busy) && ready ? CUI_A11Y_FOCUSABLE : CUI_A11Y_DISABLED);
+            bb_a11y(sh, base ^ 0x5E7Du, CUI_A11Y_BUTTON, busy ? T(sh, "stop") : T(sh, "send"), waiting && !busy ? T(sh, "send_wait") : "",
+                    ready && (busy || (draft[0] && !waiting)) ? CUI_A11Y_FOCUSABLE : CUI_A11Y_DISABLED);
             bb_a11y(sh, attach, CUI_A11Y_BUTTON, T(sh, "c.attach"), "", ready ? CUI_A11Y_FOCUSABLE : CUI_A11Y_DISABLED);
             {   /* each attachment chip's remove button: push_id_int(k) -> icon-button id of its "Remove" tooltip */
                 int k;
@@ -1060,7 +1242,7 @@ static void composer(bb_shell *sh, int compact) {
         bb_a11y(sh, field, CUI_A11Y_TEXTAREA, T(sh, compact ? "placeholder_dock" : "placeholder"), draft,
                 ready ? CUI_A11Y_FOCUSABLE : CUI_A11Y_DISABLED);
         if (ready) {
-            if ((flags & CUI_COMPOSER_SEND) && draft[0] && !busy) {
+            if ((flags & CUI_COMPOSER_SEND) && draft[0] && !busy && !waiting) {
                 char text[BB_AG_TEXT_MAX + 1];
                 snprintf(text, sizeof text, "%s", draft);
                 do_send(sh, text);
@@ -1272,10 +1454,43 @@ static void save_dialog_open(bb_shell *sh, const bb_ag_block *b) {
     v->save_open = true;
 }
 
+static void overlays_body(bb_shell *sh);
+
+/* QA-L-06 (PH04-L02): OV-04 / OV-09 give keyboard focus back to the control that opened them (Review change, the
+ * conversation's actions menu). When that control is gone (the conversation was deleted, the message re-rendered
+ * away) the fallback is predictable: the composer's message field when it is available, else the rail's search. */
+static void focus_restore_tick(bb_shell *sh, bb_agent_view *v) {
+    cui_id fb = v->fb_field ? v->fb_field : v->fb_search;
+    if (v->restore_step == 1) {
+        if (v->restore_to) cui_focus_id(sh->ui, v->restore_to);
+        else if (fb) cui_focus_id(sh->ui, fb);
+        v->restore_step = v->restore_to ? 2 : 0;
+        cui_request_redraw(sh->ui);
+    } else if (v->restore_step == 2) {
+        if (cui_focused_id(sh->ui) != v->restore_to && fb) cui_focus_id(sh->ui, fb);   /* the opener was not built: fallback */
+        v->restore_step = 0;
+        cui_request_redraw(sh->ui);
+    }
+}
+
 void bb_agent_overlays(bb_shell *sh) {
     bb_agent_view *v = sh->ag;
-    cui_ctx *ui = sh->ui;
     if (!v) return;
+    overlays_body(sh);
+    if ((v->was_delete_open && !v->delete_open) || (v->was_proposal_open && !v->proposal_open)) {
+        v->restore_to = v->was_delete_open && !v->delete_open && v->delete_confirmed ? 0 : v->opener;
+        v->restore_step = 1;
+        v->opener = 0;
+        v->delete_confirmed = 0;
+        cui_request_redraw(sh->ui);
+    }
+    v->was_delete_open = v->delete_open;
+    v->was_proposal_open = v->proposal_open;
+}
+
+static void overlays_body(bb_shell *sh) {
+    bb_agent_view *v = sh->ag;
+    cui_ctx *ui = sh->ui;
     if (v->delete_open) name_dialog_close(sh, T(sh, "d.title"));
     if (v->rename_open) name_dialog_close(sh, T(sh, "r.title"));
     if (v->link_open) name_dialog_close(sh, T(sh, "l.title"));
@@ -1289,6 +1504,7 @@ void bb_agent_overlays(bb_shell *sh) {
             if (cui_button(ui, T(sh, "d.confirm"), .variant = CUI_BUTTON_DANGER, .icon = CUI_ICON_X)) {
                 bb_agent_delete(v->m, v->delete_conv);
                 v->delete_open = false;
+                v->delete_confirmed = 1;   /* the opener belongs to the conversation going away: the fallback takes focus */
             }
         }
     }
@@ -1354,7 +1570,7 @@ void bb_agent_overlays(bb_shell *sh) {
                     if (bb_agent_attach(v->m, k)->cls != BB_AGA_SENDABLE) bb_agent_attach_remove(v->m, k);
                 bb_agent_attach_consent(v->m);
                 memset(&o, 0, sizeof o);
-                if (bb_agent_send(v->m, v->pending_text, &o) == BBF_OK) v->follow = 1;
+                if (bb_agent_send(v->m, v->pending_text, &o) == BBF_OK) { v->follow = 1; v->fol[0] = v->fol[1] = 1; v->pin_frames[0] = v->pin_frames[1] = 3; }
                 v->consent_open = false;
             }
         }

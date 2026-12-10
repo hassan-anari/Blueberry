@@ -505,17 +505,44 @@ static void overlays(bb_shell *sh) {
  * open/closed by its width with a fade (mo_dock). Its controls exist only while it is open or opening: a closing dock
  * is an empty surface, so Tab, UIA and the pointer never reach controls that are going away; closing it with its own
  * button returns focus to "Ask Agent". */
+/* PH04-L02 QA-L-05: below BB_DOCK_PUSH_MIN_W the pushed dock left the page too narrow for its content's minimum width,
+ * so the row overflowed and the dock's Close, composer and Send were laid out past the window edge at 1280 x 720 and
+ * 1366 x 768 (inherited from the accepted shell, bf29a61). There the open dock now OVERLAYS the content instead of
+ * pushing it (SCREEN_SPECIFICATIONS OV-01 "Overlays content below 1280 px instead of pushing it", applied where pushing
+ * does not fit; frozen OV-01 overlay geometry: below the 74 px top bar, 12 px from the trailing and bottom edges, radius
+ * 12, floating elevation; trailing edge mirrored in RTL). The page keeps its full width, so the Overview's contextual
+ * actions stay where they are (Ask Agent in the top bar is never covered). Wider windows keep the accepted push layout. */
+#define BB_DOCK_PUSH_MIN_W 1440
+
+static int dock_overlays(bb_shell *sh) { return sh->width < BB_DOCK_PUSH_MIN_W; }
+
+static void agent_dock_frame_click_guard(cui_ctx *ui) {
+    /* an overlay panel takes the pointer: a click on its empty surface must not reach the page under it. A plain box
+     * is not hit-opaque in CUI, an unpainted canvas is (not focusable, not in the accessibility tree). */
+    cui_canvas(ui, "agent-dock-guard", CUI_FILL, CUI_FILL, NULL, NULL, 0);
+}
+
 static void agent_dock(bb_shell *sh) {
     cui_ctx *ui = sh->ui;
     float d = sh->mo_dock.value;
+    int over = dock_overlays(sh);
     if (d <= 0.0f && !sh->dock_open) return;
-    cui_box(ui, .width = CUI_PX(1), .height = CUI_FILL, .bg = bb_c(sh, BB_ROLE_BORDER), .opacity = d > 0.001f ? d : 0.001f) {}
+    if (!over) cui_box(ui, .width = CUI_PX(1), .height = CUI_FILL, .bg = bb_c(sh, BB_ROLE_BORDER), .opacity = d > 0.001f ? d : 0.001f) {}
     if (!sh->dock_open) {   /* closing: the surface only */
-        cui_box(ui, .width = CUI_PX(340.0f * d), .height = CUI_FILL, .bg = bb_c(sh, BB_ROLE_SURFACE), .opacity = d > 0.001f ? d : 0.001f) {}
+        if (over) cui_box(ui, .width = CUI_PX(340.0f * d), .height = CUI_FILL, .radius = 12, .border = 1, .border_color = bb_c(sh, BB_ROLE_BORDER),
+                          .elevation = CUI_ELEVATION_FLOATING, .bg = bb_c(sh, BB_ROLE_SURFACE), .opacity = d > 0.001f ? d : 0.001f) {}
+        else cui_box(ui, .width = CUI_PX(340.0f * d), .height = CUI_FILL, .bg = bb_c(sh, BB_ROLE_SURFACE), .opacity = d > 0.001f ? d : 0.001f) {}
         return;
     }
-    cui_column(ui, .width = CUI_PX(340.0f * (d > 0.001f ? d : 0.001f)), .height = CUI_FILL, .pad = 16, .gap = 12, .clip = sh->mo_dock.active,
-               .opacity = d > 0.001f ? d : 0.001f, .bg = bb_c(sh, BB_ROLE_SURFACE), .id = "agent-dock") {
+    if (over) {
+        cui_box_begin(ui, &(cui_box){ .dir = CUI_STACK, .width = CUI_PX(340.0f * (d > 0.001f ? d : 0.001f)), .height = CUI_FILL, .radius = 12,
+                                      .border = 1, .border_color = bb_c(sh, BB_ROLE_BORDER), .elevation = CUI_ELEVATION_FLOATING,
+                                      .clip = true, .opacity = d > 0.001f ? d : 0.001f, .bg = bb_c(sh, BB_ROLE_SURFACE), .id = "agent-dock-overlay" });
+        agent_dock_frame_click_guard(ui);
+    }
+    cui_column(ui, .width = over ? CUI_FILL : CUI_PX(340.0f * (d > 0.001f ? d : 0.001f)), .height = CUI_FILL, .pad = 16, .gap = 12,
+               .clip = sh->mo_dock.active, .opacity = over ? 0.0f : (d > 0.001f ? d : 0.001f), .bg = over ? (cui_color){ 0 } : bb_c(sh, BB_ROLE_SURFACE),
+               .id = "agent-dock") {
         cui_row(ui, .gap = 8) {
             bb_icon(sh, "sparkles", 18, bb_c(sh, BB_ROLE_ACCENT));
             cui_text(ui, bb_t(sh, "agent.title"), .font = sh->f_semibold, .size = 16.5f, .color = bb_c(sh, BB_ROLE_TEXT));
@@ -527,6 +554,7 @@ static void agent_dock(bb_shell *sh) {
         }
         bb_agent_dock_body(sh);   /* Phase 04 (L-AGENT-UI): the Agent itself, sharing AGENT-01's conversation and draft */
     }
+    if (over) cui_box_end(ui);
 }
 
 static void content(bb_shell *sh) {
@@ -659,6 +687,9 @@ static void frame(bb_shell *sh) {
     bb_shell_agent_tick(sh);      /* Phase 04: Agent scope and transport events (no-op without a bound transport) */
     loc = bb_router_current(&sh->st->router);
     bare = loc->index < BB_SCREEN_COUNT && bb_gen_screens[loc->index].shell != BB_SHELL_FULL;
+    /* two layers (PH04-L02 QA-L-05): the page row, and the OV-01 overlay layer used below BB_DOCK_PUSH_MIN_W */
+    cui_box_begin(ui, &(cui_box){ .dir = CUI_STACK, .width = CUI_FILL, .height = CUI_FILL, .bg = bb_c(sh, BB_ROLE_BACKGROUND),
+                                  .direction = bb_rtl(sh) ? CUI_DIRECTION_RTL : CUI_DIRECTION_LTR, .id = "root-layers" });
     cui_row_begin(ui, &(cui_box){ .width = CUI_FILL, .height = CUI_FILL, .bg = bb_c(sh, BB_ROLE_BACKGROUND),
                                   .direction = bb_rtl(sh) ? CUI_DIRECTION_RTL : CUI_DIRECTION_LTR, .id = "root" });
     if (!bare) sidebar(sh);
@@ -667,7 +698,14 @@ static void frame(bb_shell *sh) {
         tab_rail(sh);
         content(sh);
     }
-    agent_dock(sh);
+    if (!dock_overlays(sh)) agent_dock(sh);
+    cui_box_end(ui);
+    if (dock_overlays(sh) && (sh->dock_open || sh->mo_dock.value > 0.0f)) {
+        cui_column(ui, .width = CUI_FILL, .height = CUI_FILL, .pad_top = 74, .pad_bottom = 12, .pad_x = 12, .align = CUI_ALIGN_END,
+                   .id = "agent-dock-layer") {
+            agent_dock(sh);
+        }
+    }
     cui_box_end(ui);
     overlays(sh);
     bb_agent_overlays(sh);        /* Phase 04 Agent dialogs: OV-04, OV-06, OV-09, link, save (only when opened) */
@@ -810,33 +848,39 @@ static int os_dark_now(void) {
  * Output: $BB_UI_SELFTEST_DIR, else ./evidence/ui-selftest when ./evidence exists (the CI evidence folder), else no
  * screenshots (frames only). Each file is listed in manifest.tsv with the size the window really had. This is visual
  * evidence of the native build, not an input, IME, Narrator or DPI test. */
-typedef struct selftest_shot { const char *route; int light, fa, w, h, collapsed, jobs, uia; } selftest_shot;
+typedef struct selftest_shot { const char *route; int light, fa, w, h, collapsed, jobs, uia, dock; } selftest_shot;
 static const selftest_shot selftest_shots[] = {   /* uia = 1: an in-process UIA client walks the window after the capture */
-    { "HOME-01", 0, 0, 1600, 1000, 0, 0, 1 }, { "HOME-01", 1, 0, 1600, 1000, 0, 0, 0 },
-    { "HOME-01", 0, 1, 1600, 1000, 0, 0, 1 }, { "HOME-01", 1, 1, 1600, 1000, 0, 0, 0 },
-    { "SET-01", 0, 0, 1600, 1000, 0, 0, 1 },  { "SET-01", 1, 0, 1600, 1000, 0, 0, 0 },
-    { "SET-01", 0, 1, 1600, 1000, 0, 0, 1 },  { "SET-01", 1, 1, 1600, 1000, 0, 0, 0 },
-    { "LIB-01", 0, 0, 1600, 1000, 0, 0, 1 },  { "LIB-01", 1, 1, 1600, 1000, 0, 0, 0 },
-    { "DIR-03", 0, 0, 1600, 1000, 0, 0, 1 },  { "DIR-03", 1, 1, 1600, 1000, 0, 0, 0 },
-    { "HOME-01", 0, 0, 1600, 1000, 0, 1, 1 }, { "HOME-01", 1, 1, 1600, 1000, 0, 1, 0 },
-    { "HOME-01", 0, 0, 1280, 800, 1, 0, 0 },  { "SET-01", 1, 1, 1280, 800, 1, 0, 0 },
+    { "HOME-01", 0, 0, 1600, 1000, 0, 0, 1, 0 }, { "HOME-01", 1, 0, 1600, 1000, 0, 0, 0, 0 },
+    { "HOME-01", 0, 1, 1600, 1000, 0, 0, 1, 0 }, { "HOME-01", 1, 1, 1600, 1000, 0, 0, 0, 0 },
+    { "SET-01", 0, 0, 1600, 1000, 0, 0, 1, 0 },  { "SET-01", 1, 0, 1600, 1000, 0, 0, 0, 0 },
+    { "SET-01", 0, 1, 1600, 1000, 0, 0, 1, 0 },  { "SET-01", 1, 1, 1600, 1000, 0, 0, 0, 0 },
+    { "LIB-01", 0, 0, 1600, 1000, 0, 0, 1, 0 },  { "LIB-01", 1, 1, 1600, 1000, 0, 0, 0, 0 },
+    { "DIR-03", 0, 0, 1600, 1000, 0, 0, 1, 0 },  { "DIR-03", 1, 1, 1600, 1000, 0, 0, 0, 0 },
+    { "HOME-01", 0, 0, 1600, 1000, 0, 1, 1, 0 }, { "HOME-01", 1, 1, 1600, 1000, 0, 1, 0, 0 },
+    { "HOME-01", 0, 0, 1280, 800, 1, 0, 0, 0 },  { "SET-01", 1, 1, 1280, 800, 1, 0, 0, 0 },
     /* final UI pass: SET-02 / SET-05 as the product shows them in this build (services unavailable, stated) and the
      * Overview stacked below 1440 px with the sidebar expanded */
-    { "SET-02", 0, 0, 1600, 1000, 0, 0, 1 },  { "SET-02", 1, 1, 1600, 1000, 0, 0, 0 },
-    { "SET-05", 0, 1, 1600, 1000, 0, 0, 1 },  { "SET-05", 1, 0, 1600, 1000, 0, 0, 0 },
-    { "HOME-01", 1, 1, 1366, 768, 0, 0, 0 },
+    { "SET-02", 0, 0, 1600, 1000, 0, 0, 1, 0 },  { "SET-02", 1, 1, 1600, 1000, 0, 0, 0, 0 },
+    { "SET-05", 0, 1, 1600, 1000, 0, 0, 1, 0 },  { "SET-05", 1, 0, 1600, 1000, 0, 0, 0, 0 },
+    { "HOME-01", 1, 1, 1366, 768, 0, 0, 0, 0 },
     /* Phase 03 (PH03-B01): shared header + Back + Overview header (UI-POLISH-05..07) at the 1280 x 720 minimum with the
      * sidebar expanded (scrolling module list, workspace identity), and the workspace / account pages as the product
      * shows them in this build (operations unavailable, stated; no test adapter is ever compiled into the product) */
-    { "HOME-01", 0, 0, 1280, 720, 0, 0, 0 },  { "HOME-01", 1, 1, 1280, 720, 0, 0, 0 },
-    { "AUTH-03", 0, 0, 1600, 1000, 0, 0, 1 }, { "AUTH-03", 1, 0, 1600, 1000, 0, 0, 0 },
-    { "AUTH-03", 0, 1, 1600, 1000, 0, 0, 0 }, { "AUTH-03", 1, 1, 1600, 1000, 0, 0, 0 },
-    { "AUTH-01", 0, 0, 1600, 1000, 0, 0, 1 }, { "AUTH-01", 1, 1, 1600, 1000, 0, 0, 0 },
-    { "AUTH-02", 1, 0, 1600, 1000, 0, 0, 0 }, { "AUTH-02", 0, 1, 1280, 720, 0, 0, 0 },
+    { "HOME-01", 0, 0, 1280, 720, 0, 0, 0, 0 },  { "HOME-01", 1, 1, 1280, 720, 0, 0, 0, 0 },
+    { "AUTH-03", 0, 0, 1600, 1000, 0, 0, 1, 0 }, { "AUTH-03", 1, 0, 1600, 1000, 0, 0, 0, 0 },
+    { "AUTH-03", 0, 1, 1600, 1000, 0, 0, 0, 0 }, { "AUTH-03", 1, 1, 1600, 1000, 0, 0, 0, 0 },
+    { "AUTH-01", 0, 0, 1600, 1000, 0, 0, 1, 0 }, { "AUTH-01", 1, 1, 1600, 1000, 0, 0, 0, 0 },
+    { "AUTH-02", 1, 0, 1600, 1000, 0, 0, 0, 0 }, { "AUTH-02", 0, 1, 1280, 720, 0, 0, 0, 0 },
     /* Phase 04 (L-AGENT-UI): AGENT-01 as the product shows it in this build (Agent service not connected, stated;
      * the labelled fixture exists only in the separate owner-review preview, never in blueberry.exe) */
-    { "AGENT-01", 0, 0, 1600, 1000, 0, 0, 1 }, { "AGENT-01", 1, 1, 1600, 1000, 0, 0, 1 },
-    { "AGENT-01", 1, 0, 1280, 720, 0, 0, 0 },  { "AGENT-01", 0, 1, 1280, 720, 0, 0, 0 },
+    { "AGENT-01", 0, 0, 1600, 1000, 0, 0, 1, 0 }, { "AGENT-01", 1, 1, 1600, 1000, 0, 0, 1, 0 },
+    { "AGENT-01", 1, 0, 1280, 720, 0, 0, 0, 0 },  { "AGENT-01", 0, 1, 1280, 720, 0, 0, 0, 0 },
+    /* PH04-L02 QA-L-05: the OV-01 dock open on the Overview as the product shows it (not connected) at the minimum and
+     * the push breakpoints: 1280 x 720 and 1366 x 768 overlay the page, 1440 x 900 and 1600 x 1000 push it */
+    { "HOME-01", 0, 0, 1280, 720, 0, 0, 1, 1 },  { "HOME-01", 1, 1, 1280, 720, 0, 0, 0, 1 },
+    { "HOME-01", 1, 0, 1366, 768, 0, 0, 0, 1 },  { "HOME-01", 0, 1, 1366, 768, 0, 0, 1, 1 },
+    { "HOME-01", 0, 0, 1440, 900, 0, 0, 0, 1 },  { "HOME-01", 1, 1, 1440, 900, 0, 0, 0, 1 },
+    { "HOME-01", 1, 0, 1600, 1000, 0, 0, 0, 1 }, { "HOME-01", 0, 1, 1600, 1000, 0, 0, 0, 1 },
 };
 #define SELFTEST_BUILTIN ((int)(sizeof selftest_shots / sizeof selftest_shots[0]))
 /* Phase 04 (L-AGENT-UI): the owner-review preview (tests/ui/agent, never blueberry.exe) replaces the list and prepares
@@ -845,8 +889,9 @@ static const selftest_shot *g_st_shots = selftest_shots;
 static int g_st_n = SELFTEST_BUILTIN;
 static void (*g_st_prepare)(bb_shell *, int, void *);
 static void *g_st_user;
-static const char *g_st_tags[64];   /* file-name tag per override state (NULL for the built-in list) */
-#define ST_TAG(i) (g_st_shots != selftest_shots && (i) < 64 ? g_st_tags[i] : NULL)
+#define SELFTEST_OVERRIDE_MAX 128   /* PH04-L02: room for the preview's local-action and dock matrix states */
+static const char *g_st_tags[SELFTEST_OVERRIDE_MAX];   /* file-name tag per override state (NULL for the built-in list) */
+#define ST_TAG(i) (g_st_shots != selftest_shots && (i) < SELFTEST_OVERRIDE_MAX ? g_st_tags[i] : NULL)
 #define SELFTEST_SHOTS g_st_n
 #define SELFTEST_SETTLE 45     /* frames per state: gliding highlights and fades settle */
 typedef struct selftest_cap { char dir[400]; FILE *manifest; int shot, frame, saved, walking, walk_frames, uia_run, uia_pass; ULONGLONG walk_t0; } selftest_cap;
@@ -995,6 +1040,7 @@ static void selftest_step(bb_shell *sh, cui_app *app, selftest_cap *c, int frame
     bb_ui_state_set_locale(sh->st, s->fa ? BBF_LOCALE_FA : BBF_LOCALE_EN);
     sh->st->sidebar_collapsed = s->collapsed;
     bb_overlay_set(sh, s->jobs ? BB_OV_JOBS : BB_OV_NONE, 0);
+    if (g_st_shots == selftest_shots) sh->dock_open = s->dock != 0;   /* built-in list only; the preview prepares its own */
     if (g_st_prepare) g_st_prepare(sh, c->shot, g_st_user);
 }
 
@@ -1030,8 +1076,8 @@ static int selftest_after(bb_shell *sh, cui_app *app, selftest_cap *c) {
         int w = dd->width_px, h = dd->height_px;
         unsigned char *px = (unsigned char *)malloc((size_t)w * (size_t)h * 4);
         char name[96], path[520];
-        snprintf(name, sizeof name, "%s%s%s_%s-%s_%dx%d%s%s.png", s->route, ST_TAG(c->shot) ? "_" : "", ST_TAG(c->shot) ? ST_TAG(c->shot) : "", s->fa ? "fa" : "en",
-                 s->light ? "light" : "dark", s->w, s->h, s->collapsed ? "_collapsed" : "", s->jobs ? "_OV-03" : "");
+        snprintf(name, sizeof name, "%s%s%s_%s-%s_%dx%d%s%s%s.png", s->route, ST_TAG(c->shot) ? "_" : "", ST_TAG(c->shot) ? ST_TAG(c->shot) : "", s->fa ? "fa" : "en",
+                 s->light ? "light" : "dark", s->w, s->h, s->collapsed ? "_collapsed" : "", s->jobs ? "_OV-03" : "", s->dock ? "_OV-01" : "");
         snprintf(path, sizeof path, "%s/%s", c->dir, name);
         if (px && cui_app_screenshot(app, px, w, h) && cui_write_png(path, px, w, h, w * 4)) {
             c->saved++;
@@ -1045,8 +1091,10 @@ static int selftest_after(bb_shell *sh, cui_app *app, selftest_cap *c) {
     }
     if (s->uia) {
         char tsv[520];
-        snprintf(tsv, sizeof tsv, "%s/uia_%s%s%s_%s-%s%s.tsv", c->dir, s->route, ST_TAG(c->shot) ? "_" : "", ST_TAG(c->shot) ? ST_TAG(c->shot) : "", s->fa ? "fa" : "en",
-                 s->light ? "light" : "dark", s->jobs ? "_OV-03" : "");
+        char dk[32] = "";
+        if (s->dock) snprintf(dk, sizeof dk, "_OV-01_%dx%d", s->w, s->h);
+        snprintf(tsv, sizeof tsv, "%s/uia_%s%s%s_%s-%s%s%s.tsv", c->dir, s->route, ST_TAG(c->shot) ? "_" : "", ST_TAG(c->shot) ? ST_TAG(c->shot) : "", s->fa ? "fa" : "en",
+                 s->light ? "light" : "dark", s->jobs ? "_OV-03" : "", dk);
         if (bb_uia_walk_start(cui_app_native_window(app), tsv)) { c->walking = 1; c->walk_frames = 0; return 0; }
         c->uia_run++;
         fprintf(stdout, "ui selftest uia: %s could not start the client thread FAIL\n", s->route);
@@ -1060,13 +1108,13 @@ static int selftest_after(bb_shell *sh, cui_app *app, selftest_cap *c) {
 
 #if defined(BB_UI_WIN32)
 void bb_shell_selftest_override(const bb_selftest_shot *shots, int n, void (*prepare)(bb_shell *, int, void *), void *user) {
-    static selftest_shot copy[64];
+    static selftest_shot copy[SELFTEST_OVERRIDE_MAX];
     int i;
     if (!shots || n <= 0) { g_st_shots = selftest_shots; g_st_n = SELFTEST_BUILTIN; g_st_prepare = NULL; g_st_user = NULL; return; }
-    if (n > 64) n = 64;
+    if (n > SELFTEST_OVERRIDE_MAX) n = SELFTEST_OVERRIDE_MAX;
     for (i = 0; i < n; i++) {
         copy[i].route = shots[i].route; copy[i].light = shots[i].light; copy[i].fa = shots[i].fa; copy[i].w = shots[i].w; copy[i].h = shots[i].h;
-        copy[i].collapsed = shots[i].collapsed; copy[i].jobs = 0; copy[i].uia = shots[i].uia;
+        copy[i].collapsed = shots[i].collapsed; copy[i].jobs = 0; copy[i].uia = shots[i].uia; copy[i].dock = 0;
         g_st_tags[i] = shots[i].tag;
     }
     g_st_shots = copy;

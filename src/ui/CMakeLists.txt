@@ -74,14 +74,16 @@ set(BB_CUI_PATCHES
   ${BB_CUI_PATCH_DIR}/0003-a11y-tree-uia-provider.patch           # BB-CUI-003
   ${BB_CUI_PATCH_DIR}/0004-ime-inline-composition-reconversion.patch  # BB-CUI-004
   ${BB_CUI_PATCH_DIR}/0005-secure-system-dll-loading.patch        # BB-CUI-SEC-01
-  ${BB_CUI_PATCH_DIR}/0006-tooltip-direction-wrap.patch)          # BB-CUI-006 (UI-POLISH-04)
+  ${BB_CUI_PATCH_DIR}/0006-tooltip-direction-wrap.patch           # BB-CUI-006 (UI-POLISH-04)
+  ${BB_CUI_PATCH_DIR}/0007-composer-send-disabled.patch)          # BB-CUI-007 (PH04-L02 QA-L-04 / L-O6)
 set(BB_CUI_PATCH_SHA256
   7a15afbedd93d46eaf3e626c96c26e25ffbb36c6650c047bd11c3c11e395d06e
   53a8d5891410a51ea45e93be0efe58f2beaf82daa09186251601cf2183a97477
   6b5aa398b11bd1b2459bbbb64b9d5143b81fedcb356080c60fb9d008cda33fa9
   350721dfe92c34931d419b28f2af1acd48b86d83158af1a4144ae064b533e9cb
   bb983740c1da708995dd36a5deb9aa2f515bc13165339a691f88d12f4a5d1adf
-  71a0ffdc3fc6602d765a123b85c62ee9471fce8ccfc2ace87148528b3dcdc408)
+  71a0ffdc3fc6602d765a123b85c62ee9471fce8ccfc2ace87148528b3dcdc408
+  3e195879acea7599d17b92beb92da4dbe446fd8ffa91b28985d8d4df06302bd2)
 foreach(p h IN ZIP_LISTS BB_CUI_PATCHES BB_CUI_PATCH_SHA256)
   file(SHA256 ${p} got)
   if(NOT got STREQUAL h)

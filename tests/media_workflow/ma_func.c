@@ -156,7 +156,7 @@ static int import_issued(ctx *c, const opts *o, cJSON *ev) {
             fclose(f);
             memset(&e, 0, sizeof e);
             rc = bbf_pkg_import(c->pm, dir, ORDER[k][0], ORDER[k][1], NULL, &e);
-            { char b[300]; snprintf(b, sizeof b, "%s@%s %s %s", ORDER[k][0], ORDER[k][1], bbf_status_name(rc), e.message); cJSON_AddItemToArray(ev, cJSON_CreateString(b)); }
+            { char b[1200]; snprintf(b, sizeof b, "%s@%s %s %s", ORDER[k][0], ORDER[k][1], bbf_status_name(rc), e.message); cJSON_AddItemToArray(ev, cJSON_CreateString(b)); }
             if (rc == BBF_OK) ok++;
         }
     bbf_host_refresh(c->h);

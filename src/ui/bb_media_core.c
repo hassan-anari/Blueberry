@@ -29,7 +29,7 @@ static const bb_ma_model_decl MODELS[] = {
 const bb_ma_pin *bb_ma_dep_pin(int which) { return which >= 0 && which < BB_MA_DEP_COUNT ? &DEPS[which] : NULL; }
 int bb_ma_model_decls(const bb_ma_model_decl **out) { if (out) *out = MODELS; return (int)(sizeof MODELS / sizeof MODELS[0]); }
 
-static void cpy(char *d, size_t cap, const char *s) { if (cap) { snprintf(d, cap, "%s", s ? s : ""); } }
+static void cpy(char *d, size_t cap, const char *s) { if (cap) { bbf_strlcpy(d, s ? s : "", cap); } }
 static const char *jstr(const cJSON *o, const char *k) { const char *s = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(o, k)); return s ? s : ""; }
 
 /* ------------------------------------------------------------------ dependency gate */
@@ -423,7 +423,7 @@ int bb_ma_transcript_store(struct bbf_store *s, const struct bbf_scope *sc, bb_m
     cJSON_AddStringToObject(data, "content_id", j->content_id);
     cJSON_AddStringToObject(data, "doc_kind", "transcript");
     cJSON_AddStringToObject(data, "schema", "blueberry.transcript.v1");
-    snprintf(title, sizeof title, "%s", j->asset_name[0] ? j->asset_name : "transcript");
+    bbf_strlcpy(title, j->asset_name[0] ? j->asset_name : "transcript", sizeof title);
     cJSON_AddStringToObject(data, "title", title);
     cJSON_AddItemToObject(data, "body", body);
     dj = print_owned(data);
@@ -441,7 +441,7 @@ int bb_ma_transcript_store(struct bbf_store *s, const struct bbf_scope *sc, bb_m
         bbf_error e;
         memset(&e, 0, sizeof e);
         if (bbf_pin_add_verified(s, sc, "content", j->content_id, pins[i]->package_id, pins[i]->version, pin_id, &e) != BBF_OK)
-            snprintf(j->message, sizeof j->message, "pin %s@%s: %s", pins[i]->package_id, pins[i]->version, e.message);
+            { char m[sizeof j->message + sizeof e.message + 300]; snprintf(m, sizeof m, "pin %s@%s: %s", pins[i]->package_id, pins[i]->version, e.message); bbf_strlcpy(j->message, m, sizeof j->message); }
     }
     return BBF_OK;
 }

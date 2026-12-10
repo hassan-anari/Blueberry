@@ -139,7 +139,7 @@ static int transcribe_fn(bbf_job *hj, void *arg) {
         call.progress = &p;
         memset(&e, 0, sizeof e);
         l->rc = bbf_host_engine_call(l->host, &call, &l->result, &e);
-        if (l->rc != BBF_OK) snprintf(l->err, sizeof l->err, "%s", e.message);
+        if (l->rc != BBF_OK) bbf_strlcpy(l->err, e.message, sizeof l->err);
     }
 out:
     if (ad) bb_mpcm_close(ad);
@@ -149,8 +149,21 @@ out:
 }
 
 /* ------------------------------------------------------------------ helpers (UI thread) */
+/* the composition root declares no optional engine: the workflow declares module.media / module.asr (module id = package
+ * id, 1.5.0) on first use; the host then loads them only through the trust gate from the verified store */
+static void ensure_declared(bbf_host *h) {
+    bbf_mod_info mi;
+    int changed = 0;
+    BBF_STRUCT_INIT_HEADER(mi, bbf_mod_info, 1);
+    if (bbf_host_info_by_id(h, MOD_MEDIA, &mi) == BBF_E_NOT_FOUND) changed |= bbf_host_declare(h, MOD_MEDIA, MOD_MEDIA, NULL) == BBF_OK;
+    BBF_STRUCT_INIT_HEADER(mi, bbf_mod_info, 1);
+    if (bbf_host_info_by_id(h, MOD_ASR, &mi) == BBF_E_NOT_FOUND) changed |= bbf_host_declare(h, MOD_ASR, MOD_ASR, NULL) == BBF_OK;
+    if (changed) bbf_host_refresh(h);
+}
 static int engines(const bb_ma_rt *rt, const bbf_media_v1 **media, bbf_module_inst **mi, int need_asr, bbf_error *err) {
     bbf_module_inst *ai = NULL;
+    if (!rt->host) return bbf_err(err, BBF_E_UNAVAILABLE, "media", "no native host in this run");
+    ensure_declared(rt->host);
     *media = (const bbf_media_v1 *)bbf_host_require(rt->host, BBF_CAP_MEDIA_V1, mi, err);
     if (!*media) return err && err->code ? err->code : BBF_E_UNAVAILABLE;
     if (need_asr && !bbf_host_require(rt->host, BBF_CAP_ASR_V1, &ai, err)) return err && err->code ? err->code : BBF_E_UNAVAILABLE;
@@ -189,14 +202,14 @@ int bb_ma_import(const bb_ma_rt *rt, const char *path, char out_asset_id[37], bb
     if (!rt || !rt->store || !rt->sc || !path || !path[0]) return bbf_err(err, BBF_E_ARG, "media", "import");
     if ((rc = deps_ok(rt, 0, deps, err)) != BBF_OK) return rc;
     memset(&a, 0, sizeof a);
-    snprintf(a.name, sizeof a.name, "%s", base_name(path));
-    snprintf(a.path, sizeof a.path, "%s", path);
+    bbf_strlcpy(a.name, base_name(path), sizeof a.name);
+    bbf_strlcpy(a.path, path, sizeof a.path);
     if ((rc = bbf_content_create(rt->store, rt->sc, a.name, a.content_id, &rev, err)) != BBF_OK) return rc;
     /* the registry hashes the file and records path + SHA-256; the user's file is never moved or modified */
     if ((rc = bbf_asset_register(rt->store, rt->sc, a.content_id, asset_kind(path), path, a.asset_id, err)) != BBF_OK) return rc;
     aj = bbf_asset_get_json(rt->store, rt->sc, a.asset_id, err);
     o = aj ? cJSON_Parse(aj) : NULL;
-    snprintf(a.sha256, sizeof a.sha256, "%s", o ? cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(o, "sha256")) : "");
+    bbf_strlcpy(a.sha256, o ? cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(o, "sha256")) : "", sizeof a.sha256);
     cJSON_Delete(o);
     bbf_free(aj);
     a.state = BB_MA_ASSET_PROBING;
@@ -205,11 +218,11 @@ int bb_ma_import(const bb_ma_rt *rt, const char *path, char out_asset_id[37], bb
     a.imported_ms = bbf_unix_ms();
     a.probe_rc = 1000;
     if ((rc = bb_ma_asset_put(rt->store, &a, err)) != BBF_OK) return rc;
-    if (out_asset_id) snprintf(out_asset_id, 37, "%s", a.asset_id);
+    if (out_asset_id) bbf_strlcpy(out_asset_id, a.asset_id, 37);
     if (!(l = slot_new())) return bbf_err(err, BBF_E_BUSY, "media", "too many media jobs");
     l->kind = 1;
-    snprintf(l->asset_id, sizeof l->asset_id, "%s", a.asset_id);
-    snprintf(l->path, sizeof l->path, "%s", path);
+    bbf_strlcpy(l->asset_id, a.asset_id, sizeof l->asset_id);
+    bbf_strlcpy(l->path, path, sizeof l->path);
     l->host = rt->host;
     if ((rc = engines(rt, &l->media, &l->minst, 0, err)) != BBF_OK) { l->used = 0; return rc; }
     l->hj = bbf_host_submit(rt->host, MOD_MEDIA, "ma.job.probe", probe_fn, l, err);
@@ -256,13 +269,13 @@ int bb_ma_transcribe(const bb_ma_rt *rt, const char *asset_id, const char *langu
         if (!bb_ma_job_terminal(old.state) || old.state == BB_MA_JOB_SUCCEEDED) { l->used = 0; return bbf_err(err, BBF_E_STATE, "media", "only an interrupted, failed or cancelled job is retried"); }
         if ((rc = bb_ma_job_init(&j, &old)) != BBF_OK) { l->used = 0; return rc; }
     } else if ((rc = bb_ma_job_init(&j, NULL)) != BBF_OK) { l->used = 0; return rc; }
-    snprintf(j.workspace_id, sizeof j.workspace_id, "%s", rt->sc->workspace_id);
-    snprintf(j.brand_id, sizeof j.brand_id, "%s", rt->sc->brand_id);
-    snprintf(j.content_id, sizeof j.content_id, "%s", a.content_id);
-    snprintf(j.asset_id, sizeof j.asset_id, "%s", a.asset_id);
-    snprintf(j.asset_sha256, sizeof j.asset_sha256, "%s", a.sha256);
-    snprintf(j.asset_name, sizeof j.asset_name, "%s", a.name);
-    snprintf(j.language, sizeof j.language, "%s", language);
+    bbf_strlcpy(j.workspace_id, rt->sc->workspace_id, sizeof j.workspace_id);
+    bbf_strlcpy(j.brand_id, rt->sc->brand_id, sizeof j.brand_id);
+    bbf_strlcpy(j.content_id, a.content_id, sizeof j.content_id);
+    bbf_strlcpy(j.asset_id, a.asset_id, sizeof j.asset_id);
+    bbf_strlcpy(j.asset_sha256, a.sha256, sizeof j.asset_sha256);
+    bbf_strlcpy(j.asset_name, a.name, sizeof j.asset_name);
+    bbf_strlcpy(j.language, language, sizeof j.language);
     j.model = *model;
     j.runtime = *bb_ma_dep_pin(BB_MA_DEP_RUNTIME);
     j.media = *bb_ma_dep_pin(BB_MA_DEP_MEDIA);
@@ -273,7 +286,7 @@ int bb_ma_transcribe(const bb_ma_rt *rt, const char *asset_id, const char *langu
     l->rec = j;
     l->host = rt->host;
     l->total_frames = -1;
-    snprintf(l->path, sizeof l->path, "%s", a.path);
+    bbf_strlcpy(l->path, a.path, sizeof l->path);
     t = &g_tj[l - g_live];
     memset(t, 0, sizeof *t);
     t->l = l;
@@ -294,15 +307,15 @@ int bb_ma_transcribe(const bb_ma_rt *rt, const char *asset_id, const char *langu
             if (!strcmp(info[k].title, "ma.job.transcribe") && info[k].state != BBF_JOB_DONE) l->rec.host_job_id = info[k].id;   /* newest */
     }
     l->go = 1;
-    if (out_job_id) snprintf(out_job_id, 37, "%s", j.job_id);
+    if (out_job_id) bbf_strlcpy(out_job_id, j.job_id, 37);
     return BBF_OK;
 refused:   /* nothing ran: the record says so (failed before start), never left queued */
     l->rec.state = BB_MA_JOB_FAILED;
-    snprintf(l->rec.result, sizeof l->rec.result, "%s", bbf_status_name(rc));
-    snprintf(l->rec.message, sizeof l->rec.message, "%s", err ? err->message : "");
+    bbf_strlcpy(l->rec.result, bbf_status_name(rc), sizeof l->rec.result);
+    bbf_strlcpy(l->rec.message, err ? err->message : "", sizeof l->rec.message);
     l->rec.finished_ms = bbf_unix_ms();
     { bbf_error e2; memset(&e2, 0, sizeof e2); bb_ma_job_put(rt->store, &l->rec, &e2); }
-    if (out_job_id) snprintf(out_job_id, 37, "%s", j.job_id);
+    if (out_job_id) bbf_strlcpy(out_job_id, j.job_id, 37);
     l->used = 0;
     return rc;
 }
@@ -320,7 +333,7 @@ double bb_ma_job_progress(const char *job_id, char *stage, size_t cap) {
     live *l = job_id ? slot_job(job_id) : NULL;
     if (stage && cap) stage[0] = 0;
     if (!l) return -1;
-    if (stage && cap) snprintf(stage, cap, "%s", STAGES[l->stage & 3]);
+    if (stage && cap) bbf_strlcpy(stage, STAGES[l->stage & 3], cap);
     if (l->stage != 3 || l->total_frames <= 0) return -1;
     {
         double f = (double)l->tp.frames / (double)l->total_frames;
@@ -349,7 +362,7 @@ static void finish_transcribe(const bb_ma_rt *rt, live *l) {
     int jr = bbf_job_result(l->hj);
     memset(&e, 0, sizeof e);
     l->rec.finished_ms = bbf_unix_ms();
-    snprintf(l->rec.stage, sizeof l->rec.stage, "%s", STAGES[l->stage & 3]);
+    bbf_strlcpy(l->rec.stage, STAGES[l->stage & 3], sizeof l->rec.stage);
     if (jr == BBF_OK && l->result) {
         cJSON *r = cJSON_Parse(l->result);
         cJSON *out = cJSON_GetObjectItemCaseSensitive(r, "output");
@@ -360,13 +373,13 @@ static void finish_transcribe(const bb_ma_rt *rt, live *l) {
         if (sr == BBF_OK) { l->rec.state = BB_MA_JOB_SUCCEEDED; snprintf(l->rec.result, sizeof l->rec.result, "BBF_OK"); }
         else {
             l->rec.state = BB_MA_JOB_FAILED;
-            snprintf(l->rec.result, sizeof l->rec.result, "%s", bbf_status_name(sr));
-            snprintf(l->rec.message, sizeof l->rec.message, "%s", e.message);
+            bbf_strlcpy(l->rec.result, bbf_status_name(sr), sizeof l->rec.result);
+            bbf_strlcpy(l->rec.message, e.message, sizeof l->rec.message);
         }
     } else {
         l->rec.state = jr == BBF_CANCELLED ? BB_MA_JOB_CANCELLED : BB_MA_JOB_FAILED;
-        snprintf(l->rec.result, sizeof l->rec.result, "%s", bbf_status_name(jr));
-        snprintf(l->rec.message, sizeof l->rec.message, "%s", l->err);
+        bbf_strlcpy(l->rec.result, bbf_status_name(jr), sizeof l->rec.result);
+        bbf_strlcpy(l->rec.message, l->err, sizeof l->rec.message);
     }
     memset(&e, 0, sizeof e);
     bb_ma_job_put(rt->store, &l->rec, &e);
@@ -391,6 +404,9 @@ int bb_ma_poll(const bb_ma_rt *rt) {
             if (l->kind == 1) finish_probe(rt, l); else finish_transcribe(rt, l);
             continue;
         }
+        /* a cancel requested elsewhere (OV-03 row: bbf_jobs_cancel_id sets the same job flag) also interrupts THIS job's
+         * decoder through the per-reader cancel; never cancel_all */
+        if (l->kind == 2 && l->flag && *l->flag && !l->rd.cancel_requested) bb_mt_reader_cancel(&l->rd);
         if (l->kind == 2) {   /* mirror the real state into the durable record when it changes */
             int st = *l->flag ? BB_MA_JOB_CANCEL_REQUESTED : bbf_job_get_state(l->hj) == BBF_JOB_RUNNING ? BB_MA_JOB_RUNNING : BB_MA_JOB_QUEUED;
             int key = st * 4 + (l->stage & 3);
@@ -399,7 +415,7 @@ int bb_ma_poll(const bb_ma_rt *rt) {
                 memset(&e, 0, sizeof e);
                 l->rec.state = st;
                 if (st != BB_MA_JOB_QUEUED && !l->rec.started_ms) l->rec.started_ms = bbf_unix_ms();
-                snprintf(l->rec.stage, sizeof l->rec.stage, "%s", STAGES[l->stage & 3]);
+                bbf_strlcpy(l->rec.stage, STAGES[l->stage & 3], sizeof l->rec.stage);
                 if (bb_ma_job_put(rt->store, &l->rec, &e) == BBF_OK) l->last_state_written = key;
             }
         }

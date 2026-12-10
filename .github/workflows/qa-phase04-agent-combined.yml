@@ -8,8 +8,6 @@ on:
     branches: [phase04/qa-agent-combined]
     paths:
       - ".github/workflows/qa-phase04-agent-combined.yml"
-      - "qa/phase04/agent-combined/**.c"
-      - "qa/phase04/agent-combined/**.cmake"
   workflow_dispatch:
 
 concurrency:

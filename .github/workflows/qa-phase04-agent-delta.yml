@@ -1,0 +1,89 @@
+name: qa-phase04-agent-delta
+# PH04-AB-QA04 (owner: E-QA) - C-01 / C-02 delta acceptance on the EXACT candidate
+# 9997bde0e25673197db1563f4072fd29aa33fb3c. The candidate tree is checked out unmodified; QA probes are mounted from
+# this branch with -DCMAKE_PROJECT_INCLUDE. Labelled fixture backend only (no live provider), no secrets, no deployment.
+# Outcomes are recorded and judged in qa/phase04/agent-combined/ (the job does not gate on probe results).
+on:
+  push:
+    branches: [phase04/qa-agent-combined]
+    paths:
+      - ".github/workflows/qa-phase04-agent-delta.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: qa-phase04-agent-delta-${{ github.sha }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  CANDIDATE: 9997bde0e25673197db1563f4072fd29aa33fb3c
+
+jobs:
+  windows-delta:
+    name: Windows - QA04 C-01 / C-02 delta probes (exact candidate)
+    runs-on: windows-2025
+    timeout-minutes: 90
+    steps:
+      - name: Git line endings
+        shell: pwsh
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          ref: ${{ env.CANDIDATE }}
+          fetch-depth: 1
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          path: qa-branch
+          fetch-depth: 1
+      - name: Source identity
+        shell: pwsh
+        run: |
+          $sha = (git rev-parse HEAD).Trim()
+          if ($sha -ne $env:CANDIDATE) { throw "checked out $sha, not $env:CANDIDATE" }
+          if ((git status --porcelain | Where-Object { $_ -notmatch 'qa-branch' }).Count -ne 0) { throw "candidate tree modified" }
+          "BB_SHA=$sha" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          New-Item -ItemType Directory -Force out | Out-Null
+          $qa = (git -C qa-branch rev-parse HEAD).Trim()
+          "source_sha=$sha qa_branch_sha=$qa runner=windows-2025 runner_name=$env:RUNNER_NAME" | Tee-Object out/identity.txt
+      - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c   # v2.34.0
+        with:
+          msystem: UCRT64
+          release: true
+          update: false
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: msys2-pkg-cache
+          key: msys2-ucrt64-${{ hashFiles('tools/ci/msys2-ucrt64.lock') }}
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: deps-cache
+          key: bb-deps-${{ hashFiles('cmake/BBDepsLock.cmake') }}
+      - name: Locked toolchain + build (Debug, asserts) + QA04 probes
+        shell: msys2 {0}
+        run: |
+          bash tools/ci/msys2_install_locked.sh tools/ci/msys2-ucrt64.lock msys2-pkg-cache 2>&1 | tail -3
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBB_WERROR=ON -DBB_FETCH_DEPS=ON -DBB_ASSERTS=ON -DBB_FAULT_INJECTION=ON \
+            -DBB_DEPS_DIR="$PWD/deps-cache" -DBB_SOURCE_SHA=$BB_SHA -DCMAKE_EXE_LINKER_FLAGS="-static" \
+            -DCMAKE_PROJECT_INCLUDE="$PWD/qa-branch/qa/phase04/agent-combined/qa_hook.cmake" > out/configure.log 2>&1 || { tail -30 out/configure.log; exit 1; }
+          cmake --build build -j4 --target qa_c01_delta qa_bidi_render qa_bidi_oracle qa_sending_probe test_ui_agent_bidi 2>&1 | tail -3
+          D=qa-branch/qa/phase04/agent-combined/delta
+          QA_SHOTS=$PWD/out/c01 ./build/qa_c01_delta.exe > out/qa_c01_delta.log 2>&1; echo "qa_c01_delta rc=$?" | tee -a out/outcome.txt
+          QA_SHOTS=$PWD/out/sending ./build/qa_sending_probe.exe > out/qa_sending_probe.log 2>&1; echo "qa_sending_probe rc=$?" | tee -a out/outcome.txt
+          QA_SHOTS=$PWD/out/bidi-cases ./build/qa_bidi_render.exe > out/qa_bidi_render_cases.log 2>&1; echo "render cases rc=$?" | tee -a out/outcome.txt
+          QA04_ANSWER_FILE=$D/answer2.md QA_SHOTS=$PWD/out/bidi-quotes ./build/qa_bidi_render.exe > out/qa_bidi_render_quotes.log 2>&1; echo "render quotes rc=$?" | tee -a out/outcome.txt
+          QA04_ANSWER_FILE=$D/answer3.md QA_SHOTS=$PWD/out/bidi-neutrals ./build/qa_bidi_render.exe > out/qa_bidi_render_neutrals.log 2>&1; echo "render neutrals rc=$?" | tee -a out/outcome.txt
+          ./build/qa_bidi_oracle.exe $D/cases.tsv > out/pieces_en.jsonl 2> out/oracle_en.err; ./build/qa_bidi_oracle.exe $D/cases.tsv fa > out/pieces_fa.jsonl 2> out/oracle_fa.err
+          BB_UI_EVIDENCE=$PWD/out/author ./build/tests/ui/agent/test_ui_agent_bidi.exe > out/test_ui_agent_bidi.log 2>&1; echo "test_ui_agent_bidi rc=$?" | tee -a out/outcome.txt
+          grep -h "^qa04\|^qa_sending" out/*.log | grep -v "^qa04 ok" || true
+          sha256sum build/qa_c01_delta.exe build/qa_bidi_render.exe build/qa_bidi_oracle.exe | tee -a out/identity.txt
+          (cd out && find . -name "*.png" | sort | xargs sha256sum > SHA256SUMS-png.txt)
+          exit 0
+      - name: Upload evidence (every run retained)
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        with:
+          name: qa04-evidence-windows-delta
+          path: out/
+          retention-days: 60

@@ -11,7 +11,9 @@ tests/test_w02_revision_restore.py; nothing in the reviewed code is changed.
   QS-06  effective approval after restore (characterisation of F-I01-03): the kept /stage may still read "approved"
   QS-07  alembic 0007: 0001..0006 bytes pinned to Foundation c2572623; upgrade 0006 -> 0007 on a populated database;
          interrupted upgrade leaves 0006 intact and is recoverable; downgrade refused; an older build (scripts without
-         0007) refuses the 0007 database"""
+         0007) refuses the 0007 database
+  QS-08  workspace deletion (the lifecycle purge job, unchanged by #81) succeeds with provenance rows present and
+         removes them (FK cascade under the app.purge escape); needs the S3-compatible store (CI)"""
 from __future__ import annotations
 
 import concurrent.futures
@@ -319,3 +321,22 @@ def test_qs07_upgrade_interruption_recovery_and_older_build_refusal(database, tm
         with adm.connect() as c:
             c.execute(text(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)'))
         adm.dispose()
+
+
+# ------------------------------------------------------------------ QS-08
+def test_qs08_workspace_deletion_with_provenance(api, http, owner_engine, s3):
+    from blueberry_server import jobs
+    u, ws, b = _setup(api)
+    a = _actor(u)
+    cid, r1 = _create(api, u, ws, b, "content_item", {"title": "w1", "stage": "draft", "tags": []})
+    r2 = _update(api, u, ws, b, "content_item", cid, r1, {"title": "w2", "stage": "draft", "tags": []})
+    rs = revision.restore_entity(a, "content_item", cid, 1, r1[1], 2, r2[1])
+    revision.undo_entity(a, "content_item", cid, rs["rev"], rs["sha256"], expect_prev=r2)
+    with owner_engine.begin() as c:
+        assert c.execute(text("SELECT count(*) FROM revision_provenance WHERE workspace_id=:w"), {"w": ws}).scalar() == 2
+    jid = http.delete(f"/workspaces/{ws}", headers=u.hk()).json()["id"]
+    jobs.run_until_idle(10)
+    with owner_engine.begin() as c:
+        assert c.execute(text("SELECT state FROM jobs WHERE id=:i"), {"i": str(jid)}).scalar() == "succeeded"
+        assert c.execute(text("SELECT count(*) FROM revision_provenance WHERE workspace_id=:w"), {"w": ws}).scalar() == 0
+        assert c.execute(text("SELECT count(*) FROM entity_revisions WHERE workspace_id=:w"), {"w": ws}).scalar() == 0

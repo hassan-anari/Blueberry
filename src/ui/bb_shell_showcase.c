@@ -18,7 +18,7 @@ static void kit_specimens(bb_shell *sh) {
     static bool insp_open = true, det_open;
     static const char *const crumbs_en[3] = { "Spring launch reel", "Director", "Scene 2" };
     static const char *const traits[2] = { "Highlights the spoken word", "Large, centred lines" };
-    char meta[96], when[64], num[32];
+    char meta[128], when[64], num[32];   /* 31 + 3 + 63 + NUL fits: no -Wformat-truncation */
     bb_panel_begin(sh, bb_t(sh, "kit.showcase"), "layers");
     cui_badge(ui, bb_t(sh, "kit.specimen"), .tone = CUI_TONE_WARNING, .icon = CUI_ICON_INFO);
     bb_breadcrumb(sh, "kit-crumb", crumbs_en, 3);

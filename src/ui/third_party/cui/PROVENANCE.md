@@ -91,3 +91,26 @@
 - Consumer: `src/ui/bb_shell_agent.c` sets it while `bb_agent_retry_at()` is pending and exposes the same state to UIA.
 - Regression: `tests/ui/agent/test_ui_agent_l02.c` (QA-L-04 section: visual, functional, UIA, draft kept, availability
   restored after expiry).
+
+## BB-CUI-008 (Markdown inline layout: UAX #9 per line, patch 0008) — PH04-AB-INT01-R01 C-02 (QA03-F02)
+- Written by B-UI/L-AGENT-UI for the combined Agent product; applies strictly after 0007; touches `src/cui_markdown.c`
+  only. SHA-256 `b0752397141ba9d292a646e10d40e34537e36c9cc7e1daa2671a609eff812712`.
+- Reuses CUI's own allocation-free UAX #9 implementation (`cui_bidi.c`, from BB-CUI-001: W1-W7, N0 paired brackets,
+  N1/N2, I1/I2, L1/L2/L4) and the existing shaper; no new dependency.
+- Before: `md_layout` placed wrapped pieces left to right in logical order and each piece was drawn with its own
+  first-strong direction (the UI direction for neutral pieces), so in an RTL paragraph the last partial line was
+  left-aligned, text around inline spans ran left to right, piece widths were measured in one direction and drawn in
+  another (overlap), and bracket/number runs were misordered.
+- Now: the inline block is one bidi paragraph (hard breaks are paragraph separators within it); its direction is the
+  first strong character outside code spans and autolinks (dir=auto), else the UI direction. Code spans and autolinks
+  are LTR units (strong L to their surroundings; their content is never reordered). Wrapping stays logical; per line:
+  L1 (trailing whitespace at paragraph level), pieces of one level within one run, L2 reordering of those pieces,
+  alignment at the paragraph's start edge (TEXT_LEFT means "start"; explicit center/right table alignment kept). Each
+  piece is measured and drawn with its resolved direction (shaped pieces through the shaper with that base; an RTL
+  ASCII-neutral piece reversed with L4 mirroring), so widths and glyph order agree.
+- Source bytes are untouched (logical order): copy and the Markdown result/link handling are unchanged. Link hit boxes
+  follow the reordered pieces.
+- Known limits (documented): explicit directional formatting characters (LRE/RLE/LRI/...) stay boundary-neutral as in
+  BB-CUI-001; list markers keep the UI side (an LTR item in an RTL list aligns its text left, marker right: QA03-O2).
+- Test hook `cui__md_probe` (internal, not API) reports the laid-out pieces for deterministic assertions
+  (`tests/ui/agent/test_ui_agent_bidi.c`).

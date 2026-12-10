@@ -88,8 +88,8 @@ jobs:
           { echo "$ENG_SUMS" | tr ';' '\n' | sed 's/ /  /'; } > ev/eng_sums.txt; (cd dist/eng && sha256sum -c ../../ev/eng_sums.txt && sha256sum -c SHA256SUMS.txt) | tee ev/identity_${{ matrix.exp }}.txt
           { echo "$RT_SUMS" | tr ';' '\n' | sed 's/ /  /'; } > ev/rt_sums.txt; (cd dist/gpu && sha256sum -c ../../ev/rt_sums.txt) | tee -a ev/identity_${{ matrix.exp }}.txt
           sha256sum harness/* | tee -a ev/identity_${{ matrix.exp }}.txt
-          echo "impl_sha=$(git rev-parse HEAD) qa_run=${{ github.run_id }}" | tee -a ev/identity_${{ matrix.exp }}.txt
-          test "$(git rev-parse HEAD)" = "$IMPL_SHA"
+          echo "impl_sha=$(tr -d '\r\n' < .git/HEAD) qa_run=${{ github.run_id }}" | tee -a ev/identity_${{ matrix.exp }}.txt
+          test "$(tr -d '\r\n' < .git/HEAD)" = "$IMPL_SHA"
       - name: Build dir_host_gpu (test harness of the executable SHA, verification-run configuration bt; product switch path through the real host)
         run: |
           set -eo pipefail

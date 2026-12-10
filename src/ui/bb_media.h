@@ -167,6 +167,11 @@ typedef struct bb_ma_asset {
     int64_t duration_us, size;       /* -1 unknown */
     int has_video, probe_rc;
     int64_t imported_ms;
+    /* I02 MEDIA-02 probe facts (from blueberry.media_info.v1; 0 / "" = not reported) */
+    char dup_of[37];                  /* import_failed with BBF_E_CONFLICT: the asset that already has these bytes */
+    char vcodec[32], afmt[16];
+    int width, height, disp_w, disp_h, rotation, fps_num, fps_den, vfr, tb_num, tb_den, a_rate, a_ch;
+    int64_t start_us, frame_count;    /* start of the first audio (else video) stream, absolute; -1 unknown */
 } bb_ma_asset;
 int bb_ma_asset_put(struct bbf_store *s, const bb_ma_asset *a, bbf_error *err);
 int bb_ma_asset_get(struct bbf_store *s, const char *asset_id, bb_ma_asset *a, bbf_error *err);
@@ -197,6 +202,42 @@ int bb_ma_import(const bb_ma_rt *rt, const char *path, char out_asset_id[37], bb
  * fingerprint equals an asset already in the library is not registered again (import_failed, BBF_E_CONFLICT). */
 double bb_ma_import_progress(const char *provisional_id, char *stage, size_t cap);   /* 0..1, -1 indeterminate / none */
 int bb_ma_import_cancel(const char *provisional_id);    /* BBF_E_NOT_FOUND when not running */
+/* I02 MEDIA-01/02 previews (read-only, local, in memory; nothing is written to disk): a poster/scrub frame from media@1
+ * (seek + read_video RGBA, scaled to fit 960x540, rotation applied) and a waveform from the same 16 kHz mono PCM the
+ * transcription reads (peak per bin). Each request is one host job (owner module.media) with progress and cancel. */
+#define BB_MA_PEAKS 600
+typedef struct bb_ma_preview {
+    char asset_id[37];
+    /* frame */
+    int frame_state;                 /* 0 none, 1 running, 2 ready, 3 failed, 4 cancelled */
+    int64_t frame_req_us, frame_pts_us;
+    int fw, fh, src_w, src_h;
+    unsigned char *rgba;             /* fw*fh*4, owned by the cache */
+    uint64_t frame_seq;              /* bumps when a new frame is ready */
+    int frame_rc;
+    /* waveform */
+    int wave_state;                  /* as frame_state */
+    double wave_frac;                /* 0..1 while running, -1 unknown */
+    int npeaks;
+    float peaks[BB_MA_PEAKS];        /* 0..1 absolute peak per bin over the PCM the engine reads */
+    double peak_dbfs;
+    int64_t wave_start_us, wave_dur_us;
+    int wave_rc;
+} bb_ma_preview;
+int bb_ma_preview_frame(const bb_ma_rt *rt, const char *asset_id, int64_t t_us, bbf_error *err);   /* BBF_E_BUSY: one already running */
+int bb_ma_preview_waveform(const bb_ma_rt *rt, const char *asset_id, bbf_error *err);
+const bb_ma_preview *bb_ma_preview_get(const char *asset_id);   /* NULL when nothing was requested */
+void bb_ma_preview_cancel(const char *asset_id);                /* both kinds; results already made stay */
+/* I02 relink (OV-06 relink mode): the new file is fingerprinted off the UI thread and must be the same bytes; then the
+ * registry records the new path (bbf_asset_relink, never accept_changed). Result: bb_ma_relink_result (1000 = none yet). */
+int bb_ma_relink(const bb_ma_rt *rt, const char *asset_id, const char *new_path, bbf_error *err);
+int bb_ma_relink_result(char *msg, size_t cap);
+/* I02 OV-06 pre-check: media@1 probe of a file BEFORE it is imported (nothing registered, nothing written). state:
+ * 0 none, 1 running, 2 has audio (importable), 3 no audio track, 4 unreadable/unsupported */
+int bb_ma_precheck(const bb_ma_rt *rt, const char *path, bbf_error *err);
+int bb_ma_precheck_get(const char *path, bb_ma_asset *facts);   /* returns the state; facts filled when 2 or 3 */
+/* OV-03 (I02): the asset name of the live transcription behind a job-center row (1) or 0 */
+int bb_ma_host_job_name(uint64_t host_job_id, char *name, size_t cap);
 /* the registry asset id a completed provisional import became (this process, last 16 imports); BBF_E_NOT_FOUND otherwise */
 int bb_ma_import_resolve(const char *provisional_id, char out_asset_id[37]);
 /* MA-02/04: validated before anything starts (deps deep-verified, model exact pin installed, language declared by the

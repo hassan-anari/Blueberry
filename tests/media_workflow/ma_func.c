@@ -201,7 +201,13 @@ static int import_file(ctx *c, const char *path, char aid[37], bb_ma_asset *a) {
     wait_idle(c, 60000);
     /* I02: the import returns a provisional record id; the completed import resolves to the registry's asset id */
     { char real[37]; if (bb_ma_import_resolve(aid, real) == BBF_OK) bbf_strlcpy(aid, real, 37); }
-    return bb_ma_asset_get(c->s, aid, a, &e);
+    rc = bb_ma_asset_get(c->s, aid, a, &e);
+    /* the same bytes are already in the library (I02: no duplicate registration): use that asset */
+    if (rc == BBF_OK && a->state == BB_MA_ASSET_IMPORT_FAILED && a->probe_rc == BBF_E_CONFLICT && a->dup_of[0]) {
+        bbf_strlcpy(aid, a->dup_of, 37);
+        rc = bb_ma_asset_get(c->s, aid, a, &e);
+    }
+    return rc;
 }
 static int copy_file(const char *a, const char *b) {
     char *d = NULL;
@@ -549,8 +555,8 @@ static int do_run(const opts *o, const char *self) {
             rc = bb_ma_import(&c.rt, dup, aid_b, d10, &e);
             wait_idle(&c, 60000);
             bb_ma_asset_get(c.s, aid_b, &da, &e);
-            rep("F10e", rc == BBF_OK && da.state == BB_MA_ASSET_IMPORT_FAILED && da.probe_rc == BBF_E_CONFLICT && !strcmp(da.content_id, aid_off),
-                "same fingerprint as sp_off.mkv: state %d (import_failed) rc %s, names the existing asset %s", da.state, bbf_status_name(da.probe_rc), da.content_id);
+            rep("F10e", rc == BBF_OK && da.state == BB_MA_ASSET_IMPORT_FAILED && da.probe_rc == BBF_E_CONFLICT && !strcmp(da.dup_of, aid_off),
+                "same fingerprint as sp_off.mkv: state %d (import_failed) rc %s, names the existing asset %s", da.state, bbf_status_name(da.probe_rc), da.dup_of);
         }
         /* an import that was running when the app stopped is shown as interrupted after restart, never as an asset */
         {
@@ -561,9 +567,82 @@ static int do_run(const opts *o, const char *self) {
             ia.state = BB_MA_ASSET_IMPORTING; ia.audio_stream = -1; ia.duration_us = ia.size = -1;
             bb_ma_asset_put(c.s, &ia, &e);
             k = bb_ma_assets_recover(c.s, &e);
-            bb_ma_asset_get(c.s, ia.asset_id, &ia, &e);
+            { char iid[37]; bbf_strlcpy(iid, ia.asset_id, sizeof iid); bb_ma_asset_get(c.s, iid, &ia, &e); }
             rep("F10f", k >= 1 && ia.state == BB_MA_ASSET_IMPORT_INTERRUPTED, "restart recovery: %d import(s) importing -> import_interrupted (state %d)", k, ia.state);
         }
+    }
+    /* F11-F13 (I02 MEDIA-01/02, OV-06): pre-check, previews and relink, all off the UI thread on the real engines */
+    {
+        char cam[1200], aid_cam[37], p2[1300], rl[37];
+        bb_ma_asset fa, ca, ra;
+        const bb_ma_preview *pv;
+        double t0;
+        int st1, st2, st3;
+        snprintf(cam, sizeof cam, "%s/interview_cam.mp4", o->fx);
+        memset(&e, 0, sizeof e);
+        bb_ma_precheck(&c.rt, cam, &e);
+        bb_ma_precheck(&c.rt, vonly, &e);
+        snprintf(p2, sizeof p2, "%s/not media.txt", o->root);
+        bbf_write_file_atomic(p2, "hello", 5);
+        bb_ma_precheck(&c.rt, p2, &e);
+        wait_idle(&c, 60000);
+        st1 = bb_ma_precheck_get(cam, &fa); st2 = bb_ma_precheck_get(vonly, NULL); st3 = bb_ma_precheck_get(p2, NULL);
+        rep("F11", st1 == 2 && fa.has_video && fa.disp_w > 0 && st2 == 3 && st3 == 4,
+            "OV-06 pre-check before import (nothing registered): camera file %d (%dx%d %s), video without audio %d, text file %d", st1, fa.disp_w, fa.disp_h, fa.vcodec, st2, st3);
+        rc = import_file(&c, cam, aid_cam, &ca);
+        rep("F02e", rc == BBF_OK && ca.state == BB_MA_ASSET_READY && ca.has_video && ca.width > 0 && ca.fps_den > 0 && ca.a_rate > 0,
+            "video with speech: state %d, %dx%d rot %d, %d/%d fps, tb %d/%d, audio %s %d Hz %d ch, start %lld us", ca.state, ca.width, ca.height, ca.rotation,
+            ca.fps_num, ca.fps_den, ca.tb_num, ca.tb_den, ca.codec, ca.a_rate, ca.a_ch, (long long)ca.start_us);
+        memset(&e, 0, sizeof e);
+        bb_ma_preview_frame(&c.rt, aid_cam, ca.duration_us / 2, &e);
+        bb_ma_preview_waveform(&c.rt, aid_off, &e);
+        wait_idle(&c, 120000);
+        pv = bb_ma_preview_get(aid_cam);
+        rep("F12a", pv && pv->frame_state == 2 && pv->fw > 0 && pv->fh > 0 && pv->rgba && pv->frame_pts_us >= 0,
+            "MEDIA-02 frame at %.3f s: state %d, %dx%d shown (source %dx%d), decoded pts %lld us", ca.duration_us / 2e6, pv ? pv->frame_state : -1, pv ? pv->fw : 0, pv ? pv->fh : 0,
+            pv ? pv->src_w : 0, pv ? pv->src_h : 0, pv ? (long long)pv->frame_pts_us : -1LL);
+        pv = bb_ma_preview_get(aid_off);
+        rep("F12b", pv && pv->wave_state == 2 && pv->npeaks == BB_MA_PEAKS && pv->peak_dbfs > -60.0 && pv->peak_dbfs <= 0.0,
+            "waveform of sp_off.mkv: state %d, %d bins, peak %.1f dBFS, start %lld us", pv ? pv->wave_state : -1, pv ? pv->npeaks : 0, pv ? pv->peak_dbfs : 0.0, pv ? (long long)pv->wave_start_us : -1LL);
+        {   /* a long waveform is cancellable */
+            static bb_ma_asset la;
+            char lf[1200];
+            int k;
+            snprintf(lf, sizeof lf, "%s/sp_long60.mkv", o->fx);
+            memset(&la, 0, sizeof la);
+            for (k = 0; k < 1; k++) {
+                char ida[37] = "";
+                static bb_ma_asset lst[BB_MA_MAX_ASSETS];
+                int n = bb_ma_assets_list(c.s, lst, BB_MA_MAX_ASSETS, &e), q;
+                for (q = 0; q < n && q < BB_MA_MAX_ASSETS; q++) if (strstr(lst[q].name, "sp_long60")) bbf_strlcpy(ida, lst[q].asset_id, sizeof ida);
+                memset(&e, 0, sizeof e);
+                bb_ma_preview_waveform(&c.rt, ida, &e);
+                t0 = bbf_now();
+                while (bb_ma_pending() && bbf_now() - t0 < 60) {
+                    pv = bb_ma_preview_get(ida);
+                    if (pv && pv->wave_frac > 0.05) { bb_ma_preview_cancel(ida); break; }
+                    bb_ma_poll(&c.rt); bbf_sleep_ms(10);
+                }
+                wait_idle(&c, 60000);
+                pv = bb_ma_preview_get(ida);
+                rep("F12c", pv && pv->wave_state == 4, "waveform of the 60-minute file cancelled at %.0f%%: state %d (cancelled), nothing kept", pv ? pv->wave_frac * 100.0 : -1.0, pv ? pv->wave_state : -1);
+            }
+        }
+        /* relink: the same bytes in a new place are accepted; other bytes are refused */
+        snprintf(p2, sizeof p2, "%s/moved/sp_off moved.mkv", o->root);
+        { char d2[1200]; snprintf(d2, sizeof d2, "%s/moved", o->root); bbf_mkdirs(d2); }
+        copy_file(off, p2);
+        memset(&e, 0, sizeof e);
+        rc = bb_ma_relink(&c.rt, aid_off, p2, &e);
+        wait_idle(&c, 60000);
+        { char m[300]; int rr = bb_ma_relink_result(m, sizeof m); bb_ma_asset_get(c.s, aid_off, &ra, &e);
+          rep("F13a", rc == BBF_OK && rr == BBF_OK && !strcmp(ra.path, p2), "relink to the same bytes at a new path: %s, record path %s", bbf_status_name(rr), ra.path); }
+        memset(&e, 0, sizeof e);
+        rc = bb_ma_relink(&c.rt, aid_off, cam, &e);
+        wait_idle(&c, 60000);
+        { char m[300]; int rr = bb_ma_relink_result(m, sizeof m); bb_ma_asset_get(c.s, aid_off, &ra, &e);
+          rep("F13b", rr == BBF_E_VERIFY && !strcmp(ra.path, p2), "relink to other bytes refused: %s (%s), path unchanged", bbf_status_name(rr), m); }
+        (void)rl;
     }
     /* F07 stale pins */
     {

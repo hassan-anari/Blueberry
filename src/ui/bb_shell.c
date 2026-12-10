@@ -426,6 +426,12 @@ static void topbar(bb_shell *sh) {
             if (ct[0]) title = ct;
             if (cs[0]) sub = cs;
         }
+#ifdef BB_ENG_MEDIA_WORKFLOW
+        else if (avail && bb_media_header(sh, loc->index, ct, sizeof ct, cs, sizeof cs)) {   /* PH06-MA-I02 MEDIA-01 subtitle, MEDIA-02 breadcrumb */
+            if (ct[0]) title = ct;
+            if (cs[0]) sub = cs;
+        }
+#endif
     }
     cui_row(ui, .height = CUI_PX(74), .width = CUI_FILL, .pad_x = 22, .gap = 10, .align = CUI_ALIGN_CENTER, .id = "topbar") {
         bb_back_control(sh);
@@ -442,6 +448,10 @@ static void topbar(bb_shell *sh) {
             cui_gap(ui, 6);
         }
         if (loc->index < BB_SCREEN_COUNT && sh->st->router.state[loc->index] == BBF_ROUTE_AVAILABLE) bb_content_header_actions(sh, loc->index);
+#ifdef BB_ENG_MEDIA_WORKFLOW
+        if (loc->index < BB_SCREEN_COUNT && sh->st->router.state[loc->index] == BBF_ROUTE_AVAILABLE && !strncmp(bb_router_id(loc->index), "MEDIA-0", 7))
+            bb_media_header_actions(sh, loc->index);   /* PH06-MA-I02: Import (MEDIA-01); Relink, Transcribe, Open in Subtitle Studio (MEDIA-02) */
+#endif
         cui_row(ui, .gap = 4, .align = CUI_ALIGN_CENTER, .id = "topbar-actions") {
             if (bb_icon_btn(sh, "hdr-search", CUI_ICON_SEARCH, bb_t(sh, "shell.search_short"), "Ctrl K", false, sh->search_open))
                 sh->search_open = true;

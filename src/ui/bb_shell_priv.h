@@ -223,6 +223,9 @@ void bb_view_content(bb_shell *sh);         /* PLAN-04 work/content/:id */
 #ifdef BB_ENG_MEDIA_WORKFLOW
 void bb_view_media(bb_shell *sh);           /* PH06-MA-I01 MEDIA-01/02 + OV-06 + OV-10 + media jobs (engineering configuration only) */
 void bb_media_view_select(const char *asset_id, int open_tx);
+/* PH06-MA-I02: the shared header's title/breadcrumb and actions for MEDIA-01/02 (like bb_content_header) */
+int bb_media_header(bb_shell *sh, int screen, char *title, size_t tcap, char *sub, size_t scap);
+void bb_media_header_actions(bb_shell *sh, int screen);
 void bb_media_view_provenance(const char *job_id);
 int bb_media_view_quiesce(bb_shell *sh, int timeout_ms);
 void bb_media_selftest_begin(bb_shell *sh);                       /* BB_MA_SELFTEST: open the last workspace, install the shot list */

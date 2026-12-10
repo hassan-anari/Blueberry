@@ -28,6 +28,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <math.h>
 
 #define MOD_MEDIA "module.media"
 #define MOD_ASR "module.asr"
@@ -36,7 +37,7 @@
 typedef struct tap { const bbf_pcm_source_v1 *inner; bbf_pcm_source_v1 outer; volatile int64_t frames; int64_t total; bbf_job *hj; } tap;
 
 typedef struct live {
-    int used, kind;                  /* 1 probe, 2 transcribe, 3 import (fingerprint + registration, I02 F3) */
+    int used, kind;                  /* 1 probe, 2 transcribe, 3 import (fingerprint + registration, I02 F3), 4 frame, 5 waveform */
     bb_ma_job rec;                   /* transcribe: the record (UI thread copy) */
     char asset_id[37], path[1024];
     bbf_job *hj;
@@ -69,10 +70,14 @@ typedef struct ijob {
     volatile double frac;
     uint64_t size;
     char sha[65], reg_sha[65], asset_id[37], content_id[37];
+    char relink_id[37], expect_sha[65];   /* relink mode: the asset and the fingerprint it must keep */
     int registered;
     char err[300];
 } ijob;
 static ijob g_ij[MAX_LIVE];
+static int g_relink_rc = 1000;
+static char g_relink_msg[300];
+int bb_ma_relink_result(char *msg, size_t cap) { if (msg && cap) bbf_strlcpy(msg, g_relink_msg, cap); return g_relink_rc; }
 static bbf_mutex *g_mu;
 static int g_unload_pending;
 
@@ -249,6 +254,17 @@ static int import_fn(bbf_job *hj, void *arg) {
         slashes(a); slashes(b);
         if (strcmp(a, b)) { bbf_store_close(s); bbf_strlcpy(t->err, "the workspace opened by the import job is not the open workspace", sizeof t->err); return BBF_E_STATE; }
     }
+    if (t->relink_id[0]) {   /* relink: the new file must be the same bytes (identity), then the registry records the path */
+        int r2;
+        if (strcmp(t->sha, t->expect_sha)) { bbf_store_close(s); bbf_strlcpy(t->err, "the chosen file is not the same media (fingerprint differs)", sizeof t->err); return BBF_E_VERIFY; }
+        r2 = bbf_asset_relink(s, &t->sc, t->relink_id, t->path, 0, &e);
+        bbf_store_close(s);
+        if (r2 != BBF_OK) { bbf_strlcpy(t->err, e.message, sizeof t->err); return r2; }
+        t->registered = 1;
+        bbf_strlcpy(t->asset_id, t->relink_id, sizeof t->asset_id);
+        bbf_strlcpy(t->reg_sha, t->sha, sizeof t->reg_sha);
+        return bbf_job_cancelled(hj) ? BBF_CANCELLED : BBF_OK;
+    }
     {   /* the same bytes already in the library: not registered twice */
         bb_ma_asset *lst = (bb_ma_asset *)calloc(BB_MA_MAX_ASSETS, sizeof *lst);
         int n = lst ? bb_ma_assets_list(s, lst, BB_MA_MAX_ASSETS, &e) : 0, i, dup = 0;
@@ -277,6 +293,136 @@ static int import_fn(bbf_job *hj, void *arg) {
     if (bbf_job_cancelled(hj)) return BBF_CANCELLED;
     return BBF_OK;
 }
+/* ------------------------------------------------------------------ previews (I02 MEDIA-01/02) */
+#define PV_MAX 24
+static bb_ma_preview g_pv[PV_MAX];
+static int g_pv_next;
+typedef struct pjob {
+    live *l;
+    bb_ma_preview *pv;
+    int64_t t_us, dur_us;
+    /* results written by the worker, published to the cache on the UI thread */
+    int fw, fh, sw, sh;
+    int64_t pts_us;
+    unsigned char *rgba;
+    float peaks[BB_MA_PEAKS];
+    int npeaks;
+    double peak;
+    int64_t start_us;
+    volatile double frac;
+} pjob;
+static pjob g_pj[MAX_LIVE];
+static bb_ma_preview *pv_slot(const char *id, int create) {
+    int i;
+    for (i = 0; i < PV_MAX; i++) if (!strcmp(g_pv[i].asset_id, id)) return &g_pv[i];
+    if (!create) return NULL;
+    i = g_pv_next++ % PV_MAX;                   /* oldest entry is reused (its frame buffer freed) */
+    free(g_pv[i].rgba);
+    memset(&g_pv[i], 0, sizeof g_pv[i]);
+    bbf_strlcpy(g_pv[i].asset_id, id, sizeof g_pv[i].asset_id);
+    return &g_pv[i];
+}
+static void put_px(const bbf_video_frame *f, int x, int y, unsigned char *o) {   /* RGBA8 source pixel */
+    const uint8_t *p = f->planes[0] + (size_t)y * (size_t)f->strides[0] + (size_t)x * 4u;
+    o[0] = p[0]; o[1] = p[1]; o[2] = p[2]; o[3] = 255;
+}
+static int frame_fn(bbf_job *hj, void *arg) {
+    pjob *t = (pjob *)arg;
+    live *l = t->l;
+    bbf_video_frame f;
+    int rc, rot, ow, oh, x, y;
+    double sc;
+    while (!l->go) bbf_sleep_ms(1);
+    bbf_job_progress(hj, 0.0, "ma.stage.open");
+    if ((rc = bb_mt_reader_open(&l->rd, l->path, l->err, sizeof l->err)) != BBF_OK) goto out;
+    if (t->t_us > 0) {
+        bbf_time at;
+        at.pts = t->t_us; at.timebase.num = 1; at.timebase.den = 1000000;
+        if ((rc = l->media->seek(l->rd.r, at)) != BBF_OK) goto out;
+    }
+    memset(&f, 0, sizeof f);
+    BBF_STRUCT_INIT_HEADER(f, bbf_video_frame, 1);
+    if ((rc = l->media->read_video(l->rd.r, BBF_PIX_RGBA8, &f)) != BBF_OK) goto out;
+    rot = f.rotation;
+    t->sw = (rot == 90 || rot == 270) ? f.height : f.width;
+    t->sh = (rot == 90 || rot == 270) ? f.width : f.height;
+    sc = 960.0 / t->sw < 540.0 / t->sh ? 960.0 / t->sw : 540.0 / t->sh;
+    if (sc > 1.0) sc = 1.0;
+    ow = (int)(t->sw * sc); oh = (int)(t->sh * sc);
+    if (ow < 1) ow = 1;
+    if (oh < 1) oh = 1;
+    t->rgba = (unsigned char *)malloc((size_t)ow * (size_t)oh * 4u);
+    if (t->rgba && f.planes[0]) {
+        for (y = 0; y < oh; y++) for (x = 0; x < ow; x++) {   /* nearest sample, display orientation */
+            int dx = (int)(x / sc), dy = (int)(y / sc), sx, sy;
+            if (dx >= t->sw) dx = t->sw - 1;
+            if (dy >= t->sh) dy = t->sh - 1;
+            if (rot == 90) { sx = dy; sy = f.height - 1 - dx; }
+            else if (rot == 180) { sx = f.width - 1 - dx; sy = f.height - 1 - dy; }
+            else if (rot == 270) { sx = f.width - 1 - dy; sy = dx; }
+            else { sx = dx; sy = dy; }
+            put_px(&f, sx, sy, t->rgba + ((size_t)y * (size_t)ow + (size_t)x) * 4u);
+        }
+        t->fw = ow; t->fh = oh;
+        t->pts_us = f.time.timebase.den > 0 ? f.time.pts * 1000000LL * f.time.timebase.num / f.time.timebase.den : -1;
+    } else rc = BBF_E_INTERNAL;
+    if (f.release) f.release(&f);
+out:
+    bb_mt_reader_close(&l->rd);
+    if (*l->flag && rc != BBF_OK) rc = BBF_CANCELLED;
+    l->rc = rc;
+    return rc;
+}
+static int wave_fn(bbf_job *hj, void *arg) {
+    pjob *t = (pjob *)arg;
+    live *l = t->l;
+    bb_mpcm *ad = NULL;
+    bb_mpcm_config cfg;
+    const bbf_pcm_source_v1 *src;
+    float *buf = NULL;
+    int64_t total, at = 0;
+    int rc;
+    double peak = 0;
+    while (!l->go) bbf_sleep_ms(1);
+    bbf_job_progress(hj, 0.0, "ma.stage.waveform");
+    if ((rc = bb_mt_reader_open(&l->rd, l->path, l->err, sizeof l->err)) != BBF_OK) goto out;
+    bb_mpcm_config_init(&cfg);
+    cfg.duration_us = t->dur_us > 0 ? t->dur_us : -1;
+    cfg.cancel = l->flag;
+    if ((rc = bb_mpcm_open(l->media, l->rd.r, &cfg, &ad, l->err, sizeof l->err)) != BBF_OK) goto out;
+    src = bb_mpcm_source(ad);
+    total = src->total_frames;
+    t->start_us = src->start_us;
+    if (total <= 0) { rc = BBF_E_UNSUPPORTED; bbf_strlcpy(l->err, "length unknown: no waveform", sizeof l->err); goto out; }
+    t->npeaks = BB_MA_PEAKS;
+    if (!(buf = (float *)malloc(16000 * sizeof *buf))) { rc = BBF_E_INTERNAL; goto out; }
+    for (;;) {
+        uint32_t got = 0, i;
+        if (*l->flag) { rc = BBF_CANCELLED; break; }
+        rc = src->read(src->ctx, buf, 16000, &got);
+        if (rc == BBF_E_NOT_FOUND) { rc = BBF_OK; break; }   /* end of stream */
+        if (rc != BBF_OK || !got) break;
+        for (i = 0; i < got; i++) {
+            float v = buf[i] < 0 ? -buf[i] : buf[i];
+            int64_t b = (at + i) * BB_MA_PEAKS / total;
+            if (b >= BB_MA_PEAKS) b = BB_MA_PEAKS - 1;
+            if (v > t->peaks[b]) t->peaks[b] = v;
+            if (v > peak) peak = v;
+        }
+        at += got;
+        t->frac = at >= total ? 1.0 : (double)at / (double)total;
+        bbf_job_progress(hj, t->frac, "ma.stage.waveform");
+    }
+    t->peak = peak;
+out:
+    free(buf);
+    if (ad) bb_mpcm_close(ad);
+    bb_mt_reader_close(&l->rd);
+    if (*l->flag && rc != BBF_OK) rc = BBF_CANCELLED;
+    l->rc = rc;
+    return rc;
+}
+
 /* ------------------------------------------------------------------ helpers (UI thread) */
 /* the composition root declares no optional engine: the workflow declares module.media / module.asr (module id = package
  * id, 1.5.0) on first use; the host then loads them only through the trust gate from the verified store */
@@ -335,7 +481,8 @@ static int start_probe(const bb_ma_rt *rt, const bb_ma_asset *a, bbf_error *err)
     return BBF_OK;
 }
 
-int bb_ma_import(const bb_ma_rt *rt, const char *path, char out_asset_id[37], bb_ma_dep deps[BB_MA_DEP_COUNT], bbf_error *err) {
+static int import_start(const bb_ma_rt *rt, const char *path, char out_asset_id[37], bb_ma_dep deps[BB_MA_DEP_COUNT], const char *relink_id,
+                        const char *expect_sha, bbf_error *err) {
     bb_ma_asset a;
     live *l;
     ijob *t;
@@ -350,6 +497,7 @@ int bb_ma_import(const bb_ma_rt *rt, const char *path, char out_asset_id[37], bb
     memset(t, 0, sizeof *t);
     t->l = l;
     l->kind = 3;
+    if (relink_id) { bbf_strlcpy(t->relink_id, relink_id, sizeof t->relink_id); bbf_strlcpy(t->expect_sha, expect_sha ? expect_sha : "", sizeof t->expect_sha); }
     bbf_strlcpy(t->path, path, sizeof t->path);
     bbf_strlcpy(t->name, base_name(path), sizeof t->name);
     bbf_strlcpy(t->kind, asset_kind(path), sizeof t->kind);
@@ -391,6 +539,9 @@ int bb_ma_import(const bb_ma_rt *rt, const char *path, char out_asset_id[37], bb
     l->go = 1;
     return BBF_OK;
 }
+int bb_ma_import(const bb_ma_rt *rt, const char *path, char out_asset_id[37], bb_ma_dep deps[BB_MA_DEP_COUNT], bbf_error *err) {
+    return import_start(rt, path, out_asset_id, deps, NULL, NULL, err);
+}
 static struct { char prov[37], real[37]; } g_resolved[16];
 static int g_resolved_n;
 static void resolved_add(const char *prov, const char *real) {
@@ -404,6 +555,20 @@ int bb_ma_import_resolve(const char *prov, char out[37]) {
     if (!prov) return BBF_E_ARG;
     for (i = 0; i < 16; i++) if (!strcmp(g_resolved[i].prov, prov) && g_resolved[i].real[0]) { if (out) bbf_strlcpy(out, g_resolved[i].real, 37); return BBF_OK; }
     return BBF_E_NOT_FOUND;
+}
+int bb_ma_relink(const bb_ma_rt *rt, const char *asset_id, const char *new_path, bbf_error *err) {
+    bb_ma_asset a;
+    live *l;
+    ijob *t;
+    int rc;
+    char pid[37];
+    bb_ma_dep d[BB_MA_DEP_COUNT];
+    if (!rt || !rt->store || !asset_id || !new_path || !new_path[0]) return bbf_err(err, BBF_E_ARG, "media", "relink");
+    if ((rc = bb_ma_asset_get(rt->store, asset_id, &a, err)) != BBF_OK) return rc;
+    if (bb_ma_asset_is_import(a.state)) return bbf_err(err, BBF_E_STATE, "media", "not an imported asset");
+    (void)l; (void)t;
+    g_relink_rc = 1000; g_relink_msg[0] = 0;
+    return import_start(rt, new_path, pid, d, asset_id, a.sha256, err);   /* the import job in relink mode */
 }
 static live *slot_import(const char *prov) { int i; for (i = 0; i < MAX_LIVE; i++) if (g_live[i].used && g_live[i].kind == 3 && !strcmp(g_live[i].asset_id, prov)) return &g_live[i]; return NULL; }
 double bb_ma_import_progress(const char *prov, char *stage, size_t cap) {
@@ -420,6 +585,94 @@ int bb_ma_import_cancel(const char *prov) {
     bbf_job_cancel(l->hj);
     return BBF_OK;
 }
+static int preview_start(const bb_ma_rt *rt, const char *asset_id, int kind, int64_t t_us, bbf_error *err) {
+    bb_ma_asset a;
+    bb_ma_preview *pv;
+    live *l;
+    pjob *t;
+    int rc, i;
+    init_once();
+    if (!rt || !rt->store || !asset_id) return bbf_err(err, BBF_E_ARG, "media", "preview");
+    for (i = 0; i < MAX_LIVE; i++) if (g_live[i].used && g_live[i].kind == kind && !strcmp(g_live[i].asset_id, asset_id)) return bbf_err(err, BBF_E_BUSY, "media", "preview running");
+    if ((rc = bb_ma_asset_get(rt->store, asset_id, &a, err)) != BBF_OK) return rc;
+    if (kind == 4 && !a.has_video) return bbf_err(err, BBF_E_UNSUPPORTED, "media", "no video stream");
+    if (kind == 5 && a.audio_stream < 0) return bbf_err(err, BBF_E_UNSUPPORTED, "media", "no audio stream");
+    if (!(l = slot_new())) return bbf_err(err, BBF_E_BUSY, "media", "too many media jobs");
+    t = &g_pj[slot_index(l)];
+    memset(t, 0, sizeof *t);
+    t->l = l;
+    t->t_us = t_us;
+    t->dur_us = a.duration_us;
+    pv = pv_slot(asset_id, 1);
+    t->pv = pv;
+    l->kind = kind;
+    bbf_strlcpy(l->asset_id, asset_id, sizeof l->asset_id);
+    bbf_strlcpy(l->path, a.path, sizeof l->path);
+    l->host = rt->host;
+    if ((rc = engines(rt, &l->media, &l->minst, 0, err)) != BBF_OK) { l->used = 0; return rc; }
+    l->hj = bbf_host_submit(rt->host, MOD_MEDIA, kind == 4 ? "ma.job.frame" : "ma.job.waveform", kind == 4 ? frame_fn : wave_fn, t, err);
+    if (!l->hj) { l->used = 0; return err && err->code ? err->code : BBF_E_STATE; }
+    l->flag = bbf_job_cancel_flag(l->hj);
+    if ((rc = bb_mt_reader_init(&l->rd, rt->host, l->media, l->minst, l->hj, l->flag)) != BBF_OK) {
+        bbf_job_cancel(l->hj); l->go = 1; return bbf_err(err, rc, "media", "reader");
+    }
+    if (kind == 4) { pv->frame_state = 1; pv->frame_req_us = t_us; }
+    else { pv->wave_state = 1; pv->wave_frac = 0; }
+    l->go = 1;
+    return BBF_OK;
+}
+int bb_ma_preview_frame(const bb_ma_rt *rt, const char *asset_id, int64_t t_us, bbf_error *err) { return preview_start(rt, asset_id, 4, t_us, err); }
+int bb_ma_preview_waveform(const bb_ma_rt *rt, const char *asset_id, bbf_error *err) { return preview_start(rt, asset_id, 5, -1, err); }
+const bb_ma_preview *bb_ma_preview_get(const char *asset_id) {
+    bb_ma_preview *pv = asset_id ? pv_slot(asset_id, 0) : NULL;
+    int i;
+    if (pv && pv->wave_state == 1)   /* live progress */
+        for (i = 0; i < MAX_LIVE; i++) if (g_live[i].used && g_live[i].kind == 5 && !strcmp(g_live[i].asset_id, asset_id)) pv->wave_frac = g_pj[i].frac;
+    return pv;
+}
+void bb_ma_preview_cancel(const char *asset_id) {
+    int i;
+    for (i = 0; i < MAX_LIVE; i++)
+        if (g_live[i].used && (g_live[i].kind == 4 || g_live[i].kind == 5) && asset_id && !strcmp(g_live[i].asset_id, asset_id) && g_live[i].hj) {
+            bbf_job_cancel(g_live[i].hj);
+            bb_mt_reader_cancel(&g_live[i].rd);
+        }
+}
+static void finish_preview(live *l) {
+    pjob *t = &g_pj[slot_index(l)];
+    bb_ma_preview *pv = t->pv;
+    int jr = bbf_job_result(l->hj);
+    int st = jr == BBF_OK ? 2 : jr == BBF_CANCELLED ? 4 : 3;
+    if (pv && !strcmp(pv->asset_id, l->asset_id)) {
+        if (l->kind == 4) {
+            pv->frame_state = st;
+            pv->frame_rc = jr;
+            if (jr == BBF_OK && t->rgba) {
+                free(pv->rgba);
+                pv->rgba = t->rgba; t->rgba = NULL;
+                pv->fw = t->fw; pv->fh = t->fh; pv->src_w = t->sw; pv->src_h = t->sh;
+                pv->frame_pts_us = t->pts_us;
+                pv->frame_seq++;
+            }
+        } else {
+            pv->wave_state = st;
+            pv->wave_rc = jr;
+            if (jr == BBF_OK) {
+                memcpy(pv->peaks, t->peaks, sizeof pv->peaks);
+                pv->npeaks = t->npeaks;
+                pv->peak_dbfs = t->peak > 0 ? 20.0 * log10(t->peak) : -200.0;
+                pv->wave_start_us = t->start_us;
+                pv->wave_dur_us = t->dur_us;
+                pv->wave_frac = 1.0;
+            }
+        }
+    }
+    free(t->rgba); t->rgba = NULL;
+    bb_mt_reader_free(&l->rd);
+    bbf_job_release(l->hj);
+    l->used = 0;
+    g_unload_pending = 1;
+}
 static void finish_import(const bb_ma_rt *rt, live *l) {
     ijob *t = &g_ij[slot_index(l)];
     int jr = bbf_job_result(l->hj);
@@ -427,6 +680,16 @@ static void finish_import(const bb_ma_rt *rt, live *l) {
     bbf_error e;
     memset(&e, 0, sizeof e);
     bb_ma_asset_get(rt->store, t->prov_id, &p, &e);
+    if (t->relink_id[0]) {   /* relink: the provisional record only showed progress; the asset keeps its identity */
+        bb_ma_asset ra;
+        if (jr == BBF_OK && bb_ma_asset_get(rt->store, t->relink_id, &ra, &e) == BBF_OK) { bbf_strlcpy(ra.path, t->path, sizeof ra.path); bb_ma_asset_put(rt->store, &ra, &e); }
+        g_relink_rc = jr;
+        bbf_strlcpy(g_relink_msg, t->err, sizeof g_relink_msg);
+        bb_ma_asset_remove_record(rt->store, t->prov_id, &e);
+        bbf_job_release(l->hj);
+        l->used = 0;
+        return;
+    }
     if (jr == BBF_OK && t->registered) {
         /* the real asset record replaces the provisional one; then the probe decides whether it is usable */
         memset(&a, 0, sizeof a);
@@ -457,7 +720,7 @@ static void finish_import(const bb_ma_rt *rt, live *l) {
     p.state = jr == BBF_CANCELLED ? BB_MA_ASSET_IMPORT_CANCELLED : BB_MA_ASSET_IMPORT_FAILED;
     p.probe_rc = jr;
     if (t->sha[0]) bbf_strlcpy(p.sha256, t->sha, sizeof p.sha256);
-    if (jr == BBF_E_CONFLICT && t->asset_id[0]) bbf_strlcpy(p.content_id, t->asset_id, sizeof p.content_id);   /* the existing asset */
+    if (jr == BBF_E_CONFLICT && t->asset_id[0]) bbf_strlcpy(p.dup_of, t->asset_id, sizeof p.dup_of);   /* the existing asset */
     bbf_strlcpy(p.codec, "", sizeof p.codec);
     bb_ma_asset_put(rt->store, &p, &e);
     bbf_job_release(l->hj);
@@ -574,6 +837,47 @@ double bb_ma_job_progress(const char *job_id, char *stage, size_t cap) {
     }
 }
 
+#define PC_MAX 32
+static struct { char path[1024]; int state; bb_ma_asset facts; } g_pc[PC_MAX];
+static int g_pc_next;
+static int pc_find(const char *path) { int i; for (i = 0; i < PC_MAX; i++) if (g_pc[i].path[0] && !strcmp(g_pc[i].path, path)) return i; return -1; }
+int bb_ma_precheck(const bb_ma_rt *rt, const char *path, bbf_error *err) {
+    live *l;
+    int k, rc;
+    init_once();
+    if (!rt || !path || !path[0]) return bbf_err(err, BBF_E_ARG, "media", "precheck");
+    if ((k = pc_find(path)) >= 0 && g_pc[k].state) return BBF_OK;
+    if (k < 0) { k = g_pc_next++ % PC_MAX; memset(&g_pc[k], 0, sizeof g_pc[k]); bbf_strlcpy(g_pc[k].path, path, sizeof g_pc[k].path); }
+    if (!(l = slot_new())) return bbf_err(err, BBF_E_BUSY, "media", "too many media jobs");
+    l->kind = 7;
+    bbf_strlcpy(l->path, path, sizeof l->path);
+    l->host = rt->host;
+    if ((rc = engines(rt, &l->media, &l->minst, 0, err)) != BBF_OK) { l->used = 0; return rc; }
+    l->hj = bbf_host_submit(rt->host, MOD_MEDIA, "ma.job.probe", probe_fn, l, err);
+    if (!l->hj) { l->used = 0; return err && err->code ? err->code : BBF_E_STATE; }
+    g_pc[k].state = 1;
+    l->go = 1;
+    return BBF_OK;
+}
+int bb_ma_precheck_get(const char *path, bb_ma_asset *facts) {
+    int k = path ? pc_find(path) : -1;
+    if (k < 0) return 0;
+    if (facts) *facts = g_pc[k].facts;
+    return g_pc[k].state;
+}
+static void finish_precheck(live *l) {
+    int k = pc_find(l->path), jr = bbf_job_result(l->hj);
+    if (k >= 0) {
+        bb_ma_asset a;
+        memset(&a, 0, sizeof a);
+        if (jr == BBF_OK && l->probe && bb_ma_asset_from_probe(l->probe, &a) == BBF_OK) g_pc[k].state = 2;
+        else g_pc[k].state = jr == BBF_OK && a.state == BB_MA_ASSET_UNSUPPORTED ? 3 : 4;
+        g_pc[k].facts = a;
+    }
+    bbf_free(l->probe);
+    bbf_job_release(l->hj);
+    l->used = 0;
+}
 static void finish_probe(const bb_ma_rt *rt, live *l) {
     bb_ma_asset a;
     bbf_error e;
@@ -624,6 +928,15 @@ static void finish_transcribe(const bb_ma_rt *rt, live *l) {
     g_unload_pending = 1;
 }
 
+int bb_ma_host_job_name(uint64_t host_job_id, char *name, size_t cap) {   /* OV-03: the asset a transcription row is for */
+    int i;
+    if (name && cap) name[0] = 0;
+    for (i = 0; i < MAX_LIVE; i++) if (g_live[i].used && g_live[i].kind == 2 && g_live[i].rec.host_job_id == host_job_id && host_job_id) {
+        if (name && cap) bbf_strlcpy(name, g_live[i].rec.asset_name, cap);
+        return 1;
+    }
+    return 0;
+}
 int bb_ma_pending(void) { int i; for (i = 0; i < MAX_LIVE; i++) if (g_live[i].used) return 1; return 0; }
 
 int bb_ma_poll(const bb_ma_rt *rt) {
@@ -635,7 +948,7 @@ int bb_ma_poll(const bb_ma_rt *rt) {
         live *l = &g_live[i];
         if (!l->used || !l->hj) continue;
         if (bbf_job_done(l->hj)) {
-            if (l->kind == 1) finish_probe(rt, l); else if (l->kind == 3) finish_import(rt, l); else finish_transcribe(rt, l);
+            if (l->kind == 1) finish_probe(rt, l); else if (l->kind == 3) finish_import(rt, l); else if (l->kind == 7) finish_precheck(l); else if (l->kind >= 4) finish_preview(l); else finish_transcribe(rt, l);
             continue;
         }
         /* a cancel requested elsewhere (OV-03 row: bbf_jobs_cancel_id sets the same job flag) also interrupts THIS job's

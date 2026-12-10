@@ -12,6 +12,9 @@
  *   - notifications: no notification service exists in Phase 02 -> honest empty state.
  * Accessibility: the summary line ("2 running, 1 queued") is the text a UIA live region announces (BB-CUI-003). */
 #include "bb_shell_priv.h"
+#ifdef BB_ENG_MEDIA_WORKFLOW
+#include "bb_media.h"
+#endif
 #include "bbf/bbf_jobs.h"
 #include <stdio.h>
 #include <string.h>
@@ -89,7 +92,7 @@ static void job_row(bb_shell *sh, const bbf_job_info *j) {
         snprintf(p2, sizeof p2, "%s%%", pct);
         if (j->cancel_requested) snprintf(line, sizeof line, "%s \xc2\xb7 %s", p2, bb_t(sh, "jobs.cancelling"));
 #ifdef BB_ENG_MEDIA_WORKFLOW
-        else if (!strncmp(j->stage, "ma.", 3)) snprintf(line, sizeof line, "%s \xc2\xb7 %s", p2, bb_t(sh, j->stage));   /* PH06-MA-I01 i18n stage keys */
+        else if (!strncmp(j->stage, "ma.", 3)) snprintf(line, sizeof line, "%s \xc2\xb7 %s \xc2\xb7 %s", p2, bb_t(sh, j->stage), bb_t(sh, "ma.job.local_no_upload"));   /* PH06-MA-I01/I02 i18n stage keys */
 #endif
         else if (j->stage[0]) snprintf(line, sizeof line, "%s \xc2\xb7 %s", p2, j->stage);
         else snprintf(line, sizeof line, "%s", p2);
@@ -108,7 +111,12 @@ static void job_row(bb_shell *sh, const bbf_job_info *j) {
         cui_column(ui, .gap = 6, .width = CUI_FILL) {
 #ifdef BB_ENG_MEDIA_WORKFLOW
             /* PH06-MA-I01: media jobs are submitted with an i18n key as title ("ma.job.*"), shown localised */
-            cui_text(ui, !strncmp(j->title, "ma.job.", 7) ? bb_t(sh, j->title) : j->title[0] ? j->title : j->owner, .font = sh->f_medium, .size = 13.5f, .color = bb_c(sh, BB_ROLE_TEXT));
+            {   /* PH06-MA-I02: a transcription row names its file (OV-03 design: "Transcribe <name> (local)") */
+                char nm[256], tt[400];
+                if (!strcmp(j->title, "ma.job.transcribe") && bb_ma_host_job_name(j->id, nm, sizeof nm)) snprintf(tt, sizeof tt, "%s \xe2\x80\x9c%s\xe2\x80\x9d", bb_t(sh, "ma.job.transcribe_named"), nm);
+                else bbf_strlcpy(tt, !strncmp(j->title, "ma.job.", 7) ? bb_t(sh, j->title) : j->title[0] ? j->title : j->owner, sizeof tt);
+                cui_text(ui, tt, .font = sh->f_medium, .size = 13.5f, .color = bb_c(sh, BB_ROLE_TEXT), .nowrap = true, .direction = CUI_DIRECTION_AUTO);
+            }
 #else
             cui_text(ui, j->title[0] ? j->title : j->owner, .font = sh->f_medium, .size = 13.5f, .color = bb_c(sh, BB_ROLE_TEXT));
 #endif

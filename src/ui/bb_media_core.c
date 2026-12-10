@@ -813,6 +813,19 @@ int bb_ma_asset_put(struct bbf_store *s, const bb_ma_asset *a, bbf_error *err) {
     cJSON_AddBoolToObject(o, "has_video", a->has_video);
     cJSON_AddNumberToObject(o, "probe_rc", a->probe_rc);
     cJSON_AddNumberToObject(o, "imported_ms", (double)a->imported_ms);
+    if (a->dup_of[0]) cJSON_AddStringToObject(o, "dup_of", a->dup_of);
+    if (a->vcodec[0] || a->a_rate) {   /* I02 probe facts */
+        cJSON *f = cJSON_AddObjectToObject(o, "facts");
+        cJSON_AddStringToObject(f, "vcodec", a->vcodec);
+        cJSON_AddStringToObject(f, "afmt", a->afmt);
+        cJSON_AddNumberToObject(f, "width", a->width); cJSON_AddNumberToObject(f, "height", a->height);
+        cJSON_AddNumberToObject(f, "disp_w", a->disp_w); cJSON_AddNumberToObject(f, "disp_h", a->disp_h);
+        cJSON_AddNumberToObject(f, "rotation", a->rotation);
+        cJSON_AddNumberToObject(f, "fps_num", a->fps_num); cJSON_AddNumberToObject(f, "fps_den", a->fps_den); cJSON_AddBoolToObject(f, "vfr", a->vfr);
+        cJSON_AddNumberToObject(f, "tb_num", a->tb_num); cJSON_AddNumberToObject(f, "tb_den", a->tb_den);
+        cJSON_AddNumberToObject(f, "a_rate", a->a_rate); cJSON_AddNumberToObject(f, "a_ch", a->a_ch);
+        cJSON_AddNumberToObject(f, "start_us", (double)a->start_us); cJSON_AddNumberToObject(f, "frame_count", (double)a->frame_count);
+    }
     v = print_owned(o);
     cJSON_Delete(o);
     if (!v) return bbf_err(err, BBF_E_INTERNAL, "media", "serialise asset");
@@ -860,6 +873,18 @@ int bb_ma_asset_get(struct bbf_store *s, const char *id, bb_ma_asset *a, bbf_err
     a->has_video = cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(o, "has_video"));
     a->probe_rc = (int)jnum(o, "probe_rc");
     a->imported_ms = jnum(o, "imported_ms");
+    cpy(a->dup_of, sizeof a->dup_of, jstr(o, "dup_of"));
+    a->start_us = a->frame_count = -1;
+    {
+        const cJSON *f = cJSON_GetObjectItemCaseSensitive(o, "facts");
+        if (cJSON_IsObject(f)) {
+            cpy(a->vcodec, sizeof a->vcodec, jstr(f, "vcodec")); cpy(a->afmt, sizeof a->afmt, jstr(f, "afmt"));
+            a->width = (int)jnum(f, "width"); a->height = (int)jnum(f, "height"); a->disp_w = (int)jnum(f, "disp_w"); a->disp_h = (int)jnum(f, "disp_h");
+            a->rotation = (int)jnum(f, "rotation"); a->fps_num = (int)jnum(f, "fps_num"); a->fps_den = (int)jnum(f, "fps_den");
+            a->vfr = cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(f, "vfr")); a->tb_num = (int)jnum(f, "tb_num"); a->tb_den = (int)jnum(f, "tb_den");
+            a->a_rate = (int)jnum(f, "a_rate"); a->a_ch = (int)jnum(f, "a_ch"); a->start_us = jnum(f, "start_us"); a->frame_count = jnum(f, "frame_count");
+        }
+    }
     cJSON_Delete(o);
     return bbf_uuid_is_canonical(a->asset_id) ? BBF_OK : bbf_err(err, BBF_E_FORMAT, "media", "asset record %s malformed", id);
 }
@@ -932,6 +957,33 @@ int bb_ma_asset_from_probe(const char *mi, bb_ma_asset *a) {
     a->size = cJSON_IsNumber(cJSON_GetObjectItemCaseSensitive(o, "size")) ? jnum(o, "size") : -1;
     a->has_video = cJSON_IsArray(vi) && cJSON_GetArraySize(vi) > 0;
     a0 = cJSON_IsArray(au) ? cJSON_GetArrayItem(au, 0) : NULL;
+    a->start_us = a->frame_count = -1;
+    {   /* I02: the facts MEDIA-02 shows, exactly as probed */
+        const cJSON *v0 = cJSON_IsArray(vi) ? cJSON_GetArrayItem(vi, 0) : NULL, *fr, *tb, *st, *fmt;
+        if (v0) {
+            cpy(a->vcodec, sizeof a->vcodec, jstr(v0, "codec"));
+            a->width = (int)jnum(v0, "width"); a->height = (int)jnum(v0, "height");
+            a->disp_w = (int)jnum(v0, "display_width"); a->disp_h = (int)jnum(v0, "display_height");
+            a->rotation = (int)jnum(v0, "rotation");
+            fr = cJSON_GetObjectItemCaseSensitive(v0, "frame_rate");
+            if (cJSON_IsObject(fr)) { a->fps_num = (int)jnum(fr, "num"); a->fps_den = (int)jnum(fr, "den"); }
+            a->vfr = cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(v0, "vfr"));
+            tb = cJSON_GetObjectItemCaseSensitive(v0, "timebase");
+            if (cJSON_IsObject(tb)) { a->tb_num = (int)jnum(tb, "num"); a->tb_den = (int)jnum(tb, "den"); }
+            if (cJSON_IsNumber(cJSON_GetObjectItemCaseSensitive(v0, "frame_count"))) a->frame_count = jnum(v0, "frame_count");
+            st = cJSON_GetObjectItemCaseSensitive(v0, "start");
+            tb = cJSON_GetObjectItemCaseSensitive(st, "timebase");
+            if (cJSON_IsObject(st) && cJSON_IsObject(tb) && jnum(tb, "den") > 0) a->start_us = jnum(st, "pts") * 1000000LL * jnum(tb, "num") / jnum(tb, "den");
+        }
+        if (a0) {
+            fmt = cJSON_GetObjectItemCaseSensitive(a0, "format");
+            a->a_rate = (int)jnum(fmt, "sample_rate"); a->a_ch = (int)jnum(fmt, "channels");
+            cpy(a->afmt, sizeof a->afmt, jstr(fmt, "layout"));
+            st = cJSON_GetObjectItemCaseSensitive(a0, "start");
+            tb = cJSON_GetObjectItemCaseSensitive(st, "timebase");
+            if (cJSON_IsObject(st) && cJSON_IsObject(tb) && jnum(tb, "den") > 0) a->start_us = jnum(st, "pts") * 1000000LL * jnum(tb, "num") / jnum(tb, "den");
+        }
+    }
     if (a0) {
         a->audio_stream = (int)jnum(a0, "index");
         cpy(a->codec, sizeof a->codec, jstr(a0, "codec"));

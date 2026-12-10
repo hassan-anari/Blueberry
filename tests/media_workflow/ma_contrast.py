@@ -1,0 +1,95 @@
+#!/usr/bin/env python3
+"""PH06-MA-I02 MA-08: text contrast MEASURED on the captured product pixels.
+
+For every self-test capture <label>_<loc>-<theme>_<w>x<h>.png that has the accessibility tree of the same frame
+(ma_a11y_<label>_<loc>-<theme>.tsv, written by the product while the shot settled), each named node whose role carries
+text (text, heading, button, link, checkbox, radio, tab, list item, status) is measured inside its rectangle:
+background = the most frequent colour, foreground = the pixel with the largest WCAG contrast against it among pixels
+that differ from the background by more than a small threshold (anti-aliasing excluded by taking the 95th percentile
+of contrast). WCAG 2.x relative luminance. Disabled controls (state bit 2) are reported but exempt (WCAG 1.4.3).
+Nodes whose rectangle shows an image/video frame (MEDIA-02 preview, poster tiles) are not text and are skipped by role.
+Large text (>= 24 px tall rectangle at scale 1 ~ 18 pt) uses 3.0, everything else 4.5.
+Outputs ma_contrast.json + a summary line; exit 1 when an enabled text node fails."""
+import glob, json, os, re, sys
+from PIL import Image
+
+TEXT_ROLES = {3: "text", 4: "heading", 5: "button", 6: "link", 7: "checkbox", 9: "radio", 10: "tab", 12: "combobox", 16: "list_item", 17: "menu_item", 20: "status"}   # cui_a11y_role
+
+def lum(c):
+    def ch(v):
+        v /= 255.0
+        return v / 12.92 if v <= 0.03928 else ((v + 0.055) / 1.055) ** 2.4
+    r, g, b = c[:3]
+    return 0.2126 * ch(r) + 0.7152 * ch(g) + 0.0722 * ch(b)
+
+def ratio(a, b):
+    la, lb = lum(a), lum(b)
+    hi, lo = max(la, lb), min(la, lb)
+    return (hi + 0.05) / (lo + 0.05)
+
+def measure(img, x, y, w, h, scale):
+    x0, y0 = int(x * scale), int(y * scale)
+    x1, y1 = int((x + w) * scale), int((y + h) * scale)
+    x0, y0 = max(0, x0), max(0, y0)
+    x1, y1 = min(img.width, x1), min(img.height, y1)
+    if x1 - x0 < 3 or y1 - y0 < 3:
+        return None
+    crop = img.crop((x0, y0, x1, y1)).convert("RGB")
+    cols = crop.getcolors(maxcolors=1 << 20)
+    if not cols:
+        return None
+    cols.sort(reverse=True)
+    bg = cols[0][1]
+    rs = sorted((ratio(c, bg), n) for n, c in cols[1:] if ratio(c, bg) > 1.15)
+    if not rs:
+        return None
+    total = sum(n for _, n in rs)
+    acc, p95 = 0, rs[-1][0]
+    for r, n in rs:
+        acc += n
+        if acc >= 0.95 * total:
+            p95 = r
+            break
+    return {"bg": "#%02x%02x%02x" % bg, "ratio": round(p95, 2), "max": round(rs[-1][0], 2)}
+
+def main(d):
+    out, fails, n_meas = [], [], 0
+    for tsv in sorted(glob.glob(os.path.join(d, "ma_a11y_*.tsv"))):
+        tag = os.path.basename(tsv)[8:-4]
+        pngs = sorted(glob.glob(os.path.join(d, tag + "_*.png")))
+        pngs = [p for p in pngs if "_OV-03" not in p] or pngs
+        if not pngs:
+            continue
+        img = Image.open(pngs[0])
+        lines = open(tsv, encoding="utf-8").read().split("\n")
+        m = re.match(r"# scale\t([0-9.]+)", lines[0])
+        scale = float(m.group(1)) if m else 1.0
+        for ln in lines[2:]:
+            f = ln.split("\t")
+            if len(f) < 7 or not f[6].strip():
+                continue
+            role, state = int(f[0]), int(f[1])
+            if role not in TEXT_ROLES:
+                continue
+            x, y, w, h = map(float, f[2:6])
+            r = measure(img, x, y, w, h, scale)
+            if not r:
+                continue
+            n_meas += 1
+            need = 3.0 if h >= 24 and role == 4 else 4.5
+            rec = {"shot": os.path.basename(pngs[0]), "role": TEXT_ROLES[role], "name": f[6][:80], "ratio": r["ratio"], "bg": r["bg"],
+                   "need": need, "disabled": bool(state & 4)}
+            out.append(rec)
+            if r["ratio"] < need and not rec["disabled"]:
+                fails.append(rec)
+    json.dump({"measured": n_meas, "failures": fails, "nodes": out}, open(os.path.join(d, "ma_contrast.json"), "w", encoding="utf-8"),
+              ensure_ascii=False, indent=1)
+    worst = min((r["ratio"] for r in out if not r["disabled"]), default=0)
+    print("ma_contrast: %d text nodes measured on %d captures, %d below the WCAG minimum (enabled), lowest enabled ratio %.2f; %s"
+          % (n_meas, len(set(r["shot"] for r in out)), len(fails), worst, "PASS" if not fails else "FAIL"))
+    for f in fails[:40]:
+        print("  FAIL %.2f < %.1f  %s  %s  %r" % (f["ratio"], f["need"], f["shot"], f["role"], f["name"]))
+    return 1 if fails else 0
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1]))

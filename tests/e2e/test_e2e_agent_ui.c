@@ -463,6 +463,29 @@ int main(void) {
     CHECK(click("sync.link"));
     CHECK(wait_status("\"linked\":true", 30000));
     frames(3);
+    /* ================= C0 (PH04-AB-INT01-R01 C-01, QA03-F01): a new-chat send while the brand is linked but not yet
+     * synced is refused by the server (POST /conversations 404 not_found): no "Sending..." remains, the text is back
+     * in the composer, nothing is invented; after Sync the same text sends once */
+    STEP("C0 refused new-chat create before the first sync: no Sending..., text restored, no conversation invented");
+    CHECK(nav("AGENT-01"));
+    CHECK(agent_ready(30000));
+    {
+        static const char c0[] = "C0 before sync \xD8\xB3\xD9\x84\xD8\xA7\xD9\x85";
+        int nconv = bb_agent_conv_count(M());
+        CHECK(bb_agent_new_chat(M()) == BBF_OK);
+        frames(4);
+        CHECK(send_ui(c0));
+        CHECK(wait_settled(60000));
+        printf("  c0 notice=%d draft='%s' sel='%s' msgs=%d\n", (int)bb_agent_notice(M(), NULL), bb_agent_draft(M()), bb_agent_selected_id(M()), bb_agent_msg_count(M()));
+        CHECK(bb_agent_notice(M(), NULL) != BB_AGN_NONE);
+        CHECK(!has_text("Sending...") && !has_text("\xD8\xAF\xD8\xB1 \xD8\xAD\xD8\xA7\xD9\x84 \xD8\xA7\xD8\xB1\xD8\xB3\xD8\xA7\xD9\x84"));
+        CHECK(!strcmp(bb_agent_draft(M()), c0));
+        CHECK(bb_agent_selected_id(M())[0] == 0 && bb_agent_msg_count(M()) == 0);
+        CHECK(bb_agent_conv_count(M()) == nconv);
+        snap_both("C0_create-refused-before-sync");
+        bb_agent_draft(M())[0] = 0;
+    }
+    CHECK(nav("AUTH-03"));
     CHECK(click("sync.now"));
     {
         int64_t end = bbf_unix_ms() + 60000;

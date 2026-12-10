@@ -1,7 +1,83 @@
 # PH06-GH02 — Media/ASR adoption on the promoted Foundation 1.5.0 product host (continuation of PR #53)
 
-Status: **MEDIA ADOPTION CHECKPOINT — Stage 1 (Media) PASS 28/28 on Windows x64; Stage 2 (ASR) in progress.** Not for
-merge; no activation, no production trust, no signing, no deployment, no shared-baseline merge.
+Status: **READY-FOR-MEDIA-ASR-ADOPTION-ACCEPTANCE.** Not for merge; no activation, no production trust, no signing, no
+deployment, no shared-baseline merge. Engineering test trust only.
+
+## Final (tested executable source `3ed2ee578afb430edf7382e5d774ff523a6a0c23`)
+CI: [phase06-media-asr-adoption run 48585386164](https://github.com/hassan-anari/Blueberry/actions/runs/48585386164), attempt 1, all jobs green. Later commits are docs only.
+
+### Ordered verdicts
+1. **Media — GO (engineering, test trust): 28/28 PASS** on Windows x64 over the product host ([results](MEDIA_ADOPTION_RESULTS_48585386164.md)).
+2. **ASR + Media→PCM→ASR — GO (engineering, test trust): 17/17 PASS** on Windows x64 over the product host ([results](ASR_ADOPTION_RESULTS_48585386164.md)).
+   * Transcripts are identical (text and µs times) to ASR-alone references on every lossless path: WAV, +12.345 s offset, 3/15/300 s gaps, overlap, both subranges, models v1.5, v1.6 and en-fa.
+   * Lossy inputs: AAC WER 0.007, Opus 0.096.
+   * Pinned-model errors: VERIFY / NOT_FOUND / UNAVAILABLE, with no model substituted.
+   * Cancellation: job flag, and per reader (gate BBF_OK, 16 ms to end).
+   * Concurrent isolation.
+   * Lifecycle: 3 cycles, model lease 1→0 at unload, both DLLs unmapped, no quarantine.
+   * Performance on 20 min of audio: RTF 0.01676 via Media against 0.01736 for ASR alone, an overhead of 0.966×; peak working set 126 MiB.
+   * Linux: adapter unit tests 21/21 (gcc + clang, ASan + UBSan); `ph_e2e` compiles against the real pm, gate and host.
+
+### Package identities (new, immutable; accepted identities untouched)
+| Package | Manifest SHA-256 | Archive SHA-256 | Binary |
+|---|---|---|---|
+| runtime.ffmpeg-min **8.1.4-bb.4** | `9d9eb3eef6bc64d22f837c86892b0b533f24563734ba0908f5badf251eac816f` (issued at the Media checkpoint, reproduced exactly; build refuses any other bytes) | `6921126d7b7661fc7f3e318ce9a6fd3ff2e453e59c6bd03303cd5e8316893b50` | six DLLs byte-identical to accepted 8.1.4-bb.3 |
+| module.media **1.1.1** | `589837560a54d20443ad09f4d2d4350a8ed37907cafd35949ea2bb628e0ccd18` | `3da78ea4d0b25781c249e17da4a8cb03fd9a2bca0fe835fb807753dfff3c5ff4` | `bb_media.dll` `70ae9d21727ee9885c6d40f1d3656391cb81b93e28d8a64e650024f3e5efb4e3` (reproducible: identical in two runs) |
+| module.asr **1.1.0** | `6459b72e6aa3d62d704e4f63a85821885382115bc96b131fd6f9931559a7020e` | `a06bbf07dedc8f18f552d22edfd145a6b94d4f546e88efbee9d236129f5e21af` | `bb_asr.dll` `cf5a769887f1b7e5ac2117860ba5c8279c52836cbb4c0b03e421179a9cba7d8b` (Rust 1.100.1 MSVC) |
+| bb.asr.fa.shenava-rizeh-v1.5 1.5.0 / -v1.6 1.6.0 / tinyasr-en-fa 2026.12.5 | unchanged | `193216…624e` / `410e79…d641` / `7100e3…8343` (byte-identical to ASR run 48327097364) | not uploaded |
+
+`module.media 1.1.0` (checkpoint run 48573437112, manifest `77be30a3…`) is superseded, not reused: the F-GH02-1 fix changed the module's bytes.
+
+### Artifacts (deliverable separate from evidence)
+| Artifact | Digest |
+|---|---|
+| `ph06-gh02-media-packages-win64` (runtime + module.media packages, `ph_e2e.exe` `9983e2d9…b50a`, driver) | `sha256:2e0fda64609bdfb7e38c71b908bf041d99aeb2dc94e24368a4c62a9ed55ef46b` |
+| `ph06-gh02-asr-package-win64` (module.asr package; no model weights) | `sha256:2b04c45b91a0245af2c7dc6604493af20b2acaa86dfa3cb1420f358139b21cc9` |
+| `ph06-gh02-media-evidence-win64` | `sha256:ec2864f925071df3f8d41e8df694e9ced31cb001c5a30d4935de98f62c8062ab` |
+| `ph06-gh02-asr-evidence-win64` | `sha256:219537f94cfa57fcc38042e68261e4d1e8a74fc4b21acd5a8ec4016a0026b21c` |
+| `ph06-gh02-linux-evidence` | `sha256:134596507bc2f1e154b98a9022ae33404aa7db251100bea7dd599b9dc0941c1e` |
+
+### Findings fixed here (file-level hand-offs: [FILE_HANDOFF_MEDIA.md](FILE_HANDOFF_MEDIA.md), [FILE_HANDOFF_ASR.md](FILE_HANDOFF_ASR.md))
+* The 1.5.0 package manager has two requirements both accepted engines missed:
+  * the signed `engine.manifest.json` file name;
+  * engine module id = package id (`module.media`, `module.asr`).
+* ASR 1.0.1 cannot find models on a 1.5.0 host, because `path(BBF_ROOT_PACKAGES)` returns NULL to signed modules (OD-10). module.asr 1.1.0 uses the host asset services instead:
+  * exact `model_pin`;
+  * leased, verified, streamed reads;
+  * the lease is released in `destroy()`.
+* F-GH02-1: a media `open()` interrupted by a cancel returned BBF_E_FORMAT. It now returns BBF_CANCELLED.
+
+### Remaining release gates (not waived)
+* **Independent review**
+  * Independent QA of this branch: Media delta, ASR delta, and Gate B re-run.
+  * Media and ASR owners adopt or replace the file-level deltas on their own branches.
+* **Foundation gates (#80)**
+  * R-1 production signing and trust: every package here is test-signed.
+  * R-6 version label.
+  * R-7 DLL-13.
+  * N-12 activation and catalogue entries.
+* **Legal and redistribution**
+  * FFmpeg LGPL (written offer, source mirror).
+  * ASR GPL-3.0-or-later boundary.
+  * Model weights (G11): redistribution not authorised.
+  * Owner acceptance of the QA-N4 resolution (8.1.4-bb.4 re-issues the run 48328783730 build).
+* **Build and CI**
+  * `bb_asr.dll` is not byte-reproducible (MSVC link timestamp). Every rebuild needs a new version, or an owner-approved `/Brepro` change.
+  * The workflow depends on the `asr-fixtures` artifact of run 48327097364, which has a 2-day retention.
+* **Product and hardware**
+  * Product host work: Job Center, grants, transcript persistence, UI, install prompts. Optional on-demand install, explicit only, offline after install. Nothing is bundled into the base application.
+  * Physical hardware: Media HW decode, owner machines, owner corpus.
+  * The quarantine path is exercised only negatively here (0 quarantines over all runs); the mechanism itself is covered by Foundation tests.
+* **Known ASR limits:** `confidence` is null; Latin-word recall is low.
+
+### Reproduce
+`.github/workflows/phase06-media-asr-adoption.yml` (workflow_dispatch or push).
+
+To run locally on Windows from the deliverable:
+1. `ph_e2e install --root R --pins pins.json --dist MEDIA_DIST --dist ASR_DIST --out i.json`
+2. `ph_e2e transcribe --root R --pins pins.json --file media.mkv --model bb.asr.fa.shenava-rizeh-v1.5 --model-version 1.5.0 --model-sha <manifest sha> --out t.json`
+
+---
 
 ## Media checkpoint (tested executable source `cc34052a5c1b6e07d7f718be12a8f1acde5d6732`)
 | Item | Value |

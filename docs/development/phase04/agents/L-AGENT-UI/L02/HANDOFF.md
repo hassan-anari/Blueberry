@@ -7,7 +7,7 @@
 | Baseline (frozen input) | `1affa09466d23af56c16e9f78b85c805f3c37fe0` = head of `phase04/agent-bridge-m1` (operational Agent M1 candidate, PR #67) |
 | Binding findings | independent QA PR #70 at `1aa4b1b66fceb2b3a925ad8c88fabfc1db86f1a5`, `qa/phase04/agent-ui/REVIEW.md` |
 | Preserved | PR #48 (`phase04/agent-ui`, historical) and PR #70 (`phase04/qa-agent-ui`) are not touched; QA-owned paths are not modified |
-| Status | **IN PROGRESS** — checkpoint 0 (plan + baseline verification). See "Next action". |
+| Status | **CHECKPOINT (not final acceptance)** — all eight findings fixed + F-M1-07 coverage; final CI on the last SHA pending. See "Current state". |
 
 ## Frozen inputs read
 AGENTS.md; `qa/phase04/agent-ui/REVIEW.md` + `HANDOFF.md` (PR #70 @ `1aa4b1b`); M1 docs under
@@ -50,6 +50,34 @@ fault injection; **engineering evidence, not Windows evidence**). Result: `QA-SU
 7. L-O8: preview states isolated (own fixture server + own conversation per state and variant).
 8. F-M1-07: local-action card visuals + UIA for every state through the real controller and ledger.
 9. Validation: targeted Windows CI (phase04-agent-ui) + regression workflows on the exact final SHA.
+
+## Current state (updated continuously)
+- HEAD: see the PR head (this commit). Earlier checkpoints: `9e305fd` (1), `4566100` (2), `df784e4`, `3657937`, `ad96e98`, `a3da03f`.
+- COMPLETED: QA-L-01/02, QA-L-03, QA-L-04/L-O6 (BB-CUI-007), QA-L-05 (overlay < 1440 px), QA-L-06, L-O7, L-O8 (preview
+  isolation + fixture id base), F-M1-07 (test_ui_local_action + preview states), L02-N1 (found while fixing QA-L-01: a
+  re-bind / new conversation inherited the previous conversation's device-local versions; `bb_agent.c` now clears them on
+  `set_transport` and conversation create; regression in test_ui_agent_l02). Dispositions: `DISPOSITIONS.md`.
+- Local (Linux aarch64 headless, zig cc, Debug): test_agent_core 198/0, test_bridge_ctl 78/0, test_bridge 484/0,
+  test_ui_agent 70/0, test_ui_agent_l02 181/0, test_ui_local_action 70/0, test_ui_shell/idle/a11y/overlay PASS;
+  QA probes (PR #70, unchanged) `pass=124 fail=0 finding=1` (the one is U-05's data count, see DISPOSITIONS L-O7).
+- CI (Windows unless noted):
+  - phase04-agent-ui 48524057073 @ `3657937`: build + ctest -L ui PASS (incl. new suites), QA probes after-fix
+    `qa_dock_control` 1280/1366/1440 inside; preview selftest FAILED (#18 OV-07-rate-limited "no transcript" after the
+    L-O8 isolation) -> fixed in `a3da03f`.
+  - phase04-agent-ui 48527903047 @ `a3da03f`: ctest PASS; preview selftest FAILED (#24/#25 versions: device-local
+    versions carried across fixture servers = product defect L02-N1) -> fixed in the next checkpoint; re-run pending.
+  - phase04-win-agent-e2e 48525405290 @ `ad96e98`: PASS (real backend, Windows).
+  - phase03-e2e (Linux, real backend): `ad96e98` 48525508561 FAILED twice at step 16 (`bb_online_sync_now` BUSY race =
+    QA-M1-F01, owned by M1-R01, fixed on the base branch in `ef9c006`; not in this delta); `a3da03f` 48528774694 PASS
+    20/0; baseline `1affa09` 48528148344 + 48528780491 PASS.
+  - phase03-build 48528265084 @ `a3da03f`: stubs PASS; release FAILED: `test_bridge_ctl` SEGFAULT (pre-existing M1 ledger
+    lifetime defect under M1-R01 on the base branch, `defc817` witness; this delta does not touch bb_bridge*); debug
+    pending.
+- Base branch moved: `phase04/agent-bridge-m1` is now `defc817` (M1-R01, another owner). Not merged in (baseline is
+  `1affa09` by instruction); `git merge-tree` of this branch with `defc817`: no conflict, no overlapping files.
+- REMAINING: re-dispatch phase04-agent-ui on the final SHA (preview selftest green), phase03-build on the final SHA,
+  download the final artifact, record SHA-256 + after captures list, flip Status to READY.
+- NEXT: dispatch phase04-agent-ui + phase03-build at this checkpoint's SHA.
 
 ## Checkpoints
 | # | Remote SHA | Content |

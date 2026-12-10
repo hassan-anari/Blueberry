@@ -279,6 +279,28 @@ int main(void) {
         CHECK(!strcmp(bb_agent_msg(g_m, 0)->blocks[0].text, "L02 versions edited question"));
     }
 
+    /* L02-N1 (found while fixing QA-L-01): versions learned for one conversation / binding never reach the next one.
+     * A re-bind (account switch, host re-bind) followed by a new conversation must show no version selector. */
+    {
+        fx_server *s2 = fx_new();
+        int shown = 0;
+        fx_set_id_base(s2, 40960);   /* different ids, as another account's server-side ids would be */
+        fx_seed(s2);
+        agent_preview_bind(g_sh, s2);
+        frames(6);
+        bb_agent_new_chat(g_m);
+        frames(4);
+        fx_set_script(s2, FX_SCRIPT_SHORT);
+        CHECK(bb_agent_send(g_m, "L02-N1 first question after a re-bind", NULL) == BBF_OK);
+        { int i; for (i = 0; i < 300 && (bb_agent_busy(g_m) || bb_agent_stream_phase(g_m) != BB_AGS_TERMINAL); i++) { fx_advance(s2, 1); frames(2); } }
+        frames(6);
+        CHECK(bb_agent_versions(g_m, 0, &shown) == 1 && bb_agent_version_branch(g_m, 0) == NULL);
+        CHECK(node("Previous version", 0, 0) < 0 && !has_text("versions known on this device"));
+        agent_preview_bind(g_sh, g_s);
+        frames(6);
+        fx_free(s2);
+    }
+
     /* ================= QA-L-03 transcript follow */
     bb_agent_new_chat(g_m);
     frames(4);

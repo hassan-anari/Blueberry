@@ -437,6 +437,75 @@ int main(void) {
     agent_preview_scope(FX_WS, FX_BRAND);
     tk_frames(sh, 6);
 
+    /* ---- R02 C-04 (QA04-F02): a Not-sent text stays with the new chat it was written in, never in the conversation the
+     * next send creates; recoverable after leaving and returning; Copy / Dismiss end it */
+    {
+        static char big[20001], newer[20001];
+        static const int L4[4][2] = { { 0, 0 }, { 0, 1 }, { 1, 0 }, { 1, 1 } };
+        char made[64];
+        int k;
+        memset(big, 's', 20000); memcpy(big, "R02-SENT ", 9); big[20000] = 0;
+        memset(newer, 'n', 20000); memcpy(newer, "R02-NEWER ", 10); newer[20000] = 0;
+        CHECK(bb_agent_new_chat(m) == BBF_OK);
+        tk_frames(sh, 4);
+        fx_fail_next_create(s, "not_found", 404);
+        CHECK(bb_agent_send(m, big, NULL) == BBF_OK);
+        snprintf(bb_agent_draft(m), BB_AG_TEXT_MAX + 1, "%s", newer);
+        tk_frames(sh, 6);
+        CHECK(!bb_agent_busy(m) && bb_agent_unsent_count(m) == 1);
+        for (k = 0; k < 4; k++) {
+            char nm[96];
+            set_look(sh, &st, L4[k][0], L4[k][1], 1600, 1000);
+            CHECK(find_text(sh, L4[k][0] ? "\xD8\xA7\xD8\xB1\xD8\xB3\xD8\xA7\xD9\x84 \xD9\x86\xD8\xB4\xD8\xAF" : "Not sent"));
+            CHECK(find_text(sh, L4[k][0] ? "\xDA\xA9\xD9\x86\xD8\xA7\xD8\xB1 \xDA\xAF\xD8\xB0\xD8\xA7\xD8\xB4\xD8\xAA\xD9\x86" : "Dismiss"));
+            snprintf(nm, sizeof nm, "R02_C04_not-sent-in-new-chat_%s-%s_1600x1000", L4[k][0] ? "fa" : "en", L4[k][1] ? "light" : "dark");
+            snap(sh, nm);
+        }
+        set_look(sh, &st, 0, 0, 1600, 1000);
+        fx_set_script(s, FX_SCRIPT_SHORT);
+        CHECK(bb_agent_send(m, newer, NULL) == BBF_OK);
+        finish(sh, s);
+        snprintf(made, sizeof made, "%s", bb_agent_selected_id(m));
+        CHECK(made[0] != 0);
+        CHECK(!find_text(sh, "Not sent") && !find_text(sh, "R02-SENT"));   /* QA04-F02: not in the created conversation */
+        snap(sh, "R02_C04_created-conversation-without-old-unsent_en-dark_1600x1000");
+        CHECK(bb_agent_new_chat(m) == BBF_OK);
+        tk_frames(sh, 6);
+        CHECK(find_text(sh, "Not sent"));                                     /* back where it was written */
+        snap(sh, "R02_C04_back-in-new-chat_en-dark_1600x1000");
+        CHECK(click_last(sh, "Dismiss"));
+        tk_frames(sh, 6);
+        CHECK(!find_text(sh, "Not sent") && bb_agent_unsent_count(m) == 0);
+        CHECK(bb_agent_delete(m, made) == BBF_OK);   /* leave the list as the later steps expect */
+        tk_frames(sh, 8);
+        bb_agent_draft(m)[0] = 0;
+    }
+    /* ---- R02 C-05 (QA04-F03): a brand switch while a new-chat create is in flight ends the busy state; the text is
+     * in the origin brand's new-chat draft only; the composer works in both brands */
+    {
+        CHECK(bb_agent_new_chat(m) == BBF_OK);
+        tk_frames(sh, 4);
+        fx_fail_next_create(s, "not_found", 404);   /* its late answer must not reach brand 2 */
+        CHECK(bb_agent_send(m, "R02 in flight at the switch", NULL) == BBF_OK);
+        CHECK(bb_agent_busy(m));
+        agent_preview_scope(FX_WS, FX_BRAND2);
+        tk_frames(sh, 10);
+        CHECK(!bb_agent_busy(m));
+        CHECK(bb_agent_draft(m)[0] == 0 && !find_text(sh, "R02 in flight"));
+        CHECK(!find_text(sh, "Sending..."));
+        snap(sh, "R02_C05_after-brand-switch-mid-create_en-dark_1600x1000");
+        agent_preview_scope(FX_WS, FX_BRAND);
+        tk_frames(sh, 8);
+        CHECK(bb_agent_new_chat(m) == BBF_OK);
+        tk_frames(sh, 4);
+        CHECK(!bb_agent_busy(m) && !strcmp(bb_agent_draft(m), "R02 in flight at the switch"));
+        set_look(sh, &st, 1, 0, 1600, 1000);
+        snap(sh, "R02_C05_back-in-origin-brand-draft-restored_fa-dark_1600x1000");
+        set_look(sh, &st, 0, 0, 1600, 1000);
+        bb_agent_draft(m)[0] = 0;
+        tk_frames(sh, 4);
+    }
+
     /* ---- 14. blocked capability (kill switch) and the minimum size with the rail collapsed */
     fx_set_caps_state(s, "blocked");
     bb_agent_refresh(m);

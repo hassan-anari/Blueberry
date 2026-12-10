@@ -96,10 +96,21 @@ struct bb_agent {
     int pend_nattach;
     char pend_attach[BB_AG_MAX_ATTACH][BB_AG_ID];
     char pend_client_id[BB_AG_ID];
+    char pend_conv[BB_AG_ID];  /* R02: the conversation the pending send belongs to ("" = the new chat it came from) */
     /* C-01: a conversation create whose outcome is unknown (it may exist on the server). The next create in the same
      * scope reuses its client_request_id and Idempotency-Key, which the server deduplicates durably per account
      * (contracts/v1 CreateConversation.client_request_id), so an uncertain create is never duplicated. */
-    char conv_key[BB_AG_ID], conv_key_ws[BB_AG_ID], conv_key_brand[BB_AG_ID];
+    /* R02 C-05: one uncertain-create identity per origin (account + workspace + brand), so a create in another scope
+     * never displaces it; at most BB_AG_CONV_KEYS origins (the oldest is forgotten beyond that). In memory only. */
+    struct { char key[BB_AG_ID], ws[BB_AG_ID], brand[BB_AG_ID], acc[BB_AG_ID]; } conv_keys[16];
+    int nconv_keys;
+    /* R02 C-05: the edit in flight (its text and client id), so a scope change can retain it */
+    char pend_edit_cid[BB_AG_ID], pend_edit_conv[BB_AG_ID];
+    char *pend_edit_text;
+    /* R02 C-04/C-05: retained unsent text, each with its origin (bb_agent.h) */
+    struct bb_ag_unsent { char acc[BB_AG_ID], ws[BB_AG_ID], brand[BB_AG_ID], conv[BB_AG_ID], client_id[BB_AG_ID]; char *text; int state; } *unsent;
+    int nunsent, cap_unsent;
+    char account[BB_AG_ID];
     /* drafts */
     bb_ag_draft drafts[BB_AG_DRAFTS];
     int ndrafts;
@@ -302,6 +313,9 @@ void bb_agent_free(bb_agent *a) {
     }
     msgs_clear(a);
     bb_ag_proposal_free(&a->prop);
+    for (i = 0; i < a->nunsent; i++) free(a->unsent[i].text);
+    free(a->unsent);
+    free(a->pend_edit_text);
     free(a);
 }
 
@@ -310,7 +324,18 @@ static void avail_eval(bb_agent *a) {
     else if (!a->ws[0] || !a->brand[0]) a->avail = BB_AGA_NO_SCOPE;
 }
 
+static void settle_inflight(bb_agent *a);
+static int unsent_sync(bb_agent *a);
+static void run_reset(bb_agent *a) {
+    memset(&a->run, 0, sizeof a->run);
+    a->run.state = BB_AGRUN_NONE;
+    a->run_unknown_send = 0;
+}
+
+void bb_agent_set_account(bb_agent *a, const char *account_id) { scpy(a->account, sizeof a->account, account_id); }
+
 void bb_agent_set_transport(bb_agent *a, const bb_agent_transport *t) {
+    settle_inflight(a);   /* R02 C-05: sign-out / account change settles a send in flight in its origin scope */
     drop_requests_ex(a, 1);
     stream_stop(a);
     if (t && t->submit && t->poll && t->cancel) { a->t = *t; a->has_t = 1; }
@@ -320,9 +345,11 @@ void bb_agent_set_transport(bb_agent *a, const bb_agent_transport *t) {
     a->sel[0] = a->branch[0] = 0;
     a->nbranches = 0;   /* PH04-L02 (L02-N1): device-local versions never outlive the conversation / binding they came from */
     msgs_clear(a);
+    run_reset(a);
     memset(&a->caps, 0, sizeof a->caps);
     a->notice = BB_AGN_NONE;
     avail_eval(a);
+    unsent_sync(a);
     if (a->has_t && a->ws[0] && a->brand[0]) bb_agent_refresh(a);
 }
 const bb_agent_transport *bb_agent_transport_get(const bb_agent *a) { return a->has_t ? &a->t : NULL; }
@@ -331,6 +358,10 @@ void bb_agent_set_scope(bb_agent *a, const char *ws, const char *brand) {
     if (!ws) ws = "";
     if (!brand) brand = "";
     if (!strcmp(ws, a->ws) && !strcmp(brand, a->brand)) return;
+    /* R02 C-05: the old scope's send/create/edit in flight is settled in that scope before anything changes: its text
+     * goes back to that scope's draft (or is retained there), the busy state ends, and a create's identity stays bound
+     * to that scope. Its late answer can no longer reach this model: the request is dropped and gen moves on. */
+    settle_inflight(a);
     drop_requests(a);
     stream_stop(a);
     a->gen++;
@@ -346,8 +377,10 @@ void bb_agent_set_scope(bb_agent *a, const char *ws, const char *brand) {
     a->natt = 0;                       /* consent never crosses a scope */
     a->notice = BB_AGN_NONE;
     a->search[0] = 0;
+    run_reset(a);   /* the old scope's run is not this scope's: it never keeps the composer busy here */
     memset(&a->caps, 0, sizeof a->caps);
     avail_eval(a);
+    unsent_sync(a);
     if (a->has_t && a->ws[0] && a->brand[0]) bb_agent_refresh(a);
 }
 
@@ -449,44 +482,173 @@ static bb_ag_message *pending_echo(bb_agent *a) {
     return NULL;
 }
 
-/* C-01: a send that did not become a server message: its echo leaves the transcript and its text goes back to the
- * draft of the conversation it was sent from ("" = new chat), ahead of anything typed since (newer edits are kept).
- * When both no longer fit in one draft, the echo stays, labelled "not sent" (local_pending 2) with its text
- * copyable, and the newer draft is untouched: nothing the user wrote is lost. */
+/* ------------------------------------------------------------------ R02 C-04/C-05: retained unsent text */
+static bb_ag_block *block_insert(bb_ag_message *m, bb_ag_block *b);
+static int unsent_add(bb_agent *a, const char *conv, const char *client_id, const char *text, int state) {
+    struct bb_ag_unsent *u;
+    int i;
+    for (i = 0; i < a->nunsent; i++)
+        if (!strcmp(a->unsent[i].client_id, client_id) && !strcmp(a->unsent[i].ws, a->ws) && !strcmp(a->unsent[i].brand, a->brand)) return 0;
+    if (a->nunsent == a->cap_unsent) {
+        int nc = a->cap_unsent ? a->cap_unsent * 2 : 4;
+        struct bb_ag_unsent *nu = (struct bb_ag_unsent *)realloc(a->unsent, (size_t)nc * sizeof *nu);
+        if (!nu) return -1;
+        a->unsent = nu;
+        a->cap_unsent = nc;
+    }
+    u = &a->unsent[a->nunsent];
+    memset(u, 0, sizeof *u);
+    u->text = (char *)malloc(strlen(text) + 1);
+    if (!u->text) return -1;
+    memcpy(u->text, text, strlen(text) + 1);
+    scpy(u->acc, sizeof u->acc, a->account);
+    scpy(u->ws, sizeof u->ws, a->ws);
+    scpy(u->brand, sizeof u->brand, a->brand);
+    scpy(u->conv, sizeof u->conv, conv);
+    scpy(u->client_id, sizeof u->client_id, client_id);
+    u->state = state;
+    a->nunsent++;
+    return 0;
+}
+static void unsent_remove(bb_agent *a, int i) {
+    free(a->unsent[i].text);
+    memmove(&a->unsent[i], &a->unsent[i + 1], (size_t)(a->nunsent - i - 1) * sizeof a->unsent[0]);
+    a->nunsent--;
+}
+/* shown only in its origin: same account, workspace, brand and conversation (or the new chat it came from) */
+static int unsent_here(const bb_agent *a, const struct bb_ag_unsent *u) {
+    return a->ws[0] && a->brand[0] && !strcmp(u->acc, a->account) && !strcmp(u->ws, a->ws) && !strcmp(u->brand, a->brand) && !strcmp(u->conv, a->sel);
+}
+static void msg_remove(bb_agent *a, int i) {
+    bb_ag_message_free(&a->msgs[i]);
+    memmove(&a->msgs[i], &a->msgs[i + 1], (size_t)(a->nmsgs - i - 1) * sizeof a->msgs[0]);
+    a->nmsgs--;
+}
+/* Reconciles and shows the retained records of the view: a state-3 record whose client id the server's messages now
+ * carry is resolved (it was applied); the transcript then shows exactly this view's records, after the server's
+ * messages. Never shows a record outside its origin. Idempotent; called whenever the view or its messages change. */
+static int unsent_sync(bb_agent *a) {
+    int i, k, shown = 0, want = 0, same = 1, rec = 0;
+    for (i = 0; i < a->nunsent;) {
+        int done = 0;
+        if (a->unsent[i].state == 3 && unsent_here(a, &a->unsent[i]))
+            for (k = 0; k < a->nmsgs; k++)
+                if (!a->msgs[k].local_pending && !strcmp(a->msgs[k].client_id, a->unsent[i].client_id)) { done = 1; break; }
+        if (done) { unsent_remove(a, i); rec = 1; }
+        else i++;
+    }
+    for (k = 0; k < a->nmsgs; k++) if (a->msgs[k].local_pending >= 2) shown++;
+    for (i = 0; i < a->nunsent; i++) {
+        if (!unsent_here(a, &a->unsent[i])) continue;
+        for (k = 0; k < a->nmsgs; k++)
+            if (a->msgs[k].local_pending == a->unsent[i].state && !strcmp(a->msgs[k].client_id, a->unsent[i].client_id)) break;
+        if (k == a->nmsgs) same = 0;
+        want++;
+    }
+    if (same && shown == want) return rec;
+    for (k = a->nmsgs - 1; k >= 0; k--) if (a->msgs[k].local_pending >= 2) msg_remove(a, k);
+    for (i = 0; i < a->nunsent; i++) {
+        const struct bb_ag_unsent *u = &a->unsent[i];
+        bb_ag_message *m;
+        bb_ag_block b;
+        if (!unsent_here(a, u)) continue;
+        if (a->nmsgs == BB_AG_MAX_MSGS) msg_remove(a, 0);   /* the oldest server message: it is still on the server */
+        m = &a->msgs[a->nmsgs++];
+        memset(m, 0, sizeof *m);
+        scpy(m->id, sizeof m->id, u->client_id);
+        scpy(m->client_id, sizeof m->client_id, u->client_id);
+        scpy(m->conversation_id, sizeof m->conversation_id, u->conv);
+        scpy(m->branch_id, sizeof m->branch_id, a->branch);
+        m->role = BB_AGR_USER;
+        m->status = BB_AGM_FAILED;
+        m->local_pending = u->state;
+        memset(&b, 0, sizeof b);
+        uuid4(b.id);
+        b.kind = BB_AGK_MARKDOWN;
+        scpy(b.kind_name, sizeof b.kind_name, "markdown");
+        b.schema_ok = 1;
+        b.state = BB_AGB_COMPLETE;
+        b.fallback = (char *)calloc(1, 1);
+        bb_ag_block_append(&b, u->text, strlen(u->text));
+        block_insert(m, &b);
+    }
+    return 1;
+}
+int bb_agent_unsent_count(const bb_agent *a) { return a->nunsent; }
+int bb_agent_unsent_resolve(bb_agent *a, const char *client_id) {
+    int i;
+    for (i = 0; client_id && i < a->nunsent; i++)
+        if (unsent_here(a, &a->unsent[i]) && !strcmp(a->unsent[i].client_id, client_id)) {
+            unsent_remove(a, i);
+            unsent_sync(a);
+            return BBF_OK;
+        }
+    return BBF_E_ARG;
+}
+
+/* C-01 (R02: from the pending send's own text and origin, so it also works after navigation cleared the echo): a send
+ * that did not become a server message: its echo leaves the transcript and its text goes back to the draft of the
+ * conversation it was sent from ("" = new chat) in the current (= origin) scope, ahead of anything typed since (newer
+ * edits are kept). When both no longer fit in one draft, the text is retained as "not sent" (C-04: unsent record with
+ * its origin, local_pending 2, copyable) and the newer draft is untouched: nothing the user wrote is lost. */
 static void echo_restore(bb_agent *a) {
     bb_ag_message *m = pending_echo(a);
     bb_ag_draft *d = NULL;
-    const char *t;
-    size_t tl, dl;
-    int i;
-    if (!m) return;
-    t = m->nblocks && m->blocks[0].text ? m->blocks[0].text : "";
+    const char *t = a->pend_text;
+    size_t tl;
+    if (!a->pend_client_id[0]) return;
     tl = strlen(t);
     if (a->ws[0] && a->brand[0]) {
         char keep[BB_AG_ID];
         scpy(keep, sizeof keep, a->sel);
-        scpy(a->sel, sizeof a->sel, m->conversation_id);
+        scpy(a->sel, sizeof a->sel, a->pend_conv);
         d = draft_for(a, 1);
         scpy(a->sel, sizeof a->sel, keep);
     }
     {
         char *dr = d ? d->text : a->scratch_draft;
-        dl = strlen(dr);
+        size_t dl = strlen(dr);
         if (dl && !strcmp(dr, t)) {
             /* the same text is already back in the composer */
         } else if (tl + (dl ? 1 + dl : 0) > BB_AG_TEXT_MAX) {
-            m->local_pending = 2;
-            m->status = BB_AGM_FAILED;
-            return;
+            if (!a->ws[0] || !a->brand[0] || unsent_add(a, a->pend_conv, a->pend_client_id, t, 2) != 0) {
+                if (m) { m->local_pending = 2; m->status = BB_AGM_FAILED; }   /* no memory / no scope: keep the echo itself */
+                a->pend_client_id[0] = 0;
+                return;
+            }
         } else {
             if (dl) { memmove(dr + tl + 1, dr, dl + 1); dr[tl] = '\n'; memcpy(dr, t, tl); }
             else memcpy(dr, t, tl + 1);
         }
     }
-    i = (int)(m - a->msgs);
-    bb_ag_message_free(m);
-    memmove(&a->msgs[i], &a->msgs[i + 1], (size_t)(a->nmsgs - i - 1) * sizeof a->msgs[0]);
-    a->nmsgs--;
+    if (m) msg_remove(a, (int)(m - a->msgs));
+    a->pend_client_id[0] = 0;
+    unsent_sync(a);
+}
+
+/* R02 C-05: the scope (or the sign-in) changes while a send, create or edit is in flight. Called in the old scope,
+ * before its requests are dropped. A send already posted may have reached the server: it is retained as "not
+ * confirmed" (3) in its conversation, never re-sent, and reconciled when that conversation's messages show it. A create
+ * or upload in flight never posted the message: its text goes back to the origin draft (C-01), and the create's
+ * identity (conv_keys, per account + workspace + brand) stays for the next create there. */
+static void settle_inflight(bb_agent *a) {
+    if (!a->inflight_mut) return;
+    if (rq_pending(a, RQ_SEND) && a->pend_client_id[0]) {
+        bb_ag_message *m = pending_echo(a);
+        if (a->ws[0] && a->brand[0] && unsent_add(a, a->pend_conv, a->pend_client_id, a->pend_text, 3) == 0) {
+            if (m) msg_remove(a, (int)(m - a->msgs));
+        } else {
+            echo_restore(a);
+        }
+        a->pend_client_id[0] = 0;
+    } else if (rq_pending(a, RQ_EDIT) && a->pend_edit_text) {
+        if (a->ws[0] && a->brand[0]) unsent_add(a, a->pend_edit_conv, a->pend_edit_cid, a->pend_edit_text, 3);
+    } else {
+        echo_restore(a);
+    }
+    free(a->pend_edit_text);
+    a->pend_edit_text = NULL;
+    a->inflight_mut = 0;
 }
 
 char *bb_agent_draft(bb_agent *a) {
@@ -563,6 +725,7 @@ int bb_agent_select(bb_agent *a, const char *conv_id) {
     a->branch[0] = 0;
     for (i = 0; i < a->nconvs; i++)
         if (!strcmp(a->convs[i].id, conv_id)) { scpy(a->branch, sizeof a->branch, a->convs[i].active_branch); known_branch(a, a->branch); }
+    unsent_sync(a);   /* R02 C-04: this view's retained unsent text (the new chat's at once; a conversation's after its load too) */
     if (!conv_id[0]) return BBF_OK;
     return load_messages(a, RQ_MSGS);
 }
@@ -900,6 +1063,7 @@ static void on_msgs(bb_agent *a, const bbf_api_response *rs) {
     a->msgs_loading = 0;
     if (rs->status != BBF_OK || !rs->body) { notice_from_done(a, rs); return; }
     if (parse_messages(a, rs, 1) == 0) attach_latest_run(a);
+    unsent_sync(a);
 }
 
 static void on_run_snap(bb_agent *a, const bbf_api_response *rs) {
@@ -991,6 +1155,7 @@ static void on_send_accepted(bb_agent *a, const bbf_api_response *rs, int kind) 
     const bj_val *o;
     char conv[BB_AG_ID] = "", branch[BB_AG_ID] = "", run[BB_AG_ID] = "";
     a->inflight_mut = 0;
+    if (kind == RQ_EDIT) { free(a->pend_edit_text); a->pend_edit_text = NULL; }
     if (rs->status != BBF_OK || !rs->body) {
         if (rs->outcome_unknown) {   /* may have reached the server: read state first, never re-POST blindly */
             a->run_unknown_send = 1;
@@ -1003,6 +1168,7 @@ static void on_send_accepted(bb_agent *a, const bbf_api_response *rs, int kind) 
         if (kind == RQ_SEND) echo_restore(a);   /* the local pending message did not reach the server: its text back to the draft */
         return;
     }
+    if (kind == RQ_SEND) a->pend_client_id[0] = 0;   /* accepted: its echo becomes the server's message, nothing to restore */
     d = bj_parse(rs->body, rs->body_len, 16, &e);
     if (!d) return;
     o = bj_root(d);
@@ -1034,6 +1200,37 @@ static void on_send_accepted(bb_agent *a, const bbf_api_response *rs, int kind) 
     }
 }
 
+/* R02 C-04: the answer to a send or edit arrives after the user moved to another conversation of the same scope. The
+ * composer is free again. Accepted: the message is on the server and shows on return. Refused: the text goes back to
+ * its own conversation's draft (or is retained there as not sent). Unknown: retained there as not confirmed and
+ * reconciled on return; never re-sent. Nothing is shown in, or written to, the conversation now on screen. */
+static int conv_key_find(const bb_agent *a) {
+    int i;
+    for (i = 0; i < a->nconv_keys; i++)
+        if (!strcmp(a->conv_keys[i].ws, a->ws) && !strcmp(a->conv_keys[i].brand, a->brand) && !strcmp(a->conv_keys[i].acc, a->account)) return i;
+    return -1;
+}
+static void conv_key_forget(bb_agent *a) {
+    int i = conv_key_find(a);
+    if (i < 0) return;
+    memmove(&a->conv_keys[i], &a->conv_keys[i + 1], (size_t)(a->nconv_keys - i - 1) * sizeof a->conv_keys[0]);
+    a->nconv_keys--;
+}
+
+static void on_send_elsewhere(bb_agent *a, const bbf_api_response *rs, int kind) {
+    int ok = rs->status == BBF_OK && rs->body;
+    a->inflight_mut = 0;
+    if (kind == RQ_SEND && a->pend_client_id[0]) {
+        if (ok) a->pend_client_id[0] = 0;
+        else if (rs->outcome_unknown) { unsent_add(a, a->pend_conv, a->pend_client_id, a->pend_text, 3); a->pend_client_id[0] = 0; }
+        else echo_restore(a);
+    } else if (kind == RQ_EDIT && a->pend_edit_text && !ok && rs->outcome_unknown) {
+        unsent_add(a, a->pend_edit_conv, a->pend_edit_cid, a->pend_edit_text, 3);
+    }
+    if (kind == RQ_EDIT) { free(a->pend_edit_text); a->pend_edit_text = NULL; }
+    unsent_sync(a);
+}
+
 static int do_send(bb_agent *a);
 
 static void on_conv_create(bb_agent *a, const bbf_api_response *rs) {
@@ -1043,13 +1240,13 @@ static void on_conv_create(bb_agent *a, const bbf_api_response *rs) {
          * Otherwise it may exist: keep the key for the next create in this scope (idempotent replay). Either way the
          * message was never sent: its echo leaves and its text returns to the new-chat draft. */
         int definitive = rs->status != BBF_OK && !rs->outcome_unknown && rs->http_status >= 400 && rs->http_status < 500 && rs->http_status != 408;
-        if (definitive) a->conv_key[0] = 0;
+        if (definitive) conv_key_forget(a);
         a->inflight_mut = 0;
         notice_from_done(a, rs);
         echo_restore(a);
         return;
     }
-    a->conv_key[0] = 0;   /* the create is settled: this conversation is the one the key names */
+    conv_key_forget(a);   /* the create is settled: this conversation is the one the key names */
     if (strcmp(c.workspace_id, a->ws) || strcmp(c.brand_id, a->brand)) { a->inflight_mut = 0; echo_restore(a); return; }
     if (a->nconvs < BB_AG_MAX_CONVS) { memmove(&a->convs[1], &a->convs[0], (size_t)a->nconvs * sizeof c); a->convs[0] = c; a->nconvs++; }
     {   /* the new-chat draft moves to the conversation it created */
@@ -1063,6 +1260,7 @@ static void on_conv_create(bb_agent *a, const bbf_api_response *rs) {
     {   /* C-01: only the pending echo of this send belongs to this conversation now */
         bb_ag_message *e = pending_echo(a);
         if (e) { scpy(e->conversation_id, BB_AG_ID, c.id); scpy(e->branch_id, BB_AG_ID, c.active_branch); }
+        scpy(a->pend_conv, sizeof a->pend_conv, c.id);   /* R02: the send now belongs to the conversation it created */
     }
     do_send(a);
 }
@@ -1462,6 +1660,7 @@ int bb_agent_send(bb_agent *a, const char *text, const bb_ag_send_opts *o) {
     a->pend_nattach = 0;
     for (i = 0; o && i < o->nattach && i < BB_AG_MAX_ATTACH; i++) scpy(a->pend_attach[a->pend_nattach++], BB_AG_ID, o->attach[i]);
     uuid4(a->pend_client_id);
+    scpy(a->pend_conv, sizeof a->pend_conv, a->sel);
     /* local echo: an explicit, unsent-until-acknowledged user message */
     m = &a->msgs[a->nmsgs < BB_AG_MAX_MSGS ? a->nmsgs++ : (bb_ag_message_free(&a->msgs[0]), memmove(&a->msgs[0], &a->msgs[1], (size_t)(BB_AG_MAX_MSGS - 1) * sizeof a->msgs[0]), BB_AG_MAX_MSGS - 1)];
     memset(m, 0, sizeof *m);
@@ -1503,13 +1702,18 @@ static int send_after_uploads(bb_agent *a) {
     a->natt = 0;   /* the composer's chips are consumed by this message */
     if (!a->sel[0]) {   /* new chat: create the conversation in the active scope, then send */
         char body[512], key[BB_AG_ID];
-        if (a->conv_key[0] && !strcmp(a->conv_key_ws, a->ws) && !strcmp(a->conv_key_brand, a->brand)) {
-            scpy(key, sizeof key, a->conv_key);   /* C-01: replay the uncertain create, never a second one */
+        int ck = conv_key_find(a);
+        if (ck >= 0) {
+            scpy(key, sizeof key, a->conv_keys[ck].key);   /* C-01: replay the uncertain create, never a second one */
         } else {
+            int n = (int)(sizeof a->conv_keys / sizeof a->conv_keys[0]);
+            if (a->nconv_keys == n) { memmove(&a->conv_keys[0], &a->conv_keys[1], (size_t)(n - 1) * sizeof a->conv_keys[0]); a->nconv_keys--; }
             uuid4(key);
-            scpy(a->conv_key, sizeof a->conv_key, key);
-            scpy(a->conv_key_ws, sizeof a->conv_key_ws, a->ws);
-            scpy(a->conv_key_brand, sizeof a->conv_key_brand, a->brand);
+            ck = a->nconv_keys++;
+            scpy(a->conv_keys[ck].key, BB_AG_ID, key);
+            scpy(a->conv_keys[ck].ws, BB_AG_ID, a->ws);
+            scpy(a->conv_keys[ck].brand, BB_AG_ID, a->brand);
+            scpy(a->conv_keys[ck].acc, BB_AG_ID, a->account);   /* R02: never replayed under another account */
         }
         snprintf(body, sizeof body, "{\"client_request_id\":\"%s\",\"scope\":{\"workspace_id\":\"%s\",\"brand_id\":\"%s\"},\"title\":null,\"content_id\":null}",
                  key, a->ws, a->brand);
@@ -1548,6 +1752,13 @@ int bb_agent_edit(bb_agent *a, const char *message_id, const char *text) {
     a->inflight_mut = 1;
     rc = post(a, RQ_EDIT, a->sel, 0, path, body, NULL, 0);
     if (rc != BBF_OK) a->inflight_mut = 0;
+    else {   /* R02 C-05: kept until the edit is answered, so a scope change can retain it */
+        free(a->pend_edit_text);
+        a->pend_edit_text = (char *)malloc(strlen(text) + 1);
+        if (a->pend_edit_text) memcpy(a->pend_edit_text, text, strlen(text) + 1);
+        scpy(a->pend_edit_cid, sizeof a->pend_edit_cid, cid);
+        scpy(a->pend_edit_conv, sizeof a->pend_edit_conv, a->sel);
+    }
     free(txt);
     free(body);
     return rc;
@@ -1705,6 +1916,7 @@ static void on_done(bb_agent *a, rq *q, const bbf_api_event *ev) {
         case RQ_MSG_SNAP: if (!strcmp(q->ref, a->sel)) { if (a->phase == BB_AGS_SNAPSHOT_MSGS) on_msg_snap(a, rs); else if (rs->status == BBF_OK) parse_messages(a, rs, 0); } break;
         case RQ_SEND: case RQ_EDIT: case RQ_REGEN: case RQ_RETRY:
             if (!strcmp(q->ref, a->sel) || kind == RQ_RETRY) on_send_accepted(a, rs, kind);
+            else on_send_elsewhere(a, rs, kind);
             break;
         case RQ_RUN_SNAP: if (!strcmp(q->ref, a->run.id) && a->phase == BB_AGS_SNAPSHOT_RUN) on_run_snap(a, rs); break;
         case RQ_POLL_RUN:   /* degraded snapshot polling: state only; never resubscribes on its own */
@@ -1798,6 +2010,7 @@ int bb_agent_tick(bb_agent *a, double now) {
         else snapshot_run(a);
     }
     if (a->retry_at > 0 && now >= a->retry_at) { a->retry_at = 0; changed = 1; }
+    if (unsent_sync(a)) changed = 1;   /* R02 C-04: after any transcript reload */
     return changed;
 }
 

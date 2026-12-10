@@ -55,6 +55,7 @@ typedef struct bb_agent_view {
     int follow;                    /* 1: the transcript follows new output (user near the bottom) */
     float last_scroll_h;
     unsigned copied_frames;
+    char unsent_resolve[BB_AG_ID];   /* R02 C-04: the retained unsent message the user copied or dismissed */
     int mode_index;
     unsigned long last_sig[2];
     int pin_frames[2];             /* frames left to keep the end of the transcript in view after new output */
@@ -236,12 +237,16 @@ static void host_bind(bb_shell *sh, bb_agent_view *v) {
     g_ag_wake_pending = 0;
     signed_in = h->identity && h->identity(h->user, acc, dev);
     if (signed_in && (!v->host_bound || strcmp(acc, v->account_id) != 0)) {
+        /* R02 C-05: the old account's work in flight settles under that account first; then the new account binds */
+        if (v->host_bound) bb_agent_set_transport(v->m, NULL);
+        bb_agent_set_account(v->m, acc);
         bb_agent_set_transport(v->m, h->transport);   /* a new account drops the old one's in-flight requests */
         snprintf(v->account_id, sizeof v->account_id, "%s", acc);
         snprintf(v->device_id, sizeof v->device_id, "%s", dev);
         v->host_bound = 1;
     } else if (!signed_in && v->host_bound) {
         bb_agent_set_transport(v->m, NULL);   /* signed out: AGENT-01 explains it (OV-07), nothing is retried */
+        bb_agent_set_account(v->m, "");       /* retained text stays with the account that wrote it (C-05) */
         v->account_id[0] = v->device_id[0] = 0;
         v->host_bound = 0;
     }
@@ -262,6 +267,7 @@ void bb_shell_agent_tick(bb_shell *sh) {
     }
     v->fb_field = v->fb_search = 0;   /* rebuilt by this frame's composer / rail */
     host_bind(sh, v);
+    if (v->unsent_resolve[0]) { bb_agent_unsent_resolve(v->m, v->unsent_resolve); v->unsent_resolve[0] = 0; cui_request_redraw(sh->ui); }
     bb_agent_set_scope(v->m, ws ? ws->open_ws : "", ws ? ws->open_brand : "");
     if (bb_agent_tick(v->m, cui_time(sh->ui))) cui_request_redraw(sh->ui);
     /* R5 / F-M1-03: the controller runs here, every frame and whatever route is shown (navigation away from AGENT-01,
@@ -884,9 +890,15 @@ static void user_message(bb_shell *sh, const bb_ag_message *m, int idx, float ma
             cui_row(sh->ui, .gap = 2, .align = CUI_ALIGN_CENTER) {
                 cui_spacer(sh->ui);
                 if (m->local_pending == 1) muted(sh, T(sh, "sending"), 12);
-                if (m->local_pending == 2) {   /* C-01: refused and its text did not fit back into the draft */
-                    muted(sh, T(sh, "not_sent"), 12);
-                    if (ibtn(sh, "copy", CUI_ICON_COPY, T(sh, "copy"), false)) { cui_set_clipboard_text(sh->ui, text); v->copied_frames = 90; }
+                if (m->local_pending >= 2) {   /* C-01/C-04: not sent (2) or not confirmed (3, C-05): retained in its origin */
+                    muted(sh, T(sh, m->local_pending == 2 ? "not_sent" : "not_confirmed"), 12);
+                    /* copying or dismissing ends its retention; applied in the next tick, never while this row paints */
+                    if (ibtn(sh, "copy", CUI_ICON_COPY, T(sh, "copy"), false)) {
+                        cui_set_clipboard_text(sh->ui, text);
+                        v->copied_frames = 90;
+                        snprintf(v->unsent_resolve, sizeof v->unsent_resolve, "%s", m->client_id);
+                    }
+                    if (ibtn(sh, "dismiss", CUI_ICON_X, T(sh, "dismiss"), false)) snprintf(v->unsent_resolve, sizeof v->unsent_resolve, "%s", m->client_id);
                 }
                 versions_row(sh, idx);
                 if (!m->local_pending && !editing) {

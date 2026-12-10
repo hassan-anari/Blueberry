@@ -137,7 +137,11 @@ typedef struct bb_ag_message {
     int nblocks, cap_blocks;
     int nattach;
     char attach[BB_AG_MAX_ATTACH][BB_AG_ID];
-    int local_pending;         /* 1: sent from this device, not yet acknowledged by the server */
+    int local_pending;         /* 1: sent from this device, not yet acknowledged by the server; 2 (C-01/C-04): not sent,
+                                * its text retained (did not fit back into its draft); 3 (C-05): a send or edit whose
+                                * outcome is not confirmed (the scope changed while it was in flight). 2 and 3 are shown
+                                * only in their origin scope + conversation (or new chat) until copied, dismissed or
+                                * reconciled (bb_agent_unsent_*). */
 } bb_ag_message;
 
 typedef struct bb_ag_conv {
@@ -325,6 +329,15 @@ int bb_agent_retry_allowed(const bb_agent *a);
 
 /* drafts (per scope + conversation; "" conversation = the new-chat draft of the scope) */
 char *bb_agent_draft(bb_agent *a);            /* writable buffer of the visible draft (BB_AG_TEXT_MAX + 1) */
+/* PH04-AB-INT01-R02 C-04/C-05: retained unsent text. A refused send whose text does not fit back into its draft (2),
+ * and a send or edit still in flight when the scope or sign-in changed (3), are kept by the model with their origin:
+ * account, workspace, brand and conversation ("" = the new chat they were sent from). They are shown only there,
+ * survive transcript reloads, navigation and scope switches, and leave only when the user copies or dismisses them
+ * (resolve) or, for 3, when the server's messages show the same client id (reconciled). In memory for the process
+ * lifetime only: never written to disk, never re-sent by the model. */
+void bb_agent_set_account(bb_agent *a, const char *account_id);   /* the signed-in account ("" none); call before set_transport */
+int bb_agent_unsent_count(const bb_agent *a);                     /* every retained record, in every scope */
+int bb_agent_unsent_resolve(bb_agent *a, const char *client_id);  /* copied or dismissed: forgets it (BBF_E_ARG if unknown) */
 
 /* proposals (OV-04) */
 int bb_agent_proposal_open(bb_agent *a, const char *proposal_id, const char *expected_digest);

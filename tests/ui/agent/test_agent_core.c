@@ -779,6 +779,238 @@ static void test_c01_create_refused(void) {
     fx_free(s);
 }
 
+/* ---- PH04-AB-INT01-R02 C-04 / C-05 (QA04-F02, QA04-F03) */
+static int shown_unsent(const bb_agent *a, int state, const char *text) {
+    int i, n = 0;
+    for (i = 0; i < bb_agent_msg_count(a); i++) {
+        const bb_ag_message *m = bb_agent_msg(a, i);
+        if (m->local_pending != state) continue;
+        if (text && !(m->nblocks && m->blocks[0].text && !strcmp(m->blocks[0].text, text))) continue;
+        if (strcmp(m->conversation_id, bb_agent_selected_id(a))) { fprintf(stderr, "unsent shown in another conversation\n"); return -1; }
+        n++;
+    }
+    return n;
+}
+static const char *first_conv(bb_agent *a, const char *not_this) {
+    int i;
+    for (i = 0; i < bb_agent_conv_count(a); i++) if (!not_this || strcmp(bb_agent_conv(a, i)->id, not_this)) return bb_agent_conv(a, i)->id;
+    return "";
+}
+static void fill(char *b, size_t n, char c, const char *head) {
+    size_t h = strlen(head);
+    memset(b, c, n);
+    memcpy(b, head, h);
+    b[n] = 0;
+}
+static void test_r02_c04_unsent(void) {
+    static char sent[20001], newer[20001];
+    fx_server *s = fx_new();
+    bb_agent *a;
+    char conv_x[BB_AG_ID], conv_y[BB_AG_ID];
+    const bb_ag_message *m;
+    int i, sends0;
+    fx_seed(s);
+    a = client(s);
+    fill(sent, 20000, 's', "SENT-START ");
+    fill(newer, 20000, 'n', "NEWER-START ");
+    /* D2: the create is refused while a newer draft too big to share one draft with the sent text was typed */
+    CHECK(bb_agent_new_chat(a) == BBF_OK);
+    pump(a, 2);
+    fx_fail_next_create(s, "not_found", 404);
+    CHECK(bb_agent_send(a, sent, NULL) == BBF_OK);
+    snprintf(bb_agent_draft(a), BB_AG_TEXT_MAX + 1, "%s", newer);
+    pump(a, 4);
+    CHECK(!bb_agent_busy(a));
+    CHECK(bb_agent_unsent_count(a) == 1);
+    CHECK(shown_unsent(a, 2, sent) == 1);                       /* Not sent, byte-exact, in the new chat it came from */
+    CHECK(!strcmp(bb_agent_draft(a), newer));                   /* the newer draft untouched */
+    /* the newer draft is sent: it creates conversation X; the old unsent text never appears there (QA04-F02) */
+    sends0 = fx_get_stats(s)->sends;
+    CHECK(bb_agent_send(a, newer, NULL) == BBF_OK);
+    pump_until_idle(a, s);
+    snprintf(conv_x, sizeof conv_x, "%s", bb_agent_selected_id(a));
+    CHECK(conv_x[0] != 0);
+    CHECK(fx_get_stats(s)->sends == sends0 + 1);
+    CHECK(shown_unsent(a, 2, NULL) == 0);
+    for (i = 0; i < bb_agent_msg_count(a); i++) CHECK(!strstr(bb_agent_msg(a, i)->nblocks && bb_agent_msg(a, i)->blocks[0].text ? bb_agent_msg(a, i)->blocks[0].text : "", "SENT-START"));
+    CHECK(bb_agent_unsent_count(a) == 1);                       /* still retained */
+    /* leave and return: other conversation, X again (transcript reloads), then the new chat it came from */
+    snprintf(conv_y, sizeof conv_y, "%s", first_conv(a, conv_x));
+    CHECK(bb_agent_select(a, conv_y) == BBF_OK);
+    pump(a, 6);
+    CHECK(shown_unsent(a, 2, NULL) == 0);
+    CHECK(bb_agent_select(a, conv_x) == BBF_OK);
+    pump(a, 6);
+    CHECK(shown_unsent(a, 2, NULL) == 0);
+    CHECK(bb_agent_new_chat(a) == BBF_OK);
+    pump(a, 2);
+    CHECK(shown_unsent(a, 2, sent) == 1);                       /* recoverable where it was written */
+    /* a scope switch and back keeps it */
+    bb_agent_set_scope(a, FX_WS, FX_BRAND2);
+    pump(a, 4);
+    CHECK(shown_unsent(a, 2, NULL) == 0);
+    bb_agent_set_scope(a, FX_WS, FX_BRAND);
+    pump(a, 4);
+    CHECK(bb_agent_new_chat(a) == BBF_OK);
+    pump(a, 2);
+    CHECK(shown_unsent(a, 2, sent) == 1);
+    /* copied or dismissed: it leaves */
+    m = NULL;
+    for (i = 0; i < bb_agent_msg_count(a); i++) if (bb_agent_msg(a, i)->local_pending == 2) m = bb_agent_msg(a, i);
+    CHECK(m && bb_agent_unsent_resolve(a, m->client_id) == BBF_OK);
+    CHECK(bb_agent_unsent_count(a) == 0 && shown_unsent(a, 2, NULL) == 0);
+    pump(a, 10);
+    CHECK(shown_unsent(a, 2, NULL) == 0);
+    /* navigation while a send is in flight: refused after the user moved to Y. The composer is free, the text goes back
+     * to X's draft (not Y's) and nothing is shown in Y */
+    CHECK(bb_agent_select(a, conv_x) == BBF_OK);
+    pump(a, 6);
+    bb_agent_draft(a)[0] = 0;
+    fx_fail_next_send(s, "not_found", 404, -1);
+    CHECK(bb_agent_send(a, "nav refused", NULL) == BBF_OK);
+    CHECK(bb_agent_select(a, conv_y) == BBF_OK);
+    bb_agent_draft(a)[0] = 0;
+    pump(a, 6);
+    CHECK(!bb_agent_busy(a));
+    CHECK(bb_agent_draft(a)[0] == 0);
+    CHECK(shown_unsent(a, 2, NULL) == 0);
+    CHECK(bb_agent_select(a, conv_x) == BBF_OK);
+    pump(a, 6);
+    CHECK(!strcmp(bb_agent_draft(a), "nav refused"));
+    bb_agent_draft(a)[0] = 0;
+    /* navigation while a send is in flight and accepted: shown once in X on return, nothing retained */
+    sends0 = fx_get_stats(s)->sends;
+    CHECK(bb_agent_send(a, "nav accepted", NULL) == BBF_OK);
+    CHECK(bb_agent_select(a, conv_y) == BBF_OK);
+    pump(a, 6);
+    CHECK(!bb_agent_busy(a) && bb_agent_unsent_count(a) == 0);
+    pump_until_idle(a, s);
+    CHECK(bb_agent_select(a, conv_x) == BBF_OK);
+    pump(a, 8);
+    {
+        int n = 0;
+        for (i = 0; i < bb_agent_msg_count(a); i++) {
+            const bb_ag_message *x = bb_agent_msg(a, i);
+            if (x->role == BB_AGR_USER && x->nblocks && x->blocks[0].text && !strcmp(x->blocks[0].text, "nav accepted")) n++;
+        }
+        CHECK(n == 1);
+    }
+    CHECK(fx_get_stats(s)->sends == sends0 + 1);
+    bb_agent_free(a);
+    fx_free(s);
+}
+
+static void test_r02_c05_scope(void) {
+    fx_server *s = fx_new();
+    bb_agent *a;
+    bb_agent_transport t;
+    char conv_x[BB_AG_ID];
+    int created0, posts0, sends0;
+    fx_seed(s);
+    t = fx_transport(s);
+    a = client(s);
+    /* D6: brand switch while a new-chat create is in flight (the create reached the server; its answer never arrives) */
+    CHECK(bb_agent_new_chat(a) == BBF_OK);
+    pump(a, 2);
+    created0 = fx_get_stats(s)->convs_created;
+    posts0 = fx_get_stats(s)->conv_posts;
+    sends0 = fx_get_stats(s)->sends;
+    CHECK(bb_agent_send(a, "D6 in flight", NULL) == BBF_OK);
+    CHECK(bb_agent_busy(a));
+    bb_agent_set_scope(a, FX_WS, FX_BRAND2);
+    CHECK(!bb_agent_busy(a));                                  /* QA04-F03: not busy for good */
+    pump(a, 20);                                               /* the old create's late answer: never applied here */
+    CHECK(!bb_agent_busy(a));
+    CHECK(bb_agent_draft(a)[0] == 0);
+    CHECK(bb_agent_msg_count(a) == 0 || shown_unsent(a, 2, NULL) == 0);
+    CHECK(bb_agent_selected_id(a)[0] == 0);
+    {   /* brand 2 works, with its own identity */
+        int c2 = fx_get_stats(s)->convs_created;
+        CHECK(bb_agent_send(a, "D6 brand2", NULL) == BBF_OK);
+        pump_until_idle(a, s);
+        CHECK(fx_get_stats(s)->convs_created == c2 + 1);
+        CHECK(bb_agent_selected_id(a)[0] != 0);
+    }
+    /* back to brand 1: the text is in its new-chat draft, and the next send replays the same create */
+    bb_agent_set_scope(a, FX_WS, FX_BRAND);
+    pump(a, 4);
+    CHECK(bb_agent_new_chat(a) == BBF_OK);
+    CHECK(!strcmp(bb_agent_draft(a), "D6 in flight"));
+    CHECK(!bb_agent_busy(a));
+    CHECK(bb_agent_send(a, "D6 in flight", NULL) == BBF_OK);
+    pump_until_idle(a, s);
+    CHECK(fx_get_stats(s)->conv_posts == posts0 + 3);         /* brand1 create, brand2 create, brand1 replay */
+    CHECK(fx_get_stats(s)->convs_created == created0 + 2);    /* the replay reused brand 1's conversation */
+    CHECK(fx_get_stats(s)->sends == sends0 + 2);              /* each message sent once */
+    snprintf(conv_x, sizeof conv_x, "%s", bb_agent_selected_id(a));
+    /* workspace switch while a message send is in flight in X: retained there as not confirmed, never re-sent;
+     * reconciled on return because the server shows its client id */
+    bb_agent_draft(a)[0] = 0;
+    sends0 = fx_get_stats(s)->sends;
+    CHECK(bb_agent_send(a, "C05 send in flight", NULL) == BBF_OK);
+    bb_agent_set_scope(a, "7a2b3c4d-0000-4000-8000-000000000001", FX_BRAND);
+    CHECK(!bb_agent_busy(a));
+    CHECK(bb_agent_unsent_count(a) == 1);
+    pump(a, 20);
+    CHECK(bb_agent_msg_count(a) == 0);                        /* nothing of the old scope shown */
+    CHECK(bb_agent_draft(a)[0] == 0);
+    bb_agent_set_scope(a, FX_WS, FX_BRAND);
+    pump(a, 4);
+    CHECK(bb_agent_select(a, conv_x) == BBF_OK);
+    pump_until_idle(a, s);
+    CHECK(bb_agent_unsent_count(a) == 0);                     /* reconciled: the server has it */
+    CHECK(shown_unsent(a, 3, NULL) == 0);
+    CHECK(fx_get_stats(s)->sends == sends0 + 1);              /* sent once, never resent */
+    CHECK(bb_agent_draft(a)[0] == 0);
+    /* sign-out while a create is in flight, then sign back in: not busy, text back in the new-chat draft, replay */
+    bb_agent_set_account(a, "acc-A");
+    CHECK(bb_agent_new_chat(a) == BBF_OK);
+    pump(a, 2);
+    bb_agent_draft(a)[0] = 0;
+    created0 = fx_get_stats(s)->convs_created;
+    CHECK(bb_agent_send(a, "C05 sign-out", NULL) == BBF_OK);
+    bb_agent_set_transport(a, NULL);
+    CHECK(!bb_agent_busy(a));
+    bb_agent_set_account(a, "");
+    pump(a, 10);
+    bb_agent_set_account(a, "acc-A");
+    bb_agent_set_transport(a, &t);
+    pump(a, 6);
+    CHECK(bb_agent_new_chat(a) == BBF_OK);
+    CHECK(!strcmp(bb_agent_draft(a), "C05 sign-out"));
+    CHECK(bb_agent_send(a, "C05 sign-out", NULL) == BBF_OK);
+    pump_until_idle(a, s);
+    CHECK(fx_get_stats(s)->convs_created == created0 + 1);    /* one conversation: the replay reused it */
+    /* account isolation: a not-sent record of account A is never shown to account B in the same scope */
+    {
+        static char big[20001], nw[20001];
+        fill(big, 20000, 'a', "ACC-A ");
+        fill(nw, 20000, 'b', "ACC-A-NEWER ");
+        CHECK(bb_agent_new_chat(a) == BBF_OK);
+        pump(a, 2);
+        bb_agent_draft(a)[0] = 0;
+        fx_fail_next_create(s, "not_found", 404);
+        CHECK(bb_agent_send(a, big, NULL) == BBF_OK);
+        snprintf(bb_agent_draft(a), BB_AG_TEXT_MAX + 1, "%s", nw);
+        pump(a, 4);
+        CHECK(shown_unsent(a, 2, big) == 1);
+        bb_agent_set_transport(a, NULL);
+        bb_agent_set_account(a, "acc-B");
+        bb_agent_set_transport(a, &t);
+        pump(a, 6);
+        CHECK(bb_agent_new_chat(a) == BBF_OK);
+        CHECK(shown_unsent(a, 2, NULL) == 0);
+        bb_agent_set_transport(a, NULL);
+        bb_agent_set_account(a, "acc-A");
+        bb_agent_set_transport(a, &t);
+        pump(a, 6);
+        CHECK(bb_agent_new_chat(a) == BBF_OK);
+        CHECK(shown_unsent(a, 2, big) == 1);
+    }
+    bb_agent_free(a);
+    fx_free(s);
+}
+
 int main(void) {
     test_jcs();
     test_utf8();
@@ -789,6 +1021,8 @@ int main(void) {
     test_cancel_terminal();
     test_problems();
     test_c01_create_refused();
+    test_r02_c04_unsent();
+    test_r02_c05_scope();
     test_scope_drafts_branches();
     test_proposals();
     test_downloads();

@@ -9,7 +9,12 @@ identical). Binding decisions: DECISIONS_M1.md (OD-AB-01..16 as amended by A/B/C
 |---|---|
 | `a1516c3` | R1 ledger hardening, workspace adapter, execute/confirm/cancel with B0..B5 crash points; R2/R3 `test_bridge`; server golden test; F-M1-01 |
 | `2594400` | R4 Agent transport through the online composition (IR-L-01/02, no public ABI change); phase03-e2e step 18 |
-| (this record) | docs: implementation, evidence, handoff, acceptance status |
+| `1609940`, `ec5147a` | R5 part (block kind), records; shutdown wake fix |
+| `bb72e3a` | R5 bridge controller, owner hooks in `bb_agent`, shell card, embedded help index, `test_bridge_ctl` |
+| `2250c15` | R6/R7 phase03-e2e steps (real backend, MockProvider) |
+| `37e5239`, `616ae17` | G-WIN-E2E: `phase04-win-agent-e2e` (INT02 R5 arrangement reused, test-only) |
+| `4c78929` | F-M1-05 fix (event struct headers before poll) |
+| (final records) | docs: implementation, evidence, handoff, acceptance status (SHA in the PR description) |
 
 ## R1 — checkpoint recovery and review
 
@@ -109,6 +114,99 @@ No public native ABI change (no `include/bbf` edit; `bbf_ui_context` untouched).
 index) were refused as "nesting too deep". One-line fix (decrement on the empty early return); regression check in
 `test_bridge`. Owner A-CORE informed through this record.
 
-## Not done in this continuation (see HANDOFF.md for exact obligations)
-R5 local_action block parsing/card/confirmation/execution in the shell; R6 product round trip; R7 deterministic-provider
-run E2E producing a `local_action`; Windows real-backend acceptance (G-WIN-E2E).
+## R5 — operational Agent controller
+
+### Placement and ownership
+`src/ui/agent/bb_bridge_ctl.{h,c}` (portable C99, no toolkit) is the controller; the shell owns one instance for its
+whole life inside the Agent view state (`bb_shell_agent.c`, created with the model, freed after it). It uses only what
+exists: the model's transport (new owner hook `bb_agent_raw`: a request of another main-thread client over the SAME
+transport, completed from `bb_agent_tick`, surviving scope changes, ended with a NULL response when the transport goes
+away), the open workspace's store through `bb_br_store_workspace` (the R1 ledger), and the application router
+(`bb_router_navigate_id`). No second transport, ledger, job system or event loop.
+
+### R5.1 context
+`bb_agent_set_context_fn` lets the owner add `SendMessage.context`; the controller provides it
+(`bb_brc_context_json`): surface = the router's current route id, CapabilitySnapshot from `bb_br_catalogue_build`
+with `navigation_ready` from the bound router and the engine gate CLOSED (engine ops never `ready`), and
+`device.device_id` = the originating device bound at sign-in (host identity). Signed out: no context (`BBF_E_STATE`),
+nothing advertised. The advertised catalogue digest is remembered for the gate (`catalogue_changed`).
+
+### R5.2 lifecycle (Amendment B)
+Block (complete only) → `bb_br_request_parse` (digest recomputed from the complete identity; mismatch = refused
+`digest_mismatch`, never recorded) → binding (account, device, workspace + brand of the open store; mismatch =
+refused locally, never written to another account's/workspace's ledger, never acknowledged) → `bb_br_ledger_receive`
+(B0; re-delivery renders the recorded state, never re-gated or re-run) → gate now: refusal / expiry recorded at once
+(`REFUSED reason` / `TIMED_OUT`) and reported → otherwise RECEIVED = awaiting the user's confirmation (policy:
+`ui.navigate` `requires_confirmation: confirm`). Ack: `POST /agent/local-actions/{id}/ack`, Idempotency-Key
+`la.<id>.ack`. Confirm: gate again → PENDING → `bb_br_execute` whose commit is the router navigation (verified: the
+router's current route is the requested one) → SUCCEEDED / FAILED. Cancel before dispatch → CANCELLED. Expiry while
+waiting → TIMED_OUT. Outcome: `POST …/outcome` with Idempotency-Key `la.<id>.<attempt>.<state>`; the row is marked
+`reported` ONLY when the server answered 2xx with the same state. No HTTP answer → the record is read back
+(`GET /agent/local-actions/{id}`) before any resend; arrived → reported; not arrived → resent with the same key;
+409 contradicting record → kept, the card says so, reporting stops (the server keeps the report as evidence); 404 →
+stops (no disclosure). Start-up / workspace open / account change: `bb_br_ledger_reconcile` with a probe that answers
+"unknown" for navigation (DISPATCHING → EFFECT_UNKNOWN: a router transition leaves no durable trace, §12.2), PENDING
+(confirmed, never dispatched) → CANCELLED `interrupted_before_dispatch`, then every row this account+device still owes
+an ack/outcome is picked up. Rows of another account are never reported under the signed-in one (§12.5). Nothing is
+ever re-executed automatically.
+
+### R5.3 cards and guidance
+`local_action_card` renders the controller's card, which is derived from the ledger row (or from the local refusal that
+kept it out of the ledger): awaiting confirmation (Open / Don't open), refused with reason, unavailable
+(`route_not_available` / `op_not_ready` / `op_unknown`), expired, executing, succeeded, failed, cancelled, effect
+unknown ("may have run, not repeated"), and "waiting" (signed out / no workspace: nothing done). Each recorded card also
+states the server side truthfully: reporting / recorded by the server / not yet recorded / the server holds a
+different result. Reasons carry the help index's EN/FA guidance (`bb_guide_reason`). The help index is embedded at
+build time (`src/ui/tools/bb_help_embed.py` → `bb_help_core.c`, validated JSON) so offline and signed-out guidance needs
+no file beside the executable; AGENT-01 signed out now says "Sign in to use the Agent…" with `ts.not_signed_in`, offline
+adds `ts.offline`. Strings EN/FA in `bb_shell_agent_strings.h` (FA pending owner review like the rest of the catalog).
+
+### R5.4 lifetime and F-M1-03
+Resolution: the composition pump (`h->pump` → `bb_online_pump`), the model tick and the controller tick all run in
+`bb_shell_agent_tick`, which `frame()` calls on EVERY frame before content, whatever route is shown (it is not part of
+`bb_view_agent`). Frames are produced by user input and by the composition's wake (`bbf_api_set_wakeup` →
+`PostMessageW(WM_NULL)` → CUI's `MsgWaitForMultipleObjectsEx` returns → one frame); the controller asks for a slow
+0.5 s safety wake while it owes the server something and for its retry pacing. So acknowledgement, reporting and
+recovery continue after a successful navigation away from AGENT-01, with the dock closed, on any route (proved in
+phase03-e2e step 15: the navigation moves the router to HOME-01 and the outcome is still reported and accepted).
+Workspace closure: the store binding changes → controller rebinds (unbound: nothing sent); account switch / sign-out:
+identity changes → rebind; the transport is unbound by `host_bind` → in-flight requests end with a NULL response
+(uncertain → read back later). Shutdown: `bb_shell_agent_free` frees the model first (ending the controller's requests
+while it is alive), then the controller; the R4 shutdown regression (wake cleared before teardown, ec5147a) is kept
+and phase04-agent-ui's idle probe at exit still guards it. Main-thread ownership is unchanged.
+
+### F-M1-05 (found and fixed in this continuation)
+`bb_agent_tick` polled the transport with uninitialised `bbf_api_event` headers. The fixture ignored them, but the
+product transport (`ag_poll` in `bbf_app_online.c`) copies only `out[i].size` bytes (bbf_api versioning), so the model
+lost every event on the real composition — AGENT-01 would have stayed "loading" against a real backend. R4's E2E only
+used a hand-written poll with headers set. Fixed `4c78929`; the scripted transport in `test_bridge_ctl` now refuses an
+unset header (regression), and phase03-e2e steps 15-16 run the real model over the real transport.
+
+## R6 — proposal round trip (phase03-e2e step 16, real backend)
+Proposal (MockProvider `content.propose_changes` on the synced item) → review (model `bb_agent_proposal_open`, the
+OV-04 dialog's path; local JCS digest must equal the server's) → a wrong digest is refused (409) → approval quoting the
+exact digest (`bb_agent_proposal_decide`) → server revision → `bb_online_sync_now` pulls it into the local store →
+navigation to the item: its screen is PLAN-04 (`work/content/:id`), NOT_IMPLEMENTED, so the Agent's `ui.navigate`
+is truthfully refused (`route_not_available`) and reported → undo: the approved CP-K6 revert route creates the inverse
+pending proposal, approved with its own exact digest, synced back; the item equals its pre-proposal state.
+Remaining gates (recorded, not invented): (1) no AVAILABLE content screen exists to open the changed item (PLAN-04
+and the other content routes are NOT_IMPLEMENTED); (2) the frozen OV-04 design has no Undo control ("p.no_undo"), so
+undo is exercised through the model + approved route, not through a UI button — adding one needs owner/UI approval.
+
+## R7 — operational E2E (phase03-e2e step 15, real backend, MockProvider, no paid provider)
+User request → MockProvider tool decision `ui.navigate` → server `local_action` (capability-gated by the desktop's
+context) → model block → controller: digest + binding + ledger → ack (server `acknowledged`) → nothing before Confirm
+→ Confirm → real `bb_router` navigation → SUCCEEDED → outcome → server `succeeded` `{route_id, navigated:true}` →
+card succeeded + "recorded by the server". Refused: PLAN-04 → `refused(route_not_available)` both sides, no navigation.
+Duplicate delivery: a second controller over the same ledger renders, sends nothing, runs nothing. Cancellation:
+`cancelled` both sides. Restart reconciliation: DISPATCHING left by an interrupted dispatch → new controller →
+`effect_unknown` both sides, never re-run. Uncertain acknowledgement + expiry: the block is not taken before the TTL
+(test server TTL 45 s via `BLUEBERRY_AGENT_LOCAL_TTL_NAVIGATE_S`, Amendment C) → server `delivery_uncertain` (never
+"not delivered") → the desktop records it, refuses it as expired → `timed_out` accepted late and attributed.
+Scripted-transport cases (`test_bridge_ctl`): outcome without HTTP answer → read-back → arrived / not arrived → resend;
+409 conflict; transport dropped while reporting; account switch; workspace closed; tampered digest; foreign account.
+
+## Not done / open (see HANDOFF.md)
+Independent Agent UI acceptance; INT02 combined-head alignment; the R6 UI gates above; local-action card visual evidence
+in the headless/Windows UI suites (the card's states are proved through the controller, not yet through screenshots);
+E2 classes. M1b orchestration and engine adapters are out of scope.

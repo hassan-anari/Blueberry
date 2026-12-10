@@ -98,19 +98,26 @@ R release gate (IMPLEMENTATION_PLAN).
 Preview executables and fixture-driven screenshots (E0), mock provider transcripts, component-only engine harness
 runs, Linux-only runs for Windows behaviour, and any run on a revision other than the one claimed.
 
-## M1 implementation status (PH04-AB-M1 continuation, see M1_EVIDENCE.md)
+## M1 implementation status (PH04-AB-M1, executable `4c78929`, see M1_EVIDENCE.md)
 
-Evidence class reached so far is **E1-partial** (Linux real backend for the transport; Windows fixture/headless for the
-desktop bridge). Nothing below is E2, and nothing is Windows real-backend acceptance (G-WIN-E2E open).
+Evidence class reached: **E1** (CI on the exact executable SHA, real backend, deterministic MockProvider; Linux and
+Windows-over-TLS for the composition; Windows fixture/headless for the Agent UI). Nothing below is E2.
 
 | Case group | State | Evidence |
 |---|---|---|
-| 01-01/01-08 guidance EN/FA, determinism, Persian normalisation | met at unit level (engine + index); not yet surfaced by an Agent card | test_bridge |
-| 01-04 route consistency; NOT_IMPLEMENTED refused | gate + index consistency met (PLAN-04 → `route_not_available`); product navigation from a card pending R5 | test_bridge, help_catalogue_check |
-| 01-06 offline/signed-out | transport refuses without sign-in, no network at start-up | phase03-e2e step 1 + step 18 post-sign-out check |
-| 04-01 module not installed / engine gate | catalogue: engine ops never `ready` while the gate is closed | test_bridge |
-| 05-03 interruption at B0..B5 (Amendment B) | met for the fixture job (real child exit, real store, Job Center) | test_bridge |
-| 05-xx delivery_uncertain / effect_unknown / late outcome (server) | met (server) | server-ci `test_m1_local_actions` |
-| digest agreement desktop ↔ server | met (server-generated golden vectors) | test_bridge + `test_m1_bridge_golden` |
-| local action card, confirm/cancel, router execution, ack/outcome from blueberry.exe | **not met** (R5 open) | — |
-| proposal → … → undo product round trip | **not met** in the product (server half only) | server `test_revert_route_cp_k6_round_trip` |
+| 01-01/01-08 guidance EN/FA, determinism, Persian normalisation | met (engine + embedded index; shown on cards / signed-out / offline) | test_bridge, shell |
+| 01-04 navigation via router; NOT_IMPLEMENTED refused with explanation | met: HOME-01 navigated by the real router; PLAN-04 `route_not_available` reported | phase03-e2e 48433854870 step 15, win 48433863373 step 16 |
+| 01-06 offline / signed-out | met: no context / no send signed out; guidance from the index; transport refuses | e2e step 1-2, 19; test_bridge_ctl |
+| 04-01 engine ops never ready (gate closed) | met | test_bridge, test_bridge_ctl |
+| 04-07/04-08 stale / scope change | met: stale revision refused (test_bridge); scope/account/device mismatch never recorded | test_bridge, test_bridge_ctl |
+| 04-09 revoked grant / sign-out | met: transport dropped → reports uncertain, read back later; never sent under another account | test_bridge_ctl; e2e account-switch step |
+| 05-02 cancel (navigation: before dispatch) | met | test_bridge_ctl, e2e |
+| 05-03 interruption B0..B5 + restart reconcile, no auto rerun | met (fixture job: real child exit; navigation: DISPATCHING → effect_unknown) | test_bridge, e2e |
+| 05-04 re-delivery executes once | met | test_bridge_ctl, e2e |
+| 05-05 idempotent outcome; read-back before resend | met (scripted transport); E2E covers idempotent same-key delivery | test_bridge_ctl |
+| 05-06 digest / scope / account / device mismatch refused | met | test_bridge, test_bridge_ctl |
+| 05-07 expiry before delivery → delivery_uncertain; late outcome attributed | met | e2e step 15 (TTL 45 s test config) |
+| 05-08 approval digest bound to the revision | met (proposal round trip, wrong digest 409) | e2e step 16 |
+| proposal → review → approval → revision → sync → navigation → undo | met for the supported portion; navigation truthfully refused; undo via approved route (no UI control) | e2e step 16 |
+| local-action card visuals / accessibility | **open** (F-M1-07) — independent Agent UI acceptance | — |
+| Windows real backend (G-WIN-E2E, M1 scope) | met at E1 on this branch; combined-head rerun required | 48433863373 |

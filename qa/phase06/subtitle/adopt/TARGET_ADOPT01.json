@@ -1,0 +1,15 @@
+{
+ "_comment": "PH06-IJ-QA03 targeted adoption probes: exact accepted-for-review candidate and package (PR #51). Values verified independently from the artifact bytes before this file was written.",
+ "pr": 51,
+ "candidate_sha": "5a83c716fcfbb142a3f01d8df75b3754bb35872c",
+ "docs_head": "9d3a2d70a68f82d4d64b4813a39e72cab84ce80a",
+ "author_run": 48585974197,
+ "artifact_id": 16424446582,
+ "artifact_zip": "d92e35132517f2d31dd26b2baf16fdc92912eb5e7550705433d9ea99815622f2",
+ "fixtures_artifact_id": 16423804433,
+ "bb.subtitle": {"version": "1.1.0", "zip": "ac5dd6362a06e67d1817166875076365976fe56e05cfaaf6e01e03bb2fe710c9", "dll": "05a79857dc848f5dd7af2358e50ebe8d98da14d1cec2ede52e772692ebc3afc3", "dll_bytes": 2918816},
+ "harness": "4d77fb4b73ca2d8f06e717cf99bafcb34ab8420c5d19df022c1c9821faf2166f",
+ "font.base": {"version": "1.0.0", "zip": "6a8db242ca1a9163263ace6a044e36a44bef5c949b41e825391012696b2faa61"},
+ "bb.tpl.core": {"version": "1.0.0", "zip": "e34e7d08c07fb177e8ade83a1ed1ca55b8c1879d64eb1016a4407e39c3995fc4"},
+ "probes": ["P02", "P10", "P12", "Q7b", "Q1c", "SEM4"]
+}

@@ -11,7 +11,10 @@
 /* Phase 03: AUTH-01 (account), AUTH-02 (recovery / session) and AUTH-03 (workspace chooser) are real pages that state
  * honestly which services this build has (bb_shell_workspace.c), like Packages and Updates */
 static const char *const k_available[] = { "HOME-01", "SET-01", "SET-02", "SET-05", "OV-02", "OV-03", "OV-05",
-                                           "AUTH-01", "AUTH-02", "AUTH-03" };
+                                           "AUTH-01", "AUTH-02", "AUTH-03",
+                                           /* PH03-W01: Content Board and Content Detail on the canonical content model
+                                            * (bb_shell_content.c); unavailable services are stated on the page */
+                                           "PLAN-01", "PLAN-04" };
 
 const char *bb_router_id(int i) {
     if (i >= 0 && i < BB_SCREEN_COUNT) return bb_gen_screens[i].id;

@@ -1,5 +1,8 @@
 # PH05-M-ADOPT01 — Director CPU product-host adoption (native contract 1.5.0)
 
+> PH05-M-INT01: independent QA03 verdict ACCEPT WITH CONDITIONS (PR #54); integration candidate and closure conditions
+> (Q3-01 package binding, IR-10 DEF, Studio wording) in [INTEGRATION_M_INT01.md](INTEGRATION_M_INT01.md).
+
 Status: **READY-FOR-DIRECTOR-CPU-ADOPTION-ACCEPTANCE** (CPU only) at tested executable SHA `9ee3102bff6e389f37aa240519d51ba1d9009756`, Windows run [48560765718](https://github.com/hassan-anari/Blueberry/actions/runs/48560765718) 3/3 jobs success. Optional GPU: unchanged and **disabled**. Owner: M-DIRECTOR. Branch `phase05/director` (Draft PR #49, forward history), base of the
 adoption: promoted foundation `c2572623458c30697067e02d8f22e0acbda2e91a` (`phase03/integration`, native contract 1.5.0,
 PH03-CR-002 interop, N-12 package-manager owner). Scope: the CPU engine only. No full Director re-audit, no production
@@ -65,7 +68,7 @@ activation, no shared-baseline merge, no production signing, no deployment, no G
 | **IR-07** interactive capability | DEF, declarations fixed (CONTRACT_DELTA §9), OD-12 (a) | **implemented to the exact §9 declarations** (`dir_view.{h,c}`), **not advertised** until the owner adopts §9 (pm has no approved `director_view@1`) | S001–S022, X002 |
 | **IR-08** `warnings[]` | AMD (feature `preview_warnings`) | **CLOSED**: emitted toward 1.5 hosts, host-validated | H020 |
 | IR-09 shot-list locale | DEF | unchanged | — |
-| **IR-10** proposal envelope / consent | DEF (Phase 04 / TB-014) | **CPU obligation closed, binding stays the host's**: `commit()` takes a base revision ref (scene_id + revision; stale base → `BBF_E_CONFLICT`), always writes revision+1, parent, provenance `user`; the engine never claims an approval; proposal id / consent / approval digest binding is host work | S014, S015 |
+| **IR-10** proposal envelope / consent | DEF (Phase 04 / TB-014) | **DEF — engine prerequisite implemented; host approval integration outstanding** (corrected by PH05-M-INT01 per QA03 Q3-03; previously worded "CPU obligation closed"): `commit()` takes a base revision ref (scene_id + revision; stale base → `BBF_E_CONFLICT`), always writes revision+1, parent, provenance `user`; the engine never claims an approval. This exists only in the non-admitted `director_view@1` path and its evidence is the Studio adapter path (§8). Proposal id / consent reference / approval digest binding is open host / Phase 04 work (TB-014) | S014, S015 (adapter path, §8) |
 | IR-11 / F8 runtime route | AMD mechanism (RUNTIME_TRUST) | **not in this task** (GPU disabled); boundary in §6 | — |
 | N-12 | foundation GO (#61) | engine loads only through the real host + trust gate in dir_host | H007, H008 |
 
@@ -142,11 +145,15 @@ revision ref (host persists the new revision, F03), `close`. Open items for the 
 `director_view@1` (pm approved capability + manifest declaration + `query()` return — one line each), UI viewport
 hosting / input / explicit install prompts (B-UI), persistence of scenes and pins (C-STORAGE, `bbf_pkg_pin`), proposal /
 consent binding (IR-10, TB-014), lights in the contract (IR-02), GPU backend selection after the GPU gates.
+Finite tracking record with exit criteria (PH05-M-INT01): [DIRECTOR_STUDIO_TRACKING.md](DIRECTOR_STUDIO_TRACKING.md).
 
 ## 8. Known limitations (recorded, not hidden)
-- `director_view@1` is not reachable through the product host until the owner adopts §9; S-series runs the engine's
-  table in-process on an adapter whose services are the SAME real package manager's verified leases
-  (`bbf_pkg_lease_*`), not the host's service implementation.
+- **Studio evidence is not product-path evidence** (corrected by PH05-M-INT01 per QA03 Q3-04): `director_view@1` is not
+  reachable through the product host until the owner adopts §9. S001–S022 ran on an adapter (`dir_host.c` `AD_SVC`) over
+  the real package manager's `bbf_pkg_lease_*` with a **statically compiled engine** (`dir_host_engine`, built from the
+  engine sources inside dir_host by `dir_host_targets.cmake`) — **not the canonical DLL and not the real host services**.
+  X002 (Studio shot render = host DLL render, `fdb66729…6941`) partially mitigates. Studio behaviour (open / render / pick /
+  edit / commit / close, session leases, frames) is **unverified on the product path**; tracked in DIRECTOR_STUDIO_TRACKING.md.
 - H027 (v1.4-size gate) is refused by the host before the engine ("no verified binding"); the engine's own
   no-services path is covered by `adopt.v15_host_without_services_pinned_unavailable` in dir_tests.
 - The QA validation copy (`tests/qa-validation/phase05/director`, QA #54 harness) targets the 0.5.2 artifacts and the

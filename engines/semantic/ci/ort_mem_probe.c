@@ -17,7 +17,9 @@
  *   cycles          = N x (load library, copy handoff, one run, release session/env, unload library); after each
  *                     cycle the private bytes are recorded before and after asking the allocator to return free memory
  *                     (Windows: HeapCompact on every process heap; glibc: malloc_trim(0)) to separate allocator retention
- *                     from growth.
+ *                     from growth, and again after a 1 s settle (deferred runtime thread/teardown work).
+ *   cycles-pinned   = the same, but the runtime library stays mapped for the whole process (Foundation unload_policy
+ *                     "process"); only the session/env are released per cycle.
  * Session settings equal providers/ort/bbss_ort.c (CPU EP, intra-op = THREADS, inter-op 1, sequential, ORT_ENABLE_ALL).
  * The library is loaded by absolute path given on the command line (CI passes the pinned bundle copy). */
 #ifdef _WIN32
@@ -27,6 +29,7 @@
 #else
 #define _GNU_SOURCE
 #include <dlfcn.h>
+#include <time.h>
 #include <malloc.h>
 #endif
 #include "onnxruntime_c_api.h"
@@ -52,6 +55,13 @@ static void memnow(mem *m) {
           else if (sscanf(l, "RssAnon: %llu", &v) == 1) m->priv = v / 1024.0;
       }
       fclose(f); m->peak_priv = -1; }
+#endif
+}
+static void settle(void) {
+#ifdef _WIN32
+    Sleep(1000);
+#else
+    { struct timespec t = {1, 0}; nanosleep(&t, NULL); }
 #endif
 }
 static void trim(void) {
@@ -158,25 +168,28 @@ int main(int argc, char **argv) {
     { const char *b = argv[2], *q; for (q = argv[2]; *q; q++) if (*q == '/' || *q == '\\') b = q + 1;   /* base name only: no path in JSON */
       fprintf(out, "{\"mode\":\"%s\",\"threads\":%d,\"model\":\"%s\",\"stages\":{", mode, threads, b); }
     stage("start", 1);
-    if (strcmp(mode, "cycles")) {
+    if (strncmp(mode, "cycles", 6)) {
         if (!(lib = lib_open(argv[1])) || !(gb = (base_fn)lib_sym(lib, "OrtGetApiBase")) || !(a = gb()->GetApi(ORT_API_VERSION))) { fprintf(stderr, "cannot load %s\n", argv[1]); return 1; }
         stage("runtime_loaded", 0);
         rc = session(a, argv[2], mode, threads, 1);
         trim(); stage("after_allocator_trim", 0);
         fprintf(out, "},\"rc\":%d}\n", rc);
     } else {
+        int pinned = !strcmp(mode, "cycles-pinned");
         n = argc > 6 ? atoi(argv[6]) : 20;
+        lib = NULL;
         fprintf(out, "},\"cycles\":[");
         for (i = 0; i < n && !rc; i++) {
-            mem m1, m2;
-            if (!(lib = lib_open(argv[1])) || !(gb = (base_fn)lib_sym(lib, "OrtGetApiBase")) || !(a = gb()->GetApi(ORT_API_VERSION))) { rc = 1; break; }
+            mem m1, m2, m3;
+            if (!lib && (!(lib = lib_open(argv[1])) || !(gb = (base_fn)lib_sym(lib, "OrtGetApiBase")) || !(a = gb()->GetApi(ORT_API_VERSION)))) { rc = 1; break; }
             rc = session(a, argv[2], "copy", threads, 0);
-            lib_close(lib);
-            memnow(&m1); trim(); memnow(&m2);
-            fprintf(out, "%s{\"cycle\":%d,\"private_mib\":%.1f,\"private_after_trim_mib\":%.1f,\"ws_mib\":%.1f}", i ? "," : "", i + 1, m1.priv, m2.priv, m1.ws);
-            printf("cycle %3d private %7.1f MiB  after allocator trim %7.1f MiB\n", i + 1, m1.priv, m2.priv);
+            if (!pinned) { lib_close(lib); lib = NULL; }
+            memnow(&m1); trim(); memnow(&m2); settle(); trim(); memnow(&m3);
+            fprintf(out, "%s{\"cycle\":%d,\"private_mib\":%.1f,\"private_after_trim_mib\":%.1f,\"private_after_1s_mib\":%.1f,\"ws_mib\":%.1f}", i ? "," : "", i + 1, m1.priv, m2.priv, m3.priv, m1.ws);
+            printf("cycle %3d private %7.1f MiB  after trim %7.1f  after 1 s %7.1f MiB\n", i + 1, m1.priv, m2.priv, m3.priv);
         }
-        fprintf(out, "],\"rc\":%d}\n", rc);
+        if (lib) lib_close(lib);
+        fprintf(out, "],\"pinned\":%d,\"rc\":%d}\n", pinned, rc);
     }
     fclose(out);
     return rc;

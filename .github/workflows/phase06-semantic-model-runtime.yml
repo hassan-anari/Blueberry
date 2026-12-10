@@ -125,7 +125,7 @@ jobs:
           set -eo pipefail
           mkdir -p ev out
           bash tools/ci/msys2_install_locked.sh tools/ci/msys2-ucrt64.lock msys2-pkg-cache 2>&1 | tail -2
-          { gcc --version | head -1; echo "source_sha=$(git rev-parse HEAD) run=${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"; } | tee ev/toolchain.txt
+          { gcc --version | head -1; echo "source_sha=${{ github.sha }} run=${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"; } | tee ev/toolchain.txt
       - name: ONNX Runtime 1.32.0 (pinned zip) + component plugin
         run: |
           Get-CimInstance Win32_Processor | Select-Object Name | Out-File -Append ev/toolchain.txt
@@ -142,7 +142,7 @@ jobs:
           cmake --build fb --target sem_svc_probe -j4 2>&1 | tail -3
           cmake -S $SEM -B semb -G Ninja -DCMAKE_BUILD_TYPE=Release -DBBSEM_ORT_INCLUDE="$PWD/ort/include" \
             -DCMAKE_EXE_LINKER_FLAGS="-static" -DCMAKE_SHARED_LINKER_FLAGS="-static-libgcc -static" > /dev/null
-          cmake --build semb --target bbss_ort 2>&1 | tail -1
+          cmake --build semb --target bbss_ort ort_mem_probe 2>&1 | tail -1
       - name: S - services route with test pins (fake plugin as runtime package)
         run: |
           fb/sem_svc_probe.exe fake 2>&1 | Tee-Object ev/svc_fake_windows.txt
@@ -176,6 +176,16 @@ jobs:
           python $env:SEM/packaging/make_packages.py descriptor --onnx C:\m\int8\shenavasanj_int8.onnx --vocab C:\m\int8\vocab.txt --variant int8 --out C:\m\int8\bbsem-model.json
           fb/sem_svc_probe.exe ort C:/m/int8 "$((Resolve-Path bundle).Path)" ev/sysimports_windows.json int8 onnxruntime.dll 2>&1 | Tee-Object ev/svc_ort_windows.txt
           "ort exit $LASTEXITCODE" | Tee-Object -Append ev/status.txt
+          exit 0
+      - name: M - retention diagnosis (bounded; one run each) - runtime library unloaded per cycle vs process-pinned runtime
+        run: |
+          if (-not (Test-Path C:\m\int8\shenavasanj_int8.onnx)) { "NOT RUN: no model" | Tee-Object -Append ev/status.txt; exit 0 }
+          New-Item -ItemType Directory -Force ev/mem | Out-Null
+          $ort = (Resolve-Path bundle/onnxruntime.dll).Path
+          semb/ort_mem_probe.exe $ort C:\m\int8\shenavasanj_int8.onnx cycles 4 ev/mem/int8_cycles_unload_30.json 30 2>&1 | Tee-Object ev/mem/cycles_unload.txt
+          "probe cycles exit $LASTEXITCODE" | Tee-Object -Append ev/status.txt
+          semb/ort_mem_probe.exe $ort C:\m\int8\shenavasanj_int8.onnx cycles-pinned 4 ev/mem/int8_cycles_pinned_30.json 30 2>&1 | Tee-Object ev/mem/cycles_pinned.txt
+          "probe cycles-pinned exit $LASTEXITCODE" | Tee-Object -Append ev/status.txt
           exit 0
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
         if: always()

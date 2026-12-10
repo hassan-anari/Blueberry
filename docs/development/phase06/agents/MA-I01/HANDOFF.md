@@ -1,20 +1,31 @@
 # PH06-MA-I01 — Media workflow and Job Center product implementation (HANDOFF)
 
-Status: **IN PROGRESS — not ready for acceptance.** Draft PR, not for merge. Engineering test trust only; no signing,
-activation, licensing, redistribution, deployment or shared-baseline merge.
+Status: **READY-FOR-MEDIA-WORKFLOW-I01-ACCEPTANCE (engineering scope), with the finite remaining dependencies listed
+below.** Draft PR #101, not for merge. Engineering TEST trust only; no signing, activation, licensing, redistribution,
+deployment or shared-baseline merge. Issue #96 (DUR-5) untouched.
+
+## Candidate
+| | |
+|---|---|
+| Tested executable source | `613e14da9e5c10c8e43d43040d1f883d23acb5c6` (branch `ph06-ma-i01-media-workflow`, base `ac7f57bf`) |
+| CI | [phase06-ma-i01 run 48637690362](https://github.com/hassan-anari/Blueberry/actions/runs/48637690362), attempt 1: Windows job 149478431349 SUCCESS, Linux job 149478431776 SUCCESS |
+| Shared gates on the same SHA | phase03-build 48637705656, phase03-win-e2e 48637705588, phase03-e2e 48637705360, contracts-v1 48637705429, qa-phase03-backend-validation 48637705457, server-ci 48637705608: all SUCCESS |
+| Later commits | docs only (this file) |
+
+### Artifacts (deliverable and evidence separate)
+| Artifact | Id | Digest |
+|---|---|---|
+| `ph06-ma-i01-blueberry-engineering-win64` (portable engineering build, `BUILD_CONFIG.txt` engineering_media_workflow=1; no packages, no weights) | 16451483178 | `sha256:45edaa73c365d80197e0e98add3421c83d2c321e408b4d44cfa8481b57c67566` |
+| `ph06-ma-i01-evidence-win64` (ma_core_test, ma_func.json, 28 product-window PNGs + manifest + UIA walks, handoff transcript + schema check, check_issued, ctest) | 16451952793 | `sha256:3af0da5f09fbc0903daf3b5c6d521b1fbd3b2fe8d85d6b915f16e5662842bd44` |
+| `ph06-ma-i01-linux-evidence` (ON and OFF builds, ctest) | 16451262327 | `sha256:3977318ca377d019533eb51febdd04c049fdfe27928ac7317586fef103595f19` |
 
 ## Frozen inputs
-| Input | Identity |
-|---|---|
-| Promoted baseline | `ac7f57bfc85978a27d2343b7bb54ac5f97ef0c0c` (`phase03/integration`) |
-| Media/ASR integration | PR #53 (GH01/GH02/GH-R03), PR #95 (GH-INT01) — both closed; identities in `integrations/media_asr/tests/pins.json` → `issued` |
-| QA | PR #56 (GH-QA01, GO) |
-| Tracking | Issue #100 MA-01..MA-08; `docs/development/phase06/agents/GH-MEDIA-ASR/MEDIA_ASR_PRODUCT_TRACKING.md` |
-| Layouts | `docs/design/layouts/MEDIA-01-Media-Library.png`, `MEDIA-02-Asset-Detail-Preview.png` (+ variants), `shared/OV-03-Job-Center-Notifications.png`, `shared/OV-06-Media-Import-Relink-Consent.png`, `shared/OV-10-Transcription-Setup-Model-Selection.png` |
-| Subtitle Studio | PR #93 head `6eca3a50c153614da7fb1ec09f8629a63c1269bc` (Draft; owner-stopped handover, unverified) |
-| Not touched | Issue #96 (DUR-5 recovery workflow), Media/ASR engines, shared contracts and migrations |
+Baseline `ac7f57bf`; PRs #53, #95 (identities), #56 (QA); Issue #100; `MEDIA_ASR_PRODUCT_TRACKING.md`; layouts MEDIA-01/02,
+OV-03, OV-06, OV-10; PR #93 head `6eca3a50`. Package bytes: issued artifacts 16423014801 (runtime.ffmpeg-min 8.1.4-bb.4 +
+module.media 1.1.1) and 16425675775 (module.asr 1.1.0) of run 48585386164, never rebuilt; model packages rebuilt by
+`make_packages.py` from the pinned weights and checked by `check_issued.py`: **6 packages, 0 refused**. Weights never uploaded
+(upload guard step).
 
-### Exact package pins (product pins are `(package_id, version, manifest_sha256)`)
 | Package | Version | Manifest SHA-256 |
 |---|---|---|
 | runtime.ffmpeg-min | 8.1.4-bb.4 | `9d9eb3eef6bc64d22f837c86892b0b533f24563734ba0908f5badf251eac816f` |
@@ -24,50 +35,77 @@ activation, licensing, redistribution, deployment or shared-baseline merge.
 | bb.asr.fa.shenava-rizeh-v1.6 | 1.6.0 | `7d9cd9fe10b359d555b1420b1b8e289f1367d4bba2b9395b9d73a3471848205c` |
 | bb.asr.fa.tinyasr-en-fa | 2026.12.5 | `760bd60d1dc5732d9631040f9c147e31819758670a503d3952b8710702a9e10c` |
 
-Model weights are never committed or uploaded; models are installed by the real package manager from the CI-regenerated
-packages (`make_packages.py`), exactly as in the accepted adoption workflow.
+## What was built
+Isolated engineering configuration `BB_ENG_MEDIA_WORKFLOW` (default OFF; the Linux job proves the OFF build compiles no
+Media workflow code and passes its full suite, 140/140).
 
-## Design (finite)
+| File | Content |
+|---|---|
+| `src/ui/bb_media.h`, `bb_media_core.c` | exact-pin dependency gate, model rows + exact-version plan sizes, job records + restart recovery + explicit retry (workspace settings), media library records, transcript identity check, NEW-document transcript store + verified content pins, producer-side handoff export, MA-07 refusal mapping |
+| `src/ui/bb_media_run.c` | the accepted Media→PCM→ASR host sequence: media@1 probe job; transcription host job (owner module.media) with `bb_mt_reader` + `bb_mpcm` + `bbf_host_engine_call(asr@1, exact model_pin)`; per-job cancel = job flag + host-gated per-reader media@1 cancel (never cancel_all); record mirroring; idle engine release (model/media leases); engineering TEST keys inserted per pm handle (engineering configuration only) |
+| `src/ui/bb_shell_media.c` | MEDIA-01/02 page, OV-06 import consent, OV-10 transcription setup, media jobs panel, provenance, Subtitle handoff action, MA-07 cards, BB_MA_SELFTEST shot list |
+| shared, guarded by `#ifdef BB_ENG_MEDIA_WORKFLOW` | `bb_router.c` (MEDIA-01/02 available), `bb_shell.c` (dispatch, quiesce, self-test hook), `bb_shell_priv.h`, `bb_shell_jobs.c` (localised media job title/stage in OV-03), `tests/ui/test_ui_router.c` (+2 routes) |
+| build/CI | `cmake/BBEngMediaWorkflow.cmake`, `tests/media_workflow/*`, `.github/workflows/phase06-ma-i01.yml`, root `CMakeLists.txt` option, `assets/i18n/en.json` / `fa.json` (+112 keys each) |
 
-Isolated engineering configuration **`BB_ENG_MEDIA_WORKFLOW`** (default OFF, same pattern as PR #93's
-`BB_ENG_SUBTITLE_STUDIO`): with it OFF the shared baseline is byte-for-byte unchanged in behaviour. With it ON:
-`bb_packages` uses TEST trust (engineering build, labelled in `BUILD_CONFIG.txt` and on the page), and the Media pages,
-transcription setup and the media-job part of the Job Center are compiled into `bb_ui`.
+No CUI source or patch changed (no coordination change needed for #67/#86); textual overlap with #93 in `bb_router.c`,
+`bb_shell.c`, `bb_shell_priv.h`, `CMakeLists.txt`, `assets/i18n/*` (independent guarded blocks; resolve on integration).
 
-| Piece | File | Uses only |
+## Test results (run 48637690362, Windows x64, real package manager + issued bytes + host jobs + engines + persisted records)
+`ma_core_test` 156/156 · `ma_func` **25/25** · handoff transcript validates against `transcript.v1.json` · ctest 139/139
+(production-trust suites run in the default configuration: Linux OFF 140/140) · product window self-test 28/28 screenshots,
+UIA walks 5/5.
+
+| Case | Evidence (ma_func.json) |
+|---|---|
+| F01a/b | before install all MISSING; after import of the issued bytes 0 not OK, deep `bbf_pkg_verify` OK, manifest digests exactly the pins |
+| F02a–d | import refused before install (UNAVAILABLE, nothing registered); WAV with Persian/Latin/Persian-digit name READY (108.84 s, pcm_s16le); `video_only.mp4` UNSUPPORTED; transcription of it refused before any job |
+| F03a–d | `sp_off.mkv` (+12.345 s): SUCCEEDED, 146 words, first word at 16 745 000 µs (absolute), 146 `confidence: null` kept (engine provides none); record pins model id/version/manifest sha; transcript digest = asset digest; verified content pins for runtime/media/asr/model; provenance JSON |
+| F04a–d | per-job cancel at open / decode / transcribe → CANCELLED (not failed), no transcript; after idle release model leases 0, module.asr/media leases 0, asr unloaded (runtime process-pinned by the host, 5) |
+| F05a–c | child killed mid-transcription → after restart INTERRUPTED (1 recovered, nothing resubmitted); explicit retry SUCCEEDED attempt 2 with retry_of; history 8 records (3 succeeded, 4 cancelled, 1 interrupted) |
+| F06a–c | model removal while leased BUSY; after release OK; same exact pin NOT_FOUND (no substitute) |
+| F07a–c | other manifest digest VERIFY; uninstalled model NOT_FOUND; source changed after import VERIFY |
+| F08a/b | exported handoff identical to the stored body; re-transcription → new document, first one byte-identical |
+
+## MA status
+| ID | Status | Note |
 |---|---|---|
-| Dependency gate (MA-01/04) | `src/ui/bb_media.c` | `bbf_pkg_list_json` (`state`, `manifest_sha256`), `bbf_pkg_verify`, `bbf_pkg_plan` (download size), host `bbf_host_info_by_id` |
-| Import (MA-01) | `src/ui/bb_media.c` | `bbf_content_create`, `bbf_asset_register` / `bbf_asset_check` (path + SHA-256, file never moved), media@1 `probe` through `bbf_host_require` |
-| Transcription job (MA-02/04) | `src/ui/bb_media_job.c` | `bbf_host_submit` (owner `module.media`), `bb_mt_reader` (per-reader cancel), `bb_mpcm` adapter, `bbf_host_engine_call` asr@1 `transcribe` with exact `model_pin` |
-| Job records + recovery (MA-03) | `src/ui/bb_media_store.c` | admitted workspace settings (`bbf_ws_setting_get/set`): one record per job + an index key; no migration, no new job-state contract |
-| Transcript + provenance (MA-05) | `src/ui/bb_media_store.c` | domain.v1 `document` entity, `doc_kind "transcript"`, schema `blueberry.transcript.v1` (body = the engine's validated transcript, absolute µs times, `confidence: null` preserved); provenance in the job record; `bbf_pin_add_verified` pins (holder `content`) for every package the transcript used |
-| Subtitle handoff (MA-06) | `src/ui/bb_media_store.c` | the transcript document is exactly what PR #93's `bb_ss_import_file` / `doc_kind "transcript"` consumes; re-transcription always creates a NEW transcript document (never updates one), so a Subtitle project's copy and its overrides are never overwritten |
-| Views (MA-07/08) | `src/ui/bb_shell_media.c` | existing CUI shell + design tokens; refusal states keyed per status |
+| MA-01 | DONE (engineering) | F01, F02; dependency panel in the product (verified / missing / unverified / incompatible / inactive / unknown) |
+| MA-02 | DONE (engineering) | F03, F02d; explicit language + exact installed model; invalid input refused before a job |
+| MA-03 | DONE (engineering) | F04, F05, F06; Job Center: media jobs panel + OV-03 rows with real consumed-PCM fraction; persisted history |
+| MA-04 | DONE, one dependency | F07, F06; download size comes from `bbf_pkg_plan` of the exact version and is shown as **unknown** when no catalogue is configured (CI has none) — dependency D2 |
+| MA-05 | DONE (engineering) | F03; provenance visible in the product (MA-PROV screenshots) |
+| MA-06 | PARTIAL (producer side DONE) | F08 + schema validation; Studio import (`bb_ss_import_file`) compiled only with `BB_ENG_SUBTITLE_STUDIO`, not exercised: PR #93 is owner-stopped and unverified — dependency D1 |
+| MA-07 | DONE (functional), visual partial | distinct EN/FA title/body/action/icon per state (ma_core_test M08); interrupted/cancelled/unsupported/missing-deps rendered in screenshots; BUSY/NOT_FOUND/VERIFY cards shown in the product when triggered but not captured |
+| MA-08 | PARTIAL | 28 real Windows windows (EN/FA × Light/Dark × 1600×1000 + 1280×720), mixed-direction filename, Persian digits in durations/progress, live progress + OV-03, UIA 5/5 (every focusable control named). Not done: measured contrast, scripted keyboard traversal, FA owner review |
 
-### Job record (workspace setting `media.job.<job_uuid>`; index `media.jobs`)
-`{"v":1,"job_id","attempt","retry_of"|null,"asset_id","asset_sha256","content_id","language","model":{"package_id","version","manifest_sha256"},"pins":{runtime,media,asr: {"package_id","version","manifest_sha256"}},"state":"queued|running|cancel_requested|succeeded|failed|cancelled|interrupted","stage":"open|decode|transcribe"|null,"result":"BBF_*"|null,"transcript_doc_id"|null,"created_ms","started_ms","finished_ms"}`
+## Finite remaining dependencies
+- **D1 (MA-06, PR #93)**: build the combined configuration (`BB_ENG_SUBTITLE_STUDIO=ON` + `BB_ENG_MEDIA_WORKFLOW=ON`) once #93 is
+  resumed and passes its suite; then one test: handoff → `bb_ss_import_file` → word ids/times/provenance equal, existing project
+  overrides unchanged (the producer never updates a transcript document, so overrides cannot be overwritten from this side).
+- **D2 (MA-04)**: a signed catalogue entry for the model packages so the download size is a real number; blocked by G11
+  (redistribution) and #80 R-1 — the UI says "unknown" until then.
+- **D3 (MA-08)**: owner review of the 112 FA strings; contrast measurement and keyboard traversal of the Media page; physical IME,
+  Narrator and per-monitor DPI stay physical owner tests (not claimed).
+- **D4 (Content Domain I02)**: job/asset records use admitted workspace settings (`media.job.<id>`, `media.jobs`,
+  `media.asset.<id>`, `media.assets`); finite proposal: if I02 adopts a local job/asset entity, these records map 1:1 (fields in
+  `bb_ma_job_to_json` / `bb_ma_asset_put`). No migration or shared job-state contract was introduced.
+- **D5**: a transcript body larger than `entity.snapshot_max_bytes` (256 KiB, roughly > 25 min of speech) is refused by storage
+  and the job is FAILED with that status; chunked transcripts need a Content Domain decision.
 
-* Written durably BEFORE the host job is submitted (state `queued`), on every state change, and at the end.
-* At startup (and on workspace open) every record still `queued`/`running`/`cancel_requested` is rewritten to
-  `interrupted` — never resubmitted. Retry is an explicit user action that creates a NEW job record (`retry_of`).
-* Leases: the job holds module/model leases only through the host job (account 1); after completion, cancellation or
-  failure the lease counts are checked in tests (`bbf_pkg_lease_count`) — no orphans.
-* Per-job cancel: `bbf_jobs_cancel_id` + `bb_mt_reader_cancel` (job flag + host-gated media@1 per-reader cancel).
-  `cancel_all` is never called for an ordinary job.
-* Progress: only what the engines report through `bbf_progress` / adapter frame counts against the probed duration;
-  otherwise indeterminate (no fabricated values).
+## Known limitations (not hidden)
+- The asset hash is computed by `bbf_asset_register` on the UI thread (blocks the frame for large files).
+- A cancel requested from the generic OV-03 row reaches the decoder through the next `bb_ma_poll` (per-reader cancel), the
+  job flag immediately.
+- The process-wide runtime lease (5) is held by the host by design (runtime never unloaded).
 
-Finite proposal (to coordinate with Content Domain I02): a typed local job table is NOT introduced here; the workspace
-setting record is the admitted mechanism. If I02 adopts a job entity, the record above maps 1:1 onto it.
+## Reproduce
+`cmake -S . -B build -G Ninja -DBB_FETCH_DEPS=ON -DBB_BUILD_TESTS=ON -DBB_ENG_MEDIA_WORKFLOW=ON && cmake --build build --target ma_func`
+then the steps of `.github/workflows/phase06-ma-i01.yml` (issued artifacts, make_packages, fixtures, `ma_func run`, then
+`LOCALAPPDATA=<root parent> BB_UI_SELFTEST=1 BB_MA_SELFTEST=1 blueberry.exe`).
 
 ## Checkpoints
-| # | Remote SHA | Content |
-|---|---|---|
-| 1 | (this commit; see PR) | branch, plan, handoff [skip ci] |
-
-## Status MA-01..MA-08
-All OPEN at checkpoint 1.
+`4c161911` plan · `c36e94f7` model · `1b5304fd` runtime + ma_func + CI · `ed1ce4ab` · `97ebe63b` UI · `beb86a47` self-test ·
+`b76864c4` · `a9b1d896` · `f691f5e0` (first green) · **`613e14da` candidate** · then this docs commit.
 
 ## Next action
-Implement `bb_media.c` / `bb_media_store.c` (dependency gate, import, job records, recovery) with Linux unit tests over
-the real storage, then the job runner and the Windows CI workflow.
+Owner: focused acceptance of `613e14da` for MA-01..MA-05/MA-07 (engineering scope) and disposition of D1–D5.

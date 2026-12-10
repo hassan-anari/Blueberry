@@ -173,7 +173,13 @@ static void refusal_text(bb_shell *sh, const char *reason, char *out, size_t cap
     const char *t;
     snprintf(key, sizeof key, "cnt.reason.%.100s", reason && *reason ? reason : "none");
     t = bb_t(sh, key);
-    snprintf(out, cap, "%s %s", bb_t(sh, "cnt.refused_by_server"), strcmp(t, key) ? t : (reason && *reason ? reason : ""));
+    /* joined with bounded copies (no %s of a member of the large static view: GCC sizes it as the whole object) */
+    bbf_strlcpy(out, bb_t(sh, "cnt.refused_by_server"), cap);
+    if (strlen(out) + 1 < cap) strcat(out, " ");
+    {
+        size_t l = strlen(out);
+        if (l < cap) bbf_strlcpy(out + l, strcmp(t, key) ? t : (reason && *reason ? reason : ""), cap - l);
+    }
 }
 
 /* "n older revisions not shown" style counts: "<n> <label>" */
@@ -732,7 +738,7 @@ static void disabled_action(bb_shell *sh, const char *label_key, const char *why
 /* "2026-12-10T08:37:38.742Z" -> "2026-12-10 08:37 UTC" */
 static void when_text(const char *iso, char *out, size_t cap) {
     if (iso && strlen(iso) >= 16 && iso[10] == 'T') snprintf(out, cap, "%.10s %.5s UTC", iso, iso + 11);
-    else snprintf(out, cap, "%s", iso ? iso : "");
+    else bbf_strlcpy(out, iso ? iso : "", cap);
 }
 
 /* "/title, /stage" -> localised field names */
@@ -769,7 +775,7 @@ static void hist_list(bb_shell *sh, const bb_hist_row *h, int n, int total, int 
                 char ok[48], gk[48], w[48];
                 snprintf(ok, sizeof ok, "cnt.op.%.15s", h[i].op);
                 snprintf(gk, sizeof gk, "cnt.origin.%.15s", h[i].origin);
-                snprintf(b, sizeof b, "%s \xC2\xB7 %s", h[i].op[0] && strcmp(bb_t(sh, ok), ok) ? bb_t(sh, ok) : h[i].op,
+                snprintf(b, sizeof b, "%.60s \xC2\xB7 %.60s", h[i].op[0] && strcmp(bb_t(sh, ok), ok) ? bb_t(sh, ok) : h[i].op,
                          h[i].origin[0] && strcmp(bb_t(sh, gk), gk) ? bb_t(sh, gk) : h[i].origin);
                 cui_text(ui, b, .size = 13, .color = bb_c(sh, BB_ROLE_TEXT));
                 if (h[i].changed[0]) {
@@ -783,12 +789,12 @@ static void hist_list(bb_shell *sh, const bb_hist_row *h, int n, int total, int 
             if (h[i].deleted) cui_badge(ui, bb_t(sh, "cnt.deleted"), .tone = CUI_TONE_DANGER, .size = CUI_SIZE_SM);
         }
         {   /* one accessible item per revision: what happened, when, current; its exact identity as the value */
-            char ok[48], gk[48], w[48], nm[400], ch[240];
+            char ok[48], gk[48], w[48], nm[700], ch[240];
             snprintf(ok, sizeof ok, "cnt.op.%.15s", h[i].op);
             snprintf(gk, sizeof gk, "cnt.origin.%.15s", h[i].origin);
             when_text(h[i].created_at, w, sizeof w);
             changed_text(sh, h[i].changed, ch, sizeof ch);
-            snprintf(nm, sizeof nm, "%s \xC2\xB7 %s \xC2\xB7 %s%s%s \xC2\xB7 %s%s%s", a,
+            snprintf(nm, sizeof nm, "%s \xC2\xB7 %.60s \xC2\xB7 %.60s%s%s \xC2\xB7 %s%s%.60s", a,
                      h[i].op[0] && strcmp(bb_t(sh, ok), ok) ? bb_t(sh, ok) : h[i].op,
                      h[i].origin[0] && strcmp(bb_t(sh, gk), gk) ? bb_t(sh, gk) : h[i].origin, ch[0] ? " \xC2\xB7 " : "", ch, w,
                      h[i].on_head ? " \xC2\xB7 " : "", h[i].on_head ? bb_t(sh, "cnt.current_rev") : "");

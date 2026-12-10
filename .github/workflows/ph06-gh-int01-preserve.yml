@@ -1,0 +1,59 @@
+# PH06-GH-INT01 CI harness (CI-only branch, never merged): DUR-1 interim preservation of the issued Media/ASR
+# engineering artifacts inside this repository's access-controlled Actions storage. Downloads each artifact by id,
+# verifies the zip SHA-256 against the recorded digest, re-uploads them unchanged as ONE bundle (retention 90 days).
+# No rebuild, no Release, no Git commit of binaries, no model weights (none of these artifacts contains weights),
+# asr-fixtures (FLEURS) deliberately excluded.
+name: ph06-gh-int01-preserve
+on:
+  push:
+    branches: [ci/ph06-gh-int01-harness]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  preserve-issued:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Download by id and verify digests
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p bundle && cd bundle
+          cat > EXPECTED.txt <<'L'
+          16297403212 95a705bce381870de08b0a042e450a0077e4e8dd3460a6d13fbaeb06972f9900 G-MEDIA-packages-win64 run48328783730
+          16311140382 220bf18cc88240faf6b2204a9339f3198df4d3682bcf9e62f4531b0696b506a1 phase06-asr-win64-test-artifact run48352372352
+          16423014801 2e0fda64609bdfb7e38c71b908bf041d99aeb2dc94e24368a4c62a9ed55ef46b ph06-gh02-media-packages-win64 run48585386164-ISSUED
+          16425675775 2b04c45b91a0245af2c7dc6604493af20b2acaa86dfa3cb1420f358139b21cc9 ph06-gh02-asr-package-win64 run48585386164-ISSUED-module.asr-1.1.0
+          16431669912 3e66e8ccab6ce41c87242c5501dd6b1bdd5cc5867ad27b91c9ab34fc5ca9aa2b ph06-gh02-media-packages-win64 run48604879717
+          16433029875 6f04c1a710bcfaffc43d3a4add2af70cfcafa0695c33455997c228a1f0ecb50d ph06-gh02-asr-package-win64 run48604879717
+          16433538443 9298df8b5072043d2e5c47795e5b8001087c7bd1ca1407d3238f8bca8cc3dd2c ph06-gh02-media-evidence-win64 run48604879717
+          16432414678 4c04a0c829f4a2294b1eb988355d30ecc9156e91854230d1319f73c49309c9aa ph06-gh02-asr-evidence-win64 run48604879717
+          16433691237 6392f08c464b8d72ea95c44fc611198ede8561dc8fc0e0b6e5bd540a7e33a4df ph06-gh02-linux-evidence run48604879717
+          16431039610 a868e4b7360e7ea12ac09e5396998b8a3b9c84addc7b5843596f3cba9949566e r03-asr-brepro-evidence-1 run48604879717
+          16433061392 ccfad6ebb63041c9c7903c03ca72bbfab591c42da253eabd31fb2c8ddc2c6fc6 r03-asr-brepro-evidence-2 run48604879717
+          16434750195 142dcafc2592ebd88500284b863d18faabaca2a7b0607e61660f4e5587343334 r03-asr-brepro-compare run48604879717
+          L
+          sed -i 's/^ *//' EXPECTED.txt
+          fail=0
+          while read -r id dig name note; do
+            f="${id}_${name}.zip"
+            curl -sSfL -H "Authorization: Bearer $GH_TOKEN" -o "$f" "https://api.github.com/repos/${{ github.repository }}/actions/artifacts/$id/zip"
+            got=$(sha256sum "$f" | cut -c1-64)
+            if [ "$got" = "$dig" ]; then echo "OK   $id $name $got"; else echo "FAIL $id $name got $got want $dig"; fail=1; fi
+            echo "$got  $f" >> SHA256SUMS.txt
+          done < EXPECTED.txt
+          if unzip -l '*.zip' 2>/dev/null | grep -iE '\.(onnx|safetensors|bin|pt|gguf)$'; then echo "FAIL: weight-like file present"; fail=1; fi
+          { echo "PH06-GH-INT01 DUR-1 preservation bundle. Engineering test trust only; NOT a release; no model weights;";
+            echo "contains FFmpeg (LGPL) and bb_asr.dll (GPL-3.0-or-later) binaries -> internal preservation only, do not redistribute.";
+            echo "candidate=ac7f57bfc85978a27d2343b7bb54ac5f97ef0c0c harness=${{ github.sha }} run=${{ github.run_id }}"; } > README.txt
+          cat SHA256SUMS.txt
+          exit $fail
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        with:
+          name: ph06-issued-engineering-bundle-gh-int01
+          path: bundle/
+          retention-days: 90
+          if-no-files-found: error
+          compression-level: 0

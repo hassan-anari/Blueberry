@@ -1,7 +1,9 @@
 # PH06-MA-I01 Media workflow and Job Center product implementation (Issue #100 MA-01..MA-08).
 # Engineering configuration BB_ENG_MEDIA_WORKFLOW=ON (TEST trust; never a release). Inputs are the EXACT issued identities
 # (integrations/media_asr/tests/pins.json -> issued): runtime.ffmpeg-min 8.1.4-bb.4 + module.media 1.1.1 from artifact
-# 16423014801 and module.asr 1.1.0 from artifact 16425675775 (run 48585386164, never rebuilt here); the model packages are
+# 16423014801 and module.asr 1.1.0 from artifact 16425675775 (origin run 48585386164, never rebuilt here; since CONT-C both are
+# recovered by artifact id from the pinned preservation bundle integrations/media_asr/recovery/bundle.json, PR #107 - no
+# run-id download, which would expire 2027-01-09); the model packages are
 # rebuilt from the pinned upstream weights by make_packages.py and must reproduce their issued manifests (check_issued.py).
 # Model weights are never uploaded. No signing, activation, publication or deployment.
 name: phase06-ma-i01
@@ -21,7 +23,7 @@ permissions:
 
 env:
   PYTHONIOENCODING: utf-8
-  ISSUED_RUN: "48585386164"
+  ISSUED_ORIGIN_RUN: "48585386164"   # provenance only; never downloaded from (see the DUR-5 guard)
   FFREF_URL: https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-12-03-12-48/ffmpeg-n8.1.4-win64-lgpl-shared-8.1.zip
   FFREF_SHA256: 9b5b520180e6b356a4b8d56ec350fb48d6bb648caaedc5a156dfdbba8a0b5f1f
   FFREF_DIRNAME: ffmpeg-n8.1.4-win64-lgpl-shared-8.1
@@ -146,20 +148,21 @@ jobs:
           echo "BB_SHA=$(git rev-parse HEAD)" >> $GITHUB_ENV
           { echo "source_sha=$(git rev-parse HEAD) run=${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }} attempt=${{ github.run_attempt }}"
             gcc --version | head -1; cmake --version | head -1; } | tee ev/toolchain.txt
-      - name: ISSUED runtime.ffmpeg-min 8.1.4-bb.4 + module.media 1.1.1 (artifact 16423014801)
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
-        with:
-          name: ph06-gh02-media-packages-win64
-          path: issued/media
-          run-id: ${{ env.ISSUED_RUN }}
-          github-token: ${{ github.token }}
-      - name: ISSUED module.asr 1.1.0 (artifact 16425675775; never rebuilt)
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
-        with:
-          name: ph06-gh02-asr-package-win64
-          path: issued/asr
-          run-id: ${{ env.ISSUED_RUN }}
-          github-token: ${{ github.token }}
+      - name: "DUR-5 guard (PR #107): no run-id artifact download in this workflow; bundle pin carries the issued Media/ASR artifacts"
+        shell: bash
+        run: |
+          set -eo pipefail
+          if grep -nE '^\s*(-\s*)?run-id:' .github/workflows/phase06-ma-i01.yml; then echo "::error::run-id download present in phase06-ma-i01.yml"; exit 1; fi
+          python -c "import json;p=json.load(open('integrations/media_asr/recovery/bundle.json'));i=p['inner'];assert len(p['bundle_sha256'])==64;assert i['16423014801']['sha256']=='2e0fda64609bdfb7e38c71b908bf041d99aeb2dc94e24368a4c62a9ed55ef46b' and i['16423014801']['name']=='ph06-gh02-media-packages-win64';assert i['16425675775']['sha256']=='2b04c45b91a0245af2c7dc6604493af20b2acaa86dfa3cb1420f358139b21cc9' and i['16425675775']['name']=='ph06-gh02-asr-package-win64';print('bundle', p['bundle_id'], p['bundle_sha256'], 'expires', p['expires'], 'inner', sorted(i))" | tee ev/dur5_guard.txt
+      - name: "ISSUED runtime.ffmpeg-min 8.1.4-bb.4 + module.media 1.1.1 (artifact 16423014801) and module.asr 1.1.0 (artifact 16425675775): recovered from the verified preservation bundle (outer + inner digests), never rebuilt"
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python integrations/media_asr/recovery/recover_from_bundle.py --cache dur_bundle.zip --artifact 16423014801=issued/media --artifact 16425675775=issued/asr --record ev/dur5_recovery.txt 2>&1 | Tee-Object ev\dur5_recovery_log.txt
+          if ($LASTEXITCODE -ne 0) { throw "bundle recovery failed (digest mismatch, missing inner artifact or expired bundle; renew per DUR-2 #97, never rebuild)" }
+          Remove-Item dur_bundle.zip
+          Get-FileHash -Algorithm SHA256 issued/media/packages/*/*.manifest.json, issued/asr/module.asr/*.manifest.json | ForEach-Object { "$($_.Hash.ToLower())  $($_.Path)" } | Tee-Object ev\issued_manifest_sha256.txt
       - name: tinyasr licence (frozen revision, sparse) for the model packages
         shell: bash
         env:

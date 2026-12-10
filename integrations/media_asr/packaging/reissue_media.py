@@ -32,6 +32,11 @@ import make_packages as mp  # noqa: E402  (build_package / signing reused unmodi
 import ed25519_ref  # noqa: E402
 
 OLD_RT, NEW_RT = "8.1.4-bb.3", "8.1.4-bb.4"
+# runtime.ffmpeg-min 8.1.4-bb.4 was ISSUED by the Media checkpoint run; every later build must reproduce exactly those
+# signed manifest bytes (immutability), so its source/provenance record names the issuing revision and run
+RT_ISSUE_REVISION = "cc34052a5c1b6e07d7f718be12a8f1acde5d6732"
+RT_ISSUE_RUN = "https://github.com/hassan-anari/Blueberry/actions/runs/48573437112"
+RT_ISSUED_MANIFEST_SHA256 = "9d9eb3eef6bc64d22f837c86892b0b533f24563734ba0908f5badf251eac816f"
 OLD_MOD, NEW_MOD = "1.0.2", "1.1.1"   # 1.1.0 = the Stage 1 checkpoint identity (run 48573437112), never reused
 DOMAIN = b"blueberry.package-manifest.v1"
 VCRT = ("vcruntime", "msvcp", "concrt", "vccorlib", "vcomp", "mfc")
@@ -192,11 +197,16 @@ def main():
            "ffmpeg": rt_m["source"]["ffmpeg"] if isinstance(rt_m.get("source"), dict) else "n8.1.4"}
     prov = {"builder": "GitHub Actions windows-2025 (re-issue; FFmpeg bytes from run 48328783730)", "run": a.run_url,
             "signing": "test fixture key (engineering only)"}
+    rt_src = dict(src, revision=RT_ISSUE_REVISION)
+    rt_prov = dict(prov, run=RT_ISSUE_RUN)
     rinfo = mp.build_package(os.path.join(out, "packages", "runtime.ffmpeg-min"), "runtime.ffmpeg-min", NEW_RT, "runtime",
                              "Shared minimal FFmpeg runtime", rt_m["license"], "runtime.manifest.json", rt_new,
                              {"description": "Six FFmpeg n8.1.4 DLLs leased and mapped only by the host (native contract 1.5.0, "
                                              "runtime library package). Not a module.",
-                              "source": src, "provenance": prov})
+                              "source": rt_src, "provenance": rt_prov})
+    if rinfo["manifest_sha256"] != RT_ISSUED_MANIFEST_SHA256:
+        fail(f"runtime.ffmpeg-min {NEW_RT} would differ from the issued identity ({rinfo['manifest_sha256']} != "
+             f"{RT_ISSUED_MANIFEST_SHA256}): immutable versions are never re-issued with other bytes")
 
     # ---- module.media 1.1.0
     eng = json.load(open(os.path.join(REPO, "engines", "media", "packaging", "engine_manifest.json"), encoding="utf-8"))

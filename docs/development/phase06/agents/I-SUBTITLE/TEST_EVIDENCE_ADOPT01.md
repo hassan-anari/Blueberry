@@ -5,26 +5,25 @@
 | Item | Identity |
 |---|---|
 | Foundation | `c2572623458c30697067e02d8f22e0acbda2e91a` (native contract 1.5.0; CR-002 accepted, not reopened) |
-| **Candidate (executable source)** | **`c7ac9794781062f2e7002de15a4543926a37bd7e`** on `phase06/subtitle` (PR #51). Later commits on the branch change only `docs/` and the QA-copy pin (`engines/subtitle/qa_validation/EXPECT_I02.json`), which the build workflow does not consume |
-| Windows author run | **48579116775** (`phase06-subtitle`, fixtures + windows-x64 + contracts: all success) |
-| Windows artifact | **16421171790** `phase06-subtitle-windows-x64-1`, zip sha256 **`ef063327c84a9836ecdf4a5a987f76e48acd099907eebe5e87aa4330de67d461`** (= GitHub API digest), 22 777 691 B |
-| Other artifacts | fixtures 16421985041 (`sha256:1dfd8e02…5eb00`); contracts 16421071887 (`sha256:bb3f391a…bff69`) |
-| `bb_subtitle.dll` | **`f35fbc820e698d535762ef1ab93dbd518ea118b2b7aa201fe34a2884b184d1ff`**, 2 919 328 B (embeds source SHA `c7ac979…`) |
-| `bb.subtitle-1.1.0.zip` | **`a7f870de3ef8e4ae4588e010f761876243bf1a4706bab153133dcf8f03dc5788`**; manifest `a2eac40c…57795`; sig `f1e6eea4…e515` |
+| **Candidate (executable source)** | **`5a83c716fcfbb142a3f01d8df75b3754bb35872c`** on `phase06/subtitle` (PR #51). Later commits change only `docs/` and the QA-copy pin (`engines/subtitle/qa_validation/EXPECT_I02.json`), which the build workflow does not consume |
+| Windows author run | **48585974197** (`phase06-subtitle`: fixtures + windows-x64 + contracts) |
+| Windows artifact | **16424446582** `phase06-subtitle-windows-x64-1`, zip sha256 **`d92e35132517f2d31dd26b2baf16fdc92912eb5e7550705433d9ea99815622f2`** (= GitHub API digest), 22 808 662 B |
+| `bb_subtitle.dll` | **`05a79857dc848f5dd7af2358e50ebe8d98da14d1cec2ede52e772692ebc3afc3`**, 2 918 816 B (embeds source SHA `5a83c71…`) |
+| `bb.subtitle-1.1.0.zip` | **`ac5dd6362a06e67d1817166875076365976fe56e05cfaaf6e01e03bb2fe710c9`**; manifest `d30b47065721ad31a2bf21c74aa9eb5aea2961966918a2f2ecd566229440317b`; sig `709c0cc8543c6eb05c4fd7c57726af3f0b4b79101c58e97cbd015e2fe16c2f00` |
 | `font.base-1.0.0.zip` | `6a8db242ca1a9163263ace6a044e36a44bef5c949b41e825391012696b2faa61` (byte-identical to PH06-I01; manifest `0993ecd5…9ff3`) |
 | `bb.tpl.core-1.0.0.zip` | `e34e7d08c07fb177e8ade83a1ed1ca55b8c1879d64eb1016a4407e39c3995fc4` (byte-identical to PH06-I01; manifest `e3a06a25…fcc3`) |
-| `bbsub_harness.exe` | `c1b7e988d1f13fd430b789500a8b3bab640219da72ccf53100b9ae4a8c1bd55b` (test tool, not shipped) |
+| `bbsub_harness.exe` | `4d77fb4b73ca2d8f06e717cf99bafcb34ab8420c5d19df022c1c9821faf2166f` (test tool, not shipped) |
 | QA-copy validation run | QA_RUN_PLACEHOLDER |
-| Superseded run | 48577060628 (`713f067`): build/selftest/product host green; contracts job failed (missing `native_abi_1_5.c` in the job's compile line) and the negative control asserted V02 wrongly (§5); both corrected in `c7ac979`. Evidence kept in `ADOPT01_EVIDENCE/run_48577060628/` |
+| Superseded runs | 48579116775 (`c7ac979`, all green; superseded by the O2/O1-offset code fixes the QA-final cases exposed), 48584243950 (`db2c748`, transient cJSON download error in the semantic step), 48585613369 (cancelled), 48577060628 (`713f067`): build/selftest/product host green; contracts job failed (missing `native_abi_1_5.c` in the job's compile line) and the negative control asserted V02 wrongly (§5); both corrected in `c7ac979`. Evidence kept in `ADOPT01_EVIDENCE/run_48577060628/` |
 
-## 2. Windows author run 48579116775 (windows-2025, MSYS2 UCRT64 locked toolchain, static text stack)
+## 2. Windows author run 48585974197 (windows-2025, MSYS2 UCRT64 locked toolchain, static text stack)
 
 | Step | Result |
 |---|---|
 | Module surface | exports = `bbf_module_entry` only; imports = KERNEL32 + api-ms-win-crt-* only (no psapi: the Rules-only semantic adds no import) |
 | Immutable versions | font.base / bb.tpl.core zips + manifests byte-identical to PH06-I01; `bb.subtitle` 1.1.0 new |
-| Selftest (staged layout, golden) | **85 PASS / 0 FAIL / 0 NOT_RUN**; V02 18/18 golden frames (13 unchanged + 5 O3, §4); Q1c, Q7b, SEM1–SEM4 PASS |
-| Bench 1080×1920 | preview warm p50 39.0 ms / p95 46.7 ms (I02 author: 51.1 / 86.5); cold 39.6 ms; compose < 1 ms; private 8.8 MiB, WS peak 13.0 MiB |
+| Selftest (staged layout, golden) | **85 PASS / 0 FAIL / 0 NOT_RUN**; V02 18/18 golden frames (13 unchanged + 5 O3, §4); Q1c (incl. O2 1e308 and O1 offset rows), Q7b, SEM1–SEM4 PASS |
+| Bench 1080×1920 | preview warm p50 50.8 ms / p95 68.0 ms (I02 author: 51.1 / 86.5); cold 63.2 ms; compose < 1 ms; private 8.5 MiB after warm, 3.0 MiB after unload, WS peak 13.1 MiB |
 | Real package manager import | 17/17 (I06b `native_entry_ex` engine flag; I06c plain entry refused); installed-layout selftest frames identical to staged (18) |
 | Pin probe (real PM remove / re-import) | installed 0, removed `BBF_E_NOT_FOUND`, reinstalled 0, same frame, builtin unaffected → PASS |
 | **Product-host integration** | **14/14** (P01–P13, §3); product frame `89cbca2f…c0dc` = staged-layout frame (same DLL) = Linux arm64 frame |

@@ -1083,5 +1083,6 @@
  "ss.stage.demoted": "Moved back to review",
  "ss.stage.demoted_desc": "The change was saved. The content needs a new approval.",
  "ss.tpl_unknown": "Unknown template",
- "ss.version_n": "Version"
+ "ss.version_n": "Version",
+ "ss.tpl_unsupported": "Needs a newer renderer"
 }

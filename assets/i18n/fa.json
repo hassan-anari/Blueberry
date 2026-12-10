@@ -1083,5 +1083,6 @@
  "ss.stage.demoted": "به بازبینی برگشت",
  "ss.stage.demoted_desc": "تغییر ذخیره شد. محتوا به تأیید دوباره نیاز دارد.",
  "ss.tpl_unknown": "قالب ناشناخته",
- "ss.version_n": "نسخه"
+ "ss.version_n": "نسخه",
+ "ss.tpl_unsupported": "به رندرکننده‌ی تازه‌تر نیاز دارد"
 }

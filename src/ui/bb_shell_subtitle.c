@@ -598,6 +598,7 @@ static void tpl_tile(bb_shell *sh, const bb_ss *d, int i) {
         hit = cui_card_begin(sh->ui, &(cui_card_opts){ .id = "tile", .width = CUI_FILL, .pad = 6, .gap = 6, .hoverable = true, .selected = pinned });
         cui_canvas_ex(sh->ui, "frame", CUI_FILL, CUI_PX(118), tpv_fn, &p, sizeof p, &(cui_canvas_opts){ 0 });
         cui_text(sh->ui, tpl_name(sh, t), .font = sh->f_medium, .size = 12.5f, .color = bb_c(sh, BB_ROLE_TEXT), .width = CUI_FILL);   /* wraps: never cut */
+        if (bb_ss_tpl_preview_status(i) == BBF_E_UNSUPPORTED) cui_text(sh->ui, bb_t(sh, "ss.tpl_unsupported"), .size = 11.5f, .color = bb_c(sh, BB_ROLE_TEXT_MUTED), .width = CUI_FILL);
         cui_card_end(sh->ui);
         if (hit) bb_ss_set_template(i);
         bb_a11y(sh, 0, CUI_A11Y_BUTTON, tpl_name(sh, t), t->id, pinned ? CUI_A11Y_SELECTED : 0);
@@ -653,7 +654,9 @@ static void inspector(bb_shell *sh, const bb_ss *d, float h) {
             /* Text (QF-5: each control changes only its own property) */
             insp_section(sh, bb_t(sh, "ss.text"));
             LROW(sh, bb_t(sh, "ss.size")) {
-                if (cui_slider(sh->ui, "", &g_sv.size, 16, 160, .step = 2, .show_value = true, .width = CUI_FILL)) g_sv.size_pending = 1;
+                /* step 1: a template-derived size (e.g. 119 px) is a value of the slider, so drawing it never "changes" it (a
+                 * snapped value would have recorded an edit nobody made) */
+                if (cui_slider(sh->ui, "", &g_sv.size, 16, 160, .step = 1, .show_value = true, .width = CUI_FILL) && fabsf(g_sv.size - (float)d->font_size_px) >= 0.5f) g_sv.size_pending = 1;
                 {   char v[32]; snprintf(v, sizeof v, "%.0f", g_sv.size); bb_a11y(sh, 0, CUI_A11Y_SLIDER, bb_t(sh, "ss.size"), v, CUI_A11Y_FOCUSABLE); }
             }
             if (g_sv.size_pending && !cui_mouse_down(sh->ui, CUI_MOUSE_LEFT) && !d->busy) { g_sv.size_pending = 0; bb_ss_set_font_size(g_sv.size); }   /* on release */
@@ -736,7 +739,7 @@ static void inspector(bb_shell *sh, const bb_ss *d, float h) {
 static void tpl_card(bb_shell *sh, const bb_ss *d, int i) {
     const bb_ss_tpl *t = &d->tpl[i]; const char *traits[1]; bb_template_tile_opts o;
     memset(&o, 0, sizeof o);
-    traits[0] = tpl_trait(sh, t);
+    traits[0] = bb_ss_tpl_preview_status(i) == BBF_E_UNSUPPORTED ? bb_t(sh, "ss.tpl_unsupported") : tpl_trait(sh, t);
     o.name = tpl_name(sh, t); o.preview = (cui_texture)bb_ss_tpl_preview(i); o.traits = traits; o.ntraits = 1;
     o.in_use = d->pin_index == i; o.selected = g_sv.detail_tpl == i || (g_sv.detail_tpl < 0 && d->pin_index == i); o.width = 200;
     if (bb_template_tile(sh, t->id, &o)) g_sv.detail_tpl = i;

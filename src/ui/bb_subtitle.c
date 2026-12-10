@@ -72,7 +72,8 @@ enum { J_NONE = 0, J_COMPOSE, J_PREVIEW, J_EXPORT, J_IMPORT, J_CATALOG, J_INSTAL
 /* cached template sample frames (M1/O3): one engine render_preview per installed template, cached by identity */
 static int q_tplpv = -1;
 static uint64_t g_tplpv_tex[BB_SS_MAX_TPL];
-static int g_tplpv_st[BB_SS_MAX_TPL];           /* 0 not yet, BBF_OK rendered/cached, < 0 failed */
+#define TPV_PENDING 1                    /* not rendered yet (BBF_OK is 0) */
+static int g_tplpv_st[BB_SS_MAX_TPL];           /* TPV_PENDING, BBF_OK rendered/cached, < 0 failed */
 static char g_tplpv_path[BB_SS_MAX_TPL][1200];
 typedef struct ss_job {
     int op;
@@ -1748,18 +1749,18 @@ static void tplpv_reset(void *ui) {
     int k;
     for (k = 0; k < BB_SS_MAX_TPL; k++) {
         if (ui && g_tplpv_tex[k]) cui_image_destroy((cui_ctx *)ui, (cui_texture)g_tplpv_tex[k]);
-        g_tplpv_tex[k] = 0; g_tplpv_st[k] = 0; g_tplpv_path[k][0] = 0;
+        g_tplpv_tex[k] = 0; g_tplpv_st[k] = TPV_PENDING; g_tplpv_path[k][0] = 0;
     }
     q_tplpv = -1;
     for (k = 0; k < g.ntpl; k++) {
-        if (tplpv_path(k, g_tplpv_path[k], sizeof g_tplpv_path[k])) { g_tplpv_st[k] = BBF_E_UNAVAILABLE; continue; }
+        if (tplpv_path(k, g_tplpv_path[k], sizeof g_tplpv_path[k])) { g_tplpv_path[k][0] = 0; continue; }   /* no workspace yet: later */
         if (bbf_exists(g_tplpv_path[k]) == 1) g_tplpv_st[k] = BBF_OK;   /* cached: loaded into the UI on demand */
         else if (q_tplpv < 0) q_tplpv = k;
     }
 }
 static int sched_tplpv(void) {
     cJSON *t, *b; int k = q_tplpv;
-    while (k >= 0 && k < g.ntpl && g_tplpv_st[k] != 0) k++;
+    while (k >= 0 && k < g.ntpl && g_tplpv_st[k] != TPV_PENDING) k++;
     if (k < 0 || k >= g.ntpl) { q_tplpv = -1; return 0; }
     q_tplpv = k + 1 < g.ntpl ? k + 1 : -1;
     t = cJSON_Parse(SS_SAMPLE);
@@ -1771,6 +1772,7 @@ static int sched_tplpv(void) {
     submit(J_TPLPV, "Subtitle Studio: template sample", "ss.busy.catalog");
     return 1;
 }
+/* tests and the view: TPV_PENDING (1) not rendered yet, BBF_OK, or the failure */
 uint64_t bb_ss_tpl_preview(int k) { return k >= 0 && k < BB_SS_MAX_TPL ? g_tplpv_tex[k] : 0; }
 int bb_ss_tpl_preview_status(int k) { return k >= 0 && k < BB_SS_MAX_TPL ? g_tplpv_st[k] : BBF_E_ARG; }
 
@@ -1860,6 +1862,7 @@ static void complete(void *ui) {
         break;
     case J_TPLPV:
         g_tplpv_st[J.fmt] = J.st == BBF_OK ? BBF_OK : J.st;
+        if (J.st != BBF_OK) cpy(g.err, sizeof g.err, J.msg);
         if (J.st == BBF_OK && ui) {
             int w = 0, h = 0; cui_texture t = cui_image_load((cui_ctx *)ui, J.path, &w, &h);
             if (t) { if (g_tplpv_tex[J.fmt]) cui_image_destroy((cui_ctx *)ui, (cui_texture)g_tplpv_tex[J.fmt]); g_tplpv_tex[J.fmt] = (uint64_t)t; }
@@ -2091,6 +2094,8 @@ int bb_ss_poll(void *ui, void *host, void *jobs) {
     if (ui) { int k; for (k = 0; k < 3; k++) if (!g.spot_tex[k] && g.spot_status[k] == BBF_OK && g_spot_path[k][0]) {
         int w = 0, h = 0; cui_texture t = cui_image_load((cui_ctx *)ui, g_spot_path[k], &w, &h);
         if (t) g.spot_tex[k] = (uint64_t)t; else g.spot_status[k] = BBF_E_IO; } }
+    /* the sample frames are cached in the open workspace: (re)plan them once a workspace is there */
+    if (g_engine_ok && g.catalog_status == BBF_OK && g.ntpl > 0 && !g_tplpv_path[0][0] && J.op == J_NONE && store()) tplpv_reset(ui);
     if (ui) { int k; for (k = 0; k < g.ntpl && k < BB_SS_MAX_TPL; k++) if (!g_tplpv_tex[k] && g_tplpv_st[k] == BBF_OK && g_tplpv_path[k][0]) {
         int w = 0, h = 0; cui_texture t = cui_image_load((cui_ctx *)ui, g_tplpv_path[k], &w, &h);
         if (t) g_tplpv_tex[k] = (uint64_t)t; else g_tplpv_st[k] = BBF_E_IO; } }
@@ -2103,6 +2108,7 @@ int bb_ss_poll(void *ui, void *host, void *jobs) {
         cpy(g_ws, sizeof g_ws, c ? c->scope.workspace_id : "");
         cpy(g_brand, sizeof g_brand, c ? c->scope.brand_id : "");
         if (scope_changed && J.op == J_NONE) { project_clear(); if (g.state == BB_SS_READY) g.state = BB_SS_LIST; }
+        if (scope_changed && J.op == J_NONE) tplpv_reset(ui);   /* another workspace keeps its own cached frames */
         g_engine_checked = 0;
         g.nproj = 0; g.proj_status = 0;
     }
@@ -2122,6 +2128,10 @@ int bb_ss_poll(void *ui, void *host, void *jobs) {
         if (scope(&sc)) { if (!g_body) g.state = BB_SS_NO_WORKSPACE; }
         else if (g.state == BB_SS_NO_WORKSPACE) { g.state = BB_SS_LIST; bb_ss_refresh_projects(); }
         if (!g_body && g.state == BB_SS_READY) g.state = BB_SS_LIST;
+    }
+    {   /* the content item's stage can change outside the Studio (approval, publication): re-read it about once a second */
+        static double last; double now = bbf_now();
+        if (g.state == BB_SS_READY && g.content_id[0] && now - last > 0.5) { last = now; stage_refresh(); }
     }
     schedule();
     return bb_ss_pending();

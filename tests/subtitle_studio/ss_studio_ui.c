@@ -148,9 +148,10 @@ static int reveal(const char *name) {
     cui_rect r = { 0, 0, 0, 0 }; int k; cui_ctx *ui = tk_ui(g_sh); cui_vec2 vs = cui_viewport_size(ui);
     for (k = 0; k < 60; k++) {
         if (tk_find(g_sh, name, &r) < 0) return 0;
-        if (r.y >= 0 && r.y + r.h <= vs.y - 4) return 1;
-        cui_input_mouse_move(ui, r.x + r.w / 2 > 0 ? r.x + r.w / 2 : vs.x - 180, vs.y * 0.6f); tk_frames(g_sh, 1);
-        cui_input_scroll(ui, 0, r.y + r.h > vs.y ? -2.0f : 2.0f); tk_frames(g_sh, 4);
+        /* the inspector's visible band ends above the full-width timeline (~200 px at the bottom of SUB-02) */
+        if (r.y >= 80 && r.y + r.h <= vs.y - 230) return 1;
+        cui_input_mouse_move(ui, r.x + r.w / 2 > 0 ? r.x + r.w / 2 : vs.x - 180, vs.y * 0.45f); tk_frames(g_sh, 1);
+        cui_input_scroll(ui, 0, r.y + r.h > vs.y - 230 ? -2.0f : 2.0f); tk_frames(g_sh, 4);
     }
     return 0;
 }
@@ -233,6 +234,60 @@ static int same_footprint(const long long a[5], const long long b[5]) { int i; f
 static int word_by_text(const bb_ss *d, const char *t) { int i; for (i = 0; i < d->nwords; i++) if (!strcmp(d->w[i].text, t)) return i; return -1; }
 static int find_tpl(const bb_ss *d, const char *id) { int i; for (i = 0; i < d->ntpl; i++) if (!strcmp(d->tpl[i].id, id)) return i; return -1; }
 
+/* a valid blueberry.transcript.v1 of n words (10 per segment, Persian), absolute times from t0; written to path */
+static int write_long_transcript(const char *path, int n, long long t0, const char *content_id) {
+    static const char *const W[] = { "\xd8\xb3\xd9\x84\xd8\xa7\xd9\x85", "\xd8\xaf\xd9\x86\xdb\x8c\xd8\xa7", "\xd8\xb2\xdb\x8c\xd8\xb1\xd9\x86\xd9\x88\xdb\x8c\xd8\xb3",
+                                     "\xd8\xb4\xd9\x87\xd8\xb1", "\xd8\xb1\xd9\x88\xd8\xb2", "Blueberry" };
+    cJSON *t = cJSON_CreateObject(), *src, *eng, *segs, *words; int i; char id[16], sid[16], *txt; FILE *f; int ok;
+    cJSON_AddStringToObject(t, "schema", "blueberry.transcript.v1");
+    cJSON_AddStringToObject(t, "transcript_id", "7d1c2b3a-4e5f-4a6b-8c7d-9e0f1a2b3c4d");
+    if (content_id) cJSON_AddStringToObject(t, "content_id", content_id); else cJSON_AddNullToObject(t, "content_id");
+    src = cJSON_AddObjectToObject(t, "source");
+    cJSON_AddStringToObject(src, "asset_id", "3f2e1d0c-9b8a-4765-8432-10fedcba9876");
+    cJSON_AddStringToObject(src, "asset_sha256", "8d969eef6ecad3c29a3a629280e686cf0c3f5d5a86aff3ca12020c923adc6c92");
+    cJSON_AddNumberToObject(src, "audio_stream", 0);
+    {   cJSON *r = cJSON_AddObjectToObject(src, "range_us"); cJSON_AddNumberToObject(r, "start_us", (double)t0); cJSON_AddNumberToObject(r, "end_us", (double)(t0 + (long long)n * 400000)); }
+    cJSON_AddStringToObject(t, "language", "fa"); cJSON_AddStringToObject(t, "direction", "rtl");
+    eng = cJSON_AddObjectToObject(t, "engine");
+    cJSON_AddStringToObject(eng, "id", "asr"); cJSON_AddStringToObject(eng, "version", "1.1.0");
+    cJSON_AddStringToObject(eng, "package_id", "module.asr"); cJSON_AddStringToObject(eng, "package_version", "1.1.0"); cJSON_AddStringToObject(eng, "word_timing", "native");
+    cJSON_AddNumberToObject(t, "low_confidence_threshold", 0.5);
+    cJSON_AddStringToObject(t, "created_at", "2026-12-10T20:00:00Z");
+    segs = cJSON_AddArrayToObject(t, "segments"); words = cJSON_AddArrayToObject(t, "words");
+    for (i = 0; i < n; i += 10) {
+        cJSON *sg = cJSON_CreateObject(); int k, m = n - i < 10 ? n - i : 10; char text[2000] = "";
+        snprintf(sid, sizeof sid, "s%06d", i / 10 + 1);
+        for (k = 0; k < m; k++) {
+            cJSON *w = cJSON_CreateObject(); long long a = t0 + (long long)(i + k) * 400000;
+            snprintf(id, sizeof id, "w%06d", i + k + 1);
+            cJSON_AddStringToObject(w, "id", id); cJSON_AddStringToObject(w, "text", W[(i + k) % 6]);
+            cJSON_AddNumberToObject(w, "start_us", (double)a); cJSON_AddNumberToObject(w, "end_us", (double)(a + 350000));
+            cJSON_AddNullToObject(w, "confidence"); cJSON_AddStringToObject(w, "segment_id", sid);
+            cJSON_AddItemToArray(words, w);
+            if (k) strcat(text, " ");
+            strcat(text, W[(i + k) % 6]);
+        }
+        cJSON_AddStringToObject(sg, "id", sid);
+        cJSON_AddNumberToObject(sg, "start_us", (double)(t0 + (long long)i * 400000)); cJSON_AddNumberToObject(sg, "end_us", (double)(t0 + (long long)(i + m - 1) * 400000 + 350000));
+        cJSON_AddStringToObject(sg, "text", text); cJSON_AddNullToObject(sg, "confidence");
+        cJSON_AddItemToArray(segs, sg);
+    }
+    txt = cJSON_PrintUnformatted(t); cJSON_Delete(t);
+    f = fopen(path, "wb"); ok = f && fwrite(txt, 1, strlen(txt), f) == strlen(txt); if (f) fclose(f);
+    cJSON_free(txt);
+    return ok;
+}
+static long long jll_(const cJSON *o, const char *k) { const cJSON *v = cJSON_GetObjectItem(o, k); return cJSON_IsNumber(v) ? (long long)v->valuedouble : -1; }
+/* word ids, texts and absolute times of two transcripts are identical */
+static int same_words(const cJSON *a, const cJSON *b) {
+    const cJSON *wa = cJSON_GetObjectItem(a, "words"), *wb = cJSON_GetObjectItem(b, "words"); int i, n = cJSON_GetArraySize(wa);
+    if (n != cJSON_GetArraySize(wb) || n == 0) return 0;
+    for (i = 0; i < n; i++) {
+        const cJSON *x = cJSON_GetArrayItem(wa, i), *y = cJSON_GetArrayItem(wb, i);
+        if (strcmp(jstr(x, "id"), jstr(y, "id")) || strcmp(jstr(x, "text"), jstr(y, "text")) || jll_(x, "start_us") != jll_(y, "start_us") || jll_(x, "end_us") != jll_(y, "end_us")) return 0;
+    }
+    return 1;
+}
 int main(int argc, char **argv) {
     bbf_error e; bbf_paths p; bbf_store_config sc; bbf_pkg_config pc; bbf_jobs_config jc; bbf_trust_gate gate; bbf_host_config hc;
     bbf_ui_services svc; bbf_ui_context ctx; bbf_jobs *js; bbf_host *host; bbf_store *ws; bbf_scope scope;
@@ -348,6 +403,7 @@ int main(int argc, char **argv) {
     settle(120);
     STEP("U024.project_created_and_composed", d->state == BB_SS_READY && d->import_status == BBF_OK && d->compose_status == BBF_OK && d->nwords > 10 && d->ncues > 1 && d->rtl,
          "state %d import %d compose %d words %d cues %d err %s", d->state, d->import_status, d->compose_status, d->nwords, d->ncues, d->err);
+    STEP("U024b.freshly_imported_project_is_clean", !d->dirty && d->undo_depth == 0 && d->doc_rev == 1, "dirty %d depth %d rev %lld", d->dirty, d->undo_depth, d->doc_rev);
     bbf_strlcpy(proj1, d->doc_id, sizeof proj1); bbf_strlcpy(content1, d->content_id, sizeof content1);
     {   char *j = entity(ws, &scope, proj1), *tj = entity(ws, &scope, d->transcript_doc_id); cJSON *o = j ? cJSON_Parse(j) : NULL, *t = tj ? cJSON_Parse(tj) : NULL;
         const cJSON *dat = cJSON_GetObjectItem(o, "data"), *tdat = cJSON_GetObjectItem(t, "data");
@@ -359,6 +415,17 @@ int main(int argc, char **argv) {
          "pin %s@%s %.12s state %d", d->pin_id, d->pin_version, d->pin_sha, d->pin_state);
     STEP("U027.real_preview_through_host", d->preview_status == BBF_OK && strlen(d->pv_sha) == 64 && d->previews >= 1, "preview %d sha %.16s", d->preview_status, d->pv_sha);
     snap("SS04_studio-imported_en-dark_1600x1000");
+    /* M1 / O3 follow-up: every installed template has a sample frame drawn by the engine's own render_preview, cached by
+     * template identity in the workspace (a second catalog read reuses the files, nothing is rendered again) */
+    {   int k, ok = 0, st0 = 0; unsigned p0;
+        settle(180);
+        int unsup = 0;
+        for (k = 0; k < d->ntpl; k++) { if (bb_ss_tpl_preview_status(k) == BBF_OK && bb_ss_tpl_preview(k)) ok++; else if (bb_ss_tpl_preview_status(k) == BBF_E_UNSUPPORTED) unsup++; else if (!st0) st0 = bb_ss_tpl_preview_status(k); }
+        /* a template whose required capability the installed renderer lacks is reported UNSUPPORTED (truthfully, no frame) */
+        STEP("U029.template_sample_frames_rendered", ok + unsup == d->ntpl && d->ntpl == 13 && ok >= 11, "%d rendered, %d unsupported by the renderer, of %d (other %s: %s)", ok, unsup, d->ntpl, bbf_status_name(st0), d->err);
+        p0 = d->previews; bb_ss_refresh_catalog(); settle(60);
+        {   int ok2 = 0; for (k = 0; k < d->ntpl; k++) ok2 += bb_ss_tpl_preview_status(k) == BBF_OK && bb_ss_tpl_preview(k);
+            STEP("U029b.template_sample_frames_cached_by_identity", ok2 == ok && !bb_ss_pending(), "%d of %d previews %u->%u", ok2, ok, p0, d->previews); } }
     STEP("U028.mixed_direction_rtl_transcript_in_ltr_ui", !bb_rtl(g_sh) && d->rtl && d->cue[0].rtl, "ui rtl %d transcript rtl %d", bb_rtl(g_sh), d->rtl);
 
     /* ---- SS-01 text edit through the word inspector keeps the word id and re-runs Rules */
@@ -461,7 +528,9 @@ int main(int argc, char **argv) {
             snap("SS08_orphan-reported_en-dark_1600x1000");
             STEP("U056.undo_restores_word_and_override", bb_ss_undo() == BBF_OK && settle(60) && d->nwords == n0 && d->norphans == 0 && word_by_text(d, d->w[k].text) >= 0 && d->w[k].ov_highlight, "orphans %d", d->norphans);
             bb_ss_redo(); settle(60);
-            reveal(bb_t(g_sh, "ss.drop_orphans")); click("ss.drop_orphans"); settle(60);
+            {   int d0 = d->undo_depth, rv = reveal(bb_t(g_sh, "ss.drop_orphans")), ck; cui_rect rr; tk_find(g_sh, bb_t(g_sh, "ss.drop_orphans"), &rr); ck = click("ss.drop_orphans"); settle(60);
+                logf_("INFO drop orphans reveal %d click %d depth %d->%d rect %.0f,%.0f %.0fx%.0f\n", rv, ck, d0, d->undo_depth, rr.x, rr.y, rr.w, rr.h);
+            }
             STEP("U057.orphans_removed_on_request", d->norphans == 0 && d->compose_status == BBF_OK, "orphans %d", d->norphans); } }
 
     /* ---- SS-04 Active Word (template states.active) and SS-05 Emphasis (Style.highlight): independent */
@@ -523,7 +592,7 @@ int main(int argc, char **argv) {
         cJSON_Delete(s0); cJSON_Delete(s1); cJSON_Delete(b1);
         {   int u1 = d->undo_depth;
             STEP("U073.noop_style_and_template_changes_record_nothing", bb_ss_set_font_size(d->font_size_px) == BBF_OK && bb_ss_set_anchor(d->anchor) == BBF_OK && bb_ss_set_fill(d->fill) == BBF_OK &&
-                 bb_ss_set_template(d->pin_index) == BBF_OK && bb_ss_set_active_color(d->active_color) == BBF_OK && bb_ss_set_override_highlight(1, -1) == BBF_OK && d->undo_depth == u1 && d->redo_depth == 0, "depth %d", d->undo_depth); }
+                 bb_ss_set_template(d->pin_index) == BBF_OK && bb_ss_set_active_color(d->active_color) == BBF_OK && (d->w[0].ov_highlight ? bb_ss_set_override_highlight(0, d->w[0].ov_highlight_v) : bb_ss_set_override_highlight(0, -1)) == BBF_OK && d->undo_depth == u1 && d->redo_depth == 0, "depth %d", d->undo_depth); }
         /* a custom outline survives unrelated changes and an off -> on toggle */
         {   cJSON *o0, *o1, *bx; int k = find_tpl(d, "bb.karaoke");
             bb_ss_set_template(k); settle(60);
@@ -537,10 +606,13 @@ int main(int argc, char **argv) {
             STEP("U075.outline_on_restores_the_same_outline_and_keeps_fill_anchor", (o0 ? cJSON_Compare(o0, o1, 1) : !o1) && !strcmp(jstr(cJSON_GetObjectItem(bx, "style"), "fill"), "#ffe27aff") &&
                  !strcmp(jstr(cJSON_GetObjectItem(bx, "style"), "anchor"), "center"), "");
             cJSON_Delete(bx); cJSON_Delete(o0);
-            {   cJSON *p, *bb2; bb_ss_set_active_color("#ff4d6dff"); settle(60);
-                bb2 = body(); p = cJSON_GetObjectItem(cJSON_GetObjectItem(bb2, "style_ref"), "params");
-                STEP("U076.active_colour_changes_only_its_parameter", cJSON_GetArraySize(p) >= 1 && !strcmp(jstr(p, d->tpl[k].active_param), "#ff4d6dff"), "params %d", cJSON_GetArraySize(p));
-                cJSON_Delete(bb2); }
+            {   cJSON *p, *bb2, *s0b, *s1b; int ko = find_tpl(d, "bb.outline");
+                bb_ss_set_template(ko); settle(60);
+                bb2 = body(); s0b = cJSON_Duplicate(cJSON_GetObjectItem(bb2, "style"), 1); cJSON_Delete(bb2);
+                bb_ss_set_active_color("#ff4d6dff"); settle(60);
+                bb2 = body(); p = cJSON_GetObjectItem(cJSON_GetObjectItem(bb2, "style_ref"), "params"); s1b = cJSON_GetObjectItem(bb2, "style");
+                STEP("U076.active_colour_changes_only_its_parameter", cJSON_GetArraySize(p) == 1 && !strcmp(jstr(p, d->tpl[ko].active_param), "#ff4d6dff") && cJSON_Compare(s0b, s1b, 1), "params %d", cJSON_GetArraySize(p));
+                cJSON_Delete(bb2); cJSON_Delete(s0b); }
             /* back to the state the persistence cases expect (one more Undo for each of the steps above) */
             while (d->undo_depth > u0) { bb_ss_undo(); settle(60); } }
         STEP("U077.undo_returns_to_the_style_before", d->undo_depth == u0 && (b1 = body()) != NULL && cJSON_Compare(cJSON_GetObjectItem(b0, "style"), cJSON_GetObjectItem(b1, "style"), 1) &&
@@ -609,7 +681,7 @@ int main(int argc, char **argv) {
         }
         ok = ok && bb_content_approve(ws, &scope, content1, r.rev, r.sha256, "owner", &r, appr, op, &e4) == BBF_OK;
         bb_ss_set_font_size(d->font_size_px + 2); settle(60);
-        tk_frames(g_sh, 3);
+        SLEEP_MS(700); tk_frames(g_sh, 3);   /* the Studio re-reads the stage about twice a second */
         STEP("U087.approved_content_save_warns_demotion_before", ok && !strcmp(d->content_stage, "approved") && found("ss.stage.approved_warning"), "fixture %d stage %s (%s)", ok, d->content_stage, e4.message);
         click("ss.save"); settle(30);
         tk_frames(g_sh, 3);
@@ -768,6 +840,86 @@ int main(int argc, char **argv) {
         STEP("U119.semantic_model_shown_unavailable_never_enabled", shown, ""); }
     {   char *b = bb_ss_body_json(); STEP("U120.requests_name_rules_only", b && !strstr(b, "\"model\""), ""); free(b); }
 
+
+    /* ---- D: Media handoff (MA-06): an existing transcript document of an existing content item opens as a project of THAT
+     * content item; ids, absolute times, source/engine provenance kept; nothing re-registered; other projects unchanged */
+    {   bbf_error e5; char hcid[37] = "", hdoc[37] = "", op[37], outid[37], *before0, *after0, tpath[1200], *txt = NULL; size_t tn = 0; bbf_rev_ref ref; long long f0[5], f1[5];
+        cJSON *tr0 = NULL; int st;
+        memset(&e5, 0, sizeof e5);
+        bb_ss_close(); settle(30);
+        before0 = entity(ws, &scope, proj1);
+        BBF_STRUCT_INIT_HEADER(ref, bbf_rev_ref, 1);
+        CHECK_EQ_INT(bbf_entity_create(ws, &scope, "content_item", NULL, "{\"title\":\"Media handoff\",\"stage\":\"draft\"}", hcid, &ref, op, &e5), BBF_OK);
+        snprintf(tpath, sizeof tpath, "%s/handoff_transcript.json", EVID);
+        CHECK(write_long_transcript(tpath, 60, 3600000000LL, hcid));   /* one hour into the recording: absolute times */
+        CHECK(bbf_read_file(tpath, &txt, &tn) == BBF_OK);
+        tr0 = cJSON_Parse(txt);
+        {   cJSON *dd = cJSON_CreateObject(); char *dt;
+            cJSON_AddStringToObject(dd, "content_id", hcid); cJSON_AddStringToObject(dd, "doc_kind", "transcript"); cJSON_AddStringToObject(dd, "schema", "blueberry.transcript.v1");
+            cJSON_AddStringToObject(dd, "title", "Interview"); cJSON_AddItemToObject(dd, "body", cJSON_Duplicate(tr0, 1));
+            dt = cJSON_PrintUnformatted(dd); cJSON_Delete(dd);
+            BBF_STRUCT_INIT_HEADER(ref, bbf_rev_ref, 1);
+            CHECK_EQ_INT(bbf_entity_create(ws, &scope, "document", NULL, dt, hdoc, &ref, op, &e5), BBF_OK);
+            cJSON_free(dt); }
+        bbf_free(txt);
+        footprint(ws, f0);
+        st = bb_ss_import_transcript(hcid, hdoc); settle(120);
+        footprint(ws, f1);
+        {   cJSON *b = body(); char *tj = entity(ws, &scope, hdoc); cJSON *to = tj ? cJSON_Parse(tj) : NULL;
+            const cJSON *bt = cJSON_GetObjectItem(b, "transcript");
+            STEP("U150.media_handoff_opens_on_the_same_content_item", st == BBF_OK && d->import_status == BBF_OK && d->state == BB_SS_READY && !strcmp(d->content_id, hcid) &&
+                 !strcmp(jstr(b, "content_id"), hcid) && !strcmp(jstr(bt, "content_id"), hcid) && f1[0] == f0[0], "import %s content %s/%s items %lld->%lld",
+                 bbf_status_name(d->import_status), d->content_id, hcid, f0[0], f1[0]);
+            STEP("U151.handoff_keeps_word_ids_text_absolute_times", same_words(tr0, bt) && d->w[0].start_us == 3600000000LL, "first %lld", d->nwords ? d->w[0].start_us : -1);
+            STEP("U152.handoff_keeps_source_and_engine_provenance", cJSON_Compare(cJSON_GetObjectItem(tr0, "source"), cJSON_GetObjectItem(bt, "source"), 1) &&
+                 cJSON_Compare(cJSON_GetObjectItem(tr0, "engine"), cJSON_GetObjectItem(bt, "engine"), 1) && !strcmp(jstr(tr0, "transcript_id"), jstr(bt, "transcript_id")) &&
+                 !strcmp(jstr(cJSON_GetObjectItem(b, "media"), "asset_id"), jstr(cJSON_GetObjectItem(tr0, "source"), "asset_id")), "");
+            STEP("U153.handoff_registers_nothing_and_leaves_the_media_document_unchanged", f1[3] == f0[3] && to && (long long)cJSON_GetObjectItem(to, "rev")->valuedouble == 1 &&
+                 cJSON_Compare(cJSON_GetObjectItem(cJSON_GetObjectItem(to, "data"), "body"), tr0, 1), "assets %lld->%lld", f0[3], f1[3]);
+            cJSON_Delete(b); cJSON_Delete(to); bbf_free(tj); }
+        after0 = entity(ws, &scope, proj1);
+        STEP("U154.existing_project_and_overrides_unchanged_by_handoff", before0 && after0 && !strcmp(before0, after0), "");
+        bbf_free(before0); bbf_free(after0);
+        /* overrides on the handed-off project survive save + reopen */
+        bb_ss_set_override_highlight(3, 1); settle(60);
+        STEP("U155.handoff_project_saved_and_reopened_with_override", bb_ss_save() == BBF_OK && bb_ss_reopen() == BBF_OK && settle(120) && d->w[3].ov_highlight && d->w[3].start_us == 3600000000LL + 3 * 400000LL,
+             "save %s", bbf_status_name(d->save_status));
+        cJSON_Delete(tr0); }
+
+    /* ---- D: a long transcript (beyond one 256 KiB entity) is edited, saved, reopened as verified range parts */
+    {   char lpath[1200]; long long f0[5], f1[5]; cJSON *b0, *b1; int n = 6000;
+        snprintf(lpath, sizeof lpath, "%s/long_transcript.json", EVID);
+        CHECK(write_long_transcript(lpath, n, 0, NULL));
+        bb_ss_close(); settle(30);
+        footprint(ws, f0);
+        bb_ss_import_file(lpath); settle(600);
+        footprint(ws, f1);
+        STEP("U160.long_transcript_imported_as_range_parts", d->import_status == BBF_OK && d->state == BB_SS_READY && d->nwords == n && d->parts && d->nparts >= 2 && d->compose_status == BBF_OK,
+             "import %s words %d parts %d/%d compose %s err %s", bbf_status_name(d->import_status), d->nwords, d->parts, d->nparts, bbf_status_name(d->compose_status), d->err);
+        STEP("U161.every_stored_document_within_the_entity_limit", sql_count(ws, "SELECT count(*) FROM entity_head WHERE kind='document' AND length(data) > 262144") == 0 && f1[1] > f0[1] + 2,
+             "documents %lld->%lld", f0[1], f1[1]);
+        bb_ss_apply_word(n - 5, "\xd9\xbe\xd8\xa7\xdb\x8c\xd8\xa7\xd9\x86", d->w[n - 5].start_us, d->w[n - 5].end_us); settle(300);
+        bb_ss_set_override_highlight(n - 7, 1); settle(300);
+        b0 = body();
+        STEP("U162.long_transcript_edit_saved_against_exact_bases", bb_ss_save() == BBF_OK && !d->dirty && d->parts, "save %s reason %s", bbf_status_name(d->save_status), d->save_reason_key);
+        bb_ss_close(); settle(30);
+        bb_ss_refresh_projects();
+        {   int k, idx = -1; for (k = 0; k < d->nproj; k++) if (d->proj[k].parts > 0) idx = k;
+            STEP("U163.parts_project_listed_with_all_words", idx >= 0 && d->proj[idx].words == n, "projects %d", d->nproj);
+            if (idx >= 0) { char pid[37]; bbf_strlcpy(pid, d->proj[idx].id, sizeof pid); bb_ss_open(pid); settle(600); } }
+        b1 = body();
+        STEP("U164.reopen_reassembles_and_verifies_identical_body", b0 && b1 && cJSON_Compare(cJSON_GetObjectItem(b0, "transcript"), cJSON_GetObjectItem(b1, "transcript"), 1) &&
+             cJSON_Compare(cJSON_GetObjectItem(b0, "semantic"), cJSON_GetObjectItem(b1, "semantic"), 1) && !strcmp(jstr(b0, "transcript_sha256"), jstr(b1, "transcript_sha256")) && !d->dirty,
+             "words %d", d->nwords);
+        cJSON_Delete(b0); cJSON_Delete(b1);
+        /* another writer changes one word in one part: the reopen refuses VERIFY, never a partial or silently changed transcript */
+        {   char pid[37]; int st;
+            bbf_strlcpy(pid, d->doc_id, sizeof pid);
+            bb_ss_close(); settle(30);
+            {   char q[600]; snprintf(q, sizeof q, "UPDATE entity_head SET data=json_set(data,'$.body.words[1].text','x') WHERE kind='document' AND id=(SELECT json_extract(data,'$.body.transcript_parts[1].doc_id') FROM entity_head WHERE id='%s')", pid);
+                sql_exec(ws, q); }
+            st = bb_ss_open(pid); settle(60);
+            STEP("U165.tampered_part_refused_VERIFY_nothing_opened", st == BBF_E_VERIFY && d->state != BB_SS_READY, "open %s", bbf_status_name(st)); } }
 #ifdef BB_UI_WIN32
     /* ---- the same Studio in a REAL Win32 window: populated Persian project, EN/FA x Light/Dark x sizes, UIA walk */
     {   /* run 1: SUB-02 / SUB-04 / SUB-01 in every theme x locale at the reference size, the minimum-size render (1280x800,

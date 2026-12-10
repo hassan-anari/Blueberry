@@ -130,18 +130,18 @@ int main(void) {
     item(wa, &s1, "Desert Road at dusk", "Nature spots", "reel", "filming", desert);
     item(wa, &s1, "Zereshk polo with a guide's mom", "Culture & food", "carousel", "editing", id);
     item(wa, &s1, "Shorts: balloon morning", "Nature spots", "reel", "review", id);
-    item(wa, &s1, "Tehran rooftops before the tour", "Behind the tour", "reel", "approved", rooftops);
+    item(wa, &s1, "Tehran rooftops before the tour", "Behind the tour", "reel", "review", rooftops);
     item(wa, &s1, "Travel Promo: the journey", "Behind the tour", "reel", "editing", promo);
     CHECK_EQ_INT(add_image(wa, &s1, root, forest, 3), BBF_OK);
     CHECK_EQ_INT(add_image(wa, &s1, root, bazaar, 4), BBF_OK);
     CHECK_EQ_INT(add_image(wa, &s1, root, desert, 2), BBF_OK);
     CHECK_EQ_INT(add_image(wa, &s1, root, promo, 1), BBF_OK);
-    CHECK_EQ_INT(add_image(wa, &s1, root, rooftops, 5), BBF_OK);   /* an asset write demotes approved -> review (policy) */
+    CHECK_EQ_INT(add_image(wa, &s1, root, rooftops, 5), BBF_OK);
     {
         bbf_rev_ref r, out;
         char op[37], appr[37];
         ref_of(wa, &s1, rooftops, &r);
-        CHECK_EQ_INT(bbf_content_approve(wa, &s1, rooftops, &r, "Hassan (local owner)", &out, appr, op, &e), BBF_OK);   /* re-approved */
+        CHECK_EQ_INT(bbf_content_approve(wa, &s1, rooftops, &r, "Hassan (local owner)", &out, appr, op, &e), BBF_OK);   /* approved with its media */
     }
     {   /* restore provenance on the promo: a title change, then the earlier title restored as a new revision */
         bbf_rev_ref src, base, out;

@@ -117,7 +117,8 @@ int bb_ds_reopen(void);                           /* discard the session, open t
 int bb_ds_close(void);                            /* close the session (back to the scene list) */
 /* bounded: closes the session and waits until no Studio job runs (workspace switch, shutdown); BBF_E_BUSY on timeout */
 int bb_ds_quiesce(int timeout_ms);
-void bb_ds_forget_textures(void);                 /* the CUI context that owned them is gone */
+void bb_ds_forget_textures(void);
+int bb_ds_pending(void);                         /* a job runs or a request is queued */                 /* the CUI context that owned them is gone */
 /* tests: run polls until idle (no job, nothing queued) or timeout; returns 1 idle */
 int bb_ds_wait_idle(void *ui, int timeout_ms);
 /* tests: RGBA copy of the displayed viewport frame (borrowed until the next poll) */

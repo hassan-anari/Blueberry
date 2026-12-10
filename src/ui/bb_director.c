@@ -921,4 +921,9 @@ int bb_ds_wait_idle(void *ui, int timeout_ms) {
     }
 }
 const uint8_t *bb_ds_viewport_rgba(int *w, int *h) { if (w) *w = g.vp_w; if (h) *h = g.vp_h; return g_vp_rgba; }
-void bb_ds_forget_textures(void) { ds_init(); g.vp_tex = g.pv_tex = 0; g.vp_w = g.vp_h = g.pv_w = g.pv_h = 0; }
+void bb_ds_forget_textures(void) {
+    ds_init();
+    g.vp_tex = g.pv_tex = 0; g.vp_w = g.vp_h = g.pv_w = g.pv_h = 0; g.vp_seq = 0;
+    if (g_sess) { q_vp = 1; if (g.pv_shot[0]) q_pv = 1; }   /* the next window renders its own frames */
+}
+int bb_ds_pending(void) { return J.op != J_NONE || q_vp || q_pv || q_nedits || q_commit || q_open || q_close || q_install || q_pick; }

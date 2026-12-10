@@ -3,7 +3,7 @@
  "title": "Blueberry optional engine discovery and invocation",
  "x-contract": {
   "name": "blueberry.engine",
-  "version": "1.0.0"
+  "version": "1.1.0"
  },
  "description": "Capability/version discovery and the generic JSON request envelope for optional native engines.",
  "$defs": {
@@ -62,7 +62,7 @@
        "table_min_size": {
         "type": "integer",
         "minimum": 8,
-        "description": "Must equal the capability's *_MIN_SIZE on the target (x64: media@1 64, asr@1 40, others 32), exported by tools/contracts/native_abi_test.c and compared by validate.py."
+        "description": "Must equal the capability's *_MIN_SIZE on the target (x64: media@1 64, asr@1 40, others 32), exported by tools/contracts/native_abi_test.c and compared by validate.py. 1.5.0: media@1 may declare BBF_MEDIA_V1_1_SIZE (x64 72) exactly when it declares feature reader_cancel."
        },
        "features": {
         "type": "array",
@@ -123,6 +123,13 @@
          "templates",
          "language_pack"
         ]
+       },
+       "version": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64,
+        "description": "1.5.0, optional exact version the module is bound to (runtime companions).",
+        "x-since": "1.1.0"
        }
       },
       "additionalProperties": false,
@@ -154,6 +161,17 @@
     "license": {
      "type": "string",
      "maxLength": 64
+    },
+    "consumes": {
+     "type": "array",
+     "items": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{0,47}$"
+     },
+     "maxItems": 16,
+     "uniqueItems": true,
+     "description": "1.5.0, optional: package kinds (data, model or asset classes only) this module may lease through bbf_host_services_v1.asset_acquire/asset_list.",
+     "x-since": "1.1.0"
     }
    },
    "additionalProperties": false,

@@ -1,0 +1,37 @@
+{
+ "schema": "blueberry.runtime_manifest.v1",
+ "runtime_id": "runtime.ffmpeg-min",
+ "version": "8.1.4-bb.4",
+ "platform": "windows-x64",
+ "libraries": [
+  {
+   "path": "bin/avutil-60.dll",
+   "role": "library"
+  },
+  {
+   "path": "bin/swresample-6.dll",
+   "role": "library"
+  },
+  {
+   "path": "bin/avcodec-62.dll",
+   "role": "library"
+  },
+  {
+   "path": "bin/avformat-62.dll",
+   "role": "library"
+  }
+ ],
+ "interface": null,
+ "system_imports": [
+  "kernel32.dll",
+  "bcrypt.dll",
+  "user32.dll"
+ ],
+ "unload_policy": "process",
+ "shadows_system": [
+  "opengl32.dll"
+ ],
+ "provenance": {
+  "upstream": "FFmpeg 8.1.4 (illustrative fixture; no binary)"
+ }
+}

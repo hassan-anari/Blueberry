@@ -51,6 +51,8 @@ void bb_services_set(const bb_pkg_service *pkg, const bb_update_service *upd);  
 void bb_services_bind(const bbf_ui_context *ctx);
 /* the context's generation (0 without one): changes whenever the root replaced a handle or the workspace */
 uint64_t bb_services_generation(void);
+/* the bound live context (NULL: none); read on the UI thread only (bb_workspace.c reads the open workspace from it) */
+const bbf_ui_context *bb_services_context(void);
 /* cancel every UI service operation and wait (bounded) until none runs (bbf_ui_quiesce); BBF_E_BUSY when one still
  * runs after timeout_ms (it is kept). bb_shell_packages.c (native) / bb_shell_stub.c. */
 int bb_ops_quiesce(int timeout_ms);

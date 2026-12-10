@@ -624,6 +624,36 @@
    "role": "result",
    "cross": "engine_op",
    "why": "shot order bound"
+  },
+  {
+   "file": "runtime-manifest-ffmpeg.json",
+   "schema": "native/runtime.v1.json#/$defs/RuntimeManifest",
+   "valid": true
+  },
+  {
+   "file": "runtime-manifest-interface.json",
+   "schema": "native/runtime.v1.json#/$defs/RuntimeManifest",
+   "valid": true
+  },
+  {
+   "file": "runtime-manifest-vcrt-system-invalid.json",
+   "schema": "native/runtime.v1.json#/$defs/RuntimeManifest",
+   "valid": false
+  },
+  {
+   "file": "runtime-manifest-shadow-invalid.json",
+   "schema": "native/runtime.v1.json#/$defs/RuntimeManifest",
+   "valid": false
+  },
+  {
+   "file": "op-asr-transcribe-request-pinned.json",
+   "schema": "native/engine.v1.json#/$defs/EngineRequest",
+   "valid": true
+  },
+  {
+   "file": "op-asr-transcribe-request-pinned-invalid.json",
+   "schema": "native/engine.v1.json#/$defs/EngineRequest",
+   "valid": false
   }
  ]
 }

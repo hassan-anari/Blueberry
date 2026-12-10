@@ -580,9 +580,11 @@ static void test_verified(stg_env *v) {
     CHECK(bbf_pin_add(s, &sc, "brand", br, "pkg.v", "1.0.0", pin2, &e) == BBF_OK);
     j = bbf_pin_list_json(s, &sc, &e);
     {
-        char *a = j ? strstr(j, pin) : NULL, *b = j ? strstr(j, pin2) : NULL;
-        CHECK(a && b && stg_contains(a, "\"state\":\"verified\"") && strstr(a, "\"installed\":true") && strstr(a, "\"installed\":true") < b &&
-              strstr(b, "\"installed\":false"));
+        /* each pin's own object (list order is created_ms, id: two pins made in the same millisecond may come either way) */
+        char *a = j ? strstr(j, pin) : NULL, *b = j ? strstr(j, pin2) : NULL, *ea = a ? strchr(a, '}') : NULL, *eb = b ? strchr(b, '}') : NULL;
+        char *av = a ? strstr(a, "\"state\":\"verified\"") : NULL, *ai = a ? strstr(a, "\"installed\":true") : NULL;
+        char *bi = b ? strstr(b, "\"installed\":false") : NULL;
+        CHECK(a && b && ea && eb && av && av < ea && ai && ai < ea && bi && bi < eb);
     }
     bbf_free(j);
     CHECK(stg_sql_int(s, "SELECT count(*) FROM package_pin_installed") == 1 && stg_sql_int(s, "SELECT count(*) FROM package_pin_state") == 0);

@@ -1,0 +1,5 @@
+FAIL tests/storage/test_storage_m0007.c:167 qs(s, "SELECT state||'/'||resolution||'/'||last_error||'/'||effect FROM pending_operation WHERE op_id=?1", op2, "failed/obsolete/" BB_STG_OBSOLETE_REASON "/no_effect")
+FAIL tests/storage/test_storage_m0007.c:169 qi(s, "SELECT count(*) FROM pending_operation WHERE state='blocked' AND resolution IS 'obsolete' AND ?1 IS NOT NULL", "x") == 0
+FAIL tests/storage/test_storage_m0007.c:215 qs(s, "SELECT state FROM pending_operation WHERE op_id=?1", op2, "failed")
+FAIL tests/storage/test_storage_m0007.c:215 qs(s, "SELECT state FROM pending_operation WHERE op_id=?1", op2, "failed")
+FAIL test_storage_m0007: 114 passed, 4 failed

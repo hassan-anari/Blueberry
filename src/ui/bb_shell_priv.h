@@ -69,7 +69,6 @@ struct bb_shell {
     int last_os_dark;
     bb_shell_settings_view set;
     bb_shell_showcase_view show;
-    char today[192];
     /* OV-03 job center (bbf_jobs_list snapshot while open) */
     bbf_job_info jobs_view[BB_JOBS_VIEW_MAX];
     int jobs_count, jobs_list_status;
@@ -120,6 +119,13 @@ struct bb_shell {
     float pending_wake;              /* seconds to the nearest pending deadline drawn this frame (0 none) */
     unsigned long long skel_frames;  /* frames that asked for a skeleton wake (tests) */
     cui_id home_left_card, home_right_card;   /* ids of the two first cards (tests read their rectangles) */
+    /* Phase 03 chrome (bb_shell_chrome.c): header icon buttons and the shared Back control */
+    cui_id ib_hover, ib_hover_next;  /* hovered header icon button (same idle rule as nav_hover) */
+    cui_id back_id;                  /* the shared Back control drawn this frame */
+    unsigned back_controls;          /* Back controls drawn in the current frame (UI-POLISH-06: exactly one) */
+    unsigned back_controls_last;     /* ... in the previous complete frame (tests) */
+    /* Phase 03 workspace / brand / account (bb_shell_workspace.c) */
+    struct bb_ws_view *ws;
 };
 
 /* tokens -> CUI */
@@ -142,6 +148,18 @@ void bb_status_line(bb_shell *sh, const char *icon, int role, const char *text);
 void bb_note_focus(bb_shell *sh, const char *name);   /* records the focused control's accessible name */
 /* BB-CUI-003: describe a control for UI Automation (id 0 = the previous component); no-op without a client */
 void bb_a11y(bb_shell *sh, cui_id id, int role, const char *name, const char *value, unsigned state);
+
+/* Phase 03 chrome (bb_shell_chrome.c). Component spec: icon button 38 x 38, radius 9; header glyph 20, Back 22. */
+#define BB_ICON_BTN_SIZE 38.0f
+#define BB_ICON_BTN_RADIUS 9.0f
+#define BB_ICON_BTN_GLYPH 20.0f
+#define BB_BACK_GLYPH 22.0f
+void bb_tooltip(bb_shell *sh, const char *label, const char *shortcut);   /* UI-POLISH-04 */
+bool bb_icon_btn(bb_shell *sh, const char *id, const char *glyph, const char *name, const char *shortcut, bool disabled,
+                 bool selected);
+bool bb_icon_btn_px(bb_shell *sh, const char *id, const char *glyph, float icon_px, const char *name, const char *shortcut,
+                    bool disabled, bool selected);
+int bb_back_control(bb_shell *sh);   /* UI-POLISH-06: the one shared Back control; 1 = navigated */
 
 /* idle rendering: what the frame asked of the host (1 = wants another frame now; wake = seconds until a timed
  * frame, or < 0 for "only on input") */
@@ -187,6 +205,18 @@ cui_rect bb_overlay_panel_rect(bb_shell *sh);
 int bb_overlay_tab(bb_shell *sh);
 int bb_overlay_open(bb_shell *sh);
 cui_rect bb_overlay_panel_rect(bb_shell *sh);
+/* Phase 03 workspace / brand / account (bb_shell_workspace.c) */
+void bb_view_workspaces(bb_shell *sh);      /* AUTH-03 */
+void bb_view_account(bb_shell *sh);         /* AUTH-01 */
+void bb_view_recovery(bb_shell *sh);        /* AUTH-02 */
+void bb_ws_sidebar(bb_shell *sh, int collapsed);   /* shell identity + switcher entry */
+void bb_ws_overlay(bb_shell *sh);           /* switch confirmation (overlay pass) */
+int bb_ws_request_switch(bb_shell *sh, const char *ws_id, const char *brand_id);   /* BBF_OK switched; BUSY asked */
+int bb_ws_close(bb_shell *sh);   /* PH03-INT02 R2: OD-6 close of the open workspace (guards as a switch) */
+unsigned bb_ws_switch_count(bb_shell *sh);
+int bb_ws_confirm_open(bb_shell *sh);
+int bb_ws_busy(bb_shell *sh);               /* UI work in flight (package operations, active jobs) */
+int bb_ws_dirty(bb_shell *sh);              /* drafts in the workspace / account forms */
 /* F-22 local-path guidance; returns 1 when "Try again" was pressed (the caller classifies again) */
 int bb_path_guidance(bb_shell *sh, int verdict);
 #endif

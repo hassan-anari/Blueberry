@@ -30,7 +30,7 @@
  *     rate-limit exhaustion or Retry-After -> BBF_E_BUSY; other 4xx/5xx -> BBF_E_NETWORK (http_status set);
  *     TLS / certificate failures and connection errors -> BBF_E_NETWORK; no transport/backend on this platform ->
  *     BBF_E_UNAVAILABLE.
- * Thread: any (requests are independent; authorization is process-wide).
+ * Thread: any (requests are independent; authorization is process-wide: held while any grant is held, PH03-CR-001).
  */
 #ifndef BBF_NET_H
 #define BBF_NET_H
@@ -74,8 +74,20 @@ typedef struct bbf_net_response {
     char content_type[128];
 } bbf_net_response;
 
-/* explicit authorization (see above). reason: short text for the log ("user: check for updates"). */
+/* explicit authorization (see above). reason: short text for the log ("user: check for updates").
+ * PH03-CR-001 (N-11, additive): bbf_net_authorize(1) acquires ONE implicit legacy grant (a second call while it is held
+ * is a no-op) and bbf_net_authorize(0) releases only that grant; the network stays authorised while any other grant is
+ * held. New callers use bbf_net_grant_acquire/release. */
 BBF_API int bbf_net_authorize(int allowed, const char *reason);
+/* ---- PH03-CR-001 network grants (N-11; contracts/v1/native/bbf_api_client_v1.h). Thread: any.
+ * The network is authorised while at least one grant is held. A grant id is never reused. acquire: BBF_E_ARG (NULL
+ * out), BBF_E_BUSY (more than 256 grants held). release: BBF_E_ARG for an unknown, already released or revoked id (never
+ * double-counted). Releasing the last grant, or bbf_net_revoke_all, aborts every in-flight request with
+ * BBF_E_FORBIDDEN (F-27); a request run under a specific grant (bbf_api) also aborts when that grant ends.
+ * N-7: shutdown calls bbf_net_revoke_all BEFORE joining any worker pool. */
+BBF_API int bbf_net_grant_acquire(const char *reason, uint64_t *out_grant);
+BBF_API int bbf_net_grant_release(uint64_t grant);
+BBF_API int bbf_net_revoke_all(const char *reason);
 BBF_API int bbf_net_authorized(void);                         /* 1 / 0 */
 /* 1 when this build has a production backend (WinHTTP on Windows), else 0. Never a network call. */
 BBF_API int bbf_net_backend_available(void);

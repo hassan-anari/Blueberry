@@ -106,6 +106,7 @@ void bb_services_bind(const bbf_ui_context *ctx) {
     if (g_ctx && !g_mu) { g_mu = bbf_mutex_new(); g_cv = bbf_cond_new(); }
 }
 uint64_t bb_services_generation(void) { return g_ctx ? g_ctx->generation : 0; }
+const bbf_ui_context *bb_services_context(void) { return g_ctx; }
 
 const bb_pkg_service *bb_services_pkg(void) {
     bb_pkg_service *p = &g_live_pkg;

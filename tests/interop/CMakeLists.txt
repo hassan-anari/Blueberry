@@ -1,0 +1,15 @@
+# CR-002 I01 (A-CORE): native ABI execution and host-validator parity. Run in every configuration (no dependencies).
+add_executable(test_interop_abi test_interop_abi.c abi_fixture.c)
+target_link_libraries(test_interop_abi PRIVATE bbf_headers)
+target_include_directories(test_interop_abi PRIVATE ${CMAKE_SOURCE_DIR}/tests/contract)
+bb_target_defaults(test_interop_abi)
+add_test(NAME test_interop_abi COMMAND test_interop_abi)
+set_tests_properties(test_interop_abi PROPERTIES LABELS "interop;contract" TIMEOUT 60)
+
+add_executable(test_interop_validate test_interop_validate.c)
+target_link_libraries(test_interop_validate PRIVATE bbf_core)
+target_include_directories(test_interop_validate PRIVATE ${CMAKE_SOURCE_DIR}/tests/contract ${CMAKE_SOURCE_DIR}/src/core)
+target_compile_definitions(test_interop_validate PRIVATE BB_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+bb_target_defaults(test_interop_validate)
+add_test(NAME test_interop_validate COMMAND test_interop_validate)
+set_tests_properties(test_interop_validate PROPERTIES LABELS "interop;contract" TIMEOUT 300)

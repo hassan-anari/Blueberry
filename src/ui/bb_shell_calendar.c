@@ -30,6 +30,19 @@ static const int k_create_kind[NCREATE] = { BB_CALK_FILMING, BB_CALK_EDITING, BB
 #define MAX_DAYS_SEL 14
 #define BB_DAY_HEADING 320
 
+/* PH03-W03-INT01-R01 lifetime boundary: a write (move / delete / create) re-reads the scope, which frees the entry and
+ * content arrays and with them every row pointer the drawing code of the frame still holds (inspector's x, side_panel's
+ * selected index, content_of rows). A control therefore never writes while the page is drawn: it records ONE request
+ * (plain values and copied ids, no row pointer) and cal_run_request() executes it after the last row access of the
+ * frame, at the end of bb_view_calendar(). The next frame draws the re-read state. */
+enum { CAL_REQ_NONE = 0, CAL_REQ_MOVE, CAL_REQ_DELETE, CAL_REQ_CREATE };
+typedef struct cal_req {
+    int kind;
+    int start, confirm;              /* move: new start day, explicit dependency confirmation; create: first day */
+    int c_kind, c_days;              /* create */
+    char c_content[37], c_dep[37];   /* create: copied ids ("" none), never pointers into the arrays a re-read frees */
+} cal_req;
+
 typedef struct cal_view {
     uint64_t gen;
     char ws[37], brand[37];
@@ -58,6 +71,8 @@ typedef struct cal_view {
     bb_cal_dep_report warn_rep;
     bool del_confirm;
     unsigned loads_shown;            /* loading states drawn (tests) */
+    cal_req req;                     /* R01: the write a control requested this frame, run after drawing */
+    unsigned reqs_run;               /* R01 tests: requests executed at the frame boundary */
     int initd;
 } cal_view;
 
@@ -97,6 +112,7 @@ static void scope_check(const bb_content_service *s) {
     v->sel_id[0] = v->msg[0] = v->err[0] = 0;
     v->create_open = v->del_confirm = false;
     v->warn = 0;
+    memset(&v->req, 0, sizeof v->req);   /* a request never crosses a scope change */
     v->c_content = v->c_dep = 0;
     v->gen = g;
     bbf_strlcpy(v->ws, s->workspace_id, sizeof v->ws);
@@ -418,6 +434,45 @@ static int act_delete(bb_shell *sh) {
     } else say(sh, "cal2.delete_failed", &e, BB_ROLE_ERROR);
     load(sh, s);
     return rc;
+}
+
+/* R01: controls record the write; it runs at the frame boundary (see cal_req) */
+static void request_move(int new_start, int confirm) {
+    cal_view *v = V();
+    memset(&v->req, 0, sizeof v->req);
+    v->req.kind = CAL_REQ_MOVE;
+    v->req.start = new_start;
+    v->req.confirm = confirm;
+}
+static void request_delete(void) {
+    cal_view *v = V();
+    memset(&v->req, 0, sizeof v->req);
+    v->req.kind = CAL_REQ_DELETE;
+}
+static void request_create(int kind, const char *content_id, int start, int days, const char *dep) {
+    cal_view *v = V();
+    memset(&v->req, 0, sizeof v->req);
+    v->req.kind = CAL_REQ_CREATE;
+    v->req.c_kind = kind;
+    v->req.start = start;
+    v->req.c_days = days;
+    bbf_strlcpy(v->req.c_content, content_id ? content_id : "", sizeof v->req.c_content);
+    bbf_strlcpy(v->req.c_dep, dep ? dep : "", sizeof v->req.c_dep);
+}
+/* called only after the last row access of the frame; the request is taken before it runs, so it runs once */
+static void cal_run_request(bb_shell *sh) {
+    cal_view *v = V();
+    cal_req r = v->req;
+    memset(&v->req, 0, sizeof v->req);
+    switch (r.kind) {
+    case CAL_REQ_MOVE: act_move(sh, r.start, r.confirm); break;
+    case CAL_REQ_DELETE: act_delete(sh); break;
+    case CAL_REQ_CREATE:
+        act_create(sh, r.c_kind, r.c_content[0] ? r.c_content : NULL, v->c_title, r.start, r.c_days, r.c_dep[0] ? r.c_dep : NULL);
+        break;
+    default: return;
+    }
+    v->reqs_run++;
 }
 
 static void open_content(bb_shell *sh, const char *cid) {
@@ -925,7 +980,7 @@ static void inspector(bb_shell *sh, const bb_cal_entry *x) {
                 if (v->warn_rep.unresolved) bb_status_line(sh, "circle-alert", BB_ROLE_WARNING, bb_t(sh, "cal2.warn_unresolved"));
                 cui_row(ui, .gap = 8) {
                     if (cui_button(ui, bb_t(sh, "cal2.move_anyway"), .variant = CUI_BUTTON_DANGER, .size = CUI_SIZE_SM))
-                        act_move(sh, v->warn_start, 1);
+                        request_move(v->warn_start, 1);
                     bb_a11y(sh, 0, CUI_A11Y_BUTTON, bb_t(sh, "cal2.move_anyway"), "", 0u);
                     if (cui_button(ui, bb_t(sh, "common.cancel"), .variant = CUI_BUTTON_OUTLINE, .size = CUI_SIZE_SM)) v->warn = 0;
                     bb_a11y(sh, 0, CUI_A11Y_BUTTON, bb_t(sh, "common.cancel"), "", 0u);
@@ -940,17 +995,17 @@ static void inspector(bb_shell *sh, const bb_cal_entry *x) {
             const char *why = !writable() ? bb_t(sh, readonly_key()) : bb_t(sh, "cal2.move_unsupported");
             if (cui_button(ui, bb_t(sh, "cal2.earlier"), .variant = CUI_BUTTON_OUTLINE, .size = CUI_SIZE_SM, .icon = CUI_ICON_CHEVRON_LEFT,   /* CUI mirrors button icons in RTL */
                            .disabled = !can, .tooltip = can ? NULL : why))
-                act_move(sh, x->start_day - 1, 0);
+                request_move(x->start_day - 1, 0);
             bb_a11y(sh, 0, CUI_A11Y_BUTTON, bb_t(sh, "cal2.earlier"), can ? "" : why, can ? 0u : CUI_A11Y_DISABLED);
             if (cui_button(ui, bb_t(sh, "cal2.later"), .variant = CUI_BUTTON_OUTLINE, .size = CUI_SIZE_SM, .icon_right = CUI_ICON_CHEVRON_RIGHT,
                            .disabled = !can, .tooltip = can ? NULL : why))
-                act_move(sh, x->start_day + 1, 0);
+                request_move(x->start_day + 1, 0);
             bb_a11y(sh, 0, CUI_A11Y_BUTTON, bb_t(sh, "cal2.later"), can ? "" : why, can ? 0u : CUI_A11Y_DISABLED);
             date_label(sh, v->sel_day, 0, 0, dl, sizeof dl);
             snprintf(ms, sizeof ms, "%s %s", bb_t(sh, "cal2.move_to"), dl);
             if (cui_button(ui, ms, .variant = CUI_BUTTON_OUTLINE, .size = CUI_SIZE_SM, .icon = CUI_ICON_MOVE, .disabled = !can || !other_day,
                            .tooltip = can ? (other_day ? NULL : bb_t(sh, "cal2.move_to_why")) : why))
-                act_move(sh, v->sel_day, 0);
+                request_move(v->sel_day, 0);
             bb_a11y(sh, 0, CUI_A11Y_BUTTON, ms, "", can && other_day ? 0u : CUI_A11Y_DISABLED);
             {
                 bool dcan = writable() && x->all_day && x->kind != BB_CALK_PUBLICATION;
@@ -961,7 +1016,7 @@ static void inspector(bb_shell *sh, const bb_cal_entry *x) {
                     bb_a11y(sh, 0, CUI_A11Y_BUTTON, bb_t(sh, "cal2.delete"), dcan ? "" : why, dcan ? 0u : CUI_A11Y_DISABLED);
                 } else {
                     if (cui_button(ui, bb_t(sh, "cal2.delete_confirm"), .variant = CUI_BUTTON_DANGER, .size = CUI_SIZE_SM, .icon = CUI_ICON_TRASH_2))
-                        act_delete(sh);
+                        request_delete();
                     bb_a11y(sh, 0, CUI_A11Y_BUTTON, bb_t(sh, "cal2.delete_confirm"), "", 0u);
                     if (cui_button(ui, bb_t(sh, "common.cancel"), .variant = CUI_BUTTON_OUTLINE, .size = CUI_SIZE_SM)) v->del_confirm = false;
                 }
@@ -1026,7 +1081,7 @@ static void create_panel(bb_shell *sh) {
             if (cui_button(ui, bb_t(sh, "cal2.create"), .variant = CUI_BUTTON_PRIMARY, .size = CUI_SIZE_SM)) {
                 const char *cid = v->c_content > 0 && v->c_content <= v->nitems ? v->items[v->c_content - 1].id : NULL;
                 const char *dep = v->c_dep > 0 && v->c_dep <= v->n ? v->e[v->c_dep - 1].id : NULL;
-                act_create(sh, k_create_kind[v->c_kind], cid, v->c_title, v->sel_day, v->c_days + 1, dep);
+                request_create(k_create_kind[v->c_kind], cid, v->sel_day, v->c_days + 1, dep);
             }
             bb_a11y(sh, 0, CUI_A11Y_BUTTON, bb_t(sh, "cal2.create"), "", 0u);
             if (cui_button(ui, bb_t(sh, "common.cancel"), .variant = CUI_BUTTON_OUTLINE, .size = CUI_SIZE_SM)) v->create_open = false;
@@ -1287,6 +1342,7 @@ void bb_view_calendar(bb_shell *sh) {
     }
     side_panel(sh, wide ? side_w : 0.0f);
     cui_box_end(ui);
+    cal_run_request(sh);   /* R01 lifetime boundary: no row pointer of this frame is used after this point */
 }
 
 /* ------------------------------------------------------------------ tests */
@@ -1315,6 +1371,7 @@ int bb_cal_t_loading(void) { return (int)V()->loads_shown; }
 int bb_cal_t_view_chosen(void) { return V()->view; }
 int bb_cal_t_view_shown(void) { return V()->eff_view; }
 int bb_cal_t_auto_reason(void) { return V()->auto_reason; }
+unsigned bb_cal_t_requests_run(void) { return V()->reqs_run; }
 void bb_cal_t_layout(cui_rect *main_r, cui_rect *side_r, float *cell_w, float *cell_h) {
     cal_view *v = V();
     if (main_r) *main_r = v->lay_main;

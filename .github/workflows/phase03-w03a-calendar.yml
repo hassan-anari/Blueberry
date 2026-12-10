@@ -8,10 +8,13 @@ name: phase03-w03a-calendar
 #  - SEPARATE artifacts: a runnable engineering build (exe + licences + SHA256SUMS, nothing else) and an evidence
 #    artifact (logs, junit, screenshots, manifests, hashes). They never share a ZIP.
 # Same pinned MSYS2 installer, locked toolchain (tools/ci/msys2-ucrt64.lock) and dependency lock as phase03-build.yml.
+#  - PH03-W03-INT01-R01: the Calendar UI suites (test_ui_calendar, test_ui_calendar_pref, test_ui_calendar_lifetime) on
+#    Linux x64 gcc with ASan + UBSan, sanitizers fatal, no suppressions (linux-sanitizers job), also head-exact on the
+#    combined integration candidate.
 # No release, signing, secrets, server, providers, engines or deployment.
 on:
   push:
-    branches: [phase03/calendar-w03a]
+    branches: [phase03/calendar-w03a, phase03/integration-candidate]
     paths:
       - "src/ui/**"
       - "tests/ui/**"
@@ -30,6 +33,50 @@ env:
   PYTHONIOENCODING: utf-8
 
 jobs:
+  linux-sanitizers:
+    name: W03-A Calendar UI ASan+UBSan (Linux x64 gcc)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          fetch-depth: 1
+      - name: Toolchain
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends ninja-build >/dev/null
+          mkdir -p evidence
+          { echo "source_sha=$(git rev-parse HEAD) run=${{ github.run_id }} attempt=${{ github.run_attempt }}"; gcc --version | head -1
+            cmake --version | head -1; echo "ninja $(ninja --version)"; } | tee evidence/toolchain.txt
+      - name: Configure + build Calendar UI suites (Debug, asserts, fault injection, ASan+UBSan, warnings as errors)
+        run: |
+          set -o pipefail
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBB_WERROR=ON -DBB_FETCH_DEPS=ON -DBB_ASSERTS=ON -DBB_FAULT_INJECTION=ON \
+            -DBB_DEPS_DIR="$PWD/deps-cache" -DBB_SOURCE_SHA=$(git rev-parse HEAD) \
+            -DCMAKE_C_FLAGS="-fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer" \
+            -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined" -DCMAKE_SHARED_LINKER_FLAGS="-fsanitize=address,undefined" 2>&1 | tee evidence/configure.log
+          cmake --build build -j4 --target test_ui_calendar test_ui_calendar_pref test_ui_calendar_lifetime 2>&1 | tee evidence/build.log
+      - name: Calendar UI suites under ASan+UBSan (sanitizers fatal, no suppressions)
+        env:
+          ASAN_OPTIONS: detect_leaks=1:abort_on_error=1:strict_string_checks=1
+          UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
+        run: |
+          set +e
+          ctest --test-dir build --output-on-failure -V -R '^test_ui_calendar(_pref|_lifetime)?$' --timeout 600 \
+            --output-junit "$PWD/evidence/ctest-cal-asan-junit.xml" 2>&1 | tee evidence/ctest-cal-asan.log
+          rc=${PIPESTATUS[0]}
+          set -e
+          grep -E "tests passed|\*\*\*Failed|\*\*\*Exception|\*\*\*Timeout|PASS test_ui|FAIL test_ui|CAL-L0|ERROR: AddressSanitizer|runtime error" evidence/ctest-cal-asan.log | sed 's/^[0-9]*: //' | tee evidence/summary.txt || true
+          for t in test_ui_calendar test_ui_calendar_pref test_ui_calendar_lifetime; do
+            grep -q "name=\"$t\"" evidence/ctest-cal-asan-junit.xml || { echo "::error::suite $t did not run"; rc=1; }
+          done
+          if grep -qE "ERROR: AddressSanitizer|ERROR: LeakSanitizer|runtime error:" evidence/ctest-cal-asan.log; then echo "::error::sanitizer report"; rc=1; fi
+          exit $rc
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: blueberry-w03a-calendar-asan-${{ github.run_attempt }}
+          path: evidence/
+          retention-days: 30
   windows-x64:
     name: W03-A Windows x64 ${{ matrix.config }}
     runs-on: windows-2025

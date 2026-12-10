@@ -32,5 +32,6 @@ int bb_cal_t_loading(void);                               /* loading states draw
 int bb_cal_t_view_chosen(void);                           /* R02: the user's Month / Week / List choice */
 int bb_cal_t_view_shown(void);                            /* R02: the view on screen (D-06 fit) */
 int bb_cal_t_auto_reason(void);                           /* R02: 0 shown = chosen, 1 Month -> Week, 2 -> List */
+unsigned bb_cal_t_requests_run(void);                     /* R01: page writes run at the frame boundary so far */
 void bb_cal_t_layout(cui_rect *main_r, cui_rect *side_r, float *cell_w, float *cell_h);   /* R02: latest layout (window points) */
 #endif

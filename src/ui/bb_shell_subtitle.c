@@ -127,7 +127,7 @@ int bb_ss_topbar(bb_shell *sh, int part) {
         }
         return 1;
     }
-    if (d->state != BB_SS_READY) {
+    if (d->state != BB_SS_READY || g_sv.tab == TAB_PROJECTS) {
         if (g_sv.tab == TAB_PROJECTS) {   /* SUB-01: Import video needs Media; transcripts import in the page */
             cui_button(sh->ui, bb_t(sh, "ss.import_video"), .variant = CUI_BUTTON_PRIMARY, .icon = CUI_ICON_UPLOAD, .disabled = true, .tooltip = bb_t(sh, "ss.media_needed"));
             bb_a11y(sh, 0, CUI_A11Y_BUTTON, bb_t(sh, "ss.import_video"), "UNAVAILABLE", CUI_A11Y_DISABLED);

@@ -187,3 +187,16 @@ failed or ran on an empty model. The full suite has never run to completion. Sna
    `blueberry.subtitle_compose_request.v1` (coordinate with Content Domain I02; no migration added); render@1 (burn-in,
    SS-07 "preview equals export render") gated in the UI; no Media/ASR (no video under the preview); FA L1 text needs
    Persian-speaker review; RS-1..RS-8 unchanged; optional semantic model not enabled (#69).
+
+## R01 design fidelity correction (2026-12-11)
+- Owner rejected the visual fidelity of `0f41f462`. Deviation matrix and disposition: `DESIGN_FIDELITY_R01.md`
+  (D01–D14 fixed or truthfully gated; O1–O8 submitted for owner approval; raster differences not counted).
+- Code: `src/ui/bb_shell_subtitle.c` rewritten to the SUB-01..04 references; gated hooks in `bb_shell.c` (Studio top
+  bar title/actions, shell tab rail suppressed for SUB-0x); `bb_subtitle.c` SUB-04 spot check (3 real
+  `render_preview` frames, J_SPOT); diagnostic `bb_ss_pending_dbg` removed; EN/FA catalog keys added, FA Active Word
+  «واژهٔ فعال». Engine bytes untouched.
+- Suite: 1280x800 rail-collapsed (minimum-size references) added to the headless matrix; text-escape checks on
+  SUB-01/03/04; Win32 shots for SUB-01/02/03/04 (28 captures, 4 UIA walks); U133 template-catalog window run.
+- CI: `make_design_compare.py` writes reference | actual comparisons into the separate artifact
+  `phase06-subtitle-studio-visual-evidence-windows-N` (18 comparisons + all actual captures + SHA256SUMS).
+- Status: READY-FOR-SUBTITLE-DESIGN-AND-FUNCTIONAL-ACCEPTANCE on the final R01 head (see PR body).

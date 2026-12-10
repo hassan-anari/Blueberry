@@ -121,6 +121,7 @@ const bb_ss *bb_ss_get(void);
  * ui is the cui_ctx* the preview texture belongs to (NULL: headless model tests). 1 while work is pending. */
 int bb_ss_poll(void *ui, void *host /* bbf_host* */, void *jobs /* bbf_jobs* */);
 int bb_ss_pending(void);
+int bb_ss_pending_dbg(void);   /* diagnostic: prints what keeps the Studio busy (functional suite) */
 int bb_ss_wait_idle(void *ui, int timeout_ms);
 int bb_ss_quiesce(int timeout_ms);
 void bb_ss_forget_textures(void);

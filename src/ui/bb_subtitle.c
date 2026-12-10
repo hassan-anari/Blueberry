@@ -19,6 +19,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #define SS_MODULE "bb.subtitle"
 #define SS_CAP "subtitle@1"
@@ -463,6 +464,10 @@ static char *srt_transcript(const char *import_result, const char *asset_id, con
     cJSON_AddStringToObject(eng, "package_id", SS_MODULE); cJSON_AddStringToObject(eng, "package_version", engine_ver && engine_ver[0] ? engine_ver : "1.1.0");
     cJSON_AddStringToObject(eng, "word_timing", "none");
     cJSON_AddNumberToObject(t, "low_confidence_threshold", 0.5);
+    {   /* transcript.v1 requires created_at (UtcTimestamp, RFC 3339 UTC "Z") */
+        char ts[32] = "1970-01-01T00:00:00Z"; time_t now = time(NULL); const struct tm *u = gmtime(&now);
+        if (u) strftime(ts, sizeof ts, "%Y-%m-%dT%H:%M:%SZ", u);
+        cJSON_AddStringToObject(t, "created_at", ts); }
     segs = cJSON_AddArrayToObject(t, "segments");
     words = cJSON_AddArrayToObject(t, "words");
     cJSON_ArrayForEach(c, cJSON_GetObjectItemCaseSensitive(o, "cues")) {
@@ -966,6 +971,9 @@ int bb_ss_delete_word(int i) {
     rebuild_segments();
     edited();
     if (g.sel >= g.nwords) g.sel = g.nwords - 1;
+    /* the selection moves to the word that took the deleted one's place and the playhead follows it, so the preview
+     * never stays on the gap the deleted word left */
+    if (g.sel >= 0) g.playhead_us = (g.w[g.sel].start_us + g.w[g.sel].end_us) / 2;
     return BBF_OK;
 }
 static int restore(char *text /* consumed */) {
@@ -975,6 +983,10 @@ static int restore(char *text /* consumed */) {
     cJSON_Delete(g_body); g_body = b;
     g.dirty = 1;
     mirror_load();
+    if (g.sel >= g.nwords) g.sel = g.nwords - 1;
+    {   int i, inside = 0;   /* an undone/redone deletion must not leave the playhead on a gap: follow the selection */
+        for (i = 0; i < g.nwords; i++) if (g.w[i].start_us <= g.playhead_us && g.playhead_us <= g.w[i].end_us) { inside = 1; break; }
+        if (!inside && g.sel >= 0) g.playhead_us = (g.w[g.sel].start_us + g.w[g.sel].end_us) / 2; }
     queue_compose(); q_preview = 1;
     return BBF_OK;
 }
@@ -1407,6 +1419,8 @@ int bb_ss_poll(void *ui, void *host, void *jobs) {
     schedule();
     return bb_ss_pending();
 }
+/* diagnostic for the functional suite: what keeps the Studio busy (printed when a wait times out) */
+int bb_ss_pending_dbg(void) { fprintf(stderr, "DBG pending op %d compose %d preview %d doc %p catalog %d install %d import %p export %d\n", (int)J.op, (int)q_compose, (int)q_preview, (void *)g_doc, (int)q_catalog, (int)q_install, (void *)q_import_path, (int)q_export); return 0; }
 int bb_ss_pending(void) { return J.op != J_NONE || q_compose || (q_preview && g_doc) || q_catalog || q_install || q_import_path || q_export >= 0; }
 int bb_ss_install_engineering(void) {
     ss_init();

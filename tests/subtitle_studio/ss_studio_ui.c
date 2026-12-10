@@ -59,6 +59,21 @@ static void logf_(const char *fmt, ...) {
 }
 #define STEP(id, ok, ...) do { int _ok = (ok); CHECK(_ok); logf_("CASE %-58s %s ", id, _ok ? "PASS" : "FAIL"); logf_(__VA_ARGS__); logf_("\n"); } while (0)
 
+/* argv[i] as UTF-8: a narrow main() on Windows receives the ANSI code page, which cannot carry the Persian scratch root
+ * (same technique as tests/storage stg_arg: GetCommandLineW + CommandLineToArgvW). Static storage. */
+static const char *ss_arg(int argc, char **argv, int i) {
+#ifdef _WIN32
+    static char buf[4][2048];
+    int wn = 0; LPWSTR *wv;
+    if (i < 0 || i >= argc || i >= 4) return NULL;
+    wv = CommandLineToArgvW(GetCommandLineW(), &wn);
+    if (!wv || wn != argc || WideCharToMultiByte(CP_UTF8, 0, wv[i], -1, buf[i], (int)sizeof buf[i], NULL, NULL) <= 0) { if (wv) LocalFree(wv); return NULL; }
+    LocalFree(wv);
+    return buf[i];
+#else
+    return i >= 0 && i < argc ? argv[i] : NULL;
+#endif
+}
 static void snap(const char *name) {
     char p[1200];
     snprintf(p, sizeof p, "%s/%s.png", EVID, name);
@@ -69,7 +84,7 @@ static int settle(int seconds) {
     double until = bbf_now() + seconds;
     tk_frames(g_sh, 2);
     while (bb_ss_pending()) {
-        if (bbf_now() > until) return 0;
+        if (bbf_now() > until) { bb_ss_pending_dbg(); return 0; }
         tk_frames(g_sh, 1);
         SLEEP_MS(5);
     }
@@ -198,7 +213,8 @@ int main(int argc, char **argv) {
     const bb_ss *d;
     setvbuf(stdout, NULL, _IONBF, 0);
     if (argc != 4) { fprintf(stderr, "usage: ss_studio_ui ROOT KIT EVIDENCE\n"); return 2; }
-    KIT = argv[2]; EVID = argv[3];
+    KIT = ss_arg(argc, argv, 2); EVID = ss_arg(argc, argv, 3);
+    if (!KIT || !EVID || !ss_arg(argc, argv, 1)) { fprintf(stderr, "ss_studio_ui: cannot read the command line as UTF-8\n"); return 2; }
     bbf_platform_init(NULL);
     bbf_mkdirs(EVID);
     snprintf(logp, sizeof logp, "%s/ss_studio_ui.log", EVID);
@@ -209,7 +225,7 @@ int main(int argc, char **argv) {
     setenv("BB_ENG_SUBTITLE_KIT", KIT, 1);
 #endif
     snprintf(kitpk, sizeof kitpk, "%s/packages", KIT);
-    snprintf(root, sizeof root, "%s", argv[1]);
+    snprintf(root, sizeof root, "%s", ss_arg(argc, argv, 1));
     bbf_mkdirs(root);
     memset(&e, 0, sizeof e);
     CHECK(bbf_paths_init(&p, root, &e) == BBF_OK);
@@ -371,11 +387,14 @@ int main(int argc, char **argv) {
             snap("SS08_orphan-reported_en-dark_1600x1000");
             STEP("U056.undo_restores_word_and_override", bb_ss_undo() == BBF_OK && settle(60) && d->nwords == n0 && d->norphans == 0 && word_by_text(d, d->w[k].text) >= 0 && d->w[k].ov_highlight, "orphans %d", d->norphans);
             bb_ss_redo(); settle(60);
-            click("ss.drop_orphans"); settle(60);
+            reveal(bb_t(g_sh, "ss.drop_orphans")); click("ss.drop_orphans"); settle(60);
             STEP("U057.orphans_removed_on_request", d->norphans == 0 && d->compose_status == BBF_OK, "orphans %d", d->norphans); } }
 
     /* ---- SS-04 Active Word (template states.active) and SS-05 Emphasis (Style.highlight): independent */
     {   char *d0, *d1, *d2; char pv0[65], pv1[65], pv2[65]; cJSON *b; int ok_doc;
+        /* precondition: an emphasised word next to the active one is on screen (the manually emphasised word of the
+         * override cases was deleted by U055), so an emphasis-style change is visible in the frame */
+        if (d->sel > 0) { bb_ss_set_override_highlight(d->sel - 1, 1); settle(60); }
         d0 = bb_ss_document_json(); bbf_strlcpy(pv0, d->pv_sha, sizeof pv0);
         STEP("U060.active_param_bound_to_states_active", d->pin_index >= 0 && !strcmp(d->tpl[d->pin_index].active_param, "accent") && !d->tpl[d->pin_index].active_shared, "param %s", d->tpl[d->pin_index].active_param);
         STEP("U061.active_colour_set", bb_ss_set_active_color("#00e0a4ff") == BBF_OK && settle(60), "");
@@ -387,7 +406,7 @@ int main(int argc, char **argv) {
         b = body();
         STEP("U062.active_word_change_never_changes_emphasis", ok_doc && !strcmp(jstr(cJSON_GetObjectItem(cJSON_GetObjectItem(b, "style_ref"), "params"), "accent"), "#00e0a4ff") &&
              !cJSON_GetObjectItem(cJSON_GetObjectItem(b, "style"), "highlight") && strcmp(pv0, pv1) != 0,
-             "cues+style identical %d preview %.8s -> %.8s", ok_doc, pv0, pv1);
+             "cues+style identical %d preview %.8s -> %.8s playhead %lld sel %d", ok_doc, pv0, pv1, d->playhead_us, d->sel);
         cJSON_Delete(b);
         snap("SS09_active-word_en-dark_1600x1000");
         STEP("U063.emphasis_off_is_null", bb_ss_set_emphasis(BB_EMPH_OFF, NULL) == BBF_OK && settle(60), "");
@@ -395,11 +414,14 @@ int main(int argc, char **argv) {
         b = body();
         {   cJSON *x1 = cJSON_Parse(d1), *x2 = cJSON_Parse(d2); int same_ref = cJSON_Compare(cJSON_GetObjectItem(x1, "style_ref"), cJSON_GetObjectItem(x2, "style_ref"), 1),
                 same_cues = cJSON_Compare(cJSON_GetObjectItem(x1, "cues"), cJSON_GetObjectItem(x2, "cues"), 1);
-            STEP("U064.emphasis_change_never_changes_active_word", same_ref && same_cues && cJSON_IsNull(cJSON_GetObjectItem(cJSON_GetObjectItem(b, "style"), "highlight")) && strcmp(pv1, pv2) != 0,
+            /* bb.outline defines no states.highlight: "template" (absent) and "off" (null) draw the same frame, truthfully;
+             * the visible emphasis change is asserted on off -> colour value (U065) */
+            STEP("U064.emphasis_change_never_changes_active_word", same_ref && same_cues && cJSON_IsNull(cJSON_GetObjectItem(cJSON_GetObjectItem(b, "style"), "highlight")),
                  "style_ref same %d cues same %d highlight null %d", same_ref, same_cues, cJSON_IsNull(cJSON_GetObjectItem(cJSON_GetObjectItem(b, "style"), "highlight")));
             cJSON_Delete(x1); cJSON_Delete(x2); }
         cJSON_Delete(b);
-        STEP("U065.emphasis_colour_value", bb_ss_set_emphasis(BB_EMPH_COLOR, "#FFD54FFF") == BBF_OK && settle(60) && d->emph_mode == BB_EMPH_COLOR && !strcmp(d->emph_color, "#ffd54fff"), "");
+        STEP("U065.emphasis_colour_value", bb_ss_set_emphasis(BB_EMPH_COLOR, "#FFD54FFF") == BBF_OK && settle(60) && d->emph_mode == BB_EMPH_COLOR && !strcmp(d->emph_color, "#ffd54fff") &&
+             strcmp(pv2, d->pv_sha) != 0, "preview %.8s -> %.8s", pv2, d->pv_sha);
         snap("SS10_emphasis-colour_en-dark_1600x1000");
         STEP("U066.emphasis_template_is_absent", bb_ss_set_emphasis(BB_EMPH_TEMPLATE, NULL) == BBF_OK && settle(60) && d->emph_mode == BB_EMPH_TEMPLATE, "");
         free(d0); free(d1); free(d2);
@@ -472,7 +494,7 @@ int main(int argc, char **argv) {
         {   int nc = d->ncues;
             bb_ss_import_file(imp); settle(120);
             STEP("U093.import_of_exported_srt_new_project", d->state == BB_SS_READY && d->import_status == BBF_OK && d->import_cues == nc && strcmp(d->doc_id, proj1) && d->ncues >= 1,
-                 "import %d cues %d/%d project %s", d->import_status, d->import_cues, nc, d->doc_id); }
+                 "import %d cues %d/%d project %s state %d ncues %d compose %d err %s", d->import_status, d->import_cues, nc, d->doc_id, d->state, d->ncues, d->compose_status, d->err); }
         snprintf(imp, sizeof imp, "%s/samples/markup_l1.srt", KIT);
         bb_ss_import_file(imp); settle(120);
         {   int i, tags = 0; for (i = 0; i < d->nwords; i++) if (strchr(d->w[i].text, '<')) tags++;

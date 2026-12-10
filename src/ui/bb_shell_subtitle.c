@@ -294,7 +294,13 @@ static void preview_panel(bb_shell *sh, const bb_ss *d, float h) {
         if (bb_icon_btn(sh, "ss-prev", CUI_ICON_SKIP_BACK, bb_t(sh, "ss.prev_word"), NULL, d->nwords == 0, false)) bb_ss_select(prev);
         if (bb_icon_btn(sh, "ss-next", CUI_ICON_SKIP_FORWARD, bb_t(sh, "ss.next_word"), NULL, d->nwords == 0, false)) bb_ss_select(next);
         cui_text(sh->ui, fmt(b, sizeof b, "%s / %s", ts(b2, sizeof b2, d->playhead_us), ts(b2 + 32, 32, d->duration_us)), .size = 12.5f, .tabular = true, .color = bb_c(sh, BB_ROLE_TEXT), .nowrap = true);
-        if (mx > 0 && cui_slider(sh->ui, bb_t(sh, "ss.playhead"), &t, 0, mx, .step = 0.01f)) bb_ss_seek((long long)llroundf(t * 1e6f));
+        /* the slider snaps to its 10 ms step: a playhead between steps (a word midpoint) must not be re-snapped every
+         * frame, which re-seeks and re-queues the preview forever; only a move to another step is a seek */
+        t = (float)(d->playhead_us / 1e6);   /* re-read: a word button above may have just moved the playhead */
+        if (mx > 0 && cui_slider(sh->ui, bb_t(sh, "ss.playhead"), &t, 0, mx, .step = 0.01f)) {
+            long long nt = (long long)llroundf(t * 1e6f), snapped = (long long)llround(d->playhead_us / 10000.0) * 10000;
+            if (llabs(nt - snapped) >= 5000) bb_ss_seek(nt);   /* a real move to another step, not the snap of the current time */
+        }
         bb_a11y(sh, 0, CUI_A11Y_SLIDER, bb_t(sh, "ss.playhead"), fmt(b, sizeof b, "%.3f", t), CUI_A11Y_FOCUSABLE);
     }
     cui_row(sh->ui, .gap = 6, .width = CUI_FILL, .wrap = true) {

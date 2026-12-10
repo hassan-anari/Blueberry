@@ -434,6 +434,10 @@ static const bbf_engine_v1 DIRECTOR_TABLE = { BBF_INTEROP_ABI, (uint32_t)sizeof(
 
 /* ------------------------------------------------------------------ module descriptor */
 static int create(const bbf_host_api *host, const char *package_dir, bbf_module_inst **out, char *err, size_t el) {
+#if defined(DIR_ENGINEERING_VIEW)
+    {   const char *dg = getenv("BB_DIR_GPU_DIAG");   /* engineering build only: F4 diagnosis switches */
+        if (dg && strstr(dg, "reuse_precheck")) dir_gpu_diag_set(DIR_GPU_DIAG_REUSE_PRECHECK); }
+#endif
     bbf_module_inst *m; char root[600];
     if (!out) return BBF_E_ARG;
     *out = NULL;

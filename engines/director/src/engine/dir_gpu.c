@@ -30,6 +30,10 @@ struct dir_gpu {
 static volatile int g_hung_once;   /* a backend that hung once is not used again in this process */
 
 static volatile int g_threads_alive, g_backends_held;
+/* PH05-M-GPU01 F4 diagnosis switches (set only by the ENGINEERING build from BB_DIR_GPU_DIAG; product builds never call
+ * dir_gpu_diag_set): attribution of the switch-path growth, never an acceptance configuration */
+static unsigned g_diag; static bb3d_gpu_caps g_diag_caps; static int g_diag_caps_ok;
+void dir_gpu_diag_set(unsigned flags) { g_diag = flags; }
 int dir_gpu_threads_alive(void) { return g_threads_alive; }
 int dir_gpu_backends_held(void) { return g_backends_held; }
 static void backend_release(gpu_shared *s) {   /* exactly once, after the last backend call */
@@ -168,7 +172,9 @@ dir_gpu *dir_gpu_open_backend(const bb3d_gpu_backend *be, dir_gpu_release_fn rel
     __sync_add_and_fetch(&g_threads_alive, 1);
     if (pthread_create(&g->th, NULL, gpu_thread, s)) { __sync_sub_and_fetch(&g_threads_alive, 1); snprintf(why, wc, "GPU thread could not start"); goto fail; }
     t0 = bb3d_now_ms();
-    r = post(g, CMD_PRECHECK, g->timeout_ms);
+    if (g_diag & DIR_GPU_DIAG_REUSE_PRECHECK && g_diag_caps_ok) { s->caps = g_diag_caps; r = 0; }   /* diagnostic only */
+    else r = post(g, CMD_PRECHECK, g->timeout_ms);
+    if (r == 0 && (g_diag & DIR_GPU_DIAG_REUSE_PRECHECK)) { g_diag_caps = s->caps; g_diag_caps_ok = 1; }
     g->info.precheck_ms = bb3d_now_ms() - t0;
     if (r == -2) { snprintf(why, wc, "GPU precheck timed out after %d ms (backend abandoned, CPU renderer)", g->timeout_ms); handle_free(g); return NULL; }
     snprintf(g->info.renderer, sizeof g->info.renderer, "%s | %s | GL %d.%d", s->caps.vendor, s->caps.renderer, s->caps.gl_major, s->caps.gl_minor);

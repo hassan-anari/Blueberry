@@ -52,9 +52,15 @@ static snap take(void) {
 }
 static FILE *CSV;
 static int OGL_EVER;   /* opengl32.dll seen mapped in any row */
-static char GL_DLL[1100], RENDERER[400], FIRST_FAIL[400];
+static char GL_DLL[1100], GL_ICD[1100], RENDERER[400], FIRST_FAIL[400];
 static int SOFTWARE = -1;
-static void note_gl(void) { if (!GL_DLL[0]) t_gl_module(GL_DLL, sizeof GL_DLL); }
+static void note_gl(void) {
+    if (!GL_DLL[0]) t_gl_module(GL_DLL, sizeof GL_DLL);
+    if (!GL_ICD[0]) {   /* PH05-M-GPU01: Mesa as the machine's OpenGL ICD (System32 mesadrv.dll), the OD-7 test control */
+        HMODULE m = GetModuleHandleW(L"mesadrv.dll"); wchar_t w[1024]; DWORD n; char *u;
+        if (m && (n = GetModuleFileNameW(m, w, 1023)) > 0) { w[n] = 0; if ((u = bb3d_wide_to_utf8(w)) != NULL) { snprintf(GL_ICD, sizeof GL_ICD, "%s", u); free(u); } }
+    }
+}
 static void note_fail(int i, const char *what) { if (!FIRST_FAIL[0]) snprintf(FIRST_FAIL, sizeof FIRST_FAIL, "iteration %d: %.360s", i, what); }
 static void jstr(FILE *f, const char *k, const char *v, int last) {
     fprintf(f, " \"%s\": \"", k);
@@ -176,7 +182,7 @@ int main(int argc, char **argv) {
     row("after_close", -1, 0);
     fclose(CSV);
     printf("dir_gpu_mem %s: %d iterations, %d fully successful, %d operation failures (series: %s/mem_%s.csv)\n", exp, n, ok_iters, fails, out, exp);
-    printf("RENDERER %s\nGL_DLL %s\nOPENGL32_EVER_MAPPED %d\n%s%s\n", RENDERER[0] ? RENDERER : "(none)", GL_DLL[0] ? GL_DLL : "(none)", OGL_EVER, FIRST_FAIL[0] ? "FIRST_FAILURE " : "", FIRST_FAIL);
+    printf("RENDERER %s\nGL_DLL %s\nGL_ICD %s\nOPENGL32_EVER_MAPPED %d\n%s%s\n", RENDERER[0] ? RENDERER : "(none)", GL_DLL[0] ? GL_DLL : "(none)", GL_ICD[0] ? GL_ICD : "(none)", OGL_EVER, FIRST_FAIL[0] ? "FIRST_FAILURE " : "", FIRST_FAIL);
     write_summary(out, exp, n, recorded, ok_iters, fails, "ran", fails ? 1 : 0);
     bb3d_frame_free(&F); dir_session_close(SS); dir_catalog_free(CAT); dir_issues_free(&is); free(scene);
     return fails ? 1 : 0;

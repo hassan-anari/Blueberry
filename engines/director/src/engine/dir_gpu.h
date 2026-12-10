@@ -46,5 +46,7 @@ void dir_gpu_get_info(const dir_gpu *g, dir_gpu_info *info);
 /* Destroys every GPU object and the context on the GPU thread, joins it (bounded). Returns 0 clean, -2 abandoned. */
 int dir_gpu_close(dir_gpu *g, int timeout_ms);
 int dir_gpu_threads_alive(void);     /* GPU threads not yet finished (process-wide; 0 after clean closes) */
-int dir_gpu_backends_held(void);     /* backend references not yet released (process-wide; counts abandoned threads too) */
+int dir_gpu_backends_held(void);
+#define DIR_GPU_DIAG_REUSE_PRECHECK 1u   /* F4 diagnosis: skip the throw-away probe context after the first successful precheck */
+void dir_gpu_diag_set(unsigned flags);     /* backend references not yet released (process-wide; counts abandoned threads too) */
 #endif

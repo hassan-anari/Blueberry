@@ -402,8 +402,10 @@ static void j_cpu(void *a) {
 }
 static int mem(const char *exp, int n) {
     char msg[700], p[1400]; cyc_t c; int i, recorded = 0, ok_iters = 0, gpu_ok_seen = 0, code; bbf_director_session *s; FILE *f;
-    int with_rt = strcmp(exp, "cpu") != 0, phases = !strcmp(exp, "switch_phases");
+    int with_rt = strcmp(exp, "cpu") != 0, phases = !strcmp(exp, "switch_phases"); HMODULE pin = NULL;
     memset(&c, 0, sizeof c);
+    if (strcmp(exp, "switch") && strcmp(exp, "cpu") && strcmp(exp, "switch_phases") && strcmp(exp, "switch_pinned") && strcmp(exp, "switch_noprecheck")) { fprintf(stderr, "unknown experiment %s\n", exp); return 2; }
+    if (!strcmp(exp, "switch_noprecheck")) _putenv("BB_DIR_GPU_DIAG=reuse_precheck");   /* engineering build: diagnosis only */
     if (setup(with_rt, msg, sizeof msg) || load_engine(msg, sizeof msg)) { fprintf(stderr, "setup: %s\n", msg); return 2; }
     if (!(s = open_session(&i, msg, sizeof msg))) { fprintf(stderr, "session: %s\n", msg); return 2; }
     c.s = s;
@@ -420,6 +422,9 @@ static int mem(const char *exp, int n) {
         }
         if (lib) FreeLibrary(lib);
         GL_DLL[0] = GL_ICD[0] = 0;   /* recorded again from the product path during the first iteration */
+        if (!strcmp(exp, "switch_pinned")) {   /* diagnostic: the harness keeps the backend image mapped (the host's own mapping is still leased/released) */
+            wchar_t *w = bb3d_utf8_to_wide(d); pin = w ? LoadLibraryExW(w, NULL, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32) : NULL; free(w);
+        }
     }
     snprintf(p, sizeof p, "%s/mem_%s.csv", OUTD, exp); CSV = bb3d_fopen(p, "w");
     fprintf(CSV, "phase,i,ms,private_mb,ws_mb,threads,handles,gdi,user,modules,opengl32_mapped,backend_mapped\n");
@@ -434,13 +439,14 @@ static int mem(const char *exp, int n) {
         on_job(j_cpu, &c);                           /* switch: GPU closed, runtime lease released, CPU frame */
         if (phases) row("released", i, t_now_ms() - t0);
         reap();                                      /* main thread: unmap (product UI loop calls bbf_host_refresh) */
-        if (!wait_until(no_lease, 8000) || !wait_until(no_backend, 8000)) { c.fails++; if (!FIRST_FAIL[0]) snprintf(FIRST_FAIL, sizeof FIRST_FAIL, "iteration %d: lease/mapping not released", i); }
+        if (!wait_until(no_lease, 8000) || (!pin && !wait_until(no_backend, 8000))) { c.fails++; if (!FIRST_FAIL[0]) snprintf(FIRST_FAIL, sizeof FIRST_FAIL, "iteration %d: lease/mapping not released", i); }
         if (c.fails != f0 && !FIRST_FAIL[0]) snprintf(FIRST_FAIL, sizeof FIRST_FAIL, "iteration %d: a frame failed", i);
         ok_iters += c.fails == f0;
         row("cycle", i, t_now_ms() - t0); recorded++;
     }
     close_session(s);
     unload_engine(msg, sizeof msg);
+    if (pin) FreeLibrary(pin);
     t_sleep_ms(2000);
     row("after_close", -1, 0);
     fclose(CSV);

@@ -1065,6 +1065,9 @@ static int selftest_after(bb_shell *sh, cui_app *app, selftest_cap *c) {
         c->frame = 0;
         return c->shot >= SELFTEST_SHOTS;
     }
+    /* BB-UX02: re-apply the capture scroll once the new page has laid out (a scroll set on the navigation frame is
+     * clamped to the previous page's height) */
+    if (c->frame == 8) cui_scroll_to(sh->ui, "content", selftest_scroll(s->label));
     if (++c->frame < SELFTEST_SETTLE) return 0;
     dd = cui_get_draw_data(cui_app_ui(app));
     if (dd && dd->width_px > 0 && dd->height_px > 0) {

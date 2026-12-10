@@ -1,0 +1,170 @@
+name: qa-phase03-content-workspace
+# PH03-W-QA01 (QA-owned, the one dedicated QA workflow of this review). Independent Windows reproduction of the
+# PR #73 Content Workspace checks on the EXACT reviewed executable source, plus the QA probes
+# qa/phase03/content-workspace/tests/qa_w01_content.c.
+#
+#  - Checks out the QA branch head and REFUSES to run unless every path outside docs/, qa/ and this workflow file is
+#    byte-identical to the reviewed executable source (inputs.exec_sha, default 506236a...). The reviewed tree is never
+#    edited in git.
+#  - The QA probe is registered by a RUNNER-LOCAL scratch copy of the tree in which ONE line is appended to
+#    tests/ui/CMakeLists.txt (include of qa_targets.cmake). The overlay diff is printed and stored as evidence.
+#  - Same locked toolchain and dependency lock as phase03-build.yml (MSYS2 UCRT64, tools/ci/msys2-ucrt64.lock).
+#  - Artifacts are SEPARATE: evidence (logs, junit, screenshots, hashes) never shares a ZIP with the runnable build.
+#    The runnable build is a QA reproduction (engineering, unsigned, NOT a release) of the reviewed source; it does not
+#    replace or repackage the historical author artifact 16385876321.
+#  - No network calls beyond checkout/toolchain/deps fetch; no server, no providers, no engines, no deployment.
+on:
+  workflow_dispatch:
+    inputs:
+      exec_sha:
+        description: "reviewed executable source revision (identity gate)"
+        required: false
+        default: "506236ad3c688b99bdb15957bc9ee3dcf4fd320a"
+
+concurrency:
+  group: qa-phase03-content-workspace-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  PYTHONIOENCODING: utf-8
+
+jobs:
+  windows-x64:
+    name: QA W01 Windows x64 ${{ matrix.config }}
+    runs-on: windows-2025
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - config: release
+            build_type: Release
+            extra: "-DBB_FETCH_DEPS=ON -DBB_ASSERTS=OFF -DBB_FAULT_INJECTION=OFF"
+            publish_build: true
+          - config: debug-asserts
+            build_type: Debug
+            extra: "-DBB_FETCH_DEPS=ON -DBB_ASSERTS=ON -DBB_FAULT_INJECTION=ON"
+            publish_build: false
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - name: Git line endings
+        shell: pwsh
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          fetch-depth: 0
+      - name: Identity gate (reviewed executable source unchanged)
+        shell: pwsh
+        run: |
+          $head = (git rev-parse HEAD).Trim()
+          $exec = "${{ inputs.exec_sha }}"
+          git cat-file -e "$exec^{commit}"
+          $changed = git diff --name-only $exec HEAD -- . ':(exclude)docs/**' ':(exclude)qa/**' ':(exclude).github/workflows/qa-phase03-content-workspace.yml'
+          if ($changed) { Write-Output $changed; throw "reviewed source differs from $exec outside docs/ and qa/" }
+          "QA_HEAD=$head" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "BB_SHA=$exec" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          Write-Output "identity_gate=PASS qa_head=$head exec_source=$exec"
+      - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c   # v2.34.0
+        with:
+          msystem: UCRT64
+          release: true
+          update: false
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: msys2-pkg-cache
+          key: msys2-ucrt64-${{ hashFiles('tools/ci/msys2-ucrt64.lock') }}
+      - name: Locked toolchain
+        run: |
+          mkdir -p evidence
+          bash tools/ci/msys2_install_locked.sh tools/ci/msys2-ucrt64.lock msys2-pkg-cache 2>&1 | tail -5 | tee evidence/toolchain_install.txt
+          { echo "qa_head=$QA_HEAD exec_source=$BB_SHA config=${{ matrix.config }} run=${{ github.run_id }} attempt=${{ github.run_attempt }}"
+            echo "lock_sha256=$(sha256sum tools/ci/msys2-ucrt64.lock | cut -d' ' -f1)"
+            gcc --version | head -1; cmake --version | head -1; echo "ninja $(ninja --version)"; } | tee evidence/toolchain.txt
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: deps-cache
+          key: bb-deps-${{ hashFiles('cmake/BBDepsLock.cmake') }}
+      - name: Runner-local overlay (scratch copy; one appended include line)
+        run: |
+          rm -rf "$RUNNER_TEMP/ov" && mkdir -p "$RUNNER_TEMP/ov"
+          tar --exclude=./.git --exclude=./msys2-pkg-cache --exclude=./deps-cache -cf - . | tar -xf - -C "$RUNNER_TEMP/ov"
+          cp "$RUNNER_TEMP/ov/tests/ui/CMakeLists.txt" "$RUNNER_TEMP/tests_ui_CMakeLists.reviewed.txt"
+          echo 'include(${CMAKE_SOURCE_DIR}/qa/phase03/content-workspace/tests/qa_targets.cmake)' >> "$RUNNER_TEMP/ov/tests/ui/CMakeLists.txt"
+          diff -u "$RUNNER_TEMP/tests_ui_CMakeLists.reviewed.txt" "$RUNNER_TEMP/ov/tests/ui/CMakeLists.txt" | tee evidence/overlay.diff || true
+          test "$(diff "$RUNNER_TEMP/tests_ui_CMakeLists.reviewed.txt" "$RUNNER_TEMP/ov/tests/ui/CMakeLists.txt" | grep -c '^>')" = 1
+      - name: Configure + build (warnings as errors)
+        run: |
+          cd "$RUNNER_TEMP/ov"
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=${{ matrix.build_type }} -DBB_WERROR=ON ${{ matrix.extra }} \
+            -DBB_DEPS_DIR="$GITHUB_WORKSPACE/deps-cache" -DBB_SOURCE_SHA=$BB_SHA -DCMAKE_EXE_LINKER_FLAGS="-static" 2>&1 | tee "$GITHUB_WORKSPACE/evidence/configure.log"
+          cmake --build build -j4 2>&1 | tee "$GITHUB_WORKSPACE/evidence/build.log"
+          cp build/stage/Blueberry/BUILD_CONFIG.txt "$GITHUB_WORKSPACE/evidence/build_config.txt"
+      - name: CTest (reviewed suites + qa_w01_content; excludes heavy)
+        run: |
+          cd "$RUNNER_TEMP/ov"
+          set +e
+          ctest --test-dir build --output-on-failure -V -LE heavy --output-junit "$GITHUB_WORKSPACE/evidence/ctest-junit.xml" 2>&1 | tee "$GITHUB_WORKSPACE/evidence/ctest.log"
+          rc=${PIPESTATUS[0]}
+          set -e
+          cd "$GITHUB_WORKSPACE"
+          grep -E "PASS test_ui_content|FAIL test_ui_content|QA-W01|qa_w01_content|tests passed" evidence/ctest.log | sed 's/^[0-9]*: //' | tee evidence/qa_w01_summary.txt
+          grep -E "\*\*\*Skipped|\*\*\*Not Run" evidence/ctest.log | tee evidence/ctest-skipped.txt || true
+          python - <<'EOF' | tee -a evidence/qa_w01_summary.txt
+          import xml.etree.ElementTree as ET
+          r = ET.parse('evidence/ctest-junit.xml').getroot()
+          s = r if r.tag == 'testsuite' else r.find('testsuite')
+          cases = list(s.iter('testcase'))
+          rev = [c for c in cases if c.get('name') != 'qa_w01_content']
+          bad = [c.get('name') for c in rev if c.get('status') != 'run']
+          print(f"reviewed_suites total={len(rev)} not_passed={len(bad)} {' '.join(bad)}")
+          print(f"qa_w01_content present={any(c.get('name')=='qa_w01_content' for c in cases)}")
+          EOF
+          mkdir -p evidence/qa evidence/ui
+          cp "$RUNNER_TEMP"/ov/build/qa-evidence/*.png evidence/qa/ 2>/dev/null || true
+          cp "$RUNNER_TEMP"/ov/evidence/ui/W01_*.png evidence/ui/ 2>/dev/null || true
+          exit $rc
+      - name: Smoke + native Win32 self-test (screenshots + UIA)
+        if: always()
+        run: |
+          cd "$RUNNER_TEMP/ov"
+          ./build/stage/Blueberry/blueberry.exe --version | tee "$GITHUB_WORKSPACE/evidence/smoke_version.txt"
+          grep -q "source=$BB_SHA" "$GITHUB_WORKSPACE/evidence/smoke_version.txt"
+          set +e; BB_UI_SELFTEST=1 ./build/stage/Blueberry/blueberry.exe > "$GITHUB_WORKSPACE/evidence/smoke_gui.txt" 2>&1; rc=$?; set -e
+          echo "gui_exit=$rc" | tee -a "$GITHUB_WORKSPACE/evidence/smoke_gui.txt"
+          grep -E "ui selftest" "$GITHUB_WORKSPACE/evidence/smoke_gui.txt" | tail -3
+          mkdir -p "$GITHUB_WORKSPACE/evidence/ui-selftest"
+          cp -r evidence/ui-selftest/. "$GITHUB_WORKSPACE/evidence/ui-selftest/" 2>/dev/null || true
+          test $rc = 0
+      - name: Evidence hashes
+        if: always()
+        run: |
+          cd evidence && find . -type f ! -name SHA256SUMS.txt -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS.txt; wc -l SHA256SUMS.txt
+      - name: Runnable QA reproduction build (separate artifact; exe only, never with evidence)
+        if: matrix.publish_build
+        run: |
+          N=qa-w01-repro-win64-${BB_SHA:0:12}
+          mkdir -p "qa-build/$N"
+          cp "$RUNNER_TEMP/ov/build/stage/Blueberry/blueberry.exe" "$RUNNER_TEMP/ov/build/stage/Blueberry/BUILD_CONFIG.txt" "qa-build/$N/"
+          cp -r "$RUNNER_TEMP/ov/build/stage/Blueberry/licenses" "qa-build/$N/licenses"
+          { echo "Blueberry QA REPRODUCTION BUILD (PH03-W-QA01) - ENGINEERING, UNSIGNED, NOT A RELEASE"; echo "source $BB_SHA"; echo "qa_head $QA_HEAD"; } > "qa-build/$N/QA_REPRODUCTION_BUILD.txt"
+          (cd qa-build && sha256sum "$N/blueberry.exe") | tee qa-build/blueberry.exe.sha256
+          echo "QA_BUILD_NAME=$N" >> $GITHUB_ENV
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: qa-w01-evidence-${{ matrix.config }}-${{ github.run_attempt }}
+          path: evidence/
+          if-no-files-found: error
+          retention-days: 30
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: matrix.publish_build
+        with:
+          name: ${{ env.QA_BUILD_NAME }}
+          path: qa-build/${{ env.QA_BUILD_NAME }}/
+          if-no-files-found: error
+          retention-days: 30

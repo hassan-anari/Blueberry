@@ -604,7 +604,7 @@ int main(int argc, char **argv) {
     stg_env v;
     g_self = stg_arg(argc, argv, 0) ? stg_arg(argc, argv, 0) : argv[0];
     bb_stg_test_set_target_schema(0);
-    if (argc == 3) return crash_child(argv[2], argv[1]);
+    if (argc == 3) return crash_child(stg_arg(argc, argv, 2), stg_arg(argc, argv, 1));   /* UTF-8 argv on Windows */
     stg_env_init(&v, "stage");
     test_vectors();
     test_transitions(&v);

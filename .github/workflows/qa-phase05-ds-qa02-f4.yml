@@ -1,0 +1,177 @@
+name: qa-phase05-ds-qa02-f4
+# PH05-DS-QA02 (QA-owned, Draft, never merged): the UNCHANGED frozen F4 GPU memory matrix (GPU_MEMORY_ACCEPTANCE_M02.md,
+# rule tools/director/gpu_mem_rule.py, experiments switch/raw/precheck/cpu/switch_pinned/raw_threads, N=500 / 300, Mesa
+# llvmpipe 26.3.1 ICD) run ONCE on the exact combined candidate. Nothing is rebuilt as a package:
+#   engine   bb.director 0.8.1   archive 0554be4d... (producer run 48646656304, artifact director-combined-packages-0.8.1)
+#   runtime  bb.director.gpu.r3d 0.7.0 archive 12d4c0a4... (F4 run 48598081727, artifact director-gpu-packages)
+#   harness  dir_gpu_mem.exe of F4 run 48598081727 (raw / raw_threads / precheck, engine-independent controls, frozen binary);
+#            dir_host_gpu.exe built from the executable SHA 1a29f4cc (test harness, mem() body unchanged since 47d910e)
+# The only differences from the frozen F4 jobs: the engine directory is the canonical 0.8.1 package set instead of the
+# rebuilt 0.7.0-gpueng.1, and the runtime/harness come from the F4 run artifacts instead of a same-run rebuild.
+# TEST signatures only; no release, signing, activation or deployment. Mesa = engineering test control only.
+on:
+  push:
+    branches: [qa/phase05/ds-qa02]
+    paths:
+      - ".github/workflows/qa-phase05-ds-qa02-f4.yml"
+
+concurrency:
+  group: qa-phase05-ds-qa02-f4
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  PYTHONIOENCODING: utf-8
+  IMPL_SHA: "1a29f4ccc57588051dc6d9e014dcb0142adca3d4"
+  CANON_RUN_ID: "48646656304"
+  F4_RUN_ID: "48598081727"
+  ENG_SUMS: "0554be4d5e70803d5c246f1a5ecf12be47fd984870c9161649a89c7772ce2d28 bb.director-0.8.1.zip;e96dc1e2c55f0b652fc0cfdde276fe76627ce446958611aa84b1d5fc638367ba bb.director-0.8.1.manifest.json;7b4a9df5718ae1ccea7480a5fed9a96adf7b8ed319663df72493338343e79a73 bb.director-0.8.1.manifest.json.sig"
+  RT_SUMS: "12d4c0a49ff901261af81dd147184a7d7acba899aedb1c57682bf24b51a6e10b bb.director.gpu.r3d-0.7.0.zip;f6de234c45c902b5e53f589a6cb65fdbafe2d39c38b3c6069f10503671af82db bb.director.gpu.r3d-0.7.0.manifest.json;7902e4b8e04aca0c6c73015a00bc1192b1613cbae9712e007204e0fe225b44f8 bb.director.gpu.r3d-0.7.0.manifest.json.sig"
+  RT_VERSION: "0.7.0"
+  MESA_URL: https://github.com/pal1000/mesa-dist-win/releases/download/26.3.1/mesa3d-26.3.1-release-mingw.7z
+  MESA_SHA256: c7d8c39f43a248a06debb5523d39facb58d0e029e0334ed49bfd23273e4809cf
+
+jobs:
+  windows-gpu-mem:
+    name: F4 frozen - ${{ matrix.exp }} (acceptance) on 0.8.1 + runtime 12d4c0a4
+    runs-on: windows-2025
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        exp: ["switch","raw","precheck","cpu","switch_pinned","raw_threads"]
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - name: Git line endings
+        shell: pwsh
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          ref: ${{ env.IMPL_SHA }}
+          fetch-depth: 1
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
+        with:
+          name: director-combined-packages-0.8.1
+          path: dist/eng
+          run-id: ${{ env.CANON_RUN_ID }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
+        with:
+          name: director-gpu-packages
+          path: f4pk
+          run-id: ${{ env.F4_RUN_ID }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
+        with:
+          name: director-gpu-harnesses
+          path: harness
+          run-id: ${{ env.F4_RUN_ID }}
+          github-token: ${{ github.token }}
+      - name: Exact bytes (engine 0.8.1 + packs + runtime 0.7.0), nothing rebuilt
+        shell: bash
+        run: |
+          set -eo pipefail
+          mkdir -p ev dist/gpu && cp f4pk/gpu/bb.director.gpu.r3d-0.7.0.* dist/gpu/
+          { echo "$ENG_SUMS" | tr ';' '\n' | sed 's/ /  /'; } > ev/eng_sums.txt; (cd dist/eng && sha256sum -c ../../ev/eng_sums.txt && sha256sum -c SHA256SUMS.txt) | tee ev/identity_${{ matrix.exp }}.txt
+          { echo "$RT_SUMS" | tr ';' '\n' | sed 's/ /  /'; } > ev/rt_sums.txt; (cd dist/gpu && sha256sum -c ../../ev/rt_sums.txt) | tee -a ev/identity_${{ matrix.exp }}.txt
+          sha256sum harness/* | tee -a ev/identity_${{ matrix.exp }}.txt
+          echo "impl_sha=$(git rev-parse HEAD) qa_run=${{ github.run_id }}" | tee -a ev/identity_${{ matrix.exp }}.txt
+          test "$(git rev-parse HEAD)" = "$IMPL_SHA"
+      - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c   # v2.34.0
+        with:
+          msystem: UCRT64
+          release: true
+          update: false
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: msys2-pkg-cache
+          key: msys2-ucrt64-${{ hashFiles('tools/ci/msys2-ucrt64.lock') }}
+      - name: Build dir_host_gpu (test harness of the executable SHA; product switch path through the real host)
+        run: |
+          set -eo pipefail
+          bash tools/ci/msys2_install_locked.sh tools/ci/msys2-ucrt64.lock msys2-pkg-cache 2>&1 | tail -1
+          cmake -S . -B corebuild -G Ninja -DCMAKE_BUILD_TYPE=Release -DBB_FETCH_DEPS=ON -DBB_BUILD_TESTS=ON -DBB_WERROR=OFF -DBB_DEPS_DIR="$PWD/deps-cache" \
+            -DCMAKE_EXE_LINKER_FLAGS="-static" -DCMAKE_PROJECT_INCLUDE="$PWD/engines/director/tests/host/dir_host_inject.cmake" > configure.txt 2>&1 || { tail -30 configure.txt; exit 1; }
+          cmake --build corebuild --target dir_host_gpu -j4 2>&1 | tail -1
+          sha256sum corebuild/dir_host_gpu.exe | tee -a ev/identity_${{ matrix.exp }}.txt
+      - name: Mesa llvmpipe 26.3.1 as the machine's OpenGL ICD (engineering test control) + exact packaged backend
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force ev, backend | Out-Null
+          $m = Get-Content "dist/gpu/bb.director.gpu.r3d-$env:RT_VERSION.manifest.json" -Raw | ConvertFrom-Json
+          $z = (Get-FileHash "dist/gpu/bb.director.gpu.r3d-$env:RT_VERSION.zip" -Algorithm SHA256).Hash.ToLower()
+          if ($z -ne $m.archive.sha256) { throw "archive hash" }
+          Expand-Archive "dist/gpu/bb.director.gpu.r3d-$env:RT_VERSION.zip" backend
+          $d = (Get-FileHash backend/bb3d_gpu_r3d.dll -Algorithm SHA256).Hash.ToLower()
+          if ($d -ne ($m.files | Where-Object { $_.path -eq "bb3d_gpu_r3d.dll" }).sha256) { throw "backend hash" }
+          Invoke-WebRequest -Uri $env:MESA_URL -OutFile mesa.7z
+          $h = (Get-FileHash mesa.7z -Algorithm SHA256).Hash.ToLower(); if ($h -ne $env:MESA_SHA256) { throw "mesa hash $h" }
+          & "C:\Program Files\7-Zip\7z.exe" x -y -omesa mesa.7z | Out-Null
+          if ("${{ matrix.exp }}" -ne "cpu") {
+            Copy-Item mesa\x64\libgallium_wgl.dll C:\Windows\System32\mesadrv.dll -Force
+            $k = "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\OpenGLDrivers\MSOGL"; New-Item -Path $k -Force | Out-Null
+            New-ItemProperty -Path $k -Name DLL -Value "mesadrv.dll" -PropertyType String -Force | Out-Null
+            foreach ($n in @(@("DriverVersion",1),@("Flags",1),@("Version",2))) { New-ItemProperty -Path $k -Name $n[0] -Value $n[1] -PropertyType DWord -Force | Out-Null }
+          }
+          $w = (Get-FileHash mesa\x64\libgallium_wgl.dll -Algorithm SHA256).Hash.ToLower()
+          "source_sha=$(git rev-parse HEAD) archive_sha256=$z bb3d_gpu_r3d.dll=$d mesa=$env:MESA_SHA256 mesa_icd_libgallium_wgl_sha256=$w engine=bb.director-0.8.1 0554be4d" | Tee-Object ev/provenance_${{ matrix.exp }}.txt
+      - name: Experiment (fresh process) - frozen N and commands
+        run: |
+          set +e
+          E=${{ matrix.exp }}; N=500
+          case $E in switch_pinned|raw_threads) N=300;; esac
+          R="/c/bb gpu mem"; rm -rf "$R"; t0=$(date +%s)
+          case $E in
+            raw|raw_threads|precheck) GALLIUM_DRIVER=llvmpipe ./harness/dir_gpu_mem.exe "$PWD" "$PWD/ev" "$(cygpath -w "$PWD/backend/bb3d_gpu_r3d.dll")" $E $N > ev/run_$E.txt 2>&1; rc=$? ;;
+            *) GALLIUM_DRIVER=llvmpipe BB_DIR_ENG_VER=0.8.1 ./corebuild/dir_host_gpu.exe mem "$(cygpath -m "$R")/root" "$(cygpath -m "$PWD/dist/eng")" "$(cygpath -m "$PWD/dist/gpu")" "$(cygpath -m "$PWD/ev")" $E $N > ev/run_$E.txt 2>&1; rc=$? ;;
+          esac
+          cat ev/run_$E.txt; echo "exit=$rc seconds=$(( $(date +%s) - t0 ))" | tee -a ev/run_$E.txt
+          ICD="$(sed -n 's/^GL_ICD //p' ev/run_$E.txt | head -1 | tr -d '\r')"; GL="$(sed -n 's/^GL_DLL //p' ev/run_$E.txt | head -1 | tr -d '\r')"
+          W="$(sed -n 's/.*mesa_icd_libgallium_wgl_sha256=//p' ev/provenance_$E.txt | cut -d' ' -f1 | tr -d '\r')"
+          if [ -n "$ICD" ] && [ "$ICD" != "(none)" ]; then M=$(sha256sum "$(cygpath -u "$ICD")" | cut -d' ' -f1); else M=none; fi
+          echo "gl_dll=${GL// /%20} gl_icd=${ICD// /%20} gl_icd_sha256=$M gl_dll_matches_mesa=$([ "$M" = "$W" ] && echo 1 || echo 0)" | tee -a ev/provenance_$E.txt
+          test -f ev/mem_$E.csv && test -f ev/mem_$E.json && test $rc -eq 0
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: director-gpu-mem-${{ matrix.exp }}
+          path: ev
+          retention-days: 30
+
+  gpu-mem-verdict:
+    name: GPU memory verdict (frozen rule tools/director/gpu_mem_rule.py, unchanged arguments)
+    needs: windows-gpu-mem
+    if: always() && needs.windows-gpu-mem.result != 'skipped'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          ref: ${{ env.IMPL_SHA }}
+          fetch-depth: 1
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
+        with:
+          pattern: director-gpu-mem-*
+          path: mem
+      - name: Apply the frozen rule (GO and NO-GO are both outcomes; invalid evidence fails this job)
+        run: |
+          set +e
+          sha256sum tools/director/gpu_mem_rule.py | tee gpu_mem_verdict.txt
+          python3 tools/director/gpu_mem_rule.py mem --report gpu_mem_verdict.json --min-switch 500 --expect-renderer llvmpipe | tee -a gpu_mem_verdict.txt
+          rc=${PIPESTATUS[0]}; echo "rule_exit=$rc" | tee -a gpu_mem_verdict.txt
+          for e in switch raw precheck cpu switch_pinned raw_threads; do ls mem/*/mem_$e.csv > /dev/null 2>&1 || { echo "missing series $e"; exit 1; }; done
+          grep -qE "INVALID EVIDENCE" gpu_mem_verdict.txt && exit 1
+          exit 0
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: director-gpu-mem-verdict
+          path: |
+            gpu_mem_verdict.json
+            gpu_mem_verdict.txt
+          retention-days: 30

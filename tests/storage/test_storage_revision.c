@@ -20,6 +20,7 @@
 #include "bbf_check.h"
 #include "bb_stg_sync_internal.h"
 #include "bbf/bbf_storage_sync.h"
+#include "bbf/bbf_storage_revision.h"   /* PROPOSED public form (INTERFACE_DELTA.md) */
 #include <stdlib.h>
 #include <string.h>
 
@@ -618,6 +619,47 @@ static void test_migration(stg_env *v) {
     bbf_store_close(s);
 }
 
+/* ================================================================ PUB: proposed public form = 1:1 rename + size gates */
+static void test_public(stg_env *v) {
+    bbf_error e;
+    char ws[37], b1[37], b2[37], cid[37], op[37], st[16], *j;
+    bbf_scope s1, s2;
+    bbf_rev_ref r1, r2, out, small, hd;
+    bbf_store *s = fresh(v, "public ws", ws, b1, b2, &s1, &s2);
+    if (!s) { CHECK(0); return; }
+    BBF_STRUCT_INIT_HEADER(r1, bbf_rev_ref, 1);
+    BBF_STRUCT_INIT_HEADER(r2, bbf_rev_ref, 1);
+    BBF_STRUCT_INIT_HEADER(out, bbf_rev_ref, 1);
+    BBF_STRUCT_INIT_HEADER(hd, bbf_rev_ref, 1);
+    CHECK(bbf_entity_create(s, &s1, "content_item", NULL, "{\"title\":\"p1\",\"stage\":\"draft\"}", cid, &r1, op, &e) == BBF_OK);
+    CHECK(bbf_entity_update(s, &s1, "content_item", cid, 1, r1.sha256, "{\"title\":\"p2\",\"stage\":\"draft\"}", &r2, op, &e) == BBF_OK);
+    /* gates: short size / wrong abi / NULL required ref -> BBF_E_ARG, nothing written, outs cleared */
+    small = r1; small.size = 8;
+    CHECK(bbf_entity_revision_get_json(s, &s1, "content_item", cid, &small, &e) == NULL && e.code == BBF_E_ARG);
+    st[0] = 'x';
+    CHECK(bbf_entity_revision_state(s, &s1, "content_item", cid, NULL, st, &e) == BBF_E_ARG && st[0] == 0);
+    small = r2; small.abi = 2;
+    out.rev = 5; op[0] = 'x';
+    CHECK(bbf_entity_restore(s, &s1, "content_item", cid, &r1, &small, "owner", &out, op, &e) == BBF_E_ARG && out.rev == 0 && op[0] == 0);
+    small = out; small.size = 4; small.rev = 77;
+    CHECK(bbf_entity_restore(s, &s1, "content_item", cid, &r1, &r2, "owner", &small, op, &e) == BBF_E_ARG && small.rev == 77);
+    CHECK(bbf_entity_undo(s, &s1, "content_item", cid, NULL, NULL, "owner", &out, op, &e) == BBF_E_ARG);
+    CHECK(stg_sql_int(s, "SELECT count(*) FROM entity_revision WHERE kind='content_item'") == 2);
+    /* 1:1 behaviour */
+    CHECK(bbf_entity_revision_state(s, &s1, "content_item", cid, &r1, st, &e) == BBF_OK && !strcmp(st, "available"));
+    j = bbf_entity_revision_get_json(s, &s1, "content_item", cid, &r1, &e);
+    CHECK(j && json_member_str(j, "state", "available"));
+    bbf_free(j);
+    CHECK(bbf_entity_head_check(s, &s1, "content_item", cid, &r1, &hd, &e) == BBF_E_CONFLICT && hd.rev == 2 && !strcmp(hd.sha256, r2.sha256));
+    CHECK(bbf_entity_restore(s, &s1, "content_item", cid, &r1, &r2, "owner", &out, op, &e) == BBF_OK && out.rev == 3 && !strcmp(out.sha256, r1.sha256));
+    CHECK(bbf_entity_undo(s, &s1, "content_item", cid, &out, &r2, "owner", &hd, op, &e) == BBF_OK && hd.rev == 4 && !strcmp(hd.sha256, r2.sha256));
+    CHECK(bbf_entity_undo(s, &s2, "content_item", cid, &hd, NULL, "owner", &out, op, &e) == BBF_E_FORBIDDEN && out.rev == 0);
+    j = bbf_entity_history_ex_json(s, &s1, "content_item", cid, &e);
+    CHECK(j && stg_contains(j, "\"action\":\"undo\"") && stg_contains(j, "\"action\":\"restore\""));
+    bbf_free(j);
+    bbf_store_close(s);
+}
+
 /* ================================================================ children */
 static int child(int argc, char **argv) {
     stg_env v;
@@ -664,6 +706,7 @@ int main(int argc, char **argv) {
     test_undo(&v);
     test_concurrency(&v);
     test_migration(&v);
+    test_public(&v);
     stg_rmtree(v.root);
     return CHECK_DONE("test_storage_revision");
 }

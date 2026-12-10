@@ -1,0 +1,87 @@
+# PH03-W02-I01 — Interface delta (PROPOSED, NOT ADOPTED)
+
+Status: **proposal for the next coordinated native contract change and a later wire/contract minor** (issue #79:
+"Combine reviewed native additions in one coordinated subsequent contract version, not CR-002/OD-10; use exact
+guards and provenance"). Nothing here bumps or promotes a shared contract version, edits the accepted native 1.5.0
+layout, changes `contracts/v1`, the OpenAPI document, `BBF_STORAGE_SYNC_ABI` (stays 1) or `bbf_rev_ref`.
+
+This file and the native public form (`include/bbf/bbf_storage_revision.h`, `src/storage/bbf_storage_revision.c`,
+`src/storage/bbf_storage_revision_stub.c`, `tests/storage/test_storage_revision_stub.c`, `test_public` in
+`tests/storage/test_storage_revision.c`) are one isolated commit so the delta can be reviewed, reverted or carried
+alone. The behaviour itself is implemented behind storage-private `bb_` functions and server domain functions in the
+preceding commits and does not depend on this commit.
+
+## 1. Native public functions (N-1 … N-6)
+
+Opt-in header `include/bbf/bbf_storage_revision.h` (not included by any other public header). Each `bbf_<x>` is the
+1:1 public form of the storage-private `bb_<x>` (normative text: `src/storage/bb_storage_sync.h`, section
+"PH03-W02-I01").
+
+| ID | Declaration | Result / status codes |
+|---|---|---|
+| N-1 (R-01) | `char *bbf_entity_revision_get_json(s, sc, kind, id, const bbf_rev_ref *ref, err)` | JSON `{kind,id,rev,sha256,parent_rev,parent_sha256,op,origin,op_id,origin_device_id,created_at,changed_fields,state,payload,data,is_head,acknowledged,provenance}`; `state` ∈ available/tombstone/purged (data null for the last two); unavailable → `BBF_E_NOT_FOUND`; mismatched → `BBF_E_VERIFY`; other brand → `BBF_E_FORBIDDEN`; workspace scope / malformed ref → `BBF_E_ARG` |
+| N-2 | `int bbf_entity_revision_state(s, sc, kind, id, const bbf_rev_ref *ref, char out_state[16], err)` | `BBF_OK` + token available / tombstone / purged / mismatched / unavailable |
+| N-3 (R-02) | `char *bbf_entity_history_ex_json(s, sc, kind, id, err)` | rows of `bbf_entity_history_json` + `"payload"` + `"provenance"` |
+| N-4 | `int bbf_entity_head_check(s, sc, kind, id, const bbf_rev_ref *expect, bbf_rev_ref *out_head, err)` | `BBF_OK` exact live head; `BBF_E_CONFLICT` (`stale_base`); `BBF_E_STATE` (tombstone) |
+| N-5 | `int bbf_entity_restore(s, sc, kind, id, const bbf_rev_ref *source, const bbf_rev_ref *base, const char *actor, bbf_rev_ref *out, char out_op_id[37], err)` | `BBF_OK` new revision `base.rev+1`; `BBF_E_CONFLICT` stale_base; `BBF_E_NOT_FOUND` unavailable; `BBF_E_STATE` purged / tombstone / deleted / immutable_differs / no_change / schema < 9; `BBF_E_VERIFY` mismatched; `BBF_E_UNSUPPORTED` workspace/brand/approval; `BBF_E_ARG` |
+| N-6 | `int bbf_entity_undo(s, sc, kind, id, const bbf_rev_ref *applied, const bbf_rev_ref *expect_prev /*NULL*/, const char *actor, bbf_rev_ref *out, char out_op_id[37], err)` | as N-5 plus `BBF_E_CONFLICT` target_changed_since_apply / previous_mismatch; `BBF_E_STATE` not_undoable / nothing_to_undo / previous_unknown |
+
+Guards (all exercised by tests):
+
+- Size gate on every `bbf_rev_ref` argument: `abi == BBF_STORAGE_SYNC_ABI (1)` and `size >= sizeof(bbf_rev_ref)` as
+  compiled by the caller, else `BBF_E_ARG` and nothing is read or written (`test_public`); NULL required input →
+  `BBF_E_ARG`.
+- Out-parameters cleared on every path (`out`, `out_op_id`, `out_state`, `out_head`).
+- Stub configuration (no SQLite): exactly `BBF_E_NOT_IMPLEMENTED`, NULL results, cleared outs
+  (`test_storage_revision_stub`, stubs CI matrix leg).
+- Header self-containment: compiled alone as C99 `-Wpedantic -Werror` and as C++11 by the existing
+  `tests/contract` glob over `include/bbf/*.h`.
+- No new struct, no change of an existing struct size, enum or function; `bbf_entity_history_json` keeps its 1.5.0
+  shape (asserted in `test_storage_revision` RS-03).
+
+R-02 choice: the design (#78 INTERFACE_REVIEW R-02) adds `"payload"` to `bbf_entity_history_json` rows. To avoid
+editing the accepted 1.5.0 function in place, this slice adds N-3 instead. At the coordinated version the owner may
+either (a) keep N-3, or (b) add the members to `bbf_entity_history_json` (additive JSON members; readers ignore
+unknown keys) and drop N-3.
+
+## 2. Storage schema (implemented here; compatibility note)
+
+`m0009_revision_provenance` (workspace schema 9) is a forward-only step (steps 1..8 bytes/checksums unchanged, pinned
+by `test_storage_revision` MG-03; step 9 checksum pinned `c020d318…62d1ef5d`). Consequence to accept at the
+coordinated version: a workspace opened by a build containing m0009 is upgraded to 9 (pre-migration backup v8 kept,
+verified), and a 1.5.0 build then refuses it as `newer_schema` (the existing fail-closed rule, as for m0006..m0008).
+`bbf_store_schema_version` reports 9. Reads (N-1..N-4) work from schema 5; restore/undo need 9.
+
+## 3. Server (implemented without wire change) and proposed wire delta (W-1 … W-4, not implemented)
+
+Implemented: alembic `0007_revision_provenance` (forward-only; 0001..0006 unchanged; RLS `bb_visible`, append-only,
+reference trigger, purge escape) and `blueberry_server/revision.py` (`get_revision_exact`, `revision_state`,
+`restore_entity`, `undo_entity`) writing through `domain.apply_op`. No route, OpenAPI or `contracts/v1` change
+(`server-ci` pins `contracts/v1` to the accepted baseline + P-1/P-2).
+
+Proposed wire additions for a later contract minor (need `contracts/v1` OpenAPI + `errors.v1` changes and the
+`server-ci` contract pin update; owner decision):
+
+| ID | Proposal | Responses |
+|---|---|---|
+| W-1 | `GET /entities/{kind}/{id}/revisions/{rev}?sha256=<hex>` (sha256 REQUIRED for the exact form) returning the revision envelope + `state`, `payload`, `provenance` | 200 (available / purged / tombstone, data null unless available); 404 `not_found` (unavailable or out of scope, no oracle); new problem `revision_payload_mismatch` (mismatched) |
+| W-2 | `POST /entities/{kind}/{id}/restore` body `{source:{rev,sha256}, base:{rev,sha256}}`, `Idempotency-Key` required | 200 Entity + `provenance`; 409 `revision_conflict` with `current` (stale_base); 422 `validation_failed` pointer `/source` codes `purged` / `tombstone` / `immutable_differs` / `no_change`; 404 / 403 per authz order |
+| W-3 | `POST /entities/{kind}/{id}/undo` body `{applied:{rev,sha256}, expect_prev?:{rev,sha256}}` | 200; 409 new code `target_changed_since_apply` (+ `current`); 422 `not_undoable` / `nothing_to_undo` / `previous_mismatch` |
+| W-4 | optional `PushOp.provenance {action, source:{rev,sha256}|null, base:{rev,sha256}}` so an offline desktop restore/undo is server-visible; server re-verifies source/base against its own history before recording | additive member; server never trusts it as authorization |
+
+Truthfulness finding on the current wire (no change made): `GET …/revisions/{rev}` answers a **purged** payload with
+`410 entity_deleted`, the same code as a tombstoned entity read, and does not accept a digest (server revs are unique
+once accepted, so rev alone is exact on the server, but the desktop cannot ask for "rev N with digest S"). W-1
+resolves both. Finding id: **F-I01-01** (tracked in HANDOFF.md, non-blocking for this slice).
+
+Mapping of `blueberry_server.revision.RevisionRefused.code` when W-1..W-3 are adopted:
+`stale_base`→409 `revision_conflict`; `target_changed_since_apply`→409 (new code); `unavailable`→404 `not_found`;
+`mismatched`→`revision_payload_mismatch` (new); `purged`/`tombstone`/`immutable_differs`/`no_change`/`nothing_to_undo`/
+`not_undoable`/`previous_mismatch`/`previous_unknown`/`deleted`→422 `validation_failed` with that code;
+`unsupported_kind`→422; `invalid_ref`→400 `invalid_request`.
+
+## 4. Not in this delta
+
+Stage gate D-01/D-02 (restore keeps stage by exclusion today, it does not run the stage machine), approvals D-03/D-06,
+authority P-01/P-02, Agent `revert_ops` change S-02 (owned by the Agent integration workstream; requirements in
+AGENT_CALLER_REQUIREMENTS.md), `ui.navigate` reason codes (OD-AG-01).

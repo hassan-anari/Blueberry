@@ -3,6 +3,7 @@
 # OFF for the G0-style stub build, in which case only the honesty seed test runs.
 if(NOT BB_STORAGE_REAL)
   bb_add_test(test_storage_seed storage test_storage_seed.c)
+  bb_add_test(test_storage_revision_stub storage test_storage_revision_stub.c)   # PH03-W02-I01 proposal stubs
   return()
 endif()
 

@@ -1,3 +1,14 @@
+# PH03-W01-INT01 — CONTENT-WORKSPACE-INTEGRATED (2026-12-10)
+
+- Promoted baseline: `phase03/integration` = `21c995f507a5d31a1eed7c4160638daf6d445de3` (fast-forward from `c2572623458c30697067e02d8f22e0acbda2e91a`, no force; owner-approved scoped promotion). Tree `db12200a65b8c0581a7ab873b0a91d4b129e2da6`. Parents: c257262 (Foundation 1.5.0), a5a3e35 (PR #73 head; executable 7a0fa41). PR #73 merged with merge commit 21c995f.
+- Validation (head-exact 21c995f, attempt 1, success): phase03-build 48558811903 (release/debug-asserts 143/143, 0 skipped; stubs 64/64, 8 config skips; test_ui_content 154/0, bounds 1277/0, window 123/0; self-test 35/35; UIA 13/13; contract 1.5.0, source 21c995f); phase03-e2e 48558818434; phase03-win-e2e 48558824278; server-ci 48558831038; contracts-v1 48558837839 / 48558758768.
+- Runnable Windows engineering artifact (separate): 16413197114 (exe sha256 536a55f01182bbc234607568ff9fe0993b25e7eb498b370dc7360f264f316c4a, embeds 21c995f). Evidence: release 16411587708, debug-asserts 16412417115, stubs 16412325673.
+- phase03-w01-content: not run on the candidate. Owner accepted equivalent executed evidence (the three W01 suites inside phase03-build on the exact candidate); this is not a coverage waiver.
+- CI maintenance note: `phase03-w01-content.yml` has no `workflow_dispatch` and its push trigger is limited to `phase03/content-workspace`, so it cannot run on an integration candidate or on `phase03/integration`. Future CI maintenance should add a dispatch/`ref` input or integration-branch triggers.
+- QA PR #77 closed as completed, unmerged; branch and evidence retained. Independent QA evidence above (QA01/QA02) unchanged.
+- Carry-forward obligations recorded on Issue #79 (open, not resolved): G-LIVE, G-OWNER (incl. physical >100% DPI), atomic cross-device brief uniqueness, REQ-W01-01..05, D-4, P03-D-29, N-1, N-2, N-3, owner review of Persian `cnt.*` strings.
+- Not done (out of scope): merge to main, deployment, engine activation, PR #81 / Content Domain R-01/R-02 branch untouched.
+
 # Content Workspace QA — HANDOFF
 
 **Current status: FINAL-CONTENT-WORKSPACE-DELTA-VERDICT (PH03-W-QA02, 2026-12-10).** Details: DELTA_REVIEW.md.

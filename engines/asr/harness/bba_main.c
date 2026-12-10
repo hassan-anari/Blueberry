@@ -24,7 +24,7 @@
 #define M_V15 "bb.asr.fa.shenava-rizeh-v1.5"
 #define M_ENFA "bb.asr.fa.tinyasr-en-fa"
 #define M_V16 "bb.asr.fa.shenava-rizeh-v1.6"
-#define MODULE_VERSION "1.0.1" /* PH06-H02: new executable -> new module/package version (1.0.0 stays the accepted one) */
+#define MODULE_VERSION "1.1.0" /* PH06-H02: new executable -> new module/package version (1.0.0 stays the accepted one) */
 #define MAX_US 9007199254740991LL  /* transcript.v1 time maximum (2^53-1 us) */
 
 static const char *g_out = ".";
@@ -194,7 +194,7 @@ static int selftest(const char *packages, const char *clip_path, int long_min, i
         entry = l ? (bbf_module_entry_fn)bba_lib_sym(l, BBF_MODULE_ENTRY_SYMBOL) : NULL;
         if (entry) { d1 = entry(1); d2 = entry(2); }
         record("A01", "module entry + descriptor (module ABI 1)",
-               entry && d1 && !d2 && d1->abi == 1 && d1->size == sizeof(bbf_module_desc) && !strcmp(d1->id, "bb.asr") &&
+               entry && d1 && !d2 && d1->abi == 1 && d1->size == sizeof(bbf_module_desc) && !strcmp(d1->id, "module.asr") &&
                    !strcmp(d1->version, MODULE_VERSION) && !strcmp(d1->provides, "asr@1") && !strcmp(d1->requires_caps, "") &&
                    d1->core_api_min == 1 && d1->core_api_max == 1,
                "entry(1)=%p entry(2)=%p size=%u (C sizeof %u) id=%s version=%s provides=%s requires='%s'", (void *)d1, (void *)d2,

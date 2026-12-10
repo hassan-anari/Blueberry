@@ -12,6 +12,7 @@
 #![allow(clippy::missing_safety_doc)]
 
 pub mod abi;
+pub mod assets;
 pub mod catalog;
 pub mod engine;
 pub mod request;
@@ -29,13 +30,13 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-pub const MODULE_ID: &str = "bb.asr";
-pub const MODULE_VERSION: &str = "1.0.1";
-const MODULE_ID_C: &CStr = c"bb.asr";
-const MODULE_VERSION_C: &CStr = c"1.0.1";
+pub const MODULE_ID: &str = "module.asr"; // = package id = signed engine manifest module_id (native 1.5.0 pm)
+pub const MODULE_VERSION: &str = "1.1.0";
+const MODULE_ID_C: &CStr = c"module.asr";
+const MODULE_VERSION_C: &CStr = c"1.1.0";
 const PROVIDES_C: &CStr = c"asr@1";
 const REQUIRES_C: &CStr = c"";
-pub const FEATURES: [&str; 3] = ["word_timing_native", "cancel", "progress"];
+pub const FEATURES: [&str; 4] = ["word_timing_native", "cancel", "progress", "pinned_model"];
 /// The frozen selection (F05): default first, then fallback, then the compatible alternative.
 pub const KNOWN_MODEL_PACKAGES: [&str; 3] = ["bb.asr.fa.shenava-rizeh-v1.5", "bb.asr.fa.tinyasr-en-fa", "bb.asr.fa.shenava-rizeh-v1.6"];
 pub const DEFAULT_MODEL_PACKAGE: &str = KNOWN_MODEL_PACKAGES[0];
@@ -43,7 +44,11 @@ pub const DEFAULT_MODEL_PACKAGE: &str = KNOWN_MODEL_PACKAGES[0];
 pub struct Instance {
     host: *const bbf_host_api,
     packages_root: Option<PathBuf>,
+    /// native contract 1.5.0 host asset services (None on an older host: model packs then come from packages_root)
+    services: Option<assets::Services>,
     model: Mutex<Option<Arc<engine::Loaded>>>,
+    /// lease of the resident model's package (instance-owned reference, released on model switch and in destroy)
+    model_lease: Mutex<Option<assets::Lease>>,
     decode: Mutex<()>,
     calls: AtomicI32,
     cancel_epoch: AtomicI32,
@@ -176,8 +181,15 @@ unsafe extern "C" fn t_free_mem(p: *mut c_void) {
 
 // ------------------------------------------------------------------ run (list_models)
 
+fn model_scan(i: &Instance) -> catalog::Scan {
+    match &i.services {
+        Some(sv) => assets::scan(sv),
+        None => catalog::scan(i.packages_root.as_deref()),
+    }
+}
+
 fn list_models(i: &Instance, lm: &request::ListModels) -> Value {
-    let scan = catalog::scan(i.packages_root.as_deref());
+    let scan = model_scan(i);
     for r in &scan.rejected {
         i.log(2, &format!("model pack {}@{} not usable: {} ({})", r.package_id, r.package_version, r.err.msg, status_name(r.err.status)));
     }
@@ -259,18 +271,51 @@ unsafe extern "C" fn t_run(
 
 // ------------------------------------------------------------------ transcribe
 
-fn get_model(i: &Instance, pack: &catalog::ModelPack, cancel: &dyn Fn() -> bool) -> Result<(Arc<engine::Loaded>, bool), Err> {
+fn get_model(i: &Instance, pack: &catalog::ModelPack, lease: Option<assets::Lease>, cancel: &dyn Fn() -> bool) -> Result<(Arc<engine::Loaded>, bool), Err> {
     let mut slot = i.model.lock().unwrap_or_else(|e| e.into_inner());
     if let Some(m) = slot.as_ref() {
+        // identity includes the signed manifest SHA-256 on the services path (ModelPack::dir of a lease)
         if m.pack.package_id == pack.package_id && m.pack.package_version == pack.package_version && m.pack.dir == pack.dir {
-            return Ok((m.clone(), true));
+            return Ok((m.clone(), true)); // the new lease (if any) is dropped: the resident model's lease stays held
         }
     }
-    // model switch: release the previous model first (one resident model; a running decode keeps its Arc)
+    // model switch: release the previous model and its lease first (one resident model; a running decode keeps its Arc)
     *slot = None;
-    let m = Arc::new(engine::load(pack, cancel)?);
+    *i.model_lease.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    let m = Arc::new(match &lease {
+        Some(l) => engine::load_in(pack, &assets::LeaseFs { lease: l, files: &pack.files }, cancel)?,
+        None => engine::load(pack, cancel)?,
+    });
     *slot = Some(m.clone());
+    *i.model_lease.lock().unwrap_or_else(|e| e.into_inner()) = lease;
     Ok((m, false))
+}
+
+/// The pack a transcribe request names: through the host (exact pin when the request carries model_pin, else the
+/// package manager's active version), or by the legacy packages-root scan on a pre-1.5 host.
+fn resolve_pack(i: &Instance, rq: &request::Transcribe) -> Result<(catalog::ModelPack, Option<assets::Lease>), Err> {
+    match &i.services {
+        Some(sv) => {
+            let lease = match &rq.model_pin {
+                Some((id, v, h)) => sv.acquire(id, Some(v), Some(h))?,
+                None => sv.acquire(&rq.model_package_id, None, None)?,
+            };
+            match assets::pack_from_lease(&lease)? {
+                Some((p, _)) => {
+                    catalog::check_sizes_listed(&p)?;
+                    Ok((p, Some(lease)))
+                }
+                None => Err(Err::new(BBF_E_INCOMPATIBLE, format!("{}@{} is not a model pack for this engine", lease.package_id, lease.version))),
+            }
+        }
+        None => {
+            if rq.model_pin.is_some() {
+                return Err(Err::new(BBF_E_UNAVAILABLE, "model_pin needs the native 1.5.0 host asset services"));
+            }
+            let scan = catalog::scan(i.packages_root.as_deref());
+            Ok((catalog::resolve(&scan, &rq.model_package_id)?, None))
+        }
+    }
 }
 
 unsafe fn transcribe_impl(
@@ -316,8 +361,7 @@ unsafe fn transcribe_impl(
         }
     };
     // model resolution and validation
-    let scan = catalog::scan(i.packages_root.as_deref());
-    let pack = match catalog::resolve(&scan, &rq.model_package_id) {
+    let (pack, lease) = match resolve_pack(i, &rq) {
         Ok(p) => p,
         Err(e) => return fail(e),
     };
@@ -342,7 +386,7 @@ unsafe fn transcribe_impl(
         }
     };
     report(0.0, "load_model");
-    let (model, warm) = match get_model(i, &pack, &cancelled) {
+    let (model, warm) = match get_model(i, &pack, lease, &cancelled) {
         Ok(m) => m,
         Err(e) if e.status == BBF_CANCELLED => return (BBF_CANCELLED, "cancelled".into(), None),
         Err(e) => return fail(e),
@@ -531,7 +575,9 @@ unsafe extern "C" fn m_create(host: *const bbf_host_api, _pkg_dir: *const c_char
     let i = Box::into_raw(Box::new(Instance {
         host,
         packages_root,
+        services: assets::Services::from_host(h),
         model: Mutex::new(None),
+        model_lease: Mutex::new(None),
         decode: Mutex::new(()),
         calls: AtomicI32::new(0),
         cancel_epoch: AtomicI32::new(0),
@@ -539,9 +585,10 @@ unsafe extern "C" fn m_create(host: *const bbf_host_api, _pkg_dir: *const c_char
         workers: Mutex::new(Vec::new()),
     }));
     INSTANCE.store(i, Ordering::SeqCst);
-    (*i).log(1, &format!("asr@1 ready: bb.asr {MODULE_VERSION}, tinyasr {} (lib {}), packages root {}",
+    (*i).log(1, &format!("asr@1 ready: bb.asr {MODULE_VERSION}, tinyasr {} (lib {}), model source {}",
                           transcript::ENGINE_REVISION, tinyasr::version(),
-                          (*i).packages_root.as_ref().map(|p| p.display().to_string()).unwrap_or("<none>".into())));
+                          if (*i).services.is_some() { "host asset services".to_string() } else {
+                              (*i).packages_root.as_ref().map(|p| format!("packages root {}", p.display())).unwrap_or("<none>".into()) }));
     *out = i;
     BBF_OK
 }
@@ -558,6 +605,8 @@ unsafe extern "C" fn m_destroy(m: *mut bbf_module_inst) {
         let _ = h.join();
     }
     *i.model.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    // instance-owned reference (Amendment A account 3): released here at the latest, never left to the host
+    *i.model_lease.lock().unwrap_or_else(|e| e.into_inner()) = None;
     INSTANCE.store(std::ptr::null_mut(), Ordering::SeqCst);
     drop(Box::from_raw(m));
 }

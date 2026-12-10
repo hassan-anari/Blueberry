@@ -26,6 +26,9 @@ pub struct Transcribe {
     pub language: String, // "fa", ... or "auto"
     pub model_package_id: String,
     pub word_timing: String, // required | preferred | none
+    /// native contract 1.5.0 `model_pin` (feature pinned_model): (package_id, version, manifest_sha256), resolved only
+    /// by the host as an exact asset lease, never substituted
+    pub model_pin: Option<(String, String, String)>,
 }
 
 fn arg(msg: impl Into<String>) -> Err {
@@ -147,7 +150,8 @@ fn check_source(s: &Value) -> Result<(), Err> {
 
 pub fn transcribe(i: &Map<String, Value>) -> Result<Transcribe, Err> {
     let keys = ["schema", "transcript_id", "content_id", "source", "audio", "language", "model_package_id", "word_timing"];
-    only_keys(i, "input", &keys, &keys)?;
+    let allowed = ["schema", "transcript_id", "content_id", "source", "audio", "language", "model_package_id", "word_timing", "model_pin"];
+    only_keys(i, "input", &allowed, &keys)?;
     if i["schema"] != "blueberry.asr_transcribe_request.v1" {
         return Err(arg("input.schema must be blueberry.asr_transcribe_request.v1"));
     }
@@ -179,7 +183,23 @@ pub fn transcribe(i: &Map<String, Value>) -> Result<Transcribe, Err> {
         Some(w @ ("required" | "preferred" | "none")) => w.to_string(),
         _ => return Err(arg("input.word_timing must be required, preferred or none")),
     };
+    let model_pin = match i.get("model_pin") {
+        None => None,
+        Some(Value::Object(p)) => {
+            let pk = ["package_id", "version", "manifest_sha256"];
+            only_keys(p, "input.model_pin", &pk, &pk)?;
+            let id = p["package_id"].as_str().filter(|s| is_pkg_id(s)).ok_or_else(|| arg("input.model_pin.package_id is invalid"))?;
+            let v = p["version"].as_str().filter(|s| !s.is_empty() && s.len() <= 64).ok_or_else(|| arg("input.model_pin.version is invalid"))?;
+            let h = p["manifest_sha256"].as_str().filter(|s| is_sha256(s)).ok_or_else(|| arg("input.model_pin.manifest_sha256 must be 64 lowercase hex"))?;
+            if id != model_package_id {
+                return Err(arg("input.model_pin.package_id must equal model_package_id"));
+            }
+            Some((id.to_string(), v.to_string(), h.to_string()))
+        }
+        Some(_) => return Err(arg("input.model_pin must be an object")),
+    };
     Ok(Transcribe {
+        model_pin,
         transcript_id,
         content_id: i["content_id"].clone(),
         source: i["source"].clone(),

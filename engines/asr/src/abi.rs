@@ -86,7 +86,86 @@ pub struct bbf_host_api {
     pub path: Option<unsafe extern "C" fn(root_kind: c_int) -> *const c_char>,
     pub locale: Option<unsafe extern "C" fn() -> *const c_char>,
     pub network_available: Option<unsafe extern "C" fn() -> c_int>,
+    // ---- native contract 1.5.0 (bbf_module.h BBF_HOST_API_V1_1_SIZE), size-gated: read only when `size` covers them
+    pub module_ctx: *mut c_void,
+    pub services: *const bbf_host_services_v1,
 }
+/// BBF_HOST_API_V1_1_SIZE = offsetof(bbf_host_api, services) + sizeof(void *)
+pub const BBF_HOST_API_V1_1_SIZE: usize = std::mem::offset_of!(bbf_host_api, services) + std::mem::size_of::<usize>();
+
+// ---- host services (include/bbf/bbf_interop.h, native contract 1.5.0)
+pub const BBF_ASSET_PIN_EXACT: u32 = 1;
+pub const BBF_ASSET_ACTIVE: u32 = 2;
+
+#[repr(C)]
+pub struct bbf_error {
+    pub code: c_int,
+    pub domain: [c_char; 32],
+    pub message: [c_char; 480],
+}
+impl bbf_error {
+    pub fn new() -> bbf_error {
+        bbf_error { code: 0, domain: [0; 32], message: [0; 480] }
+    }
+    pub fn text(&self) -> String {
+        unsafe { std::ffi::CStr::from_ptr(self.message.as_ptr()) }.to_string_lossy().into_owned()
+    }
+}
+
+#[repr(C)]
+pub struct bbf_asset_ref {
+    pub abi: u32,
+    pub size: u32,
+    pub package_id: *const c_char,
+    pub version: *const c_char,
+    pub manifest_sha256: *const c_char,
+    pub content_path: *const c_char,
+    pub content_sha256: *const c_char,
+    pub flags: u32,
+}
+
+#[repr(C)]
+pub struct bbf_asset_info {
+    pub abi: u32,
+    pub size: u32,
+    pub package_id: *const c_char,
+    pub version: *const c_char,
+    pub manifest_sha256: *const c_char,
+    pub kind: *const c_char,
+    pub pkg_class: i32,
+    pub file_count: u32,
+}
+
+#[repr(C)]
+pub struct bbf_asset_view {
+    pub abi: u32,
+    pub size: u32,
+    pub data: *const u8,
+    pub bytes: u64,
+    pub sha256: [c_char; 65],
+}
+
+pub enum bbf_asset_lease {}
+pub enum bbf_asset_file {}
+
+#[repr(C)]
+pub struct bbf_host_services_v1 {
+    pub abi: u32,
+    pub size: u32,
+    pub host_free: Option<unsafe extern "C" fn(*mut c_void, *mut c_void)>,
+    pub asset_acquire: Option<unsafe extern "C" fn(*mut c_void, *const bbf_asset_ref, *mut *mut bbf_asset_lease, *mut bbf_asset_info, *mut bbf_error) -> c_int>,
+    pub asset_file_open: Option<unsafe extern "C" fn(*mut bbf_asset_lease, *const c_char, *mut *mut bbf_asset_file, *mut bbf_asset_view, *mut bbf_error) -> c_int>,
+    pub asset_file_read: Option<unsafe extern "C" fn(*mut bbf_asset_file, u64, *mut c_void, usize, *mut usize, *mut bbf_error) -> c_int>,
+    pub asset_file_close: Option<unsafe extern "C" fn(*mut bbf_asset_file)>,
+    pub asset_inventory_json: Option<unsafe extern "C" fn(*mut bbf_asset_lease, *mut *mut c_char, *mut bbf_error) -> c_int>,
+    pub asset_list: Option<unsafe extern "C" fn(*mut c_void, *const c_char, *mut *mut c_char, *mut bbf_error) -> c_int>,
+    pub runtime_acquire: Option<unsafe extern "C" fn(*mut c_void, *const c_char, *mut *mut c_void, *mut c_void, *mut bbf_error) -> c_int>,
+    pub runtime_symbol: Option<unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char) -> *mut c_void>,
+    pub asset_release: Option<unsafe extern "C" fn(*mut bbf_asset_lease)>,
+    pub runtime_release: Option<unsafe extern "C" fn(*mut c_void)>,
+}
+/// BBF_HOST_SERVICES_V1_SIZE
+pub const BBF_HOST_SERVICES_V1_SIZE: usize = std::mem::offset_of!(bbf_host_services_v1, runtime_release) + std::mem::size_of::<usize>();
 
 #[repr(C)]
 pub struct bbf_mod_resources {
@@ -234,5 +313,9 @@ mod tests {
         assert_eq!(BBF_MODULE_DESC_MIN_SIZE, 96);
         assert_eq!(std::mem::size_of::<bbf_progress>(), 24);
         assert_eq!(std::mem::size_of::<bbf_mod_resources>(), 32);
+        // native contract 1.5.0 (CR-002 report §10: host API 72, services 96)
+        assert_eq!(BBF_HOST_API_V1_1_SIZE, 72);
+        assert_eq!(BBF_HOST_SERVICES_V1_SIZE, 96);
+        assert_eq!(std::mem::size_of::<bbf_asset_ref>(), 56);
     }
 }

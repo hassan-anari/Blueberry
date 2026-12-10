@@ -240,6 +240,17 @@ pub fn parse_descriptor(id: &str, version: &str, dbytes: &[u8], files: &[InvFile
     Ok(Descriptor { languages: langs, default_language, asr_file, vad_file, beam, threads, model_name: s("model") })
 }
 
+/// Every descriptor-named file is in the (host-verified) inventory: the services path has no separate presence check,
+/// the host refuses to open a file that is missing or differs from the signed inventory.
+pub fn check_sizes_listed(p: &ModelPack) -> Result<(), Err> {
+    for f in [&p.asr_file, &p.vad_file] {
+        if !p.files.iter().any(|x| &x.path == f) {
+            return Err(Err::new(BBF_E_FORMAT, format!("{}@{}: {f} is not in the signed inventory", p.package_id, p.package_version)));
+        }
+    }
+    Ok(())
+}
+
 /// Cheap presence/size check of every inventory file.
 pub fn check_sizes(p: &ModelPack) -> Result<(), Err> {
     check_sizes_in(p, &StdFs)

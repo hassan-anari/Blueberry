@@ -54,7 +54,8 @@
 
 typedef struct opts {
     const char *mode, *root, *pins, *file, *file_b, *out, *compare_wav, *compare_wav_b, *dump_pcm, *model, *asset_sha,
-        *timing, *accepted;
+        *timing, *accepted, *accepted_asr, *model_version, *model_sha, *language;
+    int64_t start_us;
     const char *dist[8];
     int ndist;
     int64_t range_start, range_end, duration_us, max_gap_us, compare_at, cancel_after_frames, reader_cancel_ms,
@@ -377,7 +378,9 @@ static int do_install(const opts *o, jb *b) {
     rc = add_keys(pm, o->pins, err, sizeof err);
     jf(b, ",\"trust_keys\":%d,\"imports\":[", rc == BBF_OK ? bbf_pkg_trust_count(pm) : -1);
     {
-        static const char *const ORDER[][2] = { { RT_ID, "8.1.4-bb.4" }, { PKG_MEDIA, "1.1.0" } };
+        static const char *const ORDER[][2] = { { RT_ID, "8.1.4-bb.4" }, { PKG_MEDIA, "1.1.0" }, { PKG_ASR, "1.1.0" },
+                                                { "bb.asr.fa.shenava-rizeh-v1.5", "1.5.0" }, { "bb.asr.fa.tinyasr-en-fa", "2026.12.5" },
+                                                { "bb.asr.fa.shenava-rizeh-v1.6", "1.6.0" } };
         int first = 1;
         size_t k;
         for (k = 0; k < sizeof ORDER / sizeof ORDER[0]; k++)
@@ -409,6 +412,21 @@ static int do_install(const opts *o, jb *b) {
         jf(b, "},\"accepted_module_media_1_0_2\":{\"rc\":\"%s\",\"message\":", bbf_status_name(rc));
         jstr(b, e.message);
         JL(b, "}");
+    }
+    if (o->accepted_asr) {   /* accepted module.asr 1.0.1 (pre-1.5 engine manifest name / module id): refused by the 1.5.0 pm */
+        char dir[1200];
+        snprintf(dir, sizeof dir, "%s/packages/%s", o->accepted_asr, PKG_ASR);
+        memset(&e, 0, sizeof e);
+        rc = bbf_pkg_import(pm, dir, PKG_ASR, "1.0.1", NULL, &e);
+        jf(b, ",\"accepted_module_asr_1_0_1\":{\"rc\":\"%s\",\"message\":", bbf_status_name(rc));
+        jstr(b, e.message);
+        JL(b, "}");
+    }
+    {
+        char *bind = bbf_pkg_native_binding_json(pm, PKG_ASR, &e);
+        JL(b, ",\"asr_binding\":");
+        jraw(b, bind);
+        bbf_free(bind);
     }
     {
         char ver[64] = "";
@@ -454,7 +472,10 @@ typedef struct job {
 } job;
 
 static void build_request(char *buf, size_t cap, const opts *o, int64_t total, int64_t start_us) {
-    char tot[32], range[96];
+    char tot[32], range[96], pin[400] = "";
+    if (o->model_version && o->model_sha)   /* exact identity (native 1.5.0 PackagePin; feature pinned_model) */
+        snprintf(pin, sizeof pin, ",\"model_pin\":{\"package_id\":\"%s\",\"version\":\"%s\",\"manifest_sha256\":\"%s\"}",
+                 o->model ? o->model : "", o->model_version, o->model_sha);
     if (total < 0) snprintf(tot, sizeof tot, "null"); else snprintf(tot, sizeof tot, "%lld", (long long)total);
     if (o->range_start >= 0 && o->range_end >= 0)
         snprintf(range, sizeof range, "{\"start_us\":%lld,\"end_us\":%lld}", (long long)o->range_start, (long long)o->range_end);
@@ -465,9 +486,9 @@ static void build_request(char *buf, size_t cap, const opts *o, int64_t total, i
              "\"transcript_id\":\"" UUID_T "\",\"content_id\":\"" UUID_C "\",\"source\":{\"asset_id\":\"" UUID_A "\","
              "\"asset_sha256\":\"%s\",\"audio_stream\":1,\"range_us\":%s},\"audio\":{\"transport\":\"host_pcm_stream\","
              "\"sample_rate\":16000,\"channels\":1,\"sample_format\":\"f32\",\"total_frames\":%s,\"start_us\":%lld},"
-             "\"language\":\"fa\",\"model_package_id\":\"%s\",\"word_timing\":\"%s\"},\"deadline_ms\":null}",
+             "\"language\":\"%s\",\"model_package_id\":\"%s\",\"word_timing\":\"%s\"%s},\"deadline_ms\":null}",
              o->asset_sha ? o->asset_sha : "0000000000000000000000000000000000000000000000000000000000000000", range, tot,
-             (long long)start_us, o->model ? o->model : "", o->timing ? o->timing : "preferred");
+             (long long)start_us, o->language ? o->language : "fa", o->model ? o->model : "", o->timing ? o->timing : "preferred", pin);
 }
 
 static int job_fn(bbf_job *hj, void *arg) {
@@ -750,8 +771,27 @@ static int do_run(const opts *o, jb *b, int transcribe) {
             jf(b, ",\"unload_check\":{\"jobs_active\":%d,\"module_work\":%d,\"dependents\":%d}", jw, mw, dep);
         }
         if (transcribe && bbf_host_is_loaded(c.h, MOD_ASR)) {
+            /* the resident model's package lease (instance-owned, account 3) is held while ASR is loaded and released
+             * by destroy() at unload */
+            int lb = o->model ? bbf_pkg_lease_count(c.pm, o->model) : -1, ur;
+            double tw = bbf_now();
+            int aj = -1, aw = -1, ad = -1;
+            while ((bbf_now() - tw) < 10.0) {
+                bbf_host_unload_check(c.h, MOD_ASR, &aj, &aw, &ad);
+                if (!aj && !aw) break;
+                bbf_sleep_ms(5);
+            }
             memset(&e, 0, sizeof e);
-            jf(b, ",\"rc_unload_asr\":\"%s\"", bbf_status_name(bbf_host_unload_if_idle(c.h, MOD_ASR, &e)));
+            ur = bbf_host_unload_if_idle(c.h, MOD_ASR, &e);
+            bbf_host_refresh(c.h);
+            jf(b, ",\"asr_unload_check\":{\"jobs_active\":%d,\"module_work\":%d},\"rc_unload_asr\":\"%s\",\"model_leases_loaded\":%d,"
+                  "\"model_leases_after_unload\":%d,\"asr_after_unload\":", aj, aw, bbf_status_name(ur), lb,
+               o->model ? bbf_pkg_lease_count(c.pm, o->model) : -1);
+            mod_info_json(b, &c, MOD_ASR);
+            {
+                char mp[1100];
+                jf(b, ",\"asr_module_mapped\":%d", mapped_path("bb_asr.dll", mp, sizeof mp));
+            }
         }
         memset(&e, 0, sizeof e);
         if (bbf_host_is_loaded(c.h, MOD_MEDIA)) jf(b, ",\"rc_unload_media\":\"%s\"", bbf_status_name(bbf_host_unload_if_idle(c.h, MOD_MEDIA, &e)));
@@ -787,6 +827,82 @@ static int do_run(const opts *o, jb *b, int transcribe) {
     mem_json(b, "mem_start", &m0);
     JL(b, ",");
     mem_json(b, "mem_end", &m1);
+    return 0;
+}
+
+/* ------------------------------------------------------------------ asr@1 alone through the host (no Media) */
+typedef struct wsrc { wavr w; bbf_pcm_source_v1 src; } wsrc;
+static int wsrc_read(void *ctx, float *dst, uint32_t mx, uint32_t *got) {
+    wsrc *x = (wsrc *)ctx;
+    *got = wav_read(&x->w, dst, mx);
+    return BBF_OK;
+}
+typedef struct acall { hostc *c; const opts *o; int list, rc; char *result; char err[480]; double ms; } acall;
+static void acall_run(void *arg) {
+    acall *a = (acall *)arg;
+    bbf_engine_call call;
+    bbf_error e;
+    char req[4096];
+    wsrc ws;
+    double t0 = bbf_now();
+    BBF_STRUCT_INIT_HEADER(call, bbf_engine_call, 1);
+    call.cap_id = BBF_CAP_ASR_V1;
+    memset(&e, 0, sizeof e);
+    memset(&ws, 0, sizeof ws);
+    if (a->list) {
+        snprintf(req, sizeof req, "{\"schema\":\"blueberry.engine_request.v1\",\"request_id\":\"" UUID_R "\",\"capability\":\"asr@1\","
+                 "\"operation\":\"list_models\",\"input\":{\"schema\":\"blueberry.asr_list_models_request.v1\",\"language\":null},"
+                 "\"deadline_ms\":null}");
+    } else {
+        if (!a->o->file || wav_open(&ws.w, a->o->file) != 0) { a->rc = -1001; snprintf(a->err, sizeof a->err, "reference WAV unreadable"); return; }
+        ws.src.abi = BBF_INTEROP_ABI;
+        ws.src.size = (uint32_t)sizeof ws.src;
+        ws.src.total_frames = ws.w.frames;
+        ws.src.start_us = a->o->start_us;
+        ws.src.read = wsrc_read;
+        ws.src.ctx = &ws;
+        build_request(req, sizeof req, a->o, ws.w.frames, a->o->start_us);
+        call.pcm = &ws.src;
+    }
+    call.request_json = req;
+    a->rc = bbf_host_engine_call(a->c->h, &call, &a->result, &e);
+    snprintf(a->err, sizeof a->err, "%s", e.message);
+    wav_close(&ws.w);
+    a->ms = (bbf_now() - t0) * 1000.0;
+}
+static int do_asr_alone(const opts *o, jb *b, int list) {
+    hostc c;
+    char err[1024] = "";
+    bbf_error e;
+    bbf_module_inst *ai = NULL;
+    const void *t;
+    acall a;
+    bbf_thread *th;
+    int rc = host_open(&c, o->root, o->pins, err, sizeof err);
+    jf(b, ",\"rc_host_open\":%d", rc);
+    if (rc != BBF_OK) { JL(b, ",\"err\":"); jstr(b, err); host_close(&c); return 0; }
+    memset(&e, 0, sizeof e);
+    t = bbf_host_require(c.h, BBF_CAP_ASR_V1, &ai, &e);
+    jf(b, ",\"rc_require_asr\":\"%s\",\"require_err\":", t ? "BBF_OK" : bbf_status_name(e.code));
+    jstr(b, e.message);
+    JL(b, ",\"asr\":");
+    mod_info_json(b, &c, MOD_ASR);
+    if (t) {
+        memset(&a, 0, sizeof a);
+        a.c = &c; a.o = o; a.list = list;
+        th = bbf_thread_start(acall_run, &a);   /* engine calls are long calls: never on the main thread */
+        bbf_thread_join(th);
+        jf(b, ",\"rc\":%d,\"rc_transcribe\":%d,\"ms\":%.3f,\"err\":", a.rc, list ? -1000 : a.rc, a.ms);
+        jstr(b, a.err);
+        JL(b, ",\"result\":");
+        jraw(b, a.result);
+        if (a.result) bbf_free(a.result);
+        jf(b, ",\"model_leases_loaded\":%d", o->model ? bbf_pkg_lease_count(c.pm, o->model) : -1);
+        memset(&e, 0, sizeof e);
+        jf(b, ",\"rc_unload_asr\":\"%s\"", bbf_status_name(bbf_host_unload(c.h, MOD_ASR, 10000, &e)));
+        jf(b, ",\"model_leases_after_unload\":%d", o->model ? bbf_pkg_lease_count(c.pm, o->model) : -1);
+    }
+    host_close(&c);
     return 0;
 }
 
@@ -883,6 +999,11 @@ int main(int argc, char **argv) {
         else if (!strcmp(k, "--file-b")) o.file_b = v;
         else if (!strcmp(k, "--out")) o.out = v;
         else if (!strcmp(k, "--model")) o.model = v;
+        else if (!strcmp(k, "--model-version")) o.model_version = v;
+        else if (!strcmp(k, "--model-sha")) o.model_sha = v;
+        else if (!strcmp(k, "--language")) o.language = v;
+        else if (!strcmp(k, "--start-us")) o.start_us = argi(v);
+        else if (!strcmp(k, "--accepted-asr")) o.accepted_asr = v;
         else if (!strcmp(k, "--asset-sha")) o.asset_sha = v;
         else if (!strcmp(k, "--timing")) o.timing = v;
         else if (!strcmp(k, "--range")) { o.range_start = argi(v); o.range_end = argi(strchr(v, ':') ? strchr(v, ':') + 1 : "-1"); }
@@ -917,6 +1038,8 @@ int main(int argc, char **argv) {
     if (!strcmp(o.mode, "install")) do_install(&o, &b);
     else if (!strcmp(o.mode, "negative")) do_negative(&o, &b);
     else if (!strcmp(o.mode, "tampered")) do_tampered(&o, &b);
+    else if (!strcmp(o.mode, "reference")) do_asr_alone(&o, &b, 0);
+    else if (!strcmp(o.mode, "list")) do_asr_alone(&o, &b, 1);
     else if (!strcmp(o.mode, "pcm") || !strcmp(o.mode, "transcribe")) {
         if (!o.file) { fprintf(stderr, "missing --file\n"); return 2; }
         do_run(&o, &b, !strcmp(o.mode, "transcribe"));

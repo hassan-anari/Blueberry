@@ -1,7 +1,7 @@
 {
  "schema": "blueberry.engine_manifest.v1",
- "module_id": "bb.asr",
- "version": "1.0.1",
+ "module_id": "module.asr",
+ "version": "1.1.0",
  "module_abi": 1,
  "core_api": {
   "min": 1,
@@ -15,7 +15,8 @@
    "features": [
     "word_timing_native",
     "cancel",
-    "progress"
+    "progress",
+    "pinned_model"
    ],
    "operations": [
     "transcribe",
@@ -42,5 +43,8 @@
   "max_concurrent_jobs": 1,
   "uses_gpu": false
  },
- "license": "GPL-3.0-or-later"
+ "license": "GPL-3.0-or-later",
+ "consumes": [
+  "asr-model"
+ ]
 }

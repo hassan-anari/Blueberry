@@ -31,7 +31,7 @@ KEYS = {
     "native": ("test-h-asr-native", hashlib.sha256(b"blueberry.test-fixture.h-asr.native.v1 (public seed, test signing only)").digest()),
     "model": ("test-h-asr-model", hashlib.sha256(b"blueberry.test-fixture.h-asr.model.v1 (public seed, test signing only)").digest()),
 }
-MODULE_ID, MODULE_VERSION = "module.asr", "1.0.1"
+MODULE_ID, MODULE_VERSION = "module.asr", "1.1.0"
 DESCRIPTOR = "bb-asr-model.json"
 LOCK = json.load(open(os.path.join(HERE, "models.lock.json"), encoding="utf-8"))
 
@@ -184,7 +184,7 @@ def build(a):
     # module package
     em = json.load(open(os.path.join(HERE, "engine_manifest.json"), encoding="utf-8"))
     dll = open(a.module, "rb").read()
-    mod = {"bb_asr.dll": dll, "engine_manifest.json": (json.dumps(em, indent=1) + "\n").encode(),
+    mod = {"bb_asr.dll": dll, "engine.manifest.json": (json.dumps(em, indent=1) + "\n").encode(),  # 1.5.0 pm (N-12) name
            "licenses/NOTICE.txt": open(os.path.join(HERE, "NOTICE-module.txt"), "rb").read(),
            "licenses/LICENSE-GPL-3.0.txt": open(os.path.join(HERE, "..", "_deps", "tinyasr", "LICENSE"), "rb").read()}
     arch = zip_payload(mod)

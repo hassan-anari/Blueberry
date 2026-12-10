@@ -18,7 +18,7 @@
 
 /* engine package version under test (PH06-H02: the executable changed, so the package is module.asr 1.0.1; the
  * accepted 1.0.0 identity is never reused for different content) */
-#define BBA_MODULE_VERSION "1.0.1"
+#define BBA_MODULE_VERSION "1.1.0"
 
 static int g_fail, g_pass;
 static void rec(const char *id, const char *title, int ok, const char *fmt, ...) {

@@ -41,5 +41,5 @@ Classes: **AUTHOR** = author evidence, re-verified (hash/log); **QA-RS** = QA pr
 | A33 | 1280×720 board scroll / detail stacking | T13 | VIS | VIS | PASS (D-7 no scroll affordance) |
 | A34 | Accessible names / keyboard reach | T05, T11, T13, UIA | re-read UIA | AUTHOR | PASS (focus ring not verified) |
 | A35 | Layout fidelity vs approved PLAN-01 / PLAN-04 | — | VIS | VIS | NOTES D-1…D-6 |
-| A36 | Reviewed Windows checks reproduced (CTest, 154/0, 35/35, 13/13) | run 48509989941 | QA workflow | QA-WIN | see HANDOFF |
+| A36 | Reviewed Windows checks reproduced (CTest, 154/0, 35/35, 13/13) | run 48509989941 | QA run 48521553639 (release + debug-asserts) | QA-WIN | PASS — 128/128, 154/0, 35/35, 13/13 in both configs |
 | A37 | Agent controller untouched, no new capability | N3 | `git diff ae1ebf1..506236a --name-only` | CODE | PASS |

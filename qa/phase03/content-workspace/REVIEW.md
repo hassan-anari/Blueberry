@@ -13,13 +13,13 @@ Binding inputs read: `docs/design/specifications/SCREEN_SPECIFICATIONS.md` (PLAN
 
 Method: (1) provenance re-derived from API + artifact bytes (PROVENANCE.md); (2) the author's test re-run locally
 (Linux headless, zig cc 0.17.1: 154/0) and on Windows by the QA workflow; (3) a QA-owned probe
-(`tests/qa_w01_content.c`, 18 probes) against the REAL storage, compiled against the reviewed source unchanged;
+(`tests/qa_w01_content.c`, 19 probes) against the REAL storage, compiled against the reviewed source unchanged;
 (4) code reading of every write path; (5) visual comparison of the Windows-runner captures with the approved layouts.
 
 ## 1. Provenance — VERIFIED
 
 All three artifact digests, the inner ZIP and exe hashes, the exe's embedded source revision, 25/25 screenshot hashes,
-128/128 (release, debug), 154/0, 35/35 and 13/13 match the author's claims. Two evidence-class notes (PROVENANCE P-1:
+128/128 (release, debug), 154/0, 35/35 and 13/13 match the author's claims, and were reproduced independently on Windows by QA run 48521553639 (both configs), where `qa_w01_content` reproduced every finding below. Two evidence-class notes (PROVENANCE P-1:
 the real-window PLAN screens show only "No workspace is open"; P-3: the historical product artifact mixes executable and
 evidence). Failed runs 48506771795 and 48509109724 are preserved.
 

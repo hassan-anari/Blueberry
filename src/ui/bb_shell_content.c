@@ -485,7 +485,11 @@ static void hist_list(bb_shell *sh, const bb_hist_row *h, int n, int rc, const c
             cui_text(ui, a, .font = CUI_FONT_MONO, .size = 12.5f, .color = bb_c(sh, BB_ROLE_TEXT), .width = CUI_PX(44),
                      .direction = CUI_DIRECTION_LTR);
             cui_column(ui, .gap = 2, .width = CUI_FILL) {
-                snprintf(b, sizeof b, "%s \xC2\xB7 %s", h[i].op, h[i].origin);
+                char ok[48], gk[48];
+                snprintf(ok, sizeof ok, "cnt.op.%s", h[i].op);
+                snprintf(gk, sizeof gk, "cnt.origin.%s", h[i].origin);
+                snprintf(b, sizeof b, "%s \xC2\xB7 %s", h[i].op[0] && strcmp(bb_t(sh, ok), ok) ? bb_t(sh, ok) : h[i].op,
+                         h[i].origin[0] && strcmp(bb_t(sh, gk), gk) ? bb_t(sh, gk) : h[i].origin);
                 cui_text(ui, b, .size = 13, .color = bb_c(sh, BB_ROLE_TEXT));
                 if (h[i].changed[0]) cui_text(ui, h[i].changed, .size = 12, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY), .direction = CUI_DIRECTION_LTR);
                 snprintf(b, sizeof b, "%.10s \xC2\xB7 %s", h[i].sha256, h[i].created_at);
@@ -541,15 +545,6 @@ static void brief_panel(bb_shell *sh, const bb_content_service *s) {
             bb_a11y(sh, 0, CUI_A11Y_BUTTON, bb_t(sh, "cnt.save_revision"), "", 0u);
             if (cui_button(ui, bb_t(sh, "common.cancel"), .variant = CUI_BUTTON_GHOST, .size = CUI_SIZE_SM)) { v->editing = false; v->save_msg[0] = 0; }
             bb_a11y(sh, 0, CUI_A11Y_BUTTON, bb_t(sh, "common.cancel"), "", 0u);
-            if (v->save_rc == BBF_E_CONFLICT) {
-                if (cui_button(ui, bb_t(sh, "cnt.discard_reload"), .variant = CUI_BUTTON_OUTLINE, .size = CUI_SIZE_SM, .icon = CUI_ICON_ROTATE_CCW)) {
-                    v->editing = false;
-                    v->save_rc = 0;
-                    v->save_msg[0] = 0;
-                    detail_load(sh, s, v->d_id);
-                }
-                bb_a11y(sh, 0, CUI_A11Y_BUTTON, bb_t(sh, "cnt.discard_reload"), "", 0u);
-            }
         }
         if (cui_shortcut(ui, CUI_MOD_PRIMARY, CUI_KEY_S)) save_brief(sh, s);
     } else if (!v->brief.present) {
@@ -567,6 +562,15 @@ static void brief_panel(bb_shell *sh, const bb_content_service *s) {
     }
     if (v->save_msg[0])
         bb_status_line(sh, v->save_rc == BBF_OK ? "circle-check" : "circle-x", v->save_rc == BBF_OK ? BB_ROLE_SUCCESS : BB_ROLE_ERROR, v->save_msg);
+    if (v->editing && v->save_rc == BBF_E_CONFLICT) {   /* the only way forward after a refusal: the user discards, then re-edits */
+        if (cui_button(ui, bb_t(sh, "cnt.discard_reload"), .variant = CUI_BUTTON_OUTLINE, .size = CUI_SIZE_SM, .icon = CUI_ICON_ROTATE_CCW)) {
+            v->editing = false;
+            v->save_rc = 0;
+            v->save_msg[0] = 0;
+            detail_load(sh, s, v->d_id);
+        }
+        bb_a11y(sh, 0, CUI_A11Y_BUTTON, bb_t(sh, "cnt.discard_reload"), "", 0u);
+    }
     bb_panel_end(sh);
 }
 

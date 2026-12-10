@@ -825,6 +825,11 @@ static const selftest_shot selftest_shots[] = {   /* uia = 1: an in-process UIA 
     { "AUTH-03", 0, 1, 1600, 1000, 0, 0, 0 }, { "AUTH-03", 1, 1, 1600, 1000, 0, 0, 0 },
     { "AUTH-01", 0, 0, 1600, 1000, 0, 0, 1 }, { "AUTH-01", 1, 1, 1600, 1000, 0, 0, 0 },
     { "AUTH-02", 1, 0, 1600, 1000, 0, 0, 0 }, { "AUTH-02", 0, 1, 1280, 720, 0, 0, 0 },
+    /* PH03-W01: Content Board / Content Detail as the product shows them with whatever the run has open (the CI
+     * self-test opens no workspace: the honest "no workspace" state; PLAN-04 without an id: "not a content identity").
+     * Populated real-storage pages are the headless test_ui_content snapshots (labelled headless). */
+    { "PLAN-01", 0, 0, 1600, 1000, 0, 0, 1 }, { "PLAN-01", 1, 1, 1600, 1000, 0, 0, 0 },
+    { "PLAN-01", 0, 1, 1280, 720, 0, 0, 0 },  { "PLAN-04", 0, 0, 1600, 1000, 0, 0, 1 },
 };
 #define SELFTEST_SHOTS ((int)(sizeof selftest_shots / sizeof selftest_shots[0]))
 #define SELFTEST_SETTLE 45     /* frames per state: gliding highlights and fades settle */

@@ -1,4 +1,29 @@
-# PH04-AB-INT01-R02 (latest): READY-FOR-AGENT-C03-C05-DELTA-ACCEPTANCE
+# PH04-AB-INT01-R03 (latest): READY-FOR-FINAL-AGENT-DELTA-ACCEPTANCE
+
+Final candidate `5218271add1539631ce7af4a57e0b601e0271ef9`. Agent drafts are bound to account + workspace + brand +
+conversation:
+- An account change or sign-out settles the work in flight under the origin account and drops its late answers.
+- Text waiting for consent and unsaved edits go back to the origin draft.
+- Returning to an account restores its in-memory drafts.
+
+Record: `int01/r03/R03.md`. It covers the negative controls against R02 code (core 9 failures, UI 2 failures).
+
+CI on the exact head:
+- phase04-m1-r01 48664801569: 12/12 on attempt 2. Attempt 1 failed on the SeaweedFS download, before any product step.
+- phase04-agent-ui 48664836701, phase04-win-agent-e2e 48668979420, server-ci 48668995925: success.
+- Runnable ZIP: artifact 16463449602.
+
+Restart: drafts and retained records are still in memory only. Obligation **PH04-AG-DRAFT-PERSIST** is open (R03 §6).
+No durable recovery is claimed.
+
+R02 items stay open:
+- QA recheck;
+- integration PR (IP-1..IP-8);
+- BB-UX01 review;
+- IME/Narrator/DPI pass;
+- F09 §12.1.
+
+# PH04-AB-INT01-R02: READY-FOR-AGENT-C03-C05-DELTA-ACCEPTANCE
 
 Candidate `37aa7c7c2a07374aa3c2b1cbc343d3cb1e19c5d0`. Status:
 - C-03 (QA04-F01) FIXED: BB-CUI-008 draws RTL pieces through the shaper, with no byte-wise UTF-8 reversal.

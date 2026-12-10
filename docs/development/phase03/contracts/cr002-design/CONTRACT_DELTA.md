@@ -418,3 +418,49 @@ Implementation amendments (documented here; all additive, none changes a frozen 
     members a host may read (`BBF_TABLE_HAS`, ABI-03); lifetime: every lease returned by a v1.5 member is owned by the
     package manager until `lease_release`, and is detached (not freed) by `bbf_pkg_close` so a late release never
     touches a closed manager.
+13. **Authority model and handle lifetime (I01 final, CAN-06 / ID-10; no layout or status value changed).**
+    - *Instance / load-generation authority* = `module_ctx`. Admitted by the host when the generation begins (before
+      `create()`), withdrawn when `destroy()` has returned. Inside that window every service is legitimate from any
+      thread the module runs (its own worker threads, calls, jobs) and outside any call (assets or runtimes an instance
+      keeps for its lifetime). Leases taken with it are instance references (Amendment A account 3) — this is the
+      *explicitly admitted instance authority* the owner's instruction distinguishes; it is **not** prohibited.
+    - *Call-scoped authority* = what the host lends to ONE engine call: the call's `bbf_progress` record (report +
+      cancel flag) and, for `asr@1 transcribe`, the `bbf_pcm_source_v1` (whose own contract already says "only during
+      transcribe(), only on its thread"). The host now wraps both in a host call record: `report()` / `read()` after
+      the call returned or from another thread are refused (`read()` → `BBF_E_STATE`, `report()` ignored) and logged as
+      contract violations. Records are pooled per generation and freed only after the module's FreeLibrary, so a late
+      access is never a use-after-free. This is the enforceable reading of ACCEPTANCE_MATRIX CAN-06 ("after the
+      call/job returned or from an unrelated thread → `BBF_E_STATE`, logged"); for instance-scoped services the same
+      row cannot mean "outside a call" without contradicting Amendment A and the owner's instruction — **E decides**
+      whether this interpretation is accepted (not self-approved).
+    - *Handles.* `module_ctx` and every asset lease / asset file / runtime lease the services return are opaque
+      registry handles (`sequence << 16 | slot`, sequences never reused), not host addresses. A lookup never
+      dereferences the value passed: forged or garbage values → `BBF_E_ARG`; a handle of an ended generation or a
+      released lease → `BBF_E_STATE` (while remembered) or `BBF_E_ARG`; both logged. A lookup pins the object; release
+      marks it dead and the last user frees it, so a racing late call (e.g. a module thread that outlived `destroy()`)
+      cannot touch freed memory. This **closes** the limitation recorded in the earlier handoff ("a lease released after
+      destroy() passes a pointer the host already freed"). `module_ctx` is now generation-unique (previously the stable
+      address of the module slot was reused by the next generation, so a stale context was accepted).
+    - *Unchanged limitation (Amendment C, ID-10):* code that holds a genuine live handle of another module (or runs
+      inside the process at all) is not distinguishable; no isolation from malicious native code is claimed.
+14. **ABI-06 at table verification (D-PACKAGES, `bbf_pkg__check_cap_table`).** A capability table whose `size` reaches
+    the interop-minor member (media@1 `cancel` at offset 64, i.e. size ≥ 72) while the signed manifest declares only
+    the base `table_min_size` (64) is refused `BBF_E_INCOMPATIBLE` at load. Before this change only `size < min` was
+    refused, so the matrix row ABI-06 ("a DLL with size 72 but manifest 64 is refused at verify_table") did not hold.
+    Host side: `bbf_host__media_reader_cancel` (internal, `bbf_host_internal.h`) calls `media@1.cancel(reader)` only for
+    the provider's verified table with size ≥ 72, signed `table_min_size` 72 **and** feature `reader_cancel`; otherwise
+    `BBF_E_UNSUPPORTED` (the job is cancelled by its flag only). The Media→ASR adapter that will call it is not on this
+    branch (adapter/Media adoption); the primitive and its isolation are tested with a test-only media engine (CAN-02).
+15. **Package-manager close (N-12 lifetime review of `3b77cfb`).** The unbounded wait of `3b77cfb` stays. Added:
+    (a) a close from the thread that currently owns the manager (from inside a pm call or callback on that thread:
+    progress, loaded-query) is refused and logged — it would otherwise free the manager under the owner's own frames
+    (the re-entrant `enter_mode` made it succeed); (b) a second concurrent close of the same handle returns without
+    touching it (previously both could pass the liveness check and free twice); (c) a main-thread close that waits
+    > 5 s logs that it waits for the current owner (still unbounded; owners are bounded package operations and the
+    composition root cancels and joins jobs before closing, N-7). Main-thread services still never wait; job-thread
+    service waits stay ≤ 2 s (CAN-04/05 unchanged).
+16. **VAL-06 gate precision.** `subtitle@1 compose input.semantic` with provider `model`/`auto` or a non-null
+    `model_pin` needs the signed feature `semantic_model`; `semantic_rules` alone admits only provider `rules`/`off`
+    without a model pin (SemanticOptions description in `operations.v1.json`). Previously either feature admitted any
+    provider. Exhaustive gate table (16 feature subsets × 13 member cases + no-binding) and asr@1/subtitle@1 test
+    engines end to end: TEST_EVIDENCE §0.6.

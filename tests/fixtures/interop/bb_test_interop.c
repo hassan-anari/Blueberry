@@ -55,6 +55,7 @@ static void order_log(const char *ev) {
     if (f) { fprintf(f, "%s tid=%lu\n", ev, tid); fclose(f); }
 }
 #if defined(_WIN32)
+BOOL WINAPI DllMain(HINSTANCE hi, DWORD why, LPVOID r);
 BOOL WINAPI DllMain(HINSTANCE hi, DWORD why, LPVOID r) { (void)hi; (void)r; if (why == DLL_PROCESS_DETACH) order_log("module_unmapped"); return TRUE; }
 #else
 __attribute__((destructor)) static void on_unmap(void) { order_log("module_unmapped"); }

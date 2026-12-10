@@ -70,6 +70,7 @@ RT_EXPORT int bbtestrt_t_stop(void) {
 }
 RT_EXPORT int bbtestrt_get(void) { return g_ticks > 0 ? 1 : 0; }
 #if defined(_WIN32)
+BOOL WINAPI DllMain(HINSTANCE hi, DWORD why, LPVOID r);
 BOOL WINAPI DllMain(HINSTANCE hi, DWORD why, LPVOID r) { (void)hi; (void)r; if (why == DLL_PROCESS_DETACH) ev("runtime_unmapped", g_live); return TRUE; }
 #else
 __attribute__((destructor)) static void on_unmap(void) { ev("runtime_unmapped", g_live); }

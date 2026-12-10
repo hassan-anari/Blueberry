@@ -701,7 +701,7 @@ static void t_tmp06(void) {
     if (!getcwd(oldcwd, sizeof oldcwd)) oldcwd[0] = 0;
     CHECK(chdir(cwd_dir) == 0);
     {
-        char np[9000];
+        char np[16500];
 #if defined(_WIN32)
         snprintf(np, sizeof np, "%s;%s", pdir, oldpath);
 #else

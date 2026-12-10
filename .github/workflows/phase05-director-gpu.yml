@@ -332,6 +332,15 @@ jobs:
             a=$(sha256sum ev/gpu_ascii/$f 2>/dev/null | cut -d' ' -f1); b=$(sha256sum ev/gpu_unicode/$f 2>/dev/null | cut -d' ' -f1); echo "$f ascii=$a unicode=$b" | tee -a ev/gpu_compare.txt
           done
           test $rc -eq 0 && grep -qE "SUMMARY dir_host_gpu pass=[0-9]+ fail=0" ev/gpu_mesa_unicode.txt
+      - name: Test - GPU route with the test-double runtime (no OpenGL) - host route handle/lease accounting without a GL driver
+        id: t_fake
+        continue-on-error: true
+        run: |
+          set +e
+          R="/c/bb gpu fake"; rm -rf "$R"
+          BB3D_FAKE_MODE=ok ./corebuild/dir_host_gpu.exe suite "$(cygpath -m "$R")/root" "$(cygpath -m "$PWD/dist/eng")" "$(cygpath -m "$PWD/dist/fake")" "$(cygpath -m "$R")/out" fake > ev/gpu_fake.txt 2>&1; rc=$?
+          grep -E "CASE|SUMMARY" ev/gpu_fake.txt; echo "exit=$rc" | tee -a ev/gpu_fake.txt
+          test $rc -eq 0 && grep -qE "SUMMARY dir_host_gpu pass=[0-9]+ fail=0" ev/gpu_fake.txt
       - name: Test - hung backend through the runtime lease (test-double runtime) - bounded CPU fallback, lease held, teardown
         id: t_hang
         continue-on-error: true
@@ -363,8 +372,8 @@ jobs:
       - name: Gate
         if: always()
         run: |
-          echo "cpu=${{ steps.t_cpu.outcome }} sysgl=${{ steps.t_sysgl.outcome }} mesa=${{ steps.t_mesa.outcome }} mesa_unicode=${{ steps.t_mesa_u.outcome }} hang=${{ steps.t_hang.outcome }}"
-          for o in "${{ steps.t_cpu.outcome }}" "${{ steps.t_sysgl.outcome }}" "${{ steps.t_mesa.outcome }}" "${{ steps.t_mesa_u.outcome }}" "${{ steps.t_hang.outcome }}"; do test "$o" = success || { echo "GATE FAIL"; exit 1; }; done
+          echo "cpu=${{ steps.t_cpu.outcome }} sysgl=${{ steps.t_sysgl.outcome }} mesa=${{ steps.t_mesa.outcome }} mesa_unicode=${{ steps.t_mesa_u.outcome }} fake=${{ steps.t_fake.outcome }} hang=${{ steps.t_hang.outcome }}"
+          for o in "${{ steps.t_cpu.outcome }}" "${{ steps.t_sysgl.outcome }}" "${{ steps.t_mesa.outcome }}" "${{ steps.t_mesa_u.outcome }}" "${{ steps.t_fake.outcome }}" "${{ steps.t_hang.outcome }}"; do test "$o" = success || { echo "GATE FAIL"; exit 1; }; done
           echo "GATE PASS"
 
   windows-gpu-mem:
@@ -376,7 +385,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        exp: ${{ fromJSON((inputs.mem == 'acceptance') && '["switch","raw","precheck","cpu","switch_pinned","raw_threads"]' || '["switch_phases","switch_noprecheck","precheck"]') }}
+        exp: ${{ fromJSON((inputs.mem == 'acceptance') && '["switch","raw","precheck","cpu","switch_pinned","raw_threads"]' || '["switch_pinned","switch_fake","cpu"]') }}
     defaults:
       run:
         shell: msys2 {0}
@@ -437,11 +446,12 @@ jobs:
         run: |
           set +e
           E=${{ matrix.exp }}; N=500
-          case $E in switch_pinned|raw_threads) N=300;; switch_phases|switch_noprecheck) N=150;; esac
-          [ "${{ inputs.mem }}" = "acceptance" ] || { [ "$E" = "precheck" ] && N=150; }
+          case $E in switch_pinned|raw_threads) N=300;; switch_phases|switch_noprecheck|switch_fake) N=150;; esac
+          [ "${{ inputs.mem }}" = "acceptance" ] || N=150   # diagnosis: 150 iterations each (attribution only)
           R="/c/bb gpu mem"; rm -rf "$R"; t0=$(date +%s)
           case $E in
             raw|raw_threads|precheck) GALLIUM_DRIVER=llvmpipe ./harness/dir_gpu_mem.exe "$PWD" "$PWD/ev" "$(cygpath -w "$PWD/backend/bb3d_gpu_r3d.dll")" $E $N > ev/run_$E.txt 2>&1; rc=$? ;;
+            switch_fake) BB3D_FAKE_MODE=ok ./corebuild/dir_host_gpu.exe mem "$(cygpath -m "$R")/root" "$(cygpath -m "$PWD/dist/eng")" "$(cygpath -m "$PWD/dist/fake")" "$(cygpath -m "$PWD/ev")" $E $N > ev/run_$E.txt 2>&1; rc=$? ;;
             *) GALLIUM_DRIVER=llvmpipe ./corebuild/dir_host_gpu.exe mem "$(cygpath -m "$R")/root" "$(cygpath -m "$PWD/dist/eng")" "$(cygpath -m "$PWD/dist/gpu")" "$(cygpath -m "$PWD/ev")" $E $N > ev/run_$E.txt 2>&1; rc=$? ;;
           esac
           cat ev/run_$E.txt; echo "exit=$rc seconds=$(( $(date +%s) - t0 ))" | tee -a ev/run_$E.txt

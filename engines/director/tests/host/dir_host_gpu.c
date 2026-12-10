@@ -77,6 +77,13 @@ static int mapped(const char *base) {
     (void)base; return 0;
 #endif
 }
+static long handles(void) {   /* OS handles (Windows) / open descriptors (Linux) of this process */
+#if defined(_WIN32)
+    DWORD n = 0; GetProcessHandleCount(GetCurrentProcess(), &n); return (long)n;
+#else
+    long n = 0; char p[64]; int i; for (i = 0; i < 4096; i++) { snprintf(p, sizeof p, "/proc/self/fd/%d", i); if (t_exists(p)) n++; } return n;
+#endif
+}
 static int gpu_leases(void) { return bbf_pkg_lease_count(g_pm, RT_ID); }
 static void reap(void) { bbf_host_refresh(g_h); }   /* main thread: released runtime sets are unmapped here (Amendment A) */
 
@@ -219,7 +226,7 @@ static int file_flip(const char *path) {
 
 /* ================================================================== suite */
 static int suite(const char *gl) {
-    char msg[700], p[1400], hc[65], hg[65], hs[65], v[64]; int st, nf = 0, mesa = !strcmp(gl, "mesa"), i;
+    char msg[700], p[1400], hc[65], hg[65], hs[65], v[64]; int st, nf = 0, fake = !strcmp(gl, "fake"), mesa = !strcmp(gl, "mesa") || fake, i;
     bbf_director_session *s;
     t_case("G001.setup_real_pm_engine_packs_runtime", setup(1, msg, sizeof msg) == 0, "%s", msg);
     if (!g_h) return t_summary("dir_host_gpu");
@@ -243,7 +250,7 @@ static int suite(const char *gl) {
     snprintf(p, sizeof p, "%s/gpu_orbit.png", OUTD);
     st = render(s, ORBIT_GPU, 960, 540, p, hg, &nf);
     if (mesa) {
-        t_case("G007.gpu_orbit_through_verified_runtime_lease", st == BBF_OK && gpu_leases() == 1 && mapped("bb3d_gpu_r3d.dll") && nf && strcmp(hg, hc),
+        t_case("G007.gpu_orbit_through_verified_runtime_lease", st == BBF_OK && gpu_leases() == 1 && mapped("bb3d_gpu_r3d.dll") && nf && (fake || strcmp(hg, hc)),
                "st %d lease %d backend mapped %d gpu %.16s cpu %.16s", st, gpu_leases(), mapped("bb3d_gpu_r3d.dll"), hg, hc);
         snprintf(p, sizeof p, "%s/gpu_shot_wide_16x9.png", OUTD);
         st = render(s, SHOT_GPU("wide"), 1280, 720, p, hs, &nf);
@@ -262,12 +269,13 @@ static int suite(const char *gl) {
     st = render(s, ORBIT_CPU, 960, 540, NULL, hs, &nf);
     t_case("G011.switch_to_cpu_releases_lease_and_unmaps", st == BBF_OK && !strcmp(hs, hc) && wait_until(no_lease, 3000) && wait_until(no_backend, 3000) && (!mesa || !mapped("opengl32.dll")),
            "st %d cpu frame identical %d lease %d backend %d opengl32 %d", st, !strcmp(hs, hc), gpu_leases(), mapped("bb3d_gpu_r3d.dll"), mapped("opengl32.dll"));
-    {   int ok = 1; char h1[65];
+    {   int ok = 1; char h1[65]; long h0 = handles(), hN;
         for (i = 0; i < 10 && ok; i++) {
             ok = render(s, ORBIT_GPU, 640, 360, NULL, h1, &nf) == BBF_OK && nf && (!mesa || gpu_leases() == 1);
             ok = ok && render(s, ORBIT_CPU, 640, 360, NULL, h1, &nf) == BBF_OK && wait_until(no_lease, 3000) && wait_until(no_backend, 3000);
         }
-        t_case("G012.ten_gpu_cpu_switch_cycles_clean", ok, "cycles %d, lease %d backend %d", i, gpu_leases(), mapped("bb3d_gpu_r3d.dll")); }
+        hN = handles();
+        t_case("G012.ten_gpu_cpu_switch_cycles_clean", ok && hN - h0 <= 3, "cycles %d, lease %d backend %d, handles %ld -> %ld (%+ld)", i, gpu_leases(), mapped("bb3d_gpu_r3d.dll"), h0, hN, hN - h0); }
     if (mesa) {
         render(s, ORBIT_GPU, 640, 360, NULL, NULL, NULL);
         close_session(s); s = NULL;
@@ -404,7 +412,7 @@ static int mem(const char *exp, int n) {
     char msg[700], p[1400]; cyc_t c; int i, recorded = 0, ok_iters = 0, gpu_ok_seen = 0, code; bbf_director_session *s; FILE *f;
     int with_rt = strcmp(exp, "cpu") != 0, phases = !strcmp(exp, "switch_phases"); HMODULE pin = NULL;
     memset(&c, 0, sizeof c);
-    if (strcmp(exp, "switch") && strcmp(exp, "cpu") && strcmp(exp, "switch_phases") && strcmp(exp, "switch_pinned") && strcmp(exp, "switch_noprecheck")) { fprintf(stderr, "unknown experiment %s\n", exp); return 2; }
+    if (strcmp(exp, "switch") && strcmp(exp, "cpu") && strcmp(exp, "switch_phases") && strcmp(exp, "switch_pinned") && strcmp(exp, "switch_noprecheck") && strcmp(exp, "switch_fake")) { fprintf(stderr, "unknown experiment %s\n", exp); return 2; }
     if (!strcmp(exp, "switch_noprecheck")) _putenv("BB_DIR_GPU_DIAG=reuse_precheck");   /* engineering build: diagnosis only */
     if (setup(with_rt, msg, sizeof msg) || load_engine(msg, sizeof msg)) { fprintf(stderr, "setup: %s\n", msg); return 2; }
     if (!(s = open_session(&i, msg, sizeof msg))) { fprintf(stderr, "session: %s\n", msg); return 2; }

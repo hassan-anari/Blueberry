@@ -75,6 +75,8 @@ bb_target_defaults(bbf_api)
 add_subdirectory(src/ui)         # B-UI      -> bb_ui
 add_subdirectory(src/storage)    # C-STORAGE -> bb_storage
 add_subdirectory(src/packages)   # D-PACKAGES-> bb_packages
+# PH06-SS-I01: isolated Subtitle Studio engineering configuration (default OFF: the shared baseline is unchanged)
+option(BB_ENG_SUBTITLE_STUDIO "Subtitle Studio engineering build: TEST trust for the canonical bb.subtitle 1.1.0 kit (never a release)" OFF)
 
 # configuration record (CI smoke and test_stubs are configuration-aware; PH02-CR-001). 1 = owner's real implementation
 # compiled in this build. Owners set: B BB_UI_NATIVE, C BB_STORAGE_REAL, D BB_PACKAGES_REAL.
@@ -89,6 +91,9 @@ file(WRITE ${BB_STAGE}/BUILD_CONFIG.txt
   "ui_native=${_BB_UI_NATIVE}\nreal_storage=${_BB_STORAGE_REAL}\nreal_packages=${_BB_PACKAGES_REAL}\n"
   "fetch_deps=${_BB_FETCH_DEPS}\nasserts=${_BB_ASSERTS}\nfault_injection=${_BB_FAULT_INJECTION}\n"
   "build_type=${CMAKE_BUILD_TYPE}\nsource=${BB_SOURCE_SHA}\n")
+if(BB_ENG_SUBTITLE_STUDIO)
+  include(${CMAKE_SOURCE_DIR}/cmake/BBEngSubtitleStudio.cmake)   # PH06-SS-I01 (after BUILD_CONFIG.txt is written)
+endif()
 
 # ---------------------------------------------------------------- A-CORE: composition root + entrypoint
 add_library(bbf_app STATIC src/app/bbf_app.c src/app/bbf_pkg_gate.c src/app/bbf_app_recovery.c src/app/bbf_app_online.c)

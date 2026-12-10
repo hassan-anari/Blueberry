@@ -29,14 +29,17 @@ name: integration-ph06-j-model-int01-subtitle
 #   regression tests (Q1c, Q7b, SEM1-SEM4).
 # No release, no signing authority (fixture test key only), no secrets, no models. Artifacts are review-only.
 on:
+  push:
+    branches: [ci/ph06-j-model-int01-harness]   # workflow_dispatch needs the file on the default branch; the candidate SHA is fixed below
   workflow_dispatch:
     inputs:
       ref:
         description: "exact candidate full SHA to build"
-        required: true
+        required: false
+        default: ""
 
 concurrency:
-  group: int01-jmodel-subtitle-${{ inputs.ref }}
+  group: int01-jmodel-subtitle-${{ inputs.ref || '400f8436c13a4ed7fdebaf2e3f0b990893cd52bf' }}
   cancel-in-progress: true
 
 permissions:
@@ -63,7 +66,7 @@ jobs:
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
         with:
-          ref: ${{ inputs.ref }}
+          ref: ${{ inputs.ref || '400f8436c13a4ed7fdebaf2e3f0b990893cd52bf' }}
       - name: Generate (transcripts validated against transcript.v1 + contractlib semantics)
         run: |
           python3 -m venv .venv
@@ -93,7 +96,7 @@ jobs:
         run: git config --global core.autocrlf false
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
         with:
-          ref: ${{ inputs.ref }}
+          ref: ${{ inputs.ref || '400f8436c13a4ed7fdebaf2e3f0b990893cd52bf' }}
           fetch-depth: 1
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
         with:
@@ -390,7 +393,7 @@ jobs:
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
         with:
-          ref: ${{ inputs.ref }}
+          ref: ${{ inputs.ref || '400f8436c13a4ed7fdebaf2e3f0b990893cd52bf' }}
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
         with:
           name: int01-jmodel-subtitle-rebuild-evidence-${{ github.run_attempt }}
@@ -440,7 +443,7 @@ jobs:
         run: |
           set -eo pipefail
           mkdir -p rep; cd accepted
-          { echo "candidate=${{ inputs.ref }}"; sha256sum dist/packages/bb.subtitle-1.1.0.zip dist/packages/bb.subtitle-1.1.0.manifest.json dist/packages/bb.subtitle-1.1.0.manifest.json.sig; } | tee ../rep/accepted_sha256.txt
+          { echo "candidate=${{ inputs.ref || '400f8436c13a4ed7fdebaf2e3f0b990893cd52bf' }}"; sha256sum dist/packages/bb.subtitle-1.1.0.zip dist/packages/bb.subtitle-1.1.0.manifest.json dist/packages/bb.subtitle-1.1.0.manifest.json.sig; } | tee ../rep/accepted_sha256.txt
           grep -q '^ac5dd6362a06e67d1817166875076365976fe56e05cfaaf6e01e03bb2fe710c9  dist/packages/bb.subtitle-1.1.0.zip$' ../rep/accepted_sha256.txt
           grep -q '^d30b47065721ad31a2bf21c74aa9eb5aea2961966918a2f2ecd566229440317b  dist/packages/bb.subtitle-1.1.0.manifest.json$' ../rep/accepted_sha256.txt
           grep -q '^709c0cc8543c6eb05c4fd7c57726af3f0b4b79101c58e97cbd015e2fe16c2f00  dist/packages/bb.subtitle-1.1.0.manifest.json.sig$' ../rep/accepted_sha256.txt

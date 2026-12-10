@@ -58,7 +58,7 @@ typedef struct opts {
     const char *dist[8];
     int ndist;
     int64_t range_start, range_end, duration_us, max_gap_us, compare_at, cancel_after_frames, reader_cancel_ms,
-        flag_cancel_ms, media_cancel_after_frames, unload_after_ms, ramp_offset;
+        flag_cancel_ms, media_cancel_after_frames, unload_after_ms, ramp_offset, reader_cancel_frames, flag_cancel_frames;
     uint32_t pull, engine_pull;
     int ramp16, fail_after_calls, cycles;
 } opts;
@@ -711,7 +711,9 @@ static int do_run(const opts *o, jb *b, int transcribe) {
         while (!((ja.done || bbf_job_done(ja.hj)) && (!have_b || jb2.done || bbf_job_done(jb2.hj)))) {
             double el = (bbf_now() - ts) * 1000.0;
             if (o->reader_cancel_ms >= 0 && !ja.rd.cancel_requested && el >= (double)o->reader_cancel_ms) bb_mt_reader_cancel(&ja.rd);
-            if (o->flag_cancel_ms >= 0 && ja.flag && !*ja.flag && el >= (double)o->flag_cancel_ms) { ja.rd.t_cancel = bbf_now(); *ja.flag = 1; }
+            if (o->flag_cancel_ms >= 0 && ja.flag && !*ja.flag && el >= (double)o->flag_cancel_ms) { ja.rd.t_cancel = bbf_now(); ja.rd.cancel_requested = 1; *ja.flag = 1; }
+            if (o->reader_cancel_frames >= 0 && !ja.rd.cancel_requested && ja.frames_now >= o->reader_cancel_frames) bb_mt_reader_cancel(&ja.rd);
+            if (o->flag_cancel_frames >= 0 && ja.flag && !*ja.flag && ja.frames_now >= o->flag_cancel_frames) { ja.rd.t_cancel = bbf_now(); ja.rd.cancel_requested = 1; *ja.flag = 1; }
             if (o->media_cancel_after_frames >= 0 && !cancelled_all && ja.frames_now >= o->media_cancel_after_frames) {
                 /* process-wide stop (shutdown path only): cancels every reader of the process */
                 memset(&e, 0, sizeof e);
@@ -789,8 +791,12 @@ static int do_run(const opts *o, jb *b, int transcribe) {
 
 /* ------------------------------------------------------------------ negative controls on the installed store */
 static int flip_byte(const char *path) {
-    FILE *f = fopen(path, "r+b");
+    FILE *f;
     int ch;
+#ifdef _WIN32
+    SetFileAttributesA(path, FILE_ATTRIBUTE_NORMAL);   /* the store marks payload files read-only; an attacker with user rights clears it */
+#endif
+    f = fopen(path, "r+b");
     if (!f) return -1;
     fseek(f, 4096, SEEK_SET);
     ch = fgetc(f);
@@ -861,6 +867,7 @@ int main(int argc, char **argv) {
     o.range_start = o.range_end = o.duration_us = -1;
     o.max_gap_us = -2;
     o.cancel_after_frames = o.reader_cancel_ms = o.flag_cancel_ms = o.media_cancel_after_frames = o.unload_after_ms = -1;
+    o.reader_cancel_frames = o.flag_cancel_frames = -1;
     o.fail_after_calls = -1;
     o.cycles = 1;
     o.engine_pull = 16000;
@@ -892,6 +899,8 @@ int main(int argc, char **argv) {
         else if (!strcmp(k, "--cancel-after-frames")) o.cancel_after_frames = argi(v);
         else if (!strcmp(k, "--reader-cancel-after-ms")) o.reader_cancel_ms = argi(v);
         else if (!strcmp(k, "--flag-cancel-after-ms")) o.flag_cancel_ms = argi(v);
+        else if (!strcmp(k, "--reader-cancel-after-frames")) o.reader_cancel_frames = argi(v);
+        else if (!strcmp(k, "--flag-cancel-after-frames")) o.flag_cancel_frames = argi(v);
         else if (!strcmp(k, "--media-cancel-all-after-frames")) o.media_cancel_after_frames = argi(v);
         else if (!strcmp(k, "--fail-after-calls")) o.fail_after_calls = (int)argi(v);
         else if (!strcmp(k, "--cycles")) o.cycles = (int)argi(v);

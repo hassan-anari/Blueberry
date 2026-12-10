@@ -95,6 +95,14 @@ def eng(j):
     return j.get("rc_engine")
 
 
+def final(j):
+    """the job's outcome: engine status, else the adapter's, else the reader's (a job cancelled before it decoded)"""
+    for k in ("rc_engine", "rc_adapter", "rc_open_reader"):
+        if j.get(k) not in (None, -1000):
+            return j.get(k)
+    return None
+
+
 def f32(path):
     a = array.array("f")
     if not os.path.exists(path):
@@ -251,7 +259,8 @@ r = run("c01_flag", file=fx("sp_long.mkv"), cancel_after_frames=10 * SR)
 j = job(r)
 rec("C01", "job flag cancel after 10 s of PCM: BBF_CANCELLED, host job result CANCELLED, accounts drain",
     eng(j) == CANCELLED and j.get("job_result") == CANCELLED and idle_ok(r), f"engine {eng(j)} job {j.get('job_result')} frames {j.get('engine_reads', {}).get('frames')}")
-r = run("c02_reader", file=fx("sp_long_aac.mp4"), pull=480000, engine_pull=480000, reader_cancel_after_ms=1500)
+# cancel lands after 120 s of delivered PCM: the next media pull (30 s of audio) is in flight on the job thread
+r = run("c02_reader", file=fx("sp_long_aac.mp4"), pull=480000, engine_pull=480000, reader_cancel_after_frames=120 * SR)
 j = job(r)
 cj = j.get("cancel", {})
 rec("C02", "per-reader cancel (host-gated media@1.cancel) during 30 s pulls: BBF_OK from the gate, job CANCELLED within 250 ms, "
@@ -259,13 +268,13 @@ rec("C02", "per-reader cancel (host-gated media@1.cancel) during 30 s pulls: BBF
     cj.get("per_reader_rc") == OK and eng(j) == CANCELLED and 0 <= cj.get("ms_cancel_to_end", 1e9) <= 250 and
     cj.get("after_cancel_rc") in (CANCELLED, 1000, -1000) and idle_ok(r),
     f"gate {cj.get('per_reader_rc')}, engine {eng(j)}, cancel->end {cj.get('ms_cancel_to_end')} ms, after {cj.get('after_cancel_rc')}")
-r = run("c03_flagonly", file=fx("sp_long_aac.mp4"), pull=480000, engine_pull=480000, flag_cancel_after_ms=1500)
+r = run("c03_flagonly", file=fx("sp_long_aac.mp4"), pull=480000, engine_pull=480000, flag_cancel_after_frames=120 * SR)
 j = job(r)
 rec("C03", "control: flag-only cancel with the same pulls also ends CANCELLED (bounded by one pull), per-reader cancel not used",
-    eng(j) == CANCELLED and j.get("cancel", {}).get("per_reader_rc") == -1000 and idle_ok(r),
+    eng(j) == CANCELLED and j.get("cancel", {}).get("requested") == 1 and j.get("cancel", {}).get("per_reader_rc") == -1000 and idle_ok(r),
     f"engine {eng(j)}, cancel->end {j.get('cancel', {}).get('ms_cancel_to_end')} ms (per-reader C02: {cj.get('ms_cancel_to_end')} ms)")
 r = run("c04_concurrent", file=fx("sp_long_aac.mp4"), file_b=fx("sp_ref.wav"), compare_wav_b=fx("sp_ref.wav"), compare_at=0,
-        pull=480000, engine_pull=480000, reader_cancel_after_ms=800)
+        pull=480000, engine_pull=480000, reader_cancel_after_frames=120 * SR)
 ja, jb = job(r), job(r, "job_b")
 rec("C04", "concurrent readers: A cancelled per reader, B unaffected (PCM byte-identical, BBF_OK)",
     ja.get("cancel", {}).get("per_reader_rc") == OK and eng(ja) == CANCELLED and eng(jb) == OK and
@@ -275,8 +284,8 @@ rec("C04", "concurrent readers: A cancelled per reader, B unaffected (PCM byte-i
 r = run("c05_processwide", file=fx("sp_long.mkv"), file_b=fx("sp_long_aac.mp4"), media_cancel_all_after_frames=5 * SR)
 ja, jb = job(r), job(r, "job_b")
 rec("C05", "process-wide stop (host unload request: job cancel + cancel_all) cancels every reader; never used for one job",
-    cyc(r).get("media_cancel_all_called") == 1 and eng(ja) == CANCELLED and eng(jb) == CANCELLED and idle_ok(r),
-    f"A {eng(ja)} B {eng(jb)}")
+    cyc(r).get("media_cancel_all_called") == 1 and final(ja) == CANCELLED and final(jb) == CANCELLED and idle_ok(r),
+    f"A {final(ja)} B {final(jb)} (B open {jb.get('rc_open_reader')} adapter {jb.get('rc_adapter')} engine {eng(jb)})")
 
 # ================================================================== L: lifecycle
 r = run("l01_cycles", file=fx("sp_ref.wav"), compare_wav=fx("sp_ref.wav"), compare_at=0, cycles=5)

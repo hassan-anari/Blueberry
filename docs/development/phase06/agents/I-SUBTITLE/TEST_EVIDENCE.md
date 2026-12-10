@@ -35,6 +35,7 @@ from §1 on. Every failed run is kept (§I02.5).
 |---|---|
 | Workflow / pin | `phase06-subtitle-qa-validation.yml`, pin `EXPECT_I02.json` at `7c244a305daa3c67d0b23dd6c49daaea43c83ea9` (run 48404629407 / artifact 16336091584 / source 6e6747c / 1.0.2) |
 | Run | https://github.com/hassan-anari/Blueberry/actions/runs/48406171455 — Windows and output-check jobs concluded **success**; PM probe **NOT_RUN** (build failed; E1 above) |
+| **E1 annotation (PH06-IJ-ADOPT01, 2026-12-10)** | This run is **not** evidence of package-manager behaviour: the copied probe target pointed at `qa/phase06/subtitle/host/qa_pm_probe.c` (absent on this branch), the probe never built and every PM scenario was NOT_RUN, yet both jobs were green because the Windows job only recorded outcomes and the check job only failed on checker FAILs. Root cause fixed (adaptation V8) and both jobs now gate: every required step must succeed and missing/empty PM evidence is a blocking NOT_RUN (REMEDIATION_ADOPT01.md §E1). The row above is kept as recorded. |
 | Report artifact | `phase06-subtitle-qa-validation-report-1`, id **16336358273**, zip sha256 `d4c58e96d836f98e147fcf83ce929503606a2741bf45b8ec6a1f711cc6e4f626` |
 | Windows evidence artifact | `phase06-subtitle-qa-validation-windows-1`, id **16336323141**, zip sha256 `26975eb7c95805ff7ccd9d733e8953cdf4eaf8d8adbb9f006cffcef6b0c0991f` |
 | Result | 869/869 executed; **PASS 2 127, FAIL 0, INFO 45** (A01–A11 artifact identity PASS against the V7 pin); `X_srt_mixed/srt_content` and `X_rt_import/roundtrip_text` PASS |

@@ -32,3 +32,17 @@ variable, so it has no effect (recorded so the reader does not assume otherwise)
 
 Artifact names of the copy are `author-validation-refs` / `author-validation-evidence-win64` so they cannot be confused
 with QA's `qa-sem-*` artifacts.
+
+
+## PH06-IJ-ADOPT01 (Issue #69 N1/N2/N3) — annotations, history not rewritten
+
+- **N1** `contracts/v1/fixtures/native/transcript-fa.json.out.json` (a generated output added by PR #52 at `a308d232`,
+  the only contracts change against `001b5419`) is **not part of the adoption tree**: frozen contract fixtures are not
+  modified by this adoption. Generated outputs stay in CI artifacts.
+- **N2** `bbsem bench` wrote the plugin path into its JSON report unescaped (a Windows path with `\` or `"` produced
+  invalid JSON). Fixed in `tools/bbsem_cli.c` (`json_str`, RFC 8259 escaping incl. control characters); regression
+  probe `bbsem json-probe PATH OUT.json` run on Windows CI (backslashes, quote, tab; must round-trip exactly).
+- **N3** TEST_EVIDENCE.md's AV table quoted QA01 tokenizer as 145/170 (QA01: **149/170**) and the QA4 criterion as
+  "ORT ≥ 5× faster, peak WS ≤ 110 %" (pre-declared: **≥ 10× for both inputs at 4 threads, peak WS ≤ 110 %, and
+  QA3-C3**). Both rows are annotated in place; the reported J02 outcome is unaffected (the optional model path stays
+  out of activation and its footprint condition remains not met). The misquoted values must not be reused as thresholds.

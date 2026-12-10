@@ -19,7 +19,7 @@ name: phase06-subtitle
 #   template -> compose (private Rules semantic) -> preview/exports; NOT_FOUND/VERIFY/BUSY/UNAVAILABLE controls; frame
 #   identical to the staged-layout harness), the engines/semantic component tests + N2 JSON-escape probe on Windows, and
 #   a negative control: this revision's harness against the accepted 1.0.2 DLL (run 48404629407) must FAIL the new
-#   regression tests (Q1c, Q7b, SEM1-SEM4) and the 5 O3 golden frames.
+#   regression tests (Q1c, Q7b, SEM1-SEM4).
 # No release, no signing authority (fixture test key only), no secrets, no models. Artifacts are review-only.
 on:
   workflow_dispatch:
@@ -318,7 +318,11 @@ jobs:
           import re
           t = open("evidence/negative_control_selftest.txt", encoding="utf-8", errors="replace").read()
           v = dict(re.findall(r"^(\S+)\s+(PASS|FAIL|NOT_RUN)\b", t, re.M))
-          must_fail = ["Q1c", "Q7b", "SEM1", "SEM2", "SEM3", "SEM4", "V02"]
+          # V02 is not a control of the module: V01/V02 frames are drawn by the harness's own compositor build (the same
+          # sources, linked statically into bbsub_harness), so they follow the harness revision, not the DLL under test
+          # (assertion corrected after run 48577060628, where V02 PASSED with the 1.0.2 DLL; see TEST_EVIDENCE_ADOPT01.md).
+          # The module-level O3/F7-R1 control is Q7b (frames rendered by the DLL through render_preview).
+          must_fail = ["Q1c", "Q7b", "SEM1", "SEM2", "SEM3", "SEM4"]
           for k in must_fail: print(f"CONTROL {k}: {v.get(k, 'missing')} (expected FAIL on 1.0.2)")
           ok = all(v.get(k) == "FAIL" for k in must_fail)
           print(f"NEGATIVE_CONTROL {'PASS' if ok else 'FAIL'}: the new tests detect the 1.0.2 defects")
@@ -400,7 +404,7 @@ jobs:
       - name: Contract v1 validator (unchanged frozen contract)
         run: |
           mkdir -p rep
-          gcc -std=c99 -pedantic -Wall -Wextra -Werror -Iinclude tools/contracts/native_abi_test.c -o rep/native_abi_test
+          gcc -std=c99 -pedantic -Wall -Wextra -Werror -Iinclude tools/contracts/native_abi_test.c tools/contracts/native_abi_1_5.c -o rep/native_abi_test   # 1.5.0 foundation (as contracts-v1.yml)
           ./rep/native_abi_test > rep/native_abi.json
           .venv/bin/python tools/contracts/validate.py --native-abi rep/native_abi.json --report rep/contract-report.json | tee rep/validate.txt
       - name: Windows module outputs against contract v1

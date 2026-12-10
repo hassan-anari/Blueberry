@@ -23,6 +23,6 @@ No merge, activation or shared-baseline change is performed by this plan; each s
 - **D3** Redistribution: model weights (G11, upstream Apache-2.0, training-data rights unverified) and static MSVC
   runtime terms.
 - **D4** Production pins: one signed build of `bbss_ort.dll` + `bb_onnxruntime_mt.dll` (plugin rebuilds are not
-  byte-reproducible; I2 result for ORT recorded in RESULTS) and the model package manifest.
+  byte-reproducible; ORT rebuild I2 differs only in `.rdata` + timestamp) — or authorise a `/Brepro` deterministic rebuild as a new identity and the model package manifest.
 - **D5** Human Persian quality acceptance (#58).
 - **D6** Signing, production trust, activation, public capability (none authorised).

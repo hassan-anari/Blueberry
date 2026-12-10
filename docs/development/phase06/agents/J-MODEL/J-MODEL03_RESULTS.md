@@ -59,7 +59,7 @@ the model actually concurrent on one machine; long soak (> 20 cycles).
   reaches `OrtGetApiBase` only via `runtime_symbol`; exact model pin (package + version + manifest + ONNX content);
   verified bytes re-hashed before the runtime sees them; no unrestricted loading.
 - I1 packaging reproducibility: **PASS** (model data package and runtime payload byte-identical when rebuilt).
-- I2 independent static ORT rebuild (job `ortrebuild` of run 48616018911): **see I2 below** (running at checkpoint 3).
+- I2 independent static ORT rebuild: **not bit-identical**; `.text`/`.data`/imports identical, `.rdata` + timestamp differ (see I2).
 - No weights or runtime binaries left the runner.
 
 ## C — Quality (no new search)
@@ -70,8 +70,23 @@ the model actually concurrent on one machine; long soak (> 20 cycles).
 | R4 (carried) | official vs static runtime on 321 cases | bit-identical (run 48593536597) | carried |
 Human Persian quality acceptance: **OPEN**, separately tracked (#58 / owner review).
 
-## I2 — independent static ORT rebuild
-RUNNING at checkpoint 3; result appended when the job finishes.
+## I2 — independent static ORT rebuild (informational, reported as found)
+Job `ortrebuild` of run 48616018911, success; artefact `semantic-model-ortrebuild` id 16445069266
+`sha256:072945f4d5f1f4d9936ee4cba9e79040ffc32d6a52ac4c1c9bec5c8f196ee72a`. Same tag commit `fab30a46…`, deps.txt
+`55d7f2e1…`, VS 18.12.12412.261, MSVC 14.52.37025, same flags, no cache; build 47.6 min.
+| Item | Accepted (J-MODEL02) | Rebuild |
+|---|---|---|
+| `onnxruntime.dll` SHA-256 | `5ce3f3fa…3794` | `ffdff52f6bbc4a9f4271e01aec3856c67bcd0081ce70f7ffbbf1e04ba320710a` |
+| size | 24 409 600 B | 24 409 600 B |
+| bit-identical | — | **no** |
+| PE TimeDateStamp | 1796919194 | 1796930084 |
+| sections identical | — | `.text`, `.data`, `.pdata`, `_RDATA`, `.fptable`, `.rsrc`, `.reloc` **identical**; `.rdata` **differs** |
+| import table | — | identical |
+**I2: NOT bit-reproducible; code and data sections reproduce exactly.** The `.rdata` difference is most likely the
+debug directory (CodeView PDB GUID/age and timestamp), which MSVC writes per build without `/Brepro` — inferred, not
+verified byte by byte. Consequence for D4: the production identity is the one accepted built artefact
+(`5ce3f3fa…3794`), not "whatever a rebuild produces"; a deterministic rebuild would need `/Brepro` (+ path mapping),
+i.e. a new artefact and new identity — not done here.
 
 ## E — Consolidation trial (Rules-only Subtitle source)
 Trial merge commit `ef6a5521ee0297bcef5388f1ad76f4e08ab63c5e` on branch `trial/ph06-j-model03-consolidation`

@@ -14,6 +14,12 @@ option(DIR_BUILD_TESTS "Build the Director test harnesses" ON)
 set(D3_R3D_DIR "" CACHE PATH "R3D source checkout (with external/raylib submodule)")
 set(DIR_BUILD_INFO "local" CACHE STRING "build identifier embedded in the module")
 set(DIR_ENGINE_VERSION "0.6.0" CACHE STRING "bb.director module version (SemVer)")
+# PH05-DS-I01 (engineering admission candidate, contracts/proposals/director_view_v1): declare director_view@1 in the
+# descriptor, query() and the signed manifest. OFF reproduces 0.6.0 exactly; ON is only valid with a version > 0.6.0.
+option(DIR_ADVERTISE_VIEW "Advertise director_view@1 (engineering admission candidate; needs DIR_ENGINE_VERSION > 0.6.0)" OFF)
+if(DIR_ADVERTISE_VIEW AND DIR_ENGINE_VERSION VERSION_LESS_EQUAL "0.6.0")
+  message(FATAL_ERROR "DIR_ADVERTISE_VIEW needs a new immutable identity (> 0.6.0); 0.6.0 is the accepted artifact and is never re-emitted")
+endif()
 
 get_filename_component(BB_REPO ${CMAKE_CURRENT_SOURCE_DIR}/../.. ABSOLUTE)
 include(cmake/DirectorDeps.cmake)
@@ -42,12 +48,12 @@ endif()
 # engine object compiled twice: into the DLL (exported entry) and into a static lib for in-process harnesses
 add_library(bb_director SHARED src/engine/dir_engine.c src/engine/dir_view.c)
 set_target_properties(bb_director PROPERTIES ${DIR_C99} C_VISIBILITY_PRESET hidden PREFIX "")
-target_compile_definitions(bb_director PRIVATE BBF_BUILDING_MODULE DIR_BUILD_INFO="${DIR_BUILD_INFO}" DIR_ENGINE_VERSION="${DIR_ENGINE_VERSION}")
+target_compile_definitions(bb_director PRIVATE BBF_BUILDING_MODULE DIR_BUILD_INFO="${DIR_BUILD_INFO}" DIR_ENGINE_VERSION="${DIR_ENGINE_VERSION}" $<$<BOOL:${DIR_ADVERTISE_VIEW}>:DIR_ADVERTISE_VIEW>)
 target_compile_options(bb_director PRIVATE ${DIR_WARN})
 target_link_libraries(bb_director PRIVATE bb3d_core)
 add_library(bb_director_static STATIC src/engine/dir_engine.c src/engine/dir_view.c)
 set_target_properties(bb_director_static PROPERTIES ${DIR_C99})
-target_compile_definitions(bb_director_static PRIVATE DIR_BUILD_INFO="${DIR_BUILD_INFO}" DIR_ENGINE_VERSION="${DIR_ENGINE_VERSION}")
+target_compile_definitions(bb_director_static PRIVATE DIR_BUILD_INFO="${DIR_BUILD_INFO}" DIR_ENGINE_VERSION="${DIR_ENGINE_VERSION}" $<$<BOOL:${DIR_ADVERTISE_VIEW}>:DIR_ADVERTISE_VIEW>)
 target_compile_options(bb_director_static PRIVATE ${DIR_WARN})
 target_link_libraries(bb_director_static PUBLIC bb3d_core)
 

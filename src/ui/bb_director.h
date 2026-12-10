@@ -1,0 +1,127 @@
+/* Director Studio model and host binding (PH05-DS-I01; owner: Director Studio task, compiled into B-UI's bb_ui only in the
+ * isolated engineering configuration -DBB_ENG_DIRECTOR_STUDIO=ON). Main (UI) thread unless stated otherwise.
+ *
+ * Everything the Studio shows comes from the real product services:
+ *   - the engine is the CANONICAL packaged bb.director DLL loaded by the real native host (bbf_host_load through the
+ *     package manager's trust gate); the Studio table is resolved with bbf_host_require("director_view@1") on the UI
+ *     thread, and every session call (open / render / pick / edit / commit / close) runs as a host job of
+ *     "bb.director" (bbf_host_submit), one at a time, so the host counts it as the module's work;
+ *   - the scene's asset packs are leased by the engine through the host's verified asset services (no adapter);
+ *   - persistence is the admitted storage contract only: a domain.v1 `document` entity (doc_kind "director_scene",
+ *     schema "blueberry.director_scene.v1", body = the scene) attached to a content item, written with
+ *     bbf_entity_create / bbf_entity_update against the exact (rev, sha256) base the Studio opened (stale ->
+ *     BBF_E_CONFLICT, nothing written), plus verified package pins (bbf_pin_add_verified, holder "content");
+ *   - frames: producer-owned BGRA8 premultiplied bbf_video_frame, copied into the viewport texture on the UI thread and
+ *     released exactly once there (counters below); picking uses the coordinates of the displayed frame and only while
+ *     the displayed frame IS the session's last orbit frame. */
+#ifndef BB_DIRECTOR_H
+#define BB_DIRECTOR_H
+#include "bbf/bbf_core.h"
+#include <stdint.h>
+#include <stddef.h>
+
+#define BB_DS_MAX_OBJ 48
+#define BB_DS_MAX_SHOT 24
+#define BB_DS_MAX_PACK 8
+#define BB_DS_MAX_SCENES 64
+#define BB_DS_LIGHTS 3
+
+/* overall state of the Studio page */
+enum {
+    BB_DS_NO_HOST = 0,          /* no native host / package manager in this run */
+    BB_DS_NOT_INSTALLED,        /* bb.director with director_view@1 is not installed (engineering kit may install it) */
+    BB_DS_ENGINE_UNAVAILABLE,   /* installed but the host refused it (load / table / admission): reason in err */
+    BB_DS_NO_WORKSPACE,         /* no workspace / brand open */
+    BB_DS_NO_SCENE,             /* engine ready, no scene open: the scene list */
+    BB_DS_OPENING,              /* a session is being opened (assets leased on a host job) */
+    BB_DS_READY,                /* a session is open */
+    BB_DS_OPEN_FAILED           /* the last open was refused: open_status / err (NOT_FOUND vs VERIFY distinct) */
+};
+/* one pinned pack of the open scene, as the package manager reports it now */
+enum { BB_PACK_OK = 0, BB_PACK_NOT_INSTALLED, BB_PACK_OTHER_VERSION, BB_PACK_MISMATCH, BB_PACK_UNKNOWN };
+
+typedef struct bb_ds_obj { char id[72], asset[72]; double pos[3], rot[3]; } bb_ds_obj;
+typedef struct bb_ds_shot { char id[72]; double pos[3], target[3], fov; int order; } bb_ds_shot;
+typedef struct bb_ds_pack { char id[129], version[65], sha256[65], installed_version[65]; int state; } bb_ds_pack;
+typedef struct bb_ds_light { double pos[3], intensity, cct; int enabled, edited; } bb_ds_light;
+typedef struct bb_ds_scene_row { char id[37], content_id[37], title[160], sha256[65]; long long rev, scene_rev; } bb_ds_scene_row;
+
+typedef struct bb_ds {
+    int state;
+    int open_status;                 /* bbf status of the last refused open (BBF_E_NOT_FOUND / BBF_E_VERIFY / ...) */
+    int last_status;                 /* bbf status of the last operation (render / edit / save ...) */
+    char err[400];                   /* engineering detail for the log / evidence (the UI shows localised text) */
+    char engine_version[32];
+    int busy;                        /* a session job is in flight */
+    const char *busy_what;           /* i18n key of what it is doing */
+    int install_running, install_status;
+    /* scene list of the open workspace */
+    bb_ds_scene_row scenes[BB_DS_MAX_SCENES];
+    int nscenes, scenes_status;
+    /* the open scene (mirror of the session, updated on every accepted edit) */
+    char scene_id[37], content_id[37], title[160];
+    long long scene_rev;             /* revision inside the scene (engine) */
+    long long doc_rev;               /* storage revision of the document entity the session was opened from (0: unsaved) */
+    char doc_sha[65];                /* its sha256 (exact base of the next save) */
+    bb_ds_obj obj[BB_DS_MAX_OBJ];
+    int nobj;
+    bb_ds_shot shot[BB_DS_MAX_SHOT];
+    int nshot;
+    bb_ds_pack pack[BB_DS_MAX_PACK];
+    int npack;
+    bb_ds_light light[BB_DS_LIGHTS];
+    int lights_edited;               /* session-only lighting edits exist (DS-08: never saved, said so) */
+    int dirty;                       /* accepted edits not saved */
+    int selected;                    /* object index or -1 */
+    int selected_shot;               /* shot index or -1 */
+    int view_shot;                   /* -1 orbit (perspective), else the shot shown in the viewport */
+    float yaw, pitch, dist;          /* orbit */
+    /* viewport frame (orbit or shot) and the shot preview, as RGBA copies for the UI texture */
+    uint64_t vp_tex, pv_tex;         /* cui_texture (opaque) */
+    int vp_w, vp_h, pv_w, pv_h;      /* size of what the textures hold */
+    int vp_is_orbit;                 /* the displayed viewport frame is an orbit frame */
+    uint64_t vp_seq;                 /* render sequence of the displayed viewport frame */
+    uint64_t orbit_seq;              /* sequence of the session's last orbit render (pick target) */
+    int want_w, want_h;              /* viewport size the UI asked for (pixels) */
+    char pv_shot[72];                /* shot the preview shows */
+    /* last save */
+    int save_status;
+    long long saved_rev;             /* storage revision the last save created */
+    int pins_status, pins_added;
+    /* counters (tests / evidence) */
+    unsigned frames_received, frames_released, renders, picks, edits_ok, edits_refused, opens, closes, saves, conflicts;
+    unsigned stale_picks;
+} bb_ds;
+
+const bb_ds *bb_ds_get(void);
+/* once per frame on the UI thread: binds the host and the open workspace, completes the finished job, starts the next.
+ * ui is the cui_ctx* the textures belong to (NULL: headless model tests; frames are still copied and released). Returns
+ * 1 while work is pending (the shell asks for a timed wake). */
+int bb_ds_poll(void *ui, void *host /* bbf_host* */, void *jobs /* bbf_jobs* */);
+/* user actions (each returns BBF_OK when accepted, or why it is refused; the work runs on the next poll) */
+int bb_ds_install_engineering(void);              /* engineering kit only: trust the TEST key and import the packages */
+int bb_ds_refresh_scenes(void);
+int bb_ds_new_scene(const char *title);           /* creates a content item + an unsaved scene and opens it */
+int bb_ds_open_scene(const char *scene_doc_id);   /* opens the stored head */
+void bb_ds_orbit(float dyaw, float dpitch, float dzoom);
+void bb_ds_viewport(int w, int h);
+void bb_ds_view(int shot_index);                  /* -1 perspective orbit, else show that shot in the viewport */
+int bb_ds_pick(float fx, float fy);               /* coordinates in the DISPLAYED frame's pixels */
+int bb_ds_select(int obj_index);
+int bb_ds_move(int obj_index, const double pos[3], const double rot[3]);
+int bb_ds_set_shot(int shot_index, const double pos[3], const double target[3], double fov);
+int bb_ds_preview(int shot_index);
+int bb_ds_set_light(int index, const double pos[3], double intensity, double cct, int enabled);
+int bb_ds_save(void);                             /* manual save (DS-06) */
+int bb_ds_reopen(void);                           /* discard the session, open the stored head again */
+int bb_ds_close(void);                            /* close the session (back to the scene list) */
+/* bounded: closes the session and waits until no Studio job runs (workspace switch, shutdown); BBF_E_BUSY on timeout */
+int bb_ds_quiesce(int timeout_ms);
+void bb_ds_forget_textures(void);                 /* the CUI context that owned them is gone */
+/* tests: run polls until idle (no job, nothing queued) or timeout; returns 1 idle */
+int bb_ds_wait_idle(void *ui, int timeout_ms);
+/* tests: RGBA copy of the displayed viewport frame (borrowed until the next poll) */
+const uint8_t *bb_ds_viewport_rgba(int *w, int *h);
+/* i18n key of a status for the user (NOT_FOUND / VERIFY / BUSY / CONFLICT ... each distinct) */
+const char *bb_ds_status_key(int status);
+#endif

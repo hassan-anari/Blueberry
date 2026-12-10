@@ -53,13 +53,23 @@ struct bbf_module_inst {
     volatile int cancel_all_flag;   /* set by cancel_all(), cleared when no call runs */
 };
 
-/* ------------------------------------------------------------------ manifest */
+/* ------------------------------------------------------------------ manifest
+ * PH05-DS-I01: with DIR_ADVERTISE_VIEW the signed manifest and the descriptor also declare director_view@1 (struct table:
+ * no operations, no features; table_min_size = 8 + 7 pointers). Without it both are byte-identical to 0.6.0. */
+#ifdef DIR_ADVERTISE_VIEW
+#define DIR_VIEW_PROVIDES ",{\"id\":\"director_view@1\",\"table_abi\":1,\"table_min_size\":" DIR_VIEW_MIN_SIZE_STR ",\"features\":[],\"operations\":[]}"
+#define DIR_PROVIDES_LIST "director@1,director_view@1"
+#else
+#define DIR_VIEW_PROVIDES ""
+#define DIR_PROVIDES_LIST BBF_CAP_DIRECTOR_V1
+#endif
 static const char *const OPS[] = BBF_DIRECTOR_OPS;
 static char *make_manifest(void) {
     dir_buf b; dir_buf_init(&b);
     dir_buf_printf(&b, "{\"schema\":\"blueberry.engine_manifest.v1\",\"module_id\":\"%s\",\"version\":\"%s\",\"module_abi\":1,"
                        "\"core_api\":{\"min\":%d,\"max\":%d},\"provides\":[{\"id\":\"%s\",\"table_abi\":%d,\"table_min_size\":%d,"
-                       "\"features\":[\"preview\",\"shot_list\",\"cancel\",\"progress\",\"preview_warnings\"],\"operations\":[\"%s\",\"%s\",\"%s\"]}],"
+                       "\"features\":[\"preview\",\"shot_list\",\"cancel\",\"progress\",\"preview_warnings\"],\"operations\":[\"%s\",\"%s\",\"%s\"]}"
+                       DIR_VIEW_PROVIDES "],"
                        "\"requires\":[],\"optional_packages\":[{\"package_id\":\"bb.materials.core\",\"purpose\":\"assets\"},"
                        "{\"package_id\":\"bb.assets.interior\",\"purpose\":\"assets\"},{\"package_id\":\"bb.director.gpu.r3d\",\"purpose\":\"runtime\"}],"
                        "\"threading\":{\"max_concurrent_jobs\":2,\"uses_gpu\":false},\"license\":\"MIT\",\"consumes\":[\"asset-pack\"]}",
@@ -476,6 +486,11 @@ static void destroy(bbf_module_inst *m) {
 static const void *query(bbf_module_inst *m, const char *cap) {
     (void)m;
     if (cap && !strcmp(cap, BBF_CAP_DIRECTOR_V1)) return &DIRECTOR_TABLE;
+#ifdef DIR_ADVERTISE_VIEW
+    /* PH05-DS-I01 engineering admission candidate (CONTRACT_DELTA §9, contracts/proposals/director_view_v1): only a build
+     * with -DDIR_ADVERTISE_VIEW=ON (bb.director >= 0.7.0) hands out the Studio table; 0.6.0 is never rebuilt this way */
+    if (cap && !strcmp(cap, BBF_CAP_DIRECTOR_VIEW_V1)) return dir_view_v1();
+#endif
     return NULL;
 }
 static int active_work(bbf_module_inst *m) { return m ? m->running + g_outstanding_buffers + dir_view_open_sessions(m) + dir_view_live_frames() : 0; }
@@ -493,7 +508,7 @@ static void resources(bbf_module_inst *m, bbf_mod_resources *out) {
 
 static const bbf_module_desc DESC = {
     BBF_MODULE_ABI, (uint32_t)sizeof(bbf_module_desc), DIR_MODULE_ID, DIR_ENGINE_VERSION, BBF_CORE_API_VERSION, BBF_CORE_API_VERSION,
-    BBF_CAP_DIRECTOR_V1, "", create, destroy, query, active_work, cancel_all, resources
+    DIR_PROVIDES_LIST, "", create, destroy, query, active_work, cancel_all, resources
 };
 
 BBF_MODULE_EXPORT const bbf_module_desc *bbf_module_entry(uint32_t host_abi) { return host_abi == BBF_MODULE_ABI ? &DESC : NULL; }

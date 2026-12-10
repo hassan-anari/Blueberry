@@ -80,12 +80,15 @@ def main():
     a.add_argument("--engine-entry", default="bb_director.dll", help="entry file name inside the engine package")
     a.add_argument("--out", required=True)
     a.add_argument("--source-sha", default="")
+    a.add_argument("--task", default="PH05-M01/M02",
+                   help="provenance.task recorded in every manifest this run signs (QA03 Q3-02: the producing task; 0.6.0 and "
+                        "earlier keep their historical value, they are never re-signed)")
     a.add_argument("--packs-source-sha", default=None,
                    help="provenance source_sha recorded in the asset-pack manifests (default --source-sha). PH05-M02: asset packs "
                         "keep one immutable identity per id@version, so they are re-produced with the revision that defined them")
     o = a.parse_args()
     out = pathlib.Path(o.out); out.mkdir(parents=True, exist_ok=True)
-    prov = {"repository": "hassan-anari/Blueberry", "source_sha": o.source_sha, "task": "PH05-M01/M02", "signing": "TEST ONLY (test-director-ci)"}
+    prov = {"repository": "hassan-anari/Blueberry", "source_sha": o.source_sha, "task": o.task, "signing": "TEST ONLY (test-director-ci)"}
     rows = []
     requires = []
     if o.canonical and (o.engine_dll or o.packs):
@@ -109,6 +112,7 @@ def main():
         if cmeta["test_public_key"] != keypair_from_seed(TEST_SEED)[1].hex():
             sys.exit("canonical packages were signed with a different test key")
         requires.append({"id": "bb.director", "version": o.version, "manifest_sha256": row["manifest_sha256"], "archive_sha256": row["archive_sha256"]})
+    caps = ["director@1"]
     if o.engine_dll:
         eng = [(o.engine_entry, pathlib.Path(o.engine_dll).read_bytes())] + [("licenses/" + pathlib.Path(l).name, pathlib.Path(l).read_bytes()) for l in o.licenses]
         if o.engine_manifest:
@@ -117,8 +121,11 @@ def main():
             if em.get("module_id") != "bb.director" or em.get("version") != o.version:
                 sys.exit(f"engine manifest names {em.get('module_id')}@{em.get('version')}, package is bb.director@{o.version}")
             eng.append(("engine.manifest.json", emb))
+            # the package manifest's capabilities equal the engine manifest's provides (N-12); PH05-DS-I01 0.7.0 adds
+            # director_view@1 there only when the engine was built with DIR_ADVERTISE_VIEW
+            caps = [p["id"] for p in em.get("provides", [])] or caps
         rows.append(build(out, "bb.director", o.version, "director-engine", "native", eng, "MIT", prov, [o.platform],
-                          {"module_abi": 1, "entry": o.engine_entry, "capabilities": ["director@1"], "locales": ["any"],
+                          {"module_abi": 1, "entry": o.engine_entry, "capabilities": caps, "locales": ["any"],
                            "title": {"en": "Director 3D engine (CPU)", "fa": "موتور کارگردان سه‌بعدی"}}))
     if o.gpu_dll:
         gpu = [("bb3d_gpu_r3d.dll", pathlib.Path(o.gpu_dll).read_bytes())] + [("licenses/" + pathlib.Path(l).name, pathlib.Path(l).read_bytes()) for l in o.gpu_licenses]
@@ -136,6 +143,8 @@ def main():
         pj = json.loads((pdir / "pack.json").read_text(encoding="utf-8"))
         if pj.get("id") != pid or pj.get("version") != pdir.name:
             sys.exit(f"{pdir}: pack.json id/version {pj.get('id')}@{pj.get('version')} differs from its directory")
+        # PH05-DS-I01: the accepted packs 1.0.1 keep their one immutable identity, so their provenance keeps the task that
+        # defined them ("PH05-M01/M02") whatever --task this run records for a new engine version
         # F2: package-manifest schema 1 allows no undeclared top-level keys; the asset-content identity (SHA-256 of
         # pack.json, the value scenes pin) is recorded inside the free-form "provenance" object instead
         extra = {"title": pj.get("title", {})}
@@ -146,7 +155,7 @@ def main():
         if deps:
             extra["dependencies"] = deps
         rows.append(build(out, pid, pj["version"], "asset-pack", "asset", tree(pdir), pj.get("license", "CC0-1.0"),
-                          dict(prov, source_sha=o.packs_source_sha if o.packs_source_sha is not None else o.source_sha, inventory=pj.get("provenance"), pack_identity_sha256=sha((pdir / "pack.json").read_bytes())), ["any"], extra))
+                          dict(prov, task="PH05-M01/M02", source_sha=o.packs_source_sha if o.packs_source_sha is not None else o.source_sha, inventory=pj.get("provenance"), pack_identity_sha256=sha((pdir / "pack.json").read_bytes())), ["any"], extra))
     (out / "packages.json").write_text(json.dumps({"test_key_id": TEST_KEY_ID, "test_public_key": keypair_from_seed(TEST_SEED)[1].hex(), "packages": rows, **({"requires": requires} if requires else {})}, indent=1) + "\n", encoding="utf-8")
     sums = "".join(f"{sha((out / f).read_bytes())}  {f}\n" for f in sorted(os.listdir(out)) if f != "SHA256SUMS.txt")
     (out / "SHA256SUMS.txt").write_text(sums, encoding="utf-8")

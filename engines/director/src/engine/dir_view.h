@@ -45,6 +45,14 @@ typedef struct bbf_director_view_v1 {
 } bbf_director_view_v1;
 #endif
 
+/* minimum table size of director_view@1 on this target (abi,size + 7 function pointers), as text for the manifest */
+#include <stdint.h>
+#if UINTPTR_MAX > 0xFFFFFFFFu
+#define DIR_VIEW_MIN_SIZE_STR "64"
+#else
+#define DIR_VIEW_MIN_SIZE_STR "36"
+#endif
+
 /* the engine's table (static, valid for the process); NOT returned by query() until the owner adopts §9 */
 const bbf_director_view_v1 *dir_view_v1(void);
 /* lifecycle accounting used by dir_engine.c */

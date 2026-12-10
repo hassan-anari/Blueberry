@@ -8,6 +8,9 @@
  * (apps/foundation_lab.c @ e078bf7): only the CUI frame/headless-render pattern (sw renderer + viewport); no Lab
  * composition is reused as product UI. */
 #include "bb_shell_priv.h"
+#ifdef BB_ENG_DIRECTOR_STUDIO
+#include "bb_director.h"
+#endif
 #include <cui/cui_render.h>
 #if defined(BB_UI_WIN32)
 #include <cui/cui_app.h>
@@ -384,7 +387,11 @@ static void sidebar(bb_shell *sh) {
                                    !strcmp(active, n->key), n->disabled != 0, collapsed != 0)) {
                         bbf_error e;
                         const char *target = n->target;
+#ifdef BB_ENG_DIRECTOR_STUDIO
+                        if (!strcmp(n->key, "director")) bb_router_navigate_id(&sh->st->router, "DIR-03", NULL, 0, &e);   /* PH05-DS-I01 */
+#else
                         if (!strcmp(n->key, "director")) bb_router_navigate_id(&sh->st->router, "DIR-01", NULL, 0, &e);
+#endif
                         else bb_router_navigate_path(&sh->st->router, target, &e);
                     }
                 }
@@ -552,6 +559,9 @@ static void content(bb_shell *sh) {
             else if (sh->st->router.state[i] == BBF_ROUTE_AVAILABLE && !strcmp(bb_router_id(i), "AUTH-03")) bb_view_workspaces(sh);
             else if (sh->st->router.state[i] == BBF_ROUTE_AVAILABLE && !strcmp(bb_router_id(i), "PLAN-01")) bb_view_board(sh);
             else if (sh->st->router.state[i] == BBF_ROUTE_AVAILABLE && !strcmp(bb_router_id(i), "PLAN-04")) bb_view_content(sh);
+#ifdef BB_ENG_DIRECTOR_STUDIO
+            else if (sh->st->router.state[i] == BBF_ROUTE_AVAILABLE && !strcmp(bb_router_id(i), "DIR-03")) bb_view_director(sh);
+#endif
             else if (sh->st->router.state[i] == BBF_ROUTE_AVAILABLE && !strcmp(bb_router_id(i), "AUTH-01")) bb_view_account(sh);
             else if (sh->st->router.state[i] == BBF_ROUTE_AVAILABLE && !strcmp(bb_router_id(i), "AUTH-02")) bb_view_recovery(sh);
             else if (sh->st->router.state[i] == BBF_ROUTE_AVAILABLE && !strncmp(bb_router_id(i), "SET-0", 5)) bb_view_settings(sh);
@@ -1171,6 +1181,10 @@ int bb_shell_run(bb_shell *sh, bbf_error *err) {
 
 void bb_shell_destroy(bb_shell *sh) {
     if (!sh) return;
+#ifdef BB_ENG_DIRECTOR_STUDIO
+    bb_ds_quiesce(5000);        /* PH05-DS-I01: close the Studio session while the host still exists */
+    bb_ds_forget_textures();    /* they belong to the CUI context destroyed below */
+#endif
     bb_ops_cancel_all();
     if (sh->ui && !sh->app) cui_destroy(sh->ui);
     if (sh->sw) cui_sw_destroy((cui_sw_renderer *)sh->sw);

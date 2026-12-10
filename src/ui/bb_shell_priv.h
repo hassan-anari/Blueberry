@@ -220,6 +220,9 @@ int bb_ws_dirty(bb_shell *sh);              /* drafts in the workspace / account
 /* PH03-W01 Content Workspace (bb_shell_content.c): PLAN-01 board, PLAN-04 detail on the canonical content model */
 void bb_view_board(bb_shell *sh);           /* PLAN-01 work/board */
 void bb_view_content(bb_shell *sh);         /* PLAN-04 work/content/:id */
+#ifdef BB_ENG_DIRECTOR_STUDIO
+void bb_view_director(bb_shell *sh);        /* PH05-DS-I01 DIR-03 Director Studio (engineering configuration only) */
+#endif
 /* open PLAN-04 on an exact content id; rev > 0 = the revision the opener displayed (a mismatch is reported) */
 void bb_content_request(bb_shell *sh, const char *id, long long rev);
 /* tests */

@@ -1,0 +1,924 @@
+/* Director Studio model and host binding (PH05-DS-I01). See bb_director.h. */
+#include "bb_director.h"
+#include "bb_services.h"
+#include "bb_content.h"
+#include "bbf_director_view_v1.h"   /* contracts/proposals/director_view_v1 (admission candidate) */
+#include "bbf/bbf_host.h"
+#include "bbf/bbf_jobs.h"
+#include "bbf/bbf_pkg.h"
+#include "bbf/bbf_crypto.h"
+#include "bbf/bbf_platform.h"
+#include "bbf/bbf_storage.h"
+#include "bbf/bbf_storage_ext.h"
+#include "bbf/bbf_storage_sync.h"
+#include "bbf/bbf_ui.h"
+#include <cui/cui.h>
+#include <cJSON.h>
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define DS_MODULE "bb.director"
+#define DS_MAX_RENDER_W 1600
+#define DS_MAX_RENDER_H 1100
+#define DS_MAX_EDITS 16
+
+static bb_ds g;
+static int g_init;
+
+/* ------------------------------------------------------------------ bound services */
+static bbf_host *g_host;
+static bbf_jobs *g_jobs;
+static const bbf_director_view_v1 *V;
+static bbf_module_inst *g_inst;
+static int g_loads;                      /* module generation the table belongs to */
+static int g_engine_checked;             /* engine resolved for this (pm, host) */
+static uint64_t g_ctx_gen;
+static int g_ctx_have;
+static char g_ws[37], g_brand[37];
+
+/* the open session and its source scene */
+static bbf_director_session *g_sess;
+static char *g_scene_json;               /* scene the session was opened from / last committed (owned) */
+
+/* requests queued on the UI thread, started one at a time */
+static int q_close, q_open, q_vp, q_pv, q_commit, q_pick, q_install;
+static int q_pick_x, q_pick_y;
+static uint64_t q_pick_seq;
+typedef struct ds_edit { char json[600]; int kind, index; double a[3], b[3], c; int en; } ds_edit;
+static ds_edit q_edits[DS_MAX_EDITS];
+static int q_nedits;
+static char *q_open_scene;               /* scene JSON for the queued open (owned) */
+static uint64_t g_seq;
+
+/* the job in flight */
+enum { J_NONE = 0, J_OPEN, J_RENDER, J_PICK, J_EDIT, J_COMMIT, J_CLOSE, J_INSTALL };
+typedef struct ds_job {
+    int op;
+    bbf_job *j;
+    bbf_director_session *s;
+    char *in;                            /* owned input (scene / edit / base ref) */
+    char view[256];
+    int w, h, x, y, target, is_orbit, shot_index;
+    uint64_t seq;
+    int st;
+    char *out;                           /* engine-owned output (free_mem) */
+    bbf_video_frame f;
+    char err[400];
+    volatile int cancel;
+    ds_edit edit;
+    char kit[1024];
+    void *pm;
+} ds_job;
+static ds_job J;
+
+/* RGBA copies of the textures' contents (tests read the viewport one) */
+static uint8_t *g_vp_rgba;
+static size_t g_vp_cap;
+
+static void ds_init(void) {
+    if (g_init) return;
+    memset(&g, 0, sizeof g);
+    g.selected = g.selected_shot = g.view_shot = -1;
+    g.yaw = 35; g.pitch = 28; g.dist = 0;
+    g_init = 1;
+}
+const bb_ds *bb_ds_get(void) { ds_init(); return &g; }
+
+static void cpy(char *d, size_t cap, const char *s) { if (cap) { snprintf(d, cap, "%s", s ? s : ""); } }
+static char *dup(const char *s) { size_t n = s ? strlen(s) + 1 : 1; char *d = (char *)malloc(n); if (d) memcpy(d, s ? s : "", n); return d; }
+static const char *js(const cJSON *o, const char *k) { const cJSON *v = cJSON_GetObjectItemCaseSensitive(o, k); return cJSON_IsString(v) ? v->valuestring : NULL; }
+static double jn(const cJSON *o, const char *k, double def) { const cJSON *v = cJSON_GetObjectItemCaseSensitive(o, k); return cJSON_IsNumber(v) ? v->valuedouble : def; }
+static int jv3(const cJSON *o, const char *k, double out[3]) {
+    const cJSON *a = cJSON_GetObjectItemCaseSensitive(o, k); int i;
+    if (!cJSON_IsArray(a) || cJSON_GetArraySize(a) != 3) return -1;
+    for (i = 0; i < 3; i++) { const cJSON *e = cJSON_GetArrayItem(a, i); if (!cJSON_IsNumber(e)) return -1; out[i] = e->valuedouble; }
+    return 0;
+}
+
+const char *bb_ds_status_key(int st) {
+    switch (st) {
+    case BBF_OK: return "ds.st.ok";
+    case BBF_E_NOT_FOUND: return "ds.st.not_found";
+    case BBF_E_VERIFY: return "ds.st.verify";
+    case BBF_E_UNAVAILABLE: return "ds.st.unavailable";
+    case BBF_E_BUSY: return "ds.st.busy";
+    case BBF_E_CONFLICT: return "ds.st.conflict";
+    case BBF_E_FORMAT: return "ds.st.format";
+    case BBF_E_ARG: return "ds.st.arg";
+    case BBF_E_UNSUPPORTED: return "ds.st.unsupported";
+    case BBF_CANCELLED: return "ds.st.cancelled";
+    case BBF_E_STATE: return "ds.st.state";
+    default: return "ds.st.other";
+    }
+}
+
+/* ------------------------------------------------------------------ context */
+static const bbf_ui_context *ctx(void) { return bb_services_context(); }
+static bbf_pkgmgr *pm(void) { const bbf_ui_context *c = ctx(); return c ? c->pkgmgr : NULL; }
+static int scope(bbf_scope *sc) {
+    const bbf_ui_context *c = ctx();
+    memset(sc, 0, sizeof *sc);
+    if (!c || !c->workspace || !c->scope.brand_id[0]) return -1;
+    *sc = c->scope;
+    return 0;
+}
+static bbf_store *store(void) { const bbf_ui_context *c = ctx(); return c ? c->workspace : NULL; }
+
+/* ------------------------------------------------------------------ pack identity (package manager, now) */
+static int pack_sha(const char *dir, char out[65]) {
+    char p[1200]; uint64_t n = 0;
+    out[0] = 0;
+    if (!dir || !dir[0]) return -1;
+    snprintf(p, sizeof p, "%s/pack.json", dir);
+    if (bbf_sha256_file(p, out, &n) == BBF_OK) return 0;
+    snprintf(p, sizeof p, "%s/payload/pack.json", dir);
+    return bbf_sha256_file(p, out, &n) == BBF_OK ? 0 : -1;
+}
+static void packs_refresh(void) {
+    int i;
+    for (i = 0; i < g.npack; i++) {
+        bb_ds_pack *p = &g.pack[i];
+        char ver[65] = "", dir[1024] = "", sha[65];
+        p->installed_version[0] = 0;
+        if (!pm()) { p->state = BB_PACK_UNKNOWN; continue; }
+        if (bbf_pkg_active(pm(), p->id, ver, sizeof ver, dir, sizeof dir) != 1) { p->state = BB_PACK_NOT_INSTALLED; continue; }
+        cpy(p->installed_version, sizeof p->installed_version, ver);
+        if (strcmp(ver, p->version)) { p->state = BB_PACK_OTHER_VERSION; continue; }
+        p->state = pack_sha(dir, sha) == 0 && !strcmp(sha, p->sha256) ? BB_PACK_OK : BB_PACK_MISMATCH;
+    }
+}
+
+/* ------------------------------------------------------------------ scene mirror */
+static void lights_default(double w, double d, double h) {
+    static const double P[3][3] = { { -0.30, -0.35, 0.72 }, { 0.32, -0.30, 0.60 }, { 0.10, 0.40, 0.85 } };
+    static const double I[3] = { 1.0, 0.45, 0.55 }, K[3] = { 5600, 5200, 4800 };
+    int i;
+    if (h <= 0) h = 3;
+    for (i = 0; i < BB_DS_LIGHTS; i++) {
+        g.light[i].pos[0] = P[i][0] * w; g.light[i].pos[1] = P[i][1] * d; g.light[i].pos[2] = P[i][2] * h;
+        g.light[i].intensity = I[i]; g.light[i].cct = K[i]; g.light[i].enabled = 1; g.light[i].edited = 0;
+    }
+    g.lights_edited = 0;
+}
+static int mirror_load(const char *scene_json) {
+    cJSON *s = scene_json ? cJSON_Parse(scene_json) : NULL, *a, *e, *room;
+    const cJSON *t;
+    if (!cJSON_IsObject(s)) { cJSON_Delete(s); return -1; }
+    cpy(g.scene_id, sizeof g.scene_id, js(s, "scene_id"));
+    cpy(g.content_id, sizeof g.content_id, js(s, "content_id"));
+    g.scene_rev = (long long)jn(s, "revision", 0);
+    t = cJSON_GetObjectItemCaseSensitive(s, "title");
+    g.title[0] = 0;
+    if (cJSON_IsObject(t)) cpy(g.title, sizeof g.title, js(t, "en") && js(t, "en")[0] ? js(t, "en") : js(t, "fa"));
+    g.nobj = g.nshot = g.npack = 0;
+    a = cJSON_GetObjectItemCaseSensitive(s, "objects");
+    cJSON_ArrayForEach(e, a) {
+        bb_ds_obj *o;
+        if (g.nobj >= BB_DS_MAX_OBJ) break;
+        o = &g.obj[g.nobj];
+        memset(o, 0, sizeof *o);
+        cpy(o->id, sizeof o->id, js(e, "id")); cpy(o->asset, sizeof o->asset, js(e, "asset"));
+        jv3(e, "pos", o->pos); jv3(e, "rot", o->rot);
+        g.nobj++;
+    }
+    a = cJSON_GetObjectItemCaseSensitive(s, "shots");
+    cJSON_ArrayForEach(e, a) {
+        const cJSON *cam = cJSON_GetObjectItemCaseSensitive(e, "camera");
+        bb_ds_shot *h;
+        if (g.nshot >= BB_DS_MAX_SHOT) break;
+        h = &g.shot[g.nshot];
+        memset(h, 0, sizeof *h);
+        cpy(h->id, sizeof h->id, js(e, "id"));
+        h->order = (int)jn(e, "order", g.nshot);
+        if (cam) { jv3(cam, "pos", h->pos); jv3(cam, "target", h->target); h->fov = jn(cam, "fov_deg", 50); }
+        g.nshot++;
+    }
+    a = cJSON_GetObjectItemCaseSensitive(s, "asset_packages");
+    cJSON_ArrayForEach(e, a) {
+        bb_ds_pack *p;
+        if (g.npack >= BB_DS_MAX_PACK) break;
+        p = &g.pack[g.npack];
+        memset(p, 0, sizeof *p);
+        cpy(p->id, sizeof p->id, js(e, "package_id")); cpy(p->version, sizeof p->version, js(e, "version"));
+        cpy(p->sha256, sizeof p->sha256, js(e, "sha256"));
+        g.npack++;
+    }
+    room = cJSON_GetObjectItemCaseSensitive(s, "room");
+    lights_default(jn(room, "width", 6), jn(room, "depth", 5), jn(room, "height", 3));
+    cJSON_Delete(s);
+    packs_refresh();
+    return 0;
+}
+static void mirror_clear(void) {
+    g.scene_id[0] = g.content_id[0] = g.title[0] = 0;
+    g.nobj = g.nshot = g.npack = 0;
+    g.selected = g.selected_shot = g.view_shot = -1;
+    g.dirty = g.lights_edited = 0;
+    g.doc_rev = 0; g.doc_sha[0] = 0; g.scene_rev = 0;
+    g.pv_shot[0] = 0;
+    g.save_status = 0; g.saved_rev = 0; g.pins_status = 0; g.pins_added = 0;
+}
+
+/* ------------------------------------------------------------------ worker side */
+static void report(void *u, double f, const char *stage) { (void)u; (void)f; (void)stage; }
+static int install_kit(ds_job *jb) {
+    char p[1200], *txt = NULL; size_t n = 0; cJSON *d, *rows, *r; bbf_error e; int st = BBF_OK, k;
+    static const char *const order[] = { DS_MODULE, "bb.materials.core", "bb.assets.interior" };
+    snprintf(p, sizeof p, "%s/packages.json", jb->kit);
+    if (bbf_read_file(p, &txt, &n) != BBF_OK) { snprintf(jb->err, sizeof jb->err, "engineering kit not found (%.300s)", p); return BBF_E_NOT_FOUND; }
+    d = cJSON_Parse(txt); bbf_free(txt);
+    if (!cJSON_IsObject(d)) { cJSON_Delete(d); snprintf(jb->err, sizeof jb->err, "kit packages.json unreadable"); return BBF_E_FORMAT; }
+    memset(&e, 0, sizeof e);
+    /* TEST trust key of the engineering kit (only a test-trust build accepts it; production refuses: F-04) */
+    st = bbf_pkg_trust_add((bbf_pkgmgr *)jb->pm, js(d, "test_key_id"), js(d, "test_public_key"), "native,asset", &e);
+    if (st != BBF_OK && st != BBF_E_CONFLICT) { snprintf(jb->err, sizeof jb->err, "trust: %.300s", e.message); cJSON_Delete(d); return st; }
+    st = BBF_OK;
+    rows = cJSON_GetObjectItemCaseSensitive(d, "packages");
+    for (k = 0; k < 3 && st == BBF_OK; k++) {
+        cJSON_ArrayForEach(r, rows) {
+            const char *id = js(r, "id"), *ver = js(r, "version");
+            char have[65] = "";
+            if (!id || strcmp(id, order[k])) continue;
+            if (bbf_pkg_active((bbf_pkgmgr *)jb->pm, id, have, sizeof have, NULL, 0) == 1 && ver && !strcmp(have, ver)) continue;
+            memset(&e, 0, sizeof e);
+            st = bbf_pkg_import((bbf_pkgmgr *)jb->pm, jb->kit, id, ver, NULL, &e);
+            if (st != BBF_OK) snprintf(jb->err, sizeof jb->err, "import %.40s %.20s: %.300s", id, ver ? ver : "?", e.message);
+            break;
+        }
+    }
+    cJSON_Delete(d);
+    return st;
+}
+static int job_fn(bbf_job *bj, void *arg) {
+    ds_job *jb = (ds_job *)arg;
+    bbf_progress pg;
+    (void)bj;
+    pg.user = jb; pg.report = report; pg.cancel = &jb->cancel;
+    switch (jb->op) {
+    case J_OPEN: jb->s = NULL; jb->st = V->open(g_inst, jb->in, &jb->s, jb->err, sizeof jb->err); break;
+    case J_RENDER:
+        memset(&jb->f, 0, sizeof jb->f); jb->f.abi = 1; jb->f.size = (uint32_t)sizeof jb->f;
+        jb->st = V->render(jb->s, jb->view, jb->w, jb->h, BBF_PIX_BGRA8_PREMUL, &pg, &jb->f);
+        break;
+    case J_PICK: jb->st = V->pick(jb->s, "{}", jb->x, jb->y, &jb->out); break;
+    case J_EDIT: jb->st = V->edit(jb->s, jb->in, &jb->out); break;
+    case J_COMMIT: jb->st = V->commit(jb->s, jb->in, &jb->out); break;
+    case J_CLOSE: V->close(jb->s); jb->st = BBF_OK; break;
+    case J_INSTALL: jb->st = install_kit(jb); break;
+    default: jb->st = BBF_E_ARG;
+    }
+    return BBF_OK;
+}
+static int submit(int op, const char *title) {
+    bbf_error e; memset(&e, 0, sizeof e);
+    J.op = op; J.st = -999; J.out = NULL; J.err[0] = 0; J.cancel = 0;
+    if (op == J_INSTALL) J.j = g_jobs ? bbf_job_submit(g_jobs, "director-studio", title, job_fn, &J, &e) : NULL;
+    else J.j = bbf_host_submit(g_host, DS_MODULE, title, job_fn, &J, &e);
+    if (!J.j) {
+        g.last_status = e.code ? e.code : BBF_E_STATE;
+        cpy(g.err, sizeof g.err, e.message);
+        free(J.in); J.in = NULL; J.op = J_NONE;
+        return g.last_status;
+    }
+    g.busy = 1;
+    return BBF_OK;
+}
+
+/* ------------------------------------------------------------------ frames -> UI texture (exactly-once release) */
+static void take_frame(void *ui, bbf_video_frame *f, int target) {
+    int w = f->width, h = f->height, y, x;
+    size_t need = (size_t)w * (size_t)h * 4;
+    uint8_t *dst;
+    g.frames_received++;
+    if (target == 0) {
+        if (g_vp_cap < need) { free(g_vp_rgba); g_vp_rgba = (uint8_t *)malloc(need); g_vp_cap = g_vp_rgba ? need : 0; }
+        dst = g_vp_rgba;
+    } else dst = (uint8_t *)malloc(need);
+    if (dst && f->pixel_format == BBF_PIX_BGRA8_PREMUL && f->planes[0]) {
+        for (y = 0; y < h; y++) {
+            const uint8_t *s = f->planes[0] + (size_t)y * (size_t)f->strides[0];
+            uint8_t *d = dst + (size_t)y * (size_t)w * 4;
+            for (x = 0; x < w; x++, s += 4, d += 4) {   /* BGRA premultiplied -> straight RGBA */
+                unsigned a = s[3];
+                if (a == 255 || a == 0) { d[0] = s[2]; d[1] = s[1]; d[2] = s[0]; }
+                else { d[0] = (uint8_t)((s[2] * 255u + a / 2) / a); d[1] = (uint8_t)((s[1] * 255u + a / 2) / a); d[2] = (uint8_t)((s[0] * 255u + a / 2) / a); }
+                d[3] = (uint8_t)a;
+            }
+        }
+    }
+    if (f->release) { f->release(f); g.frames_released++; }   /* exactly once, right after the copy */
+    memset(f, 0, sizeof *f);
+    if (!dst) return;
+    if (ui) {
+        cui_ctx *c = (cui_ctx *)ui;
+        uint64_t *tex = target == 0 ? &g.vp_tex : &g.pv_tex;
+        int *tw = target == 0 ? &g.vp_w : &g.pv_w, *th = target == 0 ? &g.vp_h : &g.pv_h;
+        if (*tex && (*tw != w || *th != h)) { cui_image_destroy(c, (cui_texture)*tex); *tex = 0; }
+        if (!*tex) *tex = (uint64_t)cui_image_create(c, w, h, dst);
+        else cui_image_update(c, (cui_texture)*tex, 0, 0, w, h, dst, w * 4);
+        cui_request_redraw(c);
+    }
+    if (target == 0) { g.vp_w = w; g.vp_h = h; }
+    else { g.pv_w = w; g.pv_h = h; free(dst); }
+}
+
+/* ------------------------------------------------------------------ storage (admitted document entity) */
+static char *doc_data(const char *scene_json, const char *content_id) {
+    cJSON *d = cJSON_CreateObject(), *body = cJSON_Parse(scene_json);
+    char *t, *r;
+    if (!d || !body) { cJSON_Delete(d); cJSON_Delete(body); return NULL; }
+    cJSON_AddStringToObject(d, "content_id", content_id);
+    cJSON_AddStringToObject(d, "doc_kind", "director_scene");
+    cJSON_AddStringToObject(d, "schema", "blueberry.director_scene.v1");
+    cJSON_AddNullToObject(d, "title");
+    cJSON_AddItemToObject(d, "body", body);
+    t = cJSON_PrintUnformatted(d);
+    cJSON_Delete(d);
+    r = t ? dup(t) : NULL;
+    cJSON_free(t);
+    return r;
+}
+/* the stored head of a scene document: rev, sha and the body as JSON text (owned) */
+static int doc_head(const char *id, long long *rev, char sha[65], char **body, char content_id[37], bbf_error *e) {
+    bbf_scope sc; char *j; cJSON *o, *d;
+    *rev = 0; sha[0] = 0; if (body) *body = NULL; if (content_id) content_id[0] = 0;
+    if (scope(&sc)) return bbf_err(e, BBF_E_UNAVAILABLE, "studio", "no open workspace");
+    j = bbf_entity_get_json(store(), &sc, "document", id, e);
+    if (!j) return e && e->code ? e->code : BBF_E_NOT_FOUND;
+    o = cJSON_Parse(j); bbf_free(j);
+    if (!cJSON_IsObject(o)) { cJSON_Delete(o); return bbf_err(e, BBF_E_FORMAT, "studio", "unreadable document"); }
+    if (cJSON_GetObjectItemCaseSensitive(o, "deleted_at") && !cJSON_IsNull(cJSON_GetObjectItemCaseSensitive(o, "deleted_at"))) { cJSON_Delete(o); return bbf_err(e, BBF_E_NOT_FOUND, "studio", "scene deleted"); }
+    *rev = (long long)jn(o, "rev", 0); cpy(sha, 65, js(o, "sha256"));
+    d = cJSON_GetObjectItemCaseSensitive(o, "data");
+    if (!cJSON_IsObject(d) || !js(d, "doc_kind") || strcmp(js(d, "doc_kind"), "director_scene")) { cJSON_Delete(o); return bbf_err(e, BBF_E_FORMAT, "studio", "not a director scene document"); }
+    if (content_id) cpy(content_id, 37, js(d, "content_id"));
+    if (body) {
+        char *t = cJSON_PrintUnformatted(cJSON_GetObjectItemCaseSensitive(d, "body"));
+        *body = t ? dup(t) : NULL; cJSON_free(t);
+    }
+    cJSON_Delete(o);
+    return BBF_OK;
+}
+int bb_ds_refresh_scenes(void) {
+    bbf_scope sc; bbf_error e; char *j; cJSON *a, *o;
+    ds_init();
+    g.nscenes = 0;
+    memset(&e, 0, sizeof e);
+    if (scope(&sc)) return g.scenes_status = BBF_E_UNAVAILABLE;
+    j = bbf_entity_list_json(store(), &sc, "document", 0, &e);
+    if (!j) return g.scenes_status = e.code ? e.code : BBF_E_DB;
+    a = cJSON_Parse(j); bbf_free(j);
+    cJSON_ArrayForEach(o, a) {
+        const cJSON *d = cJSON_GetObjectItemCaseSensitive(o, "data"), *b, *t;
+        bb_ds_scene_row *r;
+        if (g.nscenes >= BB_DS_MAX_SCENES) break;
+        if (!cJSON_IsObject(d) || !js(d, "doc_kind") || strcmp(js(d, "doc_kind"), "director_scene")) continue;
+        r = &g.scenes[g.nscenes];
+        memset(r, 0, sizeof *r);
+        cpy(r->id, sizeof r->id, js(o, "id")); cpy(r->sha256, sizeof r->sha256, js(o, "sha256"));
+        cpy(r->content_id, sizeof r->content_id, js(d, "content_id"));
+        r->rev = (long long)jn(o, "rev", 0);
+        b = cJSON_GetObjectItemCaseSensitive(d, "body");
+        r->scene_rev = (long long)jn(b, "revision", 0);
+        t = cJSON_GetObjectItemCaseSensitive(b, "title");
+        if (cJSON_IsObject(t)) cpy(r->title, sizeof r->title, js(t, "en") && js(t, "en")[0] ? js(t, "en") : js(t, "fa"));
+        g.nscenes++;
+    }
+    cJSON_Delete(a);
+    return g.scenes_status = BBF_OK;
+}
+/* verified pins (bbf_pin_add_verified) of the scene's packs for its content item; existing live pins are kept */
+static int pin_packs(void) {
+    bbf_scope sc; bbf_error e; char *j; cJSON *a = NULL, *o; int i, st = BBF_OK;
+    g.pins_added = 0;
+    if (scope(&sc)) return BBF_E_UNAVAILABLE;
+    memset(&e, 0, sizeof e);
+    j = bbf_pin_list_json(store(), &sc, &e);
+    if (j) { a = cJSON_Parse(j); bbf_free(j); }
+    for (i = 0; i < g.npack; i++) {
+        int have = 0; char pin[37];
+        cJSON_ArrayForEach(o, a) {
+            const cJSON *rel = cJSON_GetObjectItemCaseSensitive(o, "released_ms");
+            if (js(o, "holder_kind") && !strcmp(js(o, "holder_kind"), "content") && js(o, "holder_id") && !strcmp(js(o, "holder_id"), g.content_id) &&
+                js(o, "package_id") && !strcmp(js(o, "package_id"), g.pack[i].id) && js(o, "version") && !strcmp(js(o, "version"), g.pack[i].version) &&
+                (!rel || cJSON_IsNull(rel))) have = 1;
+        }
+        if (have) continue;
+        memset(&e, 0, sizeof e);
+        if (bbf_pin_add_verified(store(), &sc, "content", g.content_id, g.pack[i].id, g.pack[i].version, pin, &e) == BBF_OK) g.pins_added++;
+        else { st = e.code ? e.code : BBF_E_STATE; cpy(g.err, sizeof g.err, e.message); }
+    }
+    cJSON_Delete(a);
+    return st;
+}
+/* the committed scene -> the document entity against the exact base the session was opened from */
+static int persist(const char *scene_json) {
+    bbf_scope sc; bbf_error e; bbf_rev_ref ref; char op[37], outid[37], *data;
+    int st;
+    memset(&e, 0, sizeof e);
+    if (scope(&sc)) return BBF_E_UNAVAILABLE;
+    if (!(data = doc_data(scene_json, g.content_id))) return BBF_E_FORMAT;
+    BBF_STRUCT_INIT_HEADER(ref, bbf_rev_ref, 1);
+    if (g.doc_rev == 0) st = bbf_entity_create(store(), &sc, "document", g.scene_id, data, outid, &ref, op, &e);
+    else st = bbf_entity_update(store(), &sc, "document", g.scene_id, g.doc_rev, g.doc_sha, data, &ref, op, &e);
+    free(data);
+    if (st != BBF_OK) { cpy(g.err, sizeof g.err, e.message); return st; }
+    g.doc_rev = ref.rev; cpy(g.doc_sha, sizeof g.doc_sha, ref.sha256);
+    g.saved_rev = ref.rev;
+    return BBF_OK;
+}
+
+/* ------------------------------------------------------------------ completion of the finished job (UI thread) */
+static void apply_edit(const ds_edit *ed) {
+    int i;
+    if (ed->kind == 1 && ed->index >= 0 && ed->index < g.nobj) {
+        for (i = 0; i < 3; i++) { g.obj[ed->index].pos[i] = ed->a[i]; g.obj[ed->index].rot[i] = ed->b[i]; }
+        g.dirty = 1;
+    } else if (ed->kind == 2 && ed->index >= 0 && ed->index < g.nshot) {
+        for (i = 0; i < 3; i++) { g.shot[ed->index].pos[i] = ed->a[i]; g.shot[ed->index].target[i] = ed->b[i]; }
+        g.shot[ed->index].fov = ed->c;
+        g.dirty = 1;
+    } else if (ed->kind == 3 && ed->index >= 0 && ed->index < BB_DS_LIGHTS) {
+        for (i = 0; i < 3; i++) g.light[ed->index].pos[i] = ed->a[i];
+        g.light[ed->index].intensity = ed->b[0]; g.light[ed->index].cct = ed->b[1]; g.light[ed->index].enabled = ed->en;
+        g.light[ed->index].edited = 1; g.lights_edited = 1;   /* session-only (DS-08): never marked saved */
+    }
+}
+static void complete(void *ui) {
+    int op = J.op;
+    g.busy = 0; g.busy_what = NULL;
+    switch (op) {
+    case J_OPEN:
+        g.opens++;
+        if (J.st == BBF_OK && J.s) {
+            g_sess = J.s;
+            g.state = BB_DS_READY;
+            g.open_status = BBF_OK;
+            q_vp = 1;
+        } else {
+            g.state = BB_DS_OPEN_FAILED;
+            g.open_status = J.st;
+            cpy(g.err, sizeof g.err, J.err);
+            packs_refresh();
+        }
+        break;
+    case J_RENDER:
+        g.renders++;
+        g.last_status = J.st;
+        if (J.st == BBF_OK) {
+            take_frame(ui, &J.f, J.target);
+            if (J.target == 0) {
+                g.vp_seq = J.seq; g.vp_is_orbit = J.is_orbit;
+                if (J.is_orbit) g.orbit_seq = J.seq;
+            } else cpy(g.pv_shot, sizeof g.pv_shot, J.shot_index >= 0 && J.shot_index < g.nshot ? g.shot[J.shot_index].id : "");
+        } else {
+            if (J.f.release) { J.f.release(&J.f); g.frames_released++; }
+            if (J.st == BBF_E_NOT_FOUND || J.st == BBF_E_VERIFY) { g.open_status = J.st; packs_refresh(); }
+        }
+        break;
+    case J_PICK:
+        g.picks++;
+        g.last_status = J.st;
+        if (J.st == BBF_OK && J.out) {
+            cJSON *o = cJSON_Parse(J.out);
+            const char *id = js(o, "object_id");
+            int i;
+            g.selected = -1;
+            for (i = 0; id && i < g.nobj; i++) if (!strcmp(g.obj[i].id, id)) g.selected = i;
+            cJSON_Delete(o);
+        }
+        break;
+    case J_EDIT:
+        g.last_status = J.st;
+        if (J.st == BBF_OK) {
+            g.edits_ok++;
+            apply_edit(&J.edit);
+            q_vp = 1;
+            if (g.pv_shot[0]) q_pv = 1;
+        } else g.edits_refused++;
+        break;
+    case J_COMMIT:
+        g.last_status = J.st;
+        if (J.st == BBF_OK && J.out) {
+            int st = persist(J.out);
+            g.save_status = st;
+            g.saves++;
+            if (st == BBF_OK) {
+                free(g_scene_json); g_scene_json = dup(J.out);
+                {   cJSON *o = cJSON_Parse(J.out); g.scene_rev = (long long)jn(o, "revision", g.scene_rev); cJSON_Delete(o); }
+                g.dirty = 0;
+                g.pins_status = pin_packs();
+                bb_ds_refresh_scenes();
+            } else if (st == BBF_E_CONFLICT) g.conflicts++;
+        } else {
+            g.save_status = J.st;
+            if (J.st == BBF_E_CONFLICT) g.conflicts++;
+        }
+        break;
+    case J_CLOSE:
+        g.closes++;
+        g_sess = NULL;
+        break;
+    case J_INSTALL:
+        g.install_running = 0;
+        g.install_status = J.st;
+        if (J.st != BBF_OK) cpy(g.err, sizeof g.err, J.err);
+        g_engine_checked = 0;
+        break;
+    }
+    if (J.out) { if (V && op != J_INSTALL) V->free_mem(J.out); J.out = NULL; }
+    free(J.in); J.in = NULL;
+    bbf_job_release(J.j); J.j = NULL; J.op = J_NONE;
+}
+
+/* ------------------------------------------------------------------ engineering kit (test-trust configuration only) */
+static void kit_dir(char *out, size_t cap) {
+    const char *env = getenv("BB_ENG_DIRECTOR_KIT");
+    if (env && env[0]) cpy(out, cap, env);
+    else snprintf(out, cap, "%s/engineering/director", bbf_exe_dir() ? bbf_exe_dir() : ".");
+}
+/* the engineering kit's TEST signing key is not persisted by a test-trust package manager: it is added again in every
+ * run before the host (re)verifies the installed engine at activation. A production build refuses it (F-04). */
+static void eng_trust(void) {
+#if defined(BB_ENG_DIRECTOR_STUDIO)
+    char k[1024], p[1200], *txt = NULL; size_t n = 0; cJSON *d; bbf_error e;
+    if (!pm()) return;
+    kit_dir(k, sizeof k);
+    snprintf(p, sizeof p, "%s/packages.json", k);
+    if (bbf_read_file(p, &txt, &n) != BBF_OK) return;
+    d = cJSON_Parse(txt); bbf_free(txt);
+    memset(&e, 0, sizeof e);
+    if (js(d, "test_key_id") && js(d, "test_public_key")) bbf_pkg_trust_add(pm(), js(d, "test_key_id"), js(d, "test_public_key"), "native,asset", &e);
+    cJSON_Delete(d);
+#endif
+}
+
+/* ------------------------------------------------------------------ engine resolution (UI thread) */
+static void engine_resolve(void) {
+    bbf_error e; bbf_mod_info mi; char ver[64] = "";
+    memset(&e, 0, sizeof e);
+    if (!g_host || !pm()) { g.state = BB_DS_NO_HOST; return; }
+    eng_trust();
+    if (bbf_pkg_active(pm(), DS_MODULE, ver, sizeof ver, NULL, 0) != 1) { g.state = BB_DS_NOT_INSTALLED; V = NULL; return; }
+    cpy(g.engine_version, sizeof g.engine_version, ver);
+    BBF_STRUCT_INIT_HEADER(mi, bbf_mod_info, 1);
+    if (bbf_host_info_by_id(g_host, DS_MODULE, &mi) == BBF_E_NOT_FOUND) bbf_host_declare(g_host, DS_MODULE, DS_MODULE, NULL);
+    V = (const bbf_director_view_v1 *)bbf_host_require(g_host, BBF_CAP_DIRECTOR_VIEW_V1, &g_inst, &e);
+    if (!V || V->size < BBF_DIRECTOR_VIEW_V1_MIN_SIZE) {
+        V = NULL; g_inst = NULL;
+        g.state = BB_DS_ENGINE_UNAVAILABLE;
+        g.last_status = e.code ? e.code : BBF_E_UNAVAILABLE;
+        cpy(g.err, sizeof g.err, e.message);
+        return;
+    }
+    BBF_STRUCT_INIT_HEADER(mi, bbf_mod_info, 1);
+    if (bbf_host_info_by_id(g_host, DS_MODULE, &mi) == BBF_OK) g_loads = mi.loads;
+    if (g.state < BB_DS_NO_WORKSPACE || g.state == BB_DS_ENGINE_UNAVAILABLE) g.state = BB_DS_NO_SCENE;
+}
+
+static void drop_session_state(void) {
+    g.vp_w = g.vp_h = g.pv_w = g.pv_h = 0; g.vp_seq = g.orbit_seq = 0; g.vp_is_orbit = 0;
+    q_vp = q_pv = q_commit = q_pick = q_open = 0; q_nedits = 0;
+    free(q_open_scene); q_open_scene = NULL;
+    free(g_scene_json); g_scene_json = NULL;
+    mirror_clear();
+}
+
+/* ------------------------------------------------------------------ scheduler */
+static void view_json(char *out, size_t cap, int shot_index, int quality) {
+    if (shot_index >= 0 && shot_index < g.nshot) {
+        char id[96]; size_t i, k = 0;
+        for (i = 0; g.shot[shot_index].id[i] && k + 2 < sizeof id; i++) if (g.shot[shot_index].id[i] != '"' && g.shot[shot_index].id[i] != '\\') id[k++] = g.shot[shot_index].id[i];
+        id[k] = 0;
+        snprintf(out, cap, "{\"view\":\"shot\",\"shot_id\":\"%s\",\"quality\":%d}", id, quality);
+    } else snprintf(out, cap, "{\"view\":\"orbit\",\"yaw_deg\":%.3f,\"pitch_deg\":%.3f,\"dist_m\":%.3f}", g.yaw, g.pitch, g.dist);
+}
+static void schedule(void) {
+    if (J.op != J_NONE) return;
+    if (q_install) {
+        bbf_pkgmgr *p = pm();
+        q_install = 0;
+        if (!p) return;
+        J.pm = p;
+        kit_dir(J.kit, sizeof J.kit);
+        g.install_running = 1; g.busy_what = "ds.busy.install";
+        if (submit(J_INSTALL, "Director Studio: install engineering packages") != BBF_OK) { g.install_running = 0; g.install_status = g.last_status; }
+        return;
+    }
+    if (!V) return;
+    if (q_close) {
+        q_close = 0;
+        if (!g_sess) return;
+        J.s = g_sess; g.busy_what = "ds.busy.close";
+        if (submit(J_CLOSE, "Director Studio: close scene") == BBF_OK) g_sess = NULL;   /* the session is gone for every later request */
+        return;
+    }
+    if (q_open && !g_sess) {
+        q_open = 0;
+        J.in = q_open_scene; q_open_scene = NULL;
+        if (!J.in) return;
+        g.state = BB_DS_OPENING; g.busy_what = "ds.busy.open";
+        if (submit(J_OPEN, "Director Studio: open scene") != BBF_OK) { g.state = BB_DS_OPEN_FAILED; g.open_status = g.last_status; }
+        return;
+    }
+    if (!g_sess) return;
+    if (q_nedits) {
+        J.edit = q_edits[0];
+        memmove(&q_edits[0], &q_edits[1], sizeof q_edits[0] * (size_t)(q_nedits - 1));
+        q_nedits--;
+        J.s = g_sess; J.in = dup(J.edit.json); g.busy_what = "ds.busy.edit";
+        submit(J_EDIT, "Director Studio: edit");
+        return;
+    }
+    if (q_commit) {
+        char ref[160];
+        q_commit = 0;
+        snprintf(ref, sizeof ref, "{\"scene_id\":\"%s\",\"revision\":%lld}", g.scene_id, g.scene_rev);
+        J.s = g_sess; J.in = dup(ref); g.busy_what = "ds.busy.save";
+        submit(J_COMMIT, "Director Studio: save scene");
+        return;
+    }
+    if (q_pick) {
+        q_pick = 0;
+        if (!(g.vp_is_orbit && g.vp_seq == q_pick_seq && g.orbit_seq == q_pick_seq)) { g.stale_picks++; return; }   /* never against another frame */
+        J.s = g_sess; J.x = q_pick_x; J.y = q_pick_y; g.busy_what = "ds.busy.pick";
+        submit(J_PICK, "Director Studio: pick");
+        return;
+    }
+    if (q_vp && g.want_w >= 16 && g.want_h >= 16) {
+        q_vp = 0;
+        J.s = g_sess; J.target = 0; J.w = g.want_w; J.h = g.want_h; J.shot_index = g.view_shot;
+        J.is_orbit = g.view_shot < 0; J.seq = ++g_seq;
+        view_json(J.view, sizeof J.view, g.view_shot, 0);
+        g.busy_what = "ds.busy.render";
+        submit(J_RENDER, "Director Studio: render viewport");
+        return;
+    }
+    if (q_pv && g.selected_shot >= 0) {
+        q_pv = 0;
+        J.s = g_sess; J.target = 1; J.w = 640; J.h = 360; J.shot_index = g.selected_shot; J.is_orbit = 0; J.seq = ++g_seq;
+        view_json(J.view, sizeof J.view, g.selected_shot, 1);
+        g.busy_what = "ds.busy.preview";
+        submit(J_RENDER, "Director Studio: shot preview");
+        return;
+    }
+}
+
+int bb_ds_poll(void *ui, void *host, void *jobs) {
+    const bbf_ui_context *c;
+    ds_init();
+    g_host = (bbf_host *)host;
+    g_jobs = (bbf_jobs *)jobs;
+    if (J.op != J_NONE && J.j && bbf_job_done(J.j)) complete(ui);
+    c = ctx();
+    /* the live context changed (workspace switch / close, registry restore): nothing of the old scope survives */
+    if ((c != NULL) != g_ctx_have || (c && (c->generation != g_ctx_gen || strcmp(g_ws, c->scope.workspace_id) || strcmp(g_brand, c->scope.brand_id)))) {
+        g_ctx_have = c != NULL;
+        g_ctx_gen = c ? c->generation : 0;
+        cpy(g_ws, sizeof g_ws, c ? c->scope.workspace_id : "");
+        cpy(g_brand, sizeof g_brand, c ? c->scope.brand_id : "");
+        drop_session_state();
+        if (g_sess) q_close = 1;
+        g_engine_checked = 0;
+        g.nscenes = 0; g.scenes_status = 0;
+    }
+    if (!g_engine_checked && J.op == J_NONE) {
+        g_engine_checked = 1;
+        engine_resolve();
+        if (V && scope(&(bbf_scope){ 0 }) == 0) bb_ds_refresh_scenes();
+    }
+    if (V && g_host) {   /* the module generation must still be the one the table came from */
+        bbf_mod_info mi; BBF_STRUCT_INIT_HEADER(mi, bbf_mod_info, 1);
+        if (bbf_host_info_by_id(g_host, DS_MODULE, &mi) != BBF_OK || !bbf_host_is_loaded(g_host, DS_MODULE) || mi.loads != g_loads) {
+            if (J.op == J_NONE) { V = NULL; g_inst = NULL; g_sess = NULL; drop_session_state(); g_engine_checked = 0; }
+        }
+    }
+    if (V) {
+        bbf_scope sc;
+        if (scope(&sc)) { if (g.state != BB_DS_OPENING && !g_sess) g.state = BB_DS_NO_WORKSPACE; }
+        else if (g.state == BB_DS_NO_WORKSPACE) g.state = BB_DS_NO_SCENE;
+        if (!g_sess && g.state == BB_DS_READY) g.state = BB_DS_NO_SCENE;
+    }
+    schedule();
+    return J.op != J_NONE || q_vp || q_pv || q_nedits || q_commit || q_open || q_close || q_install;
+}
+
+/* ------------------------------------------------------------------ user actions */
+int bb_ds_install_engineering(void) {
+    ds_init();
+#if defined(BB_ENG_DIRECTOR_STUDIO)
+    if (!pm()) return BBF_E_UNAVAILABLE;
+    if (g.install_running) return BBF_E_BUSY;
+    q_install = 1;
+    g.install_status = 0;
+    return BBF_OK;
+#else
+    return BBF_E_UNSUPPORTED;
+#endif
+}
+
+static int queue_open(char *scene_json /* owned */, long long doc_rev, const char *doc_sha) {
+    if (!V) { free(scene_json); return BBF_E_UNAVAILABLE; }
+    if (g_sess) q_close = 1;
+    drop_session_state();
+    if (mirror_load(scene_json)) { free(scene_json); return BBF_E_FORMAT; }
+    g_scene_json = dup(scene_json);
+    q_open_scene = scene_json;
+    q_open = 1;
+    g.doc_rev = doc_rev; cpy(g.doc_sha, sizeof g.doc_sha, doc_sha);
+    g.state = BB_DS_OPENING;
+    g.open_status = BBF_OK;
+    g.yaw = 35; g.pitch = 28; g.dist = 0;
+    return BBF_OK;
+}
+
+int bb_ds_open_scene(const char *id) {
+    long long rev; char sha[65], cid[37], *body = NULL; bbf_error e; int st;
+    ds_init();
+    memset(&e, 0, sizeof e);
+    if (!id) return BBF_E_ARG;
+    if ((st = doc_head(id, &rev, sha, &body, cid, &e)) != BBF_OK) { g.last_status = st; cpy(g.err, sizeof g.err, e.message); return st; }
+    return queue_open(body, rev, sha);
+}
+
+/* a populated starting scene on the INSTALLED canonical packs (exact versions and pack.json identities) */
+int bb_ds_new_scene(const char *title) {
+    char mv[65] = "", md[1024] = "", av[65] = "", ad[1024] = "", ms[65], as[65], sid[37], cid[37], *s;
+    const bb_content_service *cs;
+    bbf_error e; size_t cap = 8192; int st;
+    ds_init();
+    memset(&e, 0, sizeof e);
+    if (!V) return BBF_E_UNAVAILABLE;
+    if (!pm()) return BBF_E_UNAVAILABLE;
+    if (bbf_pkg_active(pm(), "bb.materials.core", mv, sizeof mv, md, sizeof md) != 1 || bbf_pkg_active(pm(), "bb.assets.interior", av, sizeof av, ad, sizeof ad) != 1)
+        return g.last_status = BBF_E_NOT_FOUND;
+    if (pack_sha(md, ms) || pack_sha(ad, as)) return g.last_status = BBF_E_VERIFY;
+    cs = bb_content_svc();
+    if (!cs->available) return g.last_status = BBF_E_UNAVAILABLE;
+    if ((st = bb_content_create(cs, title && title[0] ? title : "Director scene", cid, &e)) != BBF_OK) { cpy(g.err, sizeof g.err, e.message); return g.last_status = st; }
+    if (bbf_uuid_v4(sid) != BBF_OK) return g.last_status = BBF_E_INTERNAL;
+    if (!(s = (char *)malloc(cap))) return BBF_E_INTERNAL;
+    snprintf(s, cap,
+        "{\"schema\":\"blueberry.director_scene.v1\",\"scene_id\":\"%s\",\"content_id\":\"%s\",\"revision\":1,\"parent_revision\":null,"
+        "\"script\":null,\"provenance\":\"user\",\"title\":{\"en\":\"Living room interview\",\"fa\":\"\\u0645\\u0635\\u0627\\u062d\\u0628\\u0647 \\u062f\\u0631 \\u0646\\u0634\\u06cc\\u0645\\u0646\"},"
+        "\"units\":\"m\",\"up_axis\":\"z\",\"handedness\":\"right\",\"forward_axis\":\"+y\","
+        "\"room\":{\"type\":\"indoor\",\"width\":6,\"depth\":5,\"height\":3,\"certainty\":\"measured\"},"
+        "\"objects\":["
+        "{\"id\":\"sofa\",\"asset\":\"sofa_two_seat\",\"pos\":[0,1.5,0],\"rot\":[0,0,0],\"scale\":[1,1,1]},"
+        "{\"id\":\"coffee_table\",\"asset\":\"table_coffee_round\",\"pos\":[0,0.4,0],\"rot\":[0,0,0],\"scale\":[1,1,1]},"
+        "{\"id\":\"armchair\",\"asset\":\"chair_arm_modern\",\"pos\":[1.7,0.5,0],\"rot\":[0,0,-70],\"scale\":[1,1,1]},"
+        "{\"id\":\"lounge_chair\",\"asset\":\"chair_lounge_midcentury\",\"pos\":[-1.7,0.5,0],\"rot\":[0,0,70],\"scale\":[1,1,1]},"
+        "{\"id\":\"side_table\",\"asset\":\"table_side_oak\",\"pos\":[1.25,1.75,0],\"rot\":[0,0,0],\"scale\":[1,1,1]},"
+        "{\"id\":\"plant\",\"asset\":\"plant_potted_succulent\",\"pos\":[-1.25,1.8,0],\"rot\":[0,0,0],\"scale\":[1,1,1]},"
+        "{\"id\":\"shelves\",\"asset\":\"shelves_display_oak\",\"pos\":[2.3,2.1,0],\"rot\":[0,0,0],\"scale\":[1,1,1]}],"
+        "\"shots\":[{\"id\":\"wide\",\"order\":0,\"camera\":{\"pos\":[0,-2.4,1.5],\"target\":[0,1,0.6],\"fov_deg\":55}},"
+        "{\"id\":\"close\",\"order\":1,\"camera\":{\"pos\":[0.8,-0.5,1.2],\"target\":[0,1.4,0.6],\"fov_deg\":40}},"
+        "{\"id\":\"side\",\"order\":2,\"camera\":{\"pos\":[-2.6,-0.8,1.3],\"target\":[0,1.2,0.6],\"fov_deg\":48}}],"
+        "\"asset_packages\":[{\"package_id\":\"bb.assets.interior\",\"version\":\"%s\",\"sha256\":\"%s\"},{\"package_id\":\"bb.materials.core\",\"version\":\"%s\",\"sha256\":\"%s\"}]}",
+        sid, cid, av, as, mv, ms);
+    return queue_open(s, 0, "");
+}
+
+void bb_ds_orbit(float dyaw, float dpitch, float dzoom) {
+    ds_init();
+    if (!g_sess && g.state != BB_DS_OPENING) return;
+    g.yaw += dyaw;
+    while (g.yaw > 360) g.yaw -= 360;
+    while (g.yaw < -360) g.yaw += 360;
+    g.pitch += dpitch;
+    if (g.pitch > 85) g.pitch = 85;
+    if (g.pitch < -10) g.pitch = -10;
+    if (dzoom != 0) { if (g.dist <= 0) g.dist = 7.5f; g.dist *= dzoom; if (g.dist < 1.5f) g.dist = 1.5f; if (g.dist > 40) g.dist = 40; }
+    if (g.view_shot < 0) q_vp = 1;
+}
+void bb_ds_viewport(int w, int h) {
+    ds_init();
+    if (w > DS_MAX_RENDER_W) { h = (int)((double)h * DS_MAX_RENDER_W / w); w = DS_MAX_RENDER_W; }
+    if (h > DS_MAX_RENDER_H) { w = (int)((double)w * DS_MAX_RENDER_H / h); h = DS_MAX_RENDER_H; }
+    if (w < 16 || h < 16) return;
+    if (w != g.want_w || h != g.want_h) { g.want_w = w; g.want_h = h; q_vp = 1; }
+}
+void bb_ds_view(int shot_index) {
+    ds_init();
+    if (shot_index >= g.nshot) shot_index = -1;
+    if (g.view_shot != shot_index) { g.view_shot = shot_index; q_vp = 1; }
+}
+int bb_ds_pick(float fx, float fy) {
+    ds_init();
+    if (!g_sess) return BBF_E_STATE;
+    if (!g.vp_is_orbit || g.vp_seq != g.orbit_seq) return BBF_E_STATE;   /* only the displayed orbit frame can be picked */
+    if (fx < 0 || fy < 0 || fx >= g.vp_w || fy >= g.vp_h) return BBF_E_ARG;
+    q_pick = 1; q_pick_x = (int)fx; q_pick_y = (int)fy; q_pick_seq = g.vp_seq;
+    return BBF_OK;
+}
+int bb_ds_select(int i) { ds_init(); g.selected = i >= 0 && i < g.nobj ? i : -1; return BBF_OK; }
+static int queue_edit(const ds_edit *ed) {
+    if (!g_sess) return BBF_E_STATE;
+    if (q_nedits >= DS_MAX_EDITS) return BBF_E_BUSY;
+    q_edits[q_nedits++] = *ed;
+    return BBF_OK;
+}
+static void jesc(char *out, size_t cap, const char *s) {
+    size_t k = 0;
+    for (; s && *s && k + 2 < cap; s++) if (*s != '"' && *s != '\\' && (unsigned char)*s >= 0x20) out[k++] = *s;
+    out[k] = 0;
+}
+int bb_ds_move(int i, const double p[3], const double r[3]) {
+    ds_edit ed; char id[96];
+    ds_init();
+    if (i < 0 || i >= g.nobj) return BBF_E_ARG;
+    memset(&ed, 0, sizeof ed);
+    jesc(id, sizeof id, g.obj[i].id);
+    ed.kind = 1; ed.index = i;
+    memcpy(ed.a, p, sizeof ed.a); memcpy(ed.b, r, sizeof ed.b);
+    snprintf(ed.json, sizeof ed.json, "{\"op\":\"move_object\",\"object_id\":\"%s\",\"pos\":[%.6g,%.6g,%.6g],\"rot\":[%.6g,%.6g,%.6g]}",
+             id, p[0], p[1], p[2], r[0], r[1], r[2]);
+    return queue_edit(&ed);
+}
+int bb_ds_set_shot(int i, const double p[3], const double t[3], double fov) {
+    ds_edit ed; char id[96];
+    ds_init();
+    if (i < 0 || i >= g.nshot) return BBF_E_ARG;
+    memset(&ed, 0, sizeof ed);
+    jesc(id, sizeof id, g.shot[i].id);
+    ed.kind = 2; ed.index = i; ed.c = fov;
+    memcpy(ed.a, p, sizeof ed.a); memcpy(ed.b, t, sizeof ed.b);
+    snprintf(ed.json, sizeof ed.json, "{\"op\":\"set_shot_camera\",\"shot_id\":\"%s\",\"pos\":[%.6g,%.6g,%.6g],\"target\":[%.6g,%.6g,%.6g],\"fov_deg\":%.6g}",
+             id, p[0], p[1], p[2], t[0], t[1], t[2], fov);
+    return queue_edit(&ed);
+}
+int bb_ds_set_light(int i, const double p[3], double inten, double cct, int en) {
+    ds_edit ed;
+    ds_init();
+    if (i < 0 || i >= BB_DS_LIGHTS) return BBF_E_ARG;
+    memset(&ed, 0, sizeof ed);
+    ed.kind = 3; ed.index = i; ed.en = en != 0;
+    memcpy(ed.a, p, sizeof ed.a); ed.b[0] = inten; ed.b[1] = cct;
+    snprintf(ed.json, sizeof ed.json, "{\"op\":\"set_light\",\"index\":%d,\"pos\":[%.6g,%.6g,%.6g],\"intensity\":%.6g,\"color_temp_k\":%.6g,\"enabled\":%s}",
+             i, p[0], p[1], p[2], inten, cct, en ? "true" : "false");
+    return queue_edit(&ed);
+}
+int bb_ds_preview(int i) {
+    ds_init();
+    if (i < 0 || i >= g.nshot || !g_sess) return BBF_E_ARG;
+    g.selected_shot = i; q_pv = 1;
+    return BBF_OK;
+}
+int bb_ds_save(void) {
+    long long rev; char sha[65]; bbf_error e; int st;
+    ds_init();
+    memset(&e, 0, sizeof e);
+    if (!g_sess) return BBF_E_STATE;
+    /* exact base: the stored head must still be the revision this session was opened from (or absent for a new scene) */
+    st = doc_head(g.scene_id, &rev, sha, NULL, NULL, &e);
+    if (g.doc_rev == 0 ? st != BBF_E_NOT_FOUND : (st != BBF_OK || rev != g.doc_rev || strcmp(sha, g.doc_sha))) {
+        g.save_status = BBF_E_CONFLICT; g.conflicts++;
+        cpy(g.err, sizeof g.err, "the stored scene changed since it was opened (stale base): nothing saved");
+        return BBF_E_CONFLICT;
+    }
+    q_commit = 1;
+    g.save_status = 0;
+    return BBF_OK;
+}
+int bb_ds_reopen(void) {
+    ds_init();
+    if (!g.scene_id[0]) return BBF_E_STATE;
+    if (g.doc_rev == 0) return BBF_E_NOT_FOUND;   /* never saved: nothing to reopen */
+    {   char id[37]; cpy(id, sizeof id, g.scene_id); return bb_ds_open_scene(id); }
+}
+int bb_ds_close(void) {
+    ds_init();
+    if (g_sess) q_close = 1;
+    drop_session_state();
+    if (V) g.state = BB_DS_NO_SCENE;
+    bb_ds_refresh_scenes();
+    return BBF_OK;
+}
+int bb_ds_quiesce(int timeout_ms) {
+    double until = bbf_now() + timeout_ms / 1000.0;
+    ds_init();
+    if (J.op != J_NONE && J.j) J.cancel = 1;
+    for (;;) {
+        if (J.op != J_NONE && J.j && bbf_job_done(J.j)) complete(NULL);
+        if (J.op == J_NONE) {
+            q_vp = q_pv = q_pick = q_commit = q_open = q_install = 0; q_nedits = 0;
+            if (g_sess && V) { q_close = 1; schedule(); continue; }
+            drop_session_state();
+            return BBF_OK;
+        }
+        if (bbf_now() > until) return BBF_E_BUSY;
+        bbf_job_wait(J.j, 20);
+    }
+}
+int bb_ds_wait_idle(void *ui, int timeout_ms) {
+    double until = bbf_now() + timeout_ms / 1000.0;
+    for (;;) {
+        if (!bb_ds_poll(ui, g_host, g_jobs)) return 1;
+        if (bbf_now() > until) return 0;
+        if (J.j) bbf_job_wait(J.j, 20);
+    }
+}
+const uint8_t *bb_ds_viewport_rgba(int *w, int *h) { if (w) *w = g.vp_w; if (h) *h = g.vp_h; return g_vp_rgba; }
+void bb_ds_forget_textures(void) { ds_init(); g.vp_tex = g.pv_tex = 0; g.vp_w = g.vp_h = g.pv_w = g.pv_h = 0; }

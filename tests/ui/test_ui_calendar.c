@@ -20,7 +20,10 @@
  *  CAL-T12 close / reopen persistence (new store handle)
  *  CAL-T13 Month / Week / List, Previous / Next / Today, Jalali / Gregorian; keyboard focus; EN/FA x dark/light at
  *          1600x1000 and 1280x720; 125 % and 150 % scale
- *  CAL-T14 linked workspace: read only (writes refused by the model, nothing written), pending-sync badge */
+ *  CAL-T14 linked workspace: read only (writes refused by the model, nothing written), pending-sync badge
+ *  CAL-T15 R02 design delta (QA #102 D-01..D-11): grid geometry and fill, page controls in the sub-nav row, 22 px chips,
+ *          Month -> Week / List below 120 x 96 cells without changing the user's choice, 1280 x 800 collapsed Month,
+ *          Show labels, FA "shamsi" label (runs before CAL-T14, which links the workspace) */
 #include "bb_ui_testkit.h"
 #include "bb_content.h"
 #include "bb_calendar.h"
@@ -31,6 +34,7 @@
 #include "bbf/bbf_storage.h"
 #include "bbf/bbf_storage_ext.h"
 #include "bbf/bbf_storage_sync.h"
+#include "../../src/storage/bb_stg_policy.h"   /* R02 baseline merge: PH03-W02-I02 linked writes need the composition root's role */
 #include <cJSON.h>
 #include <stdlib.h>
 #include <time.h>
@@ -682,6 +686,88 @@ int main(void) {
     }
     printf("CAL-T13 done\n");
 
+    /* ---- CAL-T15 (R02 design delta, QA #102 D-01..D-11): grid geometry, page controls in the sub-nav row, chip
+     *      metrics, minimum-size fallback that keeps the user's choice, Show labels, FA "شمسی" */
+    {
+        cui_rect m, sd, r;
+        float cw, ch;
+        int k, chip22 = 0;
+        set_look(&st, 0, 0);
+        st.calendar_jalali = 0;
+        st.sidebar_collapsed = 0;
+        bb_cal_t_view(BB_CALV_MONTH);
+        bb_cal_t_select_day(t0);
+        bb_shell_resize(sh, 1600, 1000, 1.0f);
+        tk_frames(sh, 8);
+        bb_cal_t_layout(&m, &sd, &cw, &ch);
+        printf("CAL-T15 1600x1000 grid y=%.0f..%.0f w=%.0f side w=%.0f gap=%.0f cell %.1fx%.1f\n", m.y, m.y + m.h, m.w, sd.w,
+               sd.x > m.x ? sd.x - (m.x + m.w) : m.x - (sd.x + sd.w), cw, ch);
+        CHECK_EQ_INT(bb_cal_t_view_shown(), BB_CALV_MONTH);
+        CHECK_EQ_INT(bb_cal_t_auto_reason(), 0);
+        CHECK(m.y > 100.0f && m.y <= 140.0f);                       /* D-03: no second toolbar row above the grid */
+        CHECK(m.y + m.h >= 965.0f && m.y + m.h <= 990.0f);          /* D-04: the grid fills to ~20 px above the bottom */
+        CHECK(sd.w >= 319.0f && sd.w <= 321.0f);                     /* D-04: side column 320 */
+        CHECK(cw >= 120.0f && ch >= 96.0f);
+        CHECK(tk_find(sh, bb_t(sh, "cal2.today"), &r) >= 0);        /* D-03: Today sits in the sub-nav row (y 74..122) */
+        printf("CAL-T15 today button y=%.0f h=%.0f\n", r.y, r.h);
+        CHECK(r.y > 74.0f && r.y + r.h < 122.0f);
+        for (k = 0; k < 40 && !chip22; k++) {                        /* D-05: grid chips are 22 px high */
+            if (tk_find_ex(sh, bb_t(sh, "cal2.select_entry"), k, 1, &r) < 0) break;
+            if (r.x >= m.x && r.x + r.w <= m.x + m.w && r.h >= 21.0f && r.h <= 23.0f) chip22 = 1;
+        }
+        CHECK(chip22);
+        CHECK(tree_has(sh, "Editing deadlines"));                    /* D-07 approved labels */
+        CHECK(tree_has(sh, "Approvals"));
+        CHECK(snap(sh, "PLAN-02_r02_month_en-dark_1600x1000") == 0);
+        /* D-06: 1280 x 720 with the sidebar expanded: Month cells would be < 120 x 96 -> Week, the choice stays Month */
+        bb_shell_resize(sh, 1280, 720, 1.0f);
+        tk_frames(sh, 8);
+        bb_cal_t_layout(&m, &sd, &cw, &ch);
+        printf("CAL-T15 1280x720 shown=%d chosen=%d reason=%d cell %.1fx%.1f\n", bb_cal_t_view_shown(), bb_cal_t_view_chosen(),
+               bb_cal_t_auto_reason(), cw, ch);
+        CHECK_EQ_INT(bb_cal_t_view_chosen(), BB_CALV_MONTH);
+        CHECK(bb_cal_t_view_shown() != BB_CALV_MONTH);
+        CHECK(bb_cal_t_auto_reason() != 0);
+        CHECK(tree_has(sh, bb_t(sh, "cal2.auto_week")) || tree_has(sh, bb_t(sh, "cal2.auto_list")));
+        CHECK(snap(sh, "PLAN-02_r02_auto-week_en-dark_1280x720") == 0);
+        /* the design-system minimum frame 1280 x 800, sidebar collapsed: Month fits */
+        for (k = 0; k < 4; k++) {
+            char nm[96];
+            set_look(&st, k >= 2, k & 1);
+            st.calendar_jalali = k >= 2;
+            st.sidebar_collapsed = 1;
+            bb_shell_resize(sh, 1280, 800, 1.0f);
+            tk_frames(sh, 10);
+            bb_cal_t_layout(&m, &sd, &cw, &ch);
+            printf("CAL-T15 1280x800 collapsed %s-%s shown=%d cell %.1fx%.1f\n", k >= 2 ? "fa" : "en", (k & 1) ? "light" : "dark",
+                   bb_cal_t_view_shown(), cw, ch);
+            CHECK_EQ_INT(bb_cal_t_view_shown(), BB_CALV_MONTH);
+            CHECK(cw >= 120.0f && ch >= 96.0f);
+            snprintf(nm, sizeof nm, "PLAN-02_r02_month_%s-%s_1280x800_collapsed", k >= 2 ? "fa" : "en", (k & 1) ? "light" : "dark");
+            CHECK(snap(sh, nm) == 0);
+        }
+        /* D-11: the FA calendar system is "شمسی" on the Calendar page (Settings uses the same key) */
+        CHECK(tree_has(sh, "\xD8\xB4\xD9\x85\xD8\xB3\xDB\x8C"));
+        CHECK(!tree_has(sh, "\xD8\xAC\xD9\x84\xD8\xA7\xD9\x84\xDB\x8C"));
+        /* back to a large window: Month returns by itself; an explicit Week stays Week */
+        set_look(&st, 0, 0);
+        st.calendar_jalali = 0;
+        st.sidebar_collapsed = 0;
+        bb_shell_resize(sh, 1600, 1000, 1.0f);
+        tk_frames(sh, 10);
+        CHECK_EQ_INT(bb_cal_t_view_shown(), BB_CALV_MONTH);
+        CHECK_EQ_INT(bb_cal_t_auto_reason(), 0);
+        bb_cal_t_view(BB_CALV_WEEK);
+        bb_shell_resize(sh, 1280, 720, 1.0f);
+        tk_frames(sh, 8);
+        CHECK_EQ_INT(bb_cal_t_view_chosen(), BB_CALV_WEEK);
+        CHECK_EQ_INT(bb_cal_t_view_shown(), BB_CALV_WEEK);
+        bb_cal_t_view(BB_CALV_MONTH);
+        bb_shell_resize(sh, 1600, 1000, 1.0f);
+        tk_frames(sh, 6);
+    }
+    printf("CAL-T15 done\n");
+
     /* ---- CAL-T14 linked workspace: read only; a write is refused by the model; pending sync shown */
     CHECK_EQ_INT(bbf_sync_link(wa, "0a0a0a0a-0000-4000-8000-0000000000a1", "0b0b0b0b-0000-4000-8000-0000000000b1",
                                "0d0d0d0d-0000-4000-8000-0000000000d1", &e), BBF_OK);
@@ -703,6 +789,9 @@ int main(void) {
     {   /* setup: an edit made on this linked device by another writer (storage API) is queued offline */
         bbf_rev_ref r;
         char op[37];
+        /* R02 (baseline 3e549f73, PH03-W02-I02 R01 B-2): a link alone is "unknown" until /me; the storage-level writer
+         * needs the composition root's role, exactly as test_ui_content W01-T10 sets it. The page stays read only. */
+        CHECK_EQ_INT(bb_store_set_authority(wa, "admin", 1, "0a0a0a0a-0000-4000-8000-0000000000a1", 0, &e), BBF_OK);
         rev = head(wa, &s_a1, "calendar_entry", e_film, sha, data, sizeof data);
         BBF_STRUCT_INIT_HEADER(r, bbf_rev_ref, 1);
         {
@@ -720,6 +809,7 @@ int main(void) {
         CHECK_EQ_INT(bb_cal_t_select_entry(e_film), 0);
         tk_frames(sh, 3);
         CHECK(tree_has(sh, bb_t(sh, "cnt.pending_badge")));
+        CHECK(!bb_cal_t_writable());   /* the storage role does not make the Calendar page a writer (CAL-08 boundary) */
         snap(sh, "PLAN-02_linked-readonly-pending_en-dark_1600x1000");
         set_look(&st, 1, 1);
         st.calendar_jalali = 1;

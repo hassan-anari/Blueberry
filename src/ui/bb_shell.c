@@ -481,12 +481,19 @@ static void tab_rail(bb_shell *sh) {
         if (tabs[i] == loc->index) sel = i;
     }
     if (sel < 0) sel = 0;
-    cui_row(sh->ui, .pad_x = 26, .pad_bottom = 8) {
+    /* sub-nav row: module tabs at the start; PH03-W03-A-R02 (QA #102 D-03) adds the page's end slot, so a page's own
+     * controls sit end-aligned in this row (prototype shell `subnav`) instead of a second toolbar row. One dispatch per
+     * page that uses it; the row itself is unchanged for every other page (shared shell hook, see BB-UX01 P3). */
+    cui_row(sh->ui, .pad_x = 26, .pad_bottom = 8, .width = CUI_FILL, .gap = 8, .align = CUI_ALIGN_CENTER, .id = "subnav") {
         int before = sel;
         cui_segmented(sh->ui, "module-tabs", items, n, &sel, .size = CUI_SIZE_MD);
         if (sel != before) {
             bbf_error e;
             bb_router_navigate_id(&sh->st->router, bb_router_id(tabs[sel]), NULL, 0, &e);
+        }
+        if (sh->st->router.state[loc->index] == BBF_ROUTE_AVAILABLE && loc->index == bb_router_find_id("PLAN-02")) {
+            cui_spacer(sh->ui);
+            bb_calendar_subnav(sh, loc->index);
         }
     }
 }

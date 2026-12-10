@@ -113,11 +113,21 @@ int main(void) {
     entry(wa, &s1, BB_CALK_APPROVAL, c2, "Approve: Travel Promo", mon + 14, 1, NULL, x);
     entry(wa, &s1, BB_CALK_FILMING, NULL, "Pack list day", mon - 3, 1, NULL, x);
     {
+        /* R02: every look at 1600x1000, 1280x800 (sidebar expanded and collapsed: the design-system minimum frame) and
+         * 1280x720; the window switches Month -> Week by itself where Month cells would be < 120 x 96 (PLAN-02 spec) */
         static bb_selftest_shot shots[] = {
             { "PLAN-02", 0, 0, 1600, 1000, 0, 0, 1, "W03A-PLAN-02_populated" },
             { "PLAN-02", 1, 0, 1600, 1000, 0, 0, 0, "W03A-PLAN-02_populated" },
             { "PLAN-02", 0, 1, 1600, 1000, 0, 0, 0, "W03A-PLAN-02_populated" },
             { "PLAN-02", 1, 1, 1600, 1000, 0, 0, 0, "W03A-PLAN-02_populated" },
+            { "PLAN-02", 0, 0, 1280, 800, 0, 0, 0, "W03A-PLAN-02_populated" },
+            { "PLAN-02", 1, 0, 1280, 800, 0, 0, 0, "W03A-PLAN-02_populated" },
+            { "PLAN-02", 0, 1, 1280, 800, 0, 0, 0, "W03A-PLAN-02_populated" },
+            { "PLAN-02", 1, 1, 1280, 800, 0, 0, 0, "W03A-PLAN-02_populated" },
+            { "PLAN-02", 0, 0, 1280, 800, 1, 0, 0, "W03A-PLAN-02_populated" },
+            { "PLAN-02", 1, 0, 1280, 800, 1, 0, 0, "W03A-PLAN-02_populated" },
+            { "PLAN-02", 0, 1, 1280, 800, 1, 0, 0, "W03A-PLAN-02_populated" },
+            { "PLAN-02", 1, 1, 1280, 800, 1, 0, 0, "W03A-PLAN-02_populated" },
             { "PLAN-02", 0, 0, 1280, 720, 0, 0, 0, "W03A-PLAN-02_populated" },
             { "PLAN-02", 1, 0, 1280, 720, 0, 0, 0, "W03A-PLAN-02_populated" },
             { "PLAN-02", 0, 1, 1280, 720, 0, 0, 0, "W03A-PLAN-02_populated" },

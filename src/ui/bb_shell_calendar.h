@@ -7,6 +7,8 @@ void bb_view_calendar(bb_shell *sh);                       /* PLAN-02 work/calen
 /* page header of PLAN-02 (subtitle: visible period in both calendars + sync); 1 = sub set */
 int bb_calendar_header(bb_shell *sh, int screen, char *sub, size_t scap);
 void bb_calendar_header_actions(bb_shell *sh, int screen); /* "Schedule content" (create) */
+/* R02 D-03: the page controls in the shell sub-nav end slot (view, calendar system, Previous / Today / Next) */
+void bb_calendar_subnav(bb_shell *sh, int screen);
 
 /* views and their order in the Month / Week / List control */
 enum { BB_CALV_MONTH = 0, BB_CALV_WEEK, BB_CALV_LIST, BB_CALV_COUNT };
@@ -27,4 +29,8 @@ int bb_cal_t_warning(void);                               /* a dependency warnin
 int bb_cal_t_writable(void);                              /* the page offers writes (authority LOCAL) */
 const char *bb_cal_t_message(void);                       /* last action message as shown */
 int bb_cal_t_loading(void);                               /* loading states drawn so far */
+int bb_cal_t_view_chosen(void);                           /* R02: the user's Month / Week / List choice */
+int bb_cal_t_view_shown(void);                            /* R02: the view on screen (D-06 fit) */
+int bb_cal_t_auto_reason(void);                           /* R02: 0 shown = chosen, 1 Month -> Week, 2 -> List */
+void bb_cal_t_layout(cui_rect *main_r, cui_rect *side_r, float *cell_w, float *cell_h);   /* R02: latest layout (window points) */
 #endif

@@ -2,7 +2,8 @@
 """G-4 DLL-13 sanitizer diagnostic classification (D-CR002-QA01-06). Reads a CTest -V log of the ASan+UBSan job.
 
 Exit 0 when every test passed, or when the ONLY failure is qa_dll DLL-13 AND all of the following hold:
-  * qa_dll has no other failing check and no other test failed, crashed or timed out;
+  * qa_dll has no other check reported FAIL, BLOCKED or OPEN (any id, incl. dll/STRICT), its QA-SUMMARY is present and every
+    copy of it reads fail=1 blocked=0 open=0, and no other test failed, crashed or timed out;
   * no sanitizer report anywhere in the log (AddressSanitizer / LeakSanitizer / UBSan "runtime error:");
   * the DLL-13 retention line shows threads and mapped modules unchanged and handles not grown;
   * private-byte growth is positive and <= 8 MiB (a DIAGNOSTIC cap, not an acceptance threshold).
@@ -31,9 +32,15 @@ def main(path):
     reasons = []
     if failed != ["qa_dll"]:
         reasons.append("failing tests %s (only qa_dll may be classified)" % failed)
-    dllfails = sorted(set(re.findall(r"\[FAIL\] (dll/DLL-\d+)", log)))
+    # C-1 (QA02 / PR #75): any qa_dll check id (DLL-<n>, STRICT, ...) reported FAIL, BLOCKED or OPEN is seen, and the
+    # qa_dll QA-SUMMARY must be present and every copy of it (CTest --output-on-failure repeats the failing test's output)
+    # must read exactly fail=1 blocked=0 open=0 (DLL-13 being that one fail).
+    dllfails = sorted(set(re.findall(r"\[(?:FAIL|BLOCKED|OPEN)\] (dll/[^:\s]+)", log)))
     if dllfails != ["dll/DLL-13"]:
-        reasons.append("qa_dll failing checks %s (only DLL-13 may be classified)" % dllfails)
+        reasons.append("qa_dll failing/blocked/open checks %s (only DLL-13 may be classified)" % dllfails)
+    qs = sorted(set(re.findall(r"QA-SUMMARY suite=dll pass=\d+ fail=(\d+) blocked=(\d+) open=(\d+)", log)))
+    if qs != [("1", "0", "0")]:
+        reasons.append("qa_dll summary %s (must be present and exactly fail=1 blocked=0 open=0)" % qs)
     san = re.findall(r"(ERROR: AddressSanitizer[^\n]*|ERROR: LeakSanitizer[^\n]*|runtime error:[^\n]*)", log)
     if san:
         reasons.append("sanitizer report(s): %s" % san[0])

@@ -12,7 +12,7 @@ on:
         required: false
         default: ""
   push:
-    branches: [phase03/cr002-implementation]
+    branches: [phase03/cr002-implementation, phase03/integration-candidate]
     paths:
       - "CMakeLists.txt"
       - "cmake/**"
@@ -24,6 +24,7 @@ on:
       - ".github/workflows/phase03-cr002-linux.yml"
       - "tools/ci/dll13_*.py"
       - "tools/ci/test_dll13_*.py"
+      - "tools/ci/g4/**"
 concurrency:
   group: phase03-cr002-linux-${{ inputs.ref || github.ref }}
   cancel-in-progress: true
@@ -76,13 +77,28 @@ jobs:
           # exists, threads/modules are unchanged and handles not grown, and private growth is in (0, 8 MiB] (diagnostic
           # cap, not an acceptance threshold). It stays reported as FAIL (inconclusive); the strict controls are the
           # linux-native job below and phase03-build on Windows, where DLL-13 must PASS its original < 1 MiB criterion.
-          python3 tools/ci/test_dll13_classify.py | tee evidence/dll13_classify_selftest.txt
-          if python3 tools/ci/dll13_classify.py evidence/ctest.log | tee evidence/dll13.txt; then
+          # C-1 (QA02, PR #75): the classifier is used only after its self-test passes and the independent G-4 controls
+          # (tools/ci/g4, QA-owned, real logs of run 48520501096) are exactly 17/17. Otherwise the job fails.
+          g4ok=1
+          python3 tools/ci/test_dll13_classify.py > evidence/dll13_classify_selftest.txt 2>&1 || g4ok=0
+          cat evidence/dll13_classify_selftest.txt
+          mkdir -p g4tmp && (cd tools/ci/g4 && for f in run48520501096_asan_ctest.log run48520501096_native_ctest.log; do gzip -dc $f.gz > ../../../g4tmp/$f; done)
+          (cd g4tmp && sha256sum -c ../tools/ci/g4/SHA256SUMS) || g4ok=0
+          python3 tools/ci/g4/g4_controls.py tools/ci/dll13_classify.py g4tmp/run48520501096_asan_ctest.log g4tmp/run48520501096_native_ctest.log > evidence/g4_controls.md 2>&1 || g4ok=0
+          cat evidence/g4_controls.md
+          grep -qx "g4_controls=17/17 as expected" evidence/g4_controls.md || g4ok=0
+          if [ "$g4ok" != 1 ]; then
+            echo "::error::G-4 classifier gate failed (self-test or controls not 17/17) - classifier not used, run is a FAIL"
+            echo "dll13_classification=NOT-USED (G-4 gate failed)" > evidence/dll13.txt
+            rc=1
+          elif python3 tools/ci/dll13_classify.py evidence/ctest.log > evidence/dll13.txt; then
+            cat evidence/dll13.txt
             if grep -q "dll13_classification=SANITIZER-DIAGNOSTIC" evidence/dll13.txt; then
               echo "::warning::qa_dll DLL-13 FAIL under ASan classified SANITIZER-DIAGNOSTIC (inconclusive, not a pass) - see evidence/dll13.txt"
               rc=0
             fi
           else
+            cat evidence/dll13.txt
             rc=1
           fi
           cat evidence/dll13.txt >> evidence/summary.txt

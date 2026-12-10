@@ -98,7 +98,9 @@ static void fresh_fixture(bb_shell *sh, int host_bound) {
     fx_server *old = g_s;
     bb_agent *m = bb_shell_agent_model(sh);
     int i;
+    static int servers;
     g_s = fx_new();
+    fx_set_id_base(g_s, ++servers * 4096);   /* ids never repeat across states (no device-local version carry-over) */
     fx_seed(g_s);
     fx_set_auto(g_s, 0, 1);
     if (!host_bound) {
@@ -131,7 +133,8 @@ static void la_state(bb_shell *sh, int index, const char *account, const char *r
     for (i = 0; i < 4; i++) bb_shell_agent_tick(sh);
     state_check(bb_agent_avail(m) == BB_AGA_READY, index, "host-bound model not ready");
     state_check(la_request(sh, js, sizeof js, id, account, route, expires), index, "request not built");
-    fx_set_local_action(g_s, js, LA_NAME_EN, LA_NAME_FA);
+    if (!strcmp(route, "PLAN-04")) fx_set_local_action(g_s, js, LA_PLAN_EN, LA_PLAN_FA);
+    else fx_set_local_action(g_s, js, LA_NAME_EN, LA_NAME_FA);
     fx_set_script(g_s, FX_SCRIPT_LOCAL_ACTION);
     state_check(bb_agent_send(m, "Open the overview for me", NULL) == BBF_OK, index, "send not submitted");
     for (i = 0; i < 200; i++) {
@@ -239,6 +242,10 @@ static void prepare(bb_shell *sh, int index, void *user) {
             break;
         }
         case ST_RATE:
+            /* L-O8: its own conversation, so a first answered exchange precedes the refused send (the transcript no longer
+             * borrows an earlier state's turns) */
+            send(sh, FX_SCRIPT_SHORT, "Three caption ideas for the winter menu");
+            run_to_end(sh);
             fx_fail_next_send(g_s, "rate_limited", 429, 42);
             {   /* on the shell's own clock, so the captured countdown reads the real Retry-After (42 s) */
                 double t = cui_time(sh->ui);
@@ -249,6 +256,7 @@ static void prepare(bb_shell *sh, int index, void *user) {
                 for (k = 0; k < 6; k++) bb_agent_tick(m, t);
             }
             state_check(bb_agent_retry_at(m) > 0 && bb_agent_notice(m, NULL) == BB_AGN_RATE_LIMITED, index, "rate_limited notice / Retry-After not shown");
+            snprintf(bb_agent_draft(m), BB_AG_TEXT_MAX + 1, "%s", "One more idea, please");   /* QA-L-04: the kept draft, Send disabled */
             break;
         case ST_UNKNOWN: send(sh, FX_SCRIPT_UNKNOWN, "Publish the reel now"); run_to_end(sh);
             state_check(bb_agent_run(m)->state == BB_AGRUN_UNKNOWN, index, "run did not end unknown");

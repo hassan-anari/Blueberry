@@ -120,24 +120,15 @@ static void deliver(const char *action_id, const char *account, const char *rout
     bb_agent *m = bb_shell_agent_model(g_sh);
     char js[4096];
     CHECK(make_request(js, sizeof js, action_id, account, route, expires));
-    fx_set_local_action(g_s, js, "Open the Overview", "\xD8\xA8\xD8\xA7\xD8\xB2 \xDA\xA9\xD8\xB1\xD8\xAF\xD9\x86 \xD9\x86\xD9\x85\xD8\xA7\xDB\x8C \xDA\xA9\xD9\x84\xDB\x8C");
+    if (!strcmp(route, "PLAN-04"))
+        fx_set_local_action(g_s, js, "Open the publishing calendar",
+                            "\xD8\xA8\xD8\xA7\xD8\xB2 \xDA\xA9\xD8\xB1\xD8\xAF\xD9\x86 \xD8\xAA\xD9\x82\xD9\x88\xDB\x8C\xD9\x85 \xD8\xA7\xD9\x86\xD8\xAA\xD8\xB4\xD8\xA7\xD8\xB1");
+    else fx_set_local_action(g_s, js, "Open the Overview", "\xD8\xA8\xD8\xA7\xD8\xB2 \xDA\xA9\xD8\xB1\xD8\xAF\xD9\x86 \xD9\x86\xD9\x85\xD8\xA7\xDB\x8C \xDA\xA9\xD9\x84\xDB\x8C");
     bb_agent_new_chat(m);
     frames(4);
     fx_set_script(g_s, FX_SCRIPT_LOCAL_ACTION);
     CHECK(bb_agent_send(m, ask, NULL) == BBF_OK);
     finish();
-    if (getenv("LADBG")) {
-        int i, j;
-        for (i = 0; i < bb_agent_msg_count(m); i++) {
-            const bb_ag_message *x = bb_agent_msg(m, i);
-            for (j = 0; j < x->nblocks; j++)
-                fprintf(stderr, "LADBG msg %d blk %d kind %d name %s ok %d disp %d id %s\n", i, j, (int)x->blocks[j].kind, x->blocks[j].kind_name,
-                        x->blocks[j].schema_ok, bb_ag_block_disposition(&x->blocks[j]), x->blocks[j].la_action_id);
-        }
-        { const bb_ag_problem *pp = NULL; int n = bb_agent_notice(m, &pp);
-          fprintf(stderr, "LADBG run state %d notice %d code %s sends %d phase %d\n", (int)bb_agent_run(m)->state, n, pp ? pp->code : "", fx_get_stats(g_s)->sends, (int)bb_agent_stream_phase(m)); }
-        exit(3);
-    }
 }
 
 static int card(const char *action_id, bb_brc_card *cd) {

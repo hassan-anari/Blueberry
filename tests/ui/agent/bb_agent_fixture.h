@@ -78,6 +78,9 @@ void fx_set_tamper(fx_server *s, int tamper);
 void fx_set_local_action(fx_server *s, const char *request_json, const char *name_en, const char *name_fa);
 typedef struct fx_la_stats { int acks, outcomes, reads; char last_state[24]; char last_action[37]; } fx_la_stats;
 const fx_la_stats *fx_get_la_stats(const fx_server *s);
+/* PH04-L02 L-O8: start this server's synthetic ids at `base` (call before fx_seed), so separate servers never hand out
+ * the same conversation / branch ids (the Agent model remembers device-local versions per conversation id) */
+void fx_set_id_base(fx_server *s, int base);
 /* counters for assertions */
 typedef struct fx_stats { int subscribes, subscribes_with_lei, snapshots_run, cancels, retries, decisions, sends, uploads, intents; int64_t last_lei; char last_digest[65]; char last_decision[16]; } fx_stats;
 const fx_stats *fx_get_stats(const fx_server *s);

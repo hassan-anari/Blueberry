@@ -567,6 +567,7 @@ void fx_set_local_action(fx_server *s, const char *request_json, const char *nam
     sc(s->la_fa, sizeof s->la_fa, name_fa ? name_fa : "");
 }
 const fx_la_stats *fx_get_la_stats(const fx_server *s) { return &s->la; }
+void fx_set_id_base(fx_server *s, int base) { s->uuid_n = base; }
 void fx_set_faults(fx_server *s, unsigned f) { s->faults = f; }
 void fx_set_caps_state(fx_server *s, const char *st) { sc(s->caps_state, sizeof s->caps_state, st); }
 void fx_fail_next_send(fx_server *s, const char *code, int http, int ra) { sc(s->fail_code, sizeof s->fail_code, code); s->fail_http = http; s->fail_ra = ra; }

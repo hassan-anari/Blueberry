@@ -14,6 +14,7 @@
 #ifndef DIR_GPU_H
 #define DIR_GPU_H
 #include "dir_render.h"
+#include "director_3d_gpu.h"
 
 typedef enum { DIR_GPU_OFF = 0, DIR_GPU_READY, DIR_GPU_FAILED, DIR_GPU_HUNG } dir_gpu_state;
 
@@ -24,9 +25,17 @@ typedef struct {
     double last_frame_ms; char renderer[160]; int software;
 } dir_gpu_info;
 
-/* Loads the backend library and runs its safe precheck (throw-away context) on the GPU thread. NULL + why on any
- * failure (missing file, missing symbol, incompatible api_version, precheck refusal, thread failure). */
-dir_gpu *dir_gpu_open(const char *dll_path, const char *const *pack_dirs, int n_pack_dirs, int w, int h, int timeout_ms, char *why, size_t whycap);
+/* PH05-M-GPU01: the engine never maps the backend itself. The caller hands over a backend table it obtained from a
+ * verified source (product: dir_gpu_rt.c, host runtime lease `bb.director.gpu.r3d`, interface bb3d_gpu@2; tests: a test
+ * double loaded by tests/dir_testdl.c) plus a release callback that keeps the backend's code mapped until it is called:
+ * it runs exactly once, after the last backend call - on the closing thread after a clean close, on the abandoned GPU
+ * thread when (if) a hung call returns, or immediately on a refused open. NULL backend = not installed.
+ * Runs the backend's safe precheck (throw-away context) and create on the GPU thread. NULL + why on any failure
+ * (incompatible api_version, precheck refusal, thread failure); the release callback has then been called or handed to
+ * an abandoned thread. */
+typedef void (*dir_gpu_release_fn)(void *user);
+dir_gpu *dir_gpu_open_backend(const bb3d_gpu_backend *be, dir_gpu_release_fn rel, void *rel_user, const char *const *pack_dirs,
+                              int n_pack_dirs, int w, int h, int timeout_ms, char *why, size_t whycap);
 /* Renders the session's orbit viewport (vertical = 0) or a shot preview through the GPU backend. Returns 0 ok,
  * -1 failure (backend error -> FAILED), -2 timeout (HUNG). The frame is RGBA w x h (shot: long edge = long_px). */
 int dir_gpu_render_viewport(dir_gpu *g, dir_session *ss, int w, int h, bb3d_frame *out);
@@ -37,4 +46,5 @@ void dir_gpu_get_info(const dir_gpu *g, dir_gpu_info *info);
 /* Destroys every GPU object and the context on the GPU thread, joins it (bounded). Returns 0 clean, -2 abandoned. */
 int dir_gpu_close(dir_gpu *g, int timeout_ms);
 int dir_gpu_threads_alive(void);     /* GPU threads not yet finished (process-wide; 0 after clean closes) */
+int dir_gpu_backends_held(void);     /* backend references not yet released (process-wide; counts abandoned threads too) */
 #endif

@@ -20,6 +20,7 @@
  * series; the raw / raw_threads controls are never driven into backend create on a refused driver. Exit 0 only when every
  * operation of every iteration succeeded. */
 #include "dir_testlib.h"
+#include "dir_testdl.h"
 #include "dir_gpu.h"
 #include "dir_render.h"
 #include "director_3d_gpu.h"
@@ -110,10 +111,10 @@ int main(int argc, char **argv) {
     snprintf(p, sizeof p, "%s/mem_%s.csv", out, exp); CSV = bb3d_fopen(p, "w");
     fprintf(CSV, "phase,i,ms,private_mb,ws_mb,threads,handles,gdi,user,modules,opengl32_mapped,backend_mapped\n");
     row("baseline", -1, 0);
-    if (!strcmp(exp, "switch_pinned") && dll) pin = (HMODULE)bb3d_dl_open(dll);
+    if (!strcmp(exp, "switch_pinned") && dll) pin = (HMODULE)dir_test_dl_open(dll);
     if ((!strcmp(exp, "raw") || !strcmp(exp, "raw_threads") || !strcmp(exp, "precheck")) && dll) {
         bb3d_gpu_get_backend_fn gb;
-        lib = (HMODULE)bb3d_dl_open(dll);
+        lib = (HMODULE)dir_test_dl_open(dll);
         if (!lib || !(gb = (bb3d_gpu_get_backend_fn)(void *)GetProcAddress(lib, BB3D_GPU_GET_BACKEND_SYMBOL)) || !(BE = gb())) { fprintf(stderr, "backend load failed\n"); return 2; }
         {   /* R1: the controls only measure something on a driver the backend accepts; never create on a refused driver */
             bb3d_gpu_caps caps; char err[256]; err[0] = 0; memset(&caps, 0, sizeof caps);
@@ -131,7 +132,7 @@ int main(int argc, char **argv) {
     if (!strcmp(exp, "switch") || !strcmp(exp, "switch_pinned") || !strcmp(exp, "cpu")) {
         const char *use = !strcmp(exp, "cpu") ? NULL : dll;
         for (i = 0; i < n; i++) {
-            double t0 = t_now_ms(); int f0 = fails; dir_gpu *g = dir_gpu_open(use, PACKS, NPACKS, 1280, 720, 8000, why, sizeof why);
+            double t0 = t_now_ms(); int f0 = fails; dir_gpu *g = dir_test_gpu_open_path(use, PACKS, NPACKS, 1280, 720, 8000, why, sizeof why);
             if (g) {
                 dir_gpu_info info;
                 fails += dir_gpu_render_viewport(g, SS, 1280, 720, &F) != 0;
@@ -157,7 +158,7 @@ int main(int argc, char **argv) {
             row("cycle", i, t_now_ms() - t0); recorded++;
         }
     } else if (!strcmp(exp, "steady")) {
-        dir_gpu *g = dir_gpu_open(dll, PACKS, NPACKS, 1280, 720, 8000, why, sizeof why);
+        dir_gpu *g = dir_test_gpu_open_path(dll, PACKS, NPACKS, 1280, 720, 8000, why, sizeof why);
         if (!g) { fprintf(stderr, "open: %s\n", why); note_fail(-1, why); fclose(CSV); write_summary(out, exp, n, 0, 0, 1, "invalid_setup", 3); return 3; }
         { dir_gpu_info info; dir_gpu_get_info(g, &info); snprintf(RENDERER, sizeof RENDERER, "%s", info.renderer); SOFTWARE = info.software; note_gl(); }
         for (i = 0; i < n; i++) {

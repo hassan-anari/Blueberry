@@ -3,7 +3,7 @@
  *
  * The REAL package manager (src/packages, test-trust build; with -DBB_ENG_DIRECTOR_STUDIO=ON it carries the
  * director_view@1 candidate row), the REAL trust gate (src/app/bbf_pkg_gate.c) and the REAL native host load the
- * CANONICAL packaged bb.director (0.7.0, DIR_ADVERTISE_VIEW) from the package store. The Studio table is the one
+ * CANONICAL packaged bb.director (0.7.x, DIR_ADVERTISE_VIEW) from the package store. The Studio table is the one
  * bbf_host_require("director_view@1") returns from the loaded DLL; every session call runs inside a host job of the
  * module (bbf_host_submit). No adapter (AD_SVC) and no static engine instance is used for any session: the engine's
  * static library is linked ONLY for its PNG encoder (dir_png_encode) so a Studio frame can be compared byte-for-byte
@@ -456,6 +456,15 @@ int main(int argc, char **argv) {
             if (k == 7) { h0 = proc_handles(); memset(&mi, 0, sizeof mi); mi.abi = 1; mi.size = (uint32_t)sizeof mi; bbf_host_info_by_id(g_h, "bb.director", &mi); loads0 = mi.loads; }
         }
         h1 = proc_handles();
+        /* diagnostics (no criterion): handles across 4 load/unload cycles WITHOUT sessions, then 8 sessions in one load */
+        {   long a0, a1, s0, s1; int q; bbf_error e5; cyc_t c2;
+            a0 = proc_handles();
+            for (q = 0; q < 4; q++) { if (require_view(&e5)) bbf_host_unload(g_h, "bb.director", 5000, &e5); }
+            a1 = proc_handles();
+            require_view(&e5); s0 = proc_handles();
+            for (q = 0; q < 8; q++) { memset(&c2, 0, sizeof c2); on_host_job(cycle_step, &c2); }
+            s1 = proc_handles(); bbf_host_unload(g_h, "bb.director", 5000, &e5);
+            printf("INFO L005d handles: 4 load/unload cycles without sessions %ld -> %ld; 8 sessions in one load %ld -> %ld; after unload %ld\n", a0, a1, s0, s1, proc_handles()); }
         memset(&mi, 0, sizeof mi); mi.abi = 1; mi.size = (uint32_t)sizeof mi; bbf_host_info_by_id(g_h, "bb.director", &mi);
         t_case("L005.repeated_sessions_and_loads_no_growth", ok && n_sessions == 40 && h0 > 0 && h1 <= h0 && bbf_pkg_lease_count(g_pm, NULL) == 0 && !bbf_host_is_loaded(g_h, "bb.director"),
                "%d sessions, loads %d->%d, process handles %ld -> %ld (after warm-up), leases %d", n_sessions, loads0, mi.loads, h0, h1, bbf_pkg_lease_count(g_pm, NULL));

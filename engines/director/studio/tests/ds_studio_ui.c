@@ -14,7 +14,7 @@
  *
  * usage: ds_studio_ui ROOT KIT EVIDENCE
  *   ROOT      scratch data root (may be non-ASCII)
- *   KIT       directory with the canonical packages (bb.director 0.7.0 + packs 1.0.1, packages.json)
+ *   KIT       directory with the canonical packages (bb.director 0.7.x + packs 1.0.1, packages.json)
  *   EVIDENCE  output directory (PNG snapshots, ds_studio_ui.log, manifest) */
 #include "bb_ui_testkit.h"
 #include "bb_director.h"
@@ -38,6 +38,7 @@
 #include <string.h>
 #ifdef _WIN32
 #include <windows.h>
+#include <shellapi.h>
 #define SLEEP_MS(n) Sleep(n)
 #else
 #include <unistd.h>
@@ -168,6 +169,24 @@ static long long stored_rev(bbf_store *s, const bbf_scope *sc, const char *id, l
     return r;
 }
 
+/* Windows: argv as UTF-8 (the CRT's argv is the ANSI code page, which cannot carry a Persian / mixed-Unicode root) */
+static void utf8_args(int *argc, char ***argv) {
+#ifdef _WIN32
+    int n = 0, i; LPWSTR *w = CommandLineToArgvW(GetCommandLineW(), &n); char **a;
+    if (!w || n < 1) return;
+    a = (char **)calloc((size_t)n + 1, sizeof *a);
+    for (i = 0; a && i < n; i++) {
+        int k = WideCharToMultiByte(CP_UTF8, 0, w[i], -1, NULL, 0, NULL, NULL);
+        a[i] = (char *)malloc(k > 0 ? (size_t)k : 1);
+        if (!a[i] || k <= 0 || !WideCharToMultiByte(CP_UTF8, 0, w[i], -1, a[i], k, NULL, NULL)) { LocalFree(w); return; }
+    }
+    LocalFree(w);
+    if (a) { *argc = n; *argv = a; }   /* process lifetime */
+#else
+    (void)argc; (void)argv;
+#endif
+}
+
 int main(int argc, char **argv) {
     bbf_error e; bbf_paths p; bbf_store_config sc; bbf_pkg_config pc; bbf_jobs_config jc; bbf_trust_gate gate; bbf_host_config hc;
     bbf_ui_services svc; bbf_ui_context ctx; bbf_pkgmgr *pm; bbf_jobs *js; bbf_host *host; bbf_store *ws; bbf_scope scope;
@@ -175,6 +194,7 @@ int main(int argc, char **argv) {
     const bb_ds *d;
     int i;
     setvbuf(stdout, NULL, _IONBF, 0);
+    utf8_args(&argc, &argv);
     if (argc != 4) { fprintf(stderr, "usage: ds_studio_ui ROOT KIT EVIDENCE\n"); return 2; }
     EVID = argv[3];
     bbf_platform_init(NULL);

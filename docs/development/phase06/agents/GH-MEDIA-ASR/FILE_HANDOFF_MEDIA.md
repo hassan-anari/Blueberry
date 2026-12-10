@@ -17,3 +17,4 @@ Packaging: `integrations/media_asr/packaging/reissue_media.py` reuses `engines/m
 | `engines/media/harness/bbm_tests.c` | descriptor id/version expectation module.media 1.1.0 |
 
 Packaging: the 1.5.0 package manager reads the signed engine manifest as payload `engine.manifest.json` (pre-1.5 packages carried `engine_manifest.json`).
+| `engines/media/src/bbm_reader.c` (finding F-GH02-1) | `open()` interrupted by `cancel_all()`/`cancel()` returned `BBF_E_FORMAT` (seen in run 48575872079 C05: reader B opened while the process-wide stop landed); now `BBF_CANCELLED` |

@@ -417,7 +417,11 @@ int bbm_open(bbf_module_inst *m, const char *path, int32_t apply_rotation, bbf_m
     r->a_trim = INT64_MIN;
     r->a_break_at = -1;
     r->a_tgt_tb = (AVRational){ 1, AV_TIME_BASE };
-    if ((rc = bbm_open_input(path, &r->irq, &fc, err, cap)) != BBF_OK) { free(r->path); free(r); return rc; }
+    if ((rc = bbm_open_input(path, &r->irq, &fc, err, cap)) != BBF_OK) {
+        /* PH06-GH02: an open interrupted by cancel_all()/cancel() is a cancellation, not a damaged file */
+        if (rc != BBF_E_ARG && epoch_cancelled(r)) rc = BBF_CANCELLED;
+        free(r->path); free(r); return rc;
+    }
     {   /* best usable streams (same selection rules as probe) */
         int best_v = av_find_best_stream(fc, AVMEDIA_TYPE_VIDEO, -1, -1, NULL, 0);
         int best_a = av_find_best_stream(fc, AVMEDIA_TYPE_AUDIO, -1, -1, NULL, 0);

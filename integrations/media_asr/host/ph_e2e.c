@@ -735,7 +735,8 @@ static int do_run(const opts *o, jb *b, int transcribe) {
             if (o->flag_cancel_ms >= 0 && ja.flag && !*ja.flag && el >= (double)o->flag_cancel_ms) { ja.rd.t_cancel = bbf_now(); ja.rd.cancel_requested = 1; *ja.flag = 1; }
             if (o->reader_cancel_frames >= 0 && !ja.rd.cancel_requested && ja.frames_now >= o->reader_cancel_frames) bb_mt_reader_cancel(&ja.rd);
             if (o->flag_cancel_frames >= 0 && ja.flag && !*ja.flag && ja.frames_now >= o->flag_cancel_frames) { ja.rd.t_cancel = bbf_now(); ja.rd.cancel_requested = 1; *ja.flag = 1; }
-            if (o->media_cancel_after_frames >= 0 && !cancelled_all && ja.frames_now >= o->media_cancel_after_frames) {
+            if (o->media_cancel_after_frames >= 0 && !cancelled_all && ja.frames_now >= o->media_cancel_after_frames &&
+                (!have_b || jb2.frames_now > 0)) {   /* both readers are decoding */
                 /* process-wide stop (shutdown path only): cancels every reader of the process */
                 memset(&e, 0, sizeof e);
                 bbf_host_unload(c.h, MOD_MEDIA, 0, &e);   /* timeout 0: requests cancel + cancel_all, never blocks; stays loaded */

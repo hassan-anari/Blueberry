@@ -46,6 +46,7 @@ typedef struct dir_gpu_rt dir_gpu_rt;
 dir_gpu_rt *dir_gpu_rt_acquire(const struct dir_asset_src *src, int *status, char *why, size_t whycap);
 dir_gpu *dir_gpu_rt_open(dir_gpu_rt *rt, const char *const *pack_dirs, int n_pack_dirs, int w, int h, int timeout_ms, char *why, size_t whycap);
 void dir_gpu_rt_release(dir_gpu_rt *rt);
+void dir_gpu_rt_retain(dir_gpu_rt *rt);   /* one more reference (PH05-DS-I02: a session borrowing the generation's runtime) */
 /* acquire + open + drop the session reference (the renderer then owns the lease alone; unit tests / single use) */
 dir_gpu *dir_gpu_open_runtime(const struct dir_asset_src *src, const char *const *pack_dirs, int n_pack_dirs, int w, int h,
                               int timeout_ms, int *status, char *why, size_t whycap);

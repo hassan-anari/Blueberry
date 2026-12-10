@@ -63,5 +63,6 @@ const bbf_director_view_v1 *dir_view_v1(void);
 /* lifecycle accounting used by dir_engine.c */
 int dir_view_open_sessions(bbf_module_inst *m);
 void dir_view_close_all(bbf_module_inst *m);
+void dir_view_release_runtime(bbf_module_inst *m);   /* PH05-DS-I02: the generation-held GPU runtime (destroy) */
 int dir_view_live_frames(void);
 #endif

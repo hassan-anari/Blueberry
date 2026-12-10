@@ -46,7 +46,7 @@
 #define RT_ID "bb.director.gpu.r3d"
 #define RT_VER "0.7.0"
 /* PH05-DS-I02: the engine identity under test (canonical combined 0.8.0, or its test-hook identity) from the environment */
-static const char *eng_ver(void) { const char *v = getenv("BB_DIR_ENG_VER"); return v && v[0] ? v : "0.8.0"; }
+static const char *eng_ver(void) { const char *v = getenv("BB_DIR_ENG_VER"); return v && v[0] ? v : "0.8.1"; }
 #define ENG_VER eng_ver()
 #define PV "1.0.1"
 
@@ -320,9 +320,14 @@ static int suite(const char *gl) {
         t_case("G012.ten_gpu_cpu_switch_cycles_clean", ok && hN - h0 <= 3, "cycles %d, lease %d, handles %ld -> %ld (%+ld)", i, gpu_leases(), h0, hN, hN - h0); }
     if (mesa) render(s, ORBIT_GPU, 640, 360, NULL, NULL, NULL);   /* close while a GPU renderer is open */
     close_session(s); s = NULL;
-    {   int a = wait_until(no_lease, 3000), b = wait_until(no_backend, 3000);
-        t_case("G013.session_close_releases_runtime_and_unmaps", a && b && (!mesa || fake || !mapped("opengl32.dll")), "lease %d backend %d opengl32 %d", gpu_leases(), mapped("bb3d_gpu_r3d.dll"), mapped("opengl32.dll")); }
-    t_case("G014.unload_engine_after_close", unload_engine(msg, sizeof msg) == BBF_OK && !bbf_host_is_loaded(g_h, "bb.director") && gpu_leases() == 0 && no_backend(), "%s", msg);
+    /* PH05-DS-I02 (C3): the runtime is held per engine LOAD GENERATION: a session close closes its renderer (no GPU thread)
+     * but keeps the verified lease for the next session; the engine unload (G014) releases it and the host unmaps */
+    {   int th = dir_gpu_threads_of_host(); reap();
+        t_case("G013.session_close_closes_renderer_runtime_generation_held", th == 0 && (mesa ? gpu_leases() == 1 : wait_until(no_lease, 3000) && wait_until(no_backend, 3000)),
+               "GPU threads %d lease %d backend %d opengl32 %d", th, gpu_leases(), mapped("bb3d_gpu_r3d.dll"), mapped("opengl32.dll")); }
+    {   int u = unload_engine(msg, sizeof msg), a = wait_until(no_lease, 3000), b = wait_until(no_backend, 3000);
+        t_case("G014.unload_engine_releases_runtime_and_unmaps", u == BBF_OK && !bbf_host_is_loaded(g_h, "bb.director") && a && b && (!mesa || fake || !mapped("opengl32.dll")),
+               "%s | lease %d backend %d opengl32 %d", msg, gpu_leases(), mapped("bb3d_gpu_r3d.dll"), mapped("opengl32.dll")); }
     /* generation-scoped authority: a new load generation acquires its own runtime lease; nothing of the old one survives */
     t_case("G015.reload_new_generation", load_engine(msg, sizeof msg) == 0, "%s", msg);
     s = open_session(&st, msg, sizeof msg);
@@ -334,15 +339,15 @@ static int suite(const char *gl) {
     /* PH05-DS-I02 (C3): 50 Studio session cycles open -> GPU frame -> close (Mesa: GPU; sysgl: refusal path), with the
      * established budget: OS handles <= +8 and loaded modules +0 at the end (the first cycle warms up, then measured) */
     {   int ok = 1, k, g = 0; long h0, hN; int m0, mN; bbf_director_session *c;
-        c = open_session(&st, msg, sizeof msg); if (c) { render(c, ORBIT_GPU, 320, 180, NULL, NULL, NULL); close_session(c); } wait_until(no_lease, 3000); reap();
+        c = open_session(&st, msg, sizeof msg); if (c) { render(c, ORBIT_GPU, 320, 180, NULL, NULL, NULL); close_session(c); } reap();
         h0 = handles(); m0 = modules_loaded();
         for (k = 0; k < 50 && ok; k++) {
             c = open_session(&st, msg, sizeof msg);
             ok = c && render(c, ORBIT_GPU, 320, 180, NULL, NULL, &nf) == BBF_OK && nf;
             if (c) { bi_t b = binfo(c); g += !strcmp(b.be, "gpu"); close_session(c); }
-            ok = ok && wait_until(no_lease, 3000);
+            ok = ok && dir_gpu_threads_of_host() == 0 && gpu_leases() <= 1;
         }
-        wait_until(no_backend, 3000); reap();
+        reap();
         hN = handles(); mN = modules_loaded();
         t_case("G021.fifty_session_open_gpu_close_cycles_budget", ok && k == 50 && hN - h0 <= 8 && mN - m0 <= 0 && (!mesa || g == 50),
                "cycles %d (GPU frames %d), handles %ld -> %ld (%+ld, budget +8), modules %d -> %d (%+d), lease %d", k, g, h0, hN, hN - h0, m0, mN, mN - m0, gpu_leases()); }
@@ -409,10 +414,10 @@ static int hang(void) {
         t_case("K004.unload_refused_while_backend_held", r != BBF_OK && bbf_host_is_loaded(g_h, "bb.director"), "-> %d %s", r, e.message); }
     st = render(s, ORBIT_GPU, 320, 180, NULL, hg, &nf);
     t_case("K005.gpu_disabled_after_hang_engine_quarantine", st == BBF_OK && gpu_leases() <= 1, "st %d, no new acquisition (leases %d)", st, gpu_leases());
-    {   int a = wait_until(no_lease, 20000), b = wait_until(engine_idle, 5000), j = 0, w = 0, d = 0; bbf_host_unload_check(g_h, "bb.director", &j, &w, &d);
-        t_case("K006.hung_call_returns_lease_released", a && b, "lease %d, module work %d (open session only; the session dropped its reference at the failure, the abandoned renderer at its return)", gpu_leases(), w); }
+    {   int b = wait_until(engine_idle, 20000), j = 0, w = 0, d = 0; bbf_host_unload_check(g_h, "bb.director", &j, &w, &d);
+        t_case("K006.hung_call_returns_backend_reference", b && gpu_leases() <= 1, "lease %d (generation-held), module work %d (open session only; the abandoned renderer dropped its reference at its return)", gpu_leases(), w); }
     close_session(s);
-    t_case("K007.teardown_after_hang", unload_engine(msg, sizeof msg) == BBF_OK && wait_until(no_backend, 5000), "%s", msg);
+    t_case("K007.teardown_after_hang", unload_engine(msg, sizeof msg) == BBF_OK && wait_until(no_lease, 5000) && wait_until(no_backend, 5000), "%s lease %d", msg, gpu_leases());
     return t_summary("dir_host_gpu");
 }
 

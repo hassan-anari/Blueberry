@@ -31,6 +31,37 @@ struct bbf_director_session {
 static pthread_mutex_t g_mu = PTHREAD_MUTEX_INITIALIZER;
 void dir_view_unload(void) { pthread_mutex_destroy(&g_mu); { pthread_mutex_t z = PTHREAD_MUTEX_INITIALIZER; g_mu = z; } }   /* see bb3d_sys_unload */
 static struct bbf_director_session *g_sessions;
+/* PH05-DS-I02 (C3): the verified GPU runtime is held per engine LOAD GENERATION (module instance), not per session:
+ * sessions borrow it; GPU renderers take their own reference (dir_gpu_rt_open). Studio session churn then never maps /
+ * unmaps opengl32 + the ICD per session (run 48643086342 G021: +1 OS handle per session cycle with session residency);
+ * the lease goes at destroy() (engine unload - the Studio unloads the idle engine when its page is hidden), after which
+ * the host unmaps backend, opengl32 and the driver. Within a session (CPU<->GPU switches) nothing changes (F4 path). */
+#define RT_SLOTS 8
+static struct { bbf_module_inst *owner; dir_gpu_rt *rt; } g_rt[RT_SLOTS];
+static dir_gpu_rt *instance_rt(bbf_module_inst *m, int *status, char *why, size_t wc) {
+    int i, free_slot = -1; dir_gpu_rt *rt = NULL;
+    pthread_mutex_lock(&g_mu);
+    for (i = 0; i < RT_SLOTS; i++) { if (g_rt[i].owner == m && g_rt[i].rt) { rt = g_rt[i].rt; break; } if (!g_rt[i].owner && free_slot < 0) free_slot = i; }
+    if (!rt) pthread_mutex_unlock(&g_mu);
+    if (rt) { dir_gpu_rt_retain(rt); pthread_mutex_unlock(&g_mu); if (status) *status = BBF_OK; return rt; }
+    rt = dir_gpu_rt_acquire(dir_engine_asset_src(m), status, why, wc);   /* host call (may map): outside the lock */
+    if (!rt) return NULL;
+    pthread_mutex_lock(&g_mu);
+    for (i = 0; i < RT_SLOTS; i++) if (g_rt[i].owner == m && g_rt[i].rt) break;
+    if (i < RT_SLOTS) { dir_gpu_rt *won = g_rt[i].rt; dir_gpu_rt_retain(won); pthread_mutex_unlock(&g_mu); dir_gpu_rt_release(rt); return won; }   /* another session won */
+    else if (free_slot >= 0 && !g_rt[free_slot].owner) { g_rt[free_slot].owner = m; g_rt[free_slot].rt = rt; dir_gpu_rt_retain(rt); }   /* the generation's + the session's reference */
+    else { pthread_mutex_unlock(&g_mu); dir_gpu_rt_release(rt); if (status) *status = BBF_E_BUSY; snprintf(why, wc, "too many engine generations hold a GPU runtime"); return NULL; }
+    pthread_mutex_unlock(&g_mu);
+    return rt;
+}
+/* destroy(): the generation's runtime reference goes (renderers still open keep theirs until they return) */
+void dir_view_release_runtime(bbf_module_inst *m) {
+    int i; dir_gpu_rt *rt = NULL;
+    pthread_mutex_lock(&g_mu);
+    for (i = 0; i < RT_SLOTS; i++) if (g_rt[i].owner == m) { rt = g_rt[i].rt; g_rt[i].owner = NULL; g_rt[i].rt = NULL; }
+    pthread_mutex_unlock(&g_mu);
+    if (rt) dir_gpu_rt_release(rt);
+}
 static int g_frames;   /* producer-owned frames not yet released */
 
 static void put_err(char *err, size_t cap, const char *m) { if (err && cap) snprintf(err, cap, "%s", m); }
@@ -86,7 +117,7 @@ static void v_close(bbf_director_session *s) {
     if (!found) return;                       /* unknown / already closed: never touched */
     s->magic = 0;
     if (s->gpu) { dir_gpu_close(s->gpu, 0); s->gpu = NULL; }   /* GPU first: its thread read the leased packs */
-    if (s->rt) { dir_gpu_rt_release(s->rt); s->rt = NULL; }     /* session end: the runtime lease goes (unmapped by the host) */
+    if (s->rt) { dir_gpu_rt_release(s->rt); s->rt = NULL; }   /* the session's reference; the generation keeps the lease (destroy) */
     dir_session_close(s->ss);                 /* releases the session's leases and mounts */
     free(s);
 }
@@ -154,11 +185,11 @@ static int v_render(bbf_director_session *s, const char *view_json, int32_t w, i
             for (k = 0; k < res->n_pack_dirs && k < DIR_MAX_PACKAGES * 2; k++) dirs[k] = res->pack_dirs[k];   /* verified bbf-lease mounts */
             int pr = dir_gpu_process_refusal(why, sizeof why);
             if (pr) s->gpu_status = pr;
-            else if (!s->rt) s->rt = dir_gpu_rt_acquire(dir_engine_asset_src(s->owner), &s->gpu_status, why, sizeof why);
+            else if (!s->rt) s->rt = instance_rt(s->owner, &s->gpu_status, why, sizeof why);
             if (!pr && s->rt) s->gpu = dir_gpu_rt_open(s->rt, dirs, k, w, h, s->gpu_budget = dir_gpu_budget_ms(w, h), why, sizeof why);
             if (!s->gpu) {
                 s->gpu_refused = 1;   /* unusable here (refused runtime, precheck, create): nothing stays held */
-                if (s->rt) { dir_gpu_rt_release(s->rt); s->rt = NULL; s->gpu_status = BBF_E_UNAVAILABLE; }
+                if (s->rt) { dir_gpu_rt_release(s->rt); s->rt = NULL; s->gpu_status = BBF_E_UNAVAILABLE; dir_view_release_runtime(s->owner); }   /* refused: nothing stays held */
                 if (s->gpu_status == BBF_OK) s->gpu_status = BBF_E_UNAVAILABLE;
                 snprintf(s->gpu_why, sizeof s->gpu_why, "%s", why[0] ? why : "GPU unavailable: CPU renderer");
                 if (s->owner && dir_engine_host(s->owner) && dir_engine_host(s->owner)->log) dir_engine_host(s->owner)->log(1, DIR_MODULE_ID, why);

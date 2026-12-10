@@ -17,6 +17,7 @@ static void rt_unref(void *user) {   /* the last reference releases the runtime 
     __sync_sub_and_fetch(&g_rt_live, 1);
 }
 void dir_gpu_rt_release(dir_gpu_rt *rt) { rt_unref(rt); }
+void dir_gpu_rt_retain(dir_gpu_rt *rt) { if (rt) __sync_add_and_fetch(&rt->refs, 1); }
 
 dir_gpu_rt *dir_gpu_rt_acquire(const dir_asset_src *src, int *status, char *why, size_t wc) {
     bbf_runtime_info info; bbf_error e; dir_gpu_rt *hold; bb3d_gpu_get_backend_fn get; const bb3d_gpu_backend *be; int st;

@@ -108,7 +108,7 @@ typedef struct bb_ds {
     unsigned gpu_frames, cpu_frames;
     /* hidden-view session cleanup: the Studio page was not shown -> a clean, stored session is closed (runtime / driver
      * unmapped) and reopened when shown again; an unsaved session is kept and only parked on the CPU */
-    unsigned hidden_closes, hidden_parks, hidden_resumes;
+    unsigned hidden_closes, hidden_parks, hidden_resumes, hidden_unloads;
     /* pin cleanup after a failed save (observable, retried): pins this Studio added and could not release yet */
     int pin_cleanup_pending, pin_cleanup_status;
     unsigned pin_cleanup_failures, pin_cleanup_retries;

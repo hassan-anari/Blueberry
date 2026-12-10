@@ -642,7 +642,8 @@ int main(int argc, char **argv) {
         /* hidden while stored and clean: the session closes (leases + any GPU runtime released), reopened when shown */
         hc0 = d->hidden_closes; hr0 = d->hidden_resumes;
         bb_router_navigate_id(&g_st.router, "HOME-01", NULL, 0, &e); tk_frames(g_sh, 6); settle(30); tk_frames(g_sh, 4);
-        STEP("U119.hidden_clean_session_closed", d->hidden_closes == hc0 + 1 && bbf_pkg_lease_count(pm, NULL) == 0 && d->state == BB_DS_NO_SCENE, "closes %u leases %d state %d", d->hidden_closes, bbf_pkg_lease_count(pm, NULL), d->state);
+        STEP("U119.hidden_clean_session_closed_engine_unloaded", d->hidden_closes == hc0 + 1 && d->hidden_unloads >= 1 && !bbf_host_is_loaded(host, "bb.director") && bbf_pkg_lease_count(pm, NULL) == 0 && d->state == BB_DS_NO_SCENE,
+             "closes %u unloads %u loaded %d leases %d state %d", d->hidden_closes, d->hidden_unloads, bbf_host_is_loaded(host, "bb.director"), bbf_pkg_lease_count(pm, NULL), d->state);
         bb_router_navigate_id(&g_st.router, "DIR-03", NULL, 0, &e); tk_frames(g_sh, 6); settle(120);
         v = vp_headless();
         STEP("U120.shown_again_resumed_with_real_pixels", d->hidden_resumes == hr0 + 1 && d->state == BB_DS_READY && !strcmp(d->scene_id, sid) && v.ok, "resumes %u state %d " VP_FMT, d->hidden_resumes, d->state, VP_ARGS(v));
@@ -757,7 +758,8 @@ int main(int argc, char **argv) {
         } else STEP("U086.second_window_reopen_real_scene_pixels", 0, "%s", e.message);
         bb_shell_selftest_observe(NULL, NULL, NULL);
         bb_shell_selftest_shots(NULL, 0);
-        STEP("U082.window_teardown_released_everything", bbf_pkg_lease_count(pm, NULL) == 0 && d->frames_released == d->frames_received, "leases %d frames %u/%u", bbf_pkg_lease_count(pm, NULL), d->frames_released, d->frames_received);
+        {   int al = bbf_pkg_lease_count(pm, "bb.assets.interior") + bbf_pkg_lease_count(pm, "bb.materials.core"), rl = bbf_pkg_lease_count(pm, "bb.director.gpu.r3d");
+            STEP("U082.window_teardown_released_everything", al == 0 && rl <= 1 && d->frames_released == d->frames_received, "asset leases %d, GPU runtime lease %d (engine generation; released at unload U090), frames %u/%u", al, rl, d->frames_released, d->frames_received); }
     }
 #else
     bb_shell_destroy(g_sh); g_sh = NULL;

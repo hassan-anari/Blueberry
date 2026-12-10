@@ -68,6 +68,9 @@ static int g_norphan;
 static int g_shown_frame, g_hidden_parked;
 static char g_resume_id[37];
 static int q_park;
+static int g_unload_when_idle;           /* hidden-view close: unload the idle engine (runtime + driver unmapped) */
+static double g_last_refresh;
+static int g_hidden_unloaded;           /* unloaded while hidden: resolve (load) again only when the page is shown */
 
 /* requests queued on the UI thread, started one at a time */
 static int q_close, q_open, q_vp, q_pv, q_commit, q_pick, q_install;
@@ -844,6 +847,17 @@ int bb_ds_poll(void *ui, void *host, void *jobs) {
     attach_ui(ui);
     if (ui && (g_need_vp || g_need_pv) && g_sess) { if (g_need_vp) q_vp = 1; if (g_need_pv && g.selected_shot >= 0) q_pv = 1; g_need_vp = g_need_pv = 0; }
     if (J.op != J_NONE && J.j && bbf_job_done(J.j)) complete(ui);
+    /* main thread: the host unmaps released runtime sets only in its reaper (bbf_host_refresh, Amendment A) - after a
+     * close at once, otherwise at most twice a second while the Studio polls */
+    if (g_host && (g_unload_when_idle || bbf_now() - g_last_refresh > 0.5)) {
+        g_last_refresh = bbf_now();
+        if (g_unload_when_idle && J.op == J_NONE && !g_sess && !q_open) {
+            bbf_error ue; memset(&ue, 0, sizeof ue);
+            g_unload_when_idle = 0;
+            if (bbf_host_is_loaded(g_host, DS_MODULE) && bbf_host_unload_if_idle(g_host, DS_MODULE, &ue) == BBF_OK) { g.hidden_unloads++; V = NULL; g_inst = NULL; g_engine_checked = 0; g_hidden_unloaded = 1; }
+        }
+        bbf_host_refresh(g_host);
+    }
     c = ctx();
     /* the live context changed (workspace switch / close, registry restore): nothing of the old scope survives */
     if ((c != NULL) != g_ctx_have || (c && (c->generation != g_ctx_gen || strcmp(g_ws, c->scope.workspace_id) || strcmp(g_brand, c->scope.brand_id)))) {
@@ -856,7 +870,8 @@ int bb_ds_poll(void *ui, void *host, void *jobs) {
         g_engine_checked = 0;
         g.nscenes = 0; g.scenes_status = 0;
     }
-    if (!g_engine_checked && J.op == J_NONE) {
+    if (ui) g_hidden_unloaded = 0;
+    if (!g_engine_checked && J.op == J_NONE && !g_hidden_unloaded) {
         g_engine_checked = 1;
         engine_resolve();
         if (V && scope(&(bbf_scope){ 0 }) == 0) bb_ds_refresh_scenes();
@@ -899,7 +914,7 @@ int bb_ds_frame_end(void *host, void *jobs) {
         int clean = g_sess && !g.dirty && g.doc_rev > 0 && !q_nedits && !q_commit && !g_pending && J.op == J_NONE;
         if (clean && !g_resume_id[0]) {
             cpy(g_resume_id, sizeof g_resume_id, g.scene_id);
-            q_close = 1; g.hidden_closes++;
+            q_close = 1; g.hidden_closes++; g_unload_when_idle = 1;
             {   char keep[37]; cpy(keep, sizeof keep, g_resume_id); drop_session_state(); cpy(g_resume_id, sizeof g_resume_id, keep); }
             g.state = BB_DS_NO_SCENE;
         } else if (g_sess && !clean && !g_hidden_parked && g.backend_used == 2 && J.op == J_NONE) {
@@ -1136,6 +1151,7 @@ int bb_ds_quiesce(int timeout_ms) {
             q_vp = q_pv = q_pick = q_commit = q_open = q_install = q_park = 0; q_nedits = 0;
             if (g_sess && V) { q_close = 1; schedule(); continue; }
             drop_session_state();
+            if (g_host) bbf_host_refresh(g_host);   /* main thread: reap runtime sets the closed session released */
             return BBF_OK;
         }
         if (bbf_now() > until) return BBF_E_BUSY;

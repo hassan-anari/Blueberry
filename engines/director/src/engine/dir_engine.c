@@ -493,6 +493,7 @@ static void destroy(bbf_module_inst *m) {
         if (m->host && m->host->log) m->host->log(2, DIR_MODULE_ID, "destroy() with open director_view sessions: closed (contract violation by the caller)");
         dir_view_close_all(m);
     }
+    dir_view_release_runtime(m);    /* PH05-DS-I02: the generation's GPU runtime lease (the host unmaps it on its reaper) */
     dir_catalog_free(m->cat); free(m);
 }
 static const void *query(bbf_module_inst *m, const char *cap) {

@@ -1,17 +1,17 @@
 name: phase05-director-studio
 # PH05-DS-I02 (Director Studio + GPU consolidation, engineering only). Windows x64 evidence on the real product path for the
-# COMBINED candidate: bb.director 0.8.0 (director_view@1 admission candidate via the one switch DIR_ADVERTISE_VIEW, the
+# COMBINED candidate: bb.director 0.8.x (director_view@1 admission candidate via the one switch DIR_ADVERTISE_VIEW, the
 # accepted GPU runtime route through the verified host lease, exact runtime digest pin) packaged with the canonical asset
 # packs 1.0.1 (byte-for-byte) and the accepted GPU runtime bb.director.gpu.r3d 0.7.0 (archive 12d4c0a4..e10b, REUSED from
-# F4 run 48598081727, never rebuilt). Jobs: engine (0.6.0-config regression suite, one designated producer of 0.8.0 and
+# F4 run 48598081727, never rebuilt). Jobs: engine (0.6.0-config regression suite, one designated producer of the engine and
 # its test-hook identity), studio (real host lifecycle ASCII + Unicode, CPU golden, Studio suite headless + REAL Win32
 # window with pixel checks, GPU route: system GL refusal, pin refusal, test-double runtime, hang, Mesa ICD control,
 # 50-session churn), baseline (option OFF refuses director_view@1). TEST signatures only. No release, no production
 # activation, no signing, no deployment, no shared-baseline merge. 0.6.0 / 0.7.0 / 0.7.1 are never rebuilt or re-emitted.
 #
-# 0.8.0 identity: with CANON_RUN_ID empty this workflow is the ONE producing run of bb.director 0.8.0. Once CANON_RUN_ID /
+# Identity: with CANON_RUN_ID empty this workflow is the ONE producing run of bb.director $DIR_VERSION. Once CANON_RUN_ID /
 # CANON_SUMS designate that run, every later run downloads exactly those bytes, verifies and tests them. A different
-# engine needs a new version. 0.8.0-test.1 (DIR_TEST_HOOKS, no digest pin) is a TEST identity of the same sources for the
+# engine needs a new version. $TEST_VERSION (DIR_TEST_HOOKS, no digest pin) is a TEST identity of the same sources for the
 # test-double runtime cases only - never a product package, NOT FOR USE.
 #
 # Results are also posted as commit statuses (context ds/*) on the tested SHA so they can be read without artifacts.
@@ -47,8 +47,8 @@ permissions:
 env:
   PYTHONIOENCODING: utf-8
   LINK_FLAGS: "-static-libgcc -Wl,-Bstatic -lwinpthread -Wl,-Bdynamic -Wl,--no-insert-timestamp"   # R-6: deterministic PE header
-  DIR_VERSION: "0.8.0"          # combined candidate (Studio + GPU route); 0.6.0 / 0.7.0 / 0.7.1 stay exactly as produced
-  TEST_VERSION: "0.8.0-test.1"  # test-hook identity of the same sources (no digest pin): test-double runtime cases only, NOT FOR USE
+  DIR_VERSION: "0.8.1"          # combined candidate (Studio + GPU route); 0.6.0 / 0.7.0 / 0.7.1 stay exactly as produced
+  TEST_VERSION: "0.8.1-test.1"  # test-hook identity of the same sources (no digest pin): test-double runtime cases only, NOT FOR USE
   DIR_TASK: "PH05-DS-I02"
   RT_VERSION: "0.7.0"           # accepted GPU runtime, reused bytes (QA01 FINAL-DIRECTOR-GPU-TARGETED-VERDICT)
   RT_RUN_ID: "48598081727"      # F4 run that produced the accepted runtime (artifact director-gpu-packages)
@@ -64,7 +64,10 @@ env:
   # Identity history (immutable, never replaced or re-emitted):
   #   0.7.0  Studio run 48607030589 - SUPERSEDED (L005 handle leak); GPU runs 48598081727 / 48602844271 - engineering only.
   #   0.7.1  Studio run 48618151558 (source bca282f0) - the accepted Studio candidate bytes (PH05-DS-I02 checkpoint A tested them).
-  #   0.8.0  produced ONCE by the run designated below (empty: this run produces it); later runs verify those bytes.
+  #   0.8.0  produced once by run 48643086342 (source e9b43ed1cb0bd5719e2c9f63643ecdb8b4d42934; archive a5eb42414d60315d...,
+  #          manifest e9ab33223df2eb3f..., sig d932c8fff5a3c340...) - SUPERSEDED, not for use: the GPU runtime was session-
+  #          resident, so 50 Studio session cycles grew +50 OS handles on the Mesa ICD (G021, budget +8).
+  #   0.8.1  the same plus generation-scoped runtime residency: produced ONCE by the run designated below (empty: this run).
   CANON_RUN_ID: ""
   CANON_ZIP_PREFIX: ""
   CANON_SOURCE: ""
@@ -72,7 +75,7 @@ env:
 
 jobs:
   windows-engine:
-    name: Windows x64 - engine (0.6.0-config regression suite, combined 0.8.0 producer, test identity, reused GPU runtime)
+    name: Windows x64 - engine (0.6.0-config regression suite, combined 0.8.x producer, test identity, reused GPU runtime)
     runs-on: windows-2025
     timeout-minutes: 60
     defaults:
@@ -118,7 +121,7 @@ jobs:
           ./build060/dir_tests.exe "$PWD" build060/bb_director.dll evidence/dir_tests_060 > evidence/dir_tests_060.log 2>&1; rc=$?
           grep -E "FAIL|SUMMARY" evidence/dir_tests_060.log; echo "exit=$rc" | tee -a evidence/dir_tests_060.log
           test $rc -eq 0 && grep -qE "SUMMARY dir_tests pass=[0-9]+ fail=0" evidence/dir_tests_060.log
-      - name: Build combined 0.8.0 (DIR_ADVERTISE_VIEW, runtime digest pin, C99, Release, static libgcc/winpthread, no PE timestamp) + test identity
+      - name: Build combined 0.8.x (DIR_ADVERTISE_VIEW, runtime digest pin, C99, Release, static libgcc/winpthread, no PE timestamp) + test identity
         if: env.CANON_RUN_ID == ''
         run: |
           set -o pipefail
@@ -127,14 +130,14 @@ jobs:
             -DCMAKE_EXE_LINKER_FLAGS="$LINK_FLAGS" -DCMAKE_SHARED_LINKER_FLAGS="$LINK_FLAGS" 2>&1 | tee evidence/configure080.log
           cmake --build build -j4 --target bb_director dir_describe 2>&1 | tee evidence/build080.log
           test ${PIPESTATUS[0]} -eq 0
-      - name: Build test identity 0.8.0-test.1 (DIR_TEST_HOOKS, no digest pin; test-double runtime cases only, NOT FOR USE)
+      - name: Build test identity (DIR_TEST_HOOKS, no digest pin; test-double runtime cases only, NOT FOR USE)
         run: |
           set -o pipefail
           cmake -S engines/director -B buildt -G Ninja -DCMAKE_BUILD_TYPE=Release -DDIR_BUILD_INFO="ph05-ds-i02 TEST ${BB_SHA::12}" \
             -DDIR_ENGINE_VERSION=$TEST_VERSION -DDIR_ADVERTISE_VIEW=ON -DDIR_TEST_HOOKS=ON -DDIR_GPU_RUNTIME_VERSION=$RT_VERSION \
             -DCMAKE_EXE_LINKER_FLAGS="$LINK_FLAGS" -DCMAKE_SHARED_LINKER_FLAGS="$LINK_FLAGS" > evidence/configure_test.log 2>&1
           cmake --build buildt -j4 --target bb_director dir_describe > evidence/build_test.log 2>&1 || { tail -30 evidence/build_test.log; exit 1; }
-      - name: Test - 0.8.0 manifest (director@1 unchanged + director_view@1, uses_gpu, runtime bound =0.7.0), export surface, no LoadLibrary, system-only closure
+      - name: Test - combined manifest (director@1 unchanged + director_view@1, uses_gpu, runtime bound =0.7.0), export surface, no LoadLibrary, system-only closure
         id: t_manifest
         if: env.CANON_RUN_ID == ''
         continue-on-error: true
@@ -162,7 +165,7 @@ jobs:
           if grep -vi "/c/windows" evidence/dll_dependencies.txt | grep -E "=> /" ; then echo "non-system dependency"; exit 1; fi
           echo "closure=system-only" | tee -a evidence/dll_dependencies.txt
           strings build/bb_director.dll | grep -c "$RT_MANIFEST_SHA256" | sed 's/^/runtime digest pin present: /' | tee -a evidence/manifest_check.txt
-      - name: Package 0.8.0 (schema-1, TEST signatures) + accepted packs 1.0.1 byte-for-byte; test identity separately
+      - name: Package the combined engine (schema-1, TEST signatures) + accepted packs 1.0.1 byte-for-byte; test identity separately
         id: t_package
         if: env.CANON_RUN_ID == ''
         continue-on-error: true
@@ -175,15 +178,15 @@ jobs:
           echo "$PACK_CANONICAL_SUMS" | tr ';' '\n' | sed 's/ /  /' > evidence/pack_canonical_sums.txt
           (cd dist/canon && sha256sum -c ../../evidence/pack_canonical_sums.txt) | tee evidence/pack_identity_check.txt
           grep -E "bb.director-$DIR_VERSION" dist/canon/SHA256SUMS.txt | tee evidence/candidate_identity.txt
-      - name: Reuse the designated 0.8.0 bytes (CANON_RUN_ID)
+      - name: Reuse the designated combined bytes (CANON_RUN_ID)
         if: env.CANON_RUN_ID != ''
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
         with:
-          name: director-combined-packages-0.8.0
+          name: director-combined-packages-${{ env.DIR_VERSION }}
           path: dist/canon
           run-id: ${{ env.CANON_RUN_ID }}
           github-token: ${{ github.token }}
-      - name: Verify the designated 0.8.0 bytes + canonical packs
+      - name: Verify the designated combined bytes + canonical packs
         id: t_reuse
         if: env.CANON_RUN_ID != ''
         continue-on-error: true
@@ -195,7 +198,7 @@ jobs:
           test -n "$CANON_ZIP_PREFIX" && test -n "$CANON_SOURCE"
           case "$z" in "$CANON_ZIP_PREFIX"*) echo "archive matches the producing run's recorded identity";; *) echo "$DIR_VERSION archive is NOT the designated bytes"; exit 1;; esac
           grep -q "\"source_sha\": \"$CANON_SOURCE\"" dist/canon/bb.director-$DIR_VERSION.manifest.json
-          python -c "import json,sys; m=json.load(open('dist/canon/bb.director-$DIR_VERSION.manifest.json',encoding='utf-8')); c=m['capabilities']; print('0.8.0 package capabilities', c, 'task', m['provenance']['task']); sys.exit(0 if c==['director@1','director_view@1'] and m['provenance']['task']=='$DIR_TASK' else 1)" | tee -a evidence/pack_identity_check.txt
+          python -c "import json,sys; m=json.load(open('dist/canon/bb.director-$DIR_VERSION.manifest.json',encoding='utf-8')); c=m['capabilities']; print('combined package capabilities', c, 'task', m['provenance']['task']); sys.exit(0 if c==['director@1','director_view@1'] and m['provenance']['task']=='$DIR_TASK' else 1)" | tee -a evidence/pack_identity_check.txt
           cp dist/canon/packages.json dist/canon/SHA256SUMS.txt evidence/
           echo "reused run ${CANON_RUN_ID}" | tee evidence/candidate_identity.txt
       - name: Package the test identity (dist/test, NOT FOR USE)
@@ -224,7 +227,7 @@ jobs:
           cp rtsrc/gpu/bb.director.gpu.r3d-0.7.0.* rtsrc/gpu/bb.director.gpu.r3d-0.7.1-test.1.* rtsrc/gpu/packages.json dist/rt/
           cp rtsrc/fake/bb.director.gpu.r3d-0.7.0.* rtsrc/fake/bb.director.gpu.r3d-0.7.1-test.1.* rtsrc/fake/packages.json dist/fake/
           for d in rt fake; do (cd dist/$d && find . -type f ! -name SHA256SUMS.txt -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS.txt); done
-          # engineering kit: the canonical 0.8.0 kit + the optional runtime 0.7.0 row (install lock pin checked by the Studio)
+          # engineering kit: the canonical combined kit + the optional runtime 0.7.0 row (install lock pin checked by the Studio)
           mkdir -p dist/kit && cp dist/canon/* dist/kit/ && cp rtsrc/gpu/bb.director.gpu.r3d-0.7.0.* dist/kit/
           python - <<'EOF'
           import json
@@ -232,7 +235,7 @@ jobs:
           r = [p for p in json.load(open("rtsrc/gpu/packages.json", encoding="utf-8"))["packages"] if p["id"] == "bb.director.gpu.r3d" and p["version"] == "0.7.0"]
           assert len(r) == 1 and r[0]["archive_sha256"] == "12d4c0a49ff901261af81dd147184a7d7acba899aedb1c57682bf24b51a6e10b", r
           k["packages"].append(r[0]); json.dump(k, open("dist/kit/packages.json", "w", encoding="utf-8"), indent=1)
-          print("kit: canonical 0.8.0 + packs 1.0.1 + optional runtime 0.7.0 (12d4c0a4)")
+          print("kit: canonical combined engine + packs 1.0.1 + optional runtime 0.7.0 (12d4c0a4)")
           EOF
           (cd dist/kit && rm -f SHA256SUMS.txt && find . -type f -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS.txt)
       - name: Test - packaging rules (canonical identity, immutable versions, exact dependencies, deterministic metadata)
@@ -245,7 +248,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
         if: steps.t_package.outcome == 'success' || steps.t_reuse.outcome == 'success'
         with:
-          name: director-combined-packages-0.8.0
+          name: director-combined-packages-${{ env.DIR_VERSION }}
           path: dist/canon/
           if-no-files-found: error
           retention-days: 90
@@ -324,7 +327,7 @@ jobs:
           $sha = (git rev-parse HEAD).Trim(); "BB_SHA=$sha" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
         with:
-          name: director-combined-packages-0.8.0
+          name: director-combined-packages-${{ env.DIR_VERSION }}
           path: canon
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
         with:
@@ -413,7 +416,7 @@ jobs:
           cat evidence/ds_studio_ui.txt; echo "exit=$rc" | tee -a evidence/ds_studio_ui.txt
           ls evidence/studio/*.png evidence/studio/window/*.png evidence/studio/window2/*.png 2>/dev/null | wc -l | sed 's/^/png=/' | tee -a evidence/ds_studio_ui.txt
           test $rc -eq 0 && grep -qE "^PASS ds_studio_ui: [0-9]+ passed, 0 failed" evidence/ds_studio_ui.txt
-      - name: "Test - GPU route on the runner's system OpenGL: canonical 0.8.0 + runtime 12d4c0a4 (refusal -> truthful CPU, reported), refusals, 50-session churn"
+      - name: "Test - GPU route on the runner's system OpenGL: canonical combined engine + runtime 12d4c0a4 (refusal -> truthful CPU, reported), refusals, 50-session churn"
         id: t_sysgl
         continue-on-error: true
         run: |
@@ -422,7 +425,7 @@ jobs:
           BB_DIR_ENG_VER=$DIR_VERSION ./bt/dir_host_gpu.exe suite "$(cygpath -m "$R")/root" "$(cygpath -m "$PWD/canon")" "$(cygpath -m "$PWD/tk/rt")" "$(cygpath -m "$R")/out" sysgl > evidence/gpu_sysgl.txt 2>&1; rc=$?
           grep -E "CASE|SUMMARY" evidence/gpu_sysgl.txt; echo "exit=$rc" | tee -a evidence/gpu_sysgl.txt
           test $rc -eq 0 && grep -qE "SUMMARY dir_host_gpu pass=[0-9]+ fail=0" evidence/gpu_sysgl.txt
-      - name: Test - exact runtime digest pin (canonical 0.8.0 + a validly signed 0.7.0 runtime with another manifest -> VERIFY, CPU)
+      - name: Test - exact runtime digest pin (canonical combined engine + a validly signed 0.7.0 runtime with another manifest -> VERIFY, CPU)
         id: t_pin
         continue-on-error: true
         run: |
@@ -470,7 +473,7 @@ jobs:
           New-ItemProperty -Path $k -Name Version -Value 2 -PropertyType DWord -Force | Out-Null
           $w = (Get-FileHash mesa\x64\libgallium_wgl.dll -Algorithm SHA256).Hash.ToLower()
           "mesa_archive_sha256=$h libgallium_wgl_sha256=$w registry=$k" | Tee-Object evidence/mesa_icd.txt
-      - name: Test - GPU route with the Mesa ICD on canonical 0.8.0 + runtime 12d4c0a4 (ASCII + Persian root) - GPU frames reported gpu, switch, refusals, 50-session churn
+      - name: Test - GPU route with the Mesa ICD on canonical combined engine + runtime 12d4c0a4 (ASCII + Persian root) - GPU frames reported gpu, switch, refusals, 50-session churn
         id: t_mesa
         if: always() && steps.mesa.outcome == 'success'
         continue-on-error: true
@@ -560,7 +563,7 @@ jobs:
           $sha = (git rev-parse HEAD).Trim(); "BB_SHA=$sha" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
         with:
-          name: director-combined-packages-0.8.0
+          name: director-combined-packages-${{ env.DIR_VERSION }}
           path: canon
       - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c   # v2.34.0
         with:

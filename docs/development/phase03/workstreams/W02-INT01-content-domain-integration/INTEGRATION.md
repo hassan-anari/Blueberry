@@ -61,3 +61,30 @@ Native admission N-1..N-13 (F-01) and §2/§5–§8 text; release decision schem
 PLAN-01/04/03 product slices after admission.
 
 **Verdict: READY-FOR-CONTENT-DOMAIN-PROMOTION** (candidate `phase03/content-domain-int01`, tested executable `f4f0fac`).
+
+## Re-baseline and promotion (2026-12-11)
+
+The promoted baseline moved from `ac7f57bf` to `64f033ffc5d1b9cb181279a6e7cde7d6d20ac441` (Semantic FP32, PR #104). The records head `eb4db01` was **not** promoted against the superseded baseline.
+
+- Combined merge `ade3575fd288059f21f341b6622c1abd2b7af0ff` (parents `eb4db01`, `64f033f`, no-ff, both histories kept), tree `8529a3484b874c6a6d6f256900f0c02572af3c7f`.
+- Disjointness: FP32 changed 84 paths (`engines/semantic`, `.github/workflows`, `docs`). Content Domain changed 70. They share none.
+- Integrity: `diff 64f033f..ade3575` equals the Content Domain path set, with content byte-identical to `eb4db01`. `diff eb4db01..ade3575` equals the FP32 path set, with content byte-identical to `64f033f`.
+- D-1 is unchanged (`BB_AUTHORITY_MAX_AGE_S 604800LL`, override `#error`). D-2 is fail-closed, and the local-first boundary is unchanged.
+- The PR #103 merge ref `344c0514d931439612723d9410ce6a92dc910fec` has tree `8529a34`, the same as the exact head.
+
+| Gate | Push (exact head ade3575) | pull_request (merge ref 344c051) |
+|---|---|---|
+| phase03-build Windows release / debug-asserts / stubs | n/a, path filter (delta engines/semantic only) | 48644230778 success; release and debug 148/148, test_storage_d1 passed |
+| phase03-e2e (real PostgreSQL) | 48644220750 success | 48644230806 success |
+| phase03-win-e2e | 48644220668 success | 48644230560 success |
+| server-ci (test + compose) | 48644220950 success | 48644230544 success |
+| contracts-v1 | 48644220948 success | 48644230824 success |
+| qa-phase03-backend-validation | n/a | 48644230793 success |
+
+Nothing was cancelled. The executable tree validated is `8529a34`. This records commit changes only this file.
+
+Promotion: owner-authorized scoped engineering promotion. `phase03/integration` was fast-forwarded from `64f033f` to this records head after re-verifying the baseline. Closures: #81 integrated, #83 completed QA-only and unmerged, #103 promoted by fast-forward.
+
+Still open, not waived: F-01 coordinated native admission N-1..N-13 (shared with Director Studio, owner-chosen version number), F-03/F-05/F-06 (W-1..W-5, S-02), F-07 schema 9 release decision, F-08 runbook, G-02, G-04..G-06, and G-OWNER physical GUI test. There's no contract version change and no production activation, and linked approval stays unavailable (W-5).
+
+Verdict: **CONTENT-DOMAIN-INTEGRATED**.

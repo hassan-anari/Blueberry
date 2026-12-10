@@ -139,3 +139,19 @@ reports PASS / FAIL / PARTIAL / BLOCKED / NOT RUN, with the exact executable SHA
 - **TMP-10**: run with the PRODUCTION package library (`test_pkg_production_cr002`), never a test-trust binary.
 - **REC-02**: covers the pm's three install crash points of a runtime package (`pkg.install.staged/moved/committed`);
   the closure check runs before `staged`, so a crash during it leaves nothing on disk.
+
+## Author notes for E — final targeted corrections (candidate `097c4b9`; criteria above unchanged)
+- Owner decisions D-CR002-QA01-01…07 (issue #71) are recorded in CONTRACT_DELTA §12.17; the author does not re-decide
+  them. ABI-06 (this matrix, MX) remains the media-cancellation check; QA-ABI-06 historical prefix criterion preserved;
+  ABI-06b is added only with the coordinated 1.5.0 transition (not applied here).
+- **CAN-06a / ID-10a** (enforceable): stale-generation `module_ctx` → `BBF_E_STATE`; fabricated or foreign-host context
+  → `BBF_E_ARG`; released/expired lease handles refused without dereference (handle registry). **CAN-06b / ID-10b**:
+  module contract + documented in-process limitation (Amendment C).
+- **Quarantine (D-CR002-QA01-05)**: new acquisitions, list, inventory and further file opens refused `BBF_E_STATE`;
+  reads of open files, symbols of held runtimes and every release allowed; no early unmap (§12.18; TEST_EVIDENCE §G.2).
+- **DLL-13 / G-4**: criterion unchanged. L ASan run on `097c4b9`: **FAIL**, classified SANITIZER-DIAGNOSTIC
+  (inconclusive, not a pass): +4 685 824 B, counts flat, no sanitizer report; strict controls PASS: L native +12 288 B,
+  W release/debug/stubs 0 B (§12.19).
+- Corrected wording (D-CR002-QA01-07): W stubs 55 PASS + 8 SKIP; L sanitizer 127 PASS + 1 classified FAIL on `3b77cfb`
+  and 130 PASS + 1 classified FAIL on `ee172bc` and `097c4b9`. Workflow success is not acceptance.
+- Evidence is commit-exact; PR merge-tree evidence does not exist while PR #64 conflicts with its base (§G.3).

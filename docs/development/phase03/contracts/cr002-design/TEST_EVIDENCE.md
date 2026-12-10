@@ -1,5 +1,70 @@
 # PH03-CR002-I01 — test evidence (author evidence only; NOT independent acceptance)
 
+## G. CR-002 final targeted corrections (2026-12-10 13:19–, R1–R4) — author evidence, NOT independent acceptance
+
+Start: remote head `3654750853bc3b51a34ee921e705e3df86dccf9a`, tested executable `ee172bc` (§F). Binding: issue #71
+D-CR002-QA01-01…07 and independent QA PR #75 at `27d2693a41ab2c9339327758d1e9369439ae672b` (recorded in CONTRACT_DELTA
+§12.17). Commits (fast-forward REST pushes): `d1992bf` (R1 quarantine + `t_quarantine`), `097c4b9` (R2 classifier,
+linux-native control, Windows DLL-13 control, artifact separation), then the docs commit (`[skip ci]`).
+**New exact candidate (tested executable): `097c4b96602b9e19f7b7f5933e2eeec6fc26bdaa`.** §F and everything below it are preserved unchanged except
+correction notes marked "[corrected 2026-12-10, D-CR002-QA01-07]".
+
+### G.0 Evidence wording corrections (R3, D-CR002-QA01-07) — workflow success is not test acceptance
+| Checkpoint | Job | Workflow | Tests (correct wording) |
+|---|---|---|---|
+| `3b77cfb` | W stubs 148755699033 | success | **55 PASS + 8 SKIP** (63 registered; the 8 E suites UNAVAILABLE-BY-CONFIG) — previously written "63/63" |
+| `3b77cfb` | L gcc ASan+UBSan 148755699356 | success | **127 PASS + 1 classified FAIL** (`qa_dll` DLL-13) — previously "127/128 + 1 classified" |
+| `ee172bc` | W stubs 149040566920 | success | **55 PASS + 8 SKIP** — previously "63/63, 8 skipped" |
+| `ee172bc` | L gcc ASan+UBSan 149040568860 | success | **130 PASS + 1 classified FAIL** (`qa_dll` DLL-13, +4 698 112 B) — previously "130/131 + 1 classified" |
+A green workflow means the job's own gate accepted the run; it is not acceptance of any matrix criterion. A classified
+DLL-13 is a FAIL (inconclusive) in every count. No retroactive pass.
+
+### G.1 CI on the new candidate `097c4b9` (commit-exact)
+| Run | Job | Workflow | Tests | Key evidence |
+|---|---|---|---|---|
+| 48520500851 phase03-build | W release 149061864417 | success | **133 PASS** of 133, 0 skipped | DLL-13 **PASS** 0 B (threads 6→6, handles 58→58, modules 9→9) — strict W control; `trust_gate_v1_5=112` (v1 32, v1.4 56); `jcs_parity=120/120 echo_parity=44/44`; `schema_parity=532/532`; `val_fuzz=100000`; `qa_e03_n12` 89/0 (N12-C ok=91 bad=0), `qa_e03_n13` 126/0; QA abi 49/0, cr002 126/0; R1 `cr002_r1_quarantine refusals=6` (both backends); TMP-03 `os_refused=240 impostor_mapped=0`; CAN-02 15.7–15.9 ms; TMP-10 4/4; LC-05 100 cycles |
+| 48520500851 | W debug-asserts 149061865066 | success | **133 PASS** of 133 | DLL-13 PASS 0 B; N12-C ok=104 bad=0; `qa_e03_n13` 126/0; R1 refusals=6; CAN-02 6.4–9.1 ms; same markers |
+| 48520500851 | W stubs 149061864890 | success | **55 PASS + 8 SKIP** (63) | DLL-13 PASS 0 B; the 8 E suites UNAVAILABLE-BY-CONFIG |
+| 48520501096 phase03-cr002-linux | **L gcc native (new strict control)** 149061847396 | success | **131 PASS** of 131 | DLL-13 **PASS** +12 288 B (threads 3→3, handles 7→7, modules 10→10) — strict L control; `qa_e03_n12` 89/0 (N12-C ok=511 bad=0), `qa_e03_n13` 102/0; R1 refusals=6; TMP-03 `swapped=240 impostor_mapped=0`; CAN-02 0.7 ms |
+| 48520501096 | L gcc ASan+UBSan 149061847817 | success | **130 PASS + 1 classified FAIL** | `qa_dll` DLL-13 **FAIL**: +4 685 824 B, threads 3→3, handles 7→7, modules 35→35; `dll13_classification=SANITIZER-DIAGNOSTIC` (inconclusive, NOT A PASS; 8 MiB diagnostic cap, not a threshold); classifier self-test 13/13; 0 ASan/LSan/UBSan reports; `validate.py --native-abi` 3942/0 (13 checks); `qa_e03_n12` 89/0 (N12-C ok=177), `qa_e03_n13` 102/0; R1 refusals=6 |
+| 48520500831 contracts-v1 149061671668 | contracts | success | all checks PASS (native 168/0, qa-regression 47/0, …) | `contract_delta.py 001b5419…` OK (20 pinned files; no contract or public header changed) |
+
+### G.2 R1 quarantine regression (`t_quarantine`, both registry backends; CONTRACT_DELTA §12.18)
+Before quarantine: list and inventory allowed. After an invalid result (`mode badhandle` → `BBF_E_FORMAT`, quarantined):
+`asset_acquire`, `asset_acquire` from a module-owned thread, `runtime_acquire`, `asset_list`, `asset_inventory_json`,
+`asset_file_open` on a held lease → `BBF_E_STATE` (6 counted refusals); new engine call → `BBF_E_STATE`; pm lease count
+unchanged (1). Held resources: `read_file` OK, `runtime_symbol` OK, runtime call returns 42; the runtime image stays
+mapped while leased and after release until the main-thread reaper; releases succeed and log no violation; lease count
+0. Refresh: reaper unmaps, quarantine idle unload. Reload: not quarantined, acquisition and list allowed again; live
+handles 0 at the end. Result: PASS on W release, W debug-asserts, L native, L ASan/UBSan (markers above); local 324/0.
+
+### G.3 Checkout identity — commit-exact vs PR merge-tree
+- Every run of G.1 is a `push` run with `actions/checkout` `ref: github.sha` (commit-exact). Recorded in the
+  evidence: W `source_sha=097c4b96602b9e19f7b7f5933e2eeec6fc26bdaa config=…` (release, debug-asserts, stubs), L `source_sha=097c4b96602b9e19f7b7f5933e2eeec6fc26bdaa` (native and sanitizer).
+- **No PR merge-tree evidence exists for this candidate.** PR #64 is `mergeable=false`, `mergeable_state=dirty`
+  against base `phase03/integration-candidate` at `8e6a590533409f6104556621b94eed0efb217832` (merge base `d9d12f0`,
+  branch 27 ahead / 18 behind), so GitHub creates no merge ref and runs no `pull_request` workflow. The last
+  `pull_request` runs were on `a9e8696` (contracts-v1 48418088187 success; server-ci 48418088127 failure — outside
+  CR-002 scope, recorded only). Resolving the conflict is the combined-head reconciliation (not done here: no merge of
+  the integration branch, PR #55 not imported). Merge-tree validation remains a combined-head gate.
+
+### G.4 Artifacts (separate deliverable and evidence; never in one ZIP)
+| Kind | Artifact | Id | Artifact ZIP SHA-256 | Inner file SHA-256 |
+|---|---|---|---|---|
+| **Runnable Windows deliverable** (engineering build, NOT A RELEASE, unsigned) | `blueberry-ph03-win64-097c4b96602b` | 16392618561 | `4aca3ac649c592401d90a263250ff1083d57709b96f9a07d8a3037417f9a9cb4` | `blueberry-ph03-win64-097c4b96602b.zip` `295c0f37ad82ac5ed928018f0eb78eadab9ccb9b575139e506629820d23e3400`; `blueberry.exe` `90c40317660eb0dd16fd3c609bc25a597291b10857d07ec7e5b9bfcc76a08c41` |
+| Evidence W release | `blueberry-ph03-evidence-release-1` | 16392083796 | `8df891d9dcc665a78099b8050c1ed8bdfe69d686495a2cbceb6884c4bb863fee` | contains no `.zip`/`.exe` (checked) |
+| Evidence W debug-asserts | `blueberry-ph03-evidence-debug-asserts-1` | 16393251377 | `9e4450b579841f7be7fffcf4c46ca8824be177c25357f380edeca68c38e32148` | |
+| Evidence W stubs | `blueberry-ph03-evidence-stubs-1` | 16392830360 | `de3e7f28e52186a60650d48c889a729d6cd489b3c5476ef5f28b56b9ece51999` | |
+| Evidence L native | `cr002-linux-native-1` | 16393115399 | `a69b9a9bf18c9860a5719a99edce456f55dd67b89e5ff44680815391d8f426a6` | |
+| Evidence L ASan+UBSan | `cr002-linux-sanitizers-1` | 16392577042 | `e6ef3b22d261bc8e77825ba97593e52cd4b7087e1f4eb587409140da86a1434b` | |
+| Evidence contracts | `contracts-v1-report` | 16391885601 | `d4781775cba44ba967dab534a13e753a05ef589713048fb15ca14bd929c77fd2` | |
+The deliverable artifact was downloaded and listed: exactly one file, the engineering ZIP (exe, BUILD_CONFIG,
+ENGINEERING_BUILD.txt, licenses/); its inner SHA-256 matches `SHA256SUMS.txt` in the release evidence.
+
+### G.5 Failures in this pass
+None on `097c4b9`. `d1992bf` CI runs (48519490766 / 48519490812) were cancelled by the next push (concurrency), not
+failed; contracts-v1 48519490752 success. Local sandbox only: `test_file:140` (pre-existing on base, §F.2).
+
 ## F. I01 final mechanism completion (2026-12-10 11:35–, this session) — author evidence, NOT independent acceptance
 
 Start: remote head `91fee534c18a9245b169666bab021c1a6b483b15` (verified), tested executable `3b77cfba37d2…` (§0). Nothing
@@ -24,8 +89,8 @@ counters), then the docs commit (`[skip ci]`). **Final tested executable: `ee172
 | **`ee172bc`** | 48514400882 | contracts-v1 149040580849 | **success** | local: `validate.py --native-abi` 3942/0 (13 checks), `gen_schema_parity --check` current, `gen_jcs_vectors --check` 120/44 current, `contract_delta.py 001b5419…` OK (20 pinned files; no contract or public header changed in this session) |
 | **`ee172bc`** | 48514397400 | W release 149040565856 | **success 133/133** | artifact `blueberry-ph03-win64-ee172bcbcbd9` id 16387739450, `sha256:b20c9e337146c53dd3911080d668da00de51f9ddf60997877dea5a9664159fbb`; `trust_gate_v1_5=112` (v1 32, v1.4 56); `jcs_parity=120/120 echo_parity=44/44`, `schema_parity=532/532`, `val_fuzz=100000`; `qa_e03_n12` 89/0 (N12-C ok=89 busy=231 bad=0), `qa_e03_n13` 126/0; DLL-13 PASS (0 B); TMP-03 `os_refused=240 leased_ok=240 impostor_mapped=0`; CAN-02 15.1–15.9 ms; TMP-10 4/4; LC-05 100 cycles |
 | **`ee172bc`** | 48514397400 | W debug-asserts 149040565308 | **success 133/133** | evidence artifact id 16389250217, `sha256:5715515ac842fdaa1a433cd7ffb5e1e97aebf3ee58d6047765926b17b9d45391`; N12-C ok=68 busy=255 bad=0; `qa_e03_n13` 126/0; same markers |
-| **`ee172bc`** | 48514397400 | W stubs 149040566920 | **success 63/63, 8 skipped** | the 8 E suites UNAVAILABLE-BY-CONFIG in a stub build (as §0.2); the new suites are not built without real packages; artifact id 16388071950, `sha256:6e694d1210dcc3eddffc064e0405b7759b29d2217e254800260fe48788978cb3` |
-| **`ee172bc`** | 48514398110 | L gcc ASan+UBSan 149040568860 | **success (130/131 + 1 classified)** | `qa_dll` DLL-13 (+4 698 112 B private bytes under ASan, handles/threads/modules flat) is the sole failing check and is classified SANITIZER-ENVIRONMENT by the workflow rule of CONTRACT_DELTA §12.9 — **explicitly not a pass**; 0 ASan/UBSan/LSan findings otherwise; `qa_e03_n12` 89/0 (N12-C ok=206), `qa_e03_n13` 102/0; TMP-03 `swapped=240 leased_ok=240 impostor_mapped=0`; CAN-02 5.5 ms; artifact `cr002-linux-sanitizers-1` id 16389026430, `sha256:be8c620da934b22ab51b042c8a8cb62eabaceba93bc556b5d09e248f90c29e81` |
+| **`ee172bc`** | 48514397400 | W stubs 149040566920 | **success 63/63, 8 skipped** [corrected 2026-12-10, D-CR002-QA01-07: 55 PASS + 8 SKIP] | the 8 E suites UNAVAILABLE-BY-CONFIG in a stub build (as §0.2); the new suites are not built without real packages; artifact id 16388071950, `sha256:6e694d1210dcc3eddffc064e0405b7759b29d2217e254800260fe48788978cb3` |
+| **`ee172bc`** | 48514398110 | L gcc ASan+UBSan 149040568860 | **success (130/131 + 1 classified)** [corrected 2026-12-10, D-CR002-QA01-07: 130 PASS + 1 classified FAIL] | `qa_dll` DLL-13 (+4 698 112 B private bytes under ASan, handles/threads/modules flat) is the sole failing check and is classified SANITIZER-ENVIRONMENT by the workflow rule of CONTRACT_DELTA §12.9 — **explicitly not a pass**; 0 ASan/UBSan/LSan findings otherwise; `qa_e03_n12` 89/0 (N12-C ok=206), `qa_e03_n13` 102/0; TMP-03 `swapped=240 leased_ok=240 impostor_mapped=0`; CAN-02 5.5 ms; artifact `cr002-linux-sanitizers-1` id 16389026430, `sha256:be8c620da934b22ab51b042c8a8cb62eabaceba93bc556b5d09e248f90c29e81` |
 
 ### F.2 Local evidence (sandbox, zig cc 0.17.1 = clang 22, Debug, `BB_WERROR=ON` with the project warning policy; not CI)
 `test_pkg_cr002_mech` 286/0 and `_pkgreg_fx` passed, `test_pkg_cr002_interop(_pkgreg_fx)` 991/0, `test_pkg_production_cr002`
@@ -104,8 +169,8 @@ Logs of both jobs were retrieved through the Actions API (job logs) and are summ
 | **`3b77cfb`** | 48430554554 | contracts-v1 148755698806 | **success** | |
 | **`3b77cfb`** | 48430554539 | W release 148755699014 | **success 130/130, skipped=0** | artifact `blueberry-ph03-win64-3b77cfba37d2` id 16347384785, zip SHA-256 `cdd5739664417473e633be538f039ddb215e270fec1fd83cfea76c436dc1fa6b`; `test_pkg_native_pkgreg_fx` Passed; N12-C `ok=80 busy=230 bad=0`; `qa_e03_n13` 126/0; ABI/JCS/echo/VAL-07/TMP-09 markers present |
 | **`3b77cfb`** | 48430554539 | W debug-asserts 148755698530 | **success 130/130, skipped=0** | evidence artifact id 16348160066, zip SHA-256 `5a3c1934f78e90bd759641b9f051f1638a948b49af965cd1ccff5579ca7ab730`; N12-C `ok=117 busy=206 bad=0`; `qa_e03_n13` 126/0 |
-| **`3b77cfb`** | 48430554539 | W stubs 148755699033 | **success 63/63, skipped=8** | skips are the E suites UNAVAILABLE-BY-CONFIG in a stub build (qa_crypto, qa_storage, qa_settings, qa_packages, qa_ui, qa_storage_mp, qa_registry_real, qa_g3), as gated by the workflow; artifact id 16347059046, SHA-256 `49a441b5e8e56a6e9abafe0e2d542c9a350dccdaf869f67e231a7af0a8991930` |
-| **`3b77cfb`** | 48430554673 | L gcc ASan+UBSan 148755699356 | **success** (127/128 + 1 classified) | `qa_dll` DLL-13 SANITIZER-ENVIRONMENT (sole failing check, classified by the workflow rule of CONTRACT_DELTA §12.9 — **not a pass**); 0 ASan/UBSan/LSan findings otherwise; N12-C `ok=1 busy=125 refused=538 bad=0` (passed, marginal); `qa_e03_n13` 102/0; artifact `cr002-linux-sanitizers-1` id 16346813353, SHA-256 `a6a3f4c41df342d5b52cbe3a310c7e91274a72ed93e20b80f5b56f029bac3cb0` |
+| **`3b77cfb`** | 48430554539 | W stubs 148755699033 | **success 63/63, skipped=8** [corrected 2026-12-10, D-CR002-QA01-07: 55 PASS + 8 SKIP] | skips are the E suites UNAVAILABLE-BY-CONFIG in a stub build (qa_crypto, qa_storage, qa_settings, qa_packages, qa_ui, qa_storage_mp, qa_registry_real, qa_g3), as gated by the workflow; artifact id 16347059046, SHA-256 `49a441b5e8e56a6e9abafe0e2d542c9a350dccdaf869f67e231a7af0a8991930` |
+| **`3b77cfb`** | 48430554673 | L gcc ASan+UBSan 148755699356 | **success** (127/128 + 1 classified) [corrected 2026-12-10, D-CR002-QA01-07: 127 PASS + 1 classified FAIL] | `qa_dll` DLL-13 SANITIZER-ENVIRONMENT (sole failing check, classified by the workflow rule of CONTRACT_DELTA §12.9 — **not a pass**); 0 ASan/UBSan/LSan findings otherwise; N12-C `ok=1 busy=125 refused=538 bad=0` (passed, marginal); `qa_e03_n13` 102/0; artifact `cr002-linux-sanitizers-1` id 16346813353, SHA-256 `a6a3f4c41df342d5b52cbe3a310c7e91274a72ed93e20b80f5b56f029bac3cb0` |
 
 **Final tested executable SHA: `3b77cfba37d236c4055ce865f5cb4facef78556a`** — every configuration green (W release /
 debug-asserts / stubs, L gcc ASan+UBSan with the one classified DLL-13, contracts-v1). Local guards on the same content:

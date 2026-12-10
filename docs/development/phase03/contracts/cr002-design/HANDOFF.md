@@ -1,6 +1,44 @@
 # PH03-CR002-I01 — implementation handoff
 
-**Status: READY-FOR-INDEPENDENT-INTEROP-REVIEW (I01 final mechanism completion, 2026-12-10).**
+**Status: READY-FOR-INDEPENDENT-INTEROP-REVIEW — final targeted corrections R1–R4 (2026-12-10).**
+New exact candidate (tested executable): **`097c4b96602b9e19f7b7f5933e2eeec6fc26bdaa`**; head = the docs commit after it (`[skip ci]`, SHA in the PR #64
+body). Binding decisions: issue #71 D-CR002-QA01-01…07, independent QA PR #75 at `27d2693a41ab…` (CONTRACT_DELTA §12.17).
+Contract constant still **1.4.0**; the native 1.5.0 transition is **not applied** (OD-10 / combined head). Nothing
+merged, signed, activated, deployed, downloaded or force-pushed; no real engine; PR #55 / integration branch not merged
+or imported. Amendment C: not a sandbox.
+
+## Final targeted corrections (start `3654750`, executable before `ee172bc`)
+| Commit | Content |
+|---|---|
+| `d1992bf` | **R1** quarantine refuses new service authority (asset/runtime acquire, asset list, inventory, further file opens; re-checked under `h->mu` at publication); held resources usable/releasable; no early unmap; `t_quarantine` (CONTRACT_DELTA §12.18) |
+| `097c4b9` | **R2** G-4 classifier `tools/ci/dll13_classify.py` + 13-case self-test; new strict `linux-native` job; explicit W DLL-13 PASS control; **artifact separation** (deliverable ZIP and evidence as separate artifacts) (§12.19, §12.20) |
+| docs | **R3/R4** wording corrections, approved decisions, results, checkout identity, artifacts (TEST_EVIDENCE §G) |
+
+## Results on `097c4b9` (author evidence; E decides acceptance) — TEST_EVIDENCE §G.1
+- **W release**: 133 PASS / 133. **W debug-asserts**: 133 PASS / 133. **W stubs**: 55 PASS + 8 SKIP.
+- **L gcc native (strict control)**: 131 PASS / 131, DLL-13 PASS (+12 288 B).
+- **L gcc ASan+UBSan**: 130 PASS + **1 classified FAIL** (`qa_dll` DLL-13 +4 685 824 B, counts flat; SANITIZER-DIAGNOSTIC,
+  inconclusive, **not a pass**); 0 sanitizer reports.
+- **Contracts**: contracts-v1 success; `validate.py --native-abi` 3942/0; `contract_delta.py` OK.
+- Workflow success ≠ test acceptance (all three workflows green; DLL-13 under ASan remains FAIL/inconclusive).
+- **PASS (author)**: R1 quarantine (W release, W debug, L native, L ASan); all previous mechanism coverage preserved
+  (CAN-02, CAN-06a, ID-10a, VAL-06, TMP-03/06/10, LC-03/05/06/07, REC-01/02/03/05, JCS 120/120, echo 44/44, schema
+  532/532, VAL-07 100 000, `qa_e03_n12` 89/0, `qa_e03_n13` 126/0 W / 102/0 L).
+- **FAIL**: none except the classified L DLL-13 above. **BLOCKED / LATER GATES**: 1.5.0 + ABI-06b with OD-10 on the
+  combined head; PR #64 merge-tree (PR conflicts with base `8e6a590`, no `pull_request` runs — §G.3); N-12/N-13
+  re-acceptance on the combined head; Media/adapter adoption items. **NOT RUN**: heavy suites, DIST beyond CI steps.
+- **Artifacts** (separate): deliverable `blueberry-ph03-win64-097c4b96602b` id 16392618561
+  `sha256:4aca3ac6…a9cb4` (inner ZIP `295c0f37…3400`); evidence artifacts listed in TEST_EVIDENCE §G.4.
+
+## Approved decisions now in force (no longer pending)
+112 B trust gate with seven appended members and preserved 32/56 prefixes; ABI-06 / ABI-06b separation with the
+coordinated 1.5.0 transition; CAN-06a/06b; ID-10a enforceable refusal vs ID-10b inherent limitation; generation-context
+hardening (stale context `BBF_E_STATE`, fabricated/foreign `BBF_E_ARG`); quarantine policy; G-4 diagnostic
+classification with strict controls.
+
+---
+
+**Previous status (superseded by the section above): READY-FOR-INDEPENDENT-INTEROP-REVIEW (I01 final mechanism completion, 2026-12-10).**
 Tested executable **`ee172bcbcbd9500a855675a9c343b27d6c023b83`**; final head = the docs commit after it (`[skip ci]`, SHA
 in the PR #64 body). Nothing merged, signed, activated, downloaded or force-pushed; no real engine added or adopted;
 production trust empty; contract constant still **1.4.0** (the 1.5.0 transition stays prepared, to be applied once,
@@ -27,7 +65,7 @@ TEST_EVIDENCE §F.1 with its disposition; the earlier failures (`c714f85` close 
   released/unadmitted handles, VAL-06 (221/221 table + engines), ABI-06 host side, TMP-03 (240 iterations), TMP-06,
   TMP-10 (production library, 4/4 refused), LC-03, LC-05 (100 cycles), LC-06, LC-07, REC-01, REC-02 (3 crash
   points), REC-03, REC-05, N-12 close lifetime; preserved: W 133/133 ×2 (was 130/130), W stubs 63/63 (8 skipped by
-  config), contracts 3942/0, JCS 120/120, echo 44/44, schema parity 532/532, VAL-07 100 000, `qa_e03_n12` 89/0,
+  config) [corrected 2026-12-10: 55 PASS + 8 SKIP], contracts 3942/0, JCS 120/120, echo 44/44, schema parity 532/532, VAL-07 100 000, `qa_e03_n12` 89/0,
   `qa_e03_n13` 126/0 (W) / 102/0 (L), TMP-09 import check.
 - **FAIL**: none on the final executable. (Session failures kept, TEST_EVIDENCE §F.1.)
 - **CLASSIFIED, NOT A PASS**: L `qa_dll` DLL-13 (+4.7 MB private bytes under ASan quarantine; handles/threads/modules
@@ -98,8 +136,8 @@ CI ids, artifacts and results: TEST_EVIDENCE.md §0. Remote tree compared with t
   holding another module's `module_ctx` is indistinguishable (ID-10).
 
 ### Remaining before READY-FOR-INDEPENDENT-INTEROP-REVIEW (author view)
-1. Final CI on `3b77cfb`: **all green** — W release 130/130, W debug-asserts 130/130, W stubs 63/63 (8 E suites
-   UNAVAILABLE-BY-CONFIG), L gcc ASan+UBSan 127/128 with `qa_dll` DLL-13 classified SANITIZER-ENVIRONMENT (not a pass),
+1. Final CI on `3b77cfb`: **all green** — W release 130/130, W debug-asserts 130/130, W stubs 63/63 [corrected 2026-12-10: 55 PASS + 8 SKIP] (8 E suites
+   UNAVAILABLE-BY-CONFIG), L gcc ASan+UBSan 127/128 [corrected 2026-12-10: 127 PASS + 1 classified FAIL] with `qa_dll` DLL-13 classified SANITIZER-ENVIRONMENT (not a pass),
    contracts-v1 success (TEST_EVIDENCE §0.2). Green CI does not close item 2.
 2. NOT RUN / PARTIAL mechanism cases: CAN-02 (needs a media test engine or the Media adoption), CAN-06 per-call/thread
    binding (PARTIAL: generation-bound only; "unrelated thread" needs an E/owner definition under Amendment C),

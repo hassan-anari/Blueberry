@@ -464,3 +464,42 @@ Implementation amendments (documented here; all additive, none changes a frozen 
     without a model pin (SemanticOptions description in `operations.v1.json`). Previously either feature admitted any
     provider. Exhaustive gate table (16 feature subsets × 13 member cases + no-binding) and asr@1/subtitle@1 test
     engines end to end: TEST_EVIDENCE §0.6.
+17. **Approved architectural decisions (owner, issue #71 D-CR002-QA01-01…07; independent QA PR #75 at
+    `27d2693a41ab2c9339327758d1e9369439ae672b`).** No longer awaiting owner approval: trust gate v1.5 = **112 B** x64
+    with seven appended members (offsets 56/64/72/80/88/96/104; design figure 88 superseded), v1 32 B and v1.4 56 B
+    prefixes preserved, all-or-none services admission (-01); historical QA-ABI-06 prefix criterion preserved, ABI-06b
+    added only with the coordinated native 1.5.0 transition, MX-ABI-06 media cancellation distinct (-02; the transition
+    is still **not applied** on this branch: OD-10 / combined head); deterministic owner-close probe and separate N12-C
+    safety/liveness thresholds, matched baseline for any environmental classification, N-12/N-13 re-acceptance on the
+    combined head (-03); CAN-06a/06b and ID-10a/10b with mandatory generation-context hardening (-04 — satisfied by the
+    handle registry of §12.13: a stale-generation `module_ctx` is refused `BBF_E_STATE`, fabricated/foreign-host
+    `BBF_E_ARG`, never dereferenced); quarantine policy (-05, item 18); G-4 diagnostic classification (-06, item 19);
+    evidence wording (-07, TEST_EVIDENCE §G.0). These decisions are recorded, not re-decided by the author.
+18. **Quarantine authority (D-CR002-QA01-05, R1).** Engine calls were already refused for a quarantined module. The
+    services now refuse every **new** authority with `BBF_E_STATE` while the module is quarantined: `asset_acquire`,
+    `runtime_acquire`, `asset_list`, `asset_inventory_json` and `asset_file_open` (a further file of a held lease is a new
+    resource). Still allowed, so admitted work can drain and cleanup is never blocked: `asset_file_read` on an open file,
+    `runtime_symbol` on a held runtime lease, `asset_file_close`, `asset_release`, `runtime_release`, `host_free`. No
+    code is unmapped early: a released runtime set still goes to the main-thread reaper, and the module itself only
+    through the quarantine idle path (no calls, no jobs, no active work, no dependents). Race safety: the flag is set
+    and read under `h->mu`; an acquisition re-checks it under `h->mu` (or, for a file, immediately before linking) when
+    it publishes, so an acquisition racing the quarantine is either published first (then it is an already-held
+    resource) or undone (handle retired, pm lease released, mapped set queued for the reaper). Quarantine ends with the
+    generation; the next generation has full instance authority. No new cleanup authority was opened; refusals are
+    counted (`bbf_host__diag_quarantine_refusals`) and are not contract violations (the module may not know yet).
+    Regression `t_quarantine` (TEST_EVIDENCE §G.2).
+19. **G-4 DLL-13 sanitizer classification (D-CR002-QA01-06, R2).** Replaces the identity-only rule of item 9. The
+    ASan+UBSan job runs `tools/ci/dll13_classify.py` on its CTest log: classification only when `qa_dll` is the only
+    failed/crashed/timed-out test, `dll/DLL-13` its only failing check, no AddressSanitizer/LeakSanitizer/UBSan report
+    appears anywhere, the DLL-13 `retention:` line shows threads and mapped modules unchanged and handles not grown,
+    and private growth is in (0, 8 MiB]. The 8 MiB figure is a **diagnostic cap, not an acceptance threshold**; DLL-13
+    keeps its original criterion (< 1 MiB, flat counts) in `tests/acceptance/qa_dll.c` (unchanged). A classified run
+    is reported "DLL-13 RESULT: FAIL (classified SANITIZER-DIAGNOSTIC, inconclusive) - NOT A PASS" (workflow warning
+    annotation, `evidence/dll13.txt`); anything else fails the job. Strict non-sanitized controls: new job
+    `linux-native` (gcc Debug, same tree, every test strict, DLL-13 `[PASS]` required) and `phase03-build` on Windows
+    (DLL-13 `[PASS]` now asserted explicitly). The classifier has a finite 13-case self-test
+    (`tools/ci/test_dll13_classify.py`) run in the job before it is used.
+20. **Artifact separation.** `phase03-build` now uploads the runnable engineering ZIP as its own artifact
+    (`blueberry-ph03-win64-<sha12>`, ZIP only) and the verification evidence as a separate artifact
+    (`blueberry-ph03-evidence-<config>-<attempt>`); previously the release artifact carried both. SHA-256 of the ZIP
+    and of `blueberry.exe` are in the evidence artifact (`SHA256SUMS.txt`) and the job summary.

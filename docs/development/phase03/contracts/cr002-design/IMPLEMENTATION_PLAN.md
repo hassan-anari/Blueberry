@@ -5,6 +5,10 @@ its own branch + Draft PR, own CI, independent QA (E or the engine's QA agent), 
 **Core-only**; every engine, runtime, model and asset package stays an explicit optional download; production trust stays
 empty until DEC-009 is decided; nothing is activated by these steps.
 
+> **I01 final targeted corrections (2026-12-10, READY-FOR-INDEPENDENT-INTEROP-REVIEW, candidate `097c4b9`):** R1
+> quarantine authority, R2 G-4 DLL-13 diagnostic classification with strict L/W controls, R3 evidence wording, R4 final
+> CI with separate deliverable/evidence artifacts (HANDOFF.md, TEST_EVIDENCE §G). 1.5.0 not applied (OD-10).
+>
 > **I01 final (2026-12-10, READY-FOR-INDEPENDENT-INTEROP-REVIEW, see HANDOFF.md):** the outstanding mechanism
 > matrix (CAN-02/06, VAL-06, TMP-03/06/10, LC-03/05(100)/06/07, REC-01/02/03/05) is implemented and tested with
 > test-only engines/runtimes; host handle registry and call-scoped records; tested executable `ee172bc`, all CI green

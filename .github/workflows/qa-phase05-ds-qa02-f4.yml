@@ -72,16 +72,6 @@ jobs:
           path: harness
           run-id: ${{ env.F4_RUN_ID }}
           github-token: ${{ github.token }}
-      - name: Exact bytes (engine 0.8.1 + packs + runtime 0.7.0), nothing rebuilt
-        shell: bash
-        run: |
-          set -eo pipefail
-          mkdir -p ev dist/gpu && cp f4pk/gpu/bb.director.gpu.r3d-0.7.0.* dist/gpu/
-          { echo "$ENG_SUMS" | tr ';' '\n' | sed 's/ /  /'; } > ev/eng_sums.txt; (cd dist/eng && sha256sum -c ../../ev/eng_sums.txt && sha256sum -c SHA256SUMS.txt) | tee ev/identity_${{ matrix.exp }}.txt
-          { echo "$RT_SUMS" | tr ';' '\n' | sed 's/ /  /'; } > ev/rt_sums.txt; (cd dist/gpu && sha256sum -c ../../ev/rt_sums.txt) | tee -a ev/identity_${{ matrix.exp }}.txt
-          sha256sum harness/* | tee -a ev/identity_${{ matrix.exp }}.txt
-          echo "impl_sha=$(git rev-parse HEAD) qa_run=${{ github.run_id }}" | tee -a ev/identity_${{ matrix.exp }}.txt
-          test "$(git rev-parse HEAD)" = "$IMPL_SHA"
       - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c   # v2.34.0
         with:
           msystem: UCRT64
@@ -91,12 +81,22 @@ jobs:
         with:
           path: msys2-pkg-cache
           key: msys2-ucrt64-${{ hashFiles('tools/ci/msys2-ucrt64.lock') }}
-      - name: Build dir_host_gpu (test harness of the executable SHA; product switch path through the real host)
+      - name: Exact bytes (engine 0.8.1 + packs + runtime 0.7.0), nothing rebuilt
+        run: |
+          set -eo pipefail
+          mkdir -p ev dist/gpu && cp f4pk/gpu/bb.director.gpu.r3d-0.7.0.* dist/gpu/
+          { echo "$ENG_SUMS" | tr ';' '\n' | sed 's/ /  /'; } > ev/eng_sums.txt; (cd dist/eng && sha256sum -c ../../ev/eng_sums.txt && sha256sum -c SHA256SUMS.txt) | tee ev/identity_${{ matrix.exp }}.txt
+          { echo "$RT_SUMS" | tr ';' '\n' | sed 's/ /  /'; } > ev/rt_sums.txt; (cd dist/gpu && sha256sum -c ../../ev/rt_sums.txt) | tee -a ev/identity_${{ matrix.exp }}.txt
+          sha256sum harness/* | tee -a ev/identity_${{ matrix.exp }}.txt
+          echo "impl_sha=$(git rev-parse HEAD) qa_run=${{ github.run_id }}" | tee -a ev/identity_${{ matrix.exp }}.txt
+          test "$(git rev-parse HEAD)" = "$IMPL_SHA"
+      - name: Build dir_host_gpu (test harness of the executable SHA, verification-run configuration bt; product switch path through the real host)
         run: |
           set -eo pipefail
           bash tools/ci/msys2_install_locked.sh tools/ci/msys2-ucrt64.lock msys2-pkg-cache 2>&1 | tail -1
-          cmake -S . -B corebuild -G Ninja -DCMAKE_BUILD_TYPE=Release -DBB_FETCH_DEPS=ON -DBB_BUILD_TESTS=ON -DBB_WERROR=OFF -DBB_DEPS_DIR="$PWD/deps-cache" \
-            -DCMAKE_EXE_LINKER_FLAGS="-static" -DCMAKE_PROJECT_INCLUDE="$PWD/engines/director/tests/host/dir_host_inject.cmake" > configure.txt 2>&1 || { tail -30 configure.txt; exit 1; }
+          # the verification run's test configuration (bt): engineering Studio configuration knows the director_view@1 candidate row
+          cmake -S . -B corebuild -G Ninja -DCMAKE_BUILD_TYPE=Release -DBB_FETCH_DEPS=ON -DBB_BUILD_TESTS=ON -DBB_WERROR=OFF -DBB_ENG_DIRECTOR_STUDIO=ON -DBB_FAULT_INJECTION=ON \
+            -DBB_DEPS_DIR="$PWD/deps-cache" -DBB_SOURCE_SHA=$IMPL_SHA -DCMAKE_EXE_LINKER_FLAGS=-static -DCMAKE_PROJECT_INCLUDE="$PWD/engines/director/studio/tests/ds_inject.cmake" > configure.txt 2>&1 || { tail -30 configure.txt; exit 1; }
           cmake --build corebuild --target dir_host_gpu -j4 2>&1 | tail -1
           sha256sum corebuild/dir_host_gpu.exe | tee -a ev/identity_${{ matrix.exp }}.txt
       - name: Mesa llvmpipe 26.3.1 as the machine's OpenGL ICD (engineering test control) + exact packaged backend

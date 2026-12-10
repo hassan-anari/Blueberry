@@ -645,16 +645,20 @@ static int svc_asset_acquire(void *module_ctx, const bbf_asset_ref *ref, bbf_ass
         }
     }
     if (!(l->handle = hnew(h, HK_ASSET, l))) { lease_obj_free(h, l); return bbf_err(err, BBF_E_BUSY, "host", "too many open host handles"); }
-    if (info && info->size >= (uint32_t)sizeof(bbf_asset_info)) {
-        info->package_id = l->id; info->version = l->version; info->manifest_sha256 = l->msha; info->kind = l->kind;
-        info->pkg_class = l->cls; info->file_count = l->nfiles;
-    }
     bbf_mutex_lock(h->mu);
-    if (!m->ctx.live) { bbf_mutex_unlock(h->mu); hkill(h, l->handle); return bbf_err(err, BBF_E_STATE, "host", "module generation ended"); }
+    /* O-2 (QA02): publish only into the generation that admitted this call - the admitting module_ctx handle must still
+     * be the live one (handles are generation-unique, never reused); a call outliving destroy()+reload is refused. */
+    if (!m->ctx.live || m->ctx.handle != module_ctx) { bbf_mutex_unlock(h->mu); hkill(h, l->handle); logv("asset_acquire publication after its load generation ended", BBF_E_STATE); return bbf_err(err, BBF_E_STATE, "host", "module generation ended"); }
     if (m->quarantined) { bbf_mutex_unlock(h->mu); hkill(h, l->handle); return quarantine_refuse(err, m, "asset_acquire"); }
     l->next = m->assets;
     m->assets = l;
     m->inst_assets++;
+    /* O-3 (QA02): info is filled only once the lease is published; on any refusal it is left untouched (no pointers into
+     * a lease object that the refusal frees) */
+    if (info && info->size >= (uint32_t)sizeof(bbf_asset_info)) {
+        info->package_id = l->id; info->version = l->version; info->manifest_sha256 = l->msha; info->kind = l->kind;
+        info->pkg_class = l->cls; info->file_count = l->nfiles;
+    }
     bbf_mutex_unlock(h->mu);
     *out = (bbf_asset_lease *)l->handle;
     bbf_err_clear(err);
@@ -833,16 +837,18 @@ static int svc_runtime_acquire(void *module_ctx, const char *runtime_id, bbf_run
     l->ctx = &m->ctx;
     l->set = s;
     if (!(l->handle = hnew(h, HK_RTL, l))) { queue_reap(h, s); free(l); return bbf_err(err, BBF_E_BUSY, "host", "too many open host handles"); }
-    if (info && info->size >= (uint32_t)sizeof(bbf_runtime_info)) {
-        info->runtime_id = s->runtime_id; info->version = s->version; info->manifest_sha256 = s->msha;
-        info->interface_abi = s->iface_abi[0] ? s->iface_abi : NULL;
-    }
     bbf_mutex_lock(h->mu);
-    if (!m->ctx.live) { bbf_mutex_unlock(h->mu); hkill(h, l->handle); return bbf_err(err, BBF_E_STATE, "host", "module generation ended"); }
+    /* O-2 (QA02): same generation check as svc_asset_acquire */
+    if (!m->ctx.live || m->ctx.handle != module_ctx) { bbf_mutex_unlock(h->mu); hkill(h, l->handle); logv("runtime_acquire publication after its load generation ended", BBF_E_STATE); return bbf_err(err, BBF_E_STATE, "host", "module generation ended"); }
     if (m->quarantined) { bbf_mutex_unlock(h->mu); hkill(h, l->handle); return quarantine_refuse(err, m, "runtime_acquire"); }
     l->next = m->runtimes;
     m->runtimes = l;
     m->inst_runtimes++;
+    /* O-3 (QA02): info only after publication; untouched on refusal */
+    if (info && info->size >= (uint32_t)sizeof(bbf_runtime_info)) {
+        info->runtime_id = s->runtime_id; info->version = s->version; info->manifest_sha256 = s->msha;
+        info->interface_abi = s->iface_abi[0] ? s->iface_abi : NULL;
+    }
     bbf_mutex_unlock(h->mu);
     *out = (bbf_runtime_lease *)l->handle;
     bbf_err_clear(err);

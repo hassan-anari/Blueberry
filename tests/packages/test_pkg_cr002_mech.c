@@ -1267,6 +1267,107 @@ static void prepare_prod_store(void) {
 }
 #endif
 
+/* ------------------------------------------------------------------ QA02 O-2 / O-3 (PH03-INT03): a service call admitted in
+ * generation N whose generation ends (destroy) and is replaced (reload) before the lease is published must NOT publish into
+ * generation N+1 (O-2), and a refused acquisition must leave the caller's info untouched (O-3: no pointers into the freed
+ * lease). The generation flip is driven from inside the call window (trust lease_asset wrapper / runtime premap hook),
+ * calling the services table directly from the test thread so no module code is on the stack. */
+static int g_flip_mi = -1, g_flips;
+static int (*g_orig_lease_asset)(void *, const char *, const char *, const char *, const char *, void **, char **, bbf_error *);
+static void flip_generation(void) {
+    if (g_flip_mi < 0) return;
+    host_generation_end(g_h, g_flip_mi);     /* destroy() returned: ctx retired, leases force-released */
+    host_generation_begin(g_h, g_flip_mi);   /* reload: a new generation with a new module_ctx handle */
+    g_flips++;
+    g_flip_mi = -1;                          /* once per call */
+}
+static int flip_lease_asset(void *u, const char *c, const char *p, const char *v, const char *ms, void **l, char **ij, bbf_error *e) {
+    int r = g_orig_lease_asset(u, c, p, v, ms, l, ij, e);
+    flip_generation();
+    return r;
+}
+static void flip_premap(void *u, const char *rid) { (void)u; (void)rid; flip_generation(); }
+static void t_o2_o3(void) {
+    int mi, v0, before_a, before_r;
+    module *m;
+    const bbf_host_services_v1 *sv;
+    void *ctx;
+    bbf_asset_ref ref;
+    bbf_asset_lease *al = NULL;
+    bbf_runtime_lease *rl = NULL;
+    bbf_asset_info ai;
+    bbf_runtime_info ri;
+    bbf_error e;
+    CHECK_EQ_INT(load("bb.test.interop"), BBF_OK);
+    mi = host_find_mod(g_h, "bb.test.interop");
+    CHECK(mi >= 0);
+    if (mi < 0) return;
+    m = &g_h->mods[mi];
+    sv = m->ctx.api.services;
+    CHECK(sv != NULL);
+    if (!sv) return;
+    v0 = bbf_host__diag_violations();
+    memset(&ref, 0, sizeof ref);
+    ref.abi = 1; ref.size = (uint32_t)sizeof ref; ref.package_id = "bb.test.pack"; ref.flags = BBF_ASSET_ACTIVE;
+    /* control: the same direct call without a flip is published, info filled */
+    ctx = m->ctx.handle;
+    memset(&ai, 0, sizeof ai); ai.size = (uint32_t)sizeof ai;
+    CHECK_EQ_INT(sv->asset_acquire(ctx, &ref, &al, &ai, &e), BBF_OK);
+    CHECK(al != NULL && ai.package_id != NULL && !strcmp(ai.package_id, "bb.test.pack"));
+    sv->asset_release(al);
+    al = NULL;
+    /* O-2 asset: generation flips between admission and publication */
+    ctx = m->ctx.handle;
+    before_a = m->inst_assets;
+    memset(&ai, 0, sizeof ai); ai.size = (uint32_t)sizeof ai;
+    g_orig_lease_asset = g_h->trust.lease_asset;
+    g_h->trust.lease_asset = flip_lease_asset;
+    g_flip_mi = mi;
+    CHECK_EQ_INT(sv->asset_acquire(ctx, &ref, &al, &ai, &e), BBF_E_STATE);
+    g_h->trust.lease_asset = g_orig_lease_asset;
+    CHECK_EQ_INT(g_flips, 1);
+    CHECK(al == NULL);
+    CHECK(m->assets == NULL);                                                    /* nothing published into generation N+1 */
+    CHECK_EQ_INT(m->inst_assets, 0);
+    (void)before_a;
+    /* O-3 asset: info untouched by the refusal (no pointers into the freed lease) */
+    CHECK(ai.package_id == NULL && ai.version == NULL && ai.manifest_sha256 == NULL && ai.kind == NULL && ai.file_count == 0);
+    CHECK_EQ_INT(bbf_pkg_lease_count(g_pm, "bb.test.pack"), 0);                  /* the refused lease was released */
+    /* the new generation's own context has full authority */
+    CHECK(m->ctx.handle != ctx);
+    memset(&ai, 0, sizeof ai); ai.size = (uint32_t)sizeof ai;
+    CHECK_EQ_INT(sv->asset_acquire(m->ctx.handle, &ref, &al, &ai, &e), BBF_OK);
+    CHECK(al != NULL && ai.package_id != NULL);
+    sv->asset_release(al);
+    al = NULL;
+    /* O-2 runtime: same flip inside the runtime acquisition window (after verification, before mapping) */
+    ctx = m->ctx.handle;
+    before_r = m->inst_runtimes;
+    memset(&ri, 0, sizeof ri); ri.size = (uint32_t)sizeof ri;
+    bbf_host__set_premap_hook(flip_premap, NULL);
+    g_flip_mi = mi;
+    CHECK_EQ_INT(sv->runtime_acquire(ctx, "bb.test.rt.b", &rl, &ri, &e), BBF_E_STATE);
+    bbf_host__set_premap_hook(NULL, NULL);
+    CHECK_EQ_INT(g_flips, 2);
+    CHECK(rl == NULL);
+    CHECK(m->runtimes == NULL);
+    CHECK_EQ_INT(m->inst_runtimes, 0);
+    (void)before_r;
+    CHECK(ri.runtime_id == NULL && ri.version == NULL && ri.manifest_sha256 == NULL && ri.interface_abi == NULL);   /* O-3 */
+    /* control: the new generation acquires the runtime normally */
+    memset(&ri, 0, sizeof ri); ri.size = (uint32_t)sizeof ri;
+    CHECK_EQ_INT(sv->runtime_acquire(m->ctx.handle, "bb.test.rt.b", &rl, &ri, &e), BBF_OK);
+    CHECK(rl != NULL && ri.runtime_id != NULL);
+    sv->runtime_release(rl);
+    bbf_host_refresh(g_h);
+    CHECK(bbf_host__diag_violations() >= v0 + 2);                                /* both late publications logged */
+    unload_all();
+    CHECK_EQ_INT(bbf_host__diag_live_handles(g_h), 0);
+    CHECK_EQ_INT(bbf_pkg_lease_count(g_pm, NULL), 0);
+    CHECK(!bbf_dl_is_loaded("bbtestrt_b" BB_DLL_SUFFIX));
+    printf("cr002_o2_o3=checked flips=%d\n", g_flips);
+}
+
 int main(int argc, char **argv) {
     bbf_error e;
     bbf_jobs_config jc;
@@ -1296,6 +1397,7 @@ int main(int argc, char **argv) {
         t_authority();
         t_call_scope();
         t_quarantine();
+        t_o2_o3();
         t_val06();
         t_can02();
         t_tmp06();

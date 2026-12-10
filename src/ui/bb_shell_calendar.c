@@ -386,7 +386,10 @@ static int act_move(bb_shell *sh, int new_start, int confirm) {
     if (rc == BBF_OK) {
         v->sel_day = new_start;
         say(sh, "cal2.moved", NULL, BB_ROLE_SUCCESS);
-    } else say(sh, rc == BBF_E_CONFLICT ? "cal2.stale" : "cal2.move_failed", &e, BB_ROLE_ERROR);
+    } else if (rc == BBF_E_CONFLICT) {   /* the stale-base message is complete on its own; the status goes to the log */
+        bbf_log(BBF_LOG_WARN, "ui", "calendar: move refused: %s %s", bbf_status_name(rc), e.message);
+        say(sh, "cal2.stale", NULL, BB_ROLE_ERROR);
+    } else say(sh, "cal2.move_failed", &e, BB_ROLE_ERROR);
     load(sh, s);   /* a refusal shows the current head; nothing is retried */
     return rc;
 }
@@ -402,7 +405,10 @@ static int act_delete(bb_shell *sh) {
     if (v->e[i].kind == BB_CALK_PUBLICATION || !v->e[i].all_day) { say(sh, "cal2.delete_unsupported", NULL, BB_ROLE_WARNING); return BBF_E_STATE; }
     rc = bb_cal_delete(s, v->e[i].id, v->e[i].rev, v->e[i].sha256, &e);
     if (rc == BBF_OK) { v->sel_id[0] = 0; say(sh, "cal2.deleted", NULL, BB_ROLE_SUCCESS); }
-    else say(sh, rc == BBF_E_CONFLICT ? "cal2.stale" : "cal2.delete_failed", &e, BB_ROLE_ERROR);
+    else if (rc == BBF_E_CONFLICT) {
+        bbf_log(BBF_LOG_WARN, "ui", "calendar: delete refused: %s %s", bbf_status_name(rc), e.message);
+        say(sh, "cal2.stale", NULL, BB_ROLE_ERROR);
+    } else say(sh, "cal2.delete_failed", &e, BB_ROLE_ERROR);
     load(sh, s);
     return rc;
 }

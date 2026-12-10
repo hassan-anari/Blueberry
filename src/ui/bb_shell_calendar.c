@@ -28,6 +28,7 @@
 enum { NCREATE = 3 };
 static const int k_create_kind[NCREATE] = { BB_CALK_FILMING, BB_CALK_EDITING, BB_CALK_APPROVAL };
 #define MAX_DAYS_SEL 14
+#define BB_DAY_HEADING 320
 
 typedef struct cal_view {
     uint64_t gen;
@@ -192,9 +193,9 @@ static int ensure(bb_shell *sh, const bb_content_service *s) {
 
 /* ------------------------------------------------------------------ labels */
 static void num(bb_shell *sh, const char *in, char *out, size_t cap) { bb_digits(sh->st->locale, sh->st->digits, in, out, cap); }
-static const char *gm(bb_shell *sh, int m) { char k[16]; snprintf(k, sizeof k, "cal.gm.%d", m - 1); return bb_t(sh, k); }
-static const char *jmn(bb_shell *sh, int m) { char k[16]; snprintf(k, sizeof k, "cal.jm.%d", m - 1); return bb_t(sh, k); }
-static const char *wd_short(bb_shell *sh, int days) { char k[16]; snprintf(k, sizeof k, "cal.wds.%d", bb_weekday(days)); return bb_t(sh, k); }
+static const char *gm(bb_shell *sh, int m) { char k[32]; snprintf(k, sizeof k, "cal.gm.%d", m - 1); return bb_t(sh, k); }
+static const char *jmn(bb_shell *sh, int m) { char k[32]; snprintf(k, sizeof k, "cal.jm.%d", m - 1); return bb_t(sh, k); }
+static const char *wd_short(bb_shell *sh, int days) { char k[32]; snprintf(k, sizeof k, "cal.wds.%d", bb_weekday(days)); return bb_t(sh, k); }
 
 /* "7 Dec 2026" / "16 Azar 1405" in the primary (secondary = 0) or the other calendar */
 static void date_label(bb_shell *sh, int days, int secondary, int with_year, char *out, size_t cap) {
@@ -212,7 +213,7 @@ static void date_label(bb_shell *sh, int days, int secondary, int with_year, cha
     num(sh, raw, out, cap);
 }
 static void day_heading(bb_shell *sh, int days, char *out, size_t cap) {
-    char a[96], b[96];
+    char a[96], b[96];   /* callers give >= BB_DAY_HEADING bytes */
     date_label(sh, days, 0, 1, a, sizeof a);
     date_label(sh, days, 1, 0, b, sizeof b);
     snprintf(out, cap, "%s %s \xC2\xB7 %s", wd_short(sh, days), a, b);
@@ -481,7 +482,7 @@ static void chip(bb_shell *sh, const bb_cal_entry *x, int compact) {
 static void day_cell(bb_shell *sh, int d, int in_period, float h, int max_chips) {
     cui_ctx *ui = sh->ui;
     cal_view *v = V();
-    char id[32], a[32], b[64], al[160], nm[240];
+    char id[48], a[48], b[96], al[BB_DAY_HEADING], nm[BB_DAY_HEADING + 64];
     bb_date g = bb_civil_from_days(d);
     int jy, jm, jd, i, shown = 0, more = 0, is_today = d == v->today, sel = d == v->sel_day;
     bool clicked;
@@ -591,7 +592,7 @@ static void list_view(bb_shell *sh) {
             if (!has) continue;
             any = 1;
             cui_row(ui, .width = CUI_FILL, .gap = 14, .align = CUI_ALIGN_START) {
-                char hd[200];
+                char hd[BB_DAY_HEADING];
                 day_heading(sh, d, hd, sizeof hd);
                 cui_text(ui, hd, .font = sh->f_medium, .size = 13, .color = bb_c(sh, d == v->today ? BB_ROLE_ACCENT : BB_ROLE_TEXT),
                          .width = CUI_PX(210));
@@ -745,7 +746,7 @@ static void create_panel(bb_shell *sh) {
     cal_view *v = V();
     const char *kinds[NCREATE], *days[MAX_DAYS_SEL];
     const char **items, **deps;
-    char dbuf[MAX_DAYS_SEL][24], hd[200], l[420];
+    char dbuf[MAX_DAYS_SEL][24], hd[BB_DAY_HEADING], l[BB_DAY_HEADING + 200];
     static char (*names)[BB_TITLE_BUF + 160];
     static int names_cap;
     int i, need = 1 + v->nitems + 1 + v->n;
@@ -811,7 +812,7 @@ static void side_panel(bb_shell *sh, float w) {
     cui_ctx *ui = sh->ui;
     cal_view *v = V();
     int i, k, cnt[BB_CALK_COUNT], sel = bb_cal_find(v->e, v->n, v->sel_id);
-    char hd[200];
+    char hd[BB_DAY_HEADING];
     memset(cnt, 0, sizeof cnt);
     for (i = 0; i < v->n; i++) if (!v->e[i].deleted && v->e[i].dated) cnt[v->e[i].kind]++;
     cui_column(ui, .width = w > 0 ? CUI_PX(w) : CUI_FILL, .gap = 12, .id = "cal-side") {

@@ -1,0 +1,32 @@
+CAL-T01 done (25933 days round-tripped)
+CAL-T02 done
+CAL-T03 done
+2026-12-10T22:05:36.574Z WARN  [ui] calendar: cal2.create_failed: BBF_E_ARG only filming / editing / approval entries are created here
+2026-12-10T22:05:36.574Z WARN  [ui] calendar: cal2.create_failed: BBF_E_ARG dates must be real days, end on or after start, at most 31 days
+CAL-T04 done
+CAL-T05 done
+CAL-T06 done
+CAL-T07 done
+2026-12-10T22:05:36.991Z WARN  [ui] calendar: move refused: BBF_E_CONFLICT stale_base: base rev 2, head rev 3
+2026-12-10T22:05:37.098Z WARN  [ui] calendar: delete refused: BBF_E_CONFLICT stale_base: base rev 3, head rev 4
+CAL-T08 done
+CAL-T09 done
+CAL-T10 done
+CAL-T11 done
+CAL-T12 done
+CAL-T13 focus today=1 entry=1
+CAL-T13 fa digits '۱۴۰۵'
+CAL-T13 done
+CAL-T15 1600x1000 grid y=124..978 w=961 side w=320 gap=14 cell 136.1x162.6
+CAL-T15 today button y=78 h=30
+CAL-T15 1280x720 shown=1 chosen=0 reason=1 cell 94.7x502.2
+CAL-T15 1280x800 collapsed en-dark shown=0 cell 121.0x122.6
+CAL-T15 1280x800 collapsed en-light shown=0 cell 121.0x122.6
+CAL-T15 1280x800 collapsed fa-dark shown=0 cell 121.0x122.6
+CAL-T15 1280x800 collapsed fa-light shown=0 cell 121.0x122.6
+CAL-T15 done
+2026-12-10T22:05:40.887Z WARN  [ui] calendar: cal2.create_failed: BBF_E_FORBIDDEN calendar writes need the unlinked local owner (linked authority not integrated)
+2026-12-10T22:05:40.892Z WARN  [ui] calendar: cal2.move_failed: BBF_E_FORBIDDEN calendar writes need the unlinked local owner (linked authority not integrated)
+2026-12-10T22:05:40.895Z WARN  [ui] calendar: cal2.delete_failed: BBF_E_FORBIDDEN calendar writes need the unlinked local owner (linked authority not integrated)
+CAL-T14 done
+PASS test_ui_calendar: 268 passed, 0 failed

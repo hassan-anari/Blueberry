@@ -1,0 +1,92 @@
+stored before: QA ref 10 Dec:2026-12-10..2026-12-10;QA Azar-Dey 21-23 Dec:2026-12-21..2026-12-23;
+== EN (LTR), saved calendar = Jalali
+  [1600x1000] chosen=Month shown=Month reason=0 cell=136x130 grid=159..978 side=320 jalali=1 explicit=1
+PASS F1 setup by clicks: Month chosen and shown, ui.calendar=jalali
+  [1280x720] chosen=Month shown=Week reason=1 cell=95x467 grid=194..698 side=290 jalali=1 explicit=1
+PASS F1 1280x720: Week shown, choice Month kept
+PASS F2 1280x720: saved Jalali preference kept and rendered
+PASS F1 1280x720: reason line present
+  view control announces value="Month"
+PASS F4 1280x720: shown view stable over 12 frames (0 flips)
+  [1280x800] chosen=Month shown=Week reason=1 cell=95x547 grid=194..778 side=290 jalali=1 explicit=1
+PASS F1 1280x800: Week shown, choice Month kept
+PASS F2 1280x800: saved Jalali preference kept and rendered
+PASS F1 1280x800: reason line present
+  view control announces value="Month"
+PASS F4 1280x800: shown view stable over 12 frames (0 flips)
+  [1100x700] chosen=Month shown=Week reason=1 cell=112x428 grid=213..678 side=795 jalali=1 explicit=1
+PASS F1 1100x700: Week shown, choice Month kept
+PASS F2 1100x700: saved Jalali preference kept and rendered
+PASS F1 1100x700: reason line present
+  view control announces value="Month"
+PASS F4 1100x700: shown view stable over 12 frames (0 flips)
+  [960x640] chosen=Month shown=Week reason=1 cell=92x368 grid=213..618 side=655 jalali=1 explicit=1
+PASS F1 960x640: Week shown, choice Month kept
+PASS F2 960x640: saved Jalali preference kept and rendered
+PASS F1 960x640: reason line present
+  view control announces value="Month"
+PASS F4 960x640: shown view stable over 12 frames (0 flips)
+  [1280x800 collapsed] chosen=Month shown=Week reason=1 cell=121x547 grid=194..778 side=290 jalali=1 explicit=1
+FAIL F1 1280x800 collapsed: Week shown, choice Month kept
+PASS F2 1280x800 collapsed: saved Jalali preference kept and rendered
+PASS F1 1280x800 collapsed: reason line present
+  view control announces value="Month"
+PASS F4 1280x800 collapsed: shown view stable over 12 frames (0 flips)
+PASS F3 Next/Previous during fallback: +7 / +0 days, choice Month
+  [grow 1600x1000] chosen=Month shown=Month reason=0 cell=136x130 grid=159..978 side=320 jalali=1 explicit=1
+PASS F5 Month returns by itself at 1600x1000
+PASS F1 settings directory unchanged by the fallback (1 files, ac58358a31f7a2d6)
+PASS F5 explicit Week kept at 1280x720
+PASS F5 explicit Week kept at 1600x1000
+  F4 sweep 1280 collapsed: Week->Month growing at h=836, Month->Week shrinking at h=796 (band 40 px)
+PASS F4 one switch each way, band <= 60 px
+== FA (RTL), saved calendar = Gregorian
+  [1600x1000] chosen=Month shown=Month reason=0 cell=136x156 grid=159..978 side=320 jalali=0 explicit=1
+PASS F1 setup by clicks: Month chosen and shown, ui.calendar=gregorian
+  [1280x720] chosen=Month shown=Week reason=1 cell=95x467 grid=194..698 side=290 jalali=0 explicit=1
+PASS F1 1280x720: Week shown, choice Month kept
+PASS F2 1280x720: saved Gregorian preference kept and rendered
+PASS F1 1280x720: reason line present
+  view control announces value="ماه"
+PASS F4 1280x720: shown view stable over 12 frames (0 flips)
+  [1280x800] chosen=Month shown=Week reason=1 cell=95x547 grid=194..778 side=290 jalali=0 explicit=1
+PASS F1 1280x800: Week shown, choice Month kept
+PASS F2 1280x800: saved Gregorian preference kept and rendered
+PASS F1 1280x800: reason line present
+  view control announces value="ماه"
+PASS F4 1280x800: shown view stable over 12 frames (0 flips)
+  [1100x700] chosen=Month shown=Week reason=1 cell=112x447 grid=194..678 side=795 jalali=0 explicit=1
+PASS F1 1100x700: Week shown, choice Month kept
+PASS F2 1100x700: saved Gregorian preference kept and rendered
+PASS F1 1100x700: reason line present
+  view control announces value="ماه"
+PASS F4 1100x700: shown view stable over 12 frames (0 flips)
+  [960x640] chosen=Month shown=Week reason=1 cell=92x368 grid=213..618 side=655 jalali=0 explicit=1
+PASS F1 960x640: Week shown, choice Month kept
+PASS F2 960x640: saved Gregorian preference kept and rendered
+PASS F1 960x640: reason line present
+  view control announces value="ماه"
+PASS F4 960x640: shown view stable over 12 frames (0 flips)
+  [1280x800 collapsed] chosen=Month shown=Month reason=0 cell=121x116 grid=159..778 side=290 jalali=0 explicit=1
+PASS F1 1280x800 collapsed: Month shown, choice Month kept
+PASS F2 1280x800 collapsed: saved Gregorian preference kept and rendered
+PASS F1 1280x800 collapsed: reason line present
+  view control announces value="ماه"
+PASS F4 1280x800 collapsed: shown view stable over 12 frames (0 flips)
+PASS F3 Next/Previous during fallback: +7 / +0 days, choice Month
+  [grow 1600x1000] chosen=Month shown=Month reason=0 cell=136x156 grid=159..978 side=320 jalali=0 explicit=1
+PASS F5 Month returns by itself at 1600x1000
+PASS F1 settings directory unchanged by the fallback (1 files, ed4247f242878cc3)
+PASS F5 explicit Week kept at 1280x720
+PASS F5 explicit Week kept at 1600x1000
+  F4 sweep 1280 collapsed: Week->Month growing at h=740, Month->Week shrinking at h=700 (band 40 px)
+PASS F4 one switch each way, band <= 60 px
+  [restart 1280x720] chosen=Month shown=Week reason=1 cell=95x502 grid=159..698 side=290 jalali=1 explicit=1
+PASS F6 restart small: saved Jalali restored and rendered, fallback shown, choice Month
+PASS F6 restart small: nothing written to settings
+  [fresh 1280x800 collapsed EN Jalali] chosen=Month shown=Month reason=0 cell=121x102 grid=124..778 side=290 jalali=1 explicit=1
+  [1280x720 -> 1280x800 collapsed] chosen=Month shown=Month reason=0 cell=121x102 grid=124..778 side=290 jalali=1 explicit=1
+  F8 1280x800 collapsed, 6-row Jalali month: fresh=Month, after a smaller window=Month (same)
+PASS F7 stored dates unchanged: QA ref 10 Dec:2026-12-10..2026-12-10;QA Azar-Dey 21-23 Dec:2026-12-21..2026-12-23;
+fallback fails=1
+rc=1

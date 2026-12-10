@@ -43,6 +43,7 @@
 #include "bbf/bbf_settings.h"
 #include "bbf/bbf_crypto.h"
 #include "bbf/bbf_storage_ext.h"
+#include "bbf/bbf_storage_sync.h"
 #include "bbf_app_online.h"
 #include "../contract/bbf_check.h"
 #include <stdarg.h>
@@ -263,7 +264,10 @@ static int send_ui(const char *text) {
     frames(4);
     return 1;
 }
-static int settled(void) { return !bb_agent_busy(M()) && bb_agent_stream_phase(M()) == BB_AGS_TERMINAL; }
+static int settled(void) {   /* nothing in flight and no live stream (a refused send leaves the phase IDLE) */
+    bb_ag_stream_phase ph = bb_agent_stream_phase(M());
+    return !bb_agent_busy(M()) && (ph == BB_AGS_TERMINAL || ph == BB_AGS_IDLE || ph == BB_AGS_DEGRADED);
+}
 static int wait_settled(int ms) {
     int64_t end = bbf_unix_ms() + ms;
     while (bbf_unix_ms() < end) { if (settled()) { frames(6); return 1; } frames(1); bbf_sleep_ms(15); }
@@ -346,6 +350,16 @@ static int sign_in_ui(const char *email) {
     if (!click("acct.sign_in")) return 0;
     return wait_acct(BBF_ACCT_SIGNED_IN, 30000);
 }
+static long long outbox_count(const char *state) {
+    char *j = g_ctx->workspace ? bbf_sync_state_json(g_ctx->workspace, NULL) : NULL, pat[48];
+    const char *p;
+    long long n = 0;
+    snprintf(pat, sizeof pat, "\"%s\":", state);
+    if (j && (p = strstr(j, "\"outbox\":{")) && (p = strstr(p, pat))) n = atoll(p + strlen(pat));
+    bbf_free(j);
+    return n;
+}
+static long long outbox_open(void) { return outbox_count("pending") + outbox_count("in_flight") + outbox_count("unknown"); }
 static int agent_ready(int ms) {
     int64_t end = bbf_unix_ms() + ms;
     while (bbf_unix_ms() < end) { if (M() && bb_agent_avail(M()) == BB_AGA_READY) return 1; frames(1); bbf_sleep_ms(20); }
@@ -415,7 +429,18 @@ int main(void) {
     if (!g_ctx->workspace) return CHECK_DONE("test_e2e_agent_ui");
     snprintf(ws, sizeof ws, "%s", bbf_store_id(g_ctx->workspace));
     CHECK(nav("AUTH-03"));
-    if (tk_find(g_sh, bb_t(g_sh, "sync.link"), NULL) >= 0) { CHECK(click("sync.link")); CHECK(wait_status("\"linked\":true", 30000)); }
+    /* the Agent works in an ONLINE brand: link the workspace and push it (Sync now) before the first request */
+    CHECK(tk_find(g_sh, bb_t(g_sh, "sync.link"), NULL) >= 0);
+    CHECK(click("sync.link"));
+    CHECK(wait_status("\"linked\":true", 30000));
+    frames(3);
+    CHECK(click("sync.now"));
+    {
+        int64_t end = bbf_unix_ms() + 60000;
+        while (bbf_unix_ms() < end && outbox_open() > 0) { frames(1); bbf_sleep_ms(40); }
+        CHECK(outbox_open() == 0);
+        printf("  workspace linked and synced (open outbox %lld)\n", outbox_open());
+    }
     CHECK(nav("AGENT-01"));
     CHECK(agent_ready(30000));
     printf("  agent availability: %d device=%s\n", (int)bb_agent_avail(M()), bb_shell_agent_device_id(g_sh));

@@ -10,7 +10,8 @@ absolute resource budget). Details: `J-MODEL03_CRITERIA.md` (declared `24fca13`,
   unload 26 ms; 20 cycles growth 3.4 MiB; cancel 0.1 ms; admission refusal E_NOMEM; explicit model never substituted.
 - Quality: static FP32 vs frozen PyTorch reference max 5.2e-6 (115 cases); services = path route.
 - Sizes: download ≈ 581 MiB (model 572.8 + runtime 8.2), installed ≈ 644 MiB; packaging byte-reproducible.
-- Consolidation trial `ef6a5521` (#82 × promoted `8fbe9f6d`), branch `trial/ph06-j-model03-consolidation`, not for merge.
+- Consolidation trial `ef6a5521` (#82 × promoted `8fbe9f6d`), branch `trial/ph06-j-model03-consolidation`, not for merge:
+  phase06-subtitle run 48619578748 success (selftest 85/0, product host 14/0, semantic 24/0, N2, negative control).
 - OPEN: physical RD-A/RD-B, human Persian quality, redistribution, production pins/signing/activation (D1–D6).
 
 ## PH06-J-MODEL02 update (latest) — FINAL-SEMANTIC-MODEL-ENGINEERING-CLOSURE

@@ -79,8 +79,23 @@ Trial merge commit `ef6a5521ee0297bcef5388f1ad76f4e08ab63c5e` on branch `trial/p
 conflicts → #82 (superset); `bbsem_plat.c`, `bbsem_plat.h`, `bbsem_rules.c`, `bbsem_text.c`, `bbsem_input.c`,
 `bbsem_sha256.c`, `tools/bbsem_cli.c` **blob-identical** to `8fbe9f6d` (private Rules guards, N2 JSON escaping);
 `J-SEMANTIC` docs → `8fbe9f6d` (N1–N3 annotations). Every path outside `engines/semantic`, the J-MODEL docs and the
-`phase06-semantic*` workflows is identical to `8fbe9f6d`. CI: `phase06-subtitle` on the trial commit — **see the
-consolidation section of HANDOFF.md** (run 48619578748).
+`phase06-semantic*` workflows is identical to `8fbe9f6d`. CI: `phase06-subtitle` (unchanged promoted workflow) dispatched on the trial commit:
+[48619578748](https://github.com/hassan-anari/Blueberry/actions/runs/48619578748) **success** (fixtures, Windows x64,
+contract validation). Windows artefact `phase06-subtitle-windows-x64-1` id 16440503473
+`sha256:d389da2acbfdc376d1a77e7e856add5ee910d6079e1d6a982a69058459a60f45`.
+
+| Check on the consolidated tree (bb.subtitle 1.1.0, Rules-only private Semantic) | Result |
+|---|---|
+| every gated step (selftest, bench, pkg_import, dll_closure, clean_extraction, immutable_versions, product_host, semantic, negative_control) | success |
+| selftest (staged layout) | 85 PASS / 0 FAIL / 0 NOT RUN |
+| product-host integration (real PM, 1.5.0 trust gate, real host, asset services) | 14 PASS / 0 FAIL; product frame = layout frame (`89cbca2f…c0dc`) |
+| engines/semantic component tests (incl. T09 manual overrides, T22 digest v2) | 24 PASS / 0 FAIL |
+| N2 JSON escaping probe (backslashes, quote, tab) | valid JSON, exact round-trip |
+| negative control (new regression tests vs accepted 1.0.2 DLL) | SEM1–SEM4 FAIL on 1.0.2 as expected → PASS |
+| module imports / DLL closure | Windows system DLLs + UCRT API sets only; no loader-added import |
+| `bb_subtitle.dll` (trial build) | `1ce233f4d72d555066ad3aca96320042668680d488b2a1f9c950a9fcb82081ba`, 2 919 968 B |
+Optional model stays unavailable inside bb.subtitle (`bbsem_model_none.c`: path and services routes → `E_UNAVAILABLE`).
+**E verdict: trial consolidation PASS** (engineering; no merge into the shared baseline).
 (An intermediate API commit `2e53033c…` with the wrong tree was created and its ref deleted within a minute; nothing
 references it.)
 

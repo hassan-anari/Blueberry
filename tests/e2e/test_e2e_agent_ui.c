@@ -299,9 +299,12 @@ static int wait_settled(int ms) {
     while (bbf_unix_ms() < end) { if (settled()) { frames(6); return 1; } frames(1); bbf_sleep_ms(15); }
     return 0;
 }
+/* visible text of the newest ASSISTANT message (0 while only the user's message exists) */
 static int last_text_len(void) {
     int n = bb_agent_msg_count(M()), j, len = 0;
     const bb_ag_message *m = n > 0 ? bb_agent_msg(M(), n - 1) : NULL;
+    if (m && m->role == BB_AGR_NOTICE && n > 1) m = bb_agent_msg(M(), n - 2);   /* a provider notice follows the partial reply */
+    if (!m || m->role != BB_AGR_ASSISTANT) return 0;
     for (j = 0; m && j < m->nblocks; j++) if (m->blocks[j].kind == BB_AGK_MARKDOWN && m->blocks[j].text) len += (int)strlen(m->blocks[j].text);
     return len;
 }
@@ -478,7 +481,9 @@ int main(void) {
     {
         int64_t end = bbf_unix_ms() + RUN_MS;
         while (bbf_unix_ms() < end && !(last_text_len() > 60 && !settled())) { frames(1); bbf_sleep_ms(15); }
-        CHECK(last_text_len() > 0 && !settled());   /* text arrived while the run is still live */
+        CHECK(last_text_len() > 60 && !settled());   /* assistant text arrived while the run is still live */
+        CHECK(bb_agent_run(M())->state == BB_AGRUN_RUNNING);
+        printf("  mid-stream: %d bytes of the reply shown, run running\n", last_text_len());
         CHECK(node("Stop", 0) >= 0);
         snap("C2_streaming-mid-stream_en-dark_1600x1000");
     }

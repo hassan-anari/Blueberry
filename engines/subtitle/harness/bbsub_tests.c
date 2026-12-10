@@ -1341,6 +1341,8 @@ static void t_remediation(T *x) {
         {8192, "\"outline\":{\"color\":\"#000000ff\",\"width_px\":60.001}", BBF_E_UNSUPPORTED, "outline 60.001 @4.2667 = 256.004"},
         {8192, "\"shadow\":{\"color\":\"#000000ff\",\"dx\":0,\"dy\":0,\"blur\":120}", BBF_OK, "QA O1: blur 120 @8192 (s 4.2667) = 256 exactly"},
         {8192, "\"shadow\":{\"color\":\"#000000ff\",\"dx\":0,\"dy\":0,\"blur\":121}", BBF_E_UNSUPPORTED, "blur 121 @8192 = 258.13"},
+        {8192, "\"shadow\":{\"color\":\"#000000ff\",\"dx\":3840,\"dy\":3840,\"blur\":0}", BBF_OK, "O1 offset: dx/dy 3840 @8192 (s 4.2667) = 16384 exactly (QA D1_worst_accepted_8192)"},
+        {8192, "\"shadow\":{\"color\":\"#000000ff\",\"dx\":3840.01,\"dy\":0,\"blur\":0}", BBF_E_UNSUPPORTED, "O1 offset: dx 3840.01 @8192 = 16384.04"},
         {1080, "\"shadow\":{\"color\":\"#000000ff\",\"dx\":0,\"dy\":0,\"blur\":1e300}", BBF_E_UNSUPPORTED, "O2: blur 1e300 (model max) -> engine limit"},
         {1080, "\"shadow\":{\"color\":\"#000000ff\",\"dx\":0,\"dy\":0,\"blur\":1e301}", BBF_E_UNSUPPORTED, "O2: blur 1e301 (schema-valid, beyond engine limit) -> UNSUPPORTED"},
         {1080, "\"shadow\":{\"color\":\"#000000ff\",\"dx\":0,\"dy\":-1e308,\"blur\":1e308}", BBF_E_UNSUPPORTED, "O2: blur 1e308 / dy -1e308 -> UNSUPPORTED (QA control D1_blur_inf_like_1e308)"},

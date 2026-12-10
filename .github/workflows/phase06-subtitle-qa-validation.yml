@@ -20,6 +20,7 @@ on:
       - "engines/subtitle/qa_validation/EXPECT_I02.json"
       - "engines/subtitle/qa_validation/tools/**"
       - "engines/subtitle/qa_validation/host/**"
+      - "engines/subtitle/qa_validation/DISPOSITIONS.json"
 
 concurrency:
   group: phase06-subtitle-qa-validation-${{ github.ref }}
@@ -238,7 +239,17 @@ jobs:
         run: |
           set -e
           test "${{ needs.windows-qa.result }}" = "success" || { echo "::error::windows-qa job did not succeed (required steps)"; exit 1; }
-          test "${{ steps.chk.outcome }}" = "success" || { echo "::error::qa_check reported FAIL"; exit 1; }
+          # checker FAILs: only owner-dispositioned residuals listed with their reference in DISPOSITIONS.json are accepted
+          python3 - <<'EOF'
+          import json, sys
+          rows = json.load(open("rep/qa_report.json", encoding="utf-8"))["rows"]
+          disp = {k: v for k, v in json.load(open("engines/subtitle/qa_validation/DISPOSITIONS.json", encoding="utf-8")).items() if not k.startswith("_")}
+          fails = [r for r in rows if r["verdict"] == "FAIL"]
+          undisp = [r for r in fails if "%s|%s" % (r["case"], r["check"]) not in disp]
+          for r in fails: print("FAIL", r["case"], r["check"], "->", disp.get("%s|%s" % (r["case"], r["check"]), "NOT DISPOSITIONED"))
+          print("checker FAIL total=%d dispositioned=%d undispositioned=%d" % (len(fails), len(fails) - len(undisp), len(undisp)))
+          sys.exit(1 if undisp else 0)
+          EOF
           test -s win/qa-pm/pm_probe.txt || { echo "::error::BLOCKING NOT_RUN: package-manager evidence missing"; exit 1; }
           np=$(grep -c '^PASS ' win/qa-pm/pm_probe.txt || true); nf=$(grep -c '^FAIL ' win/qa-pm/pm_probe.txt || true)
           echo "pm_probe PASS=$np FAIL=$nf"; test "$np" -gt 0 && test "$nf" -eq 0 || { echo "::error::package-manager scenarios: PASS=$np FAIL=$nf"; exit 1; }

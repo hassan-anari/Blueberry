@@ -72,11 +72,12 @@ static int apply_style(bbsi_tpl *t, const bbsc_scene_desc *d, int W, int H, bbsc
       if (st->has_outline > 0 && !((double)st->outline_px * sd <= lim)) { snprintf(m, sizeof m, "Style.outline.width_px scaled to this output is %.7g px; the engine limit is %d px",
           (double)st->outline_px * sd, BBSC_MAX_EFFECT_PX); seterr(e, BBSC_E_UNSUPPORTED, "%s", m); return -1; }
       if (st->has_shadow > 0) {
-          double br = (double)st->shadow_blur * sd * 0.5, ox = fabs((double)st->shadow_dx * scale), oy = fabs((double)st->shadow_dy * scale);
+          double br = (double)st->shadow_blur * sd * 0.5, ox = fabs((double)st->shadow_dx * sd), oy = fabs((double)st->shadow_dy * sd);
+          const double olim = (double)BBSC_MAX_OFFSET_PX * (1.0 + 1e-9);   /* #68 O1, same rule for the offset (QA D1_worst_accepted_8192) */
           if (!(br <= lim)) { if (br < 1e30) snprintf(m, sizeof m, "Style.shadow.blur gives a blur radius of %.7g px at this output size; the engine limit is %d px", br, BBSC_MAX_EFFECT_PX);
               else snprintf(m, sizeof m, "Style.shadow.blur is far beyond the engine limit of a %d px blur radius at this output size", BBSC_MAX_EFFECT_PX);
               seterr(e, BBSC_E_UNSUPPORTED, "%s", m); return -1; }
-          if (!(ox <= BBSC_MAX_OFFSET_PX) || !(oy <= BBSC_MAX_OFFSET_PX)) { snprintf(m, sizeof m, "Style.shadow offset of %.3g px at this output size exceeds the engine limit %d px",
+          if (!(ox <= olim) || !(oy <= olim)) { snprintf(m, sizeof m, "Style.shadow offset of %.7g px at this output size exceeds the engine limit %d px",
               ox > oy || oy != oy ? ox : oy, BBSC_MAX_OFFSET_PX); seterr(e, BBSC_E_UNSUPPORTED, "%s", m); return -1; }
       } }
     if (em < 1) em = 1;

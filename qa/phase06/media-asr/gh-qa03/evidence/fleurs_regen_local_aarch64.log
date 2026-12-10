@@ -1,0 +1,9 @@
+download fleurs_test_tsv: https://huggingface.co/datasets/google/fleurs/resolve/70bb2e84b976b7e960aa89f1c648e09c59f894dd/data/fa_ir/test.tsv
+download fleurs_test_tar: https://huggingface.co/datasets/google/fleurs/resolve/70bb2e84b976b7e960aa89f1c648e09c59f894dd/data/fa_ir/audio/test.tar.gz
+verify-against: {'dir': '/workspace/work/qa03/oldfx', 'pcm_identical': 120, 'pcm_different': 0, 'ref_jsonl_identical': True}
+fleurs_core regenerated: 120 clips, 32.0 min, set_pcm_sha256 92f050487083daa4dfeafe04417c14c1e9c67e79a7f5a17c203d5dfefe3c08d8, ref_jsonl d73290e54943b6c2aa770e442267ec7ba497ffb6837d8d21f2297c984c0463c6, pins OK
+
+real	1m3.141s
+user	0m11.256s
+sys	0m1.191s
+rc=0

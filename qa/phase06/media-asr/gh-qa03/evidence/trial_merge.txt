@@ -1,0 +1,10 @@
+Trial merge (local only, not pushed): phase03/integration 8fbe9f6da1a6635c669bf7589eaf3d89b60f6f83 + PR #53 records head c29a9e2976e3de684752cbd26e8bf7155e279887
+21c995f5 (previous QA baseline) is an ancestor of 8fbe9f6d (adds Director M-INT01, Subtitle + Semantic Rules IJ-INT01).
+git merge --no-ff --no-commit: "Automatic merge went well"; merged tree 17a9503a70877cc30f0384591b2cc9eb7fb8f8c4.
+116 paths added by PR #53; 0 baseline paths modified or deleted; 0 changed paths outside PH06-owned paths
+(engines/media, engines/asr, integrations/media_asr, docs/development/phase06, .github/workflows/phase06-*).
+21c995f5..8fbe9f6d touches no src/, include/, contracts/, cmake/, root CMakeLists, tests/packages or tests/contract:
+ph_e2e build inputs (src/core, src/packages, src/app/bbf_pkg_gate.c, tests/packages/pkg_fixture.c) are unchanged.
+Local Linux aarch64 (clang 22.1.8 via zig cc) on the merged tree: ph_e2e configure + link OK (79/79); mpcm_unit 21 PASS, 0 FAIL.
+Name/identity check of 8fbe9f6d for runtime.ffmpeg-min / module.media / module.asr / bb.asr.fa.*: only contracts/v1/fixtures/native
+schema examples (module_id "bb.asr", hypothetical bb.asr.fa.zipformer-small) - no package identity collision.

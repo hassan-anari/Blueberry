@@ -84,7 +84,7 @@ static int settle(int seconds) {
     double until = bbf_now() + seconds;
     tk_frames(g_sh, 2);
     while (bb_ss_pending()) {
-        if (bbf_now() > until) { bb_ss_pending_dbg(); return 0; }
+        if (bbf_now() > until) return 0;
         tk_frames(g_sh, 1);
         SLEEP_MS(5);
     }

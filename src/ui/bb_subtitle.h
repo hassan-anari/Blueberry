@@ -108,6 +108,8 @@ typedef struct bb_ss {
     int sel; long long playhead_us, duration_us;
     uint64_t pv_tex; int pv_w, pv_h; int preview_status; long long pv_at_us; unsigned pv_doc_seq; char pv_sha[65]; unsigned previews;
     int timing_status; char timing_msg_key[64];
+    /* SUB-04 spot check (beginning / middle / end frames, the same render_preview as the Studio) */
+    uint64_t spot_tex[3]; int spot_status[3]; long long spot_at_us[3]; unsigned spot_seq[3]; int spot_running;
     /* export */
     int exp_status[BB_FMT_COUNT]; int exp_cues[BB_FMT_COUNT]; char exp_path[BB_FMT_COUNT][1024]; char exp_sha[BB_FMT_COUNT][65];
     char export_dir[1024];
@@ -121,7 +123,6 @@ const bb_ss *bb_ss_get(void);
  * ui is the cui_ctx* the preview texture belongs to (NULL: headless model tests). 1 while work is pending. */
 int bb_ss_poll(void *ui, void *host /* bbf_host* */, void *jobs /* bbf_jobs* */);
 int bb_ss_pending(void);
-int bb_ss_pending_dbg(void);   /* diagnostic: prints what keeps the Studio busy (functional suite) */
 int bb_ss_wait_idle(void *ui, int timeout_ms);
 int bb_ss_quiesce(int timeout_ms);
 void bb_ss_forget_textures(void);
@@ -158,6 +159,7 @@ int bb_ss_set_style(double font_size_px, const char *fill_hex8, int outline_on, 
 int bb_ss_refresh_catalog(void);
 /* preview (SS-07) and export/import (SS-08) */
 int bb_ss_preview(void);
+int bb_ss_spot_check(void);                            /* SUB-04: render the beginning / middle / end frames */
 void bb_ss_preview_size(int w, int h);
 int bb_ss_export(int fmt);
 void bb_ss_set_export_dir(const char *dir);

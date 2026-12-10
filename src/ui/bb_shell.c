@@ -432,8 +432,14 @@ static void topbar(bb_shell *sh) {
     }
     cui_row(ui, .height = CUI_PX(74), .width = CUI_FILL, .pad_x = 22, .gap = 10, .align = CUI_ALIGN_CENTER, .id = "topbar") {
         bb_back_control(sh);
+#ifdef BB_ENG_SUBTITLE_STUDIO
+        if (!(loc->index < BB_SCREEN_COUNT && sh->st->router.state[loc->index] == BBF_ROUTE_AVAILABLE && !strncmp(bb_router_id(loc->index), "SUB-0", 5) && bb_ss_topbar(sh, 0)))
+#endif
         bb_page_title(sh, title, sub);
         cui_spacer(ui);
+#ifdef BB_ENG_SUBTITLE_STUDIO
+        if (loc->index < BB_SCREEN_COUNT && sh->st->router.state[loc->index] == BBF_ROUTE_AVAILABLE && !strncmp(bb_router_id(loc->index), "SUB-0", 5)) bb_ss_topbar(sh, 1);   /* PH06-SS-I01 */
+#endif
         if (loc->index == bb_router_find_id("HOME-01")) {
             if (cui_button(ui, bb_t(sh, "shell.ask_agent"), .variant = CUI_BUTTON_GHOST, .icon = CUI_ICON_SPARKLES, .shortcut = "Ctrl J"))
                 sh->dock_open = !sh->dock_open;
@@ -473,6 +479,9 @@ static void tab_rail(bb_shell *sh) {
     if (loc->index >= BB_SCREEN_COUNT) return;
     if (!strcmp(bb_gen_screens[loc->index].module, "Settings")) return;   /* settings use the vertical rail (SET-01) */
     if (!strcmp(bb_router_id(loc->index), "PLAN-04")) return;   /* PH03-W01 D-2: a detail page has no planning tab bar */
+#ifdef BB_ENG_SUBTITLE_STUDIO
+    if (!strncmp(bb_router_id(loc->index), "SUB-0", 5) && sh->st->router.state[loc->index] == BBF_ROUTE_AVAILABLE) return;   /* the Studio draws its own tab row (SUB-01..04 design) */
+#endif
     n = bb_router_tabs(loc->index, tabs, 16);
     if (n < 2) return;
     for (i = 0; i < n; i++) {

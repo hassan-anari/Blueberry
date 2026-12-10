@@ -55,10 +55,12 @@ static int g_pv_reload_failed;           /* the last frame could not be reloaded
 
 /* queued requests (each runs as one host job, one at a time) */
 static int q_compose, q_preview, q_catalog, q_install, q_export = -1;
+static int q_spot = -1;                 /* SUB-04 spot check: next frame index (0 beginning, 1 middle, 2 end), -1 none */
+static char g_spot_path[3][1200];
 static char *q_import_path;              /* owned */
 static int pv_want_w = 540, pv_want_h = 960;
 
-enum { J_NONE = 0, J_COMPOSE, J_PREVIEW, J_EXPORT, J_IMPORT, J_CATALOG, J_INSTALL };
+enum { J_NONE = 0, J_COMPOSE, J_PREVIEW, J_EXPORT, J_IMPORT, J_CATALOG, J_INSTALL, J_SPOT };
 typedef struct ss_job {
     int op;
     bbf_job *j;
@@ -522,6 +524,7 @@ static int job_fn(bbf_job *bj, void *arg) {
         if (jb->st == BBF_OK && jb->req2) jb->st2 = engine_call(jb->host, jb->req2, NULL, &jb->res2, NULL, 0);
         break;
     case J_PREVIEW:
+    case J_SPOT:
     case J_EXPORT:
         remove(jb->path);
         jb->st = engine_call(jb->host, jb->req, jb->path, &jb->res, jb->msg, sizeof jb->msg);
@@ -629,7 +632,8 @@ static void project_clear(void) {
     g.timing_status = 0; g.timing_msg_key[0] = 0;
     memset(g.exp_status, 0, sizeof g.exp_status); memset(g.exp_cues, 0, sizeof g.exp_cues);
     memset(g.exp_path, 0, sizeof g.exp_path); memset(g.exp_sha, 0, sizeof g.exp_sha);
-    q_compose = q_preview = 0; q_export = -1;
+    q_compose = q_preview = 0; q_export = -1; q_spot = -1;
+    memset(g.spot_status, 0, sizeof g.spot_status); memset(g.spot_seq, 0, sizeof g.spot_seq); g.spot_running = 0;
 }
 static int open_body(const char *doc_id, cJSON *body /* consumed */, long long rev, const char *sha, const char *content_id, const char *title) {
     project_clear();
@@ -1192,6 +1196,19 @@ static void complete(void *ui) {
             if (J.st == BBF_E_NOT_FOUND || J.st == BBF_E_VERIFY) q_catalog = 1;   /* re-read what is installed now */
         }
         break;
+    case J_SPOT:
+        g.spot_status[J.fmt] = J.st;
+        if (J.st == BBF_OK) {
+            int w = 0, h = 0;
+            cpy(g_spot_path[J.fmt], sizeof g_spot_path[J.fmt], J.path);
+            g.spot_at_us[J.fmt] = J.at_us; g.spot_seq[J.fmt] = J.seq;
+            if (ui) {
+                cui_texture t = cui_image_load((cui_ctx *)ui, J.path, &w, &h);
+                if (t) { if (g.spot_tex[J.fmt]) cui_image_destroy((cui_ctx *)ui, (cui_texture)g.spot_tex[J.fmt]); g.spot_tex[J.fmt] = (uint64_t)t; }
+            }
+        }
+        if (J.fmt >= 2) g.spot_running = 0;
+        break;
     case J_EXPORT:
         g.exp_status[J.fmt] = J.st;
         if (J.st == BBF_OK) {
@@ -1380,6 +1397,34 @@ static void schedule(void) {
         submit(J_PREVIEW, "Subtitle Studio: preview", "ss.busy.preview");
         return;
     }
+    if (q_spot >= 0 && q_spot < 3 && g_doc && g.ncues > 0) {
+        /* SUB-04 spot check: the same render_preview at the middle of the first, the middle and the last cue */
+        cJSON *in, *o; char h[37], dir[1024]; int k = q_spot; long long at;
+        const bb_ss_cue *q = &g.cue[k == 0 ? 0 : k == 1 ? g.ncues / 2 : g.ncues - 1];
+        q_spot = k + 1 < 3 ? k + 1 : -1;
+        if (ws_dir(dir, sizeof dir, "preview")) { g.spot_status[k] = BBF_E_UNAVAILABLE; g.spot_running = q_spot >= 0; return; }
+        at = k == 1 ? g.duration_us / 2 : (q->start_us + q->end_us) / 2;   /* middle: the middle of the timeline */
+        snprintf(J.path, sizeof J.path, "%s/spot-%d.png", dir, k);
+        bbf_uuid_v4(h);
+        in = cJSON_CreateObject();
+        cJSON_AddStringToObject(in, "schema", "blueberry.subtitle_preview_request.v1");
+        cJSON_AddItemToObject(in, "document", cJSON_Duplicate(g_doc, 1));
+        cJSON_AddNumberToObject(in, "at_us", (double)at);
+        cJSON_AddNumberToObject(in, "width", 270); cJSON_AddNumberToObject(in, "height", 480);
+        o = cJSON_AddObjectToObject(in, "output");
+        cJSON_AddStringToObject(o, "kind", "local_file"); cJSON_AddStringToObject(o, "display_name", "spot.png"); cJSON_AddStringToObject(o, "handle", h);
+        J.req = envelope("render_preview", in);
+        J.at_us = at; J.seq = g.doc_seq; J.fmt = k;
+        submit(J_SPOT, "Subtitle Studio: spot check", "ss.busy.preview");
+        return;
+    }
+}
+int bb_ss_spot_check(void) {
+    ss_init();
+    if (!g_doc || g.ncues <= 0) return BBF_E_STATE;
+    if (g.spot_running) return BBF_E_BUSY;
+    q_spot = 0; g.spot_running = 1;
+    return BBF_OK;
 }
 
 int bb_ss_poll(void *ui, void *host, void *jobs) {
@@ -1394,6 +1439,9 @@ int bb_ss_poll(void *ui, void *host, void *jobs) {
         int w = 0, h = 0; cui_texture t = cui_image_load((cui_ctx *)ui, g_pv_path, &w, &h);
         if (t) { g.pv_tex = (uint64_t)t; g.pv_w = w; g.pv_h = h; } else g_pv_reload_failed = 1;
     }
+    if (ui) { int k; for (k = 0; k < 3; k++) if (!g.spot_tex[k] && g.spot_status[k] == BBF_OK && g_spot_path[k][0]) {
+        int w = 0, h = 0; cui_texture t = cui_image_load((cui_ctx *)ui, g_spot_path[k], &w, &h);
+        if (t) g.spot_tex[k] = (uint64_t)t; else g.spot_status[k] = BBF_E_IO; } }
     c = ctx();
     /* the live context changed (workspace switch / close, registry restore): nothing of the old scope survives */
     if ((c != NULL) != g_ctx_have || (c && (c->generation != g_ctx_gen || strcmp(g_ws, c->scope.workspace_id) || strcmp(g_brand, c->scope.brand_id)))) {
@@ -1427,8 +1475,7 @@ int bb_ss_poll(void *ui, void *host, void *jobs) {
     return bb_ss_pending();
 }
 /* diagnostic for the functional suite: what keeps the Studio busy (printed when a wait times out) */
-int bb_ss_pending_dbg(void) { fprintf(stderr, "DBG pending op %d compose %d preview %d doc %p catalog %d install %d import %p export %d\n", (int)J.op, (int)q_compose, (int)q_preview, (void *)g_doc, (int)q_catalog, (int)q_install, (void *)q_import_path, (int)q_export); return 0; }
-int bb_ss_pending(void) { return J.op != J_NONE || q_compose || (q_preview && g_doc) || q_catalog || q_install || q_import_path || q_export >= 0; }
+int bb_ss_pending(void) { return J.op != J_NONE || q_compose || (q_preview && g_doc) || q_catalog || q_install || q_import_path || q_export >= 0 || (q_spot >= 0 && g_doc); }
 int bb_ss_install_engineering(void) {
     ss_init();
 #if defined(BB_ENG_SUBTITLE_STUDIO)
@@ -1460,4 +1507,4 @@ int bb_ss_quiesce(int timeout_ms) {
     }
     return BBF_OK;
 }
-void bb_ss_forget_textures(void) { g.pv_tex = 0; }
+void bb_ss_forget_textures(void) { g.pv_tex = 0; memset(g.spot_tex, 0, sizeof g.spot_tex); }

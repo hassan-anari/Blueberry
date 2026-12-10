@@ -79,7 +79,11 @@ timeouts) do not link the changed storage objects' test hooks and are compared a
 same host in §3a.
 
 ### 3a. Host-environment comparison at base `ae1ebf1`
-See the line recorded below (filled after the base run on the same host).
+Same host, unchanged base `ae1ebf1`: `test_file` FAIL (`test_file.c:140` append open, -15), `qa_e03_n12_validation` FAIL
+(package host "entry binary changed after verification" / BUSY), `test_ui_shell`, `test_ui_overlay`, `test_ui_idle`,
+`test_ui_header` TIMEOUT (300 s); `test_ui_motion` passed at 287 s on the base and timed out on the head run (load-dependent,
+right at the limit). These are pre-existing sandbox-host effects (no display, filesystem semantics, CPU contention) in core/UI/
+packages suites that this change does not touch; they are not storage regressions. Authoritative results are CI (§4).
 
 ## 4. CI (authoritative) — NOT RUN by this work
 `phase03-build` / `phase03-e2e` / `phase03-win-e2e` trigger on PRs to `phase03/integration` (and `main`), not to

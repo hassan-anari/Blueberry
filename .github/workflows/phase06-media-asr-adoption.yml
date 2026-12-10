@@ -174,9 +174,12 @@ jobs:
           git fetch -q --no-tags --depth=1 origin $QA_SHA
           git show "$QA_SHA:qa/phase06/media/tools/qa_fixtures.py" > qa_fixtures.py
           sha256sum qa_fixtures.py | tee ev/qa_fixtures_py_sha256.txt
-          python integrations/media_asr/tests/gen_fixtures.py "$FF" asrfx ghfx 2>&1 | tail -5 | tee ev/gen_fixtures.txt
-          python qa_fixtures.py "$FF" qafx 2>&1 | tail -3 | tee ev/qa_fixtures.txt
-          test -f qafx/overlap_ramp.mkv
+          python integrations/media_asr/tests/gen_fixtures.py "$FF" "$(cygpath -m "$PWD/asrfx")" "$(cygpath -m "$PWD/ghfx")" 2>&1 | tail -5 | tee ev/gen_fixtures.txt
+          # unmodified QA generator; it reports fixtures it cannot make (e.g. HEVC) as skipped and may exit non-zero for
+          # them, so success is the presence of the DA4/DB1 fixtures this acceptance uses (checked below)
+          python qa_fixtures.py "$FF" "$(cygpath -m "$PWD/qafx")" > ev/qa_fixtures_full.txt 2>&1 || true
+          tail -3 ev/qa_fixtures_full.txt
+          for f in overlap_ramp ovpart_ramp ovmulti_ramp ovodd_ramp ovgap_ramp; do test -f qafx/$f.mkv; done
           cp ghfx/fixtures.json ev/
           (cd ghfx && sha256sum *) > ev/fixture_sha256.txt
       - name: Media adoption acceptance over the product host

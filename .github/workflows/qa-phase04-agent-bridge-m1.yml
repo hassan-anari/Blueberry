@@ -22,14 +22,16 @@ permissions:
   actions: read
 
 env:
-  REVIEWED_SOURCE: 4c78929fd10433dd25cfae8f3fc672ef6302a4bb
-  REVIEWED_DOC_HEAD: 1affa09466d23af56c16e9f78b85c805f3c37fe0
+  # PH04-AB-M1-QA02 delta: final executable c1f6877 (records head f63696f). QA01 values: 4c78929 / 1affa09.
+  REVIEWED_SOURCE: c1f68774803ba1fc7590a04b60dfe266bfde7ef4
+  REVIEWED_DOC_HEAD: f63696fe84476e1b39d04e4fa46247e17e7325e6
   PYTHONIOENCODING: utf-8
   WEED_VERSION: "4.57"
   WEED_WIN_SHA256: 460b9256bfbb5cdb9c90010c3e171be57d3695088fa2dda8051770c091372525
 
 jobs:
   provenance:
+    if: ${{ false }}   # QA02 delta: not re-run (see qa/phase04/agent-bridge-m1/DELTA_REVIEW.md)
     name: Provenance and evidence classes (7 author runs, artifacts, reviewed artifact 16349618110)
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -60,7 +62,7 @@ jobs:
           retention-days: 30
 
   linux:
-    name: Linux — server M1 cases (real PostgreSQL/RLS) + digest parity + bridge QA suite at 4c78929
+    name: Linux — server M1 cases (real PostgreSQL/RLS) + digest parity + number domain + bridge QA suite + lifetime at the reviewed source
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     services:
@@ -131,7 +133,7 @@ jobs:
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBB_FETCH_DEPS=ON -DBB_ASSERTS=ON -DBB_FAULT_INJECTION=ON \
             -DBB_BUILD_TESTS=ON -DBB_SOURCE_SHA=$REVIEWED_SOURCE \
             -DCMAKE_PROJECT_INCLUDE=$PWD/qa-branch/qa/phase04/agent-bridge-m1/qa_hook.cmake > out/configure.log 2>&1 || { tail -30 out/configure.log; exit 1; }
-          cmake --build build --target test_bridge test_bridge_ctl qa_m1_bridge qa_jcs_driver qa_ctl_teardown_asis qa_ctl_teardown_defer 2>&1 | tail -3
+          cmake --build build --target test_bridge test_bridge_ctl qa_m1_bridge qa_jcs_driver qa_ctl_teardown_asis qa_ctl_teardown_defer qa_numdomain_driver test_bridge_lifetime 2>&1 | tail -3
       - name: Bridge suites (author + QA) and F-M1-02 parity (Linux, not Windows evidence)
         run: |
           (./build/tests/ui/agent/test_bridge 2>&1 | tail -2; ./build/tests/ui/agent/test_bridge_ctl 2>&1 | tail -2) | tee out/author-bridge.log
@@ -140,11 +142,14 @@ jobs:
           .venv/bin/python qa-branch/qa/phase04/agent-bridge-m1/qa_digest_parity.py --repo . --driver ./build/qa_jcs_driver \
             --out out/parity --random 20000 > out/parity.log 2>&1 || true
           cat out/parity.log
+      - name: QA02 number domain (server agent.numbers vs desktop bb_ag_jcs_sha256_agent vs QA RFC 8785)
+        run: |
+          python3 qa-branch/qa/phase04/agent-bridge-m1/qa_numdomain.py . ./build/qa_numdomain_driver | tee out/numdomain.txt
       - name: QA-M1-F06 teardown-order root cause (freed-memory poisoning, MALLOC_PERTURB_; Linux)
         run: |
-          for b in tests/ui/agent/test_bridge_ctl qa_ctl_teardown_asis qa_ctl_teardown_defer; do
+          for b in tests/ui/agent/test_bridge_ctl tests/ui/agent/test_bridge_lifetime tests/ui/agent/test_bridge qa_ctl_teardown_asis qa_ctl_teardown_defer qa_m1_bridge; do
             for p in 0 165; do
-              rc=0; MALLOC_PERTURB_=$p ./build/$b > /dev/null 2>&1 || rc=$?
+              rc=0; GLIBC_TUNABLES=glibc.malloc.tcache_count=0 MALLOC_PERTURB_=$p ./build/$b > /dev/null 2>&1 || rc=$?
               echo "QA INFO F06 $b MALLOC_PERTURB_=$p exit=$rc" | tee -a out/f06.txt
             done
           done
@@ -156,6 +161,7 @@ jobs:
           retention-days: 30
 
   windows:
+    if: ${{ false }}   # QA02 delta: not re-run (see qa/phase04/agent-bridge-m1/DELTA_REVIEW.md)
     name: Windows — TLS controls through the product composition (author arrangement + revoked / wrong-name) + QA suites at 4c78929
     runs-on: windows-2025
     timeout-minutes: 75
@@ -319,6 +325,7 @@ jobs:
           retention-days: 30
 
   windows-e2e-clean:
+    if: ${{ false }}   # QA02 delta: not re-run (see qa/phase04/agent-bridge-m1/DELTA_REVIEW.md)
     # The author's phase04-win-agent-e2e arrangement VERBATIM (no QA servers, no QA probe before it), once on the exact
     # executable source and once on the PR merge commit the author's run used, plus crash-rate loops of the controller
     # suite and of the teardown-order probe (QA-M1-F06). Differential evidence: commit-exact vs merge-tree.

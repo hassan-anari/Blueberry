@@ -1,0 +1,4 @@
+QA INFO ND-01 3031 documents (31 boundary + 3000 random): admitted 2296, refused 734, invalid JSON refused by both 1
+QA PASS ND-02 server and desktop agree on admit/refuse: disagreements []
+QA PASS ND-03 every admitted document: desktop digest = sha256(QA RFC 8785): mismatches []
+QA INFO ND-04 desktop parse failures 0

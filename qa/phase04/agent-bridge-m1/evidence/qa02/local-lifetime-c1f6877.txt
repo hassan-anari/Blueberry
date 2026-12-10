@@ -1,0 +1,18 @@
+QA INFO LT c1f6877 tests/ui/agent/test_bridge_ctl perturb+tcache0 runs=10 nonzero=0 codes=0,0,0,0,0,0,0,0,0,0,
+test_bridge_ctl: 101 checks, 0 failed
+QA INFO LT c1f6877 tests/ui/agent/test_bridge_lifetime perturb+tcache0 runs=10 nonzero=0 codes=0,0,0,0,0,0,0,0,0,0,
+test_bridge_lifetime: 20 checks, 0 failed
+QA INFO LT c1f6877 qa_ctl_teardown_asis perturb+tcache0 runs=10 nonzero=0 codes=0,0,0,0,0,0,0,0,0,0,
+QA-SUMMARY qa_ctl_teardown defer=0 author_rc=0
+QA INFO LT c1f6877 qa_ctl_teardown_defer perturb+tcache0 runs=10 nonzero=0 codes=0,0,0,0,0,0,0,0,0,0,
+QA-SUMMARY qa_ctl_teardown defer=1 author_rc=0
+QA INFO LT c1f6877 qa_m1_bridge perturb+tcache0 runs=10 nonzero=0 codes=0,0,0,0,0,0,0,0,0,0,
+QA-SUMMARY pass=45 fail=0 finding=0 info=5
+QA INFO LT c1f6877 tests/ui/agent/test_bridge perturb+tcache0 runs=3 nonzero=0 codes=0,0,0,
+test_bridge: 558 checks, 0 failed
+
+witness defc817 (teardown fix present, ledger fix absent), Linux aarch64 local, GLIBC_TUNABLES=glibc.malloc.tcache_count=0 MALLOC_PERTURB_=165:
+QA INFO WITNESS defc817 qa_ctl_teardown_asis nonzero=5/5
+QA INFO WITNESS defc817 qa_m1_bridge nonzero=5/5
+QA INFO WITNESS defc817 tests/ui/agent/test_bridge_ctl nonzero=5/5
+test_bridge rc=1 ledger_numeric_fields=FAILED (554 checks, 26 failed)

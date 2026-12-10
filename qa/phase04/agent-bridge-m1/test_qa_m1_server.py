@@ -100,8 +100,8 @@ def test_qs03_late_ack_after_delivery_uncertain(ag, http, monkeypatch):
     assert r.status_code == 200 and r.json()["state"] == "acknowledged" and r.json()["acknowledged_at"]
 
 
-@pytest.mark.xfail(strict=True, reason="QA-M1-F09: the outcome schema refuses expired_unexecuted (422) although Amendment B "
-                   "lists delivery_uncertain -> terminal:expired_unexecuted; the desktop reports timed_out instead")
+@pytest.mark.xfail(strict=True, reason="QA-M1-F09 (accepted resolution, QA02): expired_unexecuted is not a reportable state (422); expiry before "
+                   "execution is reported as timed_out with error expired (EXECUTION_PROTOCOL 12.7)")
 def test_qs04_expired_unexecuted_ordering(ag, http, monkeypatch, record_property):
     """Amendment B: terminal:expired_unexecuted only from delivery_uncertain with a desktop report proving the gate
     refused it. Observation: what the server does with expired_unexecuted reported while still `requested`."""
@@ -128,8 +128,7 @@ def test_qs05_same_idempotency_key_other_body_refused(ag, http):
     assert row(u, req["action_id"])["state"] == "cancelled"
 
 
-@pytest.mark.xfail(strict=True, reason="QA-M1-F08: a contradicting report that passes the open-record check before the "
-                   "winner commits is answered 200 with the winner's state and is NOT kept as evidence")
+# QA02: QA-M1-F06 corrected in c1f6877 (one-transaction decision + evidence + 409); the strict xfail was removed
 def test_qs06_racing_contradicting_reports_one_terminal_loser_kept(ag, http, monkeypatch):
     """Deterministic interleaving: report B passes the 'contradicting?' check while the record is still open, then
     report A commits a terminal state before B's effect transaction runs."""

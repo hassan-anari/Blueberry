@@ -52,8 +52,12 @@ class Env:
             e["BBF_CRASH_AT"] = crash
         if env_extra:
             e.update(env_extra)
-        p = subprocess.run([exe] + list(args), env=e, capture_output=True, text=True, timeout=timeout)
-        out = (p.stdout or "") + (p.stderr or "")
+        # output through a file, not a pipe: a detached child (uninstall's self-relaunch) must not keep this call
+        # waiting on an inherited pipe while its parent stays unreaped
+        of = os.path.join(self.base, "last-output.txt")
+        with open(of, "wb") as fo:
+            p = subprocess.run([exe] + list(args), env=e, stdout=fo, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, timeout=timeout)
+        out = open(of, "rb").read().decode("utf-8", "replace")
         with open(os.path.join(self.base, "commands.log"), "a", encoding="utf-8") as f:
             f.write(f"$ {os.path.basename(exe)} {' '.join(args)}{' [BBF_CRASH_AT=' + crash + ']' if crash else ''}\n{out}exit={p.returncode}\n\n")
         return p.returncode, out

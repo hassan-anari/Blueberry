@@ -158,7 +158,7 @@ static int place_file(const char *src, const char *prefix, const char *name, bbf
 }
 static uint64_t tree_kb(const st_manifest *m) { return (m->unpacked + 1023) / 1024; }
 static int write_receipt(const char *prefix, const st_manifest *m, const char *data_root, const char *mode, bbf_error *err) {
-    char p[ST_PATH], body[4096], esc_prefix[2 * ST_PATH], esc_data[2 * ST_PATH];
+    char p[ST_PATH], body[8192], esc_prefix[2 * ST_PATH], esc_data[2 * ST_PATH];
     size_t i, j;
     const char *srcs[2];
     char *dsts[2];

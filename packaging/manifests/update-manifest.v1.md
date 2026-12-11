@@ -35,3 +35,10 @@ v1.2.0 additions (schema stays 1; both fields are covered by the signature):
   - an update whose format is lower than the installation's is never applied (`BBF_E_INCOMPATIBLE`).
   The update state records per transition `packages_db`, `packages_root`, `packages_db_schema`, `from_registry_format`,
   `registry_format` and `data_migration`.
+
+PH09-REL-I01 (release engineering, schema stays 1): the core installer bundle carries this same document as
+`release-manifest.json` and `blueberry-setup` verifies it with the rules above (no signature: unsigned engineering
+bundles; authenticity remains a release gate). Additional fields, informational only and never used for policy by the
+updater or the installer: `build_id` (deterministic build-recipe id), `source_sha`, `core_version`,
+`contract_version`, `module_abi`, `signing` (`"unsigned-engineering"`), `release` (`false`). See
+`docs/development/phase09/release-foundation/RELEASE_ENGINEERING.md`.

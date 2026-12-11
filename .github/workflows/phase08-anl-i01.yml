@@ -23,6 +23,7 @@ on:
       - "CMakeLists.txt"
       - "cmake/**"
       - ".github/workflows/phase08-anl-i01.yml"
+      - ".github/workflows/phase03-build.yml"   # final source commits that only adjust CI still run this suite head-exact
 
 concurrency:
   group: phase08-anl-i01-${{ github.sha }}

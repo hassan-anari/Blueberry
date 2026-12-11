@@ -57,9 +57,13 @@ struct bbf_module_inst {
 
 /* ------------------------------------------------------------------ manifest
  * PH05-DS-I01: with DIR_ADVERTISE_VIEW the signed manifest and the descriptor also declare director_view@1 (struct table:
- * no operations, no features; table_min_size = 8 + 7 pointers). Without it both are byte-identical to 0.6.0. */
+ * no operations; since 0.8.2 feature frame_info and table_min_size = 8 + 8 pointers, A1). Without it both are
+ * byte-identical to 0.6.0. */
 #ifdef DIR_ADVERTISE_VIEW
-#define DIR_VIEW_PROVIDES ",{\"id\":\"director_view@1\",\"table_abi\":1,\"table_min_size\":" DIR_VIEW_MIN_SIZE_STR ",\"features\":[],\"operations\":[]}"
+/* bb.director 0.8.2 (native 1.6.0 admission, amendment A1, ABI-06): the 72-byte table is signed as such - table_min_size
+ * = 8 + 8 pointers together with feature frame_info. 0.8.1 (64, no feature, 72-byte table) is non-conformant under
+ * ABI-06 and stays an engineering identity; it is never re-emitted. */
+#define DIR_VIEW_PROVIDES ",{\"id\":\"director_view@1\",\"table_abi\":1,\"table_min_size\":" DIR_VIEW_INFO_SIZE_STR ",\"features\":[\"frame_info\"],\"operations\":[]}"
 #define DIR_PROVIDES_LIST "director@1,director_view@1"
 #else
 #define DIR_VIEW_PROVIDES ""

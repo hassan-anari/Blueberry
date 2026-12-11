@@ -48,19 +48,11 @@ static const cap_def APPROVED[] = {
     { "render@1", 1, 3, { "h264", "hevc", "hw_encode", "burn_subtitles", "cancel", "progress" }, { "export" }, 1, 0, NULL },
     { "director@1", 1, 3, { "preview", "shot_list", "gpu", "cancel", "progress", "preview_warnings" }, { "validate_scene", "render_preview", "export_shot_list" }, 1, 0, NULL },
     /* native 1.6.0 ADMISSION CANDIDATE (BB-PRODUCT-ADMISSION02): director_view@1 struct table (no operations), base 8 + 7
-     * pointers, interop minor A1 8 + 8 pointers iff feature frame_info (ABI-06 as media@1). Replaces the PR #86
-     * engineering ENG_CANDIDATES row / BBF_ENG_DIRECTOR_VIEW switch, which that branch deletes when it rebases here. */
+     * pointers, interop minor A1 8 + 8 pointers iff feature frame_info (ABI-06 as media@1). PH05-DS-INT01: the PR #86
+     * engineering ENG_CANDIDATES row and BBF_ENG_DIRECTOR_VIEW switch are deleted in the same change (QA04-F2): this row
+     * is the only admission of director_view@1, in every configuration. */
     { "director_view@1", 1, 7, { "frame_info" }, { NULL }, 0, 8, "frame_info" },
 };
-#ifdef BBF_ENG_DIRECTOR_VIEW
-/* PH05-DS-I01 ENGINEERING ADMISSION CANDIDATE (engines/director/studio/candidate/director_view_v1/, CONTRACT_DELTA §9): compiled only
- * into the isolated engineering configuration (-DBB_ENG_DIRECTOR_STUDIO=ON); never into the shared-baseline production
- * library, whose approved table above stays exactly the admitted 1.5.0 set. Struct table (no operations, no features),
- * table ABI 1, minimum size 8 + 7 function pointers. Becomes a row of APPROVED only when the contract owner admits it. */
-static const cap_def ENG_CANDIDATES[] = {
-    { "director_view@1", 1, 7, { NULL }, { NULL }, 0, 0, NULL },
-};
-#endif
 #ifdef BBF_PKG_TEST_TRUST
 /* TEST-ONLY vocabulary: the A-owned test module (tests/fixtures/test_module) - never in the production library
  * (test_pkg_f04_artifacts scans for these strings) */
@@ -74,9 +66,6 @@ static const cap_def TESTCAPS[] = {
 static const cap_def *cap_find(const char *id) {
     size_t i;
     for (i = 0; i < sizeof APPROVED / sizeof APPROVED[0]; i++) if (!strcmp(APPROVED[i].id, id)) return &APPROVED[i];
-#ifdef BBF_ENG_DIRECTOR_VIEW
-    for (i = 0; i < sizeof ENG_CANDIDATES / sizeof ENG_CANDIDATES[0]; i++) if (!strcmp(ENG_CANDIDATES[i].id, id)) return &ENG_CANDIDATES[i];
-#endif
 #ifdef BBF_PKG_TEST_TRUST
     for (i = 0; i < sizeof TESTCAPS / sizeof TESTCAPS[0]; i++) if (!strcmp(TESTCAPS[i].id, id)) return &TESTCAPS[i];
 #endif

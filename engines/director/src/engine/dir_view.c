@@ -24,6 +24,7 @@ struct bbf_director_session {
     char gpu_why[240];            /* why the GPU path is not used (refusal / fallback), engineering text */
     /* PH05-DS-I02 (C2): what the LAST successful render really used (frame_info) */
     int last_gpu, last_req_gpu, last_status, last_budget, gpu_budget;
+    int rendered;                 /* A1 (0.8.2): 1 after the first successful render() of the session */
     char last_why[240];
     struct bbf_director_session *next;
 };
@@ -232,6 +233,7 @@ static int v_render(bbf_director_session *s, const char *view_json, int32_t w, i
     out->retain = frame_retain; out->release = frame_release; out->producer = vf;
     vf->f = *out;
     /* C2: the backend this frame was really rendered with, and why the GPU was not used when it was asked for */
+    s->rendered = 1;
     s->last_req_gpu = want_gpu; s->last_gpu = want_gpu && gr == 0;
     s->last_status = s->last_gpu || !want_gpu ? BBF_OK : (s->gpu_status != BBF_OK ? s->gpu_status : BBF_E_UNSUPPORTED);
     s->last_budget = s->gpu ? s->gpu_budget : 0;
@@ -297,6 +299,7 @@ static int v_frame_info(bbf_director_session *s, char **out_json) {
     dir_buf b;
     if (out_json) *out_json = NULL;
     if (!session_ok(s) || !out_json) return BBF_E_ARG;
+    if (!s->rendered) return BBF_E_STATE;   /* A1 / QA02-F2: no successful render() yet in this session, *out_json NULL */
     dir_buf_init(&b);
     dir_buf_printf(&b, "{\"backend\":\"%s\",\"requested\":\"%s\",\"status\":%d,\"budget_ms\":%d,\"reason\":", s->last_gpu ? "gpu" : "cpu",
                    s->last_req_gpu ? "gpu" : "cpu", s->last_status, s->last_budget);

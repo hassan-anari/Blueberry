@@ -15,6 +15,15 @@ name: phase05-director-studio
 # test-double runtime cases only - never a product package, NOT FOR USE.
 #
 # Results are also posted as commit statuses (context ds/*) on the tested SHA so they can be read without artifacts.
+#
+# PH05-DS-INT01 (atomic Director admission candidate, prepared, NOT EXECUTED): this revision switches to bb.director 0.8.2
+# (native 1.6.0 director_view@1 + A1: table_min_size 8 + 8 pointers with feature frame_info; patch 8f23caf4 on the accepted
+# executable dc6ec514) in the SAME change that deletes the engineering-only ENG_CANDIDATES row (pkg_engine.c) and turns the
+# isolation job into an admitted-row check. 0.8.1 moves to the immutable identity history (HIST_081_*), keeps being verified
+# byte-for-byte and is now expected to be REFUSED by A1 (DV-05 through the real package manager, ds_lifecycle A00R).
+# The single designated 0.8.2 producing run is gated: with CANON_RUN_ID empty the Windows jobs run only when
+# ISSUANCE_AUTHORIZATION names the owner's formal native 1.6.0 / A1 authorization on Issue #79 (job issuance-gate);
+# otherwise they are skipped and only the Linux pre-verification (local identities, never issued) runs.
 on:
   workflow_dispatch:
     inputs:
@@ -23,7 +32,7 @@ on:
         required: false
         default: ""
   push:
-    branches: [phase05/director-studio]
+    branches: [phase05/director-studio, phase05/director-admission-candidate]
     paths:
       - "engines/director/**"
       - "tools/director/**"
@@ -47,9 +56,14 @@ permissions:
 env:
   PYTHONIOENCODING: utf-8
   LINK_FLAGS: "-static-libgcc -Wl,-Bstatic -lwinpthread -Wl,-Bdynamic -Wl,--no-insert-timestamp"   # R-6: deterministic PE header
-  DIR_VERSION: "0.8.1"          # combined candidate (Studio + GPU route); 0.6.0 / 0.7.0 / 0.7.1 stay exactly as produced
-  TEST_VERSION: "0.8.1-test.1"  # test-hook identity of the same sources (no digest pin): test-double runtime cases only, NOT FOR USE
-  DIR_TASK: "PH05-DS-I02"
+  DIR_VERSION: "0.8.2"          # PH05-DS-INT01: A1-conformant director_view@1 (native 1.6.0); 0.8.1 stays immutable in the history
+  TEST_VERSION: "0.8.2-test.1"  # test-hook identity of the same sources (no digest pin): test-double runtime cases only, NOT FOR USE
+  LOCAL_VERSION: "0.8.2-local.1"   # Linux pre-verification identity of this run only (local build, test key, NEVER issued)
+  DIR_TASK: "PH05-DS-INT01"
+  # Formal authorization of native 1.6.0 + director_view@1 + A1 recorded by the owner on Issue #79 (comment URL). EMPTY =
+  # not authorized: the designated 0.8.2 producing run cannot start (issuance-gate). Set in the same commit that is
+  # designated as the producer source, never before the authorization exists.
+  ISSUANCE_AUTHORIZATION: ""
   RT_VERSION: "0.7.0"           # accepted GPU runtime, reused bytes (QA01 FINAL-DIRECTOR-GPU-TARGETED-VERDICT)
   RT_RUN_ID: "48598081727"      # F4 run that produced the accepted runtime (artifact director-gpu-packages)
   RT_MANIFEST_SHA256: f6de234c45c902b5e53f589a6cb65fdbafe2d39c38b3c6069f10503671af82db
@@ -68,15 +82,39 @@ env:
   #          manifest e9ab33223df2eb3f..., sig d932c8fff5a3c340...) - SUPERSEDED, not for use: the GPU runtime was session-
   #          resident, so 50 Studio session cycles grew +50 OS handles on the Mesa ICD (G021, budget +8).
   #   0.8.1  the same plus generation-scoped runtime residency: produced ONCE by run 48646656304 (source 1aedea2c...);
-  #          every later run downloads exactly those bytes and verifies them (designated below).
-  CANON_RUN_ID: "48646656304"
-  CANON_ZIP_PREFIX: "0554be4d5e70803d"
-  CANON_SOURCE: "1aedea2cfe1d64d7645d33738071a9f616408be0"
-  CANON_SUMS: "0554be4d5e70803d5c246f1a5ecf12be47fd984870c9161649a89c7772ce2d28 bb.director-0.8.1.zip;e96dc1e2c55f0b652fc0cfdde276fe76627ce446958611aa84b1d5fc638367ba bb.director-0.8.1.manifest.json;7b4a9df5718ae1ccea7480a5fed9a96adf7b8ed319663df72493338343e79a73 bb.director-0.8.1.manifest.json.sig"
+  #          IMMUTABLE engineering identity (accepted QA02/QA03/QA04). Not A1-conformant (72-byte table signed as 64, no
+  #          frame_info): refused under native 1.6.0 (DV-05). Never re-emitted; every run downloads and verifies the bytes
+  #          (HIST_081_*) and checks the refusal (ds_lifecycle A00R).
+  HIST_081_RUN_ID: "48646656304"
+  HIST_081_SOURCE: "1aedea2cfe1d64d7645d33738071a9f616408be0"
+  HIST_081_SUMS: "0554be4d5e70803d5c246f1a5ecf12be47fd984870c9161649a89c7772ce2d28 bb.director-0.8.1.zip;e96dc1e2c55f0b652fc0cfdde276fe76627ce446958611aa84b1d5fc638367ba bb.director-0.8.1.manifest.json;7b4a9df5718ae1ccea7480a5fed9a96adf7b8ed319663df72493338343e79a73 bb.director-0.8.1.manifest.json.sig"
+  #   0.8.2  NOT YET PRODUCED. The single designated producing run fills CANON_* below in a records commit; from then on every
+  #          run downloads and verifies those bytes (no second production).
+  CANON_RUN_ID: ""
+  CANON_ZIP_PREFIX: ""
+  CANON_SOURCE: ""
+  CANON_SUMS: ""
 
 jobs:
+  issuance-gate:
+    name: Issuance gate (designated 0.8.2 producer only after formal 1.6.0 / A1 authorization)
+    runs-on: ubuntu-24.04
+    outputs:
+      mode: ${{ steps.m.outputs.mode }}
+    steps:
+      - id: m
+        run: |
+          if [ -n "$CANON_RUN_ID" ]; then mode=reuse
+          elif printf '%s' "$ISSUANCE_AUTHORIZATION" | grep -qE '^https://github\.com/hassan-anari/Blueberry/issues/79#issuecomment-[0-9]+$'; then mode=produce
+          else mode=blocked; fi
+          echo "mode=$mode" >> "$GITHUB_OUTPUT"
+          echo "bb.director $DIR_VERSION: mode=$mode canon_run='$CANON_RUN_ID' authorization='$ISSUANCE_AUTHORIZATION'"
+          [ "$mode" = blocked ] && echo "::notice::bb.director $DIR_VERSION issuance NOT authorized (Issue #79): Windows producer/verification jobs skipped; Linux pre-verification only" || true
+
   windows-engine:
     name: Windows x64 - engine (0.6.0-config regression suite, combined 0.8.x producer, test identity, reused GPU runtime)
+    needs: issuance-gate
+    if: needs.issuance-gate.outputs.mode != 'blocked'
     runs-on: windows-2025
     timeout-minutes: 60
     defaults:
@@ -153,7 +191,7 @@ jobs:
           assert a["module_id"] == "bb.director" and a["version"] == os.environ["DIR_VERSION"], (a["module_id"], a["version"])
           assert ids == ["director@1", "director_view@1"], ids
           assert a["provides"][0] == b["provides"][0], "director@1 entry changed"
-          v = a["provides"][1]; assert v["table_abi"] == 1 and v["operations"] == [] and v["features"] == [], v
+          v = a["provides"][1]; assert v["table_abi"] == 1 and v["operations"] == [] and v["features"] == ["frame_info"] and v["table_min_size"] == 72, v   # A1 (x64)
           assert a["threading"]["uses_gpu"] is True, a["threading"]
           rt = [o for o in a["optional_packages"] if o["package_id"] == "bb.director.gpu.r3d"]
           assert rt == [{"package_id": "bb.director.gpu.r3d", "purpose": "runtime", "version": os.environ["RT_VERSION"]}], rt
@@ -330,6 +368,13 @@ jobs:
         with:
           name: director-combined-packages-${{ env.DIR_VERSION }}
           path: canon
+      - name: Immutable 0.8.1 identity (history; verified, expected to be refused by A1)
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
+        with:
+          name: director-combined-packages-0.8.1
+          path: hist081
+          run-id: ${{ env.HIST_081_RUN_ID }}
+          github-token: ${{ github.token }}
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
         with:
           name: director-combined-kit
@@ -360,6 +405,10 @@ jobs:
           echo "$PACK_CANONICAL_SUMS" | tr ';' '\n' | sed 's/ /  /' > evidence/pack_canonical_sums.txt
           (cd canon && sha256sum -c ../evidence/pack_canonical_sums.txt) | tee -a evidence/canonical_verify.txt
           (cd kit && sha256sum -c SHA256SUMS.txt > /dev/null) && (cd tk/rt && sha256sum -c SHA256SUMS.txt > /dev/null) && (cd tk/fake && sha256sum -c SHA256SUMS.txt > /dev/null)
+          echo "$HIST_081_SUMS" | tr ';' '\n' | sed 's/ /  /' > evidence/hist_081_sums.txt
+          (cd hist081 && sha256sum -c ../evidence/hist_081_sums.txt) | tee -a evidence/canonical_verify.txt
+          grep -q "\"source_sha\": \"$HIST_081_SOURCE\"" hist081/bb.director-0.8.1.manifest.json
+          cp hist081/bb.director-0.8.1.zip hist081/bb.director-0.8.1.manifest.json hist081/bb.director-0.8.1.manifest.json.sig canon/
           echo "$RT_SUMS" | tr ';' '\n' | sed 's/ /  /' > evidence/runtime_sums.txt; (cd tk/rt && sha256sum -c ../../evidence/runtime_sums.txt) | tee -a evidence/canonical_verify.txt
       - name: Configure + build (be = runnable engineering configuration, fault injection OFF; bt = test configuration, BB_FAULT_INJECTION=ON)
         run: |
@@ -378,7 +427,7 @@ jobs:
         run: |
           set +e
           R="C:/bb ds ascii"; rm -rf "/c/bb ds ascii"
-          ./bt/ds_lifecycle.exe engineering "$R/root" "$(cygpath -m "$PWD/canon")" "$R/out" "$DIR_VERSION" "$PACK_VERSION" > evidence/ds_lifecycle_ascii.txt 2>&1; rc=$?
+          ./bt/ds_lifecycle.exe engineering "$R/root" "$(cygpath -m "$PWD/canon")" "$R/out" "$DIR_VERSION" "$PACK_VERSION" 0.8.1 > evidence/ds_lifecycle_ascii.txt 2>&1; rc=$?
           cat evidence/ds_lifecycle_ascii.txt; echo "exit=$rc" | tee -a evidence/ds_lifecycle_ascii.txt
           mkdir -p evidence/lifecycle_ascii && cp "/c/bb ds ascii/out/"* evidence/lifecycle_ascii/ 2>/dev/null
           test $rc -eq 0 && grep -qE "SUMMARY ds_lifecycle pass=[0-9]+ fail=0" evidence/ds_lifecycle_ascii.txt
@@ -388,7 +437,7 @@ jobs:
         run: |
           set +e
           U="/c/bb ds پوشه‌ها ü ✓"; rm -rf "$U"
-          ./bt/ds_lifecycle.exe engineering "$(cygpath -m "$U")/root" "$(cygpath -m "$PWD/canon")" "$(cygpath -m "$U")/خروجی" "$DIR_VERSION" "$PACK_VERSION" > evidence/ds_lifecycle_unicode.txt 2>&1; rc=$?
+          ./bt/ds_lifecycle.exe engineering "$(cygpath -m "$U")/root" "$(cygpath -m "$PWD/canon")" "$(cygpath -m "$U")/خروجی" "$DIR_VERSION" "$PACK_VERSION" 0.8.1 > evidence/ds_lifecycle_unicode.txt 2>&1; rc=$?
           cat evidence/ds_lifecycle_unicode.txt; echo "exit=$rc" | tee -a evidence/ds_lifecycle_unicode.txt
           mkdir -p evidence/lifecycle_unicode && cp "$U/خروجی/"* evidence/lifecycle_unicode/ 2>/dev/null
           ls "$U/root/packages/store" | tee -a evidence/ds_lifecycle_unicode.txt
@@ -508,7 +557,7 @@ jobs:
           cp be/stage/Blueberry/blueberry.exe be/stage/Blueberry/BUILD_CONFIG.txt "deliv/$N/" 2>/dev/null || true
           cp -r be/stage/Blueberry/licenses "deliv/$N/licenses" 2>/dev/null || true
           cp kit/* "deliv/$N/engineering/director/"
-          printf 'Blueberry Director Studio + GPU ENGINEERING BUILD (PH05-DS-I04) - NOT A RELEASE.\r\nsource %s\r\nTEST signatures only (test-director-ci); director_view@1 is an admission CANDIDATE admitted in this build only.\r\nOptional GPU runtime bb.director.gpu.r3d 0.7.0 (accepted bytes 12d4c0a4) included: "Use GPU" needs an OpenGL 3.3+ driver; otherwise the Studio says it rendered on the CPU. No production activation, no signing.\r\n\r\nRun blueberry.exe, open a workspace, then Director Studio in the sidebar. "Install engineering packages" installs\r\nbb.director %s, the asset packs %s and the optional GPU runtime from engineering\\director (next to the exe).\r\nLighting edits are session-only (DS-08) and are not saved.\r\n' "$BB_SHA" "$DIR_VERSION" "$PACK_VERSION" > "deliv/$N/ENGINEERING_BUILD.txt"
+          printf 'Blueberry Director Studio + GPU ENGINEERING BUILD (PH05-DS-INT01) - NOT A RELEASE.\r\nsource %s\r\nTEST signatures only (test-director-ci); director_view@1 is admitted by the native 1.6.0 APPROVED row (A1).\r\nOptional GPU runtime bb.director.gpu.r3d 0.7.0 (accepted bytes 12d4c0a4) included: "Use GPU" needs an OpenGL 3.3+ driver; otherwise the Studio says it rendered on the CPU. No production activation, no signing.\r\n\r\nRun blueberry.exe, open a workspace, then Director Studio in the sidebar. "Install engineering packages" installs\r\nbb.director %s, the asset packs %s and the optional GPU runtime from engineering\\director (next to the exe).\r\nLighting edits are session-only (DS-08) and are not saved.\r\n' "$BB_SHA" "$DIR_VERSION" "$PACK_VERSION" > "deliv/$N/ENGINEERING_BUILD.txt"
           (cd "deliv/$N" && find . -type f ! -name SHA256SUMS.txt -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS.txt)
           sha256sum "deliv/$N/blueberry.exe" | tee evidence/runnable_exe.sha256 || true
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
@@ -556,7 +605,7 @@ jobs:
         run: test "${{ steps.gate.outputs.ok }}" = 1 && echo "GATE PASS" || { echo "GATE FAIL"; exit 1; }
 
   windows-baseline:
-    name: Windows x64 - shared baseline (option OFF) refuses director_view@1 (admission isolation)
+    name: Windows x64 - shared baseline (option OFF) admits director_view@1 only by the 1.6.0 APPROVED row; 0.8.1 refused (A1)
     needs: windows-engine
     runs-on: windows-2025
     timeout-minutes: 60
@@ -579,6 +628,13 @@ jobs:
         with:
           name: director-combined-packages-${{ env.DIR_VERSION }}
           path: canon
+      - name: Immutable 0.8.1 identity (history; verified, expected to be refused by A1)
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
+        with:
+          name: director-combined-packages-0.8.1
+          path: hist081
+          run-id: ${{ env.HIST_081_RUN_ID }}
+          github-token: ${{ github.token }}
       - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c   # v2.34.0
         with:
           msystem: UCRT64
@@ -592,10 +648,14 @@ jobs:
         with:
           path: deps-cache
           key: bb-deps-${{ hashFiles('cmake/BBDepsLock.cmake') }}
-      - name: Locked toolchain
+      - name: Locked toolchain + 0.8.1 history verification
         run: |
+          set -eo pipefail
           mkdir -p evidence_baseline
           bash tools/ci/msys2_install_locked.sh tools/ci/msys2-ucrt64.lock msys2-pkg-cache 2>&1 | tail -3
+          echo "$HIST_081_SUMS" | tr ';' '\n' | sed 's/ /  /' > evidence_baseline/hist_081_sums.txt
+          (cd hist081 && sha256sum -c ../evidence_baseline/hist_081_sums.txt) | tee evidence_baseline/hist_081_verify.txt
+          cp hist081/bb.director-0.8.1.zip hist081/bb.director-0.8.1.manifest.json hist081/bb.director-0.8.1.manifest.json.sig canon/
       - name: Build the shared-baseline configuration (BB_ENG_DIRECTOR_STUDIO OFF) + probe
         run: |
           set -eo pipefail
@@ -604,13 +664,13 @@ jobs:
             -DCMAKE_PROJECT_INCLUDE="$PWD/engines/director/studio/tests/ds_inject.cmake" > evidence_baseline/configure.txt 2>&1 || { tail -40 evidence_baseline/configure.txt; exit 1; }
           cmake --build bf --target ds_lifecycle -j4 > evidence_baseline/build.log 2>&1 || { grep -E "error" evidence_baseline/build.log | head -20; exit 1; }
           grep -q "engineering_director_studio" bf/stage/Blueberry/BUILD_CONFIG.txt 2>/dev/null && { echo "baseline build carries the engineering flag"; exit 1; } || true
-      - name: Test - baseline capability refusal (A000)
+      - name: Test - baseline admits by the APPROVED row only (A000) and A1 refuses 0.8.1 (A00R)
         id: t_base
         continue-on-error: true
         run: |
           set +e
           R="C:/bb ds base"; rm -rf "/c/bb ds base"
-          ./bf/ds_lifecycle.exe baseline "$R/root" "$(cygpath -m "$PWD/canon")" "$R/out" "$DIR_VERSION" "$PACK_VERSION" > evidence_baseline/ds_lifecycle_baseline.txt 2>&1; rc=$?
+          ./bf/ds_lifecycle.exe baseline "$R/root" "$(cygpath -m "$PWD/canon")" "$R/out" "$DIR_VERSION" "$PACK_VERSION" 0.8.1 > evidence_baseline/ds_lifecycle_baseline.txt 2>&1; rc=$?
           cat evidence_baseline/ds_lifecycle_baseline.txt; echo "exit=$rc" | tee -a evidence_baseline/ds_lifecycle_baseline.txt
           test $rc -eq 0 && grep -qE "SUMMARY ds_lifecycle pass=[0-9]+ fail=0" evidence_baseline/ds_lifecycle_baseline.txt
       - name: Gate + status lines
@@ -642,9 +702,10 @@ jobs:
         if: always()
         run: test "${{ steps.gate.outputs.ok }}" = 1 && echo "GATE PASS" || { echo "GATE FAIL"; exit 1; }
 
-  # PH05-DS-I04 (E): sanitizer evidence. Linux x64 gcc, ASan + UBSan fatal, no suppressions: (1) the Studio suites on a
-  # LOCAL Linux build of the 0.8.1 sources (engineering identity of this run only - the canonical 0.8.1 is the Windows
-  # artifact of run 48646656304 and is not rebuilt or re-issued), CPU frames; (2) the shared UI integration suites
+  # PH05-DS-I04 (E) / PH05-DS-INT01 pre-verification: Linux x64 gcc, ASan + UBSan fatal, no suppressions: (1) the Studio
+  # suites on a LOCAL Linux build of the patched 0.8.2 sources ($LOCAL_VERSION: engineering identity of this run only, test
+  # key, never issued - the designated 0.8.2 is the Windows producing run after authorization), CPU frames, plus a local
+  # 0.8.1-SHAPED package (same binary, manifest signed as 0.8.1 was: table_min_size 64, no feature) that A1 must refuse; (2) the shared UI integration suites
   # (BB-UX02 kit, shell rail, Calendar W03-A) on the shared configuration (Studio option OFF).
   linux-sanitizers:
     name: Linux x64 - ASan+UBSan (Studio suites incl. U166/U167 on CPU frames; shared UI + Calendar suites)
@@ -667,11 +728,27 @@ jobs:
       - name: Local Linux engine kit (engineering identity of this run only; not canonical, not issued)
         run: |
           set -eo pipefail
-          cmake -S engines/director -B bd -G Ninja -DCMAKE_BUILD_TYPE=Release -DDIR_ENGINE_VERSION=$DIR_VERSION -DDIR_ADVERTISE_VIEW=ON > evidence/engine_configure.log 2>&1
-          cmake --build bd --target bb_director dir_describe -j4 > evidence/engine_build.log 2>&1
+          cmake -S engines/director -B bd -G Ninja -DCMAKE_BUILD_TYPE=Release -DDIR_ENGINE_VERSION=$LOCAL_VERSION -DDIR_ADVERTISE_VIEW=ON > evidence/engine_configure.log 2>&1
+          cmake --build bd --target bb_director dir_describe dir_tests -j4 > evidence/engine_build.log 2>&1
           ./bd/dir_describe em.json
+          python3 - <<'PYEOF' | tee evidence/a1_manifest_check.txt
+          import json
+          a = json.load(open("em.json", encoding="utf-8")); v = [p for p in a["provides"] if p["id"] == "director_view@1"][0]
+          assert v == {"id": "director_view@1", "table_abi": 1, "table_min_size": 72, "features": ["frame_info"], "operations": []}, v
+          print("A1 manifest ok:", v)
+          b = json.loads(json.dumps(a)); b["version"] = "0.8.1-shape-local.1"
+          for p in b["provides"]:
+              if p["id"] == "director_view@1": p["table_min_size"] = 64; p["features"] = []
+          json.dump(b, open("em081.json", "w", encoding="utf-8"), indent=1)
+          print("0.8.1-shaped manifest (64, no feature) written for the refusal check")
+          PYEOF
           python3 tools/director/package.py --engine-dll bd/bb_director.so --engine-entry bb_director.so --platform linux-x64 --engine-manifest em.json \
-            --packs engines/director/packs --version $DIR_VERSION --out kit --source-sha "$(git rev-parse HEAD)" --packs-source-sha 0f17e0b3abd540a715f055a57aecc098a82a8bdd --task PH05-DS-I04-LINUX-ASAN | tee evidence/linux_kit.txt
+            --packs engines/director/packs --version $LOCAL_VERSION --out kit --source-sha "$(git rev-parse HEAD)" --packs-source-sha 0f17e0b3abd540a715f055a57aecc098a82a8bdd --task PH05-DS-INT01-LINUX-PREVERIFY | tee evidence/linux_kit.txt
+          python3 tools/director/package.py --engine-dll bd/bb_director.so --engine-entry bb_director.so --platform linux-x64 --engine-manifest em081.json \
+            --packs engines/director/packs --version 0.8.1-shape-local.1 --out kit081 --source-sha "$(git rev-parse HEAD)" --packs-source-sha 0f17e0b3abd540a715f055a57aecc098a82a8bdd --task PH05-DS-INT01-LINUX-PREVERIFY | tee -a evidence/linux_kit.txt
+          cp kit081/bb.director-0.8.1-shape-local.1.* kit/
+          ./bd/dir_tests "$PWD" bd/bb_director.so evidence/dir_tests_local > evidence/dir_tests_local.log 2>&1 || true
+          grep -E "FAIL|SUMMARY" evidence/dir_tests_local.log | tee evidence/dir_tests_local_summary.txt
       - name: Configure + build (Debug, asserts, fault injection, ASan+UBSan) - Studio configuration and shared configuration
         run: |
           set -eo pipefail
@@ -680,8 +757,10 @@ jobs:
           cmake -S . -B bs $C -DBB_ENG_DIRECTOR_STUDIO=ON -DCMAKE_PROJECT_INCLUDE=$PWD/engines/director/studio/tests/ds_inject.cmake \
             -DCMAKE_C_FLAGS="$SAN" -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined" > evidence/configure_studio.log 2>&1 || { tail -40 evidence/configure_studio.log; exit 1; }
           cmake --build bs --target ds_studio_ui ds_lifecycle -j4 > evidence/build_studio.log 2>&1 || { grep -E "error" evidence/build_studio.log | head -40; exit 1; }
-          cmake -S . -B bu $C -DCMAKE_C_FLAGS="$SAN" -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined" > evidence/configure_shared.log 2>&1 || { tail -40 evidence/configure_shared.log; exit 1; }
+          cmake -S . -B bu $C -DCMAKE_PROJECT_INCLUDE=$PWD/engines/director/studio/tests/ds_inject.cmake -DCMAKE_C_FLAGS="$SAN" -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined" > evidence/configure_shared.log 2>&1 || { tail -40 evidence/configure_shared.log; exit 1; }
           cmake --build bu -j4 > evidence/build_shared.log 2>&1 || { grep -E "error" evidence/build_shared.log | head -40; exit 1; }
+          cmake --build bu --target ds_lifecycle -j4 >> evidence/build_shared.log 2>&1 || { grep -E "error" evidence/build_shared.log | head -40; exit 1; }
+          grep -q "engineering_director_studio" bu/stage/Blueberry/BUILD_CONFIG.txt 2>/dev/null && { echo "shared build carries the engineering flag"; exit 1; } || true
       - name: Studio suites under ASan+UBSan (ds_lifecycle engineering, ds_studio_ui incl. U140-U142, U156/U157, U166/U167)
         id: t_san_studio
         continue-on-error: true
@@ -690,13 +769,29 @@ jobs:
           UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
         run: |
           set +e; rc=0
-          ./bs/ds_lifecycle engineering /tmp/dsl/root "$PWD/kit" /tmp/dsl/out $DIR_VERSION $PACK_VERSION > evidence/san_ds_lifecycle.txt 2>&1 || rc=1
+          ./bs/ds_lifecycle engineering /tmp/dsl/root "$PWD/kit" /tmp/dsl/out $LOCAL_VERSION $PACK_VERSION 0.8.1-shape-local.1 > evidence/san_ds_lifecycle.txt 2>&1 || rc=1
+          grep -qE "^CASE A00R.* PASS" evidence/san_ds_lifecycle.txt && grep -qE "^CASE S002b.* PASS" evidence/san_ds_lifecycle.txt || rc=1
           grep -E "SUMMARY|FAIL" evidence/san_ds_lifecycle.txt
           grep -qE "SUMMARY ds_lifecycle pass=[0-9]+ fail=0" evidence/san_ds_lifecycle.txt || rc=1
           ./bs/ds_studio_ui /tmp/dsu/root "$PWD/kit" "$PWD/evidence/san_studio" > evidence/san_ds_studio_ui.txt 2>&1 || rc=1
           grep -E "^CASE U1(4[0-2]|5[5-7]|6[6-7])|FAIL|ds_studio_ui:" evidence/san_ds_studio_ui.txt
           grep -qE "^PASS ds_studio_ui: [0-9]+ passed, 0 failed" evidence/san_ds_studio_ui.txt || rc=1
           if grep -qE "ERROR: AddressSanitizer|ERROR: LeakSanitizer|runtime error:" evidence/san_ds_lifecycle.txt evidence/san_ds_studio_ui.txt; then echo "::error::sanitizer report"; rc=1; fi
+          exit $rc
+      - name: Admission checks on the shared configuration (no engineering row) - DV-01..06, interop ABI, baseline admit/refuse
+        id: t_san_adm
+        continue-on-error: true
+        env:
+          ASAN_OPTIONS: detect_leaks=1:abort_on_error=1:strict_string_checks=1
+          UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
+        run: |
+          set +e; rc=0
+          ctest --test-dir bu -R "^(test_pkg_native|test_interop_abi)$" --output-on-failure --timeout 600 > evidence/san_admission_ctest.log 2>&1 || rc=1
+          grep -E "tests passed|Failed|Passed" evidence/san_admission_ctest.log
+          ./bu/ds_lifecycle baseline /tmp/dsb/root "$PWD/kit" /tmp/dsb/out $LOCAL_VERSION $PACK_VERSION 0.8.1-shape-local.1 > evidence/san_ds_lifecycle_baseline.txt 2>&1 || rc=1
+          cat evidence/san_ds_lifecycle_baseline.txt
+          grep -qE "SUMMARY ds_lifecycle pass=[0-9]+ fail=0" evidence/san_ds_lifecycle_baseline.txt && grep -qE "^CASE A000.* PASS" evidence/san_ds_lifecycle_baseline.txt && grep -qE "^CASE A00R.* PASS" evidence/san_ds_lifecycle_baseline.txt || rc=1
+          if grep -qE "ERROR: AddressSanitizer|ERROR: LeakSanitizer|runtime error:" evidence/san_admission_ctest.log evidence/san_ds_lifecycle_baseline.txt; then echo "::error::sanitizer report"; rc=1; fi
           exit $rc
       - name: Shared UI integration suites under ASan+UBSan (ctest -L ui, shared configuration incl. Calendar W03-A and BB-UX02 kit)
         id: t_san_shared
@@ -714,8 +809,8 @@ jobs:
         if: always()
         run: |
           (cd evidence && find . -type f -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS.txt)
-          echo "studio=${{ steps.t_san_studio.outcome }} shared=${{ steps.t_san_shared.outcome }}" | tee evidence/gate.txt
-          test "${{ steps.t_san_studio.outcome }}" = success && test "${{ steps.t_san_shared.outcome }}" = success
+          echo "studio=${{ steps.t_san_studio.outcome }} admission=${{ steps.t_san_adm.outcome }} shared=${{ steps.t_san_shared.outcome }}" | tee evidence/gate.txt
+          test "${{ steps.t_san_studio.outcome }}" = success && test "${{ steps.t_san_adm.outcome }}" = success && test "${{ steps.t_san_shared.outcome }}" = success
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
         if: always()
         with:

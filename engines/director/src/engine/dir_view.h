@@ -54,8 +54,10 @@ typedef struct bbf_director_view_v1 {
 #include <stdint.h>
 #if UINTPTR_MAX > 0xFFFFFFFFu
 #define DIR_VIEW_MIN_SIZE_STR "64"
+#define DIR_VIEW_INFO_SIZE_STR "72"   /* native 1.6.0 interop minor A1: abi,size + 8 function pointers (frame_info) */
 #else
 #define DIR_VIEW_MIN_SIZE_STR "36"
+#define DIR_VIEW_INFO_SIZE_STR "40"
 #endif
 
 /* the engine's table (static, valid for the process); NOT returned by query() until the owner adopts §9 */

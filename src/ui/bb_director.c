@@ -2,7 +2,7 @@
 #include "bb_director.h"
 #include "bb_services.h"
 #include "bb_content.h"
-#include "bbf_director_view_v1.h"   /* engines/director/studio/candidate/director_view_v1 (admission candidate) */
+#include "bbf/bbf_interop.h"       /* director_view@1: native 1.6.0 (A1), section "native 1.6.0: director_view@1" */
 #include "bbf/bbf_host.h"
 #include "bbf/bbf_jobs.h"
 #include "bbf/bbf_pkg.h"

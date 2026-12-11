@@ -848,7 +848,7 @@
  "ds.busy.save": "Saving",
  "ds.busy.title": "Busy",
  "ds.camera": "Camera",
- "ds.candidate": "director_view@1 admission candidate",
+ "ds.candidate": "admitted, native 1.6.0",
  "ds.close_scene": "Close scene",
  "ds.color_temp": "Colour temperature",
  "ds.conflict.desc": "This scene was changed elsewhere after you opened it. Nothing was saved. Reopen the stored revision to continue; your unsaved edits stay in this session until you do.",

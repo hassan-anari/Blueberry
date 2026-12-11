@@ -9,9 +9,12 @@
  * static library is linked ONLY for its PNG encoder (dir_png_encode) so a Studio frame can be compared byte-for-byte
  * with the host's director@1 render (X002).
  *
- * usage: ds_lifecycle MODE ROOT CANON OUTDIR DIR_VERSION PACK_VERSION
- *   MODE  "engineering": full suite (expects the candidate admitted)
- *         "baseline":    admission isolation probe for a shared-baseline build (expects director_view@1 refused)
+ * usage: ds_lifecycle MODE ROOT CANON OUTDIR DIR_VERSION PACK_VERSION [REFUSED_VERSION]
+ *   MODE  "engineering": full suite (director_view@1 admitted by the native 1.6.0 APPROVED row, A1)
+ *         "baseline":    shared-baseline build (Studio option OFF): the SAME APPROVED row admits the A1-conformant package
+ *                        (PH05-DS-INT01; before it this mode expected a refusal of the engineering-only candidate)
+ *   REFUSED_VERSION      optional: an earlier bb.director identity that A1 must refuse (0.8.1: 72-byte table signed as
+ *                        table_min_size 64 without feature frame_info, DV-05); imported first, never activated
  * Output: "CASE id PASS|FAIL details" lines and "SUMMARY ds_lifecycle pass=N fail=M". */
 #if !defined(_WIN32) && !defined(_POSIX_C_SOURCE)
 #define _POSIX_C_SOURCE 200809L
@@ -23,7 +26,6 @@
 #include "bbf/bbf_platform.h"
 #include "bbf/bbf_interop.h"
 #include "bbf/bbf_module.h"
-#include "bbf_director_view_v1.h"
 #include "dir_render.h"
 #include "dir_testlib.h"
 #include "../../src/core/bb3d_sys.h"
@@ -254,6 +256,10 @@ static void studio_main(void *arg) {
     t_case("S002.open_session_verified_host_leases", st == BBF_OK && s && bbf_pkg_lease_count(g_pm, "bb.assets.interior") > 0 && bbf_pkg_lease_count(g_pm, "bb.materials.core") > 0,
            "st %d leases interior %d materials %d %s", st, bbf_pkg_lease_count(g_pm, "bb.assets.interior"), bbf_pkg_lease_count(g_pm, "bb.materials.core"), st ? err : "");
     if (!s) { free(scene); return; }
+    {   /* A1 / QA02-F2 (0.8.2): frame_info answers BBF_E_STATE with *out_json NULL before the first successful render */
+        char *fi = (char *)&st; int fs = V->size >= BBF_DIRECTOR_VIEW_V1_INFO_SIZE && V->frame_info ? V->frame_info(s, &fi) : -999;
+        t_case("S002b.frame_info_before_first_render_is_state", fs == BBF_E_STATE && fi == NULL, "table %u B frame_info -> %d out %s", (unsigned)V->size, fs, fi ? "set" : "NULL");
+        if (fs == BBF_OK && fi && fi != (char *)&st) V->free_mem(fi); }
     st = V->render(s, "{\"view\":\"orbit\",\"yaw_deg\":35,\"pitch_deg\":32,\"dist_m\":0}", 960, 540, BBF_PIX_BGRA8_PREMUL, NULL, &f);
     snprintf(p, sizeof p, "%s/studio_orbit.png", OUTDIR);
     t_case("S003.render_orbit_bgra8_premultiplied", st == BBF_OK && f.width == 960 && f.height == 540 && f.pixel_format == BBF_PIX_BGRA8_PREMUL && f.strides[0] >= 960 * 4 && f.release && premul_ok(&f) && frame_png(&f, p, h1) == 0,
@@ -261,6 +267,9 @@ static void studio_main(void *arg) {
     for (y = 40; y < 520 && found < 0; y += 12) for (x = 40; x < 920 && found < 0; x += 12) {
         if (V->pick(s, "{}", x, y, &j) == BBF_OK && j) { if (strstr(j, "\"object_id\":\"sofa\"")) found = x * 10000 + y; V->free_mem(j); j = NULL; }
     }
+    {   char *fi = NULL; int fs = V->size >= BBF_DIRECTOR_VIEW_V1_INFO_SIZE && V->frame_info ? V->frame_info(s, &fi) : -999;
+        t_case("S003b.frame_info_after_render", fs == BBF_OK && fi && strstr(fi, "\"backend\""), "frame_info -> %d %.80s", fs, fi ? fi : "");
+        if (fi) V->free_mem(fi); }
     t_case("S004.pick_on_last_orbit_frame", found >= 0, "sofa picked at %d,%d of the 960x540 orbit frame", found / 10000, found % 10000);
     if (f.release) { f.release(&f); t->release_calls++; }
     st = V->edit(s, "{\"op\":\"move_object\",\"object_id\":\"sofa\",\"pos\":[-1.2,1.4,0],\"rot\":[0,0,25]}", &j);
@@ -372,7 +381,7 @@ int main(int argc, char **argv) {
     bbf_error e; bbf_jobs_config jc; bbf_trust_gate g; char msg[700], pkroot[1200], v[64], p[1400], hhost[65];
     int rc, i, baseline;
     t_utf8_args(&argc, &argv);
-    if (argc != 7) { fprintf(stderr, "usage: ds_lifecycle engineering|baseline ROOT CANON OUTDIR DIR_VERSION PACK_VERSION\n"); return 2; }
+    if (argc != 7 && argc != 8) { fprintf(stderr, "usage: ds_lifecycle engineering|baseline ROOT CANON OUTDIR DIR_VERSION PACK_VERSION [REFUSED_VERSION]\n"); return 2; }
     baseline = !strcmp(argv[1], "baseline");
     ROOT = argv[2]; CANON = argv[3]; OUTDIR = argv[4]; DV = argv[5]; PV = argv[6];
     memset(&e, 0, sizeof e);
@@ -385,16 +394,23 @@ int main(int argc, char **argv) {
     if (!g_pm) return t_summary("ds_lifecycle");
     rc = bbf_pkg_trust_add(g_pm, TEST_KEY_ID, TEST_PUB, "native,asset", &e);
     t_case("H002.test_trust_key_added", rc == BBF_OK, "%s", e.message);
+    if (argc == 8) {
+        /* PH05-DS-INT01 (DV-05 through the real package manager): the earlier identity is refused by the A1 table check
+         * and never becomes active; the A1-conformant DIR_VERSION is imported after it */
+        rc = imp("bb.director", argv[7], msg, sizeof msg);
+        t_case("A00R.a1_refuses_earlier_director_identity", rc != BBF_OK && strstr(msg, "director_view@1") && bbf_pkg_active(g_pm, "bb.director", v, sizeof v, NULL, 0) != 1,
+               "import bb.director %s -> %d (%s)", argv[7], rc, msg);
+    }
     rc = imp("bb.director", DV, msg, sizeof msg);
     if (baseline) {
-        /* DS-01 isolation: the shared-baseline package manager (admitted 1.5.0 table) must refuse a package whose signed
-         * engine manifest provides director_view@1 */
-        t_case("A000.baseline_refuses_director_view_candidate", rc != BBF_OK && strstr(msg, "director_view@1") && bbf_pkg_active(g_pm, "bb.director", v, sizeof v, NULL, 0) != 1,
-               "import bb.director %s -> %d (%s)", DV, rc, msg);
+        /* PH05-DS-INT01: the shared baseline (Studio option OFF, no engineering row) admits director_view@1 only through
+         * the native 1.6.0 APPROVED row - the same admission as the engineering configuration, no second path */
+        t_case("A000.baseline_admits_director_view_by_approved_row", rc == BBF_OK && bbf_pkg_active(g_pm, "bb.director", v, sizeof v, NULL, 0) == 1 && !strcmp(v, DV),
+               "import bb.director %s -> %d (%s) active %s", DV, rc, msg, v);
         bbf_pkg_close(g_pm);
         return t_summary("ds_lifecycle");
     }
-    t_case("A001.engineering_admits_director_view_candidate", rc == BBF_OK && bbf_pkg_active(g_pm, "bb.director", v, sizeof v, NULL, 0) == 1 && !strcmp(v, DV),
+    t_case("A001.engineering_admits_director_view_by_approved_row", rc == BBF_OK && bbf_pkg_active(g_pm, "bb.director", v, sizeof v, NULL, 0) == 1 && !strcmp(v, DV),
            "bb.director %s (engine.manifest.json provides director@1 + director_view@1) -> %d %s", DV, rc, msg);
     rc = imp("bb.materials.core", PV, msg, sizeof msg);
     i = imp("bb.assets.interior", PV, msg, sizeof msg);

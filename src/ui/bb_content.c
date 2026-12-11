@@ -106,6 +106,13 @@ static int row_from(const cJSON *e, bb_cnt_row *r) {
     }
     cpy(r->stage, sizeof r->stage, jstr(d, "stage"));
     cpy(r->format, sizeof r->format, jstr(d, "format"));
+    {   /* PH03-W04-I01: card metadata (first tag, tag count) */
+        const cJSON *tg = cJSON_GetObjectItemCaseSensitive(d, "tags");
+        if (cJSON_IsArray(tg)) {
+            r->ntags = cJSON_GetArraySize(tg);
+            if (r->ntags > 0 && cJSON_IsString(cJSON_GetArrayItem(tg, 0))) cpy_disp(r->tag, sizeof r->tag, cJSON_GetArrayItem(tg, 0)->valuestring);
+        }
+    }
     r->rev = jll(e, "rev");
     cpy(r->sha256, sizeof r->sha256, jstr(e, "sha256"));
     cpy(r->updated_at, sizeof r->updated_at, jstr(e, "updated_at"));

@@ -243,6 +243,20 @@ void bb_content_board_filters(int stage_sel, int fmt_sel, int archived, const ch
 int bb_content_bad_field(void);                 /* field the last brief validation refused (-1 none) */
 void bb_content_board_pages(int col, int pages);   /* tests: pages of cards a column shows (as "Show more" sets) */
 const char *bb_content_save_message(void);      /* the brief panel's last save message as shown */
+/* PH03-W04-I01 tests: the same paths the controls take */
+int bb_content_board_act(bb_shell *sh, const char *act, const char *id, const char *to_stage);   /* move|approve|revoke on the board's row */
+const char *bb_content_note(void);
+void bb_content_board_layout(int *scroll, float *colw);   /* PH03-W04-R01: shared bb_board_* layout of the last board frame */
+const char *bb_content_last_created(void);      /* exact id the last page create returned ("" none) - Issue #90 */
+unsigned bb_content_moves(void);
+unsigned bb_content_move_refusals(void);
+void bb_content_rev_tab(int tab);               /* PLAN-04 revisions: 0 content item, 1 brief (re-read next frame) */
+int bb_content_compare_rev(bb_shell *sh, long long rev);   /* compare that revision of the selected tab with the head */
+int bb_content_compare_diffs(void);
+int bb_content_restore_rev(bb_shell *sh, long long rev, int confirm);   /* restore_begin (+ confirm) */
+int bb_content_undo_now(bb_shell *sh);
+int bb_content_undo_available(void);
+void bb_content_board_attention(int on);
 const char *bb_content_board_message(void);     /* the board's last create message as shown */
 /* D-1 / D-5: page header of PLAN-01 (subtitle: counts + sync) and PLAN-04 (breadcrumb title); 1 = title/sub set */
 int bb_content_header(bb_shell *sh, int screen, char *title, size_t tcap, char *sub, size_t scap);

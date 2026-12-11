@@ -182,19 +182,37 @@ static int live_briefs(bbf_store *s, const bbf_scope *sc, const char *cid) {
     bbf_free(j);
     return n;
 }
-/* newest content item id in scope */
-static int newest_item(bbf_store *s, const bbf_scope *sc, char id[37], char **title) {
+/* Issue #90: the item a page create made, identified by the EXACT id the create returned (never by list position: two
+ * creates in one timestamp tick order by an id tie-break). id receives that id; *title its stored title. 0 when the
+ * page has created nothing or the id is not a live content item of the scope. */
+static int created_item(bbf_store *s, const bbf_scope *sc, char id[37], char **title) {
     bbf_error e;
-    char *j = bbf_entity_list_json(s, sc, "content_item", 0, &e);
-    cJSON *a = j ? cJSON_Parse(j) : NULL, *last = a ? cJSON_GetArrayItem(a, cJSON_GetArraySize(a) - 1) : NULL;
-    cJSON *iid = last ? cJSON_GetObjectItem(last, "id") : NULL, *d = last ? cJSON_GetObjectItem(last, "data") : NULL;
-    cJSON *t = d ? cJSON_GetObjectItem(d, "title") : NULL;
-    int ok = cJSON_IsString(iid);
+    const char *cid = bb_content_last_created();
+    char *j;
+    cJSON *o, *d, *t, *iid;
+    int ok;
+    if (title) *title = NULL;
+    if (!bb_uuid_valid(cid)) return 0;
+    j = bbf_entity_get_json(s, sc, "content_item", cid, &e);
+    o = j ? cJSON_Parse(j) : NULL;
+    iid = o ? cJSON_GetObjectItem(o, "id") : NULL;
+    d = o ? cJSON_GetObjectItem(o, "data") : NULL;
+    t = d ? cJSON_GetObjectItem(d, "title") : NULL;
+    ok = cJSON_IsString(iid) && !strcmp(iid->valuestring, cid);
     if (ok) bbf_strlcpy(id, iid->valuestring, 37);
-    if (title) *title = cJSON_IsString(t) ? bbf_strdup(t->valuestring) : NULL;
-    cJSON_Delete(a);
+    if (ok && title) *title = cJSON_IsString(t) ? bbf_strdup(t->valuestring) : NULL;
+    cJSON_Delete(o);
     bbf_free(j);
     return ok;
+}
+static int count_items(bbf_store *s, const bbf_scope *sc) {
+    bbf_error e;
+    char *j = bbf_entity_list_json(s, sc, "content_item", 0, &e);
+    cJSON *a = j ? cJSON_Parse(j) : NULL;
+    int n = a ? cJSON_GetArraySize(a) : -1;
+    cJSON_Delete(a);
+    bbf_free(j);
+    return n;
 }
 /* storage-level push results (NO server): status "accepted" (exact ACK), "retry" or "rejected" for every sendable op */
 static int push_all(bbf_store *s, const bbf_scope *sc, const char *status, const char *code, int *n_out) {
@@ -311,12 +329,25 @@ int main(void) {
     /* ---- B05 titles: 500 code points of 4-byte characters and of Persian+ZWNJ, through the page's quick add */
     {
         char *t500 = rep(EMOJI, 500), *t501 = rep(EMOJI, 501), *fa500 = persian_zwnj(500), *stored = NULL, nid[37], nm[2200];
+        char t500_id[37] = "";
         CHECK_EQ_INT(bb_content_quick_add(sh, t500), BBF_OK);
-        CHECK(newest_item(wa, &s1, nid, &stored));
+        CHECK(created_item(wa, &s1, nid, &stored));                  /* Issue #90: the exact id the create returned */
         CHECK(stored && !strcmp(stored, t500));                      /* 2000 bytes, byte-exact */
+        bbf_strlcpy(t500_id, nid, sizeof t500_id);
         bbf_free(stored);
         CHECK_EQ_INT(bb_content_quick_add(sh, fa500), BBF_OK);
-        CHECK(newest_item(wa, &s1, nid, &stored));
+        CHECK(created_item(wa, &s1, nid, &stored));
+        CHECK(strcmp(nid, t500_id) != 0);                            /* Issue #90: a new item, not the previous one */
+        {   /* Issue #90 evidence only (no assertion): would the old "last list row" selection have picked this item? */
+            bbf_error le;
+            char *j = bbf_entity_list_json(wa, &s1, "content_item", 0, &le);
+            cJSON *a = j ? cJSON_Parse(j) : NULL, *last = a ? cJSON_GetArrayItem(a, cJSON_GetArraySize(a) - 1) : NULL;
+            cJSON *lid = last ? cJSON_GetObjectItem(last, "id") : NULL;
+            printf("W01B-B05 issue90: created=%s list_last=%s same=%d\n", nid, cJSON_IsString(lid) ? lid->valuestring : "-",
+                   cJSON_IsString(lid) && !strcmp(lid->valuestring, nid));
+            cJSON_Delete(a);
+            bbf_free(j);
+        }
         CHECK(stored && !strcmp(stored, fa500));
         bbf_free(stored);
         tk_frames(sh, 4);
@@ -328,10 +359,12 @@ int main(void) {
         go(sh, &st, "work/board");
         {
             char *before = NULL, n2[37];
-            newest_item(wa, &s1, n2, &before);
+            int items_before = count_items(wa, &s1);
+            created_item(wa, &s1, n2, &before);
             CHECK_EQ_INT(bb_content_quick_add(sh, t501), BBF_E_ARG);     /* refused before storage */
             CHECK_EQ_INT(bb_content_quick_add(sh, "bad \xC0\x80 text"), BBF_E_FORMAT);
-            CHECK(newest_item(wa, &s1, nid, NULL) && !strcmp(nid, n2));  /* nothing was written */
+            CHECK(created_item(wa, &s1, nid, NULL) && !strcmp(nid, n2));  /* nothing was written (no new create) */
+            CHECK_EQ_INT(count_items(wa, &s1), items_before);             /* Issue #90: and no item was added at all */
             tk_frames(sh, 3);
             CHECK(tree_has(sh, bb_t(sh, "cnt.text_invalid")));          /* plain-language reason */
             CHECK(!tree_has_raw_status(sh));
@@ -510,6 +543,7 @@ int main(void) {
             CHECK_EQ_INT(update(wa, &s1, "brief", bid, rev, sha, data), BBF_OK);
             bbf_free(data);
         }
+        bb_content_rev_tab(1);   /* PH03-W04-I01: the brief history is the Revisions panel's Brief tab */
         reenter(sh, &st, cid);
         CHECK(tree_has(sh, "b150"));
         CHECK(tree_has(sh, bb_t(sh, "cnt.current_rev")));

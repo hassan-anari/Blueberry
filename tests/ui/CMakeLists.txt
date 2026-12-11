@@ -185,7 +185,10 @@ if(BB_UI_NATIVE)
       bb_add_test(test_ui_publish_window ui test_ui_publish_window.c)
       target_compile_definitions(test_ui_publish_window PRIVATE BB_TEST_WORK_DIR="${CMAKE_BINARY_DIR}/test-work"
         BB_UI_WINDOW_EVIDENCE="${BB_UI_WINDOW_EVIDENCE_PUB}")
-      target_link_libraries(test_ui_publish_window PRIVATE cui::cui bb_dep_cjson bb_dep_miniz)
+      # PH07-PUB-INT01: the duplicate-resolution capture needs pre-I02 duplicate drafts, written through the labelled
+      # storage test hook (bb_stg_test_legacy_stage_writes), exactly as test_pub_boundary does
+      target_include_directories(test_ui_publish_window PRIVATE ${CMAKE_SOURCE_DIR}/src/storage)
+      target_link_libraries(test_ui_publish_window PRIVATE bb_storage_testhooks ${BB_STORAGE_SQLITE_TARGET} cui::cui bb_dep_cjson bb_dep_miniz)
       set_tests_properties(test_ui_publish_window PROPERTIES TIMEOUT 900)
       # PH03-W03-A populated PLAN-02 on the REAL Win32 window (engineering evidence: screenshots + UIA, not G-OWNER)
       set(BB_UI_WINDOW_EVIDENCE_W03A ${CMAKE_BINARY_DIR}/ui-window-w03a)

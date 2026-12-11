@@ -14,7 +14,7 @@
 #include "bbf/bbf_storage.h"
 #include "bbf/bbf_storage_ext.h"
 #include "bbf/bbf_storage_sync.h"
-#include "../../src/storage/bb_stg_policy.h"
+#include "../../src/storage/bb_stg_policy.h"   /* bb_store_set_authority; bb_stg_test_legacy_stage_writes (labelled fixture) */
 #include "miniz.h"
 #include <cJSON.h>
 #include <stdlib.h>
@@ -111,7 +111,7 @@ static void prepare(bb_shell *sh, int index, void *user) {
     }
 }
 
-static char r_reel[64], r_img[64], r_car[64], r_plan[64], r_linked[64];
+static char r_reel[64], r_img[64], r_car[64], r_plan[64], r_linked[64], r_dup[64], r_tags[64];
 
 int main(void) {
     bbf_error e;
@@ -121,7 +121,7 @@ int main(void) {
     bbf_paths p;
     bbf_store_config sc;
     char root[600], media[700], wsa[37], wsb[37], a1[37], b1[37], reel[37], img[37], car[37], lk[37];
-    char vid[37], png1[37], png2[37], png3[37], lpng[37], path[800], path2[800];
+    char vid[37], png1[37], png2[37], png3[37], lpng[37], path[800], path2[800], dup[37], tagc[37], tpng[37];
     int rc;
 
     setvbuf(stdout, NULL, _IONBF, 0);
@@ -194,6 +194,29 @@ int main(void) {
         CHECK_EQ_INT(draft(g_wa, &g_sa, car, BB_PUB_FMT_CAROUSEL, "\xD8\xAC\xD9\x86\xDA\xAF\xD9\x84 \xD8\xAF\xD8\xB1 \xD8\xA8\xD9\x87\xD8\xA7\xD8\xB1", "hyrcanian", as, 2), BBF_OK);
     }
     CHECK_EQ_INT(remove(path2), 0);   /* an unavailable asset: the file is gone from this device */
+    /* PH07-PUB-INT01 D: a feed post whose tag line starts with a Persian tag (mixed Persian/English hashtags) */
+    CHECK_EQ_INT(item(g_wa, &g_sa, "Mixed hashtags (Persian first)", "image", tagc), BBF_OK);
+    snprintf(path, sizeof path, "%s\\hashtags-4x5.png", media);
+    CHECK_EQ_INT(write_png(path, 1080, 1350, 1), 0);
+    attach(tagc, "image", path, tpng);
+    {
+        const char *as[1] = { tpng };
+        CHECK_EQ_INT(draft(g_wa, &g_sa, tagc, BB_PUB_FMT_IMAGE, "\xD8\xB3\xD9\x81\xD8\xB1 \xD8\xA8\xD9\x87 \xD8\xAC\xD9\x86\xDA\xAF\xD9\x84",
+                           "\xD8\xB7\xD8\xA8\xDB\x8C\xD8\xB9\xD8\xAA\xDA\xAF\xD8\xB1\xD8\xAF\xDB\x8C,travel,kooch", as, 1), BBF_OK);
+    }
+    /* PH07-PUB-INT01 C: pre-I02 duplicate drafts of one content item (labelled fixture: storage now refuses a second
+     * live draft, so they are written through the legacy-writer test hook); the composer lists them for resolution */
+    CHECK_EQ_INT(item(g_wa, &g_sa, "Duplicated drafts (written on two devices)", "reel", dup), BBF_OK);
+    {
+        static const char *const caps[] = { "Draft written on the laptop: autumn road trip, three stops.",
+                                            "Draft written in the studio: autumn road trip, final cut.",
+                                            "\xD9\xBE\xDB\x8C\xD8\xB4\xE2\x80\x8C\xD9\x86\xD9\x88\xDB\x8C\xD8\xB3 \xD9\x85\xD9\x88\xD8\xA8\xD8\xA7\xDB\x8C\xD9\x84: \xD8\xB3\xD9\x81\xD8\xB1 \xD9\xBE\xD8\xA7\xDB\x8C\xDB\x8C\xD8\xB2\xDB\x8C",
+                                            "Draft from the old build: road trip teaser." };
+        int i;
+        bb_stg_test_legacy_stage_writes(g_wa, 1);
+        for (i = 0; i < 4; i++) CHECK_EQ_INT(draft(g_wa, &g_sa, dup, BB_PUB_FMT_REEL, caps[i], "roadtrip", NULL, 0), BBF_OK);
+        bb_stg_test_legacy_stage_writes(g_wa, 0);
+    }
 
     /* ---- workspace B: a draft written while local, then the workspace is linked (drafts read-only, PUB-CR-01) */
     g_ctx.workspace = g_wb;
@@ -219,6 +242,8 @@ int main(void) {
     snprintf(r_car, sizeof r_car, "publish/%s", car);
     snprintf(r_plan, sizeof r_plan, "work/content/%s", reel);
     snprintf(r_linked, sizeof r_linked, "publish/%s", lk);
+    snprintf(r_dup, sizeof r_dup, "publish/%s", dup);
+    snprintf(r_tags, sizeof r_tags, "publish/%s", tagc);
     {
         static bb_selftest_shot shots[] = {
             { NULL, 0, 0, 1600, 1000, 0, 0, 1, "PUB-SOC-03_reel" },
@@ -235,6 +260,12 @@ int main(void) {
             { "SOC-02", 0, 0, 1600, 1000, 0, 0, 1, "PUB-SOC-02_local-drafts" },
             { "SOC-02", 1, 1, 1280, 720, 0, 0, 0, "PUB-SOC-02_local-drafts" },
             { NULL, 0, 0, 1600, 1000, 0, 0, 1, "PUB-PLAN-04_publish-entry" },
+            /* PH07-PUB-INT01: duplicate-draft resolution (every draft listed, one Keep per row) and the mixed hashtag line */
+            { NULL, 0, 0, 1600, 1000, 0, 0, 1, "PUB-SOC-03_duplicate-resolution" },
+            { NULL, 1, 1, 1600, 1000, 0, 0, 0, "PUB-SOC-03_duplicate-resolution" },
+            { NULL, 0, 1, 1280, 720, 0, 0, 0, "PUB-SOC-03_duplicate-resolution" },
+            { NULL, 0, 0, 1600, 1000, 0, 0, 1, "PUB-SOC-03_hashtags-fa-first" },
+            { NULL, 1, 1, 1600, 1000, 0, 0, 0, "PUB-SOC-03_hashtags-fa-first" },
             { NULL, 0, 0, 1600, 1000, 0, 0, 1, "PUB-SOC-03_linked-readonly" },
             { NULL, 1, 1, 1600, 1000, 0, 0, 0, "PUB-SOC-03_linked-readonly" },
         };
@@ -244,8 +275,10 @@ int main(void) {
         shots[7].route = shots[8].route = r_img;
         shots[9].route = shots[10].route = r_car;
         shots[13].route = r_plan;
-        shots[14].route = shots[15].route = r_linked;
-        g_linked_from = 14;
+        shots[14].route = shots[15].route = shots[16].route = r_dup;
+        shots[17].route = shots[18].route = r_tags;
+        shots[19].route = shots[20].route = r_linked;
+        g_linked_from = 19;
         snprintf(dir, sizeof dir, "%s", BB_UI_WINDOW_EVIDENCE);
         _mkdir(dir);
         _putenv_s("BB_UI_SELFTEST", "1");

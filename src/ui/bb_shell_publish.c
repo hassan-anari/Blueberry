@@ -43,8 +43,9 @@ typedef struct pub_view {
     int nassets, assets_total, assets_rc;
     bb_pub_draft draft;
     int draft_rc;
-    bb_pub_draft_ref dups[BB_PUB_DUP_MAX];   /* QA-M1: the live drafts when there is more than one */
+    bb_pub_draft_ref *dups;          /* QA-M1: the live drafts when there is more than one (INT01: all of them, owned) */
     int ndups;
+    int rec_rc, rec_examined;        /* INT01 C: last bounded recovery scan of this workspace/brand */
     bb_hist_row hist[BB_HIST_MAX];
     int nhist, hist_total, hist_rc;
     /* editor: ed is what the user sees; base_f the draft head it started from (edit_rev 0: no draft yet) */
@@ -105,6 +106,13 @@ static void scope_check(const bb_content_service *s) {
     v->gen = g;
     bbf_strlcpy(v->ws, s->workspace_id, sizeof v->ws);
     bbf_strlcpy(v->brand, s->brand_id, sizeof v->brand);
+    /* PH07-PUB-INT01 C: bounded recovery disposition of pre-I02 registry rows, once per opened workspace/brand (stat only,
+     * at most BB_PUB_RECOVERY_BATCH rows, never deletes a row or a file). Only in a local workspace (the write gate). */
+    if (s->available && bb_pub_write_block(s) == NULL) {
+        bbf_error e;
+        memset(&e, 0, sizeof e);
+        v->rec_rc = bb_pub_recovery_scan(s, BB_PUB_RECOVERY_BATCH, &v->rec_examined, &e);
+    }
 }
 
 /* plain-language status for the user; the status name and storage message go to the log */
@@ -209,9 +217,12 @@ static void load(bb_shell *sh, const bb_content_service *s, const char *id, int 
     else {
         v->draft_rc = bb_pub_draft_find(j, id, &v->draft) == 0 ? BBF_OK : BBF_E_FORMAT;
         v->ndups = 0;
-        if (v->draft.live_count > 1) {   /* QA-M1: listed for the user's choice, never resolved silently */
-            int n = bb_pub_drafts_of(j, id, v->dups, BB_PUB_DUP_MAX);
-            v->ndups = n < 0 ? 0 : n;
+        bbf_free(v->dups);
+        v->dups = NULL;
+        if (v->draft.live_count > 1) {   /* QA-M1: listed for the user's choice, never resolved silently; INT01: never truncated */
+            int n = bb_pub_drafts_of(j, id, NULL, 0);
+            if (n > 0 && (v->dups = (bb_pub_draft_ref *)bbf_alloc(sizeof *v->dups * (size_t)n)) != NULL)
+                v->ndups = bb_pub_drafts_of(j, id, v->dups, n) == n ? n : 0;
         }
         bbf_free(j);
     }
@@ -586,19 +597,40 @@ static void ensure_texture(bb_shell *sh, pub_view *v) {
 
 /* PUB-F01: the published text as paragraphs (split at line breaks, bytes unchanged), each its own cui_text with
  * CUI_DIRECTION_AUTO, i.e. CUI's first-strong rule (UAX #9 P2/P3) applied PER PARAGRAPH: a Persian line is RTL, the next
- * English or hashtag line LTR, whatever the UI locale. An empty paragraph keeps its blank line. The logical text, the
- * saved draft and the clipboard text (bb_pub_publish_text) are not touched. */
+ * English line LTR, whatever the UI locale. An empty paragraph keeps its blank line.
+ * PH07-PUB-INT01 D: a hashtag paragraph is NOT one UAX #9 paragraph and is never forced LTR. Each tag is an isolated
+ * directional unit: its own text run (a separate CUI bidi paragraph, so a neighbouring tag cannot reorder it or move its
+ * '#'), placed in a wrapping row whose direction is the paragraph's own first-strong direction (CUI mirrors a row's
+ * horizontal layout). "#<fa> #travel #kooch" therefore reads right to left with every tag intact; an English-first line
+ * reads left to right. The logical text, the saved draft and the clipboard text (bb_pub_publish_text) are not touched:
+ * the units are exact byte slices of the paragraph. */
 static void preview_text(bb_shell *sh, const char *id, const char *text, float size, cui_color color) {
     cui_ctx *ui = sh->ui;
-    bb_pub_para pp[40];
-    int n = bb_pub_paragraphs(text, pp, 40), i;
+    bb_pub_para pp[40], tu[BB_PUB_HASHTAG_MAX + 8];
+    int n = bb_pub_paragraphs(text, pp, 40), i, k;
     cui_column(ui, .width = CUI_FILL, .gap = 0, .id = id) {
         for (i = 0; i < n; i++) {
             char line[420];
-            int len = pp[i].len < (int)sizeof line - 1 ? pp[i].len : (int)sizeof line - 1;
+            int len = pp[i].len < (int)sizeof line - 1 ? pp[i].len : (int)sizeof line - 1, nt;
             memcpy(line, text + pp[i].off, (size_t)len);
             line[len] = 0;
             if (!len) { cui_box(ui, .width = CUI_FILL, .height = CUI_PX(size * 0.6f)) {} continue; }
+            nt = bb_pub_hashtag_units(line, len, tu, (int)(sizeof tu / sizeof tu[0]));
+            if (nt > 0) {
+                int d = bb_text_auto_dir(line);
+                char rid[64];
+                snprintf(rid, sizeof rid, "%s-tags-%d", id, i);
+                cui_row(ui, .width = CUI_FILL, .wrap = true, .gap = size * 0.3f, .id = rid,
+                        .direction = d == 1 ? CUI_DIRECTION_RTL : d == 0 ? CUI_DIRECTION_LTR : CUI_DIRECTION_INHERIT) {
+                    for (k = 0; k < nt; k++) {
+                        char tag[420];
+                        memcpy(tag, line + tu[k].off, (size_t)tu[k].len);
+                        tag[tu[k].len] = 0;
+                        cui_text(ui, tag, .size = size, .color = color, .direction = CUI_DIRECTION_AUTO);
+                    }
+                }
+                continue;
+            }
             cui_text(ui, line, .size = size, .color = color, .direction = CUI_DIRECTION_AUTO, .width = CUI_FILL);
         }
     }
@@ -931,10 +963,13 @@ static void banners(bb_shell *sh, const bb_content_service *s, pub_view *v) {
                              .color = bb_c(sh, BB_ROLE_TEXT), .direction = CUI_DIRECTION_AUTO, .width = CUI_FILL);
                     cui_text(ui, meta, .size = 12, .color = bb_c(sh, BB_ROLE_TEXT_MUTED));
                 }
+                /* INT01: one id scope per row, so every "Keep this draft" button is its own control (same label) */
+                cui_push_id_int(ui, i);
                 if (cui_button(ui, bb_t(sh, "pub.dup.keep"), .variant = CUI_BUTTON_OUTLINE, .size = CUI_SIZE_SM, .disabled = !can,
                                .tooltip = !can ? bb_t(sh, bb_pub_write_block(s) ? bb_pub_write_block(s) : "pub.dup.too_many") : NULL))
                     keep_draft(sh, s, i);
                 bb_a11y(sh, 0, CUI_A11Y_BUTTON, bb_t(sh, "pub.dup.keep"), v->dups[i].excerpt, can ? 0u : CUI_A11Y_DISABLED);
+                cui_pop_id(ui);
             }
         }
         bb_panel_end(sh);
@@ -1241,6 +1276,9 @@ void bb_publish_reset_view(void) {
     bb_pub_draft_free(&v->draft);
     bb_pub_autosave_free(&v->as);
     bbf_free(v->rows);
+    bbf_free(v->dups);
+    v->dups = NULL;
+    v->ndups = 0;
     v->tex = 0;   /* textures belong to the shell that drew them; a test destroys its shell itself */
     g_pv_init = 0;
 }
@@ -1284,6 +1322,7 @@ unsigned bb_publish_count(int which) {
     }
 }
 int bb_publish_dup_count(void) { return PV()->ndups; }
+int bb_publish_recovery_examined(void) { return PV()->rec_rc == BBF_OK ? PV()->rec_examined : -1; }
 int bb_publish_keep_draft(bb_shell *sh, int idx) { return keep_draft(sh, bb_content_svc(), idx); }
 int bb_publish_asset_state(const char *asset_id) { bb_pub_asset *a = asset_by_id(PV(), asset_id); return a ? a->av : -1; }
 const char *bb_publish_draft_id(void) { return PV()->draft.present ? PV()->draft.id : ""; }

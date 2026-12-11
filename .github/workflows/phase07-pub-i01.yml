@@ -9,6 +9,10 @@ name: phase07-pub-i01
 #    and the evidence (logs, junit, screenshots, UIA walks, manifests, hashes). They never share an archive.
 # PH07-PUB-I02 adds test_pub_boundary (sync exclusion of local-only publication records, atomic attach with injected
 # failures / crashes / disk full, one live draft per content, per-paragraph preview direction, bounded tile names).
+# PH07-PUB-INT01 (forward-integrated on phase03/integration) extends it: admitted asset registration unchanged + explicit
+# publication ownership marker, structural reference boundaries, hash outside the write lock, bounded recovery of pre-I02
+# rows, uncapped duplicate resolution (40 drafts), hashtag units; and window captures of the duplicate resolution and of
+# a Persian-first hashtag line (21 captures).
 # Same pinned MSYS2 installer, locked toolchain (tools/ci/msys2-ucrt64.lock) and dependency lock as phase03-build.yml.
 # No release, signing, secrets, server, providers, Instagram, network publishing or deployment.
 on:
@@ -102,16 +106,19 @@ jobs:
             --output-junit "$PWD/evidence/ctest-pub-junit.xml" 2>&1 | tee evidence/ctest-pub.log
           rc=${PIPESTATUS[0]}
           set -e
-          grep -E "PASS test_|FAIL test_|ui selftest|ui_publish|pub_boundary|PUB-T[0-9]+|PB-[A-Z0-9]+|crash at|FI after|FI before|disk full:|process race|tests passed" evidence/ctest-pub.log | sed 's/^[0-9]*: //' | tee evidence/pub_summary.txt
+          grep -E "PASS test_|FAIL test_|ui selftest|ui_publish|pub_boundary|PUB-T[0-9]+|PB-[A-Z0-9]+|INT01-[A-Z]|crash at|FI after|FI before|disk full:|process race|tests passed" evidence/ctest-pub.log | sed 's/^[0-9]*: //' | tee evidence/pub_summary.txt
           n=$(grep -c '<testcase' evidence/ctest-pub-junit.xml || true); echo "pub_testcases=$n" | tee -a evidence/pub_summary.txt
           test "$n" = 7 || { echo "::error::expected 7 PUB-I01/I02 suites, got $n"; exit 1; }
           np=$(ls evidence/ui-window-pub/*.png 2>/dev/null | wc -l); echo "ui_window_pub_png=$np" | tee -a evidence/pub_summary.txt
           nu=$(ls evidence/ui-window-pub/uia_*.tsv 2>/dev/null | wc -l); echo "ui_window_pub_uia=$nu" | tee -a evidence/pub_summary.txt
           nh=$(ls evidence/ui/PUB_*.png 2>/dev/null | wc -l); echo "ui_headless_pub_png=$nh" | tee -a evidence/pub_summary.txt
-          for m in "PUB-T01 done" "PUB-T02 done" "PUB-T03 done" "PUB-T04 done" "PUB-T05 done" "PUB-T06 done" "PUB-T07 done" "PUB-T07b done" "PUB-T08 done" "PUB-T09 done" "PUB-T10 done" "PUB-T11 done" "PUB-T12 done" "PUB-T13 done" "PB-B1 01-03 done" "PB-B1 04 done" "PB-B1 05-06 done" "PB-B2 refusals + duplicates done" "PB-B2 orphan adoption done" "PB-B2 crash + disk full done" "PB-M1 race done" "PB-M1 resolution done" "PB-F01 done" "PB-F02 done"; do
+          for m in "PUB-T01 done" "PUB-T02 done" "PUB-T03 done" "PUB-T04 done" "PUB-T05 done" "PUB-T06 done" "PUB-T07 done" "PUB-T07b done" "PUB-T08 done" "PUB-T09 done" "PUB-T10 done" "PUB-T11 done" "PUB-T12 done" "PUB-T13 done" "PB-B1 01-03 done" "PB-B1 04 done" "PB-B1 05-06 done" "PB-B2 refusals + duplicates done" "PB-B2 orphan disposition done" "PB-B2 crash + disk full done" "PB-M1 race done" "PB-M1 resolution done" "PB-F01 done" "PB-F02 done" "INT01-A admitted registrations + ownership done" "INT01-A2 admitted content-id row never adopted done" "INT01-C hash outside the lock done" "INT01-C recovery disposition done"; do
             grep -q "$m" evidence/ctest-pub.log || { echo "::error::marker '$m' missing"; rc=1; }
           done
-          test "$np" -ge 16 || { echo "::error::expected >= 16 window captures, got $np"; rc=1; }
+          test "$np" -ge 21 || { echo "::error::expected >= 21 window captures, got $np"; rc=1; }
+          for c in PUB-SOC-03_duplicate-resolution PUB-SOC-03_hashtags-fa-first; do
+            ls evidence/ui-window-pub/*"$c"*.png >/dev/null 2>&1 || { echo "::error::capture $c missing"; rc=1; }
+          done
           exit $rc
       - name: Smoke + native self-test (shipped shell, no workspace)
         if: always()

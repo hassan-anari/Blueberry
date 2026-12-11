@@ -321,6 +321,7 @@ void bb_publish_restore_now(void);
 unsigned bb_publish_count(int which);   /* 0 saves 1 refusals 2 copies 3 opens 4 attaches 5 autosaves 6 recovered */
 int bb_publish_asset_state(const char *asset_id);
 int bb_publish_dup_count(void);                      /* QA-M1: live drafts listed for resolution (0 when one or none) */
+int bb_publish_recovery_examined(void);              /* INT01 C: rows the last bounded recovery scan examined (-1 failed) */
 int bb_publish_keep_draft(bb_shell *sh, int idx);    /* QA-M1: the "Keep this draft" action of row idx */
 const char *bb_publish_draft_id(void);
 long long bb_publish_draft_rev(void);

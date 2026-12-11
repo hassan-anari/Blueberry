@@ -126,7 +126,11 @@ static int setting_put(bbf_store *s, const char *k, const char *v, bbf_error *er
 #define AUTH_KEY BB_AUTHORITY_NS "v1"
 #define CLOCK_KEY BB_AUTHORITY_NS "clock"   /* R01 B-2: highest device time seen with a cached authority (rollback detection) */
 
-int bb_stg_setting_reserved(const char *key) { return key && !strncmp(key, BB_AUTHORITY_NS, strlen(BB_AUTHORITY_NS)); }
+/* "authority/" (R01 B-2) and, PH07-PUB-INT01, "pubown/" (publication ownership + recovery records, bb_storage_pub.h)
+ * are managed only by storage's own entry points */
+int bb_stg_setting_reserved(const char *key) {
+    return key && (!strncmp(key, BB_AUTHORITY_NS, strlen(BB_AUTHORITY_NS)) || !strncmp(key, "pubown/", 7));
+}
 
 static void jstr(sqlite3 *db, const char *json, const char *path, char *out, size_t cap) {
     char *v = bb_stg_query_json(db, "SELECT json_extract(?1, ?2)", "ss", json, path);
@@ -368,6 +372,12 @@ static int q_exists(bbf_store *s, const char *sql, const char *fmt, const char *
     sqlite3_finalize(st);
     return found;
 }
+static int json_ok(bbf_store *s, const char *json) {
+    char *v = bb_stg_query_json(s->db, "SELECT json_valid(?1)", "s", json);
+    int yes = v && !strcmp(v, "1");
+    bbf_free(v);
+    return yes;
+}
 static int data_is_pub_draft(bbf_store *s, const char *json) {
     char *v = json ? bb_stg_query_json(s->db, "SELECT json_extract(?1,'$.schema')", "s", json) : NULL;
     int yes = v && !strcmp(v, BB_STG_PUB_DRAFT_SCHEMA);
@@ -380,32 +390,45 @@ int bb_stg_local_only(bbf_store *s, const char *kind, const char *id, const char
         return data_is_pub_draft(s, data_json) ||
                q_exists(s, "SELECT 1 FROM entity_revision WHERE kind='document' AND id=?1 AND json_extract(data,'$.schema')=?2 LIMIT 1",
                         "ss", id, BB_STG_PUB_DRAFT_SCHEMA, NULL, NULL);
-    if (!strcmp(kind, "asset"))
-        return q_exists(s, "SELECT 1 FROM asset WHERE id=?1 AND workspace_id=?2", "ss", id, s->id, NULL, NULL);
+    if (!strcmp(kind, "asset"))   /* INT01: the stored publication ownership marker, never the registry row alone */
+        return q_exists(s, "SELECT 1 FROM workspace_setting WHERE k='pubown/asset/'||?1", "s", id, NULL, NULL, NULL);
     return 0;
 }
-/* a synchronisable revision must not name a local-only entity (it would dangle on every other device) */
+/* a synchronisable revision must not REFERENCE a local-only entity (it would dangle on every other device). INT01:
+ * structural (BB_STG_REF_TREE / BB_STG_REF_COND over the schemas' reference fields), never a substring search */
 static int references_local_only(bbf_store *s, const char *self_id, const char *data_json) {
-    return data_json && q_exists(s, "SELECT 1 FROM entity_head lo WHERE lo.workspace_id=?1 AND lo.id<>?2 AND instr(?3, lo.id) > 0 AND "
-                                    BB_STG_LOCAL_ONLY_SQL("lo.kind", "lo.id", "lo.workspace_id") " LIMIT 1",
-                                 "sss", s->id, self_id ? self_id : "", data_json, NULL);
+    sqlite3_stmt *st;
+    int rc;
+    if (!data_json || !json_ok(s, data_json)) return 0;   /* malformed data is refused by validation, not here */
+    st = bb_stg_prep(s->db, "SELECT 1 FROM" BB_STG_REF_TREE("?3", "rt") "JOIN entity_head lo ON lo.id=rt.atom"
+                            " WHERE " BB_STG_REF_COND("?3", "rt") " AND lo.workspace_id=?1 AND lo.id<>?2 AND "
+                            BB_STG_LOCAL_ONLY_SQL("lo.kind", "lo.id", "lo.workspace_id") " LIMIT 1",
+                     "sss", s->id, self_id ? self_id : "", data_json);
+    rc = st ? sqlite3_step(st) : SQLITE_ERROR;
+    sqlite3_finalize(st);
+    return rc != SQLITE_DONE;   /* a reference, or a query that cannot answer: fail closed */
 }
 int bb_stg_local_dependency_check(bbf_store *s, bbf_error *err) {
-    char *hit;
+    sqlite3_stmt *st;
+    char hit[200];
+    int rc;
     if (!s || s->schema < BB_STG_SCHEMA_SYNC) return BBF_OK;
-    hit = bb_stg_query_json(s->db,
+    /* INT01: STRUCTURAL references only (the schemas' reference fields), never a substring of the body */
+    st = bb_stg_prep(s->db,
         "SELECT x.kind||' '||x.id||' references '||lo.kind||' '||lo.id FROM entity_head x"
-        " JOIN entity_revision xr ON xr.kind=x.kind AND xr.id=x.id AND xr.data IS NOT NULL"
-        " JOIN entity_head lo ON lo.workspace_id=x.workspace_id AND lo.id<>x.id AND instr(xr.data, lo.id) > 0"
-        " WHERE x.workspace_id=?1 AND x.synced_rev IS NULL AND x.deleted_ms IS NULL"
+        " JOIN entity_revision xr ON xr.kind=x.kind AND xr.id=x.id AND xr.data IS NOT NULL AND json_valid(xr.data)"
+        " JOIN" BB_STG_REF_TREE("xr.data", "rt")
+        " JOIN entity_head lo ON lo.workspace_id=x.workspace_id AND lo.id<>x.id AND lo.id=rt.atom"
+        " WHERE x.workspace_id=?1 AND x.synced_rev IS NULL AND x.deleted_ms IS NULL AND " BB_STG_REF_COND("xr.data", "rt")
         " AND NOT " BB_STG_LOCAL_ONLY_SQL("x.kind", "x.id", "x.workspace_id")
         " AND " BB_STG_LOCAL_ONLY_SQL("lo.kind", "lo.id", "lo.workspace_id") " LIMIT 1", "s", s->id);
-    if (!hit) return BBF_OK;
-    {
-        int rc = refuse(err, BBF_E_STATE, "publication_local_dependency", hit);
-        bbf_free(hit);
-        return rc;
-    }
+    rc = st ? sqlite3_step(st) : SQLITE_ERROR;
+    hit[0] = 0;
+    if (rc == SQLITE_ROW) bbf_strlcpy(hit, bb_stg_col(st, 0), sizeof hit);
+    sqlite3_finalize(st);
+    if (rc == SQLITE_DONE) return BBF_OK;
+    if (rc != SQLITE_ROW) return refuse(err, BBF_E_DB, "publication_local_dependency", "the reference check could not run");
+    return refuse(err, BBF_E_STATE, "publication_local_dependency", hit);
 }
 char *bb_stg_local_only_json(bbf_store *s, const bbf_scope *sc, bbf_error *err) {
     char *out;

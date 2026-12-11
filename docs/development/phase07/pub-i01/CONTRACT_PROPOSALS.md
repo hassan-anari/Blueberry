@@ -1,7 +1,8 @@
-# PH07-PUB-I01 / I02 — contract proposals (NOT ADMITTED)
+# PH07-PUB-I01 / I02 / INT01 — contract proposals (NOT ADMITTED)
 
 These are proposals for the next coordinated contract change. Nothing here changes `contracts/v1/**`, a public header
-or a native contract version. The implementation uses only admitted functions and records; where a proposal is not
+or a native contract version. PH07-PUB-INT01 keeps both proposals NOT ADMITTED; its changes are recorded inline
+("INT01") and in "Exact remaining admission requirements" at the end of each proposal. The implementation uses only admitted functions and records; where a proposal is not
 admitted the product behaves conservatively, as stated.
 
 ## PUB-CR-01 — `blueberry.publication_draft.v1` document body (NOT ADMITTED)
@@ -31,9 +32,15 @@ admitted the product behaves conservatively, as stated.
   - While the workspace is linked or paused, every local write of a local-only entity is refused
     (`publication_local_only`, `BBF_E_UNSUPPORTED`, nothing written). The composer shows drafts read-only
     (`pub.ro.linked` / `pub.ro.unknown`, fail closed).
-  - A synchronisable write whose data names a local-only id, and a link while any never-synchronised live entity names
-    one, are refused (`publication_local_dependency`; the link stays local, nothing queued). Nothing synchronised can
-    dangle on another device.
+  - A synchronisable write whose data REFERENCES a local-only id, and a link while any never-synchronised live entity
+    references one, are refused (`publication_local_dependency`; the link stays local, nothing queued). Nothing
+    synchronised can dangle on another device. INT01: "references" is STRUCTURAL, no longer a substring search: the
+    string atoms of the reference fields of `domain.v1` and the native schemas (`asset_id`, `document_id`,
+    `transcript_id`, `content_id` members at any depth, `depends_on` items, and the `id` of a RevisionRef-shaped object
+    with `kind` + `rev`), compared by exact equality with a local-only id (`BB_STG_REF_TREE` / `BB_STG_REF_COND`,
+    `bb_stg_policy.h`). The same UUID in free text, inside an escaped JSON string, in a non-reference member or as part
+    of a longer atom is not a reference and is accepted and synchronised. A reference check that cannot run refuses
+    (fail closed).
   - Proven by `test_pub_boundary` PB-B1 01-06: link after local drafts and exports, restart before link,
     pause/resume and logout/resume, a held pre-I02 op, dependency refusal (EN/FA reason), and schema immutability. The
     push carries no draft or asset id and no `publication_draft.v1` body. Admitted content, documents and assets are
@@ -43,8 +50,8 @@ admitted the product behaves conservatively, as stated.
   between check and insert. The loser gets `publication_draft_exists` (`BBF_E_CONFLICT`, nothing written). Proven with
   two handles and with two processes started together (PB-M1 race).
 - Duplicate resolution: drafts that existed before I02 or arrived through a path the write check does not cover
-  (remote/adopt revisions) are never merged or removed silently. The composer lists them (`pub.ro.multiple` → `pub.dup.*`,
-  at most `BB_PUB_DUP_MAX` = 16) and the user keeps one. `bb_pub_draft_resolve` deletes every other draft at its exact
+  (remote/adopt revisions) are never merged or removed silently. The composer lists them (`pub.ro.multiple` → `pub.dup.*`;
+  INT01: every live draft, no cap — 40 duplicates are 40 rows, each with its own Keep control) and the user keeps one. `bb_pub_draft_resolve` deletes every other draft at its exact
   `(rev, sha256)` in ONE transaction. If a draft changed or appeared after the list was shown, the whole resolution is
   refused (`BBF_E_CONFLICT`). Deleted drafts keep their revisions in storage history (tombstone, no purge).
 - Recovery: a refused or failed write leaves the head unchanged; the autosave recovery and stale-autosave refusal of
@@ -52,51 +59,92 @@ admitted the product behaves conservatively, as stated.
 - Cross-device: none until admission. A draft exists only in the workspace database of the device that wrote it.
   Linking that workspace does not carry it, and another device of the same account never sees it. Once linked, it
   stays on this device, read-only.
-- Admission work: add `schemas/native/publication_draft.v1.json`, reader/writer profile, CI parity, server validation,
-  a migration for local-only drafts at link (upload as admitted, or keep local by explicit choice), and decide whether
-  a publication draft becomes its own EntityKind or stays a `document`. The storage uniqueness rule then needs a
-  server-side equivalent (remote/adopt revisions bypass the local write check).
+- Exact remaining admission requirements (PUB-CR-01 stays NOT ADMITTED; none of these is done by INT01):
+  1. Register `schemas/native/publication_draft.v1.json` (the body above, including the 2,200 code-point caption,
+     30 hashtags, 10 media refs and the preserve-unknown-members rule) with a reader/writer profile and contract-CI
+     parity, under a coordinated native-contract minor version decided by the contract owner.
+  2. Decide the carrier: stay a `document` (`doc_kind: caption`, schema-tagged) or become its own `EntityKind`; state the
+     schema-immutability rule (`publication_schema_immutable`) in the storage contract either way.
+  3. State the one-live-draft-per-content rule as a contract invariant AND give it a server-side equivalent, because
+     remote / adopt revisions bypass the local write check; define the conflict a second device's draft produces.
+  4. Define the link migration: when a workspace with local drafts is linked, upload them as admitted records or keep
+     them local by an explicit user choice; until then the link refuses only on a structural reference.
+  5. Admit the structural reference rule (which fields of which schemas are references) as part of the sync contract,
+     so server validation and every client agree on what "a synchronised record references a local-only one" means.
+  6. Owner GUI acceptance (G-OWNER) of SOC-02 / SOC-03, including the duplicate-resolution screen and mixed-direction
+     hashtag rendering; independent acceptance of this branch.
 
-## PUB-CR-02 — asset entity ↔ local asset registry binding (NOT ADMITTED)
+## PUB-CR-02 — publication asset ownership and the local registry binding (NOT ADMITTED)
 
 - Need: "select an existing content asset or verified export" requires knowing which local file an `asset` entity
   (fingerprint only, never a path) corresponds to on this device. `bbf_storage_ext.h` v1.1.0 has the registry
   (`bbf_asset_register/check/get_json`, path + SHA-256) but no list and no defined link to `asset` entities.
-- Current use: the composer's "Attach export file" registers the file (`bbf_asset_register`) and creates the `asset`
-  entity with the SAME id (caller-chosen id of `bbf_entity_create`) and the registry fingerprint. Verification reads
-  the registry record with the asset's id and requires registry `sha256` == `AssetData.sha256`, then re-hashes the file
-  (`bbf_asset_check deep=1`). An asset without a local record is shown "Not on this device"; a differing fingerprint
-  "Different file". No new function, no schema change.
-- Ownership (PH07-PUB-I02, QA-B2): `bb_pub_attach_export` alone creates the binding. In ONE storage transaction
-  (`bbf_tx_begin`/`bbf_tx_commit`; storage joins it with savepoints) it checks that the content item is live and in
-  scope, registers the file (`bbf_asset_register`), and creates the `asset` entity with the registry id. Either both
-  rows exist or neither does, also on an injected failure at any write boundary, a process crash at any boundary,
-  and disk full through the fault VFS (PB-B2). Storage repeats the binding check on create (`publication_asset_binding`:
-  the registry row with that id must have the same workspace, brand, content and `sha256`).
-- Refusals before anything is written, at the service AND in storage: content unknown (`NOT_FOUND`), of another brand
-  (`FORBIDDEN`), deleted (`STATE`, `publication_content_deleted`; this closes the QA service-API gap), invalid id
-  (`ARG`), linked workspace (`FORBIDDEN` write gate / storage `publication_local_only`).
-- Uniqueness and duplicates: registration with a content id is idempotent. The same file (workspace, brand, content,
-  kind, path as given, SHA-256 just computed) answers the id of its existing record, and attach reports
-  `out_existing = 1` and writes nothing new. A changed file (other SHA-256) is a new asset. If the earlier record's
-  entity was deleted, a new record is made; ids are never reused. A NULL content id keeps the v1.1.0 behaviour (a new
-  record per call).
-- Orphan recovery: an attach after I02 never leaves a registry row without its entity. A row that an interrupted
-  pre-I02 attach left behind is adopted by the next attach of the same file: its id gets its entity. It is never
-  deleted or duplicated. User media files are never written, moved or deleted.
-- Sync exclusion: an `asset` whose id has a device-local registry row in the same workspace is local-only, with the
-  same link, push, claim, write and dependency rules as PUB-CR-01. Admitted assets never match, because their registry
-  ids are storage-generated. Registry rows are never deleted, so the classification is stable.
-- Cross-device: none. The registry (path, size, mtime, SHA-256) is device-local by design, and the entity never leaves
-  the device until admission. On another device an asset would show "Not on this device". Relink across devices is
-  still undefined. `bbf_asset_relink` exists for this device only and the composer does not offer it.
-- Limitations: an orphan row of a file that is never re-attached (or changed since) stays invisible, because no
-  admitted API lists registry rows by content. The same file reached through a different path string is a separate
-  record (paths are not canonicalised). The idempotent answer for a non-NULL content id is a behaviour change of the admitted
-  v1.1.0 `bbf_asset_register` (same signature, same records); it goes into the same contract change.
-- Admission work: state the identical-id binding (or a typed reference) and its local-only status in the storage
-  contract, add a scoped registry list by content (and an explicit remove for an unattached orphan), and define relink
-  and verification across devices.
+- INT01 — admitted contract restored: `bbf_asset_register` has exactly its admitted v1.1.0 semantics again: a NEW
+  registry record per call, with or without a content id, duplicates included (the I02 change that answered the
+  existing record for a content id is reverted). A registry row alone never makes anything publication-local, and an
+  `asset` entity a caller creates with a registry id is an ordinary admitted entity (queued on link, pushed, writable
+  while linked) — exactly as on the baseline. Proven by `test_pub_boundary` INT01-A and PB-B1 03.
+- INT01 — explicit ownership class: an asset is PUBLICATION-OWNED only when storage recorded the marker
+  `workspace_setting` `pubown/asset/<id>` = `{"owner":"publication","v":1,"content_id","sha256"}`
+  (`src/storage/bb_storage_pub.h`, private). Only the dedicated publication attach (`bb_stg_pub_attach`) writes it, for
+  the NEW registry row it creates, in the same transaction as that row and the entity. An UNMARKED row is never adopted,
+  neither by the attach nor by the recovery scan: an admitted caller may have created it (`bbf_asset_register` with a
+  content id, possibly with its own `asset` entity on that id), and adopting it would attach a local-only entity to that
+  caller's id, a silent change of admitted semantics. The `pubown/` namespace is
+  reserved like `authority/`: `bbf_ws_setting_set` refuses it (`FORBIDDEN`), so no caller can forge or clear a marker.
+  Markers are never removed, so the classification is stable. `BB_STG_LOCAL_ONLY_SQL` / `bb_stg_local_only` read the
+  marker, never the registry row.
+- INT01 — the dedicated attach (`bb_stg_pub_attach`, PRIVATE storage helper, not a public API; called only by
+  `bb_pub_attach_export`): the content item is checked (unknown `NOT_FOUND`, other brand `FORBIDDEN`, deleted
+  `STATE`) before any file is read; the file is stat'ed, SHA-256 hashed and stat'ed again OUTSIDE the workspace write
+  lock; then ONE short write transaction re-checks the content item and re-verifies the file identity (size and mtime
+  equal to the hashed snapshot, which was stable across the hash) and writes, all or nothing:
+  (a) the SAME file of this content already publication-owned (MARKED row; scope, content, kind, path, SHA-256; entity
+  live): its id, `out_existing = 1`, nothing new; several matching marked rows answer the oldest (`created_ms`, id), so
+  duplicate attach is deterministic; (b) otherwise a NEW registry row + marker + `asset` entity with the same id
+  (AssetData, fingerprint only), also when an unmarked row of the same file exists: that row, its events and its sync
+  state are left exactly as they are (proven by `test_pub_boundary` INT01-A2 and PB-B2 orphan disposition). A file that changed between hash and transaction is re-hashed (at most 3 attempts), then refused
+  `STATE` `asset_changed` with nothing written. Injected failure at every boundary, a crash at every boundary in a
+  child process and disk full leave neither row nor entity (PB-B2). Storage repeats the binding check on the entity
+  create (`publication_asset_binding`).
+- INT01 — recovery of pre-I02 rows (`bb_stg_pub_recovery_scan`, bounded: at most 1..256 rows per call; the composer runs
+  it once per opened local workspace/brand with 32): every registry row with a content id, kind video|image, no
+  marker and no record yet gets ONE private disposition (`pubown/recovery/<id>`, listed by
+  `bb_stg_pub_recovery_json`) and NOTHING else: no marker, no entity, no deletion. `unowned` (an entity with its id
+  bound to the same content and SHA-256 by its history, never synchronised: left exactly as it is, an ordinary admitted
+  asset), `synchronised` (already acknowledged: left as is), `foreign` (an entity bound to another content/file: left as
+  is), `recoverable` (no entity; file present with the recorded size/mtime: re-attaching that file mints a FRESH marked
+  record, this row stays), `changed` (no entity; file differs), `unavailable` (no entity; file gone or no longer
+  local). Files are only stat'ed, outside the lock; dispositions are written in one short transaction. No row, entity
+  or user file is ever deleted.
+- INT01 — recovery rule (why nothing is adopted): adoption would be allowed only when the scan can POSITIVELY prove
+  publication origin. No stored fact does: the pre-INT01 composer attach wrote exactly a `bbf_asset_register` row and a
+  `bbf_entity_create` entity with the caller-chosen registry id, byte-for-byte what an admitted caller can write, with
+  no provenance (no marker, no distinct event, op origin or data member). A local publication draft referencing the
+  asset is not proof either (a local-only draft may reference an admitted asset). So the proof never holds and the
+  scan adopts nothing; the safe disposition is "recorded, untouched". Consequence: an asset entity a pre-INT01 build
+  (unadmitted I02 draft branch only) created stays an admitted asset and synchronises on link like any admitted asset
+  (fingerprint and display name, never the path); the user can re-attach the file to get a publication-owned record.
+- Sync exclusion: a publication-owned asset follows the PUB-CR-01 link / push / claim / write / dependency rules.
+- Cross-device: none. The registry (path, size, mtime, SHA-256) and the marker are device-local, and a publication-owned
+  entity never leaves the device until admission. On another device an asset would show "Not on this device".
+- Limitations: an unmarked pre-I02 / pre-INT01 row is never adopted, so a re-attach leaves the old row beside the new
+  marked one (one extra registry row per such file; no API lists or removes it yet). An entity a pre-INT01 build
+  created on such a row is NOT local-only any more (see the recovery rule). The same file through a different path
+  string is a separate record (paths are not canonicalised). The marker and recovery
+  records live in the device-local `workspace_setting` table (no schema migration); a backup restore keeps them.
+- Exact remaining admission requirements (PUB-CR-02 stays NOT ADMITTED; none of these is done by INT01):
+  1. State the publication ownership class in the storage contract (who may set it, that it is permanent, that it is
+     device-local) or replace the `pubown/` marker by an admitted typed field / table with a migration; reserve the
+     namespace in the contract text, not only in the implementation.
+  2. Admit (or replace) the identical-id binding of an `asset` entity to a registry row and the idempotency rule of the
+     publication attach (marked rows only; scope, content, kind, path, SHA-256; oldest wins), and state that unmarked
+     rows are never adopted (or admit a provenance record that would make adoption provable).
+  3. Add a scoped registry list by content and an explicit, user-confirmed removal of an unattached orphan record
+     (never of the file); define what the `recoverable` / `changed` / `unavailable` dispositions show to the user.
+  4. Define relink and verification across devices, and path canonicalisation for "the same file".
+  5. Decide whether publication assets synchronise (with consented upload, `object_id`) once PUB-CR-01 is admitted.
+  6. The same G-OWNER and independent acceptance gates as PUB-CR-01.
 
 ## Not proposed here (Phase 07 gates)
 

@@ -179,8 +179,10 @@ int bb_pub_asset_verify(const bb_content_service *s, bb_pub_asset *a, int deep, 
  * Refused before anything is written: a content item that is unknown, of another brand (FORBIDDEN) or deleted (STATE),
  * an invalid content id (ARG), a linked workspace (FORBIDDEN, write gate). Storage repeats these checks (bb_stg_policy).
  * Duplicate attach is deterministic: the same file (same content, kind, path and SHA-256) answers the SAME id with
- * *out_existing = 1 and writes nothing new; a registry record left without its entity by an interrupted pre-I02 attach
- * is adopted by the next attach of that file (its id gets its entity). A changed file (other SHA-256) is a new asset.
+ * *out_existing = 1 and writes nothing new (only MARKED publication-owned records are matched, PH07-PUB-INT01). An
+ * UNMARKED registry record of the same file (an admitted bbf_asset_register record, or one an interrupted pre-I02
+ * attach left behind) is never adopted: the attach makes a fresh marked record and leaves that row exactly as it is.
+ * A changed file (other SHA-256) is a new asset.
  * User media files are never written, moved or deleted. out_existing may be NULL. */
 int bb_pub_attach_export(const bb_content_service *s, const char *content_id, const char *kind, const char *path,
                          char out_id[37], int *out_existing, bbf_error *err);
@@ -190,7 +192,7 @@ void bb_pub_test_fail_at(const char *point);
 
 /* QA-M1: the live publication drafts of a content item (storage keeps at most one for new writes; drafts that existed
  * before I02 or arrived otherwise can be more). Never resolved silently: the composer lists them and the user keeps one. */
-#define BB_PUB_DUP_MAX 16                /* duplicate drafts listed for resolution (more: resolution refused, all kept) */
+/* PH07-PUB-INT01: no cap. Every live draft is listed for the user (40 duplicates are 40 choices); nothing is truncated */
 typedef struct bb_pub_draft_ref {
     char id[37];
     long long rev;
@@ -199,18 +201,31 @@ typedef struct bb_pub_draft_ref {
     char excerpt[160];               /* caption start (valid UTF-8, never cut mid code point) */
     int nmedia, format;
 } bb_pub_draft_ref;
-int bb_pub_drafts_of(const char *doc_list_json, const char *content_id, bb_pub_draft_ref *out, int cap);   /* count (>= 0) or < 0 */
+int bb_pub_drafts_of(const char *doc_list_json, const char *content_id, bb_pub_draft_ref *out, int cap);   /* TOTAL count (>= 0, may exceed cap: out holds the first cap) or < 0 */
 /* keep `keep_id`: every OTHER live draft in `others` is deleted at its exact (rev, sha256) in ONE transaction; a draft
  * that changed or appeared since the user saw the list refuses the whole resolution (CONFLICT, nothing written). The
  * deleted drafts' revisions stay in storage history (a tombstone; nothing is purged). */
 int bb_pub_draft_resolve(const bb_content_service *s, const char *content_id, const char *keep_id, const bb_pub_draft_ref *seen,
                          int nseen, bbf_error *err);
 
+/* PH07-PUB-INT01 C: bounded recovery of pre-I02 registry rows (bb_stg_pub_recovery_scan, private storage helper):
+ * at most max_rows rows per call, stat only, one private disposition each (unowned / synchronised / foreign /
+ * recoverable / changed / unavailable); nothing adopted, marked, attached or deleted. The list is private: [{"asset_id","content_id","kind","state","checked_ms"}] */
+#define BB_PUB_RECOVERY_BATCH 32
+int bb_pub_recovery_scan(const bb_content_service *s, int max_rows, int *out_examined, bbf_error *err);
+char *bb_pub_recovery_json(const bb_content_service *s, bbf_error *err);
+
 /* PUB-F01: the preview shows the published text as paragraphs, each laid out with its own first-strong direction
  * (CUI_DIRECTION_AUTO per paragraph). Splits `text` at '\n' into byte ranges [off, off+len) of the ORIGINAL bytes
  * (nothing rewritten); empty paragraphs are kept (len 0). Returns the count (<= cap). */
 typedef struct bb_pub_para { int off, len; } bb_pub_para;
 int bb_pub_paragraphs(const char *text, bb_pub_para *out, int cap);
+/* PH07-PUB-INT01 D: a HASHTAG paragraph (only '#' tokens separated by spaces/tabs, e.g. the published tag line) is laid
+ * out as isolated directional units: each tag its own first-strong text run (its '#' kept with it, logical order kept),
+ * the units placed in the paragraph's own first-strong direction (never forced LTR). Splits p[0..len) into the byte
+ * ranges of its tokens (offsets relative to p; nothing rewritten). Returns the token count (<= cap), or 0 when the
+ * paragraph is not a hashtag paragraph (any other text: the paragraph is laid out as one UAX #9 paragraph). */
+int bb_pub_hashtag_units(const char *p, int len, bb_pub_para *out, int cap);
 /* media kind from a file name extension (".mp4"/".mov" video, ".jpg"/".jpeg"/".png" image, else other) */
 int bb_pub_media_of_name(const char *name);
 #endif

@@ -7,6 +7,7 @@
 #include "bbf/bbf_storage.h"
 #include "bbf/bbf_storage_ext.h"
 #include "bbf/bbf_storage_sync.h"
+#include "../storage/bb_storage_pub.h"   /* PH07-PUB-INT01 private publication attach (not a public API) */
 #include <cJSON.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -484,14 +485,15 @@ int bb_pub_draft_resolve(const bb_content_service *s, const char *content_id, co
                          int nseen, bbf_error *err) {
     bbf_scope sc;
     bbf_store *st;
-    bb_pub_draft_ref now[BB_PUB_DUP_MAX];
+    bb_pub_draft_ref *now = NULL;
     char *j, op[37];
     const char *blk;
     int rc, n, i, k, kept = 0;
     if ((rc = scope_of(s, &sc, err))) return rc;
     st = (bbf_store *)s->store;
     if ((blk = bb_pub_write_block(s)) != NULL) return bbf_err(err, BBF_E_FORBIDDEN, "ui", "publication drafts: %s", blk);
-    if (!bb_uuid_valid(content_id) || !bb_uuid_valid(keep_id) || !seen || nseen < 2 || nseen > BB_PUB_DUP_MAX)
+    /* PH07-PUB-INT01: no cap on the choices; every live draft the user saw takes part (the list is never truncated) */
+    if (!bb_uuid_valid(content_id) || !bb_uuid_valid(keep_id) || !seen || nseen < 2)
         return bbf_err(err, BBF_E_ARG, "ui", "resolution needs the content, the kept draft and the drafts the user saw");
     for (i = 0; i < nseen; i++) if (!strcmp(seen[i].id, keep_id)) kept = 1;
     if (!kept) return bbf_err(err, BBF_E_ARG, "ui", "the kept draft is not one of those shown");
@@ -499,9 +501,11 @@ int bb_pub_draft_resolve(const bb_content_service *s, const char *content_id, co
     /* re-read inside the transaction: exactly the drafts the user saw, each at the revision shown */
     if (!(j = bbf_entity_list_json(st, &sc, "document", 0, err))) rc = err && err->code ? err->code : BBF_E_IO;
     else {
-        n = bb_pub_drafts_of(j, content_id, now, BB_PUB_DUP_MAX);
-        bbf_free(j);
+        n = bb_pub_drafts_of(j, content_id, NULL, 0);
         if (n != nseen) rc = bbf_err(err, BBF_E_CONFLICT, "ui", "the drafts changed since they were shown");
+        else if (!(now = (bb_pub_draft_ref *)bbf_alloc(sizeof *now * (size_t)n))) rc = bbf_err(err, BBF_E_INTERNAL, "ui", "out of memory");
+        else if (bb_pub_drafts_of(j, content_id, now, n) != n) rc = bbf_err(err, BBF_E_CONFLICT, "ui", "the drafts changed since they were shown");
+        bbf_free(j);
         for (i = 0; !rc && i < n; i++) {
             int same = 0;
             for (k = 0; k < nseen; k++)
@@ -509,6 +513,7 @@ int bb_pub_draft_resolve(const bb_content_service *s, const char *content_id, co
             if (!same) rc = bbf_err(err, BBF_E_CONFLICT, "ui", "the drafts changed since they were shown");
         }
     }
+    bbf_free(now);
     for (i = 0; !rc && i < nseen; i++) {
         if (!strcmp(seen[i].id, keep_id)) continue;
         rc = bbf_entity_delete(st, &sc, "document", seen[i].id, (int64_t)seen[i].rev, seen[i].sha256, op, err);
@@ -526,6 +531,25 @@ int bb_pub_paragraphs(const char *text, bb_pub_para *out, int cap) {
             if (!text[i] || n >= cap) break;
             off = i + 1;
         }
+    }
+    return n;
+}
+
+int bb_pub_hashtag_units(const char *p, int len, bb_pub_para *out, int cap) {
+    int i = 0, n = 0;
+    if (!p || len <= 0 || cap < 1) return 0;
+    while (i < len) {
+        int st;
+        while (i < len && (p[i] == ' ' || p[i] == '\t')) i++;
+        if (i >= len) break;
+        if (p[i] != '#') return 0;                       /* any other word: not a hashtag paragraph */
+        st = i;
+        while (i < len && p[i] != ' ' && p[i] != '\t') i++;
+        if (i - st < 2) return 0;                        /* a lone '#' is text */
+        if (n >= cap) return 0;                          /* more units than the caller can lay out: one paragraph */
+        out[n].off = st;
+        out[n].len = i - st;
+        n++;
     }
     return n;
 }
@@ -549,6 +573,18 @@ const char *bb_pub_write_block(const bb_content_service *s) {
     if (!strcmp(ls, "local")) return NULL;
     if (!strcmp(ls, "linked")) return "pub.ro.linked";
     return "pub.ro.unknown";   /* paused, unlinking, unknown: fail closed */
+}
+int bb_pub_recovery_scan(const bb_content_service *s, int max_rows, int *out_examined, bbf_error *err) {
+    bbf_scope sc;
+    int rc;
+    if (out_examined) *out_examined = 0;
+    if ((rc = scope_of(s, &sc, err))) return rc;
+    return bb_stg_pub_recovery_scan((bbf_store *)s->store, &sc, max_rows, out_examined, err);
+}
+char *bb_pub_recovery_json(const bb_content_service *s, bbf_error *err) {
+    bbf_scope sc;
+    if (scope_of(s, &sc, err)) return NULL;
+    return bb_stg_pub_recovery_json((bbf_store *)s->store, &sc, err);
 }
 char *bb_pub_doc_list_json(const bb_content_service *s, bbf_error *err) {
     bbf_scope sc;
@@ -682,20 +718,9 @@ static const char *base_name(const char *p) {
     for (q = p; q && *q; q++) if (*q == '/' || *q == '\\') b = q + 1;
     return b;
 }
-/* ---- PH07-PUB-I02 QA-B2 fault injection (BBF_FAULT_INJECTION test builds only; compiled out of every artifact) */
-#if defined(BBF_FAULT_INJECTION)
-static char g_fi_point[48];
-void bb_pub_test_fail_at(const char *point) { bbf_strlcpy(g_fi_point, point ? point : "", sizeof g_fi_point); }
-static int fi_hit(const char *point) {
-    if (!g_fi_point[0] || strcmp(g_fi_point, point)) return 0;
-    g_fi_point[0] = 0;   /* one shot */
-    return 1;
-}
-#else
-void bb_pub_test_fail_at(const char *point) { (void)point; }
-static int fi_hit(const char *point) { (void)point; return 0; }
-#endif
-#define FI(point) (fi_hit(point) ? bbf_err(err, BBF_E_IO, "ui", "fault injected at %s", point) : BBF_OK)
+/* ---- QA-B2 fault injection (BBF_FAULT_INJECTION test builds only; compiled out of every artifact). INT01: the attach is
+ * one storage operation, so its injection points live in storage (bb_stg_pub_test_fail_at); this forwards to them */
+void bb_pub_test_fail_at(const char *point) { bb_stg_pub_test_fail_at(point); }
 
 /* the content item a publication record binds: live, in this scope; else the refusal (nothing is written) */
 static int content_live(bbf_store *st, const bbf_scope *sc, const char *content_id, bbf_error *err) {
@@ -715,10 +740,7 @@ static int content_live(bbf_store *st, const bbf_scope *sc, const char *content_
 int bb_pub_attach_export(const bb_content_service *s, const char *content_id, const char *kind, const char *path,
                          char out_id[37], int *out_existing, bbf_error *err) {
     bbf_scope sc;
-    bbf_rev_ref ref;
     bbf_store *st;
-    char id[37], op[37], nid[37], *j, *txt = NULL;
-    cJSON *o = NULL, *d;
     const char *blk, *mime;
     int rc, existing = 0;
     if (out_id) out_id[0] = 0;
@@ -729,59 +751,16 @@ int bb_pub_attach_export(const bb_content_service *s, const char *content_id, co
     if (!bb_uuid_valid(content_id) || !kind || (strcmp(kind, "video") && strcmp(kind, "image")) || !path || !*path)
         return bbf_err(err, BBF_E_ARG, "ui", "attach export: content, kind (video|image) and a local path are required");
     if (bb_utf8_cps(base_name(path)) < 1 || bb_utf8_cps(base_name(path)) > 255) return bbf_err(err, BBF_E_ARG, "ui", "file name");
-    /* ONE canonical transaction (QA-B2): the registry record and the asset entity with the same id are written together
-     * or not at all. Storage joins it with savepoints; a failure or crash anywhere before COMMIT leaves neither. */
-    if ((rc = bbf_tx_begin(st, err)) != BBF_OK) return rc;
-    /* 0. the content item: live, of this brand (deleted / other scope / unknown are refused before anything is written) */
-    rc = content_live(st, &sc, content_id, err);
-    /* 1. the device-local registry record (path policy, size, SHA-256; idempotent for the same file of this content) */
-    if (!rc) rc = bbf_asset_register(st, &sc, content_id, kind, path, id, err);
-    if (!rc) { bbf_crash_point("pub.attach.after_register"); rc = FI("after_register"); }
-    if (!rc && !(j = bbf_asset_get_json(st, &sc, id, err))) rc = err && err->code ? err->code : BBF_E_IO;
-    else if (!rc) {
-        o = cJSON_Parse(j);
-        bbf_free(j);
-        if (!cJSON_IsObject(o) || !sha_ok(jstr(o, "sha256"))) rc = bbf_err(err, BBF_E_FORMAT, "ui", "registry record");
-    }
-    if (!rc) {   /* the same file of this content is already attached: the same id, nothing new is written */
-        char *e2 = bbf_entity_get_json(st, &sc, "asset", id, NULL);
-        if (e2) {
-            cJSON *eo = cJSON_Parse(e2);
-            const cJSON *ed = cJSON_GetObjectItemCaseSensitive(eo, "data");
-            bbf_free(e2);
-            if (!cJSON_IsObject(eo) || jstr(eo, "deleted_at") || !cJSON_IsObject(ed) || !jstr(ed, "sha256") ||
-                strcmp(jstr(ed, "sha256"), jstr(o, "sha256")) || !jstr(ed, "content_id") || strcmp(jstr(ed, "content_id"), content_id))
-                rc = bbf_err(err, BBF_E_CONFLICT, "ui", "publication_asset_binding: the asset with this id is not this file of this content");
-            else existing = 1;
-            cJSON_Delete(eo);
-        }
-    }
-    if (!rc && !existing) {
-        /* 2. the synchronisable identity shape (AssetData: fingerprint only, never the path) with the SAME id (PUB-CR-02) */
-        d = cJSON_CreateObject();
-        cJSON_AddStringToObject(d, "content_id", content_id);
-        cJSON_AddStringToObject(d, "kind", kind);
-        cJSON_AddStringToObject(d, "display_name", base_name(path));
-        cJSON_AddStringToObject(d, "sha256", jstr(o, "sha256"));
-        cJSON_AddNumberToObject(d, "size", (double)jll(o, "size"));
-        mime = ext_is(path, ".mp4") || ext_is(path, ".m4v") ? "video/mp4" : ext_is(path, ".mov") ? "video/quicktime" :
-               ext_is(path, ".png") ? "image/png" : (ext_is(path, ".jpg") || ext_is(path, ".jpeg")) ? "image/jpeg" : NULL;
-        if (mime) cJSON_AddStringToObject(d, "mime", mime);
-        else cJSON_AddNullToObject(d, "mime");
-        cJSON_AddNullToObject(d, "media_info");
-        cJSON_AddNullToObject(d, "object_id");
-        txt = cJSON_PrintUnformatted(d);
-        cJSON_Delete(d);
-        if (!txt) rc = bbf_err(err, BBF_E_INTERNAL, "ui", "asset serialisation");
-        if (!rc) { BBF_STRUCT_INIT_HEADER(ref, bbf_rev_ref, 1); rc = bbf_entity_create(st, &sc, "asset", id, txt, nid, &ref, op, err); }
-        if (!rc) { bbf_crash_point("pub.attach.after_entity"); rc = FI("after_entity"); }
-    }
-    if (txt) cJSON_free(txt);
-    cJSON_Delete(o);
-    if (!rc) rc = FI("before_commit");
-    if (rc) { bbf_tx_rollback(st); return rc; }
-    if ((rc = bbf_tx_commit(st, err)) != BBF_OK) return rc;
-    if (out_id) cpy(out_id, 37, id);
+    /* 0. the content item: live, of this brand (deleted / other scope / unknown are refused before anything is read) */
+    if ((rc = content_live(st, &sc, content_id, err))) return rc;
+    mime = ext_is(path, ".mp4") || ext_is(path, ".m4v") ? "video/mp4" : ext_is(path, ".mov") ? "video/quicktime" :
+           ext_is(path, ".png") ? "image/png" : (ext_is(path, ".jpg") || ext_is(path, ".jpeg")) ? "image/jpeg" : NULL;
+    /* PH07-PUB-INT01: the dedicated, idempotent publication attach is ONE storage operation (bb_storage_pub.h): the file
+     * is fingerprinted outside the workspace write lock, then registry row + ownership marker + asset entity with the
+     * same id (AssetData: fingerprint only, never the path) are written in one short transaction after the file identity
+     * is re-verified; all or nothing, also on a crash. bbf_asset_register keeps its admitted v1.1.0 semantics. */
+    rc = bb_stg_pub_attach(st, &sc, content_id, kind, path, base_name(path), mime, out_id, &existing, err);
+    if (rc) { if (out_id) out_id[0] = 0; return rc; }
     if (out_existing) *out_existing = existing;
     return BBF_OK;
 }

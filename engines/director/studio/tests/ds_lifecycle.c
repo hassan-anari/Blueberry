@@ -14,7 +14,8 @@
  *         "baseline":    shared-baseline build (Studio option OFF): the SAME APPROVED row admits the A1-conformant package
  *                        (PH05-DS-INT01; before it this mode expected a refusal of the engineering-only candidate)
  *   REFUSED_VERSION      optional: an earlier bb.director identity that A1 must refuse (0.8.1: 72-byte table signed as
- *                        table_min_size 64 without feature frame_info, DV-05); imported first, never activated
+ *                        table_min_size 64 without feature frame_info, DV-05): imported into a separate root and refused
+ *                        when the host resolves director_view@1
  * Output: "CASE id PASS|FAIL details" lines and "SUMMARY ds_lifecycle pass=N fail=M". */
 #if !defined(_WIN32) && !defined(_POSIX_C_SOURCE)
 #define _POSIX_C_SOURCE 200809L
@@ -377,6 +378,35 @@ static int require_view(bbf_error *e) {
     return V != NULL;
 }
 
+/* PH05-DS-INT01 (DV-05 through the real product path): an earlier identity whose signed manifest declares the base size
+ * (0.8.1: table_min_size 64, no frame_info) but whose binary returns the 72-byte A1 table is a VALID manifest (DV-01, the
+ * import succeeds) and is refused when the host resolves director_view@1 (table check, ABI-06b). Separate package root,
+ * jobs and host, all freed before the main suite: the earlier identity is never the active package of the suite's root. */
+static void a1_refusal(const char *ver) {
+    bbf_error e; bbf_trust_gate g; bbf_jobs_config jc; bbf_host_config hc; bbf_pkgmgr *pm; bbf_jobs *js = NULL; bbf_host *h = NULL;
+    char r2[1200], pk[1200], v[64]; int imp_rc = -1, act = 0; const void *t = NULL; bbf_module_inst *mi = NULL;
+    memset(&e, 0, sizeof e); v[0] = 0;
+    snprintf(r2, sizeof r2, "%s/a1_refusal", ROOT);
+    pm = open_pm(r2, &e, pk, sizeof pk);
+    if (pm && bbf_pkg_trust_add(pm, TEST_KEY_ID, TEST_PUB, "native,asset", &e) == BBF_OK) {
+        imp_rc = bbf_pkg_import(pm, CANON, "bb.director", ver, NULL, &e);
+        act = bbf_pkg_active(pm, "bb.director", v, sizeof v, NULL, 0) == 1 && !strcmp(v, ver);
+        memset(&jc, 0, sizeof jc); jc.abi = 1; jc.size = (uint32_t)sizeof jc; jc.workers = 1;
+        js = bbf_jobs_new(&jc, &e);
+        if (js && imp_rc == BBF_OK && bbf_pkg_trust_gate(pm, &g, &e) == BBF_OK) {
+            memset(&hc, 0, sizeof hc); hc.abi = 1; hc.size = (uint32_t)sizeof hc; hc.jobs = js; hc.trust = &g; hc.locale = "en";
+            h = bbf_host_new(&hc, &e);
+            if (h) { bbf_pkg_set_loaded_query(pm, is_loaded_cb, h); bbf_host_declare(h, "bb.director", "bb.director", NULL);
+                     memset(&e, 0, sizeof e); t = bbf_host_require(h, BBF_CAP_DIRECTOR_VIEW_V1, &mi, &e); }
+        }
+    }
+    t_case("A00R.a1_refuses_earlier_director_identity_at_table_check", pm && imp_rc == BBF_OK && act && h && t == NULL,
+           "import %s -> %d (manifest valid, DV-01) active %d; require director_view@1 -> %s (%s)", ver, imp_rc, act, t ? "TABLE RETURNED" : "refused", e.message);
+    if (h) { bbf_pkg_set_loaded_query(pm, NULL, NULL); bbf_host_free(h); }
+    if (pm) bbf_pkg_close(pm);
+    if (js) bbf_jobs_free(js);
+}
+
 int main(int argc, char **argv) {
     bbf_error e; bbf_jobs_config jc; bbf_trust_gate g; char msg[700], pkroot[1200], v[64], p[1400], hhost[65];
     int rc, i, baseline;
@@ -395,11 +425,8 @@ int main(int argc, char **argv) {
     rc = bbf_pkg_trust_add(g_pm, TEST_KEY_ID, TEST_PUB, "native,asset", &e);
     t_case("H002.test_trust_key_added", rc == BBF_OK, "%s", e.message);
     if (argc == 8) {
-        /* PH05-DS-INT01 (DV-05 through the real package manager): the earlier identity is refused by the A1 table check
-         * and never becomes active; the A1-conformant DIR_VERSION is imported after it */
-        rc = imp("bb.director", argv[7], msg, sizeof msg);
-        t_case("A00R.a1_refuses_earlier_director_identity", rc != BBF_OK && strstr(msg, "director_view@1") && bbf_pkg_active(g_pm, "bb.director", v, sizeof v, NULL, 0) != 1,
-               "import bb.director %s -> %d (%s)", argv[7], rc, msg);
+        /* PH05-DS-INT01 (DV-05 through the real package manager and host): see a1_refusal() */
+        a1_refusal(argv[7]);
     }
     rc = imp("bb.director", DV, msg, sizeof msg);
     if (baseline) {

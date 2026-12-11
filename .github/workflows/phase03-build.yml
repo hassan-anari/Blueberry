@@ -40,6 +40,7 @@ on:
       - "src/**"
       - "tests/**"
       - "tools/ci/**"
+      - "assets/i18n/**"   # PH08-ANL-I01: the catalogs are compiled into the executable (bb_ui_gen)
       - ".github/workflows/phase03-build.yml"
   pull_request:
     branches: [phase03/integration, main]
@@ -51,6 +52,7 @@ on:
       - "src/**"
       - "tests/**"
       - "tools/ci/**"
+      - "assets/i18n/**"   # PH08-ANL-I01: the catalogs are compiled into the executable (bb_ui_gen)
       - ".github/workflows/phase03-build.yml"
 
 concurrency:

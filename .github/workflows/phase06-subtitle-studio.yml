@@ -181,7 +181,21 @@ jobs:
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBB_FETCH_DEPS=ON -DBB_BUILD_TESTS=ON -DBB_WERROR=OFF -DBB_ENG_SUBTITLE_STUDIO=ON \
             -DBB_DEPS_DIR="$PWD/deps-cache" -DCMAKE_C_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=undefined" \
             -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined" > san-ev/configure.log 2>&1
-          cmake --build build --target ss_studio_ui -j4 > san-ev/build.log 2>&1
+          cmake --build build --target ss_studio_ui ss_tref_conformance -j4 > san-ev/build.log 2>&1
+      - name: PR #115 shared transcript fixtures - verbatim identity + consumer conformance under ASan + UBSan (I03 D)
+        run: |
+          set -euo pipefail
+          # the vendored fixtures are byte-identical to PR #115 head 0f2baeff (git blob ids), never edited here
+          git fetch --no-tags --depth=1 origin 0f2baeff37d6785d6c0613b9a8a89e61d67e0095
+          F=tests/subtitle_studio/fixtures/transcript_pr115
+          while read -r name blob; do
+            up=$(git rev-parse "0f2baeff37d6785d6c0613b9a8a89e61d67e0095:contracts/v1/fixtures/transcript/$name")
+            here=$(git hash-object "$F/$name")
+            echo "$name pinned=$blob pr115=$up vendored=$here" | tee -a san-ev/tref_fixture_identity.txt
+            test "$up" = "$blob" && test "$here" = "$blob"
+          done < "$F/GIT_BLOBS"
+          ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=1 \
+            ./build/ss_tref_conformance "$F" | tee san-ev/ss_tref_conformance.txt
       - name: Functional suite under ASan + UBSan + LSan
         run: |
           set -uo pipefail
@@ -260,9 +274,13 @@ jobs:
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBB_WERROR=ON -DBB_FETCH_DEPS=ON -DBB_BUILD_TESTS=ON \
             -DBB_ASSERTS=OFF -DBB_FAULT_INJECTION=OFF -DBB_ENG_SUBTITLE_STUDIO=ON -DBB_DEPS_DIR="$PWD/deps-cache" \
             -DBB_SOURCE_SHA=$BB_SHA -DCMAKE_EXE_LINKER_FLAGS="-static" 2>&1 | tee evidence/configure.log
-          cmake --build build --target blueberry ss_studio_ui -j4 2>&1 | tee evidence/build.log
+          cmake --build build --target blueberry ss_studio_ui ss_tref_conformance -j4 2>&1 | tee evidence/build.log
           cp build/stage/Blueberry/BUILD_CONFIG.txt evidence/build_config.txt
           grep -q "engineering_subtitle_studio=1" evidence/build_config.txt
+      - name: Shared transcript conformance (PR #115 fixtures, I03 D) on Windows x64
+        run: |
+          set -euo pipefail
+          ./build/ss_tref_conformance.exe tests/subtitle_studio/fixtures/transcript_pr115 | tee evidence/ss_tref_conformance.txt
       - name: Functional suite ss_studio_ui (SS-01..SS-09, real host, canonical packages) + real Win32 captures
         id: suite
         continue-on-error: true

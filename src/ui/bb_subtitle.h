@@ -78,7 +78,8 @@ typedef struct bb_ss_tpl {
     char def_fill[16]; double def_size; int def_weight; int has_stroke, has_shadow, has_background;
     char desc_en[300], desc_fa[400];
 } bb_ss_tpl;
-typedef struct bb_ss_proj { char id[37], content_id[37], title[200], tpl[100]; long long rev; int words; int parts; } bb_ss_proj;
+typedef struct bb_ss_proj { char id[37], content_id[37], title[200], tpl[100]; long long rev; int words; int parts;
+                           int legacy; /* 0 subtitle_project.v1 + transcript_ref, 1 D-SS-01 A, 2 D-SS-02 parts (read-only) */ } bb_ss_proj;
 typedef struct bb_ss_orphan { char word_id[16], field[16]; } bb_ss_orphan;
 
 typedef struct bb_ss {
@@ -105,8 +106,15 @@ typedef struct bb_ss {
     char save_reason_key[64];        /* i18n key of the last refused save's reason ("" none) */
     int save_demoted;                /* the last save moved approved content back to review (storage policy) */
     int pins_released_verified;      /* a failed save released the pins it added and the release was read back */
-    /* persistence representation: 0 one compose-request document (D-SS-01 option A), 1 range parts (D-SS-02, pending) */
-    int parts; int nparts;
+    /* persistence (I03 B, PR #115 candidate): the project references its immutable source transcript (transcript_ref);
+     * edits and overrides live in the project document. legacy: 0 current, 1 D-SS-01 A compose request, 2 D-SS-02 parts
+     * project - previous engineering records, opened read-only (never rewritten, migrated or deleted) */
+    int parts; int nparts; int legacy; int nedits;
+    char transcript_id[37];
+    int ref_status; char ref_reason[40];      /* last transcript_ref verification (R0..R12 reason, "" OK) */
+    int ref_words, ref_parts;                 /* last bb_ss_import_ref verification */
+    char open_reason_key[64];                 /* localized reason of a refused open ("" none) */
+    int import_reopened;                      /* the last import / handoff reopened the existing project (nothing written) */
     char language[16]; int rtl; int media_w, media_h;
     bb_ss_word *w; int nwords;       /* w: BB_SS_MAX_WORDS entries */
     bb_ss_cue *cue; int ncues;
@@ -153,7 +161,14 @@ int bb_ss_import_file(const char *path);              /* blueberry.transcript.v1
 /* Media handoff (MA-06): open an existing transcript document of an existing content item as a new Studio project of
  * THAT content item (content identity, word ids, absolute times, source/engine provenance kept; nothing re-registered) */
 int bb_ss_import_transcript(const char *content_id, const char *transcript_doc_id);
-int bb_ss_import_sample(void);                        /* engineering kit sample transcript (a valid persisted fixture) */
+int bb_ss_import_sample(void);
+/* I03 B: an explicit transcript_ref (JSON). Every part verified (R0..R12); more than one part -> BBF_E_UNSUPPORTED
+ * (ss.reason.long_gated, nothing written: long-transcript editing is not enabled); one part -> the document's handoff */
+int bb_ss_import_ref(const char *ref_json);
+/* verification only (no project, nothing written): words / segments / compose digest / reason of a transcript_ref */
+int bb_ss_verify_ref(const char *ref_json, const char *project_content_id, int *words, int *segments, char transcript_sha[65], char reason[40]);
+/* producer-side helper (D1 harness): the reference to stored documents named in time order; owned JSON (free) */
+char *bb_ss_ref_from_documents(const char *const *doc_ids, int n);                        /* engineering kit sample transcript (a valid persisted fixture) */
 int bb_ss_open(const char *doc_id);
 int bb_ss_close(void);
 int bb_ss_reopen(void);                               /* discard local edits, open the stored head */

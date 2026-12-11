@@ -18,6 +18,9 @@ static int streq(const char *a, const char *b) { return a && b && !strcmp(a, b);
 static long long ll(const cJSON *o, const char *k) { const cJSON *v = cJSON_GetObjectItemCaseSensitive(o, k); return cJSON_IsNumber(v) ? (long long)v->valuedouble : 0; }
 static int is_int(const cJSON *v, long long want) { return cJSON_IsNumber(v) && v->valuedouble == (double)want; }
 
+#if defined(__GNUC__)
+__attribute__((format(printf, 4, 5)))
+#endif
 static int refuse(bb_ss_tref_result *r, int st, const char *reason, const char *fmt, ...) {
     va_list ap;
     r->status = st;
@@ -196,7 +199,9 @@ int bb_ss_tref_verify(const cJSON *ref, const char *project_content_id, size_t s
             cJSON_AddNumberToObject(rg, "start_us", (double)ll(r0, "start_us")); cJSON_AddNumberToObject(rg, "end_us", (double)ll(rn, "end_us"));
             r->range_start_us = ll(r0, "start_us"); r->range_end_us = ll(rn, "end_us");
         }
-        if (cJSON_GetObjectItemCaseSensitive(src, "range_us")) cJSON_ReplaceItemInObjectCaseSensitive(src, "range_us", rg); else cJSON_AddItemToObject(src, "range_us", rg);
+        if (cJSON_GetObjectItemCaseSensitive(src, "range_us")) cJSON_ReplaceItemInObjectCaseSensitive(src, "range_us", rg);
+        else if (n == 1 && cJSON_IsNull(rg)) cJSON_Delete(rg);   /* a single whole-source part without the member stays byte-equal (compose digest == body_sha256) */
+        else cJSON_AddItemToObject(src, "range_us", rg);
         for (i = 0; i < n; i++) {
             const cJSON *body = cJSON_GetObjectItemCaseSensitive(cJSON_GetObjectItemCaseSensitive(rows[i].row, "data"), "body");
             cJSON_ArrayForEach(x, cJSON_GetObjectItemCaseSensitive(body, "segments")) cJSON_AddItemToArray(segs, cJSON_Duplicate(x, 1));

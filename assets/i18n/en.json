@@ -1178,7 +1178,6 @@
  "ss.fill_template": "Template",
  "ss.import_rolled_back": "Nothing was saved: the import was undone completely.",
  "ss.import_rollback_unverified": "The import failed and could not be confirmed as fully undone. Check the project list.",
- "ss.parts_note": "This long transcript is stored in several parts and checked as one whole when it opens.",
  "ss.pkg_fonts_sub": "Persian and Latin fonts",
  "ss.pkg_renderer_sub": "Subtitle renderer",
  "ss.reason.conflict": "Someone else saved a newer version. Reopen it to continue; nothing was overwritten.",
@@ -1205,5 +1204,18 @@
  "diag.build": "Build",
  "kit.editor_layout": "Editor canvas and inspector",
  "kit.canvas": "Canvas",
- "kit.board_layout": "Board columns"
+ "kit.board_layout": "Board columns",
+ "ss.reason.long_gated": "This transcript is longer than one stored document. Editing long transcripts is not enabled yet; nothing was created.",
+ "ss.reason.source_incomplete": "A part of the source transcript is missing, so it was not opened. Nothing was changed.",
+ "ss.reason.source_ambiguous": "More than one stored transcript matches this source, so it was not opened. Nothing was changed.",
+ "ss.reason.source_tampered": "The stored source transcript does not match its recorded fingerprint, so it was not opened. Nothing was changed.",
+ "ss.reason.source_conflict": "A different transcript with the same identity is already stored. Nothing was imported.",
+ "ss.reason.not_a_transcript": "This document is not a transcript of this content.",
+ "ss.reason.project_invalid": "The project file is not in a form this build can open. Nothing was changed.",
+ "ss.reason.legacy_record": "This project was made by an earlier engineering build. It opens read-only; import its transcript again to edit.",
+ "ss.legacy_badge": "Read-only",
+ "ss.legacy_note": "Earlier engineering record: shown read-only and never converted.",
+ "ss.source_missing_badge": "Source missing",
+ "ss.open_refused": "Could not open the project",
+ "ss.import_reopened": "Opened the existing project"
 }

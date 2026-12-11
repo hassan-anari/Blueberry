@@ -466,7 +466,7 @@ static void topbar(bb_shell *sh) {
         } else bb_page_title(sh, title, sub);
         cui_spacer(ui);
 #ifdef BB_ENG_SUBTITLE_STUDIO
-        if (loc->index < BB_SCREEN_COUNT && sh->st->router.state[loc->index] == BBF_ROUTE_AVAILABLE && !strncmp(bb_router_id(loc->index), "SUB-0", 5)) bb_ss_topbar(sh, 1);   /* PH06-SS-I01 */
+        if (loc->index < BB_SCREEN_COUNT && sh->st->router.state[loc->index] == BBF_ROUTE_AVAILABLE && !strncmp(bb_router_id(loc->index), "SUB-0", 5)) bb_ss_header_actions(sh);   /* PH06-SS-I01 / I03 */
 #endif
         if (loc->index == bb_router_find_id("HOME-01")) {
             if (cui_button(ui, bb_t(sh, "shell.ask_agent"), .variant = CUI_BUTTON_GHOST, .icon = CUI_ICON_SPARKLES, .shortcut = "Ctrl J"))

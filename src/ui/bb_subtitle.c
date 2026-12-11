@@ -11,7 +11,9 @@
 #include "bbf/bbf_storage.h"
 #include "bbf/bbf_storage_ext.h"
 #include "bbf/bbf_storage_sync.h"
+#include "bbf/bbf_storage_revision.h"
 #include "bbf/bbf_ui.h"
+#include "bb_ss_tref.h"              /* I03 B: transcript_ref consumer (PR #115 candidate) */
 #include "../core/bbf_jcs.h"        /* the core's RFC 8785 canonicaliser: transcript_sha256 = SHA-256(JCS(transcript)) */
 #include <cui/cui.h>
 #include <cJSON.h>
@@ -27,9 +29,8 @@
 #define SS_FONT_PACK "font.base"
 #define SS_DOC_KIND "subtitle_doc"
 #define SS_DOC_SCHEMA "blueberry.subtitle_compose_request.v1"
-/* D-SS-02 (PROPOSED, pending formal admission with D-SS-01; nothing admitted here): a project whose single document would
- * exceed entity.snapshot_max_bytes keeps its edited transcript as range parts (Media TRANSCRIPT_PARTS_PROPOSAL) and its
- * project document holds the compose input without the transcript body plus the verified part list */
+/* I03 B: blueberry.subtitle_project.v1 with transcript_ref (PR #115 candidate, NOT ADMITTED). The same schema name was
+ * used by D-SS-02 parts projects ("transcript_parts" + manifest): those are recognised by shape and stay read-only. */
 #define SS_PROJ_SCHEMA "blueberry.subtitle_project.v1"
 #define SS_ENTITY_MAX 262144u        /* limits.v1 entity.snapshot_max_bytes default (storage enforces the same value) */
 #define SS_TR_KIND "transcript"
@@ -51,6 +52,8 @@ static char g_ws[37], g_brand[37];
 
 static cJSON *g_body;                    /* the open project: SubtitleComposeInput (owned) */
 static cJSON *g_doc;                     /* the last composed SubtitleDocument (owned) */
+static cJSON *g_ref;                     /* I03: the open project's verified transcript_ref (owned) */
+static cJSON *g_src;                     /* I03: the verified, reassembled source transcript, unedited (owned; edits = diff) */
 static char *g_undo[BB_SS_UNDO], *g_redo[BB_SS_UNDO];
 static int g_nundo, g_nredo;
 /* range parts the open project was read from / last saved as (D-SS-02): exact bases for the next save */
@@ -652,7 +655,6 @@ static char *doc_data(const cJSON *body, const char *kind, const char *schema, c
     cJSON_Delete(d);
     return r;
 }
-static int is_project_schema(const char *s) { return s && (!strcmp(s, SS_DOC_SCHEMA) || !strcmp(s, SS_PROJ_SCHEMA)); }
 
 /* A storage refusal names its reason first ("published_content_protected: ...", "permission_unknown: ...", Content
  * Domain stage policy and authority, bb_stg_policy.c): the Studio shows the localized reason, never the code. */
@@ -685,105 +687,195 @@ static void stage_refresh(void) {
     cJSON_Delete(o);
     if (!strcmp(g.content_stage, "published")) cpy(g.save_block_key, sizeof g.save_block_key, "ss.reason.published_content_protected");
     else if (!strcmp(g.content_stage, "scheduled")) cpy(g.save_block_key, sizeof g.save_block_key, "ss.reason.publication_active");
+    if (g.legacy) cpy(g.save_block_key, sizeof g.save_block_key, "ss.reason.legacy_record");   /* previous engineering records stay read-only */
 }
 
-/* ---- range parts (D-SS-02 PROPOSED; Media TRANSCRIPT_PARTS_PROPOSAL shapes only: every part a complete
- * blueberry.transcript.v1 body of the same transcript, whole segments, contiguous source.range_us, ids unchanged) */
-typedef struct ss_plan { cJSON *part[BB_SS_PARTS_MAX]; char *data[BB_SS_PARTS_MAX]; int n; } ss_plan;
-static void plan_free(ss_plan *p) { int i; for (i = 0; i < p->n; i++) { cJSON_Delete(p->part[i]); free(p->data[i]); } p->n = 0; }
-static cJSON *part_shell(const cJSON *t, long long a, long long b) {
-    cJSON *p = cJSON_CreateObject(), *x, *src;
-    cJSON_ArrayForEach(x, t) {
-        if (!strcmp(x->string, "segments") || !strcmp(x->string, "words")) continue;
-        cJSON_AddItemToObject(p, x->string, cJSON_Duplicate(x, 1));
+/* ---- I03 B: the project REFERENCES its source transcript (PR #115 candidate blueberry.subtitle_project.v1,
+ * transcript_ref; NOT ADMITTED, engineering configuration only). The transcript documents (Media's, or the one a file
+ * import writes once) are immutable; the project document holds the exact references, the user's word edits and the
+ * overrides. Verification (R0..R12) and reassembly: bb_ss_tref.c. Nothing is copied, nothing is migrated. */
+typedef struct tref_ctx { bbf_scope sc; const cJSON *ref; } tref_ctx;
+/* the exact stored revision (document_id, rev) as {"sha256", "data"} text: the head when it is that revision, else the
+ * revision read by its exact (rev, referenced digest) through the revision API (a transcript is written once, so the
+ * head IS revision 1 unless something changed it; such a change is then caught by R4 against the stored digest) */
+static char *tref_get(void *u, const char *doc, long long rev) {
+    tref_ctx *c = (tref_ctx *)u; bbf_error e; char *j, *out = NULL; cJSON *o, *r;
+    memset(&e, 0, sizeof e);
+    j = bbf_entity_get_json(store(), &c->sc, "document", doc, &e);
+    o = j ? cJSON_Parse(j) : NULL;
+    bbf_free(j);
+    if (o && (cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(o, "deleted")) || !cJSON_IsObject(cJSON_GetObjectItemCaseSensitive(o, "data")))) { cJSON_Delete(o); return NULL; }
+    if (o && jll(o, "rev") != rev) {
+        const cJSON *p; bbf_rev_ref ref; char *t;
+        cJSON_Delete(o); o = NULL;
+        BBF_STRUCT_INIT_HEADER(ref, bbf_rev_ref, 1);
+        ref.rev = rev; ref.sha256[0] = 0;
+        cJSON_ArrayForEach(p, cJSON_GetObjectItemCaseSensitive(c->ref, "parts")) if (js(p, "document_id") && !strcmp(js(p, "document_id"), doc)) cpy(ref.sha256, sizeof ref.sha256, js(p, "revision_sha256"));
+        memset(&e, 0, sizeof e);
+        t = bbf_entity_revision_get_json(store(), &c->sc, "document", doc, &ref, &e);
+        o = t ? cJSON_Parse(t) : NULL;
+        bbf_free(t);
+        if (o && !cJSON_IsObject(cJSON_GetObjectItemCaseSensitive(o, "data"))) { cJSON_Delete(o); o = NULL; }
     }
-    src = cJSON_GetObjectItemCaseSensitive(p, "source");
-    if (cJSON_IsObject(src)) {
-        cJSON *r = cJSON_CreateObject();
-        cJSON_AddNumberToObject(r, "start_us", (double)a); cJSON_AddNumberToObject(r, "end_us", (double)b);
-        set_item(src, "range_us", r);
+    if (!o) return NULL;
+    r = cJSON_CreateObject();
+    cJSON_AddStringToObject(r, "sha256", js(o, "sha256") ? js(o, "sha256") : "");
+    cJSON_AddItemToObject(r, "data", cJSON_DetachItemFromObjectCaseSensitive(o, "data"));
+    out = print(r);
+    cJSON_Delete(r); cJSON_Delete(o);
+    return out;
+}
+static int verify_ref(const cJSON *ref, const char *project_cid, cJSON **whole, bb_ss_tref_result *r) {
+    tref_ctx c; int st;
+    memset(r, 0, sizeof *r);
+    if (scope(&c.sc)) return r->status = BBF_E_UNAVAILABLE;
+    c.ref = ref;
+    st = bb_ss_tref_verify(ref, project_cid, SS_ENTITY_MAX, tref_get, &c, whole, r);
+    g.ref_status = st; cpy(g.ref_reason, sizeof g.ref_reason, r->reason);
+    return st;
+}
+/* localized key of a transcript_ref refusal: ss.reason.ref_<reason> (verified / tampered / incomplete sources) */
+static void ref_reason_key(const bb_ss_tref_result *r, char *out, size_t cap) {
+    if (!strcmp(r->reason, "missing_part") || !strcmp(r->reason, "range_gap") || !strcmp(r->reason, "part_count")) cpy(out, cap, "ss.reason.source_incomplete");
+    else if (!strcmp(r->reason, "cross_content") || !strcmp(r->reason, "cross_transcript")) cpy(out, cap, "ss.reason.source_ambiguous");
+    else cpy(out, cap, "ss.reason.source_tampered");
+}
+/* a one-document reference to a stored transcript document (the reference of a transcript that fits one document);
+ * digests computed from the STORED text: revision = SHA-256(JCS(data)), body = SHA-256(JCS(data.body)) */
+static cJSON *ref_single(const char *doc_id, const char *entity_text) {
+    cJSON *o = cJSON_Parse(entity_text), *ref, *parts, *p; const cJSON *d = cJSON_GetObjectItemCaseSensitive(o, "data"), *rg;
+    char rs[65] = "", bs[65] = "", *dt = NULL;
+    if (!d) { cJSON_Delete(o); return NULL; }
+    {   /* the data member's own text: digests on the exact stored values */
+        dt = print(d);
+        if (!dt || bb_ss_jcs_member(dt, NULL, rs, NULL) != BBF_OK || bb_ss_jcs_member(dt, "body", bs, NULL) != BBF_OK) { free(dt); cJSON_Delete(o); return NULL; }
+        free(dt);
     }
-    cJSON_AddArrayToObject(p, "segments");
-    cJSON_AddArrayToObject(p, "words");
+    ref = cJSON_CreateObject();
+    cJSON_AddStringToObject(ref, "transcript_id", js(cJSON_GetObjectItemCaseSensitive(d, "body"), "transcript_id") ? js(cJSON_GetObjectItemCaseSensitive(d, "body"), "transcript_id") : "");
+    cJSON_AddStringToObject(ref, "content_id", js(d, "content_id") ? js(d, "content_id") : "");
+    cJSON_AddStringToObject(ref, "digest_basis", BB_SS_TREF_BASIS);
+    parts = cJSON_AddArrayToObject(ref, "parts");
+    p = cJSON_CreateObject();
+    cJSON_AddStringToObject(p, "document_id", doc_id);
+    cJSON_AddNumberToObject(p, "rev", 1);
+    cJSON_AddStringToObject(p, "revision_sha256", rs);
+    cJSON_AddStringToObject(p, "body_sha256", bs);
+    rg = cJSON_GetObjectItemCaseSensitive(cJSON_GetObjectItemCaseSensitive(cJSON_GetObjectItemCaseSensitive(d, "body"), "source"), "range_us");
+    cJSON_AddItemToObject(p, "range_us", cJSON_IsObject(rg) ? cJSON_Duplicate(rg, 1) : cJSON_CreateNull());
+    cJSON_AddItemToArray(parts, p);
+    cJSON_Delete(o);
+    return ref;
+}
+/* segments follow their words (bounds and text rebuilt, empty ones removed, ids unchanged) - the editor's rule, applied
+ * the same way when a project's stored edits are re-applied on open */
+static void rebuild_segments_of(cJSON *t) {
+    cJSON *segs = cJSON_GetObjectItemCaseSensitive(t, "segments"), *s, *w, *words = cJSON_GetObjectItemCaseSensitive(t, "words");
+    int i = 0;
+    while ((s = cJSON_GetArrayItem(segs, i)) != NULL) {
+        const char *sid = js(s, "id"); long long a = -1, b = 0; char text[10001] = ""; int n = 0;
+        cJSON_ArrayForEach(w, words) {
+            if (!js(w, "segment_id") || !sid || strcmp(js(w, "segment_id"), sid)) continue;
+            if (a < 0 || jll(w, "start_us") < a) a = jll(w, "start_us");
+            if (jll(w, "end_us") > b) b = jll(w, "end_us");
+            if (n++) strncat(text, " ", sizeof text - strlen(text) - 1);
+            strncat(text, js(w, "text") ? js(w, "text") : "", sizeof text - strlen(text) - 1);
+        }
+        if (!n) { cJSON_DeleteItemFromArray(segs, i); continue; }
+        set_num(s, "start_us", (double)a); set_num(s, "end_us", (double)b); set_str(s, "text", text);
+        i++;
+    }
+}
+/* the open compose input (g_body) -> the project document body (subtitle_project.v1): exact refs, edits, overrides */
+static cJSON *project_body(const cJSON *body, const cJSON *ref, const cJSON *src) {
+    cJSON *p = cJSON_CreateObject(), *edits = NULL, *se; const cJSON *sem_in = cJSON_GetObjectItemCaseSensitive(body, "semantic");
+    if (bb_ss_tref_diff(src, cJSON_GetObjectItemCaseSensitive(body, "transcript"), &edits) != BBF_OK) { cJSON_Delete(p); return NULL; }
+    cJSON_AddStringToObject(p, "schema", SS_PROJ_SCHEMA);
+    cJSON_AddStringToObject(p, "document_id", js(body, "document_id") ? js(body, "document_id") : "");
+    cJSON_AddStringToObject(p, "content_id", js(body, "content_id") ? js(body, "content_id") : "");
+    cJSON_AddItemToObject(p, "transcript_ref", cJSON_Duplicate(ref, 1));
+    cJSON_AddItemToObject(p, "edits", edits);
+    cJSON_AddItemToObject(p, "media", cJSON_Duplicate(cJSON_GetObjectItemCaseSensitive(body, "media"), 1));
+    cJSON_AddStringToObject(p, "language", js(body, "language") ? js(body, "language") : "fa");
+    cJSON_AddItemToObject(p, "style_ref", cJSON_Duplicate(cJSON_GetObjectItemCaseSensitive(body, "style_ref"), 1));
+    cJSON_AddItemToObject(p, "style", cJSON_Duplicate(cJSON_GetObjectItemCaseSensitive(body, "style"), 1));
+    cJSON_AddItemToObject(p, "rules", cJSON_Duplicate(cJSON_GetObjectItemCaseSensitive(body, "rules"), 1));
+    se = cJSON_AddObjectToObject(p, "semantic");
+    cJSON_AddStringToObject(se, "provider", js(sem_in, "provider") ? js(sem_in, "provider") : "rules");
+    cJSON_AddNullToObject(se, "model_pin");   /* the optional model is not available in this build (Issue #69 / #105) */
+    cJSON_AddItemToObject(p, "overrides", cJSON_Duplicate(cJSON_GetObjectItemCaseSensitive(sem_in, "overrides"), 1));
+    if (!cJSON_IsArray(cJSON_GetObjectItemCaseSensitive(p, "overrides"))) cJSON_ReplaceItemInObjectCaseSensitive(p, "overrides", cJSON_CreateArray());
     return p;
 }
-/* split the transcript into parts whose printed document data fits; refuses (nothing planned) instead of truncating.
- * Sizes are summed per segment (cJSON prints an array as its items joined by commas), then every part is printed once
- * and checked exactly. */
-static size_t plen(const cJSON *x) { char *t = cJSON_PrintUnformatted(x); size_t n = t ? strlen(t) : 0; cJSON_free(t); return n; }
-static int plan_parts(const cJSON *t, const char *content_id, const char *title, ss_plan *pl) {
-    const cJSON *segs = cJSON_GetObjectItemCaseSensitive(t, "segments"), *words = cJSON_GetObjectItemCaseSensitive(t, "words");
-    const cJSON *rng = cJSON_GetObjectItemCaseSensitive(cJSON_GetObjectItemCaseSensitive(t, "source"), "range_us");
-    long long r0 = cJSON_IsObject(rng) ? jll(rng, "start_us") : 0, r1 = cJSON_IsObject(rng) ? jll(rng, "end_us") : 0, a;
-    int nseg = cJSON_GetArraySize(segs), si = 0, wi = 0, nw = cJSON_GetArraySize(words), i;
-    const cJSON *w; char ttl[260];
-    memset(pl, 0, sizeof *pl);
-    cJSON_ArrayForEach(w, words) if (jll(w, "end_us") > r1) r1 = jll(w, "end_us");
-    cJSON_ArrayForEach(w, segs) if (jll(w, "end_us") > r1) r1 = jll(w, "end_us");
-    a = r0;
-    while (si < nseg) {
-        cJSON *p, *ps, *pw; size_t base, used; int nps = 0, npw = 0;
-        if (pl->n >= BB_SS_PARTS_MAX) { plan_free(pl); return bbf_err(NULL, BBF_E_ARG, "studio", "more than %d parts", BB_SS_PARTS_MAX); }
-        p = part_shell(t, a, r1);
-        pl->part[pl->n] = p;
-        ps = cJSON_GetObjectItemCaseSensitive(p, "segments"); pw = cJSON_GetObjectItemCaseSensitive(p, "words");
-        snprintf(ttl, sizeof ttl, "%s (%d/%d)", title && title[0] ? title : "Transcript", BB_SS_PARTS_MAX, BB_SS_PARTS_MAX);
-        {   char *d = doc_data(p, SS_TR_KIND, SS_TR_SCHEMA, content_id, ttl); base = d ? strlen(d) + 64 /* range digits */ : SS_ENTITY_MAX; free(d); }
-        used = base;
-        while (si < nseg) {
-            const cJSON *sg = cJSON_GetArrayItem(segs, si); const char *sid = js(sg, "id"); size_t add = plen(sg) + (nps ? 1 : 0); int k = wi, nwk = 0;
-            while (k < nw && sid && js(cJSON_GetArrayItem(words, k), "segment_id") && !strcmp(js(cJSON_GetArrayItem(words, k), "segment_id"), sid)) {
-                add += plen(cJSON_GetArrayItem(words, k)) + ((npw + nwk) ? 1 : 0); k++; nwk++;
-            }
-            if (used + add > SS_ENTITY_MAX) break;
-            cJSON_AddItemToArray(ps, cJSON_Duplicate(sg, 1)); nps++;
-            for (; wi < k; wi++) { cJSON_AddItemToArray(pw, cJSON_Duplicate(cJSON_GetArrayItem(words, wi), 1)); npw++; }
-            used += add; si++;
-        }
-        if (!nps) { plan_free(pl); return bbf_err(NULL, BBF_E_ARG, "studio", "one segment alone exceeds the entity limit"); }
-        {   /* this part ends where the next segment starts (contiguous ranges); the last one at the whole range end */
-            long long b = si < nseg ? jll(cJSON_GetArrayItem(segs, si), "start_us") : r1;
-            cJSON *rr = cJSON_GetObjectItemCaseSensitive(cJSON_GetObjectItemCaseSensitive(p, "source"), "range_us");
-            if (b < a) b = a;
-            if (rr) set_num(rr, "end_us", (double)b);
-            a = b;
-        }
-        pl->n++;
-    }
-    if (wi != nw) { plan_free(pl); return bbf_err(NULL, BBF_E_FORMAT, "studio", "words are not grouped by segment"); }
-    for (i = 0; i < pl->n; i++) {
-        snprintf(ttl, sizeof ttl, "%s (%d/%d)", title && title[0] ? title : "Transcript", i + 1, pl->n);
-        pl->data[i] = doc_data(pl->part[i], SS_TR_KIND, SS_TR_SCHEMA, content_id, ttl);
-        if (!pl->data[i] || strlen(pl->data[i]) > SS_ENTITY_MAX) { plan_free(pl); return bbf_err(NULL, BBF_E_ARG, "studio", "part larger than the entity limit"); }
-    }
-    return BBF_OK;
+/* the project body + the verified, edited transcript (consumed) -> the unchanged subtitle@1 compose input */
+static cJSON *compose_body(const cJSON *p, cJSON *transcript) {
+    cJSON *b = cJSON_CreateObject(), *se; const cJSON *ov = cJSON_GetObjectItemCaseSensitive(p, "overrides");
+    cJSON_AddStringToObject(b, "schema", SS_DOC_SCHEMA);
+    cJSON_AddStringToObject(b, "document_id", js(p, "document_id") ? js(p, "document_id") : "");
+    cJSON_AddStringToObject(b, "content_id", js(p, "content_id") ? js(p, "content_id") : "");
+    cJSON_AddItemToObject(b, "transcript", transcript);
+    cJSON_AddStringToObject(b, "transcript_sha256", "");
+    cJSON_AddItemToObject(b, "media", cJSON_Duplicate(cJSON_GetObjectItemCaseSensitive(p, "media"), 1));
+    cJSON_AddStringToObject(b, "language", js(p, "language") ? js(p, "language") : "fa");
+    cJSON_AddItemToObject(b, "style_ref", cJSON_Duplicate(cJSON_GetObjectItemCaseSensitive(p, "style_ref"), 1));
+    cJSON_AddItemToObject(b, "style", cJSON_Duplicate(cJSON_GetObjectItemCaseSensitive(p, "style"), 1));
+    cJSON_AddItemToObject(b, "rules", cJSON_Duplicate(cJSON_GetObjectItemCaseSensitive(p, "rules"), 1));
+    se = cJSON_AddObjectToObject(b, "semantic");
+    cJSON_AddStringToObject(se, "provider", js(cJSON_GetObjectItemCaseSensitive(p, "semantic"), "provider") ? js(cJSON_GetObjectItemCaseSensitive(p, "semantic"), "provider") : "rules");
+    cJSON_AddItemToObject(se, "overrides", cJSON_IsArray(ov) ? cJSON_Duplicate(ov, 1) : cJSON_CreateArray());
+    return b;
 }
-/* the project document of a parts project: the compose input without the transcript body + the part list */
-static cJSON *parts_manifest(const cJSON *body, const ss_part *parts, int n, const ss_plan *pl) {
-    cJSON *m = cJSON_CreateObject(), *x, *a; int i;
-    cJSON_ArrayForEach(x, body) {
-        if (!strcmp(x->string, "transcript")) continue;
-        cJSON_AddItemToObject(m, x->string, cJSON_Duplicate(x, 1));
+/* stored subtitle_project.v1 projects (with transcript_ref) of (content_id, transcript_id): count, the first id */
+static int find_projects(const char *cid, const char *tid, char out_id[37]) {
+    bbf_scope sc; bbf_error e; char *j; cJSON *a, *o; int n = 0;
+    out_id[0] = 0;
+    if (scope(&sc)) return -1;
+    memset(&e, 0, sizeof e);
+    j = bbf_entity_list_json(store(), &sc, "document", 0, &e);
+    if (!j) return -1;
+    a = cJSON_Parse(j); bbf_free(j);
+    cJSON_ArrayForEach(o, a) {
+        const cJSON *d = cJSON_GetObjectItemCaseSensitive(o, "data"), *b = cJSON_GetObjectItemCaseSensitive(d, "body"), *r = cJSON_GetObjectItemCaseSensitive(b, "transcript_ref");
+        if (!js(d, "doc_kind") || strcmp(js(d, "doc_kind"), SS_DOC_KIND) || !js(d, "schema") || strcmp(js(d, "schema"), SS_PROJ_SCHEMA) || !cJSON_IsObject(r)) continue;
+        if (!js(d, "content_id") || strcmp(js(d, "content_id"), cid) || !js(r, "transcript_id") || strcmp(js(r, "transcript_id"), tid)) continue;
+        if (!n++) cpy(out_id, 37, js(o, "id"));
     }
-    set_str(m, "schema", SS_PROJ_SCHEMA);
-    set_str(m, "compose_schema", SS_DOC_SCHEMA);
-    set_str(m, "transcript_id", js(cJSON_GetObjectItemCaseSensitive(body, "transcript"), "transcript_id") ? js(cJSON_GetObjectItemCaseSensitive(body, "transcript"), "transcript_id") : "");
-    a = cJSON_AddArrayToObject(m, "transcript_parts");
-    for (i = 0; i < n; i++) {
-        cJSON *r = cJSON_CreateObject(); char bs[65]; const cJSON *rr = cJSON_GetObjectItemCaseSensitive(cJSON_GetObjectItemCaseSensitive(pl->part[i], "source"), "range_us");
-        jcs_sha(pl->part[i], bs);
-        cJSON_AddStringToObject(r, "doc_id", parts[i].id);
-        cJSON_AddNumberToObject(r, "rev", (double)parts[i].rev);
-        cJSON_AddStringToObject(r, "body_sha256", bs);
-        cJSON_AddNumberToObject(r, "start_us", (double)jll(rr, "start_us")); cJSON_AddNumberToObject(r, "end_us", (double)jll(rr, "end_us"));
-        cJSON_AddNumberToObject(r, "words", cJSON_GetArraySize(cJSON_GetObjectItemCaseSensitive(pl->part[i], "words")));
-        cJSON_AddNumberToObject(r, "segments", cJSON_GetArraySize(cJSON_GetObjectItemCaseSensitive(pl->part[i], "segments")));
-        cJSON_AddItemToArray(a, r);
-    }
-    return m;
+    cJSON_Delete(a);
+    return n;
 }
-/* reassemble and verify a parts project (reopen): every part at its recorded revision and body digest, contiguous, the
- * same transcript, ids unique and ordered, the whole transcript's JCS digest equal to transcript_sha256 */
+/* the stored transcript documents of (content_id, transcript_id), each with its source-body digest and range; content_id
+ * NULL = any content item. Returns the count (< 0 storage error). */
+typedef struct tdoc_row { char id[37], cid[37], body_sha[65]; long long rev; int ranged; } tdoc_row;
+static int find_transcripts(const char *cid, const char *tid, const char *asset_sha, tdoc_row *rows, int cap) {
+    bbf_scope sc; bbf_error e; char *j; cJSON *a, *o; int n = 0;
+    if (scope(&sc)) return -1;
+    memset(&e, 0, sizeof e);
+    j = bbf_entity_list_json(store(), &sc, "document", 0, &e);
+    if (!j) return -1;
+    a = cJSON_Parse(j); bbf_free(j);
+    cJSON_ArrayForEach(o, a) {
+        const cJSON *d = cJSON_GetObjectItemCaseSensitive(o, "data"), *b = cJSON_GetObjectItemCaseSensitive(d, "body"), *src = cJSON_GetObjectItemCaseSensitive(b, "source");
+        if (!js(d, "doc_kind") || strcmp(js(d, "doc_kind"), SS_TR_KIND) || !js(d, "schema") || strcmp(js(d, "schema"), SS_TR_SCHEMA)) continue;
+        if (cid && (!js(d, "content_id") || strcmp(js(d, "content_id"), cid))) continue;
+        if (tid && (!js(b, "transcript_id") || strcmp(js(b, "transcript_id"), tid))) continue;
+        if (asset_sha && (!js(src, "asset_sha256") || strcmp(js(src, "asset_sha256"), asset_sha))) continue;
+        if (n < cap) {
+            char *dt = print(d);
+            memset(&rows[n], 0, sizeof rows[n]);
+            cpy(rows[n].id, 37, js(o, "id")); cpy(rows[n].cid, 37, js(d, "content_id")); rows[n].rev = jll(o, "rev");
+            if (dt) bb_ss_jcs_member(dt, "body", rows[n].body_sha, NULL);
+            free(dt);
+            rows[n].ranged = cJSON_IsObject(cJSON_GetObjectItemCaseSensitive(src, "range_us"));
+        }
+        n++;
+    }
+    cJSON_Delete(a);
+    return n;
+}
+
+/* ---- previous engineering records, READ-ONLY (TRANSCRIPT_REF.md section 8: recognised by schema, never rewritten,
+ * migrated or deleted): D-SS-01 A (subtitle_compose_request.v1 with an embedded transcript) and D-SS-02 parts
+ * projects (subtitle_project.v1 with "transcript_parts" + manifest). Opened for viewing; Save is refused with a reason. */
 static int parts_open(const cJSON *m, cJSON **out_body, ss_part *parts, int *nparts) {
     bbf_scope sc; const cJSON *r; cJSON *t = NULL, *b; int n = 0; long long prev_end = -1; const char *tid = js(m, "transcript_id");
     *out_body = NULL; *nparts = 0;
@@ -805,19 +897,14 @@ static int parts_open(const cJSON *m, cJSON **out_body, ss_part *parts, int *npa
             prev_end = jll(rr, "end_us"); }
         cpy(parts[n].id, sizeof parts[n].id, js(o, "id")); parts[n].rev = jll(o, "rev"); cpy(parts[n].sha, sizeof parts[n].sha, js(o, "sha256"));
         n++;
-        if (!t) {
-            t = cJSON_Duplicate(body, 1);
-            {   cJSON *src = cJSON_GetObjectItemCaseSensitive(t, "source"), *rr = cJSON_GetObjectItemCaseSensitive(src, "range_us");
-                if (rr) set_num(rr, "end_us", (double)prev_end); }
-        } else {
+        if (!t) t = cJSON_Duplicate(body, 1);
+        else {
             cJSON_ArrayForEach(x, cJSON_GetObjectItemCaseSensitive(body, "segments")) cJSON_AddItemToArray(cJSON_GetObjectItemCaseSensitive(t, "segments"), cJSON_Duplicate(x, 1));
             cJSON_ArrayForEach(x, cJSON_GetObjectItemCaseSensitive(body, "words")) cJSON_AddItemToArray(cJSON_GetObjectItemCaseSensitive(t, "words"), cJSON_Duplicate(x, 1));
-            {   cJSON *rr = cJSON_GetObjectItemCaseSensitive(cJSON_GetObjectItemCaseSensitive(t, "source"), "range_us"); if (rr) set_num(rr, "end_us", (double)prev_end); }
         }
         cJSON_Delete(o);
     }
     if (!t) return BBF_E_VERIFY;
-    /* the whole range as the project recorded it before it was split */
     {   const cJSON *wr = cJSON_GetObjectItemCaseSensitive(m, "transcript_range_us"); cJSON *src = cJSON_GetObjectItemCaseSensitive(t, "source");
         if (src) set_item(src, "range_us", wr ? cJSON_Duplicate(wr, 1) : cJSON_CreateNull()); }
     b = cJSON_CreateObject();
@@ -831,25 +918,17 @@ static int parts_open(const cJSON *m, cJSON **out_body, ss_part *parts, int *npa
     set_str(b, "schema", SS_DOC_SCHEMA);
     {   char d[65];
         if (jcs_sha(t, d) != BBF_OK || !js(b, "transcript_sha256") || strcmp(d, js(b, "transcript_sha256"))) { cJSON_Delete(b); cpy(g.err, sizeof g.err, "reassembled transcript digest differs"); return BBF_E_VERIFY; } }
-    {   /* ids unique, words in start order */
-        const cJSON *w; long long last = -1; int bad = 0;
-        cJSON_ArrayForEach(w, cJSON_GetObjectItemCaseSensitive(t, "words")) { if (jll(w, "start_us") < last) bad = 1; last = jll(w, "start_us"); }
-        if (bad) { cJSON_Delete(b); return BBF_E_VERIFY; } }
     *out_body = b; *nparts = n;
     return BBF_OK;
 }
-/* writes the parts and returns their new exact identities (inside the caller's transaction): parts that keep their
- * index are updated against their exact base, new ones created, surplus ones deleted against their exact base */
-static int write_parts(const bbf_scope *sc, const ss_plan *pl, const ss_part *old, int nold, ss_part *neu, bbf_error *e) {
-    int i, st = BBF_OK; char op[37], outid[37]; bbf_rev_ref ref;
-    for (i = 0; i < pl->n && st == BBF_OK; i++) {
-        BBF_STRUCT_INIT_HEADER(ref, bbf_rev_ref, 1);
-        if (i < nold) { st = bbf_entity_update(store(), sc, "document", old[i].id, old[i].rev, old[i].sha, pl->data[i], &ref, op, e); cpy(neu[i].id, sizeof neu[i].id, old[i].id); }
-        else { char id[37]; bbf_uuid_v4(id); st = bbf_entity_create(store(), sc, "document", id, pl->data[i], outid, &ref, op, e); cpy(neu[i].id, sizeof neu[i].id, id); }
-        if (st == BBF_OK) { neu[i].rev = ref.rev; cpy(neu[i].sha, sizeof neu[i].sha, ref.sha256); }
-    }
-    for (i = pl->n; i < nold && st == BBF_OK; i++) st = bbf_entity_delete(store(), sc, "document", old[i].id, old[i].rev, old[i].sha, op, e);
-    return st;
+/* which representation a stored project document uses: 0 subtitle_project.v1 + transcript_ref (current), 1 D-SS-01 A
+ * compose request (legacy), 2 D-SS-02 parts project (legacy), -1 not a Studio project */
+static int project_kind(const cJSON *d) {
+    const cJSON *b = cJSON_GetObjectItemCaseSensitive(d, "body");
+    if (!js(d, "doc_kind") || strcmp(js(d, "doc_kind"), SS_DOC_KIND) || !js(d, "schema")) return -1;
+    if (!strcmp(js(d, "schema"), SS_DOC_SCHEMA)) return 1;
+    if (!strcmp(js(d, "schema"), SS_PROJ_SCHEMA)) return cJSON_IsObject(cJSON_GetObjectItemCaseSensitive(b, "transcript_ref")) ? 0 : 2;
+    return -1;
 }
 
 int bb_ss_refresh_projects(void) {
@@ -862,18 +941,30 @@ int bb_ss_refresh_projects(void) {
     if (!j) return g.proj_status = e.code ? e.code : BBF_E_DB;
     a = cJSON_Parse(j); bbf_free(j);
     cJSON_ArrayForEach(o, a) {
-        const cJSON *d = cJSON_GetObjectItemCaseSensitive(o, "data"), *b;
-        bb_ss_proj *r;
+        const cJSON *d = cJSON_GetObjectItemCaseSensitive(o, "data"), *b, *p;
+        bb_ss_proj *r; int kind = project_kind(d);
         if (g.nproj >= BB_SS_MAX_PROJ) break;
-        if (!js(d, "doc_kind") || strcmp(js(d, "doc_kind"), SS_DOC_KIND) || !is_project_schema(js(d, "schema"))) continue;
+        if (kind < 0) continue;
         r = &g.proj[g.nproj++];
         memset(r, 0, sizeof *r);
         cpy(r->id, sizeof r->id, js(o, "id")); cpy(r->content_id, sizeof r->content_id, js(d, "content_id"));
         cpy(r->title, sizeof r->title, js(d, "title"));
         r->rev = jll(o, "rev");
+        r->legacy = kind;
         b = cJSON_GetObjectItemCaseSensitive(d, "body");
-        if (!strcmp(js(d, "schema"), SS_PROJ_SCHEMA)) {
-            const cJSON *p;
+        if (kind == 0) {   /* word count of the referenced documents (display only; opening verifies everything) */
+            const cJSON *x; int nd = 0;
+            r->parts = cJSON_GetArraySize(cJSON_GetObjectItemCaseSensitive(cJSON_GetObjectItemCaseSensitive(b, "transcript_ref"), "parts"));
+            cJSON_ArrayForEach(p, cJSON_GetObjectItemCaseSensitive(cJSON_GetObjectItemCaseSensitive(b, "transcript_ref"), "parts")) {
+                cJSON_ArrayForEach(x, a) {
+                    if (!js(x, "id") || !js(p, "document_id") || strcmp(js(x, "id"), js(p, "document_id"))) continue;
+                    r->words += cJSON_GetArraySize(cJSON_GetObjectItemCaseSensitive(cJSON_GetObjectItemCaseSensitive(cJSON_GetObjectItemCaseSensitive(x, "data"), "body"), "words"));
+                    nd++;
+                }
+            }
+            cJSON_ArrayForEach(p, cJSON_GetObjectItemCaseSensitive(b, "edits")) r->words -= cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(p, "deleted"));
+            if (nd != r->parts) r->words = -1;   /* a referenced document is missing: opening will refuse it */
+        } else if (kind == 2) {
             r->parts = cJSON_GetArraySize(cJSON_GetObjectItemCaseSensitive(b, "transcript_parts"));
             cJSON_ArrayForEach(p, cJSON_GetObjectItemCaseSensitive(b, "transcript_parts")) r->words += (int)jn(p, "words", 0);
         } else r->words = cJSON_GetArraySize(cJSON_GetObjectItemCaseSensitive(cJSON_GetObjectItemCaseSensitive(b, "transcript"), "words"));
@@ -882,6 +973,7 @@ int bb_ss_refresh_projects(void) {
     cJSON_Delete(a);
     return g.proj_status = BBF_OK;
 }
+
 static void undo_clear(void) {
     int i;
     for (i = 0; i < g_nundo; i++) free(g_undo[i]);
@@ -892,11 +984,13 @@ static void undo_clear(void) {
 static void project_clear(void) {
     cJSON_Delete(g_body); g_body = NULL;
     cJSON_Delete(g_doc); g_doc = NULL;
+    cJSON_Delete(g_ref); g_ref = NULL;
+    cJSON_Delete(g_src); g_src = NULL;
     undo_clear();
-    g.doc_id[0] = g.content_id[0] = g.title[0] = g.transcript_doc_id[0] = 0;
+    g.doc_id[0] = g.content_id[0] = g.title[0] = g.transcript_doc_id[0] = g.transcript_id[0] = 0;
     g.doc_rev = 0; g.doc_sha[0] = 0; g.dirty = 0; g.save_status = 0; g.saved_rev = 0; g.pins_status = 0; g.pins_added = 0;
     g.content_stage[0] = g.save_block_key[0] = g.save_reason_key[0] = 0; g.save_demoted = 0; g.pins_released_verified = 0;
-    g.parts = 0; g.nparts = 0; g_nparts = 0;
+    g.parts = 0; g.nparts = 0; g_nparts = 0; g.legacy = 0; g.nedits = 0;
     cJSON_Delete(g_outline_prev); g_outline_prev = NULL;
     g.nwords = g.ncues = g.noverrides = g.norphans = 0;
     g.sel = -1; g.playhead_us = 0; g.duration_us = 0;
@@ -922,10 +1016,40 @@ static int open_body(const char *doc_id, cJSON *body /* consumed */, long long r
     q_preview = 1;
     return BBF_OK;
 }
+/* a subtitle_project.v1 project: the referenced transcript is verified (every part, exact digests, R0..R12) before
+ * anything opens; the stored edits are checked and applied in memory; one logical project for every length, but a
+ * transcript of more than one part stays GATED (long-transcript editing is not enabled before combined acceptance) */
+static int open_ref_project(const char *id, const cJSON *o) {
+    const cJSON *d = cJSON_GetObjectItemCaseSensitive(o, "data"), *p = cJSON_GetObjectItemCaseSensitive(d, "body"), *ref = cJSON_GetObjectItemCaseSensitive(p, "transcript_ref");
+    cJSON *whole = NULL, *edited, *b; bb_ss_tref_result r; char why[200], reason[40]; int st;
+    g.open_reason_key[0] = 0;
+    if (bb_ss_project_check(p, why, sizeof why) != BBF_OK || !js(p, "content_id") || !js(d, "content_id") || strcmp(js(p, "content_id"), js(d, "content_id"))) {
+        cpy(g.err, sizeof g.err, why); cpy(g.open_reason_key, sizeof g.open_reason_key, "ss.reason.project_invalid"); return BBF_E_FORMAT;
+    }
+    if (cJSON_GetArraySize(cJSON_GetObjectItemCaseSensitive(ref, "parts")) > 1) {
+        cpy(g.open_reason_key, sizeof g.open_reason_key, "ss.reason.long_gated"); return BBF_E_UNSUPPORTED;
+    }
+    st = verify_ref(ref, js(d, "content_id"), &whole, &r);
+    if (st != BBF_OK) { snprintf(g.err, sizeof g.err, "%s: %s", r.reason, r.detail); ref_reason_key(&r, g.open_reason_key, sizeof g.open_reason_key); return st; }
+    st = bb_ss_tref_check_edits(cJSON_GetObjectItemCaseSensitive(p, "edits"), whole, reason, why, sizeof why);
+    if (st != BBF_OK) { cJSON_Delete(whole); snprintf(g.err, sizeof g.err, "%s %s", reason, why); cpy(g.open_reason_key, sizeof g.open_reason_key, "ss.reason.project_invalid"); return st; }
+    edited = cJSON_Duplicate(whole, 1);
+    bb_ss_tref_apply_edits(edited, cJSON_GetObjectItemCaseSensitive(p, "edits"));
+    if (cJSON_GetArraySize(cJSON_GetObjectItemCaseSensitive(p, "edits")) > 0) rebuild_segments_of(edited);
+    b = compose_body(p, edited);
+    open_body(id, b, jll(o, "rev"), js(o, "sha256"), js(d, "content_id"), js(d, "title"));
+    g_ref = cJSON_Duplicate(ref, 1);
+    g_src = whole;
+    g.nparts = r.nparts; g.nedits = cJSON_GetArraySize(cJSON_GetObjectItemCaseSensitive(p, "edits"));
+    cpy(g.transcript_doc_id, sizeof g.transcript_doc_id, js(cJSON_GetArrayItem(cJSON_GetObjectItemCaseSensitive(ref, "parts"), 0), "document_id"));
+    cpy(g.transcript_id, sizeof g.transcript_id, js(ref, "transcript_id"));
+    return BBF_OK;
+}
 int bb_ss_open(const char *id) {
-    bbf_scope sc; bbf_error e; char *j; cJSON *o, *d, *b; ss_part parts[BB_SS_PARTS_MAX]; int np = 0, is_parts;
+    bbf_scope sc; bbf_error e; char *j; cJSON *o, *d, *b; ss_part parts[BB_SS_PARTS_MAX]; int np = 0, kind, st;
     ss_init();
     memset(&e, 0, sizeof e);
+    g.open_reason_key[0] = 0;
     if (!g_engine_ok) return BBF_E_UNAVAILABLE;
     if (scope(&sc)) return BBF_E_UNAVAILABLE;
     if (J.op != J_NONE) return BBF_E_BUSY;
@@ -933,19 +1057,22 @@ int bb_ss_open(const char *id) {
     if (!j) { cpy(g.err, sizeof g.err, e.message); return g.last_status = e.code ? e.code : BBF_E_NOT_FOUND; }
     o = cJSON_Parse(j); bbf_free(j);
     d = cJSON_GetObjectItemCaseSensitive(o, "data");
-    if (!js(d, "doc_kind") || strcmp(js(d, "doc_kind"), SS_DOC_KIND) || !is_project_schema(js(d, "schema"))) {
-        cJSON_Delete(o); return g.last_status = BBF_E_FORMAT;
-    }
-    is_parts = !strcmp(js(d, "schema"), SS_PROJ_SCHEMA);
-    if (is_parts) {
-        int st = parts_open(cJSON_GetObjectItemCaseSensitive(d, "body"), &b, parts, &np);
-        if (st != BBF_OK) { cJSON_Delete(o); return g.last_status = st; }   /* VERIFY: never a partial transcript */
+    kind = project_kind(d);
+    if (kind < 0) { cJSON_Delete(o); return g.last_status = BBF_E_FORMAT; }
+    if (kind == 0) { st = open_ref_project(id, o); cJSON_Delete(o); return g.last_status = st; }
+    /* previous engineering records: read-only */
+    if (kind == 2) {
+        st = parts_open(cJSON_GetObjectItemCaseSensitive(d, "body"), &b, parts, &np);
+        if (st != BBF_OK) { cJSON_Delete(o); cpy(g.open_reason_key, sizeof g.open_reason_key, "ss.reason.source_tampered"); return g.last_status = st; }   /* never a partial transcript */
     } else b = cJSON_DetachItemFromObjectCaseSensitive(d, "body");
     open_body(id, b, jll(o, "rev"), js(o, "sha256"), js(d, "content_id"), js(d, "title"));
-    if (is_parts) { memcpy(g_parts, parts, sizeof parts[0] * (size_t)np); g_nparts = np; g.parts = 1; g.nparts = np; }
+    g.legacy = kind;
+    if (kind == 2) { memcpy(g_parts, parts, sizeof parts[0] * (size_t)np); g_nparts = np; g.parts = 1; g.nparts = np; }
+    cpy(g.save_block_key, sizeof g.save_block_key, "ss.reason.legacy_record");
     cJSON_Delete(o);
     return BBF_OK;
 }
+
 int bb_ss_close(void) { ss_init(); project_clear(); if (g.state == BB_SS_READY) g.state = BB_SS_LIST; bb_ss_refresh_projects(); return BBF_OK; }
 int bb_ss_reopen(void) { char id[37]; ss_init(); if (!g.doc_id[0] || g.doc_rev <= 0) return BBF_E_STATE; cpy(id, sizeof id, g.doc_id); return bb_ss_open(id); }
 
@@ -1012,15 +1139,17 @@ static int pin_verify_now(void) {
     cJSON_Delete(a);
     return found;
 }
-/* the project body -> storage against the exact bases it was opened from; verified pins first; the document write(s)
- * in ONE transaction (all or nothing); a refusal changes nothing and says why */
+/* the project document -> storage against the exact base it was opened from; verified pins first; ONE document write
+ * in ONE transaction; a refusal changes nothing and says why. The transcript documents are never written by a save:
+ * user edits and overrides live in the project document only (TRANSCRIPT_REF.md section 5). */
 int bb_ss_save(void) {
-    bbf_scope sc; bbf_error e; bbf_rev_ref ref; char op[37], outid[37], *data = NULL, added[2][37]; int st, nadded = 0, use_parts, was_approved;
-    ss_plan pl; ss_part np[BB_SS_PARTS_MAX];
+    bbf_scope sc; bbf_error e; bbf_rev_ref ref; char op[37], outid[37], *data = NULL, added[2][37], why[200]; int st, nadded = 0, was_approved;
+    cJSON *p;
     ss_init();
-    memset(&e, 0, sizeof e); memset(&pl, 0, sizeof pl);
+    memset(&e, 0, sizeof e);
     if (!g_body || g.state != BB_SS_READY) return BBF_E_STATE;
     g.save_reason_key[0] = 0; g.save_demoted = 0; g.pins_released_verified = 0;
+    if (g.legacy || !g_ref || !g_src) { cpy(g.save_reason_key, sizeof g.save_reason_key, "ss.reason.legacy_record"); return g.save_status = BBF_E_STATE; }
     if (scope(&sc)) return g.save_status = BBF_E_UNAVAILABLE;
     /* QF-2: the template identity must be verified now (installed, exact version, exact SHA-256), never assumed */
     st = pin_verify_now();
@@ -1033,47 +1162,19 @@ int bb_ss_save(void) {
     stage_refresh();
     if (g.save_block_key[0]) { cpy(g.save_reason_key, sizeof g.save_reason_key, g.save_block_key); return g.save_status = BBF_E_STATE; }
     was_approved = !strcmp(g.content_stage, "approved");
-    if ((st = sha_of_transcript()) != BBF_OK) return g.save_status = st;
-    data = doc_data(g_body, SS_DOC_KIND, SS_DOC_SCHEMA, g.content_id, g.title);
+    p = project_body(g_body, g_ref, g_src);
+    if (!p || bb_ss_project_check(p, why, sizeof why) != BBF_OK) { cJSON_Delete(p); cpy(g.err, sizeof g.err, p ? why : "an edited word is not in the source transcript"); cpy(g.save_reason_key, sizeof g.save_reason_key, "ss.reason.project_invalid"); return g.save_status = BBF_E_FORMAT; }
+    data = doc_data(p, SS_DOC_KIND, SS_PROJ_SCHEMA, g.content_id, g.title);
+    cJSON_Delete(p);
     if (!data) return g.save_status = BBF_E_FORMAT;
-    use_parts = g.parts || strlen(data) > SS_ENTITY_MAX;
-    if (use_parts) {
-        free(data); data = NULL;
-        st = plan_parts(tr(), g.content_id, g.title, &pl);
-        if (st == BBF_OK) {
-            ss_part tmp[BB_SS_PARTS_MAX]; cJSON *m; int i;
-            /* the manifest's size does not depend on the parts' new revisions beyond a few digits: plan it with the
-             * expected identities (existing ids at rev+1, new ids filled after the write) */
-            for (i = 0; i < pl.n; i++) { memset(&tmp[i], 0, sizeof tmp[i]); if (i < g_nparts) { tmp[i] = g_parts[i]; tmp[i].rev++; } else cpy(tmp[i].id, 37, "00000000-0000-4000-8000-000000000000"); }
-            m = parts_manifest(g_body, tmp, pl.n, &pl);
-            data = doc_data(m, SS_DOC_KIND, SS_PROJ_SCHEMA, g.content_id, g.title);
-            cJSON_Delete(m);
-            if (!data || strlen(data) > SS_ENTITY_MAX) st = BBF_E_ARG;
-            free(data); data = NULL;
-        }
-        if (st != BBF_OK) { plan_free(&pl); reason_key(st, "larger than", g.save_reason_key, sizeof g.save_reason_key); return g.save_status = st; }
-    }
     st = pin_packages(added, 2, &nadded);
     g.pins_status = st;
-    if (st != BBF_OK) { g.pins_released_verified = release_pins(added, nadded); g.pins_added = 0; plan_free(&pl); free(data); reason_key(st, g.err, g.save_reason_key, sizeof g.save_reason_key); return g.save_status = st; }
+    if (st != BBF_OK) { g.pins_released_verified = release_pins(added, nadded); g.pins_added = 0; free(data); reason_key(st, g.err, g.save_reason_key, sizeof g.save_reason_key); return g.save_status = st; }
     st = bbf_tx_begin(store(), &e);
     if (st == BBF_OK) {
-        if (use_parts) {
-            cJSON *m; const cJSON *rng = cJSON_GetObjectItemCaseSensitive(cJSON_GetObjectItemCaseSensitive(tr(), "source"), "range_us");
-            st = write_parts(&sc, &pl, g_parts, g_nparts, np, &e);
-            if (st == BBF_OK) {
-                m = parts_manifest(g_body, np, pl.n, &pl);
-                cJSON_AddItemToObject(m, "transcript_range_us", rng ? cJSON_Duplicate(rng, 1) : cJSON_CreateNull());
-                data = doc_data(m, SS_DOC_KIND, SS_PROJ_SCHEMA, g.content_id, g.title);
-                cJSON_Delete(m);
-            }
-        }   /* else: data already holds the single compose-request document planned above */
-        if (st == BBF_OK && !data) st = BBF_E_FORMAT;
-        if (st == BBF_OK) {
-            BBF_STRUCT_INIT_HEADER(ref, bbf_rev_ref, 1);
-            if (g.doc_rev == 0) st = bbf_entity_create(store(), &sc, "document", g.doc_id, data, outid, &ref, op, &e);
-            else st = bbf_entity_update(store(), &sc, "document", g.doc_id, g.doc_rev, g.doc_sha, data, &ref, op, &e);
-        }
+        BBF_STRUCT_INIT_HEADER(ref, bbf_rev_ref, 1);
+        if (g.doc_rev == 0) st = bbf_entity_create(store(), &sc, "document", g.doc_id, data, outid, &ref, op, &e);
+        else st = bbf_entity_update(store(), &sc, "document", g.doc_id, g.doc_rev, g.doc_sha, data, &ref, op, &e);
         if (st == BBF_OK) st = bbf_tx_commit(store(), &e);
         else bbf_tx_rollback(store());
     }
@@ -1083,14 +1184,12 @@ int bb_ss_save(void) {
         g.pins_released_verified = release_pins(added, nadded); g.pins_added = 0;
         cpy(g.err, sizeof g.err, e.message);
         reason_key(st, e.message, g.save_reason_key, sizeof g.save_reason_key);
-        plan_free(&pl);
         stage_refresh();
         return g.save_status = st;
     }
-    if (use_parts) { memcpy(g_parts, np, sizeof np[0] * (size_t)pl.n); g_nparts = pl.n; g.parts = 1; g.nparts = pl.n; }
-    plan_free(&pl);
     g.doc_rev = ref.rev; cpy(g.doc_sha, sizeof g.doc_sha, ref.sha256); g.saved_rev = ref.rev;
     g.dirty = 0;
+    {   cJSON *ed = NULL; if (bb_ss_tref_diff(g_src, tr(), &ed) == BBF_OK) g.nedits = cJSON_GetArraySize(ed); cJSON_Delete(ed); }
     stage_refresh();
     g.save_demoted = was_approved && strcmp(g.content_stage, "approved") != 0;
     bb_ss_refresh_projects();
@@ -1159,7 +1258,8 @@ static int ends_with(const char *s, const char *suf) {
     return 1;
 }
 static char q_handoff_content[37], q_handoff_doc[37], q_handoff_title[200];   /* Media handoff waiting for the engine's validation */
-static char *q_handoff_text;             /* owned: the handoff transcript body */
+static char *q_handoff_text;             /* owned: the handoff transcript body (verified, reassembled) */
+static cJSON *q_handoff_ref;             /* owned: its verified transcript_ref (I03 B) */
 int bb_ss_import_file(const char *path) {
     ss_init();
     if (!g_engine_ok) return g.import_status = BBF_E_UNAVAILABLE;
@@ -1197,74 +1297,77 @@ static int import_rollback_verified(const bbf_scope *sc, const char *cid, int ow
     for (i = 0; i < ndocs; i++) { memset(&e, 0, sizeof e); if (docs[i][0] && (j = bbf_entity_get_json(store(), sc, "document", docs[i], &e)) != NULL) { left++; bbf_free(j); } }
     return left ? -1 : 1;
 }
-/* creates the documents of a new project inside the caller's transaction: the source transcript unchanged (one document
- * or range parts) and the project (one compose-request document or, too large, its own parts + manifest) */
-static int create_docs(const bbf_scope *sc, cJSON *transcript, cJSON *body, const char *cid, const char *title, char tdoc[37], char pdoc[37],
-                       char made[][37], int *nmade, ss_part *pparts, int *npparts, int *is_parts, bbf_rev_ref *pref, bbf_error *e) {
-    char op[37], outid[37], *data; bbf_rev_ref ref; int st, i;
-    ss_plan pl;
-    *nmade = 0; *npparts = 0; *is_parts = 0;
-    /* the source transcript, unchanged */
-    data = doc_data(transcript, SS_TR_KIND, SS_TR_SCHEMA, cid, title);
-    if (!data) return BBF_E_FORMAT;
-    if (strlen(data) <= SS_ENTITY_MAX) {
-        bbf_uuid_v4(tdoc);
-        BBF_STRUCT_INIT_HEADER(ref, bbf_rev_ref, 1);
-        st = bbf_entity_create(store(), sc, "document", tdoc, data, outid, &ref, op, e);
-        free(data);
-        if (st != BBF_OK) return st;
-        cpy(made[(*nmade)++], 37, tdoc);
-    } else {
-        free(data);
-        if ((st = plan_parts(transcript, cid, title, &pl)) != BBF_OK) return bbf_err(e, st, "studio", "the transcript cannot be stored: larger than %u bytes and not splittable", SS_ENTITY_MAX);
-        for (i = 0; i < pl.n; i++) {
-            char id[37]; bbf_uuid_v4(id);
-            BBF_STRUCT_INIT_HEADER(ref, bbf_rev_ref, 1);
-            st = bbf_entity_create(store(), sc, "document", id, pl.data[i], outid, &ref, op, e);
-            if (st != BBF_OK) { plan_free(&pl); return st; }
-            cpy(made[(*nmade)++], 37, id);
-            if (i == 0) cpy(tdoc, 37, id);
-        }
-        plan_free(&pl);
-    }
-    /* the project */
-    bbf_uuid_v4(pdoc);
-    data = doc_data(body, SS_DOC_KIND, SS_DOC_SCHEMA, cid, title);
-    if (!data) return BBF_E_FORMAT;
-    if (strlen(data) > SS_ENTITY_MAX) {
-        cJSON *m; const cJSON *rng = cJSON_GetObjectItemCaseSensitive(cJSON_GetObjectItemCaseSensitive(cJSON_GetObjectItemCaseSensitive(body, "transcript"), "source"), "range_us");
-        free(data); data = NULL;
-        if ((st = plan_parts(cJSON_GetObjectItemCaseSensitive(body, "transcript"), cid, title, &pl)) != BBF_OK) return bbf_err(e, st, "studio", "the project cannot be stored as parts");
-        st = write_parts(sc, &pl, NULL, 0, pparts, e);
-        if (st == BBF_OK) {
-            for (i = 0; i < pl.n; i++) cpy(made[(*nmade)++], 37, pparts[i].id);
-            m = parts_manifest(body, pparts, pl.n, &pl);
-            cJSON_AddItemToObject(m, "transcript_range_us", rng ? cJSON_Duplicate(rng, 1) : cJSON_CreateNull());
-            data = doc_data(m, SS_DOC_KIND, SS_PROJ_SCHEMA, cid, title);
-            cJSON_Delete(m);
-            *npparts = pl.n; *is_parts = 1;
-        }
-        plan_free(&pl);
-        if (st != BBF_OK) return st;
-        if (!data || strlen(data) > SS_ENTITY_MAX) { free(data); return bbf_err(e, BBF_E_ARG, "studio", "project manifest larger than %u bytes", SS_ENTITY_MAX); }
-    }
-    BBF_STRUCT_INIT_HEADER(*pref, bbf_rev_ref, 1);
-    st = bbf_entity_create(store(), sc, "document", pdoc, data, outid, pref, op, e);
-    free(data);
-    if (st == BBF_OK) cpy(made[(*nmade)++], 37, pdoc);
+static int import_refuse(int st, const char *key, const char *detail) {
+    g.import_status = st;
+    cpy(g.import_reason_key, sizeof g.import_reason_key, key);
+    cpy(g.import_err, sizeof g.import_err, detail ? detail : "");
     return st;
 }
-/* the import job answered: the content item (unless it already exists), the source registration, the source transcript
- * document(s) and the project document(s) are written in ONE storage transaction. Any failure rolls everything back
- * and the rollback is read back (QF-1): a failed import never leaves a content item, asset or transcript behind. */
+/* opens the stored project `pdoc` through the verifying path (the transcript is verified before anything opens) */
+static int open_stored(const char *pdoc) {
+    bbf_scope sc; bbf_error e; char *j; cJSON *o; int st;
+    if (scope(&sc)) return BBF_E_UNAVAILABLE;
+    memset(&e, 0, sizeof e);
+    j = bbf_entity_get_json(store(), &sc, "document", pdoc, &e);
+    if (!j) return e.code ? e.code : BBF_E_NOT_FOUND;
+    o = cJSON_Parse(j); bbf_free(j);
+    st = project_kind(cJSON_GetObjectItemCaseSensitive(o, "data")) == 0 ? open_ref_project(pdoc, o) : BBF_E_FORMAT;
+    cJSON_Delete(o);
+    return st;
+}
+/* the existing project of (content_id, transcript_id): reopened when it references exactly `ref`'s documents and
+ * digests (re-import is idempotent: nothing is written); 0 when there is none; < 0 when it cannot be decided safely */
+static int reopen_existing(const char *cid, const cJSON *ref) {
+    char pid[37]; int n = find_projects(cid, js(ref, "transcript_id"), pid), st;
+    if (n == 0) return 0;
+    if (n < 0) return import_refuse(BBF_E_DB, "ss.reason.storage", "project lookup failed");
+    if (n > 1) return import_refuse(BBF_E_CONFLICT, "ss.reason.source_ambiguous", "more than one project references this transcript");
+    {   bbf_scope sc; bbf_error e; char *j; cJSON *o; const cJSON *r2; char a[65], b[65]; char *t1, *t2;
+        if (scope(&sc)) return import_refuse(BBF_E_UNAVAILABLE, "ss.reason.storage", "");
+        memset(&e, 0, sizeof e);
+        j = bbf_entity_get_json(store(), &sc, "document", pid, &e);
+        o = j ? cJSON_Parse(j) : NULL; bbf_free(j);
+        r2 = cJSON_GetObjectItemCaseSensitive(cJSON_GetObjectItemCaseSensitive(cJSON_GetObjectItemCaseSensitive(o, "data"), "body"), "transcript_ref");
+        t1 = print(cJSON_GetObjectItemCaseSensitive(ref, "parts")); t2 = print(cJSON_GetObjectItemCaseSensitive(r2, "parts"));
+        st = t1 && t2 && bb_ss_jcs_member(t1, NULL, a, NULL) == BBF_OK && bb_ss_jcs_member(t2, NULL, b, NULL) == BBF_OK && !strcmp(a, b);
+        free(t1); free(t2); cJSON_Delete(o);
+        if (!st) return import_refuse(BBF_E_CONFLICT, "ss.reason.source_ambiguous", "a project of this transcript references other source documents");
+    }
+    st = open_stored(pid);
+    if (st != BBF_OK) return import_refuse(st, g.open_reason_key[0] ? g.open_reason_key : "ss.reason.storage", g.err);
+    g.import_status = BBF_OK; g.import_reopened = 1;
+    bb_ss_refresh_projects();
+    return 1;
+}
+/* creates the project document referencing `ref` (verified by the caller) inside the caller's transaction */
+static int create_project_doc(const bbf_scope *sc, const cJSON *ref, const cJSON *whole, const char *cid, const char *title, char pdoc[37], bbf_error *e) {
+    cJSON *b, *p; char *data, op[37], outid[37], why[200]; bbf_rev_ref r; int st;
+    b = new_body(cJSON_Duplicate(whole, 1), cid, default_template());
+    bbf_uuid_v4(pdoc);
+    set_str(b, "document_id", pdoc);
+    p = project_body(b, ref, whole);
+    cJSON_Delete(b);
+    if (!p || bb_ss_project_check(p, why, sizeof why) != BBF_OK) { cJSON_Delete(p); return bbf_err(e, BBF_E_FORMAT, "studio", "project body: %s", why); }
+    data = doc_data(p, SS_DOC_KIND, SS_PROJ_SCHEMA, cid, title);
+    cJSON_Delete(p);
+    if (!data) return BBF_E_FORMAT;
+    BBF_STRUCT_INIT_HEADER(r, bbf_rev_ref, 1);
+    st = bbf_entity_create(store(), sc, "document", pdoc, data, outid, &r, op, e);
+    free(data);
+    return st;
+}
+/* the import job answered (the engine's compose accepted the transcript). Handoff (kind 3): the Media document is
+ * REFERENCED, only the project document is written. File (kind 1 JSON, 2 SRT): the content item (unless the transcript
+ * names an existing one), the source registration, ONE immutable transcript document and the project document are
+ * written in ONE storage transaction; any failure rolls everything back and the rollback is read back (QF-1). A
+ * transcript larger than one document (a long transcript) is refused before anything is written (gated). */
 static void import_complete(void) {
     const bb_content_service *cs = bb_content_svc();
-    bbf_scope sc; bbf_error e; bbf_rev_ref ref; char cid[37] = "", aid[37] = "", tdoc[37] = "", pdoc[37] = "", title[200], *data;
-    char made[2 * BB_SS_PARTS_MAX + 2][37]; const char *made_p[2 * BB_SS_PARTS_MAX + 2];
-    ss_part pparts[BB_SS_PARTS_MAX]; int npparts = 0, is_parts = 0, nmade = 0, i, own_content = 1;
-    cJSON *transcript = NULL, *body; int st;
+    bbf_scope sc; bbf_error e; char cid[37] = "", aid[37] = "", tdoc[37] = "", pdoc[37] = "", title[200];
+    char made[3][37]; const char *made_p[3]; int nmade = 0, i, own_content = 1, st;
+    cJSON *transcript = NULL;
     memset(&e, 0, sizeof e);
-    g.import_reason_key[0] = 0; g.import_rollback = 0;
+    g.import_reason_key[0] = 0; g.import_rollback = 0; g.import_reopened = 0;
     if (scope(&sc)) { g.import_status = BBF_E_UNAVAILABLE; return; }
     if (J.kind == 2) {
         cJSON *r = J.res ? cJSON_Parse(J.res) : NULL;
@@ -1272,9 +1375,36 @@ static void import_complete(void) {
         g.import_warnings = cJSON_GetArraySize(cJSON_GetObjectItemCaseSensitive(cJSON_GetObjectItemCaseSensitive(r, "output"), "warnings"));
         cJSON_Delete(r);
     }
-    if (J.kind == 3) cpy(title, sizeof title, q_handoff_title);   /* handoff: the transcript document's own title */
-    else {
-        const char *b = J.path2; const char *s = b + strlen(b); size_t n;
+    if (J.kind == 3) {   /* Media handoff: verified (bb_ss_import_transcript) and validated; reference it, copy nothing */
+        cJSON *ref = q_handoff_ref, *whole = NULL; bb_ss_tref_result r;
+        q_handoff_ref = NULL;
+        cpy(title, sizeof title, q_handoff_title);
+        cpy(cid, sizeof cid, q_handoff_content);
+        if (!ref) { g.import_status = BBF_E_STATE; return; }
+        /* re-verified at write time: the stored documents must still be exactly what was validated */
+        st = verify_ref(ref, cid, &whole, &r);
+        if (st != BBF_OK) { ref_reason_key(&r, g.import_reason_key, sizeof g.import_reason_key); snprintf(g.import_err, sizeof g.import_err, "%s %s", r.reason, r.detail); cJSON_Delete(ref); g.import_status = st; return; }
+        if (reopen_existing(cid, ref) != 0) { cJSON_Delete(ref); cJSON_Delete(whole); return; }   /* reopened, or refused */
+        st = bbf_tx_begin(store(), &e);
+        if (st == BBF_OK) st = create_project_doc(&sc, ref, whole, cid, title, pdoc, &e);
+        if (st == BBF_OK) st = bbf_tx_commit(store(), &e);
+        cJSON_Delete(ref); cJSON_Delete(whole);
+        if (st != BBF_OK) {
+            while (bbf_store_tx_depth(store()) > 0) bbf_tx_rollback(store());
+            cpy(g.import_err, sizeof g.import_err, e.message);
+            reason_key(st, e.message, g.import_reason_key, sizeof g.import_reason_key);
+            made_p[0] = pdoc;
+            g.import_rollback = import_rollback_verified(&sc, cid, 0, NULL, made_p, 1);
+            g.import_status = st;
+            return;
+        }
+        g.import_status = BBF_OK;
+        bb_ss_refresh_projects();
+        st = open_stored(pdoc);
+        if (st != BBF_OK) g.import_status = st;
+        return;
+    }
+    {   const char *b = J.path2; const char *s = b + strlen(b); size_t n;
         while (s > b && s[-1] != '/' && s[-1] != '\\') s--;
         cpy(title, sizeof title, s);
         n = strlen(title);
@@ -1282,75 +1412,211 @@ static void import_complete(void) {
     }
     if (!cs->available) { g.import_status = BBF_E_UNAVAILABLE; return; }
     /* everything the import will write is prepared before the transaction */
-    if (J.kind == 2) {
-        char asha[65] = "", *t2;
+    {   char asha[65] = "";
         uint64_t n = 0;
         if (bbf_sha256_file(J.path2, asha, &n) != BBF_OK) { g.import_status = BBF_E_IO; return; }
-        /* the transcript's source asset id is the registration made below (id fixed after register) */
-        t2 = srt_transcript(J.res, "00000000-0000-4000-8000-000000000000", asha, J.lang, g.engine_version);
-        if (!t2) { g.import_status = BBF_E_FORMAT; cpy(g.import_err, sizeof g.import_err, "the SRT file has no text cues"); return; }
-        transcript = cJSON_Parse(t2); free(t2);
-    } else transcript = cJSON_Parse(J.in_text);
-    if (!cJSON_IsObject(transcript)) { cJSON_Delete(transcript); g.import_status = BBF_E_FORMAT; return; }
-    /* content identity: a Media handoff (or a transcript that names a live content item of this scope) keeps it */
-    if (J.kind == 3) { cpy(cid, sizeof cid, q_handoff_content); own_content = 0; }
-    else if (js(transcript, "content_id")) {
+        if (J.kind == 2) {
+            char *t2 = srt_transcript(J.res, "00000000-0000-4000-8000-000000000000", asha, J.lang, g.engine_version);
+            if (!t2) { g.import_status = BBF_E_FORMAT; cpy(g.import_err, sizeof g.import_err, "the SRT file has no text cues"); return; }
+            transcript = cJSON_Parse(t2); free(t2);
+        } else transcript = cJSON_Parse(J.in_text);
+        if (!cJSON_IsObject(transcript)) { cJSON_Delete(transcript); g.import_status = BBF_E_FORMAT; return; }
+        /* idempotent re-import of the same source: the stored transcript document of this source is reused and its
+         * project reopened; a different transcript under the same identity is refused (nothing written) */
+        {   tdoc_row rows[8]; int nr, k, same = 1;
+            nr = J.kind == 2 ? find_transcripts(NULL, NULL, asha, rows, 8) : find_transcripts(NULL, js(transcript, "transcript_id"), NULL, rows, 8);
+            if (nr < 0) { cJSON_Delete(transcript); import_refuse(BBF_E_DB, "ss.reason.storage", "transcript lookup failed"); return; }
+            if (nr > 8) { cJSON_Delete(transcript); import_refuse(BBF_E_CONFLICT, "ss.reason.source_ambiguous", "too many stored transcripts of this source"); return; }
+            for (k = 1; k < nr; k++) if (strcmp(rows[k].body_sha, rows[0].body_sha) || strcmp(rows[k].cid, rows[0].cid)) same = 0;
+            if (nr > 0) {
+                cJSON *ref, *whole = NULL; bb_ss_tref_result r; char *ej; bbf_error e2;
+                if (!same) {   /* range parts of a longer transcript: gated; otherwise two different sources: ambiguous */
+                    int rg = 0; for (k = 0; k < nr; k++) rg |= rows[k].ranged;
+                    cJSON_Delete(transcript);
+                    if (rg) import_refuse(BBF_E_UNSUPPORTED, "ss.reason.long_gated", "the stored transcript is a set of range parts");
+                    else import_refuse(BBF_E_CONFLICT, "ss.reason.source_ambiguous", "the stored transcripts of this source differ");
+                    return;
+                }
+                if (J.kind == 1) {   /* the same transcript: bound to the stored document's content item, the bodies must be equal */
+                    char *t, ws[65];
+                    set_str(transcript, "content_id", rows[0].cid);
+                    t = print(transcript);
+                    if (!t || bb_ss_jcs_member(t, NULL, ws, NULL) != BBF_OK || strcmp(ws, rows[0].body_sha)) { free(t); cJSON_Delete(transcript); import_refuse(BBF_E_CONFLICT, "ss.reason.source_conflict", "a different transcript with this transcript_id is already stored"); return; }
+                    free(t);
+                }
+                cJSON_Delete(transcript);
+                if (rows[0].ranged && nr > 1) { import_refuse(BBF_E_UNSUPPORTED, "ss.reason.long_gated", ""); return; }
+                memset(&e2, 0, sizeof e2);
+                ej = bbf_entity_get_json(store(), &sc, "document", rows[0].id, &e2);
+                ref = ej ? ref_single(rows[0].id, ej) : NULL;
+                bbf_free(ej);
+                st = ref ? verify_ref(ref, rows[0].cid, &whole, &r) : BBF_E_NOT_FOUND;
+                if (st != BBF_OK) { if (ref) ref_reason_key(&r, g.import_reason_key, sizeof g.import_reason_key); cJSON_Delete(ref); import_refuse(st, g.import_reason_key[0] ? g.import_reason_key : "ss.reason.source_incomplete", r.detail); return; }
+                if (reopen_existing(rows[0].cid, ref) == 0) {   /* the source is stored but has no project: reference it */
+                    st = bbf_tx_begin(store(), &e);
+                    if (st == BBF_OK) st = create_project_doc(&sc, ref, whole, rows[0].cid, title, pdoc, &e);
+                    if (st == BBF_OK) st = bbf_tx_commit(store(), &e);
+                    if (st != BBF_OK) { while (bbf_store_tx_depth(store()) > 0) bbf_tx_rollback(store()); reason_key(st, e.message, g.import_reason_key, sizeof g.import_reason_key); g.import_status = st; }
+                    else { g.import_status = BBF_OK; bb_ss_refresh_projects(); if ((st = open_stored(pdoc)) != BBF_OK) g.import_status = st; }
+                }
+                cJSON_Delete(ref); cJSON_Delete(whole);
+                return;
+            }
+        }
+    }
+    /* content identity: a transcript that names a live content item of this scope keeps it */
+    if (js(transcript, "content_id")) {
         char *cj = bbf_entity_get_json(store(), &sc, "content_item", js(transcript, "content_id"), &e);
         if (cj) { cpy(cid, sizeof cid, js(transcript, "content_id")); own_content = 0; bbf_free(cj); }
         memset(&e, 0, sizeof e);
     }
     st = bbf_tx_begin(store(), &e);
     if (st == BBF_OK && own_content) st = bb_content_create(cs, title[0] ? title : "Subtitles", cid, &e);
-    if (st == BBF_OK && J.kind != 3) {
+    if (st == BBF_OK) {
         st = bbf_asset_register(store(), &sc, cid, J.kind == 2 ? "subtitle_srt" : "transcript_json", J.path2, aid, &e);
         if (st == BBF_OK && J.kind == 2) set_str(cJSON_GetObjectItemCaseSensitive(transcript, "source"), "asset_id", aid);
     }
-    if (st == BBF_OK) {
-        body = new_body(cJSON_Duplicate(transcript, 1), cid, default_template());
-        {   cJSON *keep = g_body; g_body = body; st = sha_of_transcript(); g_body = keep; }
-        if (st == BBF_OK) st = create_docs(&sc, transcript, body, cid, title, tdoc, pdoc, made, &nmade, pparts, &npparts, &is_parts, &ref, &e);
-        if (st == BBF_OK) st = bbf_tx_commit(store(), &e);
-        if (st != BBF_OK) { cJSON_Delete(body); body = NULL; }
-    } else body = NULL;
+    if (st == BBF_OK) {   /* ONE immutable transcript document (the source as imported, bound to its content item) */
+        char *data, op[37], outid[37], *wrapped; bbf_rev_ref r; cJSON *ref = NULL, *whole = NULL; bb_ss_tref_result vr;
+        set_str(transcript, "content_id", cid);
+        data = doc_data(transcript, SS_TR_KIND, SS_TR_SCHEMA, cid, title);
+        if (!data) st = BBF_E_FORMAT;
+        else if (strlen(data) > SS_ENTITY_MAX) {   /* a long transcript: gated, refused with nothing written */
+            free(data); data = NULL;
+            st = bbf_err(&e, BBF_E_UNSUPPORTED, "studio", "long_gated: the transcript needs more than one document (long-transcript editing is not enabled)");
+            cpy(g.import_reason_key, sizeof g.import_reason_key, "ss.reason.long_gated");
+        }
+        if (st == BBF_OK) {
+            bbf_uuid_v4(tdoc);
+            BBF_STRUCT_INIT_HEADER(r, bbf_rev_ref, 1);
+            st = bbf_entity_create(store(), &sc, "document", tdoc, data, outid, &r, op, &e);
+            if (st == BBF_OK) cpy(made[nmade++], 37, tdoc);
+        }
+        if (st == BBF_OK) {   /* the reference is built from the text just stored and verified inside the transaction */
+            wrapped = (char *)malloc(strlen(data) + 16);
+            if (wrapped) { sprintf(wrapped, "{\"data\":%s}", data); ref = ref_single(tdoc, wrapped); free(wrapped); }
+            st = ref ? verify_ref(ref, cid, &whole, &vr) : BBF_E_INTERNAL;
+            if (st != BBF_OK && ref) { ref_reason_key(&vr, g.import_reason_key, sizeof g.import_reason_key); bbf_err(&e, st, "studio", "%s %s", vr.reason, vr.detail); }
+        }
+        free(data);
+        if (st == BBF_OK) { st = create_project_doc(&sc, ref, whole, cid, title, pdoc, &e); if (st == BBF_OK) cpy(made[nmade++], 37, pdoc); }
+        cJSON_Delete(ref); cJSON_Delete(whole);
+    }
+    if (st == BBF_OK) st = bbf_tx_commit(store(), &e);
+    cJSON_Delete(transcript);
     if (st != BBF_OK) {
         while (bbf_store_tx_depth(store()) > 0) bbf_tx_rollback(store());
         cpy(g.import_err, sizeof g.import_err, e.message);
-        reason_key(st, e.message, g.import_reason_key, sizeof g.import_reason_key);
+        if (!g.import_reason_key[0]) reason_key(st, e.message, g.import_reason_key, sizeof g.import_reason_key);
         for (i = 0; i < nmade; i++) made_p[i] = made[i];
         g.import_rollback = import_rollback_verified(&sc, cid, own_content, aid, made_p, nmade);
-        cJSON_Delete(transcript);
         g.import_status = st;
         return;
     }
-    cJSON_Delete(transcript);
-    (void)data;
     g.import_status = BBF_OK;
     bb_ss_refresh_projects();
-    open_body(pdoc, body, ref.rev, ref.sha256, cid, title);
-    if (is_parts) { memcpy(g_parts, pparts, sizeof pparts[0] * (size_t)npparts); g_nparts = npparts; g.parts = 1; g.nparts = npparts; }
-    cpy(g.transcript_doc_id, sizeof g.transcript_doc_id, tdoc);
+    st = open_stored(pdoc);
+    if (st != BBF_OK) g.import_status = st;
 }
-/* Media handoff: the existing transcript document is validated by the engine's compose (the same request the project
- * will make) and becomes a project of ITS content item; nothing is registered (its source identity arrives in source) */
+/* Media handoff of ONE stored transcript document: refused, with nothing written, when the document is not an
+ * unchanged transcript of that content item, when other stored documents hold a DIFFERENT body under the same
+ * transcript_id (range parts of a long transcript: gated; otherwise ambiguous), or when its reference does not verify.
+ * The same transcript handed off again reopens its existing project. Otherwise the engine validates it and the project
+ * document that references it is the only thing written. */
 int bb_ss_import_transcript(const char *content_id, const char *transcript_doc_id) {
-    bbf_scope sc; bbf_error e; char *j; cJSON *o, *d;
+    bbf_scope sc; bbf_error e; char *j; cJSON *o, *d, *ref, *whole = NULL; const char *tid; bb_ss_tref_result r; tdoc_row rows[BB_SS_PARTS_MAX + 1];
+    int st, n, k, others = 0, ranged = 0;
     ss_init();
+    g.import_status = 0; g.import_err[0] = 0; g.import_reason_key[0] = 0; g.import_rollback = 0; g.import_reopened = 0;
     if (!g_engine_ok) return g.import_status = BBF_E_UNAVAILABLE;
     if (scope(&sc)) return g.import_status = BBF_E_UNAVAILABLE;
     if (!content_id || !transcript_doc_id) return g.import_status = BBF_E_ARG;
+    if (J.op != J_NONE || q_handoff_ref) return g.import_status = BBF_E_BUSY;
     memset(&e, 0, sizeof e);
     j = bbf_entity_get_json(store(), &sc, "document", transcript_doc_id, &e);
-    if (!j) { cpy(g.import_err, sizeof g.import_err, e.message); return g.import_status = e.code ? e.code : BBF_E_NOT_FOUND; }
-    o = cJSON_Parse(j); bbf_free(j);
+    if (!j) return import_refuse(e.code ? e.code : BBF_E_NOT_FOUND, "ss.reason.source_incomplete", e.message);
+    o = cJSON_Parse(j);
     d = cJSON_GetObjectItemCaseSensitive(o, "data");
     if (!js(d, "doc_kind") || strcmp(js(d, "doc_kind"), SS_TR_KIND) || !js(d, "schema") || strcmp(js(d, "schema"), SS_TR_SCHEMA) ||
-        !js(d, "content_id") || strcmp(js(d, "content_id"), content_id)) { cJSON_Delete(o); return g.import_status = BBF_E_FORMAT; }
-    free(q_handoff_text); q_handoff_text = print(cJSON_GetObjectItemCaseSensitive(d, "body"));
-    cpy(q_handoff_content, sizeof q_handoff_content, content_id); cpy(q_handoff_doc, sizeof q_handoff_doc, transcript_doc_id);
+        !js(d, "content_id") || strcmp(js(d, "content_id"), content_id)) { cJSON_Delete(o); bbf_free(j); return import_refuse(BBF_E_FORMAT, "ss.reason.not_a_transcript", ""); }
+    tid = js(cJSON_GetObjectItemCaseSensitive(d, "body"), "transcript_id");
+    n = tid ? find_transcripts(content_id, tid, NULL, rows, BB_SS_PARTS_MAX + 1) : -1;
+    if (n < 0) { cJSON_Delete(o); bbf_free(j); return import_refuse(BBF_E_FORMAT, "ss.reason.not_a_transcript", "no transcript_id"); }
+    for (k = 0; k < n && k <= BB_SS_PARTS_MAX; k++) if (strcmp(rows[k].id, transcript_doc_id)) {
+        int i2; const char *mine = NULL;
+        for (i2 = 0; i2 < n && i2 <= BB_SS_PARTS_MAX; i2++) if (!strcmp(rows[i2].id, transcript_doc_id)) mine = rows[i2].body_sha;
+        if (!mine || strcmp(rows[k].body_sha, mine)) { others++; ranged |= rows[k].ranged; }   /* equal bodies are copies, not parts */
+    }
+    for (k = 0; k < n && k <= BB_SS_PARTS_MAX; k++) if (!strcmp(rows[k].id, transcript_doc_id)) ranged |= rows[k].ranged && others;
+    if (others) {   /* never a project of one range part of a longer transcript; never a guess between two sources */
+        cJSON_Delete(o); bbf_free(j);
+        return ranged ? import_refuse(BBF_E_UNSUPPORTED, "ss.reason.long_gated", "the document is one range part of a longer transcript")
+                      : import_refuse(BBF_E_CONFLICT, "ss.reason.source_ambiguous", "other stored documents hold a different transcript under this transcript_id");
+    }
+    ref = ref_single(transcript_doc_id, j);
+    bbf_free(j);
     cpy(q_handoff_title, sizeof q_handoff_title, js(d, "title") ? js(d, "title") : "Transcript");
     cJSON_Delete(o);
-    g.import_status = 0; g.import_err[0] = 0; g.import_reason_key[0] = 0; g.import_rollback = 0;
+    st = ref ? verify_ref(ref, content_id, &whole, &r) : BBF_E_FORMAT;
+    if (st != BBF_OK) { char key[64] = "ss.reason.source_tampered"; if (ref) ref_reason_key(&r, key, sizeof key); cJSON_Delete(ref); return import_refuse(st, key, ref ? r.reason : ""); }
+    k = reopen_existing(content_id, ref);
+    if (k != 0) { cJSON_Delete(ref); cJSON_Delete(whole); return k > 0 ? BBF_OK : g.import_status; }
+    free(q_handoff_text); q_handoff_text = print(whole);
+    cJSON_Delete(whole);
+    q_handoff_ref = ref;
+    cpy(q_handoff_content, sizeof q_handoff_content, content_id); cpy(q_handoff_doc, sizeof q_handoff_doc, transcript_doc_id);
     return BBF_OK;
+}
+/* D1 / producer interop: an explicit transcript_ref (any number of parts). Every part is verified (completeness,
+ * digests, order); a reference of more than one part is then refused as GATED with nothing written (long-transcript
+ * editing is not enabled before combined acceptance); a one-part reference continues as the handoff of that document. */
+int bb_ss_import_ref(const char *ref_json) {
+    cJSON *ref = ref_json ? cJSON_Parse(ref_json) : NULL; bb_ss_tref_result r; int st;
+    ss_init();
+    g.import_status = 0; g.import_err[0] = 0; g.import_reason_key[0] = 0; g.import_reopened = 0;
+    if (!cJSON_IsObject(ref)) { cJSON_Delete(ref); return import_refuse(BBF_E_FORMAT, "ss.reason.source_incomplete", "not a transcript_ref"); }
+    st = verify_ref(ref, js(ref, "content_id"), NULL, &r);
+    g.ref_words = r.nwords; g.ref_parts = r.nparts;
+    if (st != BBF_OK) { char key[64]; ref_reason_key(&r, key, sizeof key); cJSON_Delete(ref); return import_refuse(st, key, r.reason); }
+    if (r.nparts > 1) { cJSON_Delete(ref); return import_refuse(BBF_E_UNSUPPORTED, "ss.reason.long_gated", "verified complete; editing gated"); }
+    {   char cid[37], doc[37];
+        cpy(cid, sizeof cid, js(ref, "content_id")); cpy(doc, sizeof doc, js(cJSON_GetArrayItem(cJSON_GetObjectItemCaseSensitive(ref, "parts"), 0), "document_id"));
+        cJSON_Delete(ref);
+        return bb_ss_import_transcript(cid, doc);
+    }
+}
+int bb_ss_verify_ref(const char *ref_json, const char *project_content_id, int *words, int *segments, char transcript_sha[65], char reason[40]) {
+    cJSON *ref = ref_json ? cJSON_Parse(ref_json) : NULL; bb_ss_tref_result r; int st;
+    ss_init();
+    st = ref ? verify_ref(ref, project_content_id, NULL, &r) : BBF_E_FORMAT;
+    if (!ref) { memset(&r, 0, sizeof r); cpy(r.reason, sizeof r.reason, "format"); }
+    if (words) *words = r.nwords;
+    if (segments) *segments = r.nsegments;
+    if (transcript_sha) cpy(transcript_sha, 65, r.transcript_sha256);
+    if (reason) cpy(reason, 40, r.reason);
+    cJSON_Delete(ref);
+    return st;
+}
+/* D1 harness helper (producer side): the reference to stored documents named in order (digests from the stored text;
+ * nothing is trusted: bb_ss_verify_ref / bb_ss_import_ref verify it). Owned JSON (free) or NULL. */
+char *bb_ss_ref_from_documents(const char *const *doc_ids, int n) {
+    bbf_scope sc; bbf_error e; cJSON *ref = NULL, *parts; int i; char *out;
+    if (scope(&sc) || n < 1 || n > BB_SS_TREF_MAX_PARTS) return NULL;
+    for (i = 0; i < n; i++) {
+        char *j; cJSON *one;
+        memset(&e, 0, sizeof e);
+        j = bbf_entity_get_json(store(), &sc, "document", doc_ids[i], &e);
+        one = j ? ref_single(doc_ids[i], j) : NULL;
+        bbf_free(j);
+        if (!one) { cJSON_Delete(ref); return NULL; }
+        if (!ref) { ref = one; continue; }
+        parts = cJSON_GetObjectItemCaseSensitive(ref, "parts");
+        cJSON_AddItemToArray(parts, cJSON_DetachItemFromArray(cJSON_GetObjectItemCaseSensitive(one, "parts"), 0));
+        cJSON_Delete(one);
+    }
+    out = print(ref);
+    cJSON_Delete(ref);
+    return out;
 }
 
 /* ------------------------------------------------------------------ edits */
@@ -1374,23 +1640,7 @@ static void edited(void) {
 }
 static cJSON *word_obj(int i) { return cJSON_GetArrayItem(words_arr(), i); }
 /* segments follow their words: bounds and text rebuilt, empty segments removed (ids of the others unchanged) */
-static void rebuild_segments(void) {
-    cJSON *segs = cJSON_GetObjectItemCaseSensitive(tr(), "segments"), *s, *w;
-    int i = 0;
-    while ((s = cJSON_GetArrayItem(segs, i)) != NULL) {
-        const char *sid = js(s, "id"); long long a = -1, b = 0; char text[10001] = ""; int n = 0;
-        cJSON_ArrayForEach(w, words_arr()) {
-            if (!js(w, "segment_id") || strcmp(js(w, "segment_id"), sid)) continue;
-            if (a < 0 || jll(w, "start_us") < a) a = jll(w, "start_us");
-            if (jll(w, "end_us") > b) b = jll(w, "end_us");
-            if (n++) strncat(text, " ", sizeof text - strlen(text) - 1);
-            strncat(text, js(w, "text"), sizeof text - strlen(text) - 1);
-        }
-        if (!n) { cJSON_DeleteItemFromArray(segs, i); continue; }
-        set_num(s, "start_us", (double)a); set_num(s, "end_us", (double)b); set_str(s, "text", text);
-        i++;
-    }
-}
+static void rebuild_segments(void) { rebuild_segments_of(tr()); }
 int bb_ss_select(int i) {
     ss_init();
     if (i < 0 || i >= g.nwords) return BBF_E_ARG;
@@ -1862,7 +2112,8 @@ static void complete(void *ui) {
         break;
     case J_TPLPV:
         g_tplpv_st[J.fmt] = J.st == BBF_OK ? BBF_OK : J.st;
-        if (J.st != BBF_OK) cpy(g.err, sizeof g.err, J.msg);
+        /* QA02 observation: a sample frame the renderer cannot draw ("Needs a newer renderer") is that tile's status,
+         * never the open project's error: g.err is not touched here */
         if (J.st == BBF_OK && ui) {
             int w = 0, h = 0; cui_texture t = cui_image_load((cui_ctx *)ui, J.path, &w, &h);
             if (t) { if (g_tplpv_tex[J.fmt]) cui_image_destroy((cui_ctx *)ui, (cui_texture)g_tplpv_tex[J.fmt]); g_tplpv_tex[J.fmt] = (uint64_t)t; }
@@ -2163,6 +2414,7 @@ int bb_ss_quiesce(int timeout_ms) {
     q_compose = q_preview = q_catalog = q_install = 0; q_export = -1;
     free(q_import_path); q_import_path = NULL;
     free(q_handoff_text); q_handoff_text = NULL;
+    cJSON_Delete(q_handoff_ref); q_handoff_ref = NULL;
     q_tplpv = -1;
     while (J.op != J_NONE) {
         if (J.j && bbf_job_done(J.j)) { complete(NULL); continue; }

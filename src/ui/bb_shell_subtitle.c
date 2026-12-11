@@ -44,10 +44,18 @@ typedef struct ss_view {
 } ss_view;
 static ss_view g_sv = { .tab = TAB_PROJECTS, .route_seen = -1, .draft_for = -1, .style_for = -1, .detail_tpl = -1, .sec_word = true };
 
-static const char *fmt(char *b, size_t n, const char *f, ...) { va_list ap; va_start(ap, f); vsnprintf(b, n, f, ap); va_end(ap); return b; }
+static int g_fa;   /* the page is drawn right-to-left this frame (set by bb_view_subtitles) */
+/* QF-7: in FA the separator " · " next to Persian digits reads as a zero (U+06F0 is a dot): it becomes the Persian comma */
+static void fa_sep(char *b) {
+    char *p;
+    if (!g_fa) return;
+    while ((p = strstr(b, " \xc2\xb7 ")) != NULL) { p[0] = '\xd8'; p[1] = '\x8c'; memmove(p + 2, p + 3, strlen(p + 3) + 1); }   /* " · " -> "، " (same byte count minus one) */
+}
+static const char *fmt(char *b, size_t n, const char *f, ...) { va_list ap; va_start(ap, f); vsnprintf(b, n, f, ap); va_end(ap); fa_sep(b); return b; }
 /* counts follow the user's digit preference (FA: Persian digits by default); times and identities stay Latin */
 static const char *nfmt(bb_shell *sh, char *b, size_t n, const char *f, ...) {
     char t[400]; va_list ap; va_start(ap, f); vsnprintf(t, sizeof t, f, ap); va_end(ap);
+    fa_sep(t);
     bb_digits(sh->st->locale, sh->st->digits, t, b, n);
     return b;
 }
@@ -64,13 +72,9 @@ static const char *ts2(char *b, size_t n, long long us) {   /* 00:12.60 (design:
     snprintf(b, n, "%02d:%02d.%02d", m, s, r);
     return b;
 }
-/* M4: the Studio editor (SUB-02 without the catalog) shows the sidebar as a rail below 1600 px (BB-UX02 P5) */
-int bb_ss_editor_rail(bb_shell *sh) {
-    const bb_location *loc = bb_router_current(&sh->st->router);
-    return loc && !strcmp(bb_router_id(loc->index), "SUB-02") && !g_sv.templates_open && bb_ss_get()->state == BB_SS_READY &&
-           bb_layout_editor_rail((float)sh->width);
-}
-static float content_w(bb_shell *sh) { return (float)sh->width - (sh->st->sidebar_collapsed || bb_ss_editor_rail(sh) ? 72.0f : 252.0f) - 52.0f; }
+/* I03 C (IB-5): the sidebar / rail is the Shared UX foundation's (bb_shell.c sidebar_collapsed_now: focused editors such as
+ * SUB-02 collapse to the rail below 1600 px, the user's expand wins); the Studio only reads the resulting width */
+static float content_w(bb_shell *sh) { return (float)sh->width - (sh->st->sidebar_collapsed || (sh->rail_auto && !sh->rail_override) ? 72.0f : 252.0f) - 52.0f; }
 /* M3: a path in product text is LTR-isolated (bytes unchanged) */
 static const char *path_txt(char *b, size_t n, const char *p) { bb_fmt_path(p ? p : "", b, n); return b; }
 static void card_begin(bb_shell *sh, const char *id, float pad) {
@@ -121,32 +125,22 @@ static void go_route(bb_shell *sh, const bb_ss *d, const char *id) {
     bb_router_navigate_id(&sh->st->router, id, d->doc_id[0] && strcmp(id, "SUB-01") ? pv : NULL, d->doc_id[0] && strcmp(id, "SUB-01") ? 1 : 0, &e);
 }
 
-/* ------------------------------------------------------------------ top bar (called by the shell's top bar) */
-int bb_ss_topbar(bb_shell *sh, int part) {
+/* ------------------------------------------------------------------ page context + header actions (I03 C, IB-5) */
+/* the page title and its context crumbs are the Shared UX foundation's top bar (bb_shell_context, S-06): the Studio
+ * names its context (Projects > project), never draws a title of its own */
+static void page_context(bb_shell *sh, const bb_ss *d) {
+    bb_crumb c[2]; char nm[220];
+    if (d->state != BB_SS_READY || g_sv.tab == TAB_PROJECTS) return;
+    bb_display_name(sh->st->locale, BB_NAME_PROJECT, d->title[0] ? d->title : bb_t(sh, "ss.project_prefix"), nm, sizeof nm);
+    memset(c, 0, sizeof c);
+    c[0].label = bb_t(sh, "ss.tab.projects"); c[0].route = "SUB-01"; c[0].param = NULL;
+    c[1].label = nm; c[1].route = NULL; c[1].param = NULL;
+    bb_shell_context(sh, c, 2);
+}
+/* header actions of the Studio pages, in the foundation's top bar beside the shared actions (as Content / Calendar) */
+int bb_ss_header_actions(bb_shell *sh) {
     const bb_ss *d = bb_ss_get(); char b[400];
     if (!d) return 0;
-    if (part == 0) {
-        int proj = d->state == BB_SS_READY && g_sv.tab != TAB_PROJECTS;
-        if (!proj) {   /* SUB-01 / no project: the page title with its line (design) */
-            bb_page_title(sh, bb_t(sh, "screen.SUB-02"), g_sv.tab == TAB_PROJECTS ? bb_t(sh, "ss.chooser_sub") : NULL);
-            return 1;
-        }
-        {   float cw = content_w(sh), room = cw - (g_sv.tab == TAB_EXPORT ? 600.0f : (d->dirty ? 880.0f : 820.0f));   /* what the header actions leave */
-            int full = room >= 380.0f;
-            if (room > 520.0f) room = 520.0f;
-            if (room < 150.0f) room = 150.0f;
-            cui_row(sh->ui, .gap = 10, .align = CUI_ALIGN_CENTER) {
-                if (full) {
-                    cui_text(sh->ui, bb_t(sh, "screen.SUB-02"), .font = sh->f_semibold, .size = 20, .color = bb_c(sh, BB_ROLE_TEXT), .nowrap = true);
-                    cui_text(sh->ui, "/", .size = 20, .color = bb_c(sh, BB_ROLE_TEXT_MUTED));
-                    room -= 190.0f;
-                }
-                cui_text(sh->ui, fmt(b, sizeof b, "%s: %s", bb_t(sh, "ss.project_prefix"), d->title[0] ? d->title : d->doc_id), .size = full ? 18.0f : 17.0f,
-                         .color = full ? bb_c(sh, BB_ROLE_TEXT_SECONDARY) : bb_c(sh, BB_ROLE_TEXT), .nowrap = true, .width = CUI_PX(room), .direction = CUI_DIRECTION_AUTO);
-            }
-        }
-        return 1;
-    }
     if (d->state != BB_SS_READY || g_sv.tab == TAB_PROJECTS) {
         if (g_sv.tab == TAB_PROJECTS) {   /* SUB-01: Import video needs Media; transcripts import in the page */
             cui_button(sh->ui, bb_t(sh, "ss.import_video"), .variant = CUI_BUTTON_PRIMARY, .icon = CUI_ICON_UPLOAD, .disabled = true, .tooltip = bb_t(sh, "ss.media_needed"));
@@ -261,6 +255,7 @@ static void import_panel(bb_shell *sh, const bb_ss *d) {
     }
     if (cui_dropped_file_count(sh->ui) > 0) { const char *f = cui_dropped_file(sh->ui, 0); if (f) { snprintf(g_sv.import_path, sizeof g_sv.import_path, "%s", f); bb_ss_import_file(f); } }
     if (d->busy && d->busy_what && !strcmp(d->busy_what, "ss.busy.import")) bb_thinking(sh, bb_t(sh, "ss.busy.import"));
+    else if (d->import_status == BBF_OK && d->import_reopened) cui_badge(sh->ui, bb_t(sh, "ss.import_reopened"), .tone = CUI_TONE_SUCCESS, .dot = true);
     else if (d->import_status == BBF_OK && d->import_kind) cui_badge(sh->ui, bb_t(sh, "ss.import_ok"), .tone = CUI_TONE_SUCCESS, .dot = true);
     else if (d->import_status != 0 && d->import_status != BBF_OK) {
         cui_alert(sh->ui, bb_t(sh, "ss.import_failed"), .description = bb_t(sh, d->import_reason_key[0] ? d->import_reason_key : bb_ss_status_key(d->import_status)), .tone = CUI_TONE_DANGER, .icon = CUI_ICON_CIRCLE_ALERT);
@@ -292,9 +287,14 @@ static void project_card(bb_shell *sh, const bb_ss *d, const bb_ss_proj *r) {
                     open |= cui_button(sh->ui, nm, .variant = CUI_BUTTON_LINK, .color = bb_c(sh, BB_ROLE_TEXT));
                     bb_a11y(sh, 0, CUI_A11Y_BUTTON, nm, r->id, 0);
                 }
-                cui_text(sh->ui, nfmt(sh, b, sizeof b, "%s %lld · %d %s", bb_t(sh, "ss.version_n"), r->rev, r->words, bb_t(sh, "ss.words")), .size = 12, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY), .nowrap = true);
+                if (r->words >= 0) cui_text(sh->ui, nfmt(sh, b, sizeof b, "%s %lld · %d %s", bb_t(sh, "ss.version_n"), r->rev, r->words, bb_t(sh, "ss.words")), .size = 12, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY), .nowrap = true);
+                else cui_text(sh->ui, nfmt(sh, b, sizeof b, "%s %lld", bb_t(sh, "ss.version_n"), r->rev), .size = 12, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY), .nowrap = true);
                 cui_row(sh->ui, .gap = 6, .wrap = true, .width = CUI_FILL, .align = CUI_ALIGN_CENTER) {
                     if (r->tpl[0]) cui_badge(sh->ui, tpl_display(sh, d, r->tpl), .tone = CUI_TONE_NEUTRAL, .icon = CUI_ICON_TYPE);
+                    /* I03 B: previous engineering records open read-only (never migrated); a project whose source is
+                     * incomplete says so before it is opened */
+                    if (r->legacy) cui_badge(sh->ui, bb_t(sh, "ss.legacy_badge"), .tone = CUI_TONE_WARNING, .icon = CUI_ICON_LOCK);
+                    else if (r->words < 0) cui_badge(sh->ui, bb_t(sh, "ss.source_missing_badge"), .tone = CUI_TONE_DANGER, .icon = CUI_ICON_CIRCLE_ALERT);
                     cui_spacer(sh->ui);
                     open |= cui_button(sh->ui, bb_t(sh, "ss.open"), .size = CUI_SIZE_SM, .icon_right = bb_dir_icon(sh, BB_SEM_NAV_FORWARD));
                 }
@@ -316,6 +316,8 @@ static void projects_tab(bb_shell *sh, const bb_ss *d) {
                 cui_spacer(sh->ui);
                 if (d->proj_status != BBF_OK && d->proj_status != 0) cui_badge(sh->ui, bb_t(sh, bb_ss_status_key(d->proj_status)), .tone = CUI_TONE_WARNING);
             }
+            if (d->open_reason_key[0] && d->state != BB_SS_READY)
+                cui_alert(sh->ui, bb_t(sh, "ss.open_refused"), .description = bb_t(sh, d->open_reason_key), .tone = CUI_TONE_DANGER, .icon = CUI_ICON_CIRCLE_ALERT);
             if (!d->nproj) state_page(sh, CUI_ICON_FILE_TEXT, bb_t(sh, "ss.projects"), bb_t(sh, "ss.projects_none"), NULL, NULL);
             else cui_box(sh->ui, .dir = CUI_GRID, .width = CUI_FILL, .gap = 14, .min_column_width = 250, .columns = 4) {
                 for (i = 0; i < d->nproj; i++) project_card(sh, d, &d->proj[i]);
@@ -354,7 +356,9 @@ static void word_editor(bb_shell *sh, const bb_ss *d) {   /* the selected word: 
             bb_a11y(sh, 0, CUI_A11Y_EDIT, bb_t(sh, "ss.word_text"), g_sv.text, CUI_A11Y_FOCUSABLE);
             /* Enter is the same single Apply as the button (QF-4): text and timing drafts together, one undo step */
             if (r & CUI_SUBMITTED) bb_ss_apply_word(d->sel, g_sv.text, (long long)llround(g_sv.t_start * 1e6), (long long)llround(g_sv.t_end * 1e6));
-            cui_row(sh->ui, .gap = 8, .width = CUI_FILL, .direction = CUI_DIRECTION_LTR) {   /* numbers stay left-to-right in FA */
+            /* C-4: numbers stay left-to-right in FA; in a narrow inspector (1280 px class) Start and End stack so the
+             * three-decimal value is never clipped */
+            cui_box(sh->ui, .dir = content_w(sh) < 1300.0f ? CUI_COLUMN : CUI_ROW, .gap = 8, .width = CUI_FILL, .direction = CUI_DIRECTION_LTR) {
                 cui_number(sh->ui, "ss-word-start", &g_sv.t_start, 0, 86400, .label = bb_t(sh, "ss.start"), .step = 0.01, .decimals = 3, .suffix = "s", .width = CUI_FILL);
                 {   char v[40]; snprintf(v, sizeof v, "%.3f", g_sv.t_start); bb_a11y(sh, 0, CUI_A11Y_EDIT, bb_t(sh, "ss.start"), v, CUI_A11Y_FOCUSABLE); }
                 cui_number(sh->ui, "ss-word-end", &g_sv.t_end, 0, 86400, .label = bb_t(sh, "ss.end"), .step = 0.01, .decimals = 3, .suffix = "s", .width = CUI_FILL);
@@ -859,7 +863,7 @@ static void export_tab(bb_shell *sh, const bb_ss *d) {
                     cui_icon(sh->ui, d->exp_status[f] == BBF_OK ? CUI_ICON_CIRCLE_CHECK : CUI_ICON_CIRCLE_X, 16, bb_c(sh, d->exp_status[f] == BBF_OK ? BB_ROLE_SUCCESS : BB_ROLE_ERROR));
                     cui_column(sh->ui, .gap = 1, .width = CUI_FILL) {
                         if (d->exp_status[f] == BBF_OK) {
-                            cui_text(sh->ui, path_txt(b, sizeof b, d->exp_path[f]), .size = 12.5f, .color = bb_c(sh, BB_ROLE_TEXT), .width = CUI_FILL, .nowrap = true);   /* M3: LTR-isolated */
+                            cui_text(sh->ui, path_txt(b, sizeof b, d->exp_path[f]), .size = 12.5f, .color = bb_c(sh, BB_ROLE_TEXT), .width = CUI_FILL, .nowrap = true, .direction = CUI_DIRECTION_LTR);   /* M3 / C-3: LTR paragraph */
                             cui_text(sh->ui, nfmt(sh, b, sizeof b, "%s · UTF-8 · %d %s", NAMES[f], d->exp_cues[f], bb_t(sh, "ss.cues")), .size = 11.5f, .color = bb_c(sh, BB_ROLE_TEXT_MUTED), .width = CUI_FILL);
                         } else cui_text(sh->ui, fmt(b, sizeof b, "%s · %s", NAMES[f], bb_t(sh, bb_ss_status_key(d->exp_status[f]))), .size = 12.5f, .color = bb_c(sh, BB_ROLE_ERROR), .width = CUI_FILL);
                     }
@@ -903,7 +907,8 @@ static void export_tab(bb_shell *sh, const bb_ss *d) {
                 int r = cui_input(sh->ui, "ss-export-dir", g_sv.export_dir, sizeof g_sv.export_dir, .placeholder = bb_t(sh, "ss.export_dir_default"), .icon = CUI_ICON_FOLDER, .width = CUI_FILL);
                 bb_a11y(sh, 0, CUI_A11Y_EDIT, bb_t(sh, "ss.export_dir"), g_sv.export_dir, CUI_A11Y_FOCUSABLE);
                 if (r & (CUI_CHANGED | CUI_SUBMITTED)) bb_ss_set_export_dir(g_sv.export_dir); }
-            if (g_sv.export_dir[0]) { char pb[1100]; small(sh, path_txt(pb, sizeof pb, g_sv.export_dir)); }
+            /* C-3: the caption is a path: laid out left-to-right in its own LTR paragraph in both locales */
+            if (g_sv.export_dir[0]) { char pb[1100]; cui_row(sh->ui, .width = CUI_FILL, .direction = CUI_DIRECTION_LTR) cui_text(sh->ui, path_txt(pb, sizeof pb, g_sv.export_dir), .size = 12, .color = bb_c(sh, BB_ROLE_TEXT_MUTED), .width = CUI_FILL, .direction = CUI_DIRECTION_LTR); }
             card_end(sh);
             card_begin(sh, "ss-manifest", 16);
             section_title(sh, bb_t(sh, "ss.manifest"));
@@ -943,7 +948,7 @@ static void studio_tab(bb_shell *sh, const bb_ss *d) {
         cui_alert(sh->ui, bb_t(sh, "ss.stage.demoted"), .description = bb_t(sh, "ss.stage.demoted_desc"), .tone = CUI_TONE_INFO, .icon = CUI_ICON_INFO);
     else if (!strcmp(d->content_stage, "approved"))
         cui_alert(sh->ui, bb_t(sh, "ss.stage.approved_warning"), .description = bb_t(sh, "ss.stage.approved_desc"), .tone = CUI_TONE_WARNING, .icon = CUI_ICON_INFO);
-    if (d->parts) small(sh, bb_t(sh, "ss.parts_note"));
+    if (d->legacy) small(sh, bb_t(sh, "ss.legacy_note"));
     cui_row(sh->ui, .gap = 14, .width = CUI_FILL, .align = CUI_ALIGN_START) {
         if (three) {
             cui_column(sh->ui, .width = CUI_GROW(1)) transcript_panel(sh, d, h);
@@ -967,6 +972,7 @@ void bb_view_subtitles(bb_shell *sh) {
     const bb_ss *d; const bb_location *loc = bb_router_current(&sh->st->router);
     bb_ss_poll(sh->ui, sh->st->svc.host, sh->st->svc.jobs);
     d = bb_ss_get();
+    g_fa = bb_rtl(sh);
     if (bb_ss_pending()) sh->pending_wake = sh->pending_wake > 0 && sh->pending_wake < 0.05f ? sh->pending_wake : 0.05f;
     {   /* the Studio's tab row chooses the page: SUB-01 projects, SUB-02 studio (or its template catalog), SUB-04 export */
         const char *id = bb_router_id(loc->index);
@@ -1004,6 +1010,7 @@ void bb_view_subtitles(bb_shell *sh) {
     case BB_SS_NO_WORKSPACE: state_page(sh, CUI_ICON_FOLDER_OPEN, bb_t(sh, "ss.nows.title"), bb_t(sh, "ss.nows.desc"), NULL, NULL); return;
     default: break;
     }
+    page_context(sh, d);
     tab_row(sh, d);
     if (g_sv.tab == TAB_PROJECTS) projects_tab(sh, d);
     else if (g_sv.tab == TAB_STUDIO) studio_tab(sh, d);

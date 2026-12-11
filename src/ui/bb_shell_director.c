@@ -15,7 +15,11 @@
  *   DM3 no build / admission / renderer / frame-counter chrome on the page: technical facts live in Details
  *   DM4 objects and shots by localized display names (catalogue key fallback), ids only in Details
  *   DM5 distinct orbit glyphs, scene undo / redo of the working copy, one Apply per inspector section (UX-P03 not adopted)
- *   DM6 sidebar rail below 1600 px (bb_layout_editor_rail), inspector a column of its own (never below the fold) */
+ *   DM6 sidebar rail below 1600 px, inspector never below the fold.
+ * PH05-DS-I04 (QA03-F2): DM6 uses the SHARED BB-UX02 S-07 interfaces only - the shell's focused-editor rail
+ * (sidebar_collapsed_now: DIR-03 is a focused editor, rail below 1600 px, saved preference untouched) and the shared
+ * inspector pane (bb_inspector_pane_begin/end: a column >= 1366 px, an edge strip + side sheet below). The Studio keeps
+ * no rail or pane mechanism of its own. */
 #include "bb_shell_priv.h"
 #include "bb_director.h"
 #include "bb_content.h"
@@ -321,7 +325,7 @@ static void status_line(bb_shell *sh, const bb_ds *d) {
  * outlined. bb_thumb_tile caps portrait frames at 1.2:1 to keep media rows even (BB-UX02), which would distort a 9:16
  * render, so the strip uses the same card conventions with an uncropped 9:16 frame. */
 static void shot_strip(bb_shell *sh, const bb_ds *d) {
-    int i; char nm[120], sub[80];
+    int i; char nm[120], sub[80], subs[48];
     cui_row(sh->ui, .gap = 10, .width = CUI_FILL, .align = CUI_ALIGN_CENTER) {
         cui_text(sh->ui, bb_t(sh, "ds.shots"), .font = sh->f_semibold, .size = 13.5f, .color = bb_c(sh, BB_ROLE_TEXT), .nowrap = true);
         cui_scroll(sh->ui, .id = "ds-strip", .width = CUI_FILL, .height = CUI_PX(150), .horizontal = true) {
@@ -329,7 +333,10 @@ static void shot_strip(bb_shell *sh, const bb_ds *d) {
                 for (i = 0; i < d->nshot; i++) {
                     bool sel = d->selected_shot == i, hit;
                     shot_name(sh, d, i, nm, sizeof nm);
+                    /* QA03-F6: the tile shows the short form (never truncated at 1280 / 1600); the full sentence is the
+                     * tile's accessible value and tooltip */
                     snprintf(sub, sizeof sub, bb_t(sh, "ds.fov_fmt"), d->shot[i].fov);
+                    snprintf(subs, sizeof subs, bb_t(sh, "ds.fov_short_fmt"), d->shot[i].fov);
                     cui_push_id_int(sh->ui, i);
                     hit = cui_card_begin(sh->ui, &(cui_card_opts){ .id = "shot", .width = CUI_PX(176), .pad = 8, .gap = 4, .hoverable = true, .selected = sel });
                     cui_row(sh->ui, .gap = 10, .align = CUI_ALIGN_START) {
@@ -338,12 +345,13 @@ static void shot_strip(bb_shell *sh, const bb_ds *d) {
                         }
                         cui_column(sh->ui, .gap = 4, .width = CUI_FILL) {
                             cui_text(sh->ui, nm, .font = sh->f_medium, .size = 13, .color = bb_c(sh, BB_ROLE_TEXT));
-                            cui_text(sh->ui, sub, .size = 12, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY), .nowrap = true);
+                            cui_text(sh->ui, subs, .size = 12, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY));
                             cui_badge(sh->ui, "9:16", .tone = CUI_TONE_NEUTRAL, .size = CUI_SIZE_SM);
                         }
                     }
                     cui_card_end(sh->ui);
                     bb_a11y(sh, 0, CUI_A11Y_BUTTON, nm, sub, sel ? CUI_A11Y_SELECTED : 0);
+                    cui_tooltip(sh->ui, sub);
                     if (hit) bb_ds_preview(i);
                     cui_pop_id(sh->ui);
                 }
@@ -361,6 +369,7 @@ static void scene_tree(bb_shell *sh, const bb_ds *d) {
         obj_name(sh, d, i, nm, sizeof nm);
         if (cui_list_item(sh->ui, nm, .icon = CUI_ICON_BOX, .selected = d->selected == i)) bb_ds_select(i);
         bb_a11y(sh, 0, CUI_A11Y_BUTTON, nm, d->selected == i ? "selected" : "", 0);
+        cui_tooltip(sh->ui, nm);   /* QA03-F6: the full name on hover should a very long name still not fit */
         cui_pop_id(sh->ui);
     }
     cui_gap(sh->ui, 4);
@@ -610,7 +619,7 @@ static void scene_header(bb_shell *sh, const bb_ds *d) {
 /* ------------------------------------------------------------------ page */
 void bb_view_director(bb_shell *sh) {
     const bb_ds *d;
-    float cw, vh, side, insp;
+    float vh, side, insp;
     int bp;
     bb_ds_poll(sh->ui, sh->st->svc.host, sh->st->svc.jobs);
     d = bb_ds_get();
@@ -635,15 +644,13 @@ void bb_view_director(bb_shell *sh) {
         snprintf(g_dv.scene_for, sizeof g_dv.scene_for, "%s", d->scene_id); g_dv.rev_for = d->doc_rev;
         g_dv.obj_for = g_dv.shot_for = -1; g_dv.light_for = 0;
     }
-    /* OPENING / READY: the focused editor. DM6: below 1600 px the sidebar is a rail while the editor is shown */
-    if (bb_layout_editor_rail((float)sh->width)) sh->editor_rail = 1;
+    /* OPENING / READY: the focused editor. DM6: the shell's shared focused-editor rail applies below 1600 px (BB-UX02
+     * S-07); the page asks for nothing itself */
     bp = bb_layout_breakpoint((float)sh->width);
     scene_header(sh, d);
     save_outcome(sh, d);
-    cw = (float)sh->width - (sh->st->sidebar_collapsed || sh->editor_rail_prev ? 68.0f : 252.0f) - 52.0f;
-    side = bp == BB_BP_WIDE ? 250.0f : 210.0f;
+    side = bp == BB_BP_WIDE ? 250.0f : 240.0f;   /* QA03-F6: object names fit at 1280 (the shared pane frees the width) */
     insp = bp == BB_BP_WIDE ? 330.0f : 296.0f;
-    (void)cw;
     /* page chrome above the editor row (top bar, tabs, scene header) is ~176 pt; under the viewport: the status line and
      * the shot strip (~200 pt). The row fits the window; the side columns scroll on their own. */
     vh = (float)sh->height - 176.0f - 200.0f - 24.0f - outcome_height(d);
@@ -667,11 +674,13 @@ void bb_view_director(bb_shell *sh) {
             status_line(sh, d);
             shot_strip(sh, d);
         }
-        cui_column(sh->ui, .gap = 0, .width = CUI_PX(insp)) {
-            cui_scroll(sh->ui, .id = "ds-inspector", .width = CUI_FILL, .height = CUI_PX(vh + 184.0f), .gap = 12, .fade_edges = true) {
+        /* the shared inspector pane (S-07): its own scrolling column >= 1366 px, an edge strip with a side sheet below */
+        cui_column(sh->ui, .gap = 0, .height = CUI_PX(vh + 184.0f)) {
+            if (bb_inspector_pane_begin(sh, "ds-inspector", bb_t(sh, "kit.inspector"), insp)) {
                 inspector(sh, d);
                 details(sh, d);
             }
+            bb_inspector_pane_end(sh);
         }
     }
 }

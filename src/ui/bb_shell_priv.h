@@ -119,9 +119,6 @@ struct bb_shell {
     double clock;                    /* seconds of frame time (skeleton pulse phase) */
     int skel_animating;              /* a pulsing skeleton was drawn this frame */
     float pending_wake;              /* seconds to the nearest pending deadline drawn this frame (0 none) */
-    /* BB-UX02 P5 / S-07 (PH05-DS-I03): a focused editor drawn below 1600 px asks for the sidebar rail for this frame
-     * (bb_layout_editor_rail); the user's own collapse preference is not changed or saved */
-    int editor_rail, editor_rail_prev;
     unsigned long long skel_frames;  /* frames that asked for a skeleton wake (tests) */
     cui_id home_left_card, home_right_card;   /* ids of the two first cards (tests read their rectangles) */
     /* Phase 03 chrome (bb_shell_chrome.c): header icon buttons and the shared Back control */

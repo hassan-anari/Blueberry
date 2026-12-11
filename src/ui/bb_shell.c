@@ -705,7 +705,6 @@ static void frame(bb_shell *sh) {
     sync_theme(sh);
     sync_strings(sh);
     cui_set_reduced_motion(ui, sh->st->reduce_motion != 0);
-    sh->editor_rail_prev = sh->editor_rail; sh->editor_rail = 0;   /* the page drawn last frame asked for the rail */
     motion_step(sh);
     sh->clock += cui_delta_time(ui);
     sh->skel_animating = 0;

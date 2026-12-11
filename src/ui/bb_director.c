@@ -81,6 +81,19 @@ static int q_pick_x, q_pick_y;
 static int g_vp_gpu;                     /* the displayed viewport frame was rendered on the GPU */
 static int g_pick_ref_done;
 static uint64_t q_pick_seq;
+/* PH05-DS-I04 (QA03-F4): picking corresponds to the frame the user SEES. Each displayed viewport frame carries the
+ * camera, working-copy generation and size it was rendered from (g.vp_yaw/pitch/dist, g.vp_gen, g.vp_w/h). A click is
+ * accepted only while that stamp equals the current camera, working copy and requested viewport size, with no edit
+ * queued or running; it is re-checked when the pick job starts (an edit queued before it runs first) and the CPU
+ * reference of a GPU frame renders the STAMPED camera at the STAMPED size. Anything else is refused (never re-targeted
+ * at newer state); the next displayed frame makes picking available again. */
+#if defined(BBF_FAULT_INJECTION)
+static int g_pick_legacy;                /* negative control: PH05-DS-I03 rule (bb_ds_test_pick_legacy) */
+static char g_pick_fake_id[72];          /* next pick result's object id (bb_ds_test_pick_result) */
+#define PICK_LEGACY() g_pick_legacy
+#else
+#define PICK_LEGACY() 0
+#endif
 typedef struct ds_edit { char json[600]; int kind, index; double a[3], b[3], c; int en; int origin; } ds_edit;   /* origin: 0 user, 1 undo, 2 redo */
 /* PH05-DS-I03 (DM5): undo / redo of accepted edits; each entry holds the state before and after one edit */
 #define DS_UNDO_MAX 64
@@ -106,6 +119,8 @@ typedef struct ds_job {
     char *info;                          /* frame_info of a render (amendment A1; free_mem) */
     bbf_video_frame f;
     char err[400];
+    float yaw, pitch, dist;              /* orbit camera a viewport render was asked for (stamp of the frame) */
+    uint64_t gen;                        /* working-copy generation it renders */
     volatile int cancel;
     ds_edit edit;
     char kit[1024];
@@ -684,6 +699,7 @@ static void complete(void *ui) {
         g.opens++;
         if (J.st == BBF_OK && J.s) {
             g_sess = J.s;
+            g.scene_gen++;
             g.state = BB_DS_READY;
             g.open_status = BBF_OK;
             q_vp = 1; TH_INVALIDATE();
@@ -726,7 +742,10 @@ static void complete(void *ui) {
             int shown = take_frame(ui, &J.f, J.target);
             if (J.target == 0) {
                 if (J.is_orbit) g.orbit_seq = J.seq;
-                if (shown) { g.vp_seq = J.seq; g.vp_is_orbit = J.is_orbit; g_vp_gpu = g.backend_used == 2; if (J.is_orbit) g.pick_guard = 0; }   /* only a displayed frame can be picked */
+                if (shown) {   /* only a displayed frame can be picked: stamp it with what it shows */
+                    g.vp_seq = J.seq; g.vp_is_orbit = J.is_orbit; g_vp_gpu = g.backend_used == 2; if (J.is_orbit) g.pick_guard = 0;
+                    g.vp_yaw = J.yaw; g.vp_pitch = J.pitch; g.vp_dist = J.dist; g.vp_gen = J.gen;
+                }
             } else if (J.target == 1) cpy(g.pv_shot, sizeof g.pv_shot, J.shot_index >= 0 && J.shot_index < g.nshot ? g.shot[J.shot_index].id : "");
         } else {
             if (J.f.release) { J.f.release(&J.f); g.frames_released++; }
@@ -740,9 +759,16 @@ static void complete(void *ui) {
         if (J.st == BBF_OK && J.out) {
             cJSON *o = cJSON_Parse(J.out);
             const char *id = js(o, "object_id");
-            int i;
-            g.selected = -1;
-            for (i = 0; id && i < g.nobj; i++) if (!strcmp(g.obj[i].id, id)) g.selected = i;
+            int i, hit = -1;
+#if defined(BBF_FAULT_INJECTION)
+            char fake[72];
+            if (g_pick_fake_id[0]) { cpy(fake, sizeof fake, g_pick_fake_id); g_pick_fake_id[0] = 0; id = fake; }
+#endif
+            for (i = 0; id && i < g.nobj; i++) if (!strcmp(g.obj[i].id, id)) hit = i;
+            if (PICK_LEGACY()) g.selected = hit;
+            else if (id && hit < 0) { g.picks_refused_stale_object++; g.last_status = BBF_E_STATE; }   /* QA03-F4: an identity the working copy does not have selects nothing */
+            else if (g.vp_gen != g.scene_gen) { g.picks_refused_stale_frame++; g.last_status = BBF_E_STATE; }
+            else g.selected = hit;   /* an object of the displayed frame, or empty background (clears the selection) */
             cJSON_Delete(o);
         }
         break;
@@ -753,6 +779,7 @@ static void complete(void *ui) {
             g.edits_ok++;
             capture_state(&J.edit, &before);   /* the working copy before this edit (jobs run one at a time) */
             apply_edit(&J.edit);
+            g.scene_gen++;                     /* QA03-F4: the displayed frame no longer shows the working copy */
             undo_record(&before, &J.edit);
             q_vp = 1; TH_INVALIDATE();
             if (g.pv_shot[0]) q_pv = 1;
@@ -844,7 +871,7 @@ static void drop_session_state(void) {
     free(q_open_scene); q_open_scene = NULL;
     free(g_scene_json); g_scene_json = NULL;
     mirror_clear();
-    undo_clear(); TH_INVALIDATE(); g.pick_guard = 0; g_vp_gpu = 0; g_pick_ref_done = 0;
+    undo_clear(); TH_INVALIDATE(); g.pick_guard = 0; g_vp_gpu = 0; g_pick_ref_done = 0; g.scene_gen++; g.vp_gen = 0;
     {   int i; for (i = 0; i < BB_DS_MAX_SHOT; i++) { if (g.th_tex[i] && g_tex_ui) cui_image_destroy((cui_ctx *)g_tex_ui, (cui_texture)g.th_tex[i]); g.th_tex[i] = 0; } }   /* no thumbnails of another scene */
     g.content_stage[0] = 0; g.save_demoted = 0; g.save_reason[0] = 0;
 }
@@ -910,14 +937,31 @@ static void schedule(void) {
     }
     if (q_pick) {
         q_pick = 0;
-        if (!(g.vp_is_orbit && g.vp_seq == q_pick_seq && g.orbit_seq == q_pick_seq) || g.pick_guard) { g.stale_picks++; g_pick_ref_done = 0; return; }   /* never against another frame */
-        if (g_vp_gpu && !g_pick_ref_done) {
-            q_pick = 1;
-            J.s = g_sess; J.target = DS_T_PICKREF; J.w = g.vp_w; J.h = g.vp_h; J.shot_index = -1; J.is_orbit = 0; J.seq = ++g_seq;
-            snprintf(J.view, sizeof J.view, "{\"view\":\"orbit\",\"yaw_deg\":%.3f,\"pitch_deg\":%.3f,\"dist_m\":%.3f,\"backend\":\"cpu\"}", g.yaw, g.pitch, g.dist);
-            g.busy_what = "ds.busy.pick";
-            submit(J_RENDER, "Director Studio: pick reference (CPU)");
-            return;
+        if (PICK_LEGACY()) {   /* negative control only: the PH05-DS-I03 rule */
+            if (!(g.vp_is_orbit && g.vp_seq == q_pick_seq && g.orbit_seq == q_pick_seq) || g.pick_guard) { g.stale_picks++; g_pick_ref_done = 0; return; }
+            if (g_vp_gpu && !g_pick_ref_done) {
+                q_pick = 1;
+                J.s = g_sess; J.target = DS_T_PICKREF; J.w = g.vp_w; J.h = g.vp_h; J.shot_index = -1; J.is_orbit = 0; J.seq = ++g_seq;
+                snprintf(J.view, sizeof J.view, "{\"view\":\"orbit\",\"yaw_deg\":%.3f,\"pitch_deg\":%.3f,\"dist_m\":%.3f,\"backend\":\"cpu\"}", g.yaw, g.pitch, g.dist);
+                g.busy_what = "ds.busy.pick";
+                submit(J_RENDER, "Director Studio: pick reference (CPU)");
+                return;
+            }
+        } else {
+            /* QA03-F4: the frame the user clicked must still be the displayed frame, the engine's last orbit frame, and
+             * show the current working copy (an edit queued before the pick has run first: refuse, never re-target) */
+            if (!(g.vp_is_orbit && g.vp_seq == q_pick_seq && g.orbit_seq == q_pick_seq) || g.pick_guard || g.vp_gen != g.scene_gen) {
+                g.stale_picks++; g.picks_refused_stale_frame++; g_pick_ref_done = 0; return;
+            }
+            if (g_vp_gpu && !g_pick_ref_done) {   /* reference = the DISPLAYED frame's camera and size, on the CPU */
+                q_pick = 1;
+                J.s = g_sess; J.target = DS_T_PICKREF; J.w = g.vp_w; J.h = g.vp_h; J.shot_index = -1; J.is_orbit = 0; J.seq = ++g_seq;
+                J.yaw = g.vp_yaw; J.pitch = g.vp_pitch; J.dist = g.vp_dist; J.gen = g.vp_gen;
+                snprintf(J.view, sizeof J.view, "{\"view\":\"orbit\",\"yaw_deg\":%.3f,\"pitch_deg\":%.3f,\"dist_m\":%.3f,\"backend\":\"cpu\"}", g.vp_yaw, g.vp_pitch, g.vp_dist);
+                g.busy_what = "ds.busy.pick";
+                submit(J_RENDER, "Director Studio: pick reference (CPU)");
+                return;
+            }
         }
         g_pick_ref_done = 0;
         J.s = g_sess; J.x = q_pick_x; J.y = q_pick_y; g.busy_what = "ds.busy.pick";
@@ -936,6 +980,7 @@ static void schedule(void) {
         q_vp = 0;
         J.s = g_sess; J.target = 0; J.w = g.want_w; J.h = g.want_h; J.shot_index = g.view_shot;
         J.is_orbit = g.view_shot < 0; J.seq = ++g_seq;
+        J.yaw = g.yaw; J.pitch = g.pitch; J.dist = g.dist; J.gen = g.scene_gen;   /* the stamp the displayed frame will carry */
         view_json(J.view, sizeof J.view, g.view_shot, 0);
         g.busy_what = "ds.busy.render";
         submit(J_RENDER, "Director Studio: render viewport");
@@ -1165,13 +1210,22 @@ void bb_ds_view(int shot_index) {
     if (shot_index >= g.nshot) shot_index = -1;
     if (g.view_shot != shot_index) { g.view_shot = shot_index; q_vp = 1; want_size(); }
 }
+/* QA03-F4: 1 while the displayed viewport frame shows exactly the current orbit camera, working copy and viewport size */
+static int displayed_frame_current(void) {
+    if (!g.vp_is_orbit || g.vp_seq == 0 || g.vp_seq != g.orbit_seq || !g.vp_tex) return 0;
+    if (g.vp_yaw != g.yaw || g.vp_pitch != g.pitch || g.vp_dist != g.dist) return 0;   /* orbited / zoomed since */
+    if (g.vp_gen != g.scene_gen || q_nedits || J.op == J_EDIT || J.op == J_OPEN) return 0;   /* the scene changed or is changing */
+    if (g.vp_w != g.want_w || g.vp_h != g.want_h) return 0;                         /* the viewport was resized since */
+    return 1;
+}
 int bb_ds_pick(float fx, float fy) {
     ds_init();
     if (!g_sess) return BBF_E_STATE;
     if (g.pick_guard) { g.picks_refused_guard++; return BBF_E_STATE; }   /* QA02-F4: not before the first frame after a resume */
     if (!g.vp_is_orbit || g.vp_seq != g.orbit_seq) return BBF_E_STATE;   /* only the displayed orbit frame can be picked */
+    if (!PICK_LEGACY() && !displayed_frame_current()) { g.picks_refused_stale_frame++; return BBF_E_STATE; }   /* QA03-F4 */
     if (fx < 0 || fy < 0 || fx >= g.vp_w || fy >= g.vp_h) return BBF_E_ARG;
-    q_pick = 1; q_pick_x = (int)fx; q_pick_y = (int)fy; q_pick_seq = g.vp_seq;
+    q_pick = 1; q_pick_x = (int)fx; q_pick_y = (int)fy; q_pick_seq = g.vp_seq; g_pick_ref_done = 0;
     return BBF_OK;
 }
 int bb_ds_select(int i) { ds_init(); g.selected = i >= 0 && i < g.nobj ? i : -1; return BBF_OK; }
@@ -1288,6 +1342,24 @@ int bb_ds_save(void) {
     return BBF_OK;
 }
 #if defined(BB_ENG_DIRECTOR_STUDIO)
+int bb_ds_test_pick_legacy(int on) {
+#if defined(BBF_FAULT_INJECTION)
+    g_pick_legacy = on != 0;
+    return BBF_OK;
+#else
+    (void)on;
+    return BBF_E_UNSUPPORTED;
+#endif
+}
+int bb_ds_test_pick_result(const char *object_id) {
+#if defined(BBF_FAULT_INJECTION)
+    cpy(g_pick_fake_id, sizeof g_pick_fake_id, object_id);
+    return BBF_OK;
+#else
+    (void)object_id;
+    return BBF_E_UNSUPPORTED;
+#endif
+}
 int bb_ds_test_fail_next(int what) {
 #if defined(BBF_FAULT_INJECTION)
     g_fail_next = what; g_fail_release = what == 4;

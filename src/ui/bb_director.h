@@ -129,6 +129,15 @@ typedef struct bb_ds {
     int pick_guard;
     unsigned picks_refused_guard;
     unsigned pick_refs;              /* CPU pick references rendered for picks on GPU frames */
+    /* PH05-DS-I04 (QA03-F4): the DISPLAYED viewport frame is stamped with what it shows - orbit camera, working-copy
+     * generation and size. A pick is taken only while that stamp equals the current working copy and viewport
+     * (otherwise refused: BBF_E_STATE, nothing selected); the CPU pick reference of a GPU frame renders the stamped
+     * camera at the stamped size; a pick result naming an object the working copy no longer has selects nothing. */
+    uint64_t scene_gen;              /* working-copy generation: +1 on every accepted edit / undo / redo / open */
+    float vp_yaw, vp_pitch, vp_dist; /* orbit camera of the displayed viewport frame */
+    uint64_t vp_gen;                 /* working-copy generation the displayed viewport frame was rendered from */
+    unsigned picks_refused_stale_frame;   /* refused: camera / scene / size changed after the displayed frame */
+    unsigned picks_refused_stale_object;  /* result named an object the working copy does not have */
     /* PH05-DS-I03 (QA02-F3): the Content Domain stage of the scene's content item and the outcome of the last save under
      * the canonical storage policy (approved -> demoted to review in the same write; scheduled / published -> refused,
      * nothing written) */
@@ -161,6 +170,12 @@ int bb_ds_save(void);                             /* manual save (DS-06): verifi
  * the next save fails at 1 = the document write (BBF_E_IO), 2 = the first verified pin, 3 = the SECOND pin (partial pin
  * acquisition: one pin already added), and 4 = additionally the release of the pins this attempt added fails once */
 int bb_ds_test_fail_next(int what);
+/* NEGATIVE CONTROL ONLY (BB_FAULT_INJECTION test builds; BBF_E_UNSUPPORTED otherwise): 1 restores the PH05-DS-I03
+ * picking rule (sequence + guard only, reference rendered at the CURRENT camera) so U166/U167 can prove they fail on it */
+int bb_ds_test_pick_legacy(int on);
+/* fault injection (BB_FAULT_INJECTION test builds only): the next pick result names this object id instead of the engine's
+ * answer (an identity the working copy does not have: a deleted / stale object); NULL clears */
+int bb_ds_test_pick_result(const char *object_id);
 int bb_ds_set_gpu(int on);                        /* renderer choice: 1 GPU (truthful CPU fallback), 0 CPU */
 int bb_ds_retry_pin_cleanup(void);
 int bb_ds_undo(void);                             /* PH05-DS-I03: undo the last accepted edit of the working copy */

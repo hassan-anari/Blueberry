@@ -97,6 +97,19 @@ static int click_lowest_button(const char *name) {
     tk_click_at(g_sh, t->nodes[best].rect.x + t->nodes[best].rect.w / 2, t->nodes[best].rect.y + t->nodes[best].rect.h / 2);
     return 1;
 }
+/* PH05-DS-I04 (QA03-F5): a governance / gate identifier inside user-facing text: two or more capitals, '-', then a
+ * digit (DS-07, IR-10, TB-012, OD-7, QA03-F4 ...) or an engine capability id (name@digit) */
+static int gate_id_in(const char *s) {
+    const char *p;
+    for (p = s; *p; p++) {
+        const char *q = p; int caps = 0;
+        if (p > s && ((p[-1] >= 'A' && p[-1] <= 'Z') || (p[-1] >= '0' && p[-1] <= '9'))) continue;
+        while ((*q >= 'A' && *q <= 'Z') || (caps >= 2 && *q >= '0' && *q <= '9')) { q++; caps++; }
+        if (caps >= 2 && *q == '-' && q[1] >= '0' && q[1] <= '9') return 1;
+        if (*p == '@' && p > s && p[1] >= '0' && p[1] <= '9') return 1;
+    }
+    return 0;
+}
 /* PH05-DS-I03 (DM3/DM4): page text that must not be on a product page: ids, engine / build / frame diagnostics */
 static int diag_on_page(const char *tag, const bb_ds *d) {
     const cui_a11y_tree *t = cui_a11y_tree_get(tk_ui(g_sh)); int i, k, n = 0;
@@ -106,6 +119,7 @@ static int diag_on_page(const char *tag, const bb_ds *d) {
         if (strstr(nm, "BGRA8") || strstr(nm, "director_view@1") || strstr(nm, "bb.director") || strstr(nm, "sha256") || !strcmp(nm, bb_t(g_sh, "ds.engineering")) || !strcmp(nm, bb_t(g_sh, "ds.cpu_idle"))) bad = 1;
         for (k = 0; k < d->nobj && !bad; k++) if (strstr(nm, d->obj[k].asset) || !strcmp(nm, d->obj[k].id)) bad = 1;
         if (bb_looks_like_id(nm)) bad = 1;
+        if (gate_id_in(nm)) bad = 1;   /* PH05-DS-I04 (QA03-F5): governance / gate ids (DS-07, IR-10, TB-012, QA03-F4, ...) */
         if (bad && n++ < 4) logf_("INFO %s diagnostic / id on the page: '%s'\n", tag, nm);
     }
     return n;
@@ -320,6 +334,151 @@ static void win_after(void *user, int index, const char *file, void *cui, const 
 }
 #endif
 
+/* ---- PH05-DS-I04 (QA03-F4): picking corresponds to the frame the user SEES (camera, working copy, viewport size,
+ * object identity). API-level picks in the displayed frame's pixels, exactly as the viewport's click maps them.
+ *   U166 camera / viewport: orbit then click before the next frame is refused; after the fresh frame the click selects
+ *        what that frame shows; resize then click before the next frame is refused; hidden-session resume.
+ *   U167 scene / identity: an edit queued before (or after) the click and run before the pick is refused; after the
+ *        fresh frame the click selects what it shows; a stale frame identity (context gone) and a result naming an
+ *        object the working copy does not have (fault-injected deleted object) select nothing.
+ * NEGATIVE CONTROL (gpu mode): the PH05-DS-I03 rule (bb_ds_test_pick_legacy) accepts the same clicks and selects an
+ * object the displayed frame does NOT show at that pixel - proving U166/U167 detect the defect. On CPU frames the
+ * engine's id buffer IS the displayed frame, so the old rule is not wrong there (recorded, not counted). */
+static int pick_now(float fx, float fy, int *r) {   /* click (API) and run it to the end; returns the selected index */
+    const bb_ds *d = bb_ds_get();
+    bb_ds_select(-1);
+    *r = bb_ds_pick(fx, fy);
+    settle(30);
+    return d->selected;
+}
+static const char *oid(int i) { const bb_ds *d = bb_ds_get(); return i >= 0 && i < d->nobj ? d->obj[i].id : "-"; }
+static void pick_consistency(int gpu, bbf_ui_context *ctx, bbf_host *host) {
+    const bb_ds *d = bb_ds_get();
+    int gx, gy, r, a = -1, c = -1, k, sel; float fx = 0, fy = 0, dyaw = 0; unsigned rf0, pk0;
+    static const float DY[] = { 180.0f, 90.0f, -90.0f, 135.0f };
+    (void)ctx;
+    bb_ds_view(-1); settle(60);
+    logf_("INFO U166 mode %s backend %d stamp yaw %.1f/%.1f gen %llu/%llu size %dx%d want %dx%d\n", gpu ? "gpu" : "cpu", d->backend_used, d->vp_yaw, d->yaw,
+          (unsigned long long)d->vp_gen, (unsigned long long)d->scene_gen, d->vp_w, d->vp_h, d->want_w, d->want_h);
+    /* object A at a pixel of the displayed frame (pose P0), and a yaw step after which that pixel shows something else */
+    for (gy = 4; gy <= 7 && a < 0; gy++) for (gx = 3; gx <= 7 && a < 0; gx++) {
+        fx = d->vp_w * gx / 10.0f; fy = d->vp_h * gy / 10.0f;
+        if (pick_now(fx, fy, &r) >= 0 && r == BBF_OK) a = d->selected;
+    }
+    for (k = 0; a >= 0 && k < (int)(sizeof DY / sizeof DY[0]); k++) {
+        bb_ds_orbit(DY[k], 0, 0); settle(60);
+        c = pick_now(fx, fy, &r);
+        bb_ds_orbit(-DY[k], 0, 0); settle(60);
+        if (r == BBF_OK && c != a) { dyaw = DY[k]; break; }
+    }
+    STEP("U166.setup_pixel_and_pose_change", a >= 0 && dyaw != 0, "A %s at %.0f,%.0f; after yaw %+.0f the pixel shows %s", oid(a), fx, fy, dyaw, oid(c));
+    if (a < 0 || dyaw == 0) return;
+    /* NEGATIVE CONTROL: the previous rule */
+    if (bb_ds_test_pick_legacy(1) == BBF_OK) {
+        bb_ds_select(-1);
+        bb_ds_orbit(dyaw, 0, 0);
+        r = bb_ds_pick(fx, fy); settle(60); sel = d->selected;
+        bb_ds_test_pick_legacy(0); bb_ds_orbit(-dyaw, 0, 0); settle(60);
+        if (gpu) STEP("U166n.NEGATIVE_CONTROL_previous_rule_selects_object_not_displayed", r == BBF_OK && sel != a,
+                      "previous rule: orbit + click before the next GPU frame accepted (%d) and selected %s; the displayed frame shows %s there -> the previous implementation FAILS U166a", r, oid(sel), oid(a));
+        else logf_("INFO U166n cpu frames: previous rule accepted %d selected %s (displayed %s) - the CPU id buffer is the displayed frame\n", r, oid(sel), oid(a));
+    } else logf_("INFO U166n negative control unavailable (no fault injection)\n");
+    /* U166a orbit -> click before the next frame: refused, nothing selected, no pick job */
+    bb_ds_select(-1); rf0 = d->picks_refused_stale_frame; pk0 = d->picks;
+    bb_ds_orbit(dyaw, 0, 0);
+    r = bb_ds_pick(fx, fy); settle(60);
+    STEP("U166a.orbit_then_click_before_next_frame_refused", r == BBF_E_STATE && d->selected < 0 && d->picks == pk0 && d->picks_refused_stale_frame == rf0 + 1,
+         "pick %d selected %s picks %u -> %u refused %u -> %u", r, oid(d->selected), pk0, d->picks, rf0, d->picks_refused_stale_frame);
+    /* U166b after the fresh frame: the click selects what THAT frame shows */
+    sel = pick_now(fx, fy, &r);
+    STEP("U166b.fresh_frame_then_click_selects_displayed_object", r == BBF_OK && sel == c && d->vp_yaw == d->yaw && d->vp_gen == d->scene_gen && (!gpu || d->backend_used == 2),
+         "pick %d selected %s expected %s stamp yaw %.1f camera %.1f backend %d", r, oid(sel), oid(c), d->vp_yaw, d->yaw, d->backend_used);
+    bb_ds_orbit(-dyaw, 0, 0); settle(60);
+    /* U166c viewport resize -> click before the next frame: refused; after it: accepted on the new frame */
+    {   int w0 = d->vp_w, h0 = d->vp_h; float k2;
+        /* the canvas the shell reports after a layout change (what bb_shell_director.c's viewport() calls each frame) */
+        rf0 = d->picks_refused_stale_frame;
+        bb_ds_viewport(d->canvas_px_w - 60, d->canvas_px_h);
+        r = bb_ds_pick(fx * 0.5f, fy * 0.5f);
+        STEP("U166c.viewport_change_then_click_before_next_frame_refused", r == BBF_E_STATE && d->picks_refused_stale_frame == rf0 + 1 && d->want_w != d->vp_w,
+             "pick %d frame %dx%d viewport asks %dx%d", r, d->vp_w, d->vp_h, d->want_w, d->want_h);
+        bb_shell_resize(g_sh, 1500, 1000, 1.0f);
+        settle(60);
+        k2 = w0 > 0 ? (float)d->vp_w / w0 : 1.0f;
+        sel = pick_now(fx * k2, fy * k2, &r);
+        STEP("U166d.resized_fresh_frame_pick_accepted", r == BBF_OK && d->vp_w == d->want_w && d->vp_h == d->want_h && d->vp_w != w0, "pick %d selected %s frame %dx%d (was %dx%d)", r, oid(sel), d->vp_w, d->vp_h, w0, h0);
+        bb_shell_resize(g_sh, 1600, 1000, 1.0f); settle(60);
+        sel = pick_now(fx, fy, &r);
+        STEP("U166e.restored_size_same_object", r == BBF_OK && sel == a && d->vp_w == w0, "pick %d selected %s expected %s", r, oid(sel), oid(a)); }
+    /* U166f hidden-session resume (unsaved -> kept, parked): no pick before the first resumed frame; after it, A again
+     * and the resumed frame's stamp is the current camera */
+    {   double p[3], rz[3]; bbf_error e; unsigned parks0 = d->hidden_parks;
+        memset(&e, 0, sizeof e);
+        memcpy(p, d->obj[d->nobj - 1].pos, sizeof p); memcpy(rz, d->obj[d->nobj - 1].rot, sizeof rz); rz[2] += 3;
+        if (!d->dirty) { bb_ds_move(d->nobj - 1, p, rz); settle(60); }
+        bb_router_navigate_id(&g_st.router, "HOME-01", NULL, 0, &e); tk_frames(g_sh, 6); settle(60); tk_frames(g_sh, 4);
+        bb_router_navigate_id(&g_st.router, "DIR-03", NULL, 0, &e); tk_frames(g_sh, 1);
+        r = d->vp_seq == 0 || d->pick_guard ? bb_ds_pick(fx, fy) : BBF_E_STATE;
+        for (k = 0; k < 60 && (d->pick_guard || bb_ds_pending()); k++) settle(10);
+        sel = pick_now(fx, fy, &gx);
+        STEP("U166f.hidden_resume_no_pick_before_first_frame_then_same_object", (!gpu || d->hidden_parks == parks0 + 1) && r == BBF_E_STATE && gx == BBF_OK && sel == a && d->vp_yaw == d->yaw && d->vp_gen == d->scene_gen,
+             "parks %u -> %u pick before frame %d after %d selected %s expected %s", parks0, d->hidden_parks, r, gx, oid(sel), oid(a)); }
+    (void)host;
+
+    /* U167: the scene changes under the displayed frame. Truth after moving A out of the pixel: */
+    {   double p0[3], r0[3], far_[3] = { 2.6, -2.2, 0 }; int truth;
+        memcpy(p0, d->obj[a].pos, sizeof p0); memcpy(r0, d->obj[a].rot, sizeof r0);
+        bb_ds_move(a, far_, r0); settle(60);
+        truth = pick_now(fx, fy, &r);
+        bb_ds_undo(); settle(60);
+        sel = pick_now(fx, fy, &r);
+        STEP("U167.setup_edit_moves_A_out_of_the_pixel", truth != a && sel == a, "after the move the pixel shows %s; undone: %s", oid(truth), oid(sel));
+        if (bb_ds_test_pick_legacy(1) == BBF_OK) {   /* NEGATIVE CONTROL: previous rule, click right after the edit */
+            bb_ds_select(-1);
+            bb_ds_move(a, far_, r0);
+            r = bb_ds_pick(fx, fy); settle(60); sel = d->selected;
+            bb_ds_test_pick_legacy(0); bb_ds_undo(); settle(60);
+            if (gpu) STEP("U167n.NEGATIVE_CONTROL_previous_rule_selects_against_newer_scene", r == BBF_OK && sel != a,
+                          "previous rule: edit + click before the next GPU frame accepted (%d) and selected %s; the displayed frame shows %s there -> the previous implementation FAILS U167a", r, oid(sel), oid(a));
+            else logf_("INFO U167n cpu frames: previous rule accepted %d selected %s (displayed %s)\n", r, oid(sel), oid(a));
+        }
+        /* U167a edit queued, then click (before the next frame): refused at the click */
+        bb_ds_select(-1); rf0 = d->picks_refused_stale_frame; pk0 = d->picks;
+        bb_ds_move(a, far_, r0);
+        r = bb_ds_pick(fx, fy); settle(60);
+        STEP("U167a.edit_then_click_before_next_frame_refused", r == BBF_E_STATE && d->selected < 0 && d->picks == pk0 && d->picks_refused_stale_frame == rf0 + 1, "pick %d selected %s", r, oid(d->selected));
+        /* U167b after the fresh frame: what it shows */
+        sel = pick_now(fx, fy, &r);
+        STEP("U167b.fresh_frame_after_edit_selects_displayed", r == BBF_OK && sel == truth && d->vp_gen == d->scene_gen, "pick %d selected %s expected %s", r, oid(sel), oid(truth));
+        bb_ds_undo(); settle(60);
+        /* U167c click accepted on the current frame, then an edit queued before the pick job starts: the edit runs
+         * first, so the pick is refused when it starts (never taken against the newer scene) */
+        bb_ds_select(-1); rf0 = d->picks_refused_stale_frame; pk0 = d->picks;
+        r = bb_ds_pick(fx, fy);
+        bb_ds_move(a, far_, r0);
+        settle(60);
+        STEP("U167c.click_then_edit_before_pick_job_refused", r == BBF_OK && d->selected < 0 && d->picks == pk0 && d->picks_refused_stale_frame == rf0 + 1, "pick %d picks %u -> %u selected %s", r, pk0, d->picks, oid(d->selected));
+        bb_ds_undo(); settle(60);
+        /* U167d stale frame identity: the click's frame stops being the displayed frame (its context is gone) */
+        bb_ds_select(-1); pk0 = d->picks;
+        r = bb_ds_pick(fx, fy);
+        bb_ds_forget_textures();
+        k = bb_ds_pending(); bb_ds_wait_idle(NULL, 2000);
+        STEP("U167d.click_on_a_frame_no_longer_displayed_selects_nothing", r == BBF_OK && d->picks == pk0 && d->selected < 0, "pick %d picks %u -> %u selected %s", r, pk0, d->picks, oid(d->selected));
+        settle(60); tk_frames(g_sh, 4); settle(60);
+        /* U167e a pick result naming an object the working copy does not have (deleted / stale identity) */
+        if (bb_ds_test_pick_result("deleted-object-fixture") == BBF_OK) {
+            unsigned so = d->picks_refused_stale_object;
+            bb_ds_select(1);
+            r = bb_ds_pick(fx, fy); settle(30);
+            STEP("U167e.stale_object_identity_selects_nothing", r == BBF_OK && d->picks_refused_stale_object == so + 1 && d->selected == 1, "pick %d stale objects %u -> %u selection kept %s", r, so, d->picks_refused_stale_object, oid(d->selected));
+            bb_ds_test_pick_result(NULL);
+        }
+        sel = pick_now(fx, fy, &r);
+        STEP("U167f.consistent_again_same_object", r == BBF_OK && sel == a, "pick %d selected %s expected %s", r, oid(sel), oid(a));
+        (void)p0; (void)k; }
+}
+
 int main(int argc, char **argv) {
     bbf_error e; bbf_paths p; bbf_store_config sc; bbf_pkg_config pc; bbf_jobs_config jc; bbf_trust_gate gate; bbf_host_config hc;
     bbf_ui_services svc; bbf_ui_context ctx; bbf_pkgmgr *pm; bbf_jobs *js; bbf_host *host; bbf_store *ws; bbf_scope scope;
@@ -458,6 +617,7 @@ int main(int argc, char **argv) {
                 settle(30); hit = d->selected >= 0;
             }
             STEP("U165.pick_on_a_new_gpu_frame_uses_cpu_reference", hit && d->pick_refs > pr0 && fr > 0 && d->stale_picks == 0, "selected %s refs %u -> %u gpu frames %u", hit ? d->obj[d->selected].id : "-", pr0, d->pick_refs, fr); }
+        pick_consistency(1, &ctx, host);   /* PH05-DS-I04 U166 / U167 on live GPU frames + negative control */
         bb_ds_close(); settle(60);
         bb_shell_destroy(g_sh); g_sh = NULL;
         goto finish;
@@ -484,6 +644,8 @@ int main(int argc, char **argv) {
         }
         STEP("U031.click_picks_object_on_displayed_frame", hit && d->picks > p0 && d->stale_picks == 0, "selected %s after %u picks", hit ? d->obj[d->selected].id : "-", d->picks - p0);
         snapv("DS08_picked_en-dark_1600x1000"); }
+    {   unsigned st0 = d->stale_picks; (void)st0;
+        pick_consistency(0, &ctx, host); }   /* PH05-DS-I04 U166 / U167 on CPU frames (same rule) */
     /* ---- object positioning through the inspector (keyboard into the number fields, Apply) */
     if (d->selected < 0) bb_ds_select(0);
     tk_frames(g_sh, 3);
@@ -774,14 +936,48 @@ int main(int argc, char **argv) {
                  d->obj[sel].pos[0], stored_rev(ws, &scope, first_scene, NULL, NULL), d->doc_rev);
             click("ds.reopen"); settle(120);
             STEP("U139.undo_history_cleared_on_reopen", d->undo_n == 0 && d->redo_n == 0 && bb_ds_undo() == BBF_E_NOT_FOUND, "undo %d redo %d", d->undo_n, d->redo_n); }
-        /* DM6: 1280 x 720 - the sidebar is a rail while the editor is shown, the inspector is a column in view */
+        /* DM6 on the SHARED BB-UX02 S-07 interfaces (PH05-DS-I04, QA03-F2): at 1280 x 720 the shell's focused-editor rail
+         * applies (saved preference untouched) and the inspector is the shared pane: an edge strip whose toggle opens it as
+         * a side sheet, never stacked below the canvas. No Studio-owned rail or pane mechanism exists any more. */
         bb_shell_resize(g_sh, 1280, 720, 1.0f); settle(60); tk_frames(g_sh, 30);
         vs = cui_viewport_size(tk_ui(g_sh));
-        r = node_rect(bb_t(g_sh, "ds.shot_camera"));
-        STEP("U140.rail_and_inspector_in_view_at_1280x720", g_sh->editor_rail_prev == 1 && g_st.sidebar_collapsed == 0 && r.w > 0 && r.y >= 0 && r.y + r.h <= vs.y && r.x + r.w <= vs.x + 1 && text_escapes("U140") == 0,
-             "rail %d inspector title at %.0f,%.0f (window %.0fx%.0f)", g_sh->editor_rail_prev, r.x, r.y, vs.x, vs.y);
-        snapv("DS52_rail_en-dark_1280x720");
-        theme(1, 1); settle(30); tk_frames(g_sh, 10); snapv("DS52_rail_fa-light_1280x720");
+        {   cui_rect strip = node_rect(bb_t(g_sh, "kit.inspector")); int closed_hidden = tk_find(g_sh, bb_t(g_sh, "ds.shot_camera"), NULL) < 0;
+            STEP("U140.shared_rail_and_inspector_strip_at_1280x720", g_sh->rail_auto == 1 && g_st.sidebar_collapsed == 0 && g_sh->mo_side.value > 0.99f && strip.w > 0 &&
+                 strip.x + strip.w <= vs.x + 1 && strip.y >= 0 && closed_hidden && text_escapes("U140") == 0,
+                 "rail_auto %d pref %d side %.2f strip at %.0f,%.0f %.0fx%.0f sheet closed %d", g_sh->rail_auto, g_st.sidebar_collapsed, g_sh->mo_side.value, strip.x, strip.y, strip.w, strip.h, closed_hidden);
+            snapv("DS52_rail-strip_en-dark_1280x720");
+            click("kit.inspector"); tk_frames(g_sh, 20);
+            r = node_rect(bb_t(g_sh, "ds.shot_camera"));
+            STEP("U141.shared_inspector_side_sheet_in_view", r.w > 0 && r.y >= 0 && r.y + r.h <= vs.y && r.x >= 0 && r.x + r.w <= vs.x + 1 && text_escapes("U141") == 0 && unnamed_focusable("U141") == 0,
+                 "inspector section at %.0f,%.0f (window %.0fx%.0f)", r.x, r.y, vs.x, vs.y); }
+        snap("DS52_rail-sheet_en-dark_1280x720");   /* the open side sheet covers the canvas edge by design: no viewport pixel compare */
+        theme(1, 1); settle(30); tk_frames(g_sh, 10); snap("DS52_rail-sheet_fa-light_1280x720");
+        click("kit.inspector"); tk_frames(g_sh, 10);
+        logf_("INFO U141 sheet closed again: %d\n", tk_find(g_sh, bb_t(g_sh, "ds.shot_camera"), NULL) < 0);
+        /* QA03-F6: at 1280 x 720 (EN and FA) every object name fits its scene-tree row and every shot tile's field of view
+         * label fits its text column (measured with the font the page uses; the row's icon and padding take <= 56 pt) */
+        {   int fa, bad = 0, n = 0;
+            for (fa = 0; fa <= 1; fa++) {
+                const cui_a11y_tree *t; int i;
+                theme(fa, fa); settle(30); tk_frames(g_sh, 6);
+                t = cui_a11y_tree_get(tk_ui(g_sh));
+                for (k = 0; k < d->nobj; k++) {
+                    char key[120]; const char *nm; cui_text_metrics m; float roww = 0;
+                    snprintf(key, sizeof key, "ds.asset.%s", d->obj[k].asset); nm = bb_t(g_sh, key);
+                    for (i = 0; t && i < t->count; i++) if (t->nodes[i].role == CUI_A11Y_BUTTON && t->nodes[i].name && !strcmp(t->nodes[i].name, nm) && t->nodes[i].rect.w > roww) roww = t->nodes[i].rect.w;
+                    m = cui_measure_text(tk_ui(g_sh), g_sh->f_regular, 14.0f, nm, (int)strlen(nm)); n++;
+                    if (!(roww > 0 && m.width + 56.0f <= roww)) { bad++; logf_("INFO U142 %s name '%s' %.0f pt in a %.0f pt row\n", fa ? "fa" : "en", nm, m.width, roww); }
+                }
+                for (k = 0; k < d->nshot; k++) {
+                    char lbl[64]; cui_text_metrics m;
+                    snprintf(lbl, sizeof lbl, bb_t(g_sh, "ds.fov_short_fmt"), d->shot[k].fov);
+                    m = cui_measure_text(tk_ui(g_sh), g_sh->f_regular, 12.0f, lbl, (int)strlen(lbl)); n++;
+                    if (m.width > 176.0f - 16.0f - 63.0f - 10.0f) { bad++; logf_("INFO U142 %s fov '%s' %.0f pt\n", fa ? "fa" : "en", lbl, m.width); }
+                }
+                snapv(fa ? "DS53_names-fit_fa-light_1280x720" : "DS53_names-fit_en-dark_1280x720");
+            }
+            STEP("U142.names_and_fov_labels_not_truncated_at_1280", bad == 0 && n > 0, "%d labels checked, %d do not fit", n, bad);
+            theme(0, 0); }
         bb_shell_resize(g_sh, 1600, 1000, 1.0f); theme(0, 0); settle(30);
         bb_ds_close(); settle(60);
     }
@@ -844,7 +1040,18 @@ int main(int argc, char **argv) {
                 snprintf(nm, sizeof nm, "DS6%d_save-refused-%s_en-dark_1600x1000", q + 1, stages[q]); snapv(nm);
                 theme(1, 1); settle(20);
                 {   char k2[80]; snprintf(k2, sizeof k2, "ds.save_refused.%s", reasons[q]);
-                    STEP("U155.refusal_explained_in_fa", tk_find(g_sh, bb_t(g_sh, "ds.save_refused.title"), NULL) >= 0 && strcmp(bb_t(g_sh, k2), k2) != 0, "%s", bb_t(g_sh, k2)); }
+                    STEP("U155.refusal_explained_in_fa", tk_find(g_sh, bb_t(g_sh, "ds.save_refused.title"), NULL) >= 0 && strcmp(bb_t(g_sh, k2), k2) != 0, "%s", bb_t(g_sh, k2));
+                    /* PH05-DS-I04 (QA03-F3): the refusal says only what is true in this build - nothing saved, the edits stay
+                     * open - and points to no unavailable feature (no Publishing route, no client unschedule, no new-version
+                     * action), in FA and in EN */
+                    {   char fa_t[700], en_t[600]; int ok;
+                        snprintf(fa_t, sizeof fa_t, "%s", bb_t(g_sh, k2));
+                        theme(0, 0); settle(10); snprintf(en_t, sizeof en_t, "%s", bb_t(g_sh, k2));
+                        ok = !strstr(en_t, "Unschedule") && !strstr(en_t, "in Publishing") && !strstr(en_t, "new version") && !strstr(en_t, "Create a") &&
+                             strstr(en_t, "Nothing was saved") && strstr(en_t, "edits stay open") &&
+                             !strstr(fa_t, "لغو کنید") && !strstr(fa_t, "نسخهٔ تازه") && !strstr(fa_t, "بسازید") && !gate_id_in(en_t) && !gate_id_in(fa_t);
+                        STEP(q == 0 ? "U156.scheduled_refusal_truthful_en_fa" : "U157.published_refusal_truthful_en_fa", ok && tk_find(g_sh, en_t, NULL) >= 0, "en '%s'", en_t);
+                        theme(1, 1); settle(10); } }
                 snprintf(nm, sizeof nm, "DS6%d_save-refused-%s_fa-light_1600x1000", q + 1, stages[q]); snapv(nm);
                 theme(0, 0); settle(20);
             }

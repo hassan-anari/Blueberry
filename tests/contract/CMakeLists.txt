@@ -38,3 +38,11 @@ if(CMAKE_CXX_COMPILER)
   set_target_properties(test_headers_cxx PROPERTIES CXX_STANDARD 11 CXX_STANDARD_REQUIRED ON)
 endif()
 bb_add_test(test_abi_layout contract test_abi_layout.c)
+
+# native 1.6.0 admission candidate (BB-PRODUCT-ADMISSION02): contracts/v1/native mirrors the admitted Content Domain
+# headers byte for byte (NATIVE_ADMISSION.md §10 step 2); director_view@1 is checked by tests/interop (DV-ABI).
+foreach(_m bbf_storage_revision.h bbf_content_policy.h)
+  add_test(NAME test_native_mirror_${_m} COMMAND ${CMAKE_COMMAND} -E compare_files
+           ${CMAKE_SOURCE_DIR}/include/bbf/${_m} ${CMAKE_SOURCE_DIR}/contracts/v1/native/${_m})
+  set_tests_properties(test_native_mirror_${_m} PROPERTIES LABELS "contract" TIMEOUT 30)
+endforeach()

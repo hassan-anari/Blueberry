@@ -2,6 +2,7 @@
  * test_interop_abi.c can compare it with the public 1.5.0 header (both define the same type names). CR-002 I01. */
 #include <stddef.h>
 #include "../../contracts/v1/native/bbf_interop_v1.h"
+#include "../../contracts/v1/native/bbf_director_view_v1.h"   /* native 1.6.0 candidate fixture */
 size_t abi_fx(int what);
 size_t abi_fx(int what) {
     switch (what) {
@@ -24,6 +25,12 @@ size_t abi_fx(int what) {
     case 16: return BBF_ENGINE_V1_MIN_SIZE;
     case 17: return BBF_ASR_V1_MIN_SIZE;
     case 18: return offsetof(bbf_pcm_source_v1, read);
+    case 19: return sizeof(bbf_director_view_v1);
+    case 20: return offsetof(bbf_director_view_v1, open);
+    case 21: return offsetof(bbf_director_view_v1, free_mem);
+    case 22: return offsetof(bbf_director_view_v1, frame_info);
+    case 23: return BBF_DIRECTOR_VIEW_V1_MIN_SIZE;
+    case 24: return BBF_DIRECTOR_VIEW_V1_INFO_SIZE;
     default: return (size_t)-1;
     }
 }

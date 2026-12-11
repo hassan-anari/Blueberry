@@ -167,6 +167,8 @@ def main():
     ap.add_argument("--work", required=True)
     ap.add_argument("--report", required=True)
     ap.add_argument("--gui", action="store_true")
+    ap.add_argument("--inapp-test", default="", help="tests/release test_rel_inapp_update executable")
+    ap.add_argument("--fixture", default="", help="bbrel.py fixture directory (GitHub-shaped releases)")
     a = ap.parse_args()
     bn, bn1 = os.path.abspath(a.bundle_n), os.path.abspath(a.bundle_n1)
     vn, vn1 = version_of(bn), version_of(bn1)
@@ -369,6 +371,32 @@ def main():
         check("S12.registry_removed", reg_version() == "", "")
     rc, out = m.setup(bn1, "uninstall")
     check("S12.uninstall_idempotent", rc == 0, f"exit={rc}")
+
+    # ------------------------------------------------------------ S13 in-app update through bbf_update (GitHub-shaped fixture)
+    if a.inapp_test and a.fixture:
+        u = Env(work, "inapp")
+        u.setup(bn, "install")
+        fxu = seed_user_data(u)
+        uwork = os.path.join(u.base, "updater-work")
+        fxcopy = os.path.join(u.base, "fixture")   # the driver writes a TEST-key .sig: never into the uploaded fixture
+        shutil.copytree(a.fixture, fxcopy)
+        rc, out = u.run(os.path.abspath(a.inapp_test), fxcopy, u.prefix, vn, vn1,
+                        os.path.join(u.data, "user", "ph09-fixture-workspace"), uwork, timeout=600)
+        a8 = u.activation() or {}
+        check("S13.inapp.update_manager_stages_real_build", rc == 0 and "inapp_update=checked" in out and a8.get("pending") == vn1,
+              " | ".join(l for l in out.splitlines() if l.startswith("[")) + f" | exit={rc}")
+        if gui:
+            ok, secs, how = gui_session(u, lambda: (u.activation() or {}).get("current") == vn1, timeout=90)
+            a9 = u.activation() or {}
+            rc_l, out_l = u.launcher("--version")
+            check("S13.inapp.trial_confirmed_by_app_health", ok and a9.get("previous") == vn and f"release={vn1}" in out_l,
+                  f"{secs:.1f}s {how} {json.dumps(a9)}")
+        else:
+            not_run("S13.inapp.trial_confirmed_by_app_health", "needs --gui on Windows")
+        check("S13.inapp.user_data_preserved", fixture_hashes(u) == fxu, "fixture identical")
+        u.setup(bn1, "uninstall", "--remove-user-data")
+    else:
+        not_run("S13.inapp.update_manager_stages_real_build", "no --inapp-test/--fixture")
 
     res = {"versions": {"n": vn, "n1": vn1}, "gui": gui, "platform": sys.platform, "checks": CHECKS,
            "summary": {k: sum(1 for c in CHECKS if c["result"] == k) for k in ("PASS", "FAIL", "NOT RUN")}}

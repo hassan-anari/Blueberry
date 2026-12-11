@@ -157,6 +157,7 @@ if(BB_BUILD_TESTS)
   add_subdirectory(tests/ui)                # B
   add_subdirectory(tests/storage)           # C
   add_subdirectory(tests/packages)          # D
+  add_subdirectory(tests/release)           # PH09-REL-I01 (test-trust tool; not a CTest case)
   if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/tests/acceptance/CMakeLists.txt)
     add_subdirectory(tests/acceptance)      # E (added by E on phase02/qa)
   endif()

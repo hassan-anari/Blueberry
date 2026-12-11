@@ -93,6 +93,11 @@ jobs:
             -DBB_RELEASE_VERSION=$REL_N -DCMAKE_EXE_LINKER_FLAGS="-static" > evidence/configure-b.log 2>&1
           cmake --build "$RB/build" -j4 --target blueberry blueberry-launcher blueberry-setup > evidence/build-b.log 2>&1
           echo "RB=$RB" >> $GITHUB_ENV
+      - name: Build T (test-trust in-app update driver; never staged or shipped)
+        run: |
+          cmake -S . -B build-t -G Ninja -DCMAKE_BUILD_TYPE=Release -DBB_WERROR=ON -DBB_FETCH_DEPS=ON -DBB_BUILD_TESTS=ON \
+            -DBB_DEPS_DIR="$PWD/deps-cache" -DBB_SOURCE_SHA=$BB_SHA -DCMAKE_EXE_LINKER_FLAGS="-static" > evidence/configure-t.log 2>&1
+          cmake --build build-t -j4 --target test_rel_inapp_update > evidence/build-t.log 2>&1 || { tail -50 evidence/build-t.log; exit 1; }
       - name: Identity + bundle N (A and B) + reproducibility comparison
         run: |
           mkdir -p dist distB
@@ -145,7 +150,8 @@ jobs:
         run: |
           python --version
           python tools/release/install_scenarios.py --bundle-n "dist/Blueberry-$env:REL_N-windows-x64" --bundle-n1 "dist1/Blueberry-$env:REL_N1-windows-x64" `
-            --tamper tamper --work "$env:RUNNER_TEMP\ph09-scen" --report evidence/install-scenarios.json --gui 2>&1 | Tee-Object -FilePath evidence/install-scenarios.log
+            --tamper tamper --work "$env:RUNNER_TEMP\ph09-scen" --report evidence/install-scenarios.json --gui `
+            --inapp-test build-t/tests/release/test_rel_inapp_update.exe --fixture release-fixture 2>&1 | Tee-Object -FilePath evidence/install-scenarios.log
           $rc = $LASTEXITCODE
           Get-ChildItem -Recurse -Filter commands.log "$env:RUNNER_TEMP\ph09-scen" | ForEach-Object {
             $d = Join-Path evidence ("scenario-" + $_.Directory.Name + ".log"); Copy-Item $_.FullName $d }

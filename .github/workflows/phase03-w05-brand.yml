@@ -12,7 +12,8 @@ name: phase03-w05-brand
 # No release, signing, secrets, server, providers, engines or deployment.
 on:
   push:
-    branches: [phase03/brand-profile-w05, integration/brand-profile-int01]
+    # PH03-W05-INT02: targeted Brand / bounds / real-window / sanitizer gate on the adoption head only (no full gate set)
+    branches: [phase03/brand-profile-w05, integration/brand-profile-int01, integration/brand-profile-int02-targeted]
     paths:
       - "src/**"
       - "include/**"
@@ -56,21 +57,21 @@ jobs:
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBB_WERROR=ON -DBB_FETCH_DEPS=ON -DBB_ASSERTS=ON \
             -DBB_DEPS_DIR="$PWD/deps-cache" -DBB_SOURCE_SHA=$(git rev-parse HEAD) \
             -DCMAKE_C_FLAGS="$F" -DCMAKE_EXE_LINKER_FLAGS="$F" -DCMAKE_SHARED_LINKER_FLAGS="$F" 2>&1 | tee evidence/configure.log
-          cmake --build build -j4 --target test_ui_brand test_ui_brand_bounds test_ui_router test_ui_i18n 2>&1 | tee evidence/build.log
+          cmake --build build -j4 --target test_ui_brand test_ui_brand_bounds test_ui_router test_ui_i18n test_ui_present 2>&1 | tee evidence/build.log
       - name: Brand suites under sanitizers (fatal)
         env:
           ASAN_OPTIONS: detect_leaks=1:abort_on_error=1:strict_string_checks=1
           UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
         run: |
           set +e
-          ctest --test-dir build --output-on-failure -V -R "^(test_ui_brand|test_ui_brand_bounds|test_ui_router|test_ui_i18n)$" --timeout 900 \
+          ctest --test-dir build --output-on-failure -V -R "^(test_ui_brand|test_ui_brand_bounds|test_ui_router|test_ui_i18n|test_ui_present)$" --timeout 900 \
             --output-junit "$PWD/evidence/ctest-w05-san-junit.xml" 2>&1 | tee evidence/ctest-w05-san.log
           rc=${PIPESTATUS[0]}
           set -e
           grep -E "PASS test_|FAIL test_|runtime error|AddressSanitizer|LeakSanitizer|tests passed" evidence/ctest-w05-san.log | sed 's/^[0-9]*: //' | tee evidence/w05_san_summary.txt
           if grep -qE "runtime error|ERROR: AddressSanitizer|ERROR: LeakSanitizer" evidence/ctest-w05-san.log; then echo "::error::sanitizer report"; exit 1; fi
           n=$(grep -c '<testcase' evidence/ctest-w05-san-junit.xml || true); echo "w05_san_testcases=$n" | tee -a evidence/w05_san_summary.txt
-          test "$n" = 4 || { echo "::error::expected 4 suites, got $n"; exit 1; }
+          test "$n" = 5 || { echo "::error::expected 5 suites, got $n"; exit 1; }
           exit $rc
       - name: Evidence hashes
         if: always()
@@ -145,13 +146,13 @@ jobs:
       - name: W05 suites (brand acceptance, brand bounds QA-F1/QA-F2, populated Win32 window, content regression, router, i18n, storage regression)
         run: |
           set +e
-          ctest --test-dir build --output-on-failure -V -R "^(test_ui_brand|test_ui_brand_bounds|test_ui_brand_window|test_ui_content|test_ui_router|test_ui_i18n|test_storage_sync|test_storage_d1)$" \
+          ctest --test-dir build --output-on-failure -V -R "^(test_ui_brand|test_ui_brand_bounds|test_ui_brand_window|test_ui_content|test_ui_router|test_ui_i18n|test_ui_present|test_storage_sync|test_storage_d1)$" \
             --output-junit "$PWD/evidence/ctest-w05-junit.xml" 2>&1 | tee evidence/ctest-w05.log
           rc=${PIPESTATUS[0]}
           set -e
           grep -E "PASS test_|FAIL test_|ui selftest|ui_brand_window|W05-T|W05R-B|tests passed" evidence/ctest-w05.log | sed 's/^[0-9]*: //' | tee evidence/w05_summary.txt
           n=$(grep -c '<testcase' evidence/ctest-w05-junit.xml || true); echo "w05_testcases=$n" | tee -a evidence/w05_summary.txt
-          test "$n" = 8 || { echo "::error::expected 8 W05 suites, got $n"; exit 1; }
+          test "$n" = 9 || { echo "::error::expected 9 W05 suites, got $n"; exit 1; }
           ls evidence/ui-window-w05/*.png | wc -l | sed 's/^/ui_window_w05_png=/' | tee -a evidence/w05_summary.txt
           ls evidence/ui/W05_*.png | wc -l | sed 's/^/ui_headless_w05_png=/' | tee -a evidence/w05_summary.txt
           exit $rc

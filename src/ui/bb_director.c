@@ -75,6 +75,11 @@ static int g_hidden_unloaded;           /* unloaded while hidden: resolve (load)
 /* requests queued on the UI thread, started one at a time */
 static int q_close, q_open, q_vp, q_pv, q_commit, q_pick, q_install;
 static int q_pick_x, q_pick_y;
+/* PH05-DS-I03 (QA02-F4): the engine picks on the id buffer of its last CPU orbit render; a GPU frame leaves that buffer
+ * as it was (in the worst case the 16 x 16 park render). A pick on a displayed GPU frame therefore first renders a CPU
+ * orbit reference of the same view and size (not displayed, released at once), then picks on it. */
+static int g_vp_gpu;                     /* the displayed viewport frame was rendered on the GPU */
+static int g_pick_ref_done;
 static uint64_t q_pick_seq;
 typedef struct ds_edit { char json[600]; int kind, index; double a[3], b[3], c; int en; int origin; } ds_edit;   /* origin: 0 user, 1 undo, 2 redo */
 /* PH05-DS-I03 (DM5): undo / redo of accepted edits; each entry holds the state before and after one edit */
@@ -352,8 +357,10 @@ static int submit(int op, const char *title) {
  * frame is requested again once a context is attached (g_need_vp / g_need_pv). */
 static void *g_tex_ui;
 static int g_need_vp, g_need_pv;
-static unsigned long long q_th;          /* shot strip thumbnails still to render (bit per shot) */
+static unsigned char g_th_valid[BB_DS_MAX_SHOT];   /* shot strip thumbnail shows the current scene (0: render it) */
+#define TH_INVALIDATE() memset(g_th_valid, 0, sizeof g_th_valid)
 static void *g_poll_ui;                  /* the context of the current poll (NULL: hidden / headless): thumbnails only when shown */
+#define DS_T_PICKREF 1000                /* render target of a CPU pick reference (thumbnails are 3 .. 3 + BB_DS_MAX_SHOT) */
 #define DS_TH_W 108
 #define DS_TH_H 192
 static int take_frame(void *ui, bbf_video_frame *f, int target) {
@@ -397,12 +404,12 @@ static int take_frame(void *ui, bbf_video_frame *f, int target) {
     if (shown) {
         g.frames_displayed++;
         if (target == 0) { g.vp_w = w; g.vp_h = h; g_need_vp = 0; } else if (target == 1) { g.pv_w = w; g.pv_h = h; g_need_pv = 0; }
-        else { g.th_w = w; g.th_h = h; g.thumbs_rendered++; }
+        else { g.th_w = w; g.th_h = h; g.thumbs_rendered++; if (target - 3 < BB_DS_MAX_SHOT) g_th_valid[target - 3] = 1; }
     } else {
         g.frames_undisplayed++;
         if (target == 0) { g.vp_w = g.vp_h = 0; g.vp_seq = 0; g.vp_is_orbit = 0; g_need_vp = 1; }
         else if (target == 1) { g.pv_w = g.pv_h = 0; g_need_pv = 1; }
-        else if (target - 3 < 64) q_th |= 1ull << (target - 3);
+        else if (target - 3 < BB_DS_MAX_SHOT) g_th_valid[target - 3] = 0;
     }
     return shown;
 }
@@ -415,7 +422,7 @@ static void attach_ui(void *ui) {
     g.vp_tex = g.pv_tex = 0; memset(g.th_tex, 0, sizeof g.th_tex);
     g.vp_w = g.vp_h = g.pv_w = g.pv_h = 0; g.vp_seq = 0; g.vp_is_orbit = 0;
     g_tex_ui = ui;
-    if (g_sess || g.state == BB_DS_OPENING) { q_vp = 1; if (g.pv_shot[0] || g_need_pv) q_pv = 1; q_th = ~0ull; }
+    if (g_sess || g.state == BB_DS_OPENING) { q_vp = 1; if (g.pv_shot[0] || g_need_pv) q_pv = 1; TH_INVALIDATE(); }
     g_need_vp = g_need_pv = 0;
 }
 
@@ -679,7 +686,7 @@ static void complete(void *ui) {
             g_sess = J.s;
             g.state = BB_DS_READY;
             g.open_status = BBF_OK;
-            q_vp = 1; q_th = ~0ull;
+            q_vp = 1; TH_INVALIDATE();
             content_stage_refresh();
         } else {
             g.state = BB_DS_OPEN_FAILED;
@@ -703,7 +710,12 @@ static void complete(void *ui) {
             cJSON_Delete(o);
             V->free_mem(J.info); J.info = NULL;
         }
-        if (J.st == BBF_OK && J.target == 2) {   /* hidden-view park: the CPU frame only closed the GPU renderer */
+        if (J.target == DS_T_PICKREF) {   /* CPU pick reference for a GPU frame: never displayed */
+            if (J.f.release) { J.f.release(&J.f); g.frames_released++; }
+            if (J.st == BBF_OK) { g.frames_received++; g.frames_undisplayed++; g_pick_ref_done = 1; g.pick_refs++; }
+            else { q_pick = 0; g_pick_ref_done = 0; }
+            memset(&J.f, 0, sizeof J.f);
+        } else if (J.st == BBF_OK && J.target == 2) {   /* hidden-view park: the CPU frame only closed the GPU renderer */
             if (J.f.release) { J.f.release(&J.f); g.frames_released++; }
             g.frames_received++; g.frames_undisplayed++;
             memset(&J.f, 0, sizeof J.f);
@@ -714,11 +726,12 @@ static void complete(void *ui) {
             int shown = take_frame(ui, &J.f, J.target);
             if (J.target == 0) {
                 if (J.is_orbit) g.orbit_seq = J.seq;
-                if (shown) { g.vp_seq = J.seq; g.vp_is_orbit = J.is_orbit; if (J.is_orbit) g.pick_guard = 0; }   /* only a displayed frame can be picked */
+                if (shown) { g.vp_seq = J.seq; g.vp_is_orbit = J.is_orbit; g_vp_gpu = g.backend_used == 2; if (J.is_orbit) g.pick_guard = 0; }   /* only a displayed frame can be picked */
             } else if (J.target == 1) cpy(g.pv_shot, sizeof g.pv_shot, J.shot_index >= 0 && J.shot_index < g.nshot ? g.shot[J.shot_index].id : "");
         } else {
             if (J.f.release) { J.f.release(&J.f); g.frames_released++; }
             if (J.st == BBF_E_NOT_FOUND || J.st == BBF_E_VERIFY) { g.open_status = J.st; packs_refresh(); }
+            if (J.target >= 3 && J.target - 3 < BB_DS_MAX_SHOT) g_th_valid[J.target - 3] = 1;   /* not retried: the tile keeps its placeholder */
         }
         break;
     case J_PICK:
@@ -741,7 +754,7 @@ static void complete(void *ui) {
             capture_state(&J.edit, &before);   /* the working copy before this edit (jobs run one at a time) */
             apply_edit(&J.edit);
             undo_record(&before, &J.edit);
-            q_vp = 1; q_th = ~0ull;
+            q_vp = 1; TH_INVALIDATE();
             if (g.pv_shot[0]) q_pv = 1;
         } else { g.edits_refused++; undo_refused(&J.edit); }
         break;
@@ -831,7 +844,8 @@ static void drop_session_state(void) {
     free(q_open_scene); q_open_scene = NULL;
     free(g_scene_json); g_scene_json = NULL;
     mirror_clear();
-    undo_clear(); q_th = 0; g.pick_guard = 0;
+    undo_clear(); TH_INVALIDATE(); g.pick_guard = 0; g_vp_gpu = 0; g_pick_ref_done = 0;
+    {   int i; for (i = 0; i < BB_DS_MAX_SHOT; i++) { if (g.th_tex[i] && g_tex_ui) cui_image_destroy((cui_ctx *)g_tex_ui, (cui_texture)g.th_tex[i]); g.th_tex[i] = 0; } }   /* no thumbnails of another scene */
     g.content_stage[0] = 0; g.save_demoted = 0; g.save_reason[0] = 0;
 }
 
@@ -896,7 +910,16 @@ static void schedule(void) {
     }
     if (q_pick) {
         q_pick = 0;
-        if (!(g.vp_is_orbit && g.vp_seq == q_pick_seq && g.orbit_seq == q_pick_seq)) { g.stale_picks++; return; }   /* never against another frame */
+        if (!(g.vp_is_orbit && g.vp_seq == q_pick_seq && g.orbit_seq == q_pick_seq) || g.pick_guard) { g.stale_picks++; g_pick_ref_done = 0; return; }   /* never against another frame */
+        if (g_vp_gpu && !g_pick_ref_done) {
+            q_pick = 1;
+            J.s = g_sess; J.target = DS_T_PICKREF; J.w = g.vp_w; J.h = g.vp_h; J.shot_index = -1; J.is_orbit = 0; J.seq = ++g_seq;
+            snprintf(J.view, sizeof J.view, "{\"view\":\"orbit\",\"yaw_deg\":%.3f,\"pitch_deg\":%.3f,\"dist_m\":%.3f,\"backend\":\"cpu\"}", g.yaw, g.pitch, g.dist);
+            g.busy_what = "ds.busy.pick";
+            submit(J_RENDER, "Director Studio: pick reference (CPU)");
+            return;
+        }
+        g_pick_ref_done = 0;
         J.s = g_sess; J.x = q_pick_x; J.y = q_pick_y; g.busy_what = "ds.busy.pick";
         submit(J_PICK, "Director Studio: pick");
         return;
@@ -927,11 +950,10 @@ static void schedule(void) {
         submit(J_RENDER, "Director Studio: shot preview");
         return;
     }
-    if (q_th && g_tex_ui && g_poll_ui == g_tex_ui) {   /* shot strip thumbnails, one per poll, after everything the user is looking at */
+    if (g_tex_ui && g_poll_ui == g_tex_ui) {   /* shot strip thumbnails, one per poll, after everything the user is looking at */
         int i;
-        for (i = 0; i < g.nshot && i < 64; i++) if (q_th & (1ull << i)) break;
-        if (i >= g.nshot || i >= 64) { q_th = 0; return; }
-        q_th &= ~(1ull << i);
+        for (i = 0; i < g.nshot && i < BB_DS_MAX_SHOT; i++) if (!g_th_valid[i]) break;
+        if (i >= g.nshot || i >= BB_DS_MAX_SHOT) return;
         J.s = g_sess; J.target = 3 + i; J.w = DS_TH_W; J.h = DS_TH_H; J.shot_index = i; J.is_orbit = 0; J.seq = ++g_seq;
         view_json(J.view, sizeof J.view, i, 0);
         g.busy_what = "ds.busy.preview";
@@ -1322,6 +1344,8 @@ void bb_ds_forget_textures(void) {
     ds_init();
     g.vp_tex = g.pv_tex = 0; memset(g.th_tex, 0, sizeof g.th_tex); g.vp_w = g.vp_h = g.pv_w = g.pv_h = 0; g.vp_seq = 0; g.vp_is_orbit = 0;
     g_tex_ui = NULL;
+    TH_INVALIDATE();
     if (g_sess) { g_need_vp = 1; if (g.pv_shot[0]) g_need_pv = 1; }   /* the next context renders its own frames */
 }
-int bb_ds_pending(void) { return J.op != J_NONE || q_vp || q_pv || q_nedits || q_commit || q_open || q_close || q_install || q_pick || q_park || (q_th && g_tex_ui && g_sess && g_poll_ui); }
+static int th_needed(void) { int i; for (i = 0; i < g.nshot && i < BB_DS_MAX_SHOT; i++) if (!g_th_valid[i]) return 1; return 0; }
+int bb_ds_pending(void) { return J.op != J_NONE || q_vp || q_pv || q_nedits || q_commit || q_open || q_close || q_install || q_pick || q_park || (g_tex_ui && g_sess && g_poll_ui && th_needed()); }

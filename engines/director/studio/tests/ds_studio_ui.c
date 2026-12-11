@@ -449,8 +449,15 @@ int main(int argc, char **argv) {
         snapv("DS71_gpu-resumed_en-dark_1600x1000");
         bb_ds_select(-1);
         r = bb_ds_pick(fx, fy); settle(30);
-        STEP("U164.pick_after_resume_frame_selects_same_object", r == BBF_OK && d->selected >= 0 && !strcmp(d->obj[d->selected].id, obj) && d->stale_picks == 0,
-             "pick %d selected %s (expected %s)", r, d->selected >= 0 ? d->obj[d->selected].id : "-", obj);
+        STEP("U164.pick_after_resume_frame_selects_same_object", r == BBF_OK && d->selected >= 0 && !strcmp(d->obj[d->selected].id, obj) && d->stale_picks == 0 && d->pick_refs > 0,
+             "pick %d selected %s (expected %s) CPU pick references %u", r, d->selected >= 0 ? d->obj[d->selected].id : "-", obj, d->pick_refs);
+        bb_ds_select(-1); bb_ds_orbit(15, 0, 0); settle(60);   /* a new GPU frame, then a pick on it: same rule */
+        {   unsigned pr0 = d->pick_refs, fr = d->gpu_frames;
+            for (gy = 3, hit = 0; gy <= 7 && !hit; gy++) for (gx = 2; gx <= 8 && !hit; gx++) {
+                if (bb_ds_pick(d->vp_w * gx / 10.0f, d->vp_h * gy / 10.0f) != BBF_OK) continue;
+                settle(30); hit = d->selected >= 0;
+            }
+            STEP("U165.pick_on_a_new_gpu_frame_uses_cpu_reference", hit && d->pick_refs > pr0 && fr > 0 && d->stale_picks == 0, "selected %s refs %u -> %u gpu frames %u", hit ? d->obj[d->selected].id : "-", pr0, d->pick_refs, fr); }
         bb_ds_close(); settle(60);
         bb_shell_destroy(g_sh); g_sh = NULL;
         goto finish;
@@ -735,12 +742,13 @@ int main(int argc, char **argv) {
     {   vp_px v; int k, named = 0; cui_rect r; cui_vec2 vs;
         bb_shell_resize(g_sh, 1600, 1000, 1.0f); theme(0, 0);
         bb_ds_open_scene(first_scene); settle(150);
-        for (k = 0; k < 40 && d->thumbs_rendered < (unsigned)d->nshot; k++) settle(10);
+        for (k = 0; k < 60; k++) { int all = d->nshot > 0, q; for (q = 0; q < d->nshot; q++) all = all && d->th_tex[q] != 0; if (all) break; settle(10); }
         {   char nm[120]; snprintf(nm, sizeof nm, "%s", bb_t(g_sh, "ds.asset.sofa_two_seat")); named = tk_find(g_sh, nm, NULL) >= 0; }
         STEP("U130.objects_and_shots_by_name_no_ids_no_diagnostics", named && tk_find(g_sh, bb_t(g_sh, "ds.shot_name.wide"), NULL) >= 0 && diag_on_page("U130", d) == 0,
              "sofa named %d", named);
         STEP("U131.asset_library_region_kept_unavailable", tk_find(g_sh, bb_t(g_sh, "ds.asset_library"), NULL) >= 0 && tk_find(g_sh, bb_t(g_sh, "ds.assets_unavailable"), NULL) >= 0, "");
         {   int all = 1; for (k = 0; k < d->nshot; k++) all = all && d->th_tex[k] != 0;
+            logf_("INFO U132 th %llx %llx %llx state %d pending %d busy %d frames %u/%u disp %u undisp %u\n", (unsigned long long)d->th_tex[0], (unsigned long long)d->th_tex[1], (unsigned long long)d->th_tex[2], d->state, bb_ds_pending(), d->busy, d->frames_released, d->frames_received, d->frames_displayed, d->frames_undisplayed);
             STEP("U132.shot_strip_9x16_renders", all && d->th_w * 16 == d->th_h * 9 && click_lowest_button(bb_t(g_sh, "ds.shot_name.side")), "thumbs %u %dx%d", d->thumbs_rendered, d->th_w, d->th_h); }
         settle(60);
         STEP("U133.strip_selects_shot_portrait_preview", d->selected_shot == 2 && abs(d->pv_w * 16 - d->pv_h * 9) <= 32 && d->pv_tex, "shot %d preview %dx%d", d->selected_shot, d->pv_w, d->pv_h);

@@ -128,6 +128,7 @@ typedef struct bb_ds {
      * picking is refused until the first viewport frame after the resume is displayed */
     int pick_guard;
     unsigned picks_refused_guard;
+    unsigned pick_refs;              /* CPU pick references rendered for picks on GPU frames */
     /* PH05-DS-I03 (QA02-F3): the Content Domain stage of the scene's content item and the outcome of the last save under
      * the canonical storage policy (approved -> demoted to review in the same write; scheduled / published -> refused,
      * nothing written) */

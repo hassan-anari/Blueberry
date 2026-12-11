@@ -12,7 +12,7 @@ name: phase03-w05-brand
 # No release, signing, secrets, server, providers, engines or deployment.
 on:
   push:
-    branches: [phase03/brand-profile-w05]
+    branches: [phase03/brand-profile-w05, integration/brand-profile-int01]
     paths:
       - "src/**"
       - "include/**"

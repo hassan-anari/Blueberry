@@ -14,7 +14,7 @@ name: phase03-w03a-calendar
 # No release, signing, secrets, server, providers, engines or deployment.
 on:
   push:
-    branches: [phase03/calendar-w03a, phase03/integration-candidate]
+    branches: [phase03/calendar-w03a, phase03/integration-candidate, integration/brand-profile-int01]
     paths:
       - "src/ui/**"
       - "tests/ui/**"

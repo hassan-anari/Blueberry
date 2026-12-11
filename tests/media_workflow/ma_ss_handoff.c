@@ -26,8 +26,10 @@
  *        explicitly before anything is created - no project of a prefix                                    (C, CF-3)
  *   H06b the long transcript handoff file: long-transcript Studio editing stays gated (D-SS-01 / CD-2 not
  *        admitted) - no project created                                                                     (C, CF-3)
- *   H06c whatever the consumer does with the long transcript, the Media transcript_ref still verifies       (P)
- *        (I03: R0a..R14 over the exact stored revisions, sha256-jcs-rfc8785; the part set was written atomically)
+ *   H06c POSITIVE interoperability (gates D1): the consumer reuses the exact producer part set - opens every word  (P)
+ *        from it, creates no copied transcript document, the ref verifies R0a..R14 and reassembles every word
+ *   H06d NEGATIVE control: an intentionally duplicated source part makes the ref fail unreferenced_part (R14),      (P)
+ *        nothing composed (TRANSCRIPT_REF.md e76354bf section 2); a correct refusal is never interoperability
  * usage: ma_ss_handoff ROOT KIT FX PINS DIST... ; writes ROOT/ma_ss.json (+ ROOT/ma_ss_findings.json) */
 #include "bb_ui_testkit.h"
 #include "bb_subtitle.h"
@@ -321,7 +323,7 @@ int main(int argc, char **argv) {
             static bb_ma_job lj;
             char aid2[37], jid2[37], real2[37], lp[1300];
             bb_ma_asset a2;
-            int rc, ist, docs0, cont0, docs1, cont1, nwopen = -1;
+            int rc, ist, docs0, cont0, docs1, cont1, nwopen = -1, nwopen_a;
             snprintf(path, sizeof path, "%s/sp_long60.mkv", fx);
             memset(&e, 0, sizeof e);
             bb_ma_import(&g_rt, path, aid2, dp, &e); settle(300);
@@ -345,6 +347,7 @@ int main(int argc, char **argv) {
                  "long transcript %d words in %d parts (set %s); handoff of its document %s -> %s/%s (%s); opened with %d words; projects %d -> %d, documents %d -> %d, "
                  "content items %d -> %d (gated = refused explicitly, nothing created, no project of a prefix)", lj.transcript_words, lj.nparts, lj.transcript_id,
                  lj.transcript_doc_id, bbf_status_name(ist), bbf_status_name(d->import_status), d->import_err, nwopen, nproj0, d->nproj, docs0, docs1, cont0, cont1);
+            nwopen_a = nwopen;   /* words the consumer opened from the producer's stored set (H06c positive case) */
             /* H06b the long handoff file through the Studio's file import */
             nproj0 = d->nproj; docs0 = ndocs(ws, &scope); cont0 = ncontent(ws, &scope); nwopen = -1;
             ist = bb_ss_import_file(lp); settle(300);
@@ -355,16 +358,78 @@ int main(int argc, char **argv) {
                  "long handoff file exported (%s); Studio file import -> %s/%s (%s); opened with %d words; projects %d -> %d, documents %d -> %d, content items %d -> %d "
                  "(gated = long-transcript Studio editing refused until the shared representation is admitted)", bbf_status_name(rc), bbf_status_name(ist),
                  bbf_status_name(d->import_status), d->import_err, nwopen, nproj0, d->nproj, docs0, ndocs(ws, &scope), cont0, ncontent(ws, &scope));
-            /* H06c the producer's parts set is intact whatever the consumer did */
-            {   /* I03: the transcript_ref (sha256-jcs-rfc8785) verifies R0a..R14 over the exact stored revisions */
-                char sha[65] = "", *t = bb_ma_transcript_load_ex(ws, &scope, &lj, sha, &e), *ref = bb_ma_transcript_ref_json(&lj, NULL);
-                cJSON *o = t ? cJSON_Parse(t) : NULL;
-                int n = cJSON_GetArraySize(cJSON_GetObjectItemCaseSensitive(o, "words"));
-                rep("H06c", lj.nparts >= 2 && lj.ref_v == 1 && ref && o && n == lj.transcript_words,
-                    "Media transcript %s: %d parts, transcript_ref %s, verified and reassembled: %d of %d words, compose transcript_sha256 %s (%s)", lj.transcript_id,
-                    lj.nparts, ref ? "recorded" : "MISSING", n, lj.transcript_words, sha, t ? "ok" : e.message);
+            /* H06c POSITIVE interoperability case (gates MA-06 D1): the consumer reuses the exact producer part set - it
+             * opened the long transcript from the producer's stored documents with every word, created no copied
+             * transcript document of this (content_id, transcript_id) (stored set = the producer's parts exactly), every
+             * producer part (rev 1) reads back with its recorded storage-revision digest, and the producer's
+             * transcript_ref verifies R0a..R14 (TRANSCRIPT_REF.md e76354bf) and reassembles every word.
+             * A consumer that copies the parts or gates the long transcript FAILS this case; a correct R14 refusal of such
+             * a consumer is the negative control's outcome, never Media-Subtitle interoperability.
+             * H06d NEGATIVE control (runs last: storage never deletes, so the copy is permanent): Media intentionally
+             * stores a duplicate of a source part under the same (content_id, transcript_id); the ref must then be refused
+             * BBF_E_VERIFY unreferenced_part (R14) and nothing composed. */
+            {
+                bb_ma_store_ctx sc2 = { ws, &scope };
+                char **ids = NULL, sha[65] = "", *ref = bb_ma_transcript_ref_json(&lj, NULL), *t = NULL;
+                int nids = 0, intact = lj.nparts >= 2, k, foreign, rc14;
+                bb_ma_tref_result res;
+                cJSON *o;
+                memset(&res, 0, sizeof res);
+                for (k = 0; k < lj.nparts; k++) {
+                    char *pd = NULL, ps[65] = "";
+                    bbf_error pe;
+                    memset(&pe, 0, sizeof pe);
+                    if (bb_ma_rev_read_store(&sc2, lj.part[k].doc_id, 1, &pd, ps, &pe) != BBF_OK || strcmp(ps, lj.part[k].revision_sha256)) intact = 0;
+                    bbf_free(pd);
+                }
+                memset(&e, 0, sizeof e);
+                bb_ma_set_list_store(&sc2, lj.content_id, lj.transcript_id, &ids, &nids, &e);
+                bb_ma_set_list_free(ids, nids);
+                foreign = nids - lj.nparts;
+                rc14 = ref ? bb_ma_tref_verify(ref, lj.content_id, bb_ma_rev_read_store, bb_ma_set_list_store, &sc2, 0, &res, &e) : BBF_E_STATE;
+                memset(&e, 0, sizeof e);
+                t = bb_ma_transcript_load_ex(ws, &scope, &lj, sha, &e);
+                o = t ? cJSON_Parse(t) : NULL;
+                {
+                    int n = cJSON_GetArraySize(cJSON_GetObjectItemCaseSensitive(o, "words"));
+                    rep("H06c", intact && lj.ref_v == 1 && ref && foreign == 0 && rc14 == BBF_OK && o && n == lj.transcript_words &&
+                        nwopen_a == lj.transcript_words,
+                        "POSITIVE interoperability: Media transcript %s, %d producer parts intact (%s); consumer opened %d of %d words from the "
+                        "producer's stored set; copied transcript documents of this transcript: %d; transcript_ref %s%s%s%s, reassembled %d of %d "
+                        "words, compose transcript_sha256 %s", lj.transcript_id, lj.nparts, intact ? "yes" : "NO", nwopen_a, lj.transcript_words,
+                        foreign, bbf_status_name(rc14), rc14 ? " " : "", res.reason, rc14 ? res.rule : "", n, lj.transcript_words, sha);
+                }
+                cJSON_Delete(o); bbf_free(t); t = NULL;
+                bb_ma_tref_result_free(&res);
                 if (ref) { char rp[1300]; snprintf(rp, sizeof rp, "%s/handoff_long.transcript_ref.json", root); bbf_write_file_atomic(rp, ref, strlen(ref)); }
-                cJSON_Delete(o); bbf_free(t); bbf_free(ref);
+                /* H06d negative control: an intentional duplicate of source part 0 (its exact stored data, a new document) */
+                {
+                    char *pd = NULL, ps[65] = "", dup[37] = "", op[37] = "";
+                    int crc, n2 = 0;
+                    bbf_rev_ref dref;
+                    BBF_STRUCT_INIT_HEADER(dref, bbf_rev_ref, 1);
+                    memset(&e, 0, sizeof e);
+                    crc = bb_ma_rev_read_store(&sc2, lj.part[0].doc_id, 1, &pd, ps, &e);
+                    if (crc == BBF_OK) crc = bbf_entity_create(ws, &scope, "document", NULL, pd, dup, &dref, op, &e);
+                    bbf_free(pd);
+                    memset(&res, 0, sizeof res);
+                    memset(&e, 0, sizeof e);
+                    rc14 = ref ? bb_ma_tref_verify(ref, lj.content_id, bb_ma_rev_read_store, bb_ma_set_list_store, &sc2, 0, &res, &e) : BBF_E_STATE;
+                    memset(&e, 0, sizeof e);
+                    t = bb_ma_transcript_load_ex(ws, &scope, &lj, sha, &e);
+                    ids = NULL; nids = 0;
+                    bb_ma_set_list_store(&sc2, lj.content_id, lj.transcript_id, &ids, &nids, &e);
+                    bb_ma_set_list_free(ids, nids);
+                    n2 = nids;
+                    rep("H06d", crc == BBF_OK && n2 == lj.nparts + foreign + 1 && rc14 == BBF_E_VERIFY && !strcmp(res.reason, "unreferenced_part") &&
+                        !strcmp(res.rule, "R14") && t == NULL,
+                        "NEGATIVE control: duplicate %s of source part %s stored (%s); stored documents of this transcript %d (producer %d); "
+                        "transcript_ref refused %s/%s/%s, nothing composed (%s)", dup, lj.part[0].doc_id, bbf_status_name(crc), n2, lj.nparts,
+                        bbf_status_name(rc14), res.reason, res.rule, t ? "COMPOSED" : "ok");
+                    bb_ma_tref_result_free(&res);
+                    bbf_free(t);
+                }
+                bbf_free(ref);
             }
         }
         cJSON_Delete(mt);

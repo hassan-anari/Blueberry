@@ -1,0 +1,73 @@
+/* Blueberry atomic plan application + exact local plan approval — ENGINEERING CANDIDATE, NOT ADMITTED (PH03-W06-I01,
+ * proposals N-14..N-16).
+ *
+ * Status: a separately tracked additive proposal for the native-contract owner:
+ * docs/development/phase03/workstreams/W06-I01-plan-builder/BATCH_ADMISSION_PROPOSAL.md. It is NOT part of native contract
+ * 1.5.0: BBF_CONTRACT_VERSION, BBF_STORAGE_SYNC_ABI (1), bbf_rev_ref and every admitted signature are unchanged, no other
+ * public header includes it and contracts/v1/native does not mirror it. A consumer opts in by including this header.
+ *
+ * N-14 bbf_content_create_staged_batch: one canonical storage transaction for one plan application, all or nothing.
+ *   Every precondition is checked BEFORE any write, on the state the caller's preview read: store authority lists "write";
+ *   every expected head is at exactly (rev AND sha256) (rev 0 = must not exist); the plan record is at its exact base; the
+ *   plan approval (when given) is an effective approval bound to exactly that base, on an unlinked store (OD-PL-02;
+ *   linked: linked_approval_unavailable, OD-PL-04). Then each item goes through the accepted per-item path
+ *   bbf_content_create_staged(data, to_stage) (OD-CD-02 B: draft + one valid transition, same authority and stage policy)
+ *   and the plan record (optional) gets one PlanItem {content_id, slot_date} per created item. Any refusal rolls the
+ *   whole application back: no content item, no plan revision, outs cleared. Refusal messages lead with a reason code
+ *   ("stale_base", "forbidden", "permission_unknown", "approval_not_exact", "linked_approval_unavailable",
+ *   "batch_invalid", "plan_too_large", or the per-item path's own code). No existing content item is ever overwritten.
+ * N-15 bbf_plan_approve: exact local approval of one plan revision: an approval entity (domain.v1 ApprovalData) whose
+ *   target is {kind:"plan", id, rev, sha256}; requires "approve"; unlinked stores only.
+ * N-16 bbf_plan_approval_state_json: {"plan_id","head":{"rev","sha256","deleted"},"linked","effective","approvals":[
+ *   {"id","approver","granted_at","revoked_at","bound":{"rev","sha256"},"state"}]}, state in effective | stale |
+ *   revoked | linked_approval_unavailable.
+ *
+ * Conventions are those of bbf_storage_sync.h 1.5.0: UTF-8, owned char* (bbf_free), err may be NULL, out-parameters
+ * cleared on EVERY path; size-gated structs (abi == 1, size >= the v1 layout as compiled by the caller, else BBF_E_ARG and
+ * nothing is read or written). Stub configuration (no SQLite): BBF_E_NOT_IMPLEMENTED, outs cleared. */
+#ifndef BBF_CONTENT_BATCH_H
+#define BBF_CONTENT_BATCH_H
+#include "bbf/bbf_storage_sync.h"
+BBF_EXTERN_C_BEGIN
+
+#define BBF_CONTENT_BATCH_CANDIDATE 1   /* engineering-candidate marker, not a contract version */
+#define BBF_CONTENT_BATCH_MAX 200       /* items per plan application */
+
+typedef struct bbf_batch_expect {
+    const char *kind;                   /* entity kind ("content_item", "plan", ...) */
+    const char *id;
+    int64_t rev;                        /* 0: the entity must not exist */
+    const char *sha256;                 /* required when rev > 0 */
+} bbf_batch_expect;
+
+typedef struct bbf_content_batch {
+    uint32_t abi, size;                 /* abi = 1, size = sizeof(bbf_content_batch) */
+    size_t n;                           /* 1..BBF_CONTENT_BATCH_MAX */
+    const char *const *data_json;       /* n ContentItemData objects */
+    const char *const *slot_dates;      /* n Gregorian YYYY-MM-DD dates or NULL (plan items) */
+    const char *to_stage;               /* "planned" for a plan application */
+    size_t nexpect;
+    const bbf_batch_expect *expect;
+    const char *plan_id;                /* NULL: plan_data_json (if any) creates a new plan record */
+    const bbf_rev_ref *plan_base;       /* exact base of plan_id (size-gated) */
+    const char *plan_data_json;         /* NULL: no plan write */
+    const char *plan_approval_id;       /* NULL or an approval that must be exact on plan_base (unlinked only) */
+} bbf_content_batch;
+
+typedef struct bbf_content_batch_result {
+    uint32_t abi, size;                 /* abi = 1, size = sizeof(bbf_content_batch_result) */
+    size_t created;                     /* n on success, 0 on every refusal */
+    long failed_index;                  /* -1 none / precondition; k item k; n the plan record write */
+    char plan_id[37];
+    bbf_rev_ref plan_ref;               /* abi/size set by the callee */
+} bbf_content_batch_result;
+
+/* out_ids: n entries, each cleared on refusal */
+BBF_API int   bbf_content_create_staged_batch(bbf_store *s, const bbf_scope *sc, const bbf_content_batch *batch, char (*out_ids)[37],
+                                              bbf_content_batch_result *out, bbf_error *err);
+BBF_API int   bbf_plan_approve(bbf_store *s, const bbf_scope *sc, const char *plan_id, const bbf_rev_ref *displayed, const char *approver,
+                               char out_approval_id[37], bbf_error *err);
+BBF_API char *bbf_plan_approval_state_json(bbf_store *s, const bbf_scope *sc, const char *plan_id, bbf_error *err);
+
+BBF_EXTERN_C_END
+#endif

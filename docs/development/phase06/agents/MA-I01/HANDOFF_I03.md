@@ -7,7 +7,7 @@
 | Tested executable | **`edc2628657a751de2946b13839c526cb28440215`** (docs commits after it are `[skip ci]`) |
 | Contract authority | PR #115 executable `ae315eb9` / records `0f2baeff`: `TRANSCRIPT_REF.md` R0–R12, `native-1.6.0/HANDOFF.md` §3 Media 1–7. **Not admitted** |
 | Producer checkpoint | `tests/media_workflow/fixtures/producer_checkpoint/`, compose `transcript_sha256` `be765b99520c14f44af97d881df700e7f0f041ee8c9caae6467564443836fdd9` (10 parts, 18 000 words) |
-| Verdict | **NOT READY-FOR-MEDIA-SHARED-TRANSCRIPT-CONFORMANCE.** Two shared gates block it: server-ci contract guard and the QA pin test. Both are caused by the unadmitted candidate contract files. Every Media gate passes (`EVIDENCE_I03.md`) |
+| Verdict | **MEDIA-I03-IMPLEMENTATION-COMPLETE-PENDING-FINAL-CONTRACT** (owner decision #79 comment 7616874958). Every Media gate passes (`EVIDENCE_I03.md`). The two contract-pin failures (server-ci guard 48755720950, QA pin test 48755814642) are pending coordinated admission of #115 and are not pinned here. P1–P3 dispositions, post-commit pin recovery, and pending items are in `I03_DISPOSITIONS.md`. Superseded wording: NOT READY-FOR-MEDIA-SHARED-TRANSCRIPT-CONFORMANCE |
 
 ## Commits
 | SHA | Content |
@@ -39,6 +39,14 @@
 - The local sandbox has no gcc and no sanitizer runtimes. Local sanitizer coverage is UBSan in trap mode (zig cc/clang 18); full ASan+UBSan+LeakSanitizer is CI only (gcc 13.3).
 - Local full ctest has 4 environment failures that are identical to the baseline (`test_file`, `test_ui_overlay` timeout, `test_pkg_cr002_mech`, `test_pkg_cr002_mech_pkgreg_fx`).
 - Records discrepancy in I02 (not changed here): `EVIDENCE_I02_FINAL.md` gives MEDIA-01 keyboard coverage as 48/48. Its run's artifact (16474807546) says 47/47, and so does I03.
+
+## Owner decision follow-up
+See `I03_DISPOSITIONS.md`:
+- §1 P1–P3: closed vs pending.
+- §2 recovery behaviour when post-commit pinning fails or the process dies before pins exist.
+- §3 the contract-pin gates pending coordinated admission.
+
+That record changes docs only. No CI is rerun.
 
 ## Not done (out of scope by instruction)
 No merge, admission, activation, package re-issue, Subtitle patch, or push to PR #115 / PR #93 / any other branch.

@@ -6,6 +6,9 @@ PRODUCT_HANDOFF.md, BB-UX01 PR #106 @ `3f7866c8` (PLAN-01-1..4, PLAN-04-1..3), d
 Final correction round PH03-W04-R01: QA verdict PH03-W04-QA01 (FINAL-PLANNING-BOARD-DETAIL-VERDICT, ACCEPTED WITH
 CONDITIONS), shared UX foundation PR #109 @ `bfe92ae3`, promoted baseline `phase03/integration` @ `07efc78e`
 (Calendar W03-A). Record of that round: [`R01_CLOSURE.md`](R01_CLOSURE.md).
+Final integration PH03-W04-INT01 (after QA02 ACCEPTED / INTEGRATE): candidate `integration/w04-planning-int01` on promoted
+`d41a7017`, board scroll at 1600 as the disposition, one canonical wrapper set, #115 adoption prepared — record
+[`INT01_RECORD.md`](INT01_RECORD.md) (`READY-FOR-PLANNING-PROMOTION`).
 
 ## Plan (finite) — all steps landed
 | Step | Scope | State |

@@ -22,8 +22,14 @@ Engineering-only. No merge, no contract admission, no contract-version change, n
 - Regression (`test_ui_plan_w04` P06): after a real page restore in **EN** and **FA** the note equals the localized
   template exactly, is valid UTF-8 with no `C3 A2` / C1 bytes, is drawn on the restored page (a11y tree), is not the EN
   string in FA; Undo returns the exact head. Evidence lines `W04R-D1 en|fa note=…`; captures
-  `W04_PLAN-04_restored_en-dark_1600x1000`, `W04_PLAN-04_restored_fa-dark_1600x1000` (headless) and window
-  `W04-PLAN-04_restored_{en,fa}-dark_1600x1000`, `_fa-dark_1280x720`.
+  `W04_PLAN-04_restored_en-dark_1600x1000`, `W04_PLAN-04_restored_fa-dark_1600x1000` (headless: these show the
+  localized success note with Undo on the same row).
+- **Correction (PH03-W04-INT01, QA02 Q2-2):** the Win32 window captures `W04-PLAN-04_restored_{en,fa}-dark_1600x1000`
+  and `_fa-dark_1280x720` do **not** show the D-1 success note or the Undo control. The window fixture applies the
+  restore through storage before it navigates to the page, so those captures show only the restored revision list
+  ("Restored from rN" as the current revision). The D-1 evidence is the headless restored captures above plus the P06
+  a11y-tree assertions on the real page (EN and FA). Earlier wording that listed the window captures as D-1 evidence
+  overstated them.
 
 ## B — BB-UX02 adoption (no new local components, no new features)
 | Finding | Change | Verified by |
@@ -65,7 +71,7 @@ unchanged — `issue90 … same=1` on every leg. N-1..N-13 not admitted; `BBF_CO
 |---|---|---|---|
 | **Runnable** `blueberry-ph03-win64-ecfc27e775db` | phase03-build push 48689410233 | 16476822271 | `sha256:8fcf57f5444e4aed5646308b4b9f6996c3f7dc0cb7e8b1006cc21ea5e5ec438c` |
 | Runnable (W01 workflow) `blueberry-w01-win64-ecfc27e775db` | 48689410372 | 16477042165 | `sha256:45c4035fd93cabc57c29dfecdf3a04770e626f7dc4831aa33493d1d796ecb058` |
-| Evidence `blueberry-w01-evidence-release-1` (`ui-window-w04/`: 15 Win32 window captures + UIA TSVs) | 48689410372 | 16476897398 | `sha256:d075678397d7b73b7fb8ad82402c117b8afe389f368052af98abb602729936d6` |
+| Evidence `blueberry-w01-evidence-release-1` (`ui-window-w04/`: 13 Win32 window PNG captures + 3 UIA TSVs + manifest; corrected in INT01, previously stated as 15 captures) | 48689410372 | 16476897398 | `sha256:d075678397d7b73b7fb8ad82402c117b8afe389f368052af98abb602729936d6` |
 | Evidence `blueberry-w01-evidence-debug-asserts-1` | 48689410372 | 16477515722 | `sha256:95edad9028620d15be7c4c314d8eb4ee713b24a1d6f50b24fc4ec70978ff0bf6` |
 | Evidence `blueberry-ph03-evidence-release-1` | 48689410233 | 16475934674 | `sha256:176e245b639dbea15a43d5726746414ab835285c3d4aa34d091cf30dd5d6516b` |
 | Evidence `blueberry-ph03-evidence-debug-asserts-1` | 48689410233 | 16476712244 | `sha256:5d089207a9e9f40092b55c57dfab94d0fcadc13dc6c6a21bc501deadaa5e1bcc` |

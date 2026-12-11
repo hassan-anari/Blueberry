@@ -2092,6 +2092,165 @@ paths:
           $ref: '#/components/responses/Conflict'
         '410':
           $ref: '#/components/responses/Gone'
+  /agent/proposals/{proposal_id}/revert:
+    post:
+      operationId: revertProposal
+      summary: Create a pending revert proposal for an applied internal proposal (CP-K6)
+      tags:
+      - agent
+      x-since: 1.1.0
+      description: Owner only; the caller needs the approve action. Returns a new pending proposal bound to the current heads (its own digest); 409 when the source is not applied or not revertible. External effects are never revertible.
+      parameters:
+      - $ref: '#/components/parameters/ProposalId'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/agent.v1.json#/$defs/Proposal
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '413':
+          $ref: '#/components/responses/TooLarge'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/Internal'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /agent/local-actions/{action_id}:
+    get:
+      operationId: getLocalAction
+      summary: Local action record (reconcile read)
+      tags:
+      - agent
+      x-since: 1.1.0
+      description: Readable only by the bound account; any other caller gets 404 (no disclosure). Used before re-sending an outcome whose receipt is uncertain.
+      parameters:
+      - $ref: '#/components/parameters/LocalActionId'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/agent.v1.json#/$defs/LocalAction
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '413':
+          $ref: '#/components/responses/TooLarge'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/Internal'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /agent/local-actions/{action_id}/ack:
+    post:
+      operationId: ackLocalAction
+      summary: Bound desktop durably recorded the action
+      tags:
+      - agent
+      x-since: 1.1.0
+      description: Accepted only from the bound account and device with the exact request digest; idempotent. A missing acknowledgement never implies non-delivery (state delivery_uncertain). 409 on digest/device mismatch.
+      parameters:
+      - $ref: '#/components/parameters/LocalActionId'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/agent.v1.json#/$defs/LocalActionAck
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/agent.v1.json#/$defs/LocalAction
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '413':
+          $ref: '#/components/responses/TooLarge'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/Internal'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /agent/local-actions/{action_id}/outcome:
+    post:
+      operationId: reportLocalActionOutcome
+      summary: Report the terminal or uncertain local outcome
+      tags:
+      - agent
+      x-since: 1.1.0
+      description: Accepted only from the bound account and device with the exact digest, also after expiry (late outcomes stay attributable). Idempotent per (attempt_no, state). A terminal record is immutable; a contradicting report is 409 and recorded as evidence.
+      parameters:
+      - $ref: '#/components/parameters/LocalActionId'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: ../schemas/agent.v1.json#/$defs/LocalActionOutcome
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: ../schemas/agent.v1.json#/$defs/LocalAction
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '413':
+          $ref: '#/components/responses/TooLarge'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/Internal'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
   /brands/{brand_id}/memories:
     get:
       operationId: listMemories
@@ -2487,6 +2646,12 @@ components:
         $ref: ../schemas/common.v1.json#/$defs/Uuid
     ProposalId:
       name: proposal_id
+      in: path
+      required: true
+      schema:
+        $ref: ../schemas/common.v1.json#/$defs/Uuid
+    LocalActionId:
+      name: action_id
       in: path
       required: true
       schema:

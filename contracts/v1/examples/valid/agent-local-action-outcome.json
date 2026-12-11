@@ -1,0 +1,11 @@
+{
+ "digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+ "device_id": "88888888-8888-4888-8888-888888888888",
+ "attempt_no": 1,
+ "state": "succeeded",
+ "outputs": [],
+ "summary": {
+  "route_id": "PLAN-04"
+ },
+ "error_code": null
+}

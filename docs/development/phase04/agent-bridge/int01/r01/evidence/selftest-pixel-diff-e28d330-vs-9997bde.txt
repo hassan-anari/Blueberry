@@ -1,0 +1,34 @@
+Pixel comparison of the Windows selftest screenshots: e28d330 (artifact 16426620660, run 48586301407) vs 9997bde (artifact 16442725691, run 48619627395)
+
+ui-selftest-product: 43 identical, 0 different
+
+ui-selftest-agent-preview: 30 identical, 29 different
+  differs: AGENT-01_OV-06-consent_fa-light_1600x1000.png
+  differs: AGENT-01_OV-07-rate-limited_en-dark_1600x1000.png
+  differs: AGENT-01_OV-07-rate-limited_fa-light_1600x1000.png
+  differs: AGENT-01_OV-07-run-unknown_en-dark_1600x1000.png
+  differs: AGENT-01_OV-07-run-unknown_fa-light_1600x1000.png
+  differs: AGENT-01_OV-09-delete_fa-light_1600x1000.png
+  differs: AGENT-01_failed-partial_en-dark_1600x1000.png
+  differs: AGENT-01_failed-partial_fa-light_1600x1000.png
+  differs: AGENT-01_local-action-awaiting_en-dark_1600x1000.png
+  differs: AGENT-01_local-action-awaiting_fa-light_1600x1000.png
+  differs: AGENT-01_local-action-cancelled_en-dark_1600x1000.png
+  differs: AGENT-01_local-action-cancelled_fa-light_1600x1000.png
+  differs: AGENT-01_local-action-expired_fa-light_1600x1000.png
+  differs: AGENT-01_local-action-refused_en-dark_1600x1000.png
+  differs: AGENT-01_local-action-refused_fa-light_1600x1000.png
+  differs: AGENT-01_local-action-unavailable_en-dark_1600x1000.png
+  differs: AGENT-01_local-action-unavailable_fa-light_1600x1000.png
+  differs: AGENT-01_local-action-waiting_en-dark_1600x1000.png
+  differs: AGENT-01_local-action-waiting_fa-light_1600x1000.png
+  differs: AGENT-01_rich_en-dark_1280x720.png
+  differs: AGENT-01_rich_fa-dark_1600x1000.png
+  differs: AGENT-01_rich_fa-light_1280x720.png
+  differs: AGENT-01_stopped_en-dark_1600x1000.png
+  differs: AGENT-01_stopped_fa-light_1600x1000.png
+  differs: AGENT-01_streaming_en-dark_1600x1000.png
+  differs: AGENT-01_streaming_fa-light_1600x1000.png
+  differs: AGENT-01_unknown-blocks_fa-light_1600x1000.png
+  differs: AGENT-01_versions_en-dark_1600x1000.png
+  differs: AGENT-01_versions_fa-light_1600x1000.png

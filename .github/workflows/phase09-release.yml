@@ -98,7 +98,7 @@ jobs:
           cmake -S . -B build-t -G Ninja -DCMAKE_BUILD_TYPE=Release -DBB_WERROR=ON -DBB_FETCH_DEPS=ON -DBB_BUILD_TESTS=ON \
             -DBB_DEPS_DIR="$PWD/deps-cache" -DBB_SOURCE_SHA=$BB_SHA -DCMAKE_EXE_LINKER_FLAGS="-static" > evidence/configure-t.log 2>&1
           cmake --build build-t -j4 --target test_rel_inapp_update > evidence/build-t.log 2>&1 || { tail -50 evidence/build-t.log; exit 1; }
-      - name: Build identity distinctness (PH09-REL-I02: distinct configurations -> distinct build ids; same recipe -> same id)
+      - name: "Build identity distinctness (PH09-REL-I02 - distinct configurations, distinct build ids; same recipe, same id)"
         run: |
           python - "$RB/build/stage/Blueberry/BUILD_CONFIG.txt" <<'EOF'
           import json, os, re, sys

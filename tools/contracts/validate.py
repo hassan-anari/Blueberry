@@ -21,6 +21,7 @@ Checks (each prints PASS/FAIL with counts; exit status 1 on any failure):
   qa-regression corrected replay of the Phase 02.5 QA probes Q0-Q5
 These are contract validation tests only; they prove no production endpoint, client or engine exists."""
 import argparse
+import hashlib
 import json
 import pathlib
 import re
@@ -690,6 +691,59 @@ def check_ci(c):
         ck.ok("Windows runtime" not in text or "not" in text, "Windows evidence described as cross-compilation only")
 
 
+def check_transcript(c):
+    """native 1.6.0 / transcript admission candidate (BB-PRODUCT-ADMISSION02 B): blueberry.subtitle_project.v1 and the
+    shared transcript_ref conformance fixtures (contracts/v1/fixtures/transcript, tools/contracts/transcript_ref.py)"""
+    import transcript_ref as tref
+    with Check("transcript") as ck:
+        fx = CONTRACT / "fixtures" / "transcript"
+        store = load_json(fx / "store.json")["rows"]
+        cases = load_json(fx / "cases.json")
+        sd = {(r["document_id"], r["rev"]): r for r in store}
+        tv = c.ref_validator("native/transcript.v1.json#/$defs/Transcript")
+        for r in store:
+            if r["data"]["doc_kind"] == "transcript":
+                ck.ok(not list(tv.iter_errors(r["data"]["body"])), f"store {r['document_id']} rev {r['rev']}: body is not a valid Transcript")
+            ck.ok(not list(c.ref_validator("domain.v1.json#/$defs/DocumentData").iter_errors(r["data"])), f"store {r['document_id']}: DocumentData")
+        rv = c.ref_validator("native/subtitle_project.v1.json#/$defs/TranscriptRef")
+        for k in cases["cases"]:
+            schema_ok = not list(rv.iter_errors(k["transcript_ref"]))
+            want = k["expect"]
+            if want["status"] == "BBF_OK":
+                ck.ok(schema_ok, f"{k['name']}: accepted ref must be schema-valid")
+            try:
+                whole = tref.reassemble(k["transcript_ref"], tref.verify(k["transcript_ref"], sd, k["project_content_id"], cases["snapshot_max_bytes"]))
+                got = ("BBF_OK", None)
+                ck.ok(want.get("transcript_sha256") == tref.sha_jcs(whole), f"{k['name']}: reassembled transcript digest")
+                ck.ok(not list(tv.iter_errors(whole)), f"{k['name']}: reassembled body is not a valid Transcript")
+            except tref.Refused as e:
+                got = (e.status, e.reason)
+            ck.ok(got == (want["status"], want["reason"]), f"{k['name']}: reference {got} != fixture {want['status']} {want['reason']}")
+        pv = c.ref_validator("native/subtitle_project.v1.json#/$defs/SubtitleProject")
+        for pj in load_json(fx / "projects.json")["projects"]:
+            errs = list(pv.iter_errors(pj["body"]))
+            ck.ok(bool(errs) != pj["valid"], f"project {pj['name']}: expected valid={pj['valid']} {[e.message[:80] for e in errs[:2]]}")
+            if pj["valid"]:
+                b = pj["body"]
+                ok = b["transcript_ref"]["content_id"] == b["content_id"]
+                whole = tref.reassemble(b["transcript_ref"], tref.verify(b["transcript_ref"], sd, b["content_id"]))
+                tref.check_edits(b["edits"], whole)
+                ck.ok(ok and all(o["word_id"] in {w["id"] for w in whole["words"]} for o in b["overrides"]), f"project {pj['name']}: references")
+        whole3 = next(k for k in cases["cases"] if k["name"] == "ok_three_parts")["expect"]["reassembled"]
+        for ec in load_json(fx / "projects.json")["edit_cases"]:
+            try:
+                tref.check_edits(ec["edits"], whole3)
+                got = ("BBF_OK", None)
+            except tref.Refused as e:
+                got = (e.status, e.reason)
+            ck.ok(got == (ec["expect"]["status"], ec["expect"]["reason"]), f"edit case {ec['name']}: {got}")
+        for v in load_json(fx / "jcs.json")["vectors"]:
+            from contractlib import canonical
+            cv = canonical(json.loads(v["input"]))
+            ck.ok(cv == v["jcs"] and hashlib.sha256(cv.encode("utf-8")).hexdigest() == v["sha256"], f"jcs {v['name']}")
+            ck.ok(v["noncanonical_sha256"] in (None,) or v["noncanonical_sha256"] != v["sha256"], f"jcs {v['name']}: non-canonical digest equals")
+
+
 def check_qa_regression(c, abi_path):
     """Corrected regression of the Phase 02.5 QA probes Q0-Q5 (qa/contracts-v1-phase02.5/adversarial.py, kept unchanged
     as original evidence). Each probe's scenario is replayed against the corrected contract with the corrected expectation."""
@@ -792,6 +846,7 @@ def main():
     for fn in (check_schemas, check_openapi, check_catalogue, check_local_compat, check_examples, check_compat, check_states, check_isolation, check_sync, check_sse, check_ci):
         fn(c)
     check_native(c, a.native_abi)
+    check_transcript(c)
     check_qa_regression(c, a.native_abi)
     total_fail = sum(len(r.failures) for r in RESULTS)
     total_pass = sum(r.passed for r in RESULTS)

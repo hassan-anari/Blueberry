@@ -200,7 +200,8 @@ static void t_install_refusal(void) {
  *  DV-01 manifest: table_min_size == BBF_DIRECTOR_VIEW_V1_MIN_SIZE, no feature            -> accepted (base)
  *  DV-02 manifest: table_min_size == BBF_DIRECTOR_VIEW_V1_INFO_SIZE + feature frame_info -> accepted (A1)
  *  DV-03 manifest: minor size without frame_info / frame_info at the base size           -> BBF_E_INCOMPATIBLE
- *  DV-04 manifest: operations on a struct table, feature outside the vocabulary, table_abi 2 -> refused
+ *  DV-04 manifest: operations on a struct table, feature outside the vocabulary, table_abi 2, director_view@1 without
+ *        director@1 in the same module -> refused
  *  DV-05 table (ABI-06b): a table reaching frame_info while the signed manifest declares the base size is refused
  *        (the accepted bb.director 0.8.1 shape: size 72, manifest 64, no feature) -> BBF_E_INCOMPATIBLE
  *  DV-06 table: base table under a base manifest, A1 table under an A1 manifest -> BBF_OK; A1 manifest + base table
@@ -241,6 +242,14 @@ static void t_director_view_a1(void) {
     snprintf(prov, sizeof prov, "[%s,{\"id\":\"director_view@1\",\"table_abi\":2,\"table_min_size\":%u,\"features\":[],\"operations\":[]}]", DIR, base);
     fx_engine_manifest(em, sizeof em, "bb.director", "0.8.2", prov, "[]");
     CHECK_EQ_INT(parse_str(em, &m, &e), BBF_E_INCOMPATIBLE);   /* DV-04 table_abi 2 */
+    {   /* DV-04 director_view@1 without director@1 in the same module */
+        static const char *const solo[] = { "director_view@1" };
+        pkg_manifest ms;
+        base_manifest(&ms, "bb.director", "0.8.2", solo, 1);
+        snprintf(prov, sizeof prov, "[{\"id\":\"director_view@1\",\"table_abi\":1,\"table_min_size\":%u,\"features\":[],\"operations\":[]}]", base);
+        fx_engine_manifest(em, sizeof em, "bb.director", "0.8.2", prov, "[]");
+        CHECK_EQ_INT(parse_str(em, &ms, &e), BBF_E_UNTRUSTED);
+    }
     /* DV-05/06: installed signed packages, synthetic tables (no engine binary is loaded) */
     snprintf(root, sizeof root, "%s/dview", g_base);
     snprintf(repo, sizeof repo, "%s/repo", root);

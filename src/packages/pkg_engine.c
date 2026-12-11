@@ -196,6 +196,11 @@ int pkg_engine_parse(const char *bytes, size_t n, const pkg_manifest *m, pkg_eng
         cJSON_ArrayForEach(y, fe) bbf_strlcpy(pc->feats[pc->nfeats++], y->valuestring, sizeof pc->feats[0]);
         out->nprov++;
     }
+    {   /* native 1.6.0 candidate: director_view@1 is provided only together with director@1 by the same module */
+        int dv = 0, d1 = 0, k;
+        for (k = 0; k < out->nprov; k++) { if (!strcmp(out->provides[k].id, "director_view@1")) dv = 1; if (!strcmp(out->provides[k].id, "director@1")) d1 = 1; }
+        if (dv && !d1) FAIL(BBF_E_UNTRUSTED, "%s: director_view@1 is provided only together with director@1", m->id);
+    }
     /* package manifest capabilities == provided ids (the registry's provider lookup uses the package manifest) */
     if (m->ncaps != out->nprov) FAIL(BBF_E_UNTRUSTED, "%s: package capabilities (%d) differ from the engine manifest's provides (%d)", m->id, m->ncaps, out->nprov);
     for (i = 0; i < m->ncaps; i++) {

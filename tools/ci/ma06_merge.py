@@ -8,6 +8,11 @@ head and resolves only known, independent overlaps:
   * assets/i18n/*.json: union of keys; a key both sides define differently is resolved 3-way: when one side still has
     the merge base's text, the side that changed it wins (e.g. the BB-UX02 shared-foundation wording PR #93 carries);
     a key both sides changed differently fails the job (a real coordination item)
+  * src/ui/bb_shell_jobs.c (PH06-MA-I04): the Job Center drawer was restructured by Media I04 (scrolling row list,
+    pinned footer) while PR #93 only changed three status texts in the old structure (bbf_status_name ->
+    bb_status_text / bb_status_sentence_s). Conflicting blocks keep ours (the I04 drawer) and PR #93's three text
+    changes are re-applied to it; each must match exactly once or the job fails. The real reconciliation of the drawer
+    belongs to the B-UI owner at integration; this tree is only for the producer -> consumer handoff test.
 Any other conflict fails the job. Nothing is committed or pushed.
 
 FINAL: NO consumer patch is applied. The earlier MA-06 dependent patch (pr93_ma06_import.patch) is retired: the Studio
@@ -33,6 +38,14 @@ def stage(n, f):
 
 INC = re.compile(r"^\s*(#\s*include\b.*|#\s*ifn?def\b.*|#\s*endif\b.*|)$")
 
+JOBS = "src/ui/bb_shell_jobs.c"
+JOBS_THEIRS = [
+    ('snprintf(line, sizeof line, "%s (%s)", bb_t(sh, "jobs.failed"), bbf_status_name(j->result));',
+     'snprintf(line, sizeof line, "%s. %s", bb_t(sh, "jobs.failed"), bb_status_text(sh->st->locale, j->result));'),
+    ('.description = bbf_status_name(sh->st->jobs_status));', '.description = bb_status_sentence_s(sh, sh->st->jobs_status));'),
+    ('.description = bbf_status_name(sh->jobs_list_status));', '.description = bb_status_sentence_s(sh, sh->jobs_list_status));'),
+]
+jobs_ours = []
 ref = sys.argv[1]
 r = sh("git", "-c", "user.name=ci", "-c", "user.email=ci@invalid", "merge", "--no-commit", "--no-ff", ref, check=False)
 print(r.stdout[-2000:], r.stderr[-1000:])
@@ -62,6 +75,9 @@ for f in files:
 
     def fix(m):
         a, b = m.group(1), m.group(2)
+        if f == JOBS and not all(INC.match(x) for x in (a + b).splitlines()):
+            jobs_ours.append(len(a.splitlines()))
+            return a
         if a.lstrip().startswith("#ifdef BB_ENG_MEDIA_WORKFLOW") and b.lstrip().startswith("#ifdef BB_ENG_SUBTITLE_STUDIO"):
             return a + "#endif\n" + b
         if all(INC.match(x) for x in (a + b).splitlines()):
@@ -69,6 +85,12 @@ for f in files:
         bad.append("%s: unexpected conflict block" % f)
         return m.group(0)
     s2 = re.sub(r"<<<<<<< [^\n]*\n(.*?)=======\n(.*?)>>>>>>> [^\n]*\n", fix, s, flags=re.S)
+    if f == JOBS and jobs_ours:
+        for old, new in JOBS_THEIRS:
+            if s2.count(old) != 1:
+                bad.append("%s: PR #93 change not re-applicable (%d matches): %s" % (f, s2.count(old), new)); continue
+            s2 = s2.replace(old, new)
+        print("%s: %d drawer blocks kept from ours (I04), PR #93's %d status-text changes re-applied" % (f, len(jobs_ours), len(JOBS_THEIRS)))
     open(f, "w", encoding="utf-8", newline="\n").write(s2)
     print("resolved %s" % f)
 if bad:

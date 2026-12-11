@@ -49,3 +49,12 @@ if(TARGET bb_storage_testhooks)
     set_tests_properties(${_ma} PROPERTIES TIMEOUT 300)
   endforeach()
 endif()
+# PH06-MA-I04: headless regression of the OV-03 drawer presentation (B1 containment + scrolling, keyboard reveal, unique
+# Cancel names, named progress) at 1280x720 and 1600x1000, EN and FA, on A's real job service. Not a Windows GUI result.
+if(TARGET bb_ui)
+  bb_add_test(ma_present_test media_workflow ${CMAKE_SOURCE_DIR}/tests/media_workflow/ma_present_test.c)
+  target_include_directories(ma_present_test PRIVATE ${CMAKE_SOURCE_DIR}/src/ui ${CMAKE_SOURCE_DIR}/tests/ui)
+  target_link_libraries(ma_present_test PRIVATE cui::cui)
+  target_compile_definitions(ma_present_test PRIVATE BB_UI_EVIDENCE="${CMAKE_BINARY_DIR}/ui-evidence")
+  set_tests_properties(ma_present_test PROPERTIES TIMEOUT 300)
+endif()

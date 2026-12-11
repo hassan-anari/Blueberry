@@ -321,13 +321,15 @@ jobs:
           mkdir -p ev/ui-media
           export LOCALAPPDATA="$(cygpath -w "$PWD/la")"
           export BB_MA_FX="$(cygpath -m "$PWD/ghfx")"
-          BB_UI_SELFTEST=1 BB_MA_SELFTEST=1 BB_UI_SELFTEST_DIR="$(cygpath -m "$PWD/ev/ui-media")" timeout 1500 ./build/stage/Blueberry/blueberry.exe 2>&1 | tee ev/ui-media/selftest_stdout.txt
+          BB_UI_SELFTEST=1 BB_MA_SELFTEST=1 BB_UI_SELFTEST_DIR="$(cygpath -m "$PWD/ev/ui-media")" timeout 2400 ./build/stage/Blueberry/blueberry.exe 2>&1 | tee ev/ui-media/selftest_stdout.txt
           e=${PIPESTATUS[0]}
           n=$(ls ev/ui-media/*.png 2>/dev/null | wc -l); echo "screenshots=$n" | tee -a ev/ui-media/selftest_stdout.txt
           grep -c "uia:.*PASS" ev/ui-media/selftest_stdout.txt | sed 's/^/uia_pass=/' | tee -a ev/ui-media/selftest_stdout.txt || true
-          test "$n" -ge 59 || { echo "::error::expected 59 media screenshots, got $n"; exit 1; }
+          # PH06-MA-I04: 59 (I02) + 6 populated Job Center captures (EN/FA x light/dark x 1280/1600 complete) + 4 MA-JCEND
+          # (the drawer's list scrolled to its end at 1280x720) + 2 MA-KEYJ1 (keyboard traversal with the drawer open)
+          test "$n" -ge 71 || { echo "::error::expected 71 media screenshots, got $n"; exit 1; }
           exit $e
-      - name: "MA-08 contrast measured on the captured pixels (each capture paired with its own tree); keyboard traversal Tab/Shift+Tab (MEDIA-01, MEDIA-02); reference <-> implementation sheets"
+      - name: "MA-08 / I04 contrast (text 4.5:1, non-text 3:1, no OV-03 exemption) + B1 drawer + B3 playhead + B4 header measured on the captured pixels; keyboard K1-K8 (MEDIA-01, MEDIA-02, OV-03 drawer); reference <-> implementation sheets"
         if: always()
         shell: pwsh
         run: |
@@ -340,6 +342,26 @@ jobs:
           if ($c -eq 2) { throw "contrast harness: a capture is not paired with its own accessibility tree" }
           if ($c -ne 0) { throw "contrast below the WCAG minimum" }
           if ($k -ne 0) { throw "keyboard traversal (Tab / Shift+Tab, names, focus ring, order) failed" }
+      - name: "I04 before/after (not a gate): the frozen I02-FINAL evidence (artifact 16474807546, executable 44994093) re-measured with this run's harnesses + side-by-side sheets"
+        if: always()
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BEFORE_ARTIFACT: "16474807546"
+          BEFORE_SHA256: b0958f5f29c4209dfa935aceeef05b13636817c2aa9679fa9b3f8a9b201c45dd
+        run: |
+          set +e
+          mkdir -p ev/i04-before
+          curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -o before.zip "https://api.github.com/repos/${{ github.repository }}/actions/artifacts/$BEFORE_ARTIFACT/zip"
+          echo "$BEFORE_SHA256  before.zip" | sha256sum -c - 2>&1 | tee ev/i04-before/identity.txt
+          python -c "import zipfile,sys;zipfile.ZipFile('before.zip').extractall('before')"
+          mkdir -p bshots && cp before/ui-media/MA-*.png before/ui-media/ma_a11y_*.tsv before/ui-media/ma_keyboard_*.tsv bshots/
+          python tests/media_workflow/ma_contrast.py bshots > ev/i04-before/ma_contrast_before.txt 2>&1; echo "exit=$?" >> ev/i04-before/ma_contrast_before.txt
+          cp bshots/ma_contrast.json ev/i04-before/ma_contrast_before.json
+          python tests/media_workflow/ma_keyboard.py bshots > ev/i04-before/ma_keyboard_before.txt 2>&1; echo "exit=$?" >> ev/i04-before/ma_keyboard_before.txt
+          python tests/media_workflow/ma_before_after.py bshots ev/ui-media ev/i04-before/sheets 2>&1 | tee ev/i04-before/sheets.txt
+          rm -rf before before.zip bshots
+          exit 0
       - name: Handoff document validates against contracts/v1/schemas/native/transcript.v1.json
         if: always()
         shell: pwsh
@@ -387,6 +409,10 @@ jobs:
         run: |
           set -o pipefail
           ctest --test-dir build --output-on-failure -LE heavy -j2 -E "^(test_pkg_production|test_pkg_f04_artifacts|test_pkg_production_cr002|qa_packages|qa_pkg_isolation)$" 2>&1 | tee ev/ctest.txt
+          e=${PIPESTATUS[0]}
+          # PH06-MA-I04: the headless drawer regression's own captures (ma_present_test) beside its ctest result
+          mkdir -p ev/ui-present && cp build/ui-evidence/MA-PRESENT_*.png ev/ui-present/ 2>/dev/null; ls ev/ui-present | tee ev/ui-present/index.txt
+          exit $e
       - name: Engineering deliverable (separate from evidence) - portable engineering build, no packages, no weights
         if: always()
         run: |

@@ -103,6 +103,14 @@ static void fmt_mb(bb_shell *sh, double bytes, char *out, size_t cap) {
     fmt_num(sh, a, out, cap);
 }
 static void fmt_pct(bb_shell *sh, double f, char *out, size_t cap) { char a[16]; snprintf(a, sizeof a, "%d%%", (int)(f * 100.0 + 0.5)); fmt_num(sh, a, out, cap); }
+/* PH06-MA-I04 B: count phrases have a singular form ("1 transcript made from this file", not "1 transcripts"; FA verbs
+ * agree) - <key>_one when n == 1 */
+static const char *count_t(bb_shell *sh, int n, const char *key) {
+    static char k[96];
+    if (n != 1) return bb_t(sh, key);
+    snprintf(k, sizeof k, "%s_one", key);
+    return bb_t(sh, k);
+}
 static void short_sha(const char *sha, char *out, size_t cap) { snprintf(out, cap, "%.12s\xe2\x80\xa6", sha && sha[0] ? sha : "-"); }
 /* a filename keeps its own direction: drawn with CUI_DIRECTION_AUTO (CUI bidi resolves the run from the text itself;
  * no isolate control characters, which the pinned CUI bidi does not implement) */
@@ -159,7 +167,11 @@ static void refusal_card(bb_shell *sh, int r, const char *detail) {
         }
         cui_text(ui, bb_t(sh, bb_ma_refusal_body_key(r)), .size = 12.5f, .color = ma_sec(sh));
         cui_text(ui, bb_t(sh, bb_ma_refusal_action_key(r)), .size = 12.5f, .color = bb_c(sh, BB_ROLE_TEXT));
-        if (detail && detail[0]) cui_text(ui, detail, .size = 11.5f, .color = ma_sec(sh));
+        if (detail && detail[0]) {   /* I04 B: the engineering detail (status code, engine message) is a secondary Details line */
+            char dl[400];
+            snprintf(dl, sizeof dl, "%s \xc2\xb7 %s", bb_t(sh, "ma.deps.details"), detail);
+            cui_text(ui, dl, .size = 11.5f, .color = ma_sec(sh));
+        }
     }
     bb_a11y(sh, 0, CUI_A11Y_STATUS, bb_t(sh, bb_ma_refusal_title_key(r)), bb_t(sh, bb_ma_refusal_body_key(r)), CUI_A11Y_LIVE_POLITE);
 }
@@ -220,7 +232,24 @@ static void handoff(bb_shell *sh, const bb_ma_rt *rt, const bb_ma_job *j) {
 #endif
 }
 
-static void job_row(bb_shell *sh, const bb_ma_rt *rt, const bb_ma_job *j) {
+/* PH06-MA-I04 B: the model's display name for the primary line (the package id and version are engineering
+ * identifiers: they stay in Provenance) */
+static const char *model_display(bb_shell *sh, const bb_ma_pin *m) {
+    const bb_ma_model_decl *md;
+    int i, n = bb_ma_model_decls(&md);
+    for (i = 0; i < n; i++)
+        if (!strcmp(md[i].pin.package_id, m->package_id) && !strcmp(md[i].pin.version, m->version))
+            return sh->st->locale == BBF_LOCALE_FA && md[i].name_fa ? md[i].name_fa : md[i].name_en ? md[i].name_en : m->package_id;
+    return m->package_id;
+}
+/* PH06-MA-I04 B: unique accessible names for repeated row actions ("Provenance: sp_off.mkv (2)") */
+static void row_action_a11y(bb_shell *sh, const char *label, const char *asset, int ordinal, int disabled) {
+    char nm[480], o[16], on[32];
+    snprintf(o, sizeof o, "%d", ordinal); fmt_num(sh, o, on, sizeof on);
+    snprintf(nm, sizeof nm, "%.80s: %.300s (%s)", label, asset, on);
+    bb_a11y(sh, cui_make_id(sh->ui, label), CUI_A11Y_BUTTON, nm, "", disabled ? CUI_A11Y_DISABLED : CUI_A11Y_FOCUSABLE);
+}
+static void job_row(bb_shell *sh, const bb_ma_rt *rt, const bb_ma_job *j, int ordinal) {
     cui_ctx *ui = sh->ui;
     char nm[300], stage[16] = "", line[300], pct[16];
     double pr = -1;
@@ -228,20 +257,50 @@ static void job_row(bb_shell *sh, const bb_ma_rt *rt, const bb_ma_job *j) {
     int r = j->state == BB_MA_JOB_SUCCEEDED ? BB_MA_R_NONE : bb_ma_refusal_of(status_of(j->result), j->state);
     const char *icon = j->state == BB_MA_JOB_SUCCEEDED ? "circle-check" : j->state == BB_MA_JOB_FAILED ? "circle-alert" :
                        j->state == BB_MA_JOB_CANCELLED ? "circle-x" : j->state == BB_MA_JOB_INTERRUPTED ? "history" : "loader";
+    int has_actions = (live && j->state != BB_MA_JOB_CANCEL_REQUESTED) || j->state == BB_MA_JOB_INTERRUPTED || j->state == BB_MA_JOB_FAILED ||
+                      j->state == BB_MA_JOB_CANCELLED || j->state == BB_MA_JOB_SUCCEEDED;
     if (live) pr = bb_ma_job_progress(j->job_id, stage, sizeof stage);
     cui_push_id(ui, j->job_id);
     cui_column(ui, .gap = 6, .width = CUI_FILL, .pad_y = 8) {
-        cui_row(ui, .gap = 10, .width = CUI_FILL, .align = CUI_ALIGN_CENTER) {
+        /* I04 filename visibility: the name and the status have the row's whole width; the actions are on their own line
+         * (run 48684191228 showed "sp…" / "Co…" beside three buttons in the 380 px inspector) */
+        cui_row(ui, .gap = 10, .width = CUI_FILL, .align = CUI_ALIGN_START) {
             bb_icon(sh, icon, 16, bb_c(sh, j->state == BB_MA_JOB_SUCCEEDED ? BB_ROLE_SUCCESS : j->state == BB_MA_JOB_FAILED ? BB_ROLE_ERROR : BB_ROLE_TEXT_SECONDARY));
             cui_column(ui, .gap = 2, .width = CUI_FILL) {
                 isolate(j->asset_name, nm, sizeof nm);
                 cui_text(ui, nm, .font = sh->f_medium, .size = 13, .color = bb_c(sh, BB_ROLE_TEXT), .nowrap = true, .direction = CUI_DIRECTION_AUTO);
-                snprintf(line, sizeof line, "%s \xc2\xb7 %s %s \xc2\xb7 %s", bb_t(sh, state_key(j->state)), j->model.package_id, j->model.version,
+                snprintf(line, sizeof line, "%s \xc2\xb7 %s \xc2\xb7 %s", bb_t(sh, state_key(j->state)), model_display(sh, &j->model),
                          bb_t(sh, !strcmp(j->language, "fa") ? "ma.lang.fa" : "ma.lang.en"));
-                cui_text(ui, line, .size = 11.5f, .color = ma_sec(sh), .nowrap = true);
+                cui_text(ui, line, .size = 11.5f, .color = ma_sec(sh), .width = CUI_FILL);
             }
+        }
+        if (live) {
+            char pn[400];
+            snprintf(pn, sizeof pn, "%s: %s", bb_t(sh, "ma.job.transcribe"), j->asset_name);
+            if (pr >= 0) {
+                fmt_pct(sh, pr, pct, sizeof pct);
+                cui_box(ui, .width = CUI_FILL, .id = "ma-job-progress") { cui_progress(ui, (float)pr, .height = 4); }
+                snprintf(line, sizeof line, "%s \xc2\xb7 %s", bb_t(sh, stage[0] ? (!strcmp(stage, "open") ? "ma.stage.open" : !strcmp(stage, "decode") ? "ma.stage.decode" : "ma.stage.transcribe") : "ma.stage.queued"), pct);
+            } else {
+                bbf_strlcpy(pct, bb_t(sh, "ma.job.progress_unknown"), sizeof pct);
+                cui_box(ui, .width = CUI_FILL, .id = "ma-job-progress") { cui_progress(ui, 0, .indeterminate = true, .height = 4); }   /* length unknown or not started: no number is invented */
+                snprintf(line, sizeof line, "%s \xc2\xb7 %s", bb_t(sh, stage[0] ? (!strcmp(stage, "open") ? "ma.stage.open" : !strcmp(stage, "decode") ? "ma.stage.decode" : "ma.stage.transcribe") : "ma.stage.queued"),
+                         bb_t(sh, "ma.job.progress_unknown"));
+            }
+            bb_a11y(sh, cui_make_id(ui, "ma-job-progress"), CUI_A11Y_PROGRESS, pn, pr >= 0 ? pct : bb_t(sh, "ma.job.progress_unknown"), 0u);
+            cui_text(ui, line, .size = 11.5f, .color = ma_sec(sh));
+        }
+        if (j->retry_of[0]) {
+            char n2[24], a[16];
+            snprintf(a, sizeof a, "%d", j->attempt);
+            fmt_num(sh, a, n2, sizeof n2);
+            snprintf(line, sizeof line, "%s %s", bb_t(sh, "ma.job.attempt"), n2);
+            cui_text(ui, line, .size = 11.5f, .color = ma_sec(sh));
+        }
+        if (has_actions) cui_row(ui, .gap = 6, .width = CUI_FILL, .align = CUI_ALIGN_CENTER, .wrap = true) {
             if (live && j->state != BB_MA_JOB_CANCEL_REQUESTED) {
                 if (cui_button(ui, bb_t(sh, "ma.job.cancel"), .variant = CUI_BUTTON_GHOST, .size = CUI_SIZE_SM)) bb_ma_cancel(rt, j->job_id);
+                row_action_a11y(sh, bb_t(sh, "ma.job.cancel"), j->asset_name, ordinal, 0);
             }
             if (j->state == BB_MA_JOB_INTERRUPTED || j->state == BB_MA_JOB_FAILED || j->state == BB_MA_JOB_CANCELLED) {
                 if (cui_button(ui, bb_t(sh, "ma.job.retry"), .variant = CUI_BUTTON_SECONDARY, .size = CUI_SIZE_SM)) {
@@ -254,31 +313,15 @@ static void job_row(bb_shell *sh, const bb_ma_rt *rt, const bb_ma_job *j) {
                     g.last_refusal = bb_ma_refusal_of(g.last_rc, -1);
                     refresh(sh, rt, 1);
                 }
+                row_action_a11y(sh, bb_t(sh, "ma.job.retry"), j->asset_name, ordinal, 0);
             }
             if (j->state == BB_MA_JOB_SUCCEEDED) {
+                if (cui_button(ui, bb_t(sh, "ma.handoff"), .variant = CUI_BUTTON_SECONDARY, .size = CUI_SIZE_SM, .icon = CUI_ICON_ARROW_UP_RIGHT)) handoff(sh, rt, j);
+                row_action_a11y(sh, bb_t(sh, "ma.handoff"), j->asset_name, ordinal, 0);
                 if (cui_button(ui, bb_t(sh, "ma.job.provenance"), .variant = CUI_BUTTON_GHOST, .size = CUI_SIZE_SM))
                     bbf_strlcpy(g.prov_open, strcmp(g.prov_open, j->job_id) ? j->job_id : "", sizeof g.prov_open);
-                if (cui_button(ui, bb_t(sh, "ma.handoff"), .variant = CUI_BUTTON_SECONDARY, .size = CUI_SIZE_SM, .icon = CUI_ICON_ARROW_UP_RIGHT)) handoff(sh, rt, j);
+                row_action_a11y(sh, bb_t(sh, "ma.job.provenance"), j->asset_name, ordinal, 0);
             }
-        }
-        if (live) {
-            if (pr >= 0) {
-                fmt_pct(sh, pr, pct, sizeof pct);
-                cui_progress(ui, (float)pr, .height = 4);
-                snprintf(line, sizeof line, "%s \xc2\xb7 %s", bb_t(sh, stage[0] ? (!strcmp(stage, "open") ? "ma.stage.open" : !strcmp(stage, "decode") ? "ma.stage.decode" : "ma.stage.transcribe") : "ma.stage.queued"), pct);
-            } else {
-                cui_progress(ui, 0, .indeterminate = true, .height = 4);   /* length unknown or not started: no number is invented */
-                snprintf(line, sizeof line, "%s \xc2\xb7 %s", bb_t(sh, stage[0] ? (!strcmp(stage, "open") ? "ma.stage.open" : !strcmp(stage, "decode") ? "ma.stage.decode" : "ma.stage.transcribe") : "ma.stage.queued"),
-                         bb_t(sh, "ma.job.progress_unknown"));
-            }
-            cui_text(ui, line, .size = 11.5f, .color = ma_sec(sh));
-        }
-        if (j->retry_of[0]) {
-            char n2[24], a[16];
-            snprintf(a, sizeof a, "%d", j->attempt);
-            fmt_num(sh, a, n2, sizeof n2);
-            snprintf(line, sizeof line, "%s %s", bb_t(sh, "ma.job.attempt"), n2);
-            cui_text(ui, line, .size = 11.5f, .color = ma_sec(sh));
         }
         if (r != BB_MA_R_NONE && !live) refusal_card(sh, r, j->result[0] ? j->result : NULL);
         if (!strcmp(g.prov_open, j->job_id)) provenance(sh, j);
@@ -466,13 +509,18 @@ static void tile(bb_shell *sh, const bb_ma_rt *rt, int idx, float w) {
         } else {
             cui_box(ui, .width = CUI_FILL, .height = CUI_FILL, .align = CUI_ALIGN_CENTER, .justify = CUI_JUSTIFY_CENTER, .gap = 6) {
                 if (a->state == BB_MA_ASSET_IMPORTING) {
-                    char st[48], p2[24];
+                    char st[48], p2[24] = "";
                     double f = bb_ma_import_progress(a->asset_id, st, sizeof st);
                     bb_icon(sh, "fingerprint", 24, ma_sec(sh));
                     if (f >= 0) { fmt_pct(sh, f, p2, sizeof p2); snprintf(b, sizeof b, "%s %s", bb_t(sh, st[0] ? st : "ma.stage.fingerprint"), p2); }
                     else snprintf(b, sizeof b, "%s\xe2\x80\xa6", bb_t(sh, st[0] ? st : "ma.stage.register"));
                     cui_text(ui, b, .size = 11.5f, .color = ma_sec(sh));
-                    cui_box(ui, .width = CUI_PX(w * 0.6f)) { if (f >= 0) cui_progress(ui, (float)f, .height = 3); else cui_progress(ui, 0, .indeterminate = true, .height = 3); }
+                    cui_box(ui, .width = CUI_PX(w * 0.6f), .id = "tile-progress") { if (f >= 0) cui_progress(ui, (float)f, .height = 3); else cui_progress(ui, 0, .indeterminate = true, .height = 3); }
+                    {   /* I04 B: a named progress element (which file, how far) */
+                        char pn[400];
+                        snprintf(pn, sizeof pn, "%s: %s", bb_t(sh, "ma.job.import"), a->name);
+                        bb_a11y(sh, cui_make_id(ui, "tile-progress"), CUI_A11Y_PROGRESS, pn, f >= 0 ? p2 : bb_t(sh, "ma.job.progress_unknown"), 0u);
+                    }
                 } else if (!strcmp(fs, "missing") || imp) {
                     cui_badge(ui, bb_t(sh, imp ? asset_state_key(a->state) : "ma.asset.missing"), .tone = CUI_TONE_WARNING, .icon = CUI_ICON_LINK, .size = CUI_SIZE_SM);
                 } else if (a->state == BB_MA_ASSET_UNSUPPORTED || a->state == BB_MA_ASSET_PROBE_FAILED) {
@@ -519,12 +567,20 @@ static void tile(bb_shell *sh, const bb_ma_rt *rt, int idx, float w) {
         } else bbf_strlcpy(facts, bb_t(sh, asset_state_key(a->state)), sizeof facts);
         cui_text(ui, facts, .size = 11.5f, .color = ma_sec(sh), .nowrap = true);
         cui_row(ui, .gap = 6, .align = CUI_ALIGN_CENTER, .wrap = true) {
+            /* I04 B: every tile action has a unique accessible name ("Dismiss: sp_long.mkv"; three identical "Dismiss"
+             * stops in run 48684191228's MEDIA-01 traversal) */
             if (a->state == BB_MA_ASSET_IMPORTING) {
                 if (cui_button(ui, bb_t(sh, "ma.job.cancel"), .variant = CUI_BUTTON_GHOST, .size = CUI_SIZE_SM)) bb_ma_import_cancel(a->asset_id);
+                snprintf(b, sizeof b, "%.40s: %.110s", bb_t(sh, "ma.job.cancel"), a->name);
+                bb_a11y(sh, cui_make_id(ui, bb_t(sh, "ma.job.cancel")), CUI_A11Y_BUTTON, b, "", CUI_A11Y_FOCUSABLE);
             } else if (imp) {
                 if (cui_button(ui, bb_t(sh, "ma.asset.dismiss"), .variant = CUI_BUTTON_SECONDARY, .size = CUI_SIZE_SM)) { bbf_error e; memset(&e, 0, sizeof e); bb_ma_asset_dismiss(rt->store, a->asset_id, &e); refresh(sh, rt, 1); }
+                snprintf(b, sizeof b, "%.40s: %.110s", bb_t(sh, "ma.asset.dismiss"), a->name);
+                bb_a11y(sh, cui_make_id(ui, bb_t(sh, "ma.asset.dismiss")), CUI_A11Y_BUTTON, b, "", CUI_A11Y_FOCUSABLE);
             } else if (!strcmp(fs, "missing") || !strcmp(fs, "stale")) {
                 if (cui_button(ui, bb_t(sh, "ma.relink"), .variant = CUI_BUTTON_SECONDARY, .size = CUI_SIZE_SM, .icon = CUI_ICON_LINK)) { bbf_strlcpy(g.relink_id, a->asset_id, sizeof g.relink_id); g.relink_open = true; g.relink_path[0] = 0; }
+                snprintf(b, sizeof b, "%.40s: %.110s", bb_t(sh, "ma.relink"), a->name);
+                bb_a11y(sh, cui_make_id(ui, bb_t(sh, "ma.relink")), CUI_A11Y_BUTTON, b, "", CUI_A11Y_FOCUSABLE);
             } else {
                 cui_badge(ui, bb_t(sh, asset_state_key(a->state)), .size = CUI_SIZE_SM,
                           .tone = a->state == BB_MA_ASSET_READY ? CUI_TONE_SUCCESS : a->state == BB_MA_ASSET_PROBING ? CUI_TONE_INFO : CUI_TONE_DANGER);
@@ -600,7 +656,7 @@ static void library(bb_shell *sh, const bb_ma_rt *rt, float width) {
             bb_a11y(sh, 0, CUI_A11Y_BUTTON, bb_t(sh, "ma.bulk.proxies"), bb_t(sh, "ma.bulk.proxies_why"), CUI_A11Y_DISABLED);
             if (cui_button(ui, bb_t(sh, "ma.bulk.remove"), .variant = CUI_BUTTON_GHOST, .size = CUI_SIZE_SM, .icon = CUI_ICON_TRASH_2)) g.remove_open = true;
             snprintf(num, sizeof num, "%d", used); fmt_num(sh, num, nn, sizeof nn);
-            snprintf(lab, sizeof lab, "%s %s", nn, bb_t(sh, "ma.bulk.used_in"));
+            snprintf(lab, sizeof lab, "%s %s", nn, count_t(sh, used, "ma.bulk.used_in"));
             cui_text(ui, lab, .size = 11.5f, .color = ma_sec(sh));
         }
     }
@@ -702,7 +758,7 @@ static void attention_card(bb_shell *sh) {
             cui_row(ui, .gap = 8, .width = CUI_FILL) {
                 bb_icon(sh, "link", 15, bb_c(sh, BB_ROLE_WARNING));
                 snprintf(a, sizeof a, "%d", miss); fmt_num(sh, a, n, sizeof n);
-                snprintf(b, sizeof b, "%s %s", n, bb_t(sh, "ma.attn.missing"));
+                snprintf(b, sizeof b, "%s %s", n, count_t(sh, miss, "ma.attn.missing"));
                 cui_text(ui, b, .size = 12.5f, .font = sh->f_medium, .color = bb_c(sh, BB_ROLE_TEXT), .width = CUI_FILL);
             }
             cui_text(ui, bb_t(sh, "ma.attn.missing_desc"), .size = 12, .color = ma_sec(sh));
@@ -711,13 +767,13 @@ static void attention_card(bb_shell *sh) {
             cui_row(ui, .gap = 8, .width = CUI_FILL) {
                 bb_icon(sh, "history", 15, bb_c(sh, BB_ROLE_WARNING));
                 snprintf(a, sizeof a, "%d", intr); fmt_num(sh, a, n, sizeof n);
-                snprintf(b, sizeof b, "%s %s", n, bb_t(sh, "ma.attn.imports"));
+                snprintf(b, sizeof b, "%s %s", n, count_t(sh, intr, "ma.attn.imports"));
                 cui_text(ui, b, .size = 12.5f, .font = sh->f_medium, .color = bb_c(sh, BB_ROLE_TEXT), .width = CUI_FILL);
             }
         }
         if (g.recover_n > 0) {
             snprintf(a, sizeof a, "%d", g.recover_n); fmt_num(sh, a, n, sizeof n);
-            snprintf(b, sizeof b, "%s %s", n, bb_t(sh, "ma.jobs.recovered"));
+            snprintf(b, sizeof b, "%s %s", n, count_t(sh, g.recover_n, "ma.jobs.recovered"));
             cui_text(ui, b, .size = 12, .color = ma_sec(sh));
         }
     }
@@ -897,10 +953,10 @@ static void remove_dialog(bb_shell *sh, const bb_ma_rt *rt) {
     cui_dialog(ui, bb_t(sh, "ma.remove.title"), &g.remove_open, .width = 520) {
         bb_a11y(sh, 0, CUI_A11Y_BUTTON, bb_t(sh, "ma.close"), "", 0u);   /* the dialog's own close button (UIA name) */
         snprintf(a, sizeof a, "%d", g.nsel); fmt_num(sh, a, n, sizeof n);
-        snprintf(b, sizeof b, "%s %s", n, bb_t(sh, "ma.remove.count"));
+        snprintf(b, sizeof b, "%s %s", n, count_t(sh, g.nsel, "ma.remove.count"));
         cui_text(ui, b, .size = 13, .font = sh->f_medium, .color = bb_c(sh, BB_ROLE_TEXT));
         snprintf(a, sizeof a, "%d", used); fmt_num(sh, a, n, sizeof n);
-        snprintf(b, sizeof b, "%s %s", n, bb_t(sh, "ma.remove.impact"));
+        snprintf(b, sizeof b, "%s %s", n, count_t(sh, used, "ma.remove.impact"));
         cui_text(ui, b, .size = 12.5f, .color = ma_sec(sh));
         cui_text(ui, bb_t(sh, "ma.remove.keeps"), .size = 12.5f, .color = ma_sec(sh));
         cui_dialog_footer(ui) {
@@ -1034,6 +1090,34 @@ static void paint_ruler(cui_ctx *ui, cui_rect r, void *user) {   /* time axis: a
         cui_draw_text(ui, p->f, 11, (cui_vec2){ i == n ? x - 30 : x + 2, r.y }, p->c, a, (int)strlen(a));
     }
 }
+/* PH06-MA-I04 B3: the waveform timeline with a visible playhead. Before, the position was shown only by the colour of
+ * the bars left of it (cui_waveform), which is colour alone and was not visible at all in the captures. Now a 2 px
+ * playhead line in the text colour with a 1 px surface halo crosses the whole waveform and carries a handle at the top;
+ * played bars and the rest keep >= 3:1 against the surface (WCAG 1.4.11), and the focus ring is drawn when the
+ * timeline has keyboard focus (Left / Right move the position, as before). Audio playback stays disabled. */
+typedef struct wave_p { const float *peaks; int n; float prog; cui_color played, rest, line, halo, ring; int focus; } wave_p;
+#define MA_WAVE_HANDLE 10.0f
+static void paint_wave(cui_ctx *ui, cui_rect r, void *user) {
+    wave_p *p = (wave_p *)user;
+    float bar = 2.0f, gap = 1.0f, top = r.y + MA_WAVE_HANDLE + 2.0f, h = r.h - MA_WAVE_HANDLE - 2.0f, x0, used, px;
+    int nb = (int)((r.w + gap) / (bar + gap)), k;
+    if (p->focus) cui_draw_rect_border(ui, (cui_rect){ r.x - 2, r.y - 2, r.w + 4, r.h + 4 }, CUI_CORNERS(6), CUI_RGBA(0u), p->ring, 2.0f);
+    if (nb > 0 && p->n > 0) {
+        used = nb * (bar + gap) - gap; x0 = r.x + (r.w - used) * 0.5f;
+        for (k = 0; k < nb; k++) {
+            int a = k * p->n / nb, b = (k + 1) * p->n / nb, i;
+            float v = 0, bh, x = x0 + k * (bar + gap);
+            if (b <= a) b = a + 1;
+            for (i = a; i < b && i < p->n; i++) if (p->peaks[i] > v) v = p->peaks[i];
+            bh = h * (v < 0 ? 0 : v > 1 ? 1 : v); if (bh < bar) bh = bar;
+            cui_draw_rect(ui, (cui_rect){ x, top + (h - bh) * 0.5f, bar, bh }, CUI_CORNERS(1), x + bar * 0.5f <= r.x + r.w * p->prog ? p->played : p->rest);
+        }
+    }
+    px = r.x + r.w * (p->prog < 0 ? 0 : p->prog > 1 ? 1 : p->prog);
+    cui_draw_rect(ui, (cui_rect){ px - 2.0f, top, 4.0f, h }, CUI_CORNERS(0), p->halo);
+    cui_draw_rect(ui, (cui_rect){ px - 1.0f, top, 2.0f, h }, CUI_CORNERS(0), p->line);
+    cui_draw_rect(ui, (cui_rect){ px - MA_WAVE_HANDLE * 0.5f, r.y, MA_WAVE_HANDLE, MA_WAVE_HANDLE }, CUI_CORNERS(3), p->line);
+}
 static void probe_section(bb_shell *sh, const bb_ma_asset *a) {
     char b[160], d[48];
     section_title(sh, "ma.probe.title");
@@ -1083,23 +1167,24 @@ static void identity_section(bb_shell *sh, const bb_ma_asset *a) {
         fact(sh, "ma.identity.imported", d);
     }
     fact(sh, "ma.detail.original", bb_t(sh, "ma.detail.original_kept"));
+    snprintf(d, sizeof d, "%.8s\xe2\x80\xa6", a->content_id[0] ? a->content_id : "-");
+    fact(sh, "ma.used.content", d);   /* I04 B: moved here from "Used in" (secondary, with the other identifiers) */
 }
 static void used_in_section(bb_shell *sh, const bb_ma_asset *a) {
     cui_ctx *ui = sh->ui;
     int i, n = 0;
     char b[200], c[64];
     section_title(sh, "ma.used.title");
-    snprintf(c, sizeof c, "%.8s\xe2\x80\xa6", a->content_id);
+    (void)c;   /* I04 B: the content item's id is an engineering identifier; it is listed under Identity */
     cui_row(ui, .gap = 8, .width = CUI_FILL, .align = CUI_ALIGN_CENTER) {
         bb_icon(sh, "file", 15, ma_sec(sh));
-        snprintf(b, sizeof b, "%s %s", bb_t(sh, "ma.used.content"), c);
-        cui_text(ui, b, .size = 12.5f, .color = bb_c(sh, BB_ROLE_TEXT), .width = CUI_FILL);
+        cui_text(ui, bb_t(sh, "ma.used.own_content"), .size = 12.5f, .color = bb_c(sh, BB_ROLE_TEXT), .width = CUI_FILL);
     }
     for (i = 0; i < g.njobs; i++) if (!strcmp(g.job[i].asset_id, a->asset_id) && g.job[i].state == BB_MA_JOB_SUCCEEDED) n++;
     {
         char x[16], y[24];
         snprintf(x, sizeof x, "%d", n); fmt_num(sh, x, y, sizeof y);
-        snprintf(b, sizeof b, "%s %s", y, bb_t(sh, "ma.used.transcripts"));
+        snprintf(b, sizeof b, "%s %s", y, count_t(sh, n, "ma.used.transcripts"));
         cui_row(ui, .gap = 8, .width = CUI_FILL, .align = CUI_ALIGN_CENTER) {
             bb_icon(sh, "file-text", 15, ma_sec(sh));
             cui_text(ui, b, .size = 12.5f, .color = bb_c(sh, BB_ROLE_TEXT), .width = CUI_FILL);
@@ -1213,17 +1298,52 @@ static void detail_page(bb_shell *sh, const bb_ma_rt *rt, float room) {
                 if (dur > 0) {
                     ruler_p rp;
                     rp.dur_us = dur; rp.start_us = start; rp.c = cui_color_of(ui, ma_sec(sh)); rp.f = sh->f_regular; rp.digits = 0; rp.locale = 0;
-                    cui_canvas(ui, "ma-ruler", CUI_FILL, CUI_PX(18), paint_ruler, &rp, sizeof rp);
+                    {
+                        cui_canvas_result rr = cui_canvas(ui, "ma-ruler", CUI_FILL, CUI_PX(18), paint_ruler, &rp, sizeof rp);
+                        if (rr.rect.w > 0) bb_media_selftest_geom("ruler", rr.rect, "");   /* I04: its time labels are measured as text */
+                    }
                 }
                 if (pv && pv->wave_state == 2 && pv->npeaks) {
-                    float prog = dur > 0 ? (float)((double)(g.playhead - start) / (double)dur) : 0.0f, mx = 0.0f, norm[BB_MA_PEAKS];
-                    int q;
+                    static float norm[BB_MA_PEAKS];   /* read by the paint callback at the end of this frame */
+                    float prog = dur > 0 ? (float)((double)(g.playhead - start) / (double)dur) : 0.0f, mx = 0.0f;
+                    const uint32_t *tc = bb_theme_colors(&sh->st->theme, 1);
+                    cui_id wid = cui_make_id(ui, "ma-wave");
+                    cui_canvas_opts co;
+                    cui_canvas_result cr;
+                    wave_p wp;
+                    int q, focused = cui_focused_id(ui) == wid;
                     for (q = 0; q < pv->npeaks; q++) if (pv->peaks[q] > mx) mx = pv->peaks[q];
                     for (q = 0; q < pv->npeaks; q++) norm[q] = mx > 0 ? pv->peaks[q] / mx : 0.0f;   /* drawn relative to the file's own peak */
-                    if (cui_waveform(ui, "ma-wave", norm, pv->npeaks, &prog, .width = CUI_FILL, .height = 84, .bar = 2, .gap = 1, .color = bb_c(sh, BB_ROLE_SUCCESS)))
+                    if (prog < 0) prog = 0;
+                    if (prog > 1) prog = 1;
+                    if (focused && dur > 0) {   /* Left / Right: 5 % of the length (the former cui_waveform step), always left to right */
+                        if (cui_key_pressed(ui, CUI_KEY_RIGHT)) prog = prog + 0.05f > 1 ? 1 : prog + 0.05f;
+                        if (cui_key_pressed(ui, CUI_KEY_LEFT)) prog = prog - 0.05f < 0 ? 0 : prog - 0.05f;
                         g.playhead = start + (int64_t)((double)prog * (double)dur);
+                    }
+                    memset(&wp, 0, sizeof wp);
+                    wp.peaks = norm; wp.n = pv->npeaks; wp.prog = prog; wp.focus = cui_focus_visible(ui, wid);
+                    wp.played = bb_rgb(bb_color_fix_contrast(tc[BB_ROLE_SUCCESS], tc[BB_ROLE_SURFACE], 3.4));
+                    wp.rest = bb_rgb(bb_color_fix_contrast(tc[BB_ROLE_TEXT_MUTED], tc[BB_ROLE_SURFACE], 3.4));
+                    wp.line = bb_rgb(tc[BB_ROLE_TEXT]);
+                    wp.halo = bb_rgb(tc[BB_ROLE_SURFACE]);
+                    wp.ring = bb_rgb(tc[BB_ROLE_ACCENT]);
+                    memset(&co, 0, sizeof co);
+                    co.focusable = true;
+                    cr = cui_canvas_ex(ui, "ma-wave", CUI_FILL, CUI_PX(84 + MA_WAVE_HANDLE + 2), paint_wave, &wp, sizeof wp, &co);
+                    if (cr.pressed && cr.rect.w > 0 && dur > 0) {   /* click or drag on the waveform moves the position */
+                        float v = cr.mouse.x / cr.rect.w;
+                        v = v < 0 ? 0 : v > 1 ? 1 : v;
+                        g.playhead = start + (int64_t)((double)v * (double)dur);
+                    }
                     fmt_tc(sh, g.playhead, t1, sizeof t1);
-                    bb_a11y(sh, 0, CUI_A11Y_SLIDER, bb_t(sh, "ma.wave.position"), t1, 0u);
+                    bb_a11y(sh, wid, CUI_A11Y_SLIDER, bb_t(sh, "ma.wave.position"), t1, CUI_A11Y_FOCUSABLE);
+                    if (cr.rect.w > 0) {   /* self-test geometry for the non-text contrast measurement (WCAG 1.4.11) */
+                        float px = cr.rect.x + cr.rect.w * prog;
+                        bb_media_selftest_geom("wave", (cui_rect){ cr.rect.x, cr.rect.y + MA_WAVE_HANDLE + 2, cr.rect.w, cr.rect.h - MA_WAVE_HANDLE - 2 }, "");
+                        bb_media_selftest_geom("playhead_line", (cui_rect){ px - 1.0f, cr.rect.y + MA_WAVE_HANDLE + 2, 2.0f, cr.rect.h - MA_WAVE_HANDLE - 2 }, t1);
+                        bb_media_selftest_geom("playhead_handle", (cui_rect){ px - MA_WAVE_HANDLE * 0.5f, cr.rect.y, MA_WAVE_HANDLE, MA_WAVE_HANDLE }, t1);
+                    }
                     snprintf(t1, sizeof t1, "%.1f dBFS", pv->peak_dbfs);
                     fmt_num(sh, t1, t2, sizeof t2);
                     snprintf(b, sizeof b, "%s \xc2\xb7 %s %s", bb_t(sh, "ma.wave.caption"), bb_t(sh, "ma.wave.peak"), t2);
@@ -1233,7 +1353,11 @@ static void detail_page(bb_shell *sh, const bb_ma_rt *rt, float room) {
                     fmt_pct(sh, pv->wave_frac > 0 ? pv->wave_frac : 0, p2, sizeof p2);
                     cui_row(ui, .gap = 8, .width = CUI_FILL, .align = CUI_ALIGN_CENTER) {
                         snprintf(b, sizeof b, "%s %s", bb_t(sh, "ma.wave.extracting"), p2);
-                        cui_box(ui, .width = CUI_FILL) { cui_progress(ui, (float)(pv->wave_frac > 0 ? pv->wave_frac : 0), .height = 4, .label = b); }
+                        cui_column(ui, .width = CUI_FILL, .gap = 4) {
+                            cui_text(ui, b, .size = 12.5f, .color = bb_c(sh, BB_ROLE_TEXT));
+                            cui_box(ui, .width = CUI_FILL, .id = "ma-wave-progress") { cui_progress(ui, (float)(pv->wave_frac > 0 ? pv->wave_frac : 0), .height = 4); }
+                            bb_a11y(sh, cui_make_id(ui, "ma-wave-progress"), CUI_A11Y_PROGRESS, bb_t(sh, "ma.wave.extracting"), p2, 0u);
+                        }
                         if (cui_button(ui, bb_t(sh, "ma.job.cancel"), .variant = CUI_BUTTON_GHOST, .size = CUI_SIZE_SM)) bb_ma_preview_cancel(a->asset_id);
                     }
                 } else if (a->audio_stream >= 0) {
@@ -1260,7 +1384,7 @@ static void detail_page(bb_shell *sh, const bb_ma_rt *rt, float room) {
                 int n = 0;
                 for (i = 0; i < g.njobs; i++) if (!strcmp(g.job[i].asset_id, a->asset_id)) {
                     if (n++) cui_separator(ui);
-                    job_row(sh, rt, &g.job[i]);
+                    job_row(sh, rt, &g.job[i], n);
                 }
                 if (!n) cui_text(ui, bb_t(sh, "ma.jobs.empty"), .size = 12.5f, .color = ma_sec(sh));
             }
@@ -1270,14 +1394,36 @@ static void detail_page(bb_shell *sh, const bb_ma_rt *rt, float room) {
     }
 }
 
-/* ------------------------------------------------------------------ shared header (title/breadcrumb + actions) */
+/* ------------------------------------------------------------------ shared header (title/breadcrumb + actions)
+ * PH06-MA-I04 B4: at 1280x720 the header ran out of room and CUI shrank every fitting element, so the actions read
+ * "Import me…", "Reli…", "Transc…" (run 48684191228). Now the action buttons keep their natural width (they never
+ * shrink), and below 1440 px of window width the header itself is laid out compactly: the MEDIA-02 title is the file
+ * name (the Back control and the selected sidebar entry already say "Media library"), the engineering badge uses its
+ * short wording and "Open in Subtitle Studio" its short label; every compact control keeps its full accessible name. */
+#define MA_HEADER_COMPACT_BELOW 1440.0f
+static int header_compact(bb_shell *sh) { return cui_viewport_size(sh->ui).x < MA_HEADER_COMPACT_BELOW; }
+static float btn_natural_w(bb_shell *sh, const char *label, int has_icon) {   /* cui_button's own metrics (size MD) */
+    const cui_theme *th = cui_theme_get(sh->ui);
+    float fs = th->text_body * (th->font_scale > 0 ? th->font_scale : 1.0f);
+    cui_text_metrics m = cui_measure_text(sh->ui, CUI_FONT_MEDIUM, fs, label, (int)strlen(label));
+    return (float)(int)(m.width + 2.0f * 14.0f + (has_icon ? 16.0f + 6.0f : 0.0f) + 6.999f);   /* +6: rounding and shaping slack */
+}
+static bool header_btn(bb_shell *sh, const char *label, const char *full_name, int variant, const char *icon, int disabled) {
+    cui_ctx *ui = sh->ui;
+    bool hit = cui_button(ui, label, .variant = (cui_button_variant)variant, .icon = icon, .disabled = disabled != 0,
+                          .width = CUI_PX(btn_natural_w(sh, label, icon != NULL)));
+    bb_a11y(sh, cui_make_id(ui, label), CUI_A11Y_BUTTON, full_name, "", disabled ? CUI_A11Y_DISABLED : CUI_A11Y_FOCUSABLE);
+    bb_media_selftest_geom("header_action", cui_last_rect(ui), full_name);
+    return hit && !disabled;
+}
 int bb_media_header(bb_shell *sh, int screen, char *title, size_t tcap, char *sub, size_t scap) {
     if (screen == bb_router_find_id("MEDIA-01")) { bbf_strlcpy(sub, bb_t(sh, "ma.subtitle"), scap); (void)title; (void)tcap; return 1; }
     if (screen == bb_router_find_id("MEDIA-02")) {
         const bb_ma_asset *a = current_detail(sh);
         char nm[300];
         isolate(a ? a->name : "", nm, sizeof nm);
-        snprintf(title, tcap, "%s / %s", bb_t(sh, "screen.MEDIA-01"), nm);
+        if (header_compact(sh)) bbf_strlcpy(title, nm, tcap);
+        else snprintf(title, tcap, "%s / %s", bb_t(sh, "screen.MEDIA-01"), nm);
         return 1;
     }
     return 0;
@@ -1285,24 +1431,22 @@ int bb_media_header(bb_shell *sh, int screen, char *title, size_t tcap, char *su
 void bb_media_header_actions(bb_shell *sh, int screen) {
     cui_ctx *ui = sh->ui;
     bb_ma_rt rt;
-    int have = rt_get(sh, &rt);
-    cui_badge(ui, bb_t(sh, "ma.engineering"), .tone = CUI_TONE_VIOLET, .size = CUI_SIZE_SM);
+    int have = rt_get(sh, &rt), compact = header_compact(sh);
+    cui_badge(ui, bb_t(sh, compact ? "ma.engineering_short" : "ma.engineering"), .tone = CUI_TONE_VIOLET, .size = CUI_SIZE_SM);
     if (screen == bb_router_find_id("MEDIA-01")) {
-        if (cui_button(ui, bb_t(sh, "ma.import"), .variant = CUI_BUTTON_PRIMARY, .icon = CUI_ICON_UPLOAD, .disabled = !have || g.deps_bad != 0))
+        if (header_btn(sh, bb_t(sh, "ma.import"), bb_t(sh, "ma.import"), CUI_BUTTON_PRIMARY, CUI_ICON_UPLOAD, !have || g.deps_bad != 0))
             { g.import_open = true; g.last_refusal = BB_MA_R_NONE; g.rights = false; }
-        btn_a11y(sh, bb_t(sh, "ma.import"), !have || g.deps_bad);
     } else if (screen == bb_router_find_id("MEDIA-02")) {
         const bb_ma_asset *a = current_detail(sh);
         int succ = 0, i, last = -1;
         if (!a) return;
         jobs_for(a->asset_id, &succ);
         for (i = 0; i < g.njobs && last < 0; i++) if (!strcmp(g.job[i].asset_id, a->asset_id) && g.job[i].state == BB_MA_JOB_SUCCEEDED && g.job[i].transcript_doc_id[0]) last = i;
-        if (cui_button(ui, bb_t(sh, "ma.relink"), .variant = CUI_BUTTON_GHOST, .icon = CUI_ICON_LINK)) { bbf_strlcpy(g.relink_id, a->asset_id, sizeof g.relink_id); g.relink_open = true; g.relink_path[0] = 0; g.relink_started = 0; }
-        btn_a11y(sh, bb_t(sh, "ma.transcribe"), a->state != BB_MA_ASSET_READY || g.deps_bad != 0);
-        if (cui_button(ui, bb_t(sh, "ma.transcribe"), .variant = last >= 0 ? CUI_BUTTON_SECONDARY : CUI_BUTTON_PRIMARY, .icon = CUI_ICON_AUDIO_LINES,
-                       .disabled = a->state != BB_MA_ASSET_READY || g.deps_bad != 0))
+        if (header_btn(sh, bb_t(sh, "ma.relink"), bb_t(sh, "ma.relink"), CUI_BUTTON_GHOST, CUI_ICON_LINK, 0)) { bbf_strlcpy(g.relink_id, a->asset_id, sizeof g.relink_id); g.relink_open = true; g.relink_path[0] = 0; g.relink_started = 0; }
+        if (header_btn(sh, bb_t(sh, "ma.transcribe"), bb_t(sh, "ma.transcribe"), last >= 0 ? CUI_BUTTON_SECONDARY : CUI_BUTTON_PRIMARY, CUI_ICON_AUDIO_LINES,
+                       a->state != BB_MA_ASSET_READY || g.deps_bad != 0))
             { g.tx_open = true; g.last_rc = 0; g.last_refusal = BB_MA_R_NONE; }
-        if (last >= 0 && cui_button(ui, bb_t(sh, "ma.handoff"), .variant = CUI_BUTTON_PRIMARY, .icon = CUI_ICON_ARROW_UP_RIGHT)) handoff(sh, &rt, &g.job[last]);
+        if (last >= 0 && header_btn(sh, bb_t(sh, compact ? "ma.handoff_short" : "ma.handoff"), bb_t(sh, "ma.handoff"), CUI_BUTTON_PRIMARY, CUI_ICON_ARROW_UP_RIGHT, 0)) handoff(sh, &rt, &g.job[last]);
     }
     cui_gap(ui, 6);
 }
@@ -1409,7 +1553,15 @@ static const bb_selftest_shot ma_shots[] = {
     { "MEDIA-01", 1, 0, 1600, 1000, 0, 0, 0, "MA-RUN" }, { "MEDIA-01", 0, 0, 1600, 1000, 0, 0, 0, "MA-RUN" },
     { "MEDIA-01", 1, 1, 1600, 1000, 0, 0, 0, "MA-RUN" }, { "MEDIA-01", 0, 1, 1600, 1000, 0, 0, 0, "MA-RUN" },
     { "MEDIA-01", 1, 0, 1280, 720, 0, 1, 0, "MA-RUN" }, { "MEDIA-01", 0, 1, 1600, 1000, 0, 1, 1, "MA-RUN" },
+    /* I04 B1/B2: the populated Job Center (the live transcription + the finished reads: five jobs) in every locale and
+     * theme at 1600 and 1280 width, and at 1280x720 scrolled to the end of its list */
+    { "MEDIA-01", 0, 0, 1280, 720, 0, 1, 0, "MA-RUN" }, { "MEDIA-01", 1, 1, 1280, 720, 0, 1, 0, "MA-RUN" }, { "MEDIA-01", 0, 1, 1280, 720, 0, 1, 0, "MA-RUN" },
+    { "MEDIA-01", 1, 0, 1600, 1000, 0, 1, 0, "MA-RUN" }, { "MEDIA-01", 0, 0, 1600, 1000, 0, 1, 0, "MA-RUN" }, { "MEDIA-01", 1, 1, 1600, 1000, 0, 1, 0, "MA-RUN" },
+    { "MEDIA-01", 1, 0, 1280, 720, 0, 1, 0, "MA-JCEND" }, { "MEDIA-01", 0, 0, 1280, 720, 0, 1, 0, "MA-JCEND" },
+    { "MEDIA-01", 1, 1, 1280, 720, 0, 1, 0, "MA-JCEND" }, { "MEDIA-01", 0, 1, 1280, 720, 0, 1, 0, "MA-JCEND" },
     MA4("MEDIA-01", 1600, 1000, 0, "MA-BUSY"),
+    /* I04 K1-K7 on the open drawer: keyboard traversal with every running job's Cancel in a list that scrolls (1280x720) */
+    { "MEDIA-01", 0, 0, 1280, 720, 0, 1, 0, "MA-KEYJ1" }, { "MEDIA-01", 1, 1, 1280, 720, 0, 1, 0, "MA-KEYJ1" },
     { "MEDIA-01", 0, 0, 1600, 1000, 0, 0, 0, "MA-KEY1" }, { "MEDIA-01", 0, 0, 1600, 1000, 0, 0, 0, "MA-KEY2" }, { "MEDIA-01", 0, 0, 1600, 1000, 0, 0, 0, "MA-KEY3" },
     { "MEDIA-01", 1, 1, 1600, 1000, 0, 0, 0, "MA-KEY1" }, { "MEDIA-01", 1, 1, 1600, 1000, 0, 0, 0, "MA-KEY2" }, { "MEDIA-01", 1, 1, 1600, 1000, 0, 0, 0, "MA-KEY3" },
     { "MEDIA-01", 0, 0, 1600, 1000, 0, 0, 0, "MA-KEYD1" }, { "MEDIA-01", 0, 0, 1600, 1000, 0, 0, 0, "MA-KEYD2" }, { "MEDIA-01", 0, 0, 1600, 1000, 0, 0, 0, "MA-KEYD3" },
@@ -1418,6 +1570,27 @@ static const bb_selftest_shot ma_shots[] = {
 };
 #endif
 static char g_shot_tag[96];
+/* PH06-MA-I04: self-test geometry of the non-text indicators (timeline playhead, waveform) and of the OV-03 drawer, collected
+ * while the frame is built and written beside the capture of that frame (ma_geom_<png stem>.tsv: kind, x, y, w, h, value) */
+#define MA_GEOM_MAX 64
+static struct { char kind[24]; cui_rect r; char value[64]; } g_geom[MA_GEOM_MAX];
+static int g_ngeom, g_jc_end;
+static cui_id g_jc_panel, g_jc_rows, g_kb_panel, g_kb_rows;
+void bb_media_selftest_geom(const char *kind, cui_rect r, const char *value) {
+    if (!getenv("BB_MA_SELFTEST") || g_ngeom >= MA_GEOM_MAX || !kind) return;
+    bbf_strlcpy(g_geom[g_ngeom].kind, kind, sizeof g_geom[g_ngeom].kind);
+    g_geom[g_ngeom].r = r;
+    bbf_strlcpy(g_geom[g_ngeom].value, value ? value : "", sizeof g_geom[g_ngeom].value);
+    g_ngeom++;
+}
+void bb_media_selftest_drawer_ids(cui_id panel, cui_id rows) { g_jc_panel = panel; g_jc_rows = rows; }
+int bb_media_selftest_jc_end(void) { return g_jc_end; }
+static int a11y_under(const cui_a11y_tree *t, int i, cui_id id) {   /* node i is (inside) the element with this id */
+    int guard = 0;
+    if (!id) return 0;
+    for (; i >= 0 && i < t->count && guard < 256; i = t->nodes[i].parent, guard++) if (t->nodes[i].id == id) return 1;
+    return 0;
+}
 /* I02-CONT A: the accessibility tree is written at the moment the shell captures the PNG, from the same finished frame,
  * under the PNG's own name (ma_a11y_<png stem>.tsv). Until I02-CP4 it was rewritten on every frame under a name built
  * from the shell state while the tree was still the PREVIOUS frame's: on the first frame of a shot with a new locale
@@ -1441,11 +1614,21 @@ void bb_media_selftest_captured(bb_shell *sh, const char *dir, const char *png_n
     fprintf(f, "# scale\t%.3f\trtl\t%d\tmodal_from\t%d\tlocale\t%s\ttheme\t%s\tframe_px\t%dx%d\tpng\t%s\n# role\tstate\tx\ty\tw\th\tname\n",
             t->scale, t->rtl, from, sh->st->locale == BBF_LOCALE_FA ? "fa" : "en", sh->st->theme.mode == BBF_THEME_LIGHT ? "light" : "dark",
             frame_w, frame_h, png_name);
+    /* I04: an 8th column names the layer of each node: "jc" inside the open OV-03 drawer, "jcl" inside its scrolling job
+     * list, "" for the page (the contrast harness measures the drawer's own nodes and skips page nodes the drawer covers) */
     for (i = 0; i < t->count; i++) {
         const cui_a11y_node *nd = &t->nodes[i];
-        fprintf(f, "%d\t%u\t%.1f\t%.1f\t%.1f\t%.1f\t%s\n", (int)nd->role, nd->state, nd->rect.x, nd->rect.y, nd->rect.w, nd->rect.h, nd->name ? nd->name : "");
+        const char *layer = bb_overlay_open(sh) == BB_OV_NONE ? "" : a11y_under(t, i, g_jc_rows) ? "jcl" : a11y_under(t, i, g_jc_panel) ? "jc" : "";
+        fprintf(f, "%d\t%u\t%.1f\t%.1f\t%.1f\t%.1f\t%s\t%s\n", (int)nd->role, nd->state, nd->rect.x, nd->rect.y, nd->rect.w, nd->rect.h, nd->name ? nd->name : "", layer);
     }
     fclose(f);
+    snprintf(p, sizeof p, "%s/ma_geom_%s.tsv", dir, stem);
+    if ((f = fopen(p, "wb")) != NULL) {
+        fprintf(f, "# kind\tx\ty\tw\th\tvalue\n");
+        for (i = 0; i < g_ngeom; i++)
+            fprintf(f, "%s\t%.1f\t%.1f\t%.1f\t%.1f\t%s\n", g_geom[i].kind, g_geom[i].r.x, g_geom[i].r.y, g_geom[i].r.w, g_geom[i].r.h, g_geom[i].value);
+        fclose(f);
+    }
 }
 
 /* I02-CONT: scripted keyboard traversal. cui_app_frame() ends the previous frame (cui_end_frame clears the per-frame
@@ -1460,7 +1643,11 @@ void bb_media_selftest_captured(bb_shell *sh, const char *dir, const char *png_n
 enum { KB_OFF = 0, KB_FWD, KB_BWD, KB_DONE };
 static FILE *g_kbd;
 static int g_kb_phase, g_kb_fwd, g_kb_bwd, g_kb_unnamed, g_kb_hidden, g_kb_frames;
-static cui_id g_kb_last, g_kb_first;
+static cui_id g_kb_last, g_kb_first, g_kb_pend;
+static cui_rect g_kb_pend_r, g_prev_rows;
+static int g_kb_pend_n, g_prev_rows_ok;
+#define KB_MAX_FRAMES 6000   /* I04: a stop is recorded once its rectangle is stable (scroll into view finished) */
+#define KB_STOP_FRAMES 120
 static char g_kb_tag[96];
 static void kbd_close(void) {
     if (!g_kbd) return;
@@ -1480,10 +1667,10 @@ static void kbd_start(bb_shell *sh, const char *page) {
     snprintf(g_kb_tag, sizeof g_kb_tag, "%s_%s-%s", page, sh->st->locale == BBF_LOCALE_FA ? "fa" : "en", sh->st->theme.mode == BBF_THEME_LIGHT ? "light" : "dark");
     snprintf(p, sizeof p, "%s/ma_keyboard_%s.tsv", dir ? dir : ".", g_kb_tag);
     if (!(g_kbd = fopen(p, "wb"))) return;
-    fprintf(g_kbd, "# dir\tstep\ttree_index\trole\tstate\tx\ty\tw\th\tfocus_visible\tname\n");
+    fprintf(g_kbd, "# dir\tstep\ttree_index\trole\tstate\tx\ty\tw\th\tfocus_visible\tname\tlayer\tlist_view\n");
     g_kb_phase = KB_FWD;
     g_kb_fwd = g_kb_bwd = g_kb_unnamed = g_kb_hidden = g_kb_frames = 0;
-    g_kb_last = g_kb_first = 0;
+    g_kb_last = g_kb_first = g_kb_pend = 0; g_kb_pend_n = 0;
     cui_focus_id(sh->ui, 0);
 }
 int bb_media_selftest_holding(void) { return g_kbd && (g_kb_phase == KB_FWD || g_kb_phase == KB_BWD); }
@@ -1499,9 +1686,15 @@ static void kbd_dispatch(bb_shell *sh, int mods) {
 void bb_media_selftest_before_build(bb_shell *sh) {   /* this frame has begun; the previous one is complete */
     const cui_a11y_tree *t;
     int i, idx = -1;
+    if (getenv("BB_MA_SELFTEST")) {   /* I04: geometry of THIS frame only; the drawer list viewport of the frame just completed */
+        g_prev_rows_ok = 0;
+        for (i = 0; i < g_ngeom; i++) if (!strcmp(g_geom[i].kind, "jc_rows") && g_geom[i].r.h > 0) { g_prev_rows = g_geom[i].r; g_prev_rows_ok = 1; }
+        g_kb_panel = g_jc_panel; g_kb_rows = g_jc_rows;   /* ids of the frame whose tree is read below */
+        g_ngeom = 0; g_jc_panel = g_jc_rows = 0;
+    }
     if (!getenv("BB_MA_SELFTEST") || g_kb_phase == KB_OFF || g_kb_phase == KB_DONE || !g_kbd) return;
     cui_input_focus(sh->ui, true);   /* the CI desktop never gives the hidden window OS focus */
-    if (++g_kb_frames > 400) { kbd_close(); return; }   /* bounded: a page that never wraps is reported incomplete */
+    if (++g_kb_frames > KB_MAX_FRAMES) { kbd_close(); return; }   /* bounded: a page that never wraps is reported incomplete */
     /* FINAL (run 48679362747): frame 1 builds the page in the shot's new state with no key, so the first Tab moves in
      * THIS page's focus order (it used to follow the previous shot's order and land on a control that no longer
      * exists: an unnamed first stop outside the tree, never seen again, so the wrap to it was never detected) */
@@ -1510,7 +1703,17 @@ void bb_media_selftest_before_build(bb_shell *sh) {   /* this frame has begun; t
     if (g_kb_frames > 2 && t && t->focus && t->focus != g_kb_last) {   /* frames 1-2: the tree predates the first Tab */
         const cui_a11y_node *n = NULL;
         int vis = cui_focus_visible(sh->ui, t->focus) ? 1 : 0, rec = 0, step = 0;
+        const char *layer;
+        char view[96] = "";
         for (i = 0; i < t->count; i++) if (t->nodes[i].id == t->focus) { n = &t->nodes[i]; idx = i; break; }
+        /* I04: hold the stop until its rectangle is stable (a focused drawer row is scrolled into view over a few frames),
+         * then record it with its layer and the drawer list's visible viewport (K7) */
+        if (t->focus != g_kb_pend) { g_kb_pend = t->focus; g_kb_pend_r = n ? n->rect : g_kb_pend_r; g_kb_pend_n = 0; cui_request_redraw(sh->ui); return; }
+        if (n && (n->rect.x != g_kb_pend_r.x || n->rect.y != g_kb_pend_r.y || n->rect.w != g_kb_pend_r.w || n->rect.h != g_kb_pend_r.h) && ++g_kb_pend_n < KB_STOP_FRAMES) {
+            g_kb_pend_r = n->rect; cui_request_redraw(sh->ui); return;
+        }
+        layer = n && bb_overlay_open(sh) != BB_OV_NONE ? (a11y_under(t, idx, g_kb_rows) ? "jcl" : a11y_under(t, idx, g_kb_panel) ? "jc" : "") : "";
+        if (g_prev_rows_ok && bb_overlay_open(sh) != BB_OV_NONE) snprintf(view, sizeof view, "%.1f,%.1f,%.1f,%.1f", g_prev_rows.x, g_prev_rows.y, g_prev_rows.w, g_prev_rows.h);
         if (g_kb_phase == KB_FWD) {
             if (g_kb_first && t->focus == g_kb_first) g_kb_phase = KB_BWD;   /* wrapped: the forward cycle is complete */
             else { if (!g_kb_first) g_kb_first = t->focus; step = ++g_kb_fwd; rec = 1; }
@@ -1518,8 +1721,9 @@ void bb_media_selftest_before_build(bb_shell *sh) {   /* this frame has begun; t
         if (rec) {
             if (!n || !n->name || !n->name[0]) g_kb_unnamed++;
             if (!vis) g_kb_hidden++;
-            fprintf(g_kbd, "%s\t%d\t%d\t%d\t%u\t%.0f\t%.0f\t%.0f\t%.0f\t%d\t%s\n", g_kb_phase == KB_FWD ? "F" : "B", step, idx, n ? (int)n->role : -1,
-                    n ? n->state : 0u, n ? n->rect.x : 0.0f, n ? n->rect.y : 0.0f, n ? n->rect.w : 0.0f, n ? n->rect.h : 0.0f, vis, n && n->name ? n->name : "");
+            fprintf(g_kbd, "%s\t%d\t%d\t%d\t%u\t%.0f\t%.0f\t%.0f\t%.0f\t%d\t%s\t%s\t%s\n", g_kb_phase == KB_FWD ? "F" : "B", step, idx, n ? (int)n->role : -1,
+                    n ? n->state : 0u, n ? n->rect.x : 0.0f, n ? n->rect.y : 0.0f, n ? n->rect.w : 0.0f, n ? n->rect.h : 0.0f, vis, n && n->name ? n->name : "",
+                    layer, view);
             fflush(g_kbd);
         }
         g_kb_last = t->focus;
@@ -1573,6 +1777,7 @@ void bb_media_selftest_prepare(bb_shell *sh, const char *label) {
     g.tx_open = g.import_open = g.relink_open = g.remove_open = false;
     g.prov_open[0] = 0; g.nsel = 0; g.attention = false; g.tab = 0;
     g.last_refusal = BB_MA_R_NONE; g.last_what[0] = 0;
+    g_jc_end = !strcmp(label, "MA-JCEND");
     if (strncmp(label, "MA-KEY", 6)) kbd_close();
     a = asset_named("sp_off");
     bbf_strlcpy(g.sel, a ? a->asset_id : g.nassets ? g.asset[0].asset_id : "", sizeof g.sel);
@@ -1639,10 +1844,11 @@ void bb_media_selftest_prepare(bb_shell *sh, const char *label) {
         g.last_refusal = bb_ma_refusal_of(rc, -1);
         fprintf(stdout, "ma selftest: MA-BUSY after %d running jobs -> %s (%s)\n", n, bbf_status_name(rc), e.message);
     }
-    if (!strncmp(label, "MA-KEY", 6)) {   /* scripted keyboard traversal: MA-KEY1..3 on MEDIA-01, MA-KEYD1..3 on MEDIA-02 */
+    if (!strncmp(label, "MA-KEY", 6)) {   /* scripted keyboard traversal: MA-KEY1..3 on MEDIA-01, MA-KEYD1..3 on MEDIA-02,
+                                            * I04: MA-KEYJ1 on MEDIA-01 with the OV-03 drawer open */
         int det = label[6] == 'D';
         if (det) { const bb_ma_asset *d = asset_named("interview_cam"); if (!d) d = a; if (d) open_detail(sh, d->asset_id); }
-        if (!strcmp(label, "MA-KEY1") || !strcmp(label, "MA-KEYD1")) kbd_start(sh, det ? "MEDIA-02" : "MEDIA-01");
+        if (!strcmp(label, "MA-KEY1") || !strcmp(label, "MA-KEYD1") || !strcmp(label, "MA-KEYJ1")) kbd_start(sh, det ? "MEDIA-02" : label[6] == 'J' ? "OV-03" : "MEDIA-01");
     }
     if (!strcmp(label, "MA-END")) {
         kbd_close();

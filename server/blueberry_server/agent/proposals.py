@@ -167,17 +167,10 @@ def decide(actor: Actor, pid: str, body: dict, key: str):
                         undo.append({"op": "delete", "kind": t["kind"], "id": t["id"]})
         except OpOutcome as o:
             r = o.result
-            # apply_op (the one domain writer) carries a refusal as status "rejected" with its Problem under "problem"
-            code = (r.get("problem") or {}).get("code") if r.get("status") == "rejected" else None
-            if code == "validation_failed":
-                # PH04-AB-INT02 (IP-8): a domain rule refused the change (e.g. the W02 stage policy for a stage-controlled
-                # field): answered truthfully as validation_failed (422) with the domain's errors, never as "stale";
-                # nothing was applied (the savepoint rolled back) and the proposal stays pending (it can be rejected)
-                raise ApiError("validation_failed", errors_=(r.get("problem") or {}).get("errors"))
             db.exec_(conn, "UPDATE agent_proposals SET state='stale', decided_at=:n, decided_by=:a WHERE id=:i",
                      n=now, a=actor.account_id, i=pid)
             conn.info["bb_commit_refusal"] = True
-            if code == "forbidden":
+            if r.get("status") == "rejected" and r.get("error", {}).get("code") in ("forbidden",):
                 raise ApiError("forbidden")
             raise ApiError("revision_conflict", "a target changed; the proposal is stale")
         row = db.one(conn, """UPDATE agent_proposals SET state='applied', decided_at=:n, decided_by=:a,

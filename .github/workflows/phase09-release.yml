@@ -1,0 +1,197 @@
+name: phase09-release
+# PH09-REL-I01 release-engineering foundation (owner: PH09 release engineering). Windows x64, the same locked MSYS2
+# UCRT64 toolchain and dependency lock as phase03-build.yml. Builds the core-only engineering distribution twice from
+# two different paths (reproducibility), assembles the per-user installer bundle, gates core-only content, licences
+# and package integrity, and runs install / launch / upgrade N->N+1 with user data / interruption at every stage /
+# failed-trial rollback / explicit rollback / recovery / uninstall on a clean runner profile with the real native UI.
+# Unsigned engineering artifacts only: NO signing, NO release publication, NO secrets, NO deployment. The N+1 build
+# (same source, release version 0.2.1) and the GitHub-Releases-shaped metadata are CONTROLLED FIXTURES.
+on:
+  push:
+    branches: [phase09/release-foundation]
+    paths-ignore:
+      - "docs/**"
+      - "**.md"
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "exact branch or full SHA"
+        required: false
+        default: ""
+
+concurrency:
+  group: phase09-release-${{ inputs.ref || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  PYTHONIOENCODING: utf-8
+  REL_N: "0.2.0"
+  REL_N1: "0.2.1"
+
+jobs:
+  windows-x64-release-foundation:
+    name: Windows x64 core-only distribution (reproducible build, installer, lifecycle)
+    runs-on: windows-2025
+    timeout-minutes: 75
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - name: Git line endings
+        shell: pwsh
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          fetch-depth: 1
+      - name: Source SHA
+        shell: pwsh
+        run: |
+          $sha = (git rev-parse HEAD).Trim()
+          if ($sha.Length -ne 40) { throw "bad SHA $sha" }
+          "BB_SHA=$sha" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c   # v2.34.0
+        with:
+          msystem: UCRT64
+          release: true
+          update: false
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: msys2-pkg-cache
+          key: msys2-ucrt64-${{ hashFiles('tools/ci/msys2-ucrt64.lock') }}
+      - name: Locked toolchain
+        run: |
+          mkdir -p evidence
+          bash tools/ci/msys2_install_locked.sh tools/ci/msys2-ucrt64.lock msys2-pkg-cache 2>&1 | tail -5 | tee evidence/toolchain_install.txt
+          {
+            echo "source_sha=$BB_SHA run_id=${{ github.run_id }} run_attempt=${{ github.run_attempt }}"
+            echo "runner=windows-2025 msystem=$MSYSTEM"
+            echo "lock_sha256=$(sha256sum tools/ci/msys2-ucrt64.lock | cut -d' ' -f1)"
+            gcc --version | head -1; cmake --version | head -1; echo "ninja $(ninja --version)"; python --version
+          } | tee evidence/toolchain.txt
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: deps-cache
+          key: bb-deps-${{ hashFiles('cmake/BBDepsLock.cmake') }}
+      - name: Build A (release version N, workspace path)
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBB_WERROR=ON -DBB_FETCH_DEPS=ON -DBB_ASSERTS=OFF \
+            -DBB_FAULT_INJECTION=OFF -DBB_BUILD_TESTS=OFF -DBB_DEPS_DIR="$PWD/deps-cache" -DBB_SOURCE_SHA=$BB_SHA \
+            -DBB_RELEASE_VERSION=$REL_N -DCMAKE_EXE_LINKER_FLAGS="-static" 2>&1 | tee evidence/configure-a.log
+          cmake --build build -j4 --target blueberry blueberry-launcher blueberry-setup 2>&1 | tee evidence/build-a.log
+          cp build/stage/Blueberry/BUILD_CONFIG.txt evidence/build_config.txt
+      - name: Build B (same recipe, different source + build path) for the rebuild comparison
+        run: |
+          RB=$(cygpath -u "$RUNNER_TEMP")/rb
+          rm -rf "$RB"; mkdir -p "$RB/src"
+          tar --exclude=./build --exclude=./deps-cache --exclude=./.git --exclude=./msys2-pkg-cache --exclude=./evidence -cf - . | tar -xf - -C "$RB/src"
+          cmake -S "$RB/src" -B "$RB/build" -G Ninja -DCMAKE_BUILD_TYPE=Release -DBB_WERROR=ON -DBB_FETCH_DEPS=ON -DBB_ASSERTS=OFF \
+            -DBB_FAULT_INJECTION=OFF -DBB_BUILD_TESTS=OFF -DBB_DEPS_DIR="$PWD/deps-cache" -DBB_SOURCE_SHA=$BB_SHA \
+            -DBB_RELEASE_VERSION=$REL_N -DCMAKE_EXE_LINKER_FLAGS="-static" > evidence/configure-b.log 2>&1
+          cmake --build "$RB/build" -j4 --target blueberry blueberry-launcher blueberry-setup > evidence/build-b.log 2>&1
+          echo "RB=$RB" >> $GITHUB_ENV
+      - name: Identity + bundle N (A and B) + reproducibility comparison
+        run: |
+          mkdir -p dist distB
+          ./build/stage/Blueberry/blueberry.exe --version | tee evidence/version-n.txt
+          ./build/stage/Blueberry/blueberry.exe --build-info | tr -d '\r' | tee evidence/build-info-n.json
+          ./build/setup/blueberry-setup.exe --version | tee -a evidence/version-n.txt
+          grep -q "release=$REL_N build=b" evidence/version-n.txt
+          grep -q "source=$BB_SHA" evidence/version-n.txt
+          "$RB/build/stage/Blueberry/blueberry.exe" --build-info | tr -d '\r' > evidence/build-info-n-b.json
+          python tools/release/bbrel.py bundle --stage build/stage/Blueberry --setup build/setup/blueberry-setup.exe --version $REL_N \
+            --build-info evidence/build-info-n.json --source-sha $BB_SHA --out dist | tee evidence/bundle-n.json
+          python tools/release/bbrel.py bundle --stage "$RB/build/stage/Blueberry" --setup "$RB/build/setup/blueberry-setup.exe" --version $REL_N \
+            --build-info evidence/build-info-n-b.json --source-sha $BB_SHA --out distB > evidence/bundle-n-b.json
+          set +e
+          python tools/release/bbrel.py compare dist/Blueberry-$REL_N-windows-x64 distB/Blueberry-$REL_N-windows-x64 --report evidence/reproducibility-tree.json
+          r1=$?
+          python tools/release/bbrel.py compare dist/Blueberry-$REL_N-windows-x64-eng-setup.zip distB/Blueberry-$REL_N-windows-x64-eng-setup.zip --report evidence/reproducibility-deliverable.json
+          r2=$?
+          set -e
+          echo "reproducible_tree_rc=$r1 reproducible_deliverable_rc=$r2" | tee evidence/reproducibility.txt
+          test $r1 = 0 && test $r2 = 0
+      - name: Core-only gate (+ negative self-test), imports, licences
+        run: |
+          python tools/release/bbrel.py check-core dist/Blueberry-$REL_N-windows-x64 --report evidence/core-only-gate.json
+          # the gate must fail when optional engines/models/GPU code appear (proves it is not vacuous)
+          rm -rf neg && mkdir -p neg && cp -r dist/Blueberry-$REL_N-windows-x64 neg/b
+          : > neg/b/payload/avcodec-61.dll; mkdir -p neg/b/payload/models; : > neg/b/payload/models/shenava-rizeh-v1.5.tzf; : > neg/b/payload/r3d.dll; : > neg/b/payload/silero_vad.onnx
+          set +e; python tools/release/bbrel.py check-core neg/b --report evidence/core-only-gate-negative.json > /dev/null; rc=$?; set -e
+          echo "negative_gate_exit=$rc" | tee -a evidence/core-only-gate-negative.txt; test $rc = 1
+          for x in blueberry.exe blueberry-launcher.exe; do objdump -p dist/Blueberry-$REL_N-windows-x64/payload/$x | grep "DLL Name" | sed "s/^/$x /"; done | tee evidence/imports.txt
+          objdump -p dist/Blueberry-$REL_N-windows-x64/blueberry-setup.exe | grep "DLL Name" | sed "s/^/blueberry-setup.exe /" | tee -a evidence/imports.txt
+          if grep -v -i -E "DLL Name: (KERNEL32|api-ms-win-crt-[a-z0-9-]+|ucrtbase|ADVAPI32|USER32|bcrypt|PSAPI|WS2_32|GDI32|IMM32|OPENGL32|dwmapi|ole32|oleaut32|comdlg32|SHELL32|UxTheme|WINHTTP)\.dll" evidence/imports.txt; then
+            echo "::error::non-system DLL import in the core distribution"; exit 1; fi
+          python tools/release/bbrel.py licenses --payload dist/Blueberry-$REL_N-windows-x64/payload --out evidence/license-inventory.json --md evidence/LICENSE_INVENTORY.md
+      - name: Fixture N+1 build (same source, release version 0.2.1) + tamper variants + GitHub-shaped release fixture
+        run: |
+          cmake -S . -B build -DBB_RELEASE_VERSION=$REL_N1 > evidence/configure-n1.log 2>&1
+          cmake --build build -j4 --target blueberry blueberry-launcher blueberry-setup > evidence/build-n1.log 2>&1
+          ./build/stage/Blueberry/blueberry.exe --build-info | tr -d '\r' | tee evidence/build-info-n1.json
+          mkdir -p dist1
+          python tools/release/bbrel.py bundle --stage build/stage/Blueberry --setup build/setup/blueberry-setup.exe --version $REL_N1 \
+            --build-info evidence/build-info-n1.json --source-sha $BB_SHA --out dist1 | tee evidence/bundle-n1.json
+          python tools/release/bbrel.py check-core dist1/Blueberry-$REL_N1-windows-x64 > /dev/null
+          python tools/release/bbrel.py tamper dist/Blueberry-$REL_N-windows-x64 --out tamper > evidence/tamper-plan.json
+          python tools/release/bbrel.py fixture --bundle dist/Blueberry-$REL_N-windows-x64 --payload-zip dist/Blueberry-core-windows-x64-$REL_N.zip \
+            --bundle dist1/Blueberry-$REL_N1-windows-x64 --payload-zip dist1/Blueberry-core-windows-x64-$REL_N1.zip --out release-fixture | tee evidence/release-fixture.json
+          cp tests/release/fixtures/README.md release-fixture/README-FIXTURE.md
+      - name: Clean-profile lifecycle on the runner (install, launch, GUI first run, upgrade with user data, interruption, rollback, recovery, uninstall)
+        shell: pwsh
+        run: |
+          python --version
+          python tools/release/install_scenarios.py --bundle-n "dist/Blueberry-$env:REL_N-windows-x64" --bundle-n1 "dist1/Blueberry-$env:REL_N1-windows-x64" `
+            --tamper tamper --work "$env:RUNNER_TEMP\ph09-scen" --report evidence/install-scenarios.json --gui 2>&1 | Tee-Object -FilePath evidence/install-scenarios.log
+          $rc = $LASTEXITCODE
+          Get-ChildItem -Recurse -Filter commands.log "$env:RUNNER_TEMP\ph09-scen" | ForEach-Object {
+            $d = Join-Path evidence ("scenario-" + $_.Directory.Name + ".log"); Copy-Item $_.FullName $d }
+          exit $rc
+      - name: Hashes, sizes, provenance (deliverable stays separate)
+        if: always()
+        run: |
+          D=dist/Blueberry-$REL_N-windows-x64-eng-setup.zip
+          test -f "$D" || exit 0
+          python tools/release/bbrel.py sha256 "$D" dist/Blueberry-core-windows-x64-$REL_N.zip dist1/Blueberry-core-windows-x64-$REL_N1.zip | tee evidence/SHA256SUMS.txt
+          python tools/release/bbrel.py sha256 dist/Blueberry-$REL_N-windows-x64 | tee evidence/SHA256SUMS-bundle-files.txt
+          python tools/ci/size_inventory.py dist/Blueberry-$REL_N-windows-x64/payload "$D" > evidence/size_inventory.json || true
+          python - <<'EOF'
+          import json, os, hashlib
+          d = os.environ
+          z = f"dist/Blueberry-{d['REL_N']}-windows-x64-eng-setup.zip"
+          inst = sum(os.path.getsize(os.path.join(r, f)) for r, _, fs in os.walk(f"dist/Blueberry-{d['REL_N']}-windows-x64/payload") for f in fs)
+          prov = {"task": "PH09-REL-I01", "source_sha": d["BB_SHA"], "run_id": d["GITHUB_RUN_ID"], "run_attempt": d["GITHUB_RUN_ATTEMPT"],
+                  "workflow": "phase09-release.yml", "release_version": d["REL_N"], "fixture_next_version": d["REL_N1"],
+                  "build_info": json.load(open("evidence/build-info-n.json")),
+                  "deliverable": {"name": os.path.basename(z), "sha256": hashlib.sha256(open(z, "rb").read()).hexdigest(), "bytes": os.path.getsize(z)},
+                  "installed_payload_bytes": inst, "budget_goals": {"core_zip_bytes": 5242880, "installed_bytes": 20971520},
+                  "signed": False, "release": False, "published": False}
+          json.dump(prov, open("evidence/provenance.json", "w"), indent=2)
+          print(json.dumps(prov, indent=2))
+          EOF
+          echo "ARTIFACT_NAME=blueberry-ph09-core-win64-${BB_SHA:0:12}" >> $GITHUB_ENV
+          { echo "### Deliverable (unsigned engineering installer bundle), source ${BB_SHA}"; echo '```'; cat evidence/SHA256SUMS.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: success() && env.ARTIFACT_NAME
+        with:
+          name: ${{ env.ARTIFACT_NAME }}
+          path: dist/Blueberry-${{ env.REL_N }}-windows-x64-eng-setup.zip
+          if-no-files-found: error
+          retention-days: 30
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: blueberry-ph09-evidence-${{ github.run_attempt }}
+          path: evidence/
+          if-no-files-found: warn
+          retention-days: 30
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: blueberry-ph09-release-fixture-${{ github.run_attempt }}
+          path: release-fixture/
+          if-no-files-found: warn
+          retention-days: 30

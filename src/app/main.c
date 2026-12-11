@@ -43,7 +43,7 @@ int main(int argc, char **argv) {
         printf("{\"product\":\"blueberry-core\",\"release_version\":\"%s\",\"launched_version\":\"%s\",\"build_id\":\"%s\","
                "\"source_sha\":\"%s\",\"core_version\":\"%s\",\"contract_version\":\"%s\",\"core_api\":%u,\"module_abi\":%u,"
                "\"platform\":\"%s\",\"channel\":\"%s\",\"signed\":false,\"release\":false}\n",
-               BB_RELEASE_VERSION, launch_version ? launch_version : "", BB_BUILD_ID, b->source_sha, b->core_version,
+               BB_RELEASE_VERSION, launch_version && bbf_version_package_valid(launch_version) ? launch_version : "", BB_BUILD_ID, b->source_sha, b->core_version,
                b->contract_version, (unsigned)b->core_api, (unsigned)b->module_abi, b->platform, b->channel);
         return 0;
     }

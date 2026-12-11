@@ -10,8 +10,9 @@ name: phase06-ma-i01
 
 on:
   push:
-    # PH06-MA-I03: the dependent draft candidate branch (shared transcript contract adaptation) runs the same gates
-    branches: [ph06-ma-i01-media-workflow, ph06-ma-i03-transcript-contract]
+    # PH06-MA-I03: the dependent draft candidate branch (shared transcript contract adaptation) runs the same gates;
+    # PH06-MA-INT01: the dedicated combined-integration branch runs them too
+    branches: [ph06-ma-i01-media-workflow, ph06-ma-i03-transcript-contract, ph06-ma-int01-media-final]
   workflow_dispatch:
 
 concurrency:

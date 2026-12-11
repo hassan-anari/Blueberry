@@ -458,6 +458,84 @@ int bb_ma_jobs_recover(struct bbf_store *s, bbf_error *err) {
     free(v);
     return rc == BBF_OK ? changed : rc;
 }
+/* PH06-MA-INT01: idempotent re-pin of the packages a stored transcript was made with (I03_DISPOSITIONS §2 item 1).
+ * Key (holder "content", content_id, package_id, version). A key is satisfied only by an unreleased "verified" pin; a
+ * missing, released-only, "unverified" or "restored" key gets ONE bbf_pin_add_verified, and "unverified" pins of the
+ * same key (a pin whose V2..V4 a dead process never finished) are released once the verified pin exists. Never touches
+ * a transcript document, a revision or the transcript_ref; the record changes only in `message`. */
+static int pin_key_state(const cJSON *list, const char *cid, const bb_ma_pin *p) {
+    const cJSON *x;
+    cJSON_ArrayForEach(x, list) {
+        const cJSON *rel = cJSON_GetObjectItemCaseSensitive(x, "released_ms");
+        if (strcmp(jstr(x, "holder_kind"), "content") || strcmp(jstr(x, "holder_id"), cid) || strcmp(jstr(x, "package_id"), p->package_id) ||
+            strcmp(jstr(x, "version"), p->version)) continue;
+        if (rel && !cJSON_IsNull(rel)) continue;
+        if (!strcmp(jstr(x, "state"), "verified")) return 1;
+    }
+    return 0;
+}
+static void release_unverified(struct bbf_store *s, const struct bbf_scope *sc, const cJSON *list, const char *cid, const bb_ma_pin *p, const char *keep) {
+    const cJSON *x;
+    cJSON_ArrayForEach(x, list) {
+        const cJSON *rel = cJSON_GetObjectItemCaseSensitive(x, "released_ms");
+        bbf_error e;
+        if (strcmp(jstr(x, "holder_kind"), "content") || strcmp(jstr(x, "holder_id"), cid) || strcmp(jstr(x, "package_id"), p->package_id) ||
+            strcmp(jstr(x, "version"), p->version) || (rel && !cJSON_IsNull(rel)) || strcmp(jstr(x, "state"), "unverified") || !strcmp(jstr(x, "id"), keep)) continue;
+        memset(&e, 0, sizeof e);
+        bbf_pin_release(s, sc, jstr(x, "id"), &e);   /* best effort: an unreleased unverified pin only over-protects */
+    }
+}
+static cJSON *pin_list(struct bbf_store *s, const struct bbf_scope *sc, bbf_error *err) {
+    char *t = bbf_pin_list_json(s, sc, err);
+    cJSON *a = t ? cJSON_Parse(t) : NULL;
+    bbf_free(t);
+    if (t && !cJSON_IsArray(a)) { cJSON_Delete(a); a = NULL; bbf_err(err, BBF_E_FORMAT, "media", "pin list is not an array"); }
+    return a;
+}
+int bb_ma_pins_reconcile(struct bbf_store *s, const struct bbf_scope *sc, bbf_error *err) {
+    bb_ma_job *v;
+    cJSON *list;
+    int n, i, k, created = 0, rc = BBF_OK;
+    if (!s || !sc) return bbf_err(err, BBF_E_ARG, "media", "pins reconcile");
+    if (!(list = pin_list(s, sc, err))) return err && err->code ? err->code : BBF_E_INTERNAL;
+    v = (bb_ma_job *)calloc(BB_MA_MAX_JOBS * 4, sizeof *v);
+    if (!v) { cJSON_Delete(list); return bbf_err(err, BBF_E_INTERNAL, "media", "oom"); }
+    n = bb_ma_jobs_list(s, v, BB_MA_MAX_JOBS * 4, err);
+    if (n < 0) rc = n;
+    if (n > BB_MA_MAX_JOBS * 4) n = BB_MA_MAX_JOBS * 4;
+    for (i = 0; i < n && rc == BBF_OK; i++) {
+        bb_ma_job *j = &v[i];
+        const bb_ma_pin *p[4];
+        char msg[sizeof j->message] = "";
+        int all = 1;
+        if (j->state != BB_MA_JOB_SUCCEEDED || !j->transcript_doc_id[0] || strcmp(j->brand_id, sc->brand_id)) continue;
+        p[0] = &j->runtime; p[1] = &j->media; p[2] = &j->asr; p[3] = &j->model;
+        for (k = 0; k < 4; k++) {
+            char pin_id[37];
+            bbf_error e;
+            if (!p[k]->package_id[0] || pin_key_state(list, j->content_id, p[k])) continue;
+            memset(&e, 0, sizeof e);
+            if (bbf_pin_add_verified(s, sc, "content", j->content_id, p[k]->package_id, p[k]->version, pin_id, &e) == BBF_OK) {
+                cJSON *nl;
+                created++;
+                release_unverified(s, sc, list, j->content_id, p[k], pin_id);
+                if ((nl = pin_list(s, sc, err))) { cJSON_Delete(list); list = nl; }
+                else { rc = err && err->code ? err->code : BBF_E_INTERNAL; break; }
+            } else {
+                all = 0;
+                snprintf(msg, sizeof msg, "pin %s@%s: %s", p[k]->package_id, p[k]->version, e.message);
+            }
+        }
+        if (rc != BBF_OK) break;
+        if (all && !strncmp(j->message, "pin ", 4)) j->message[0] = 0;          /* every key verified: the pin note is cleared */
+        else if (!all && strcmp(j->message, msg)) bbf_strlcpy(j->message, msg, sizeof j->message);
+        else continue;
+        rc = bb_ma_job_put(s, j, err);
+    }
+    free(v);
+    cJSON_Delete(list);
+    return rc == BBF_OK ? created : rc;
+}
 int bb_ma_job_retry(struct bbf_store *s, const char *id, bb_ma_job *out, bbf_error *err) {
     bb_ma_job old;
     int rc = bb_ma_job_get(s, id, &old, err);
@@ -529,6 +607,8 @@ char *bb_ma_provenance_json(const bb_ma_job *j) {
     return r;
 }
 /* I03 B: test-only write-boundary fault (bb_ma_test_store_fault) */
+static int g_pin_fault_index = -1, g_pin_fault_crash;
+void bb_ma_test_pin_fault(int index, int crash) { g_pin_fault_index = index >= 0 && index < 4 ? index : -1; g_pin_fault_crash = crash; }
 static int g_fault_which, g_fault_index, g_fault_crash, g_fired_crash;
 void bb_ma_test_store_fault(int which, int index, int crash) { g_fault_which = which; g_fault_index = index; g_fault_crash = crash; }
 static char g_id_base[37];
@@ -785,15 +865,22 @@ int bb_ma_transcript_store(struct bbf_store *s, const struct bbf_scope *sc, bb_m
         return rc;
     }
     /* committed: pin every package the transcript was made with (GC guard). Storage commits a pin on its own and refuses
-     * one inside an open transaction (D11-3), so this follows the commit; a failed pin is recorded, never fatal. */
+     * one inside an open transaction (D11-3), so this follows the commit; a failed pin is recorded, never fatal. A pin
+     * that is missing after a failure or a process death is re-established by bb_ma_pins_reconcile at workspace open. */
     pins[0] = &j->runtime; pins[1] = &j->media; pins[2] = &j->asr; pins[3] = &j->model;
     {
         int pin_fail = 0;
         for (i = 0; i < 4; i++) {
             char pin_id[37];
             bbf_error e;
+            int prc;
             memset(&e, 0, sizeof e);
-            if (bbf_pin_add_verified(s, sc, "content", j->content_id, pins[i]->package_id, pins[i]->version, pin_id, &e) != BBF_OK) {
+            if (g_pin_fault_index == i) {   /* test-only (bb_ma_test_pin_fault) */
+                g_pin_fault_index = -1;
+                if (g_pin_fault_crash) return bbf_err(err, BBF_E_INTERRUPTED, "media", "test fault: process death before pin %d (set committed)", i + 1);
+                prc = bbf_err(&e, BBF_E_IO, "media", "test fault: pin %d refused", i + 1);
+            } else prc = bbf_pin_add_verified(s, sc, "content", j->content_id, pins[i]->package_id, pins[i]->version, pin_id, &e);
+            if (prc != BBF_OK) {
                 char m[sizeof j->message + sizeof e.message + 300];
                 snprintf(m, sizeof m, "pin %s@%s: %s", pins[i]->package_id, pins[i]->version, e.message);
                 bbf_strlcpy(j->message, m, sizeof j->message);

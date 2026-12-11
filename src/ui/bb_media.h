@@ -140,6 +140,14 @@ int bb_ma_jobs_list(struct bbf_store *s, bb_ma_job *out, int cap, bbf_error *err
 /* restart recovery: every record still queued / running / cancel_requested becomes interrupted (never resubmitted).
  * Returns the number of records changed or < 0. */
 int bb_ma_jobs_recover(struct bbf_store *s, bbf_error *err);
+/* PH06-MA-INT01 (I03_DISPOSITIONS §2): idempotent re-pin at workspace open, after bb_ma_jobs_recover. For every
+ * SUCCEEDED record of sc's brand with a stored transcript, each of its four exact package identities (runtime, media,
+ * asr, model) must hold an unreleased "verified" pin (holder "content", content_id). A missing, released, "unverified"
+ * or "restored" one is re-established with bbf_pin_add_verified; superseded "unverified" pins of the same key are then
+ * released. Transcript documents, revisions and the transcript_ref are never touched; the record's message is cleared
+ * only when all four are verified, and names the failing pin otherwise. A second run with nothing missing creates
+ * nothing and writes nothing. Returns the number of pins created, or < 0. */
+int bb_ma_pins_reconcile(struct bbf_store *s, const struct bbf_scope *sc, bbf_error *err);
 /* explicit retry: only an interrupted, failed or cancelled record; creates and stores a NEW queued record (retry_of =
  * the old id, attempt + 1) and leaves the old one unchanged. BBF_E_STATE for any other state. */
 int bb_ma_job_retry(struct bbf_store *s, const char *job_id, bb_ma_job *out, bbf_error *err);
@@ -190,6 +198,11 @@ char *bb_ma_transcripts_grouped(struct bbf_store *s, const struct bbf_scope *sc,
  * (the caller closes the store; SQLite discards it). Disarmed after it fires; BB_MA_FAULT_NONE disarms. */
 enum { BB_MA_FAULT_NONE = 0, BB_MA_FAULT_PART, BB_MA_FAULT_AFTER_PART, BB_MA_FAULT_RECORD, BB_MA_FAULT_INDEX, BB_MA_FAULT_COMMIT };
 void bb_ma_test_store_fault(int which, int index, int crash);
+/* engineering TEST hook (PH06-MA-INT01): the next bb_ma_transcript_store fails AFTER its commit at pin `index` (0 runtime,
+ * 1 media, 2 asr, 3 model). crash=0: that pin is refused (recorded in the message, the store still returns BBF_OK);
+ * crash=1: the store returns BBF_E_INTERRUPTED before that pin, as a process killed there (the set is committed; the
+ * caller exits). index < 0 disarms. Disarmed after it fires. */
+void bb_ma_test_pin_fault(int index, int crash);
 /* engineering TEST hook (producer checkpoint, I03 C): base != NULL makes part document ids deterministic, part k gets
  * base with its last 4 hex digits replaced by k+1 ("...0001", "...0002"); NULL restores bbf_uuid_v4. */
 void bb_ma_test_doc_ids(const char *base);

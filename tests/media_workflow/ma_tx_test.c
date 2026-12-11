@@ -17,7 +17,14 @@
  *         is not changed by the transcript
  *   TX-06 process death: a child killed at storage's own crash point before COMMIT, and a child killed by Media's fault
  *         hook after part 3 with the transaction open: after reopen nothing of the set exists and the record is unchanged
- * Markers: ma_tx boundaries=<n> refusals=<n> crashes=<n> */
+ *   TX-07 (PH06-MA-INT01, I03_DISPOSITIONS §2) post-commit resource pins on a REAL bound package registry (the four exact
+ *         identities installed, membership valid): a refused pin at each of the four positions leaves the set committed,
+ *         the job SUCCEEDED and the failing pin named in the message; process death before pin 1 and before pin 4 (child
+ *         killed after COMMIT), and death inside storage's own pin after its V1 commit (an "unverified" pin), leave the
+ *         set committed and verifiable. In every case bb_ma_pins_reconcile (workspace open) re-establishes exactly the
+ *         missing pins, releases the superseded unverified one, clears the pin note, changes no transcript revision and
+ *         no transcript_ref byte; a second reconcile creates and writes nothing (idempotent)
+ * Markers: ma_tx boundaries=<n> refusals=<n> crashes=<n> repins=<n> */
 #if !defined(_WIN32)
 #define _POSIX_C_SOURCE 200809L
 #endif
@@ -30,6 +37,7 @@
 #include "bbf/bbf_storage_sync.h"
 #include "bbf/bbf_platform.h"
 #include "bbf/bbf_crypto.h"
+#include "bbf/bbf_pkgreg.h"
 #include "bbf_check.h"
 #include "cJSON.h"
 #include <stdio.h>
@@ -444,20 +452,219 @@ static int tx06(stg_env *v) {
     return n;
 }
 
+
+/* ------------------------------------------------------------------ TX-07 post-commit pins + re-pin at open */
+static bbf_pkgreg_commit_req reg_req(void) { bbf_pkgreg_commit_req q; memset(&q, 0, sizeof q); q.abi = 1; q.size = (uint32_t)sizeof q; return q; }
+static bbf_pkgreg_installed_change reg_chg(void) { bbf_pkgreg_installed_change m; memset(&m, 0, sizeof m); m.abi = 1; m.size = (uint32_t)sizeof m; return m; }
+static int reg_cx(const char *root, const bbf_pkgreg_installed_change *m) {
+    bbf_error e;
+    bbf_pkgreg *r;
+    bbf_pkgreg_commit_req q = reg_req();
+    int64_t rev = -1, nr = 0;
+    int rc;
+    memset(&e, 0, sizeof e);
+    if (!(r = bbf_pkgreg_open(root, NULL, &e))) return e.code ? e.code : BBF_E_INTERNAL;
+    bbf_free(bbf_pkgreg_get(r, &rev, &e));
+    q.expected_rev = rev;
+    rc = bbf_pkgreg_commit_ex(r, &q, m, &nr, &e);
+    if (rc) printf("  registry commit: %s\n", e.message);
+    bbf_pkgreg_close(r);
+    return rc;
+}
+/* binds storage to <root>/packages and makes the four exact identities of a TX job installed members (valid set) */
+static int reg_bind(const stg_env *v, int install) {
+    char pk[BB_STG_PATH_MAX];
+    const bb_ma_model_decl *md;
+    const bb_ma_pin *p[4];
+    int i;
+    if (stg_bind_registry(v, pk, sizeof pk) != BBF_OK) return 0;
+    if (!install) return 1;
+    bb_ma_model_decls(&md);
+    p[0] = bb_ma_dep_pin(0); p[1] = bb_ma_dep_pin(1); p[2] = bb_ma_dep_pin(2); p[3] = &md[0].pin;
+    for (i = 0; i < 4; i++) {
+        bbf_pkgreg_installed_change m = reg_chg();
+        m.add_id = p[i]->package_id; m.add_version = p[i]->version;
+        if (reg_cx(pk, &m) != BBF_OK) return 0;
+    }
+    { bbf_pkgreg_installed_change m = reg_chg(); m.mark_valid = 1; if (reg_cx(pk, &m) != BBF_OK) return 0; }
+    return 1;
+}
+/* unreleased pins of holder content/cid in `state` ("verified" / "unverified") */
+static int pins_in(bbf_store *s, const bbf_scope *sc, const char *cid, const char *state) {
+    bbf_error e;
+    char *t;
+    cJSON *a, *x;
+    int n = 0;
+    memset(&e, 0, sizeof e);
+    t = bbf_pin_list_json(s, sc, &e);
+    a = t ? cJSON_Parse(t) : NULL;
+    bbf_free(t);
+    cJSON_ArrayForEach(x, a) {
+        const cJSON *rel = cJSON_GetObjectItemCaseSensitive(x, "released_ms");
+        if (!strcmp(cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(x, "holder_id")) ? cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(x, "holder_id")) : "", cid) &&
+            (!rel || cJSON_IsNull(rel)) && cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(x, "state")) &&
+            !strcmp(cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(x, "state")), state)) n++;
+    }
+    cJSON_Delete(a);
+    return n;
+}
+/* the stored set verifies (R0..R12 + identity) and its transcript_ref text; sha = compose digest */
+static int set_ok(bbf_store *s, const bbf_scope *sc, const bb_ma_job *j, char sha[65], char **ref) {
+    bbf_error e;
+    char *t;
+    memset(&e, 0, sizeof e);
+    t = bb_ma_transcript_load_ex(s, sc, j, sha, &e);
+    if (!t) printf("  load: %s\n", e.message);
+    bbf_free(t);
+    *ref = bb_ma_transcript_ref_json(j, &e);
+    return t != NULL && *ref != NULL && j->nparts == 4 && j->state == BB_MA_JOB_SUCCEEDED;
+}
+/* reconcile twice: the first creates exactly `want` pins and leaves four verified, no unverified, message without a pin
+ * note, revisions and transcript_ref unchanged; the second creates and writes nothing */
+static int repin_ok(bbf_store *s, const bbf_scope *sc, const char *job_id, int want, const char *label) {
+    static bb_ma_job a, b;
+    bbf_error e;
+    char sha0[65], sha1[65], *ref0 = NULL, *ref1 = NULL, *r0, *r1;
+    long long revs0, revs1, rows1, rows2;
+    snap x, y;
+    int c1, c2, ok;
+    memset(&e, 0, sizeof e);
+    if (bb_ma_job_get(s, job_id, &a, &e) != BBF_OK) return 0;
+    ok = set_ok(s, sc, &a, sha0, &ref0);
+    revs0 = stg_sql_int(s, "SELECT count(*) FROM entity_revision");
+    c1 = bb_ma_pins_reconcile(s, sc, &e);
+    rows1 = stg_sql_int(s, "SELECT count(*) FROM package_pin");
+    bb_ma_job_get(s, job_id, &b, &e);
+    ok = ok && set_ok(s, sc, &b, sha1, &ref1) && !strcmp(sha0, sha1) && !strcmp(ref0, ref1);
+    revs1 = stg_sql_int(s, "SELECT count(*) FROM entity_revision");
+    snapshot(s, b.content_id, &x);
+    r0 = record(s, job_id);
+    c2 = bb_ma_pins_reconcile(s, sc, &e);
+    rows2 = stg_sql_int(s, "SELECT count(*) FROM package_pin");
+    snapshot(s, b.content_id, &y);
+    r1 = record(s, job_id);
+    ok = ok && c1 == want && c2 == 0 && revs0 == revs1 && rows1 == rows2 && same(&x, &y) && r0 && r1 && !strcmp(r0, r1) &&
+         pins_in(s, sc, b.content_id, "verified") == 4 && pins_in(s, sc, b.content_id, "unverified") == 0 && strncmp(b.message, "pin ", 4) != 0;
+    printf("  %-40s re-pin created %d (want %d), again %d; 4 verified %d; set + ref unchanged %d; message '%s' %s\n", label, c1, want, c2,
+           pins_in(s, sc, b.content_id, "verified") == 4, ref0 && ref1 && !strcmp(ref0, ref1) && !strcmp(sha0, sha1), b.message, ok ? "ok" : "FAILED");
+    bbf_free(ref0); bbf_free(ref1); bbf_free(r0); bbf_free(r1);
+    return ok;
+}
+static int child_pin(const char *mode, const char *root) {
+    stg_env v;
+    char ids[1200], *txt = NULL, ws[37] = "", brand[37] = "", cid[37] = "", job[37] = "";
+    bbf_scope sc;
+    bbf_error e;
+    bbf_store *s;
+    static bb_ma_job j;
+    char *t;
+    size_t n = 0;
+    int rc;
+    stg_env_reuse(&v, root);
+    if (!reg_bind(&v, 0)) return 2;
+    snprintf(ids, sizeof ids, "%s/ids7.txt", root);
+    if (bbf_read_file(ids, &txt, &n) != BBF_OK || !txt) return 2;
+    if (sscanf(txt, "%36s %36s %36s %36s", ws, brand, cid, job) != 4) { bbf_free(txt); return 3; }
+    bbf_free(txt);
+    memset(&e, 0, sizeof e);
+    if (!(s = bbf_store_open(&v.cfg, ws, &e))) return 4;
+    stg_scope(s, brand, &sc);
+    if (bb_ma_job_get(s, job, &j, &e) != BBF_OK) return 5;
+    t = gen(&j, 400);
+    if (!strcmp(mode, "pin_die_1")) bb_ma_test_pin_fault(0, 1);
+    if (!strcmp(mode, "pin_die_4")) bb_ma_test_pin_fault(3, 1);
+    /* pin_die_v1: storage's own crash point inside bbf_pin_add_verified after V1 (first pin committed pending) */
+#if defined(_WIN32)
+    if (!strcmp(mode, "pin_die_v1")) _putenv_s("BBF_CRASH_AT", "storage.pinv.after_commit");
+#else
+    if (!strcmp(mode, "pin_die_v1")) setenv("BBF_CRASH_AT", "storage.pinv.after_commit", 1);
+#endif
+    rc = bb_ma_transcript_store(s, &sc, &j, t, &e);
+    free(t);
+    if (rc == BBF_E_INTERRUPTED) { fflush(NULL); _Exit(77); }   /* killed after COMMIT, before the pin */
+    return 6;
+}
+static int tx07(stg_env *v) {
+    static bb_ma_job j;
+    char ws[37], brand[37], cid[37], ids[1300], line[200], *t;
+    bbf_scope sc;
+    bbf_error e;
+    bbf_store *s;
+    int i, n = 0;
+    const char *modes[3] = { "pin_die_1", "pin_die_4", "pin_die_v1" };
+    const int left[3] = { 0, 3, 0 }, unv[3] = { 0, 0, 1 };
+    printf("TX-07 post-commit pins and idempotent re-pin at workspace open\n");
+    CHECK(reg_bind(v, 1));
+    if (!(s = fresh(v, "tx07", ws, brand, &sc))) { CHECK(0); return 0; }
+    memset(&e, 0, sizeof e);
+    /* success path first: four verified pins, nothing to re-pin */
+    CHECK(new_content(s, &sc, cid));
+    fill_job(&j, ws, brand, cid);
+    CHECK(bb_ma_job_put(s, &j, &e) == BBF_OK);
+    t = gen(&j, 400);
+    CHECK(bb_ma_transcript_store(s, &sc, &j, t, &e) == BBF_OK);
+    free(t);
+    printf("  store, no fault: %d verified pins, message '%s'\n", pins_in(s, &sc, cid, "verified"), j.message);
+    CHECK(pins_in(s, &sc, cid, "verified") == 4 && !j.message[0]);
+    CHECK(repin_ok(s, &sc, j.job_id, 0, "no fault")); n++;
+    /* a refused pin at each position: committed, SUCCEEDED, named in the message */
+    for (i = 0; i < 4; i++) {
+        char lab[80];
+        CHECK(new_content(s, &sc, cid));
+        fill_job(&j, ws, brand, cid);
+        CHECK(bb_ma_job_put(s, &j, &e) == BBF_OK);
+        t = gen(&j, 400);
+        bb_ma_test_pin_fault(i, 0);
+        CHECK(bb_ma_transcript_store(s, &sc, &j, t, &e) == BBF_OK);
+        free(t);
+        { static bb_ma_job r; bb_ma_job_get(s, j.job_id, &r, &e);
+          printf("  pin %d refused: state %s, %d parts, %d verified pins, record message '%s'\n", i + 1, r.state == BB_MA_JOB_SUCCEEDED ? "succeeded" : "OTHER",
+                 r.nparts, pins_in(s, &sc, cid, "verified"), r.message);
+          CHECK(r.state == BB_MA_JOB_SUCCEEDED && r.nparts == 4 && pins_in(s, &sc, cid, "verified") == 3 && strstr(r.message, "test fault: pin") != NULL); }
+        snprintf(lab, sizeof lab, "pin %d refused", i + 1);
+        CHECK(repin_ok(s, &sc, j.job_id, 1, lab)); n++;
+    }
+    /* process death after COMMIT */
+    for (i = 0; i < 3; i++) {
+        int rc;
+        static bb_ma_job r;
+        CHECK(new_content(s, &sc, cid));
+        fill_job(&j, ws, brand, cid);
+        CHECK(bb_ma_job_put(s, &j, &e) == BBF_OK);
+        snprintf(ids, sizeof ids, "%s/ids7.txt", v->root);
+        snprintf(line, sizeof line, "%s %s %s %s\n", ws, brand, cid, j.job_id);
+        CHECK(bbf_write_file_atomic(ids, line, strlen(line)) == BBF_OK);
+        bbf_store_close(s);
+        rc = stg_child(g_self, modes[i], v->root, NULL);
+        s = bbf_store_open(&v->cfg, ws, &e);
+        if (!s) { CHECK(0); return n; }
+        bb_ma_job_get(s, j.job_id, &r, &e);
+        printf("  child %-11s exit %d: state %s, %d parts, %d verified + %d unverified pins\n", modes[i], rc, r.state == BB_MA_JOB_SUCCEEDED ? "succeeded" : "OTHER",
+               r.nparts, pins_in(s, &sc, cid, "verified"), pins_in(s, &sc, cid, "unverified"));
+        CHECK(rc == 77 && r.state == BB_MA_JOB_SUCCEEDED && r.nparts == 4 && pins_in(s, &sc, cid, "verified") == left[i] && pins_in(s, &sc, cid, "unverified") == unv[i]);
+        CHECK(repin_ok(s, &sc, j.job_id, 4 - left[i], modes[i])); n++;
+    }
+    bb_ma_test_pin_fault(-1, 0);
+    bbf_store_close(s);
+    return n;
+}
+
 int main(int argc, char **argv) {
     static stg_env v;
-    int nb, nr = 0, nc;
+    int nb, nr = 0, nc, np;
     setvbuf(stdout, NULL, _IONBF, 0);
     bbf_platform_init(NULL);
     g_self = stg_arg(argc, argv, 0) ? stg_arg(argc, argv, 0) : argv[0];
     bbf_sha256_hex("tx asset", 8, g_asha);
+    if (argc == 3 && !strncmp(argv[1], "pin_", 4)) return child_pin(argv[1], stg_arg(argc, argv, 2));
     if (argc == 3) return child(argv[1], stg_arg(argc, argv, 2));
     stg_env_init(&v, "ma tx");
     nb = tx01(&v);
     nb += tx02(&v);
     nr += tx03_04(&v);
     nc = tx06(&v);
+    np = tx07(&v);   /* last: binds the process to a package registry */
     bb_ma_test_store_fault(BB_MA_FAULT_NONE, 0, 0);
-    printf("ma_tx boundaries=%d refusals=%d crashes=%d\n", nb, nr, nc);
+    printf("ma_tx boundaries=%d refusals=%d crashes=%d repins=%d\n", nb, nr, nc, np);
     return CHECK_DONE("ma_tx_test");
 }

@@ -1326,6 +1326,8 @@ void bb_view_media(bb_shell *sh) {
         g.recover_n = bb_ma_jobs_recover(rt.store, &e);
         memset(&e, 0, sizeof e);
         bb_ma_assets_recover(rt.store, &e);   /* I02: an import running at exit is shown as interrupted, never as an asset */
+        memset(&e, 0, sizeof e);
+        if (rt.sc) bb_ma_pins_reconcile(rt.store, rt.sc, &e);   /* INT01: a pin lost to a failure or a death after commit */
         /* I03: a transcript's parts and the record naming them commit in one transaction, so a restart has nothing to
          * reconcile or clean up (the CONT-B pending/cleanup path is retired; earlier engineering records are read as is) */
         g.recovered = 1;

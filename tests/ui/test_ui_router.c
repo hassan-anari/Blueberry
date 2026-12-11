@@ -34,7 +34,20 @@ int main(void) {
     }
     /* honest availability: Overview, General & appearance, Packages & resources and Updates & diagnostics (pages that
      * state when their service is unavailable), search, job center, resource install and the internal showcase */
-    CHECK_EQ_INT(avail, 14);   /* Phase 03: + AUTH-01, AUTH-02, AUTH-03; PH03-W01: + PLAN-01, PLAN-04; PH03-W03-A: + PLAN-02 */
+    {   /* PH03-W05-INT01: the expected count is derived from the integrated feature inventory, not a literal */
+        static const char *const inventory[] = {
+            "HOME-01", "SET-01", "SET-02", "SET-05", "OV-02", "OV-03", "OV-05",   /* Phase 02 shell pages and overlays */
+            "AUTH-01", "AUTH-02", "AUTH-03",                                    /* Phase 03 account, recovery, workspaces */
+            "PLAN-01", "PLAN-04",                                               /* PH03-W01 Content Board / Detail */
+            "PLAN-02",                                                          /* PH03-W03-A Calendar */
+            "BRAND-01", "AUTH-04" };                                            /* PH03-W05 Brand profile, onboarding */
+        int k, n_inv = (int)(sizeof inventory / sizeof inventory[0]);
+        for (k = 0; k < n_inv; k++) CHECK_EQ_INT(r.state[bb_router_find_id(inventory[k])], BBF_ROUTE_AVAILABLE);
+        CHECK_EQ_INT(r.state[BB_ROUTE_LIB_INDEX], BBF_ROUTE_AVAILABLE);         /* internal component showcase */
+        CHECK_EQ_INT(avail, n_inv + 1);
+    }
+    CHECK_EQ_INT(r.state[bb_router_find_id("BRAND-02")], BBF_ROUTE_NOT_IMPLEMENTED);
+    CHECK_EQ_INT(r.state[bb_router_find_id("BRAND-04")], BBF_ROUTE_NOT_IMPLEMENTED);
     CHECK_EQ_INT(r.state[bb_router_find_id("PLAN-01")], BBF_ROUTE_AVAILABLE);
     CHECK_EQ_INT(r.state[bb_router_find_id("PLAN-04")], BBF_ROUTE_AVAILABLE);
     CHECK_EQ_INT(r.state[bb_router_find_id("PLAN-02")], BBF_ROUTE_AVAILABLE);   /* PH03-W03-A Calendar */

@@ -1,0 +1,196 @@
+name: phase03-w05-brand
+# PH03-W05-I01 Brand Profile & Strategy (B-UI owned; W05 workstream only). Reuses the W01 Windows job unchanged in
+# toolchain, dependency lock and artifact separation (phase03-w01-content.yml); supplements the A-CORE authoritative
+# phase03-build.yml (release / debug-asserts / stubs, run on the Draft PR) with what that workflow does not produce for W05:
+#  - the populated BRAND-01 / AUTH-04 on the REAL Win32 window (test_ui_brand_window: screenshots + UIA walks of a
+#    workspace open on the real C storage, EN/FA x Light/Dark at 1600x1000 and the 1280x720 minimum; engineering
+#    evidence, NOT the owner GUI gate G-OWNER) and the headless W05 acceptance suite (test_ui_brand);
+#  - SEPARATE artifacts: a runnable engineering build (exe + licences + SHA256SUMS, nothing else) and an evidence
+#    artifact (logs, junit, screenshots, manifests, hashes). They never share a ZIP.
+#  - PH03-W05-R01: a Linux ASan+UBSan (float-cast-overflow, fatal) job over the brand suites and the QA-F1/QA-F2
+#    boundary regressions (test_ui_brand_bounds).
+# No release, signing, secrets, server, providers, engines or deployment.
+on:
+  push:
+    # PH03-W05-INT02: targeted Brand / bounds / real-window / sanitizer gate on the adoption head only (no full gate set)
+    branches: [phase03/brand-profile-w05, integration/brand-profile-int01, integration/brand-profile-int02-targeted]
+    paths:
+      - "src/**"
+      - "include/**"
+      - "tests/**"
+      - "assets/i18n/**"
+      - ".github/workflows/phase03-w05-brand.yml"
+
+concurrency:
+  group: phase03-w05-brand-${{ github.sha }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  PYTHONIOENCODING: utf-8
+
+jobs:
+  linux-sanitizers:
+    # PH03-W05-R01 (QA-F1 / QA-F2): the brand model and page under ASan + UBSan with float-cast-overflow, every report fatal
+    name: W05 Linux x64 gcc ASan+UBSan (brand)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          fetch-depth: 1
+      - name: Toolchain
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends ninja-build >/dev/null
+          mkdir -p evidence
+          { echo "source_sha=$(git rev-parse HEAD) run=${{ github.run_id }} attempt=${{ github.run_attempt }}"; gcc --version | head -1; cmake --version | head -1; echo "ninja $(ninja --version)"; } | tee evidence/toolchain.txt
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: deps-cache
+          key: bb-deps-linux-${{ hashFiles('cmake/BBDepsLock.cmake') }}
+      - name: Configure + build (Debug, asserts, ASan+UBSan incl. float-cast-overflow, warnings as errors)
+        run: |
+          set -o pipefail
+          F="-fsanitize=address,undefined,float-cast-overflow -fno-sanitize-recover=all -fno-omit-frame-pointer"
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBB_WERROR=ON -DBB_FETCH_DEPS=ON -DBB_ASSERTS=ON \
+            -DBB_DEPS_DIR="$PWD/deps-cache" -DBB_SOURCE_SHA=$(git rev-parse HEAD) \
+            -DCMAKE_C_FLAGS="$F" -DCMAKE_EXE_LINKER_FLAGS="$F" -DCMAKE_SHARED_LINKER_FLAGS="$F" 2>&1 | tee evidence/configure.log
+          cmake --build build -j4 --target test_ui_brand test_ui_brand_bounds test_ui_router test_ui_i18n test_ui_present 2>&1 | tee evidence/build.log
+      - name: Brand suites under sanitizers (fatal)
+        env:
+          ASAN_OPTIONS: detect_leaks=1:abort_on_error=1:strict_string_checks=1
+          UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
+        run: |
+          set +e
+          ctest --test-dir build --output-on-failure -V -R "^(test_ui_brand|test_ui_brand_bounds|test_ui_router|test_ui_i18n|test_ui_present)$" --timeout 900 \
+            --output-junit "$PWD/evidence/ctest-w05-san-junit.xml" 2>&1 | tee evidence/ctest-w05-san.log
+          rc=${PIPESTATUS[0]}
+          set -e
+          grep -E "PASS test_|FAIL test_|runtime error|AddressSanitizer|LeakSanitizer|tests passed" evidence/ctest-w05-san.log | sed 's/^[0-9]*: //' | tee evidence/w05_san_summary.txt
+          if grep -qE "runtime error|ERROR: AddressSanitizer|ERROR: LeakSanitizer" evidence/ctest-w05-san.log; then echo "::error::sanitizer report"; exit 1; fi
+          n=$(grep -c '<testcase' evidence/ctest-w05-san-junit.xml || true); echo "w05_san_testcases=$n" | tee -a evidence/w05_san_summary.txt
+          test "$n" = 5 || { echo "::error::expected 5 suites, got $n"; exit 1; }
+          exit $rc
+      - name: Evidence hashes
+        if: always()
+        run: cd evidence && find . -type f ! -name SHA256SUMS.txt -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: blueberry-w05-evidence-linux-sanitizers-${{ github.run_attempt }}
+          path: evidence/
+          if-no-files-found: error
+          retention-days: 30
+
+  windows-x64:
+    name: W05 Windows x64 ${{ matrix.config }}
+    runs-on: windows-2025
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - config: release
+            build_type: Release
+            extra: "-DBB_FETCH_DEPS=ON -DBB_ASSERTS=OFF -DBB_FAULT_INJECTION=OFF"
+            publish_build: true
+          - config: debug-asserts
+            build_type: Debug
+            extra: "-DBB_FETCH_DEPS=ON -DBB_ASSERTS=ON -DBB_FAULT_INJECTION=ON"
+            publish_build: false
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - name: Git line endings
+        shell: pwsh
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          fetch-depth: 1
+      - name: Source SHA
+        shell: pwsh
+        run: |
+          $sha = (git rev-parse HEAD).Trim()
+          if ($sha.Length -ne 40) { throw "bad SHA $sha" }
+          "BB_SHA=$sha" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c   # v2.34.0
+        with:
+          msystem: UCRT64
+          release: true
+          update: false
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: msys2-pkg-cache
+          key: msys2-ucrt64-${{ hashFiles('tools/ci/msys2-ucrt64.lock') }}
+      - name: Locked toolchain
+        run: |
+          mkdir -p evidence
+          bash tools/ci/msys2_install_locked.sh tools/ci/msys2-ucrt64.lock msys2-pkg-cache 2>&1 | tail -5 | tee evidence/toolchain_install.txt
+          { echo "source_sha=$BB_SHA config=${{ matrix.config }} run=${{ github.run_id }} attempt=${{ github.run_attempt }}"
+            echo "lock_sha256=$(sha256sum tools/ci/msys2-ucrt64.lock | cut -d' ' -f1)"
+            gcc --version | head -1; cmake --version | head -1; echo "ninja $(ninja --version)"; } | tee evidence/toolchain.txt
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: deps-cache
+          key: bb-deps-${{ hashFiles('cmake/BBDepsLock.cmake') }}
+      - name: Configure + build (warnings as errors)
+        run: |
+          set -o pipefail
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=${{ matrix.build_type }} -DBB_WERROR=ON ${{ matrix.extra }} \
+            -DBB_DEPS_DIR="$PWD/deps-cache" -DBB_SOURCE_SHA=$BB_SHA -DCMAKE_EXE_LINKER_FLAGS="-static" 2>&1 | tee evidence/configure.log
+          cmake --build build -j4 2>&1 | tee evidence/build.log
+          cp build/stage/Blueberry/BUILD_CONFIG.txt evidence/build_config.txt
+      - name: W05 suites (brand acceptance, brand bounds QA-F1/QA-F2, populated Win32 window, content regression, router, i18n, storage regression)
+        run: |
+          set +e
+          ctest --test-dir build --output-on-failure -V -R "^(test_ui_brand|test_ui_brand_bounds|test_ui_brand_window|test_ui_content|test_ui_router|test_ui_i18n|test_ui_present|test_storage_sync|test_storage_d1)$" \
+            --output-junit "$PWD/evidence/ctest-w05-junit.xml" 2>&1 | tee evidence/ctest-w05.log
+          rc=${PIPESTATUS[0]}
+          set -e
+          grep -E "PASS test_|FAIL test_|ui selftest|ui_brand_window|W05-T|W05R-B|tests passed" evidence/ctest-w05.log | sed 's/^[0-9]*: //' | tee evidence/w05_summary.txt
+          n=$(grep -c '<testcase' evidence/ctest-w05-junit.xml || true); echo "w05_testcases=$n" | tee -a evidence/w05_summary.txt
+          test "$n" = 9 || { echo "::error::expected 9 W05 suites, got $n"; exit 1; }
+          ls evidence/ui-window-w05/*.png | wc -l | sed 's/^/ui_window_w05_png=/' | tee -a evidence/w05_summary.txt
+          ls evidence/ui/W05_*.png | wc -l | sed 's/^/ui_headless_w05_png=/' | tee -a evidence/w05_summary.txt
+          exit $rc
+      - name: Smoke + native self-test (shipped shell, no workspace)
+        if: always()
+        run: |
+          ./build/stage/Blueberry/blueberry.exe --version | tee evidence/smoke_version.txt
+          grep -q "source=$BB_SHA" evidence/smoke_version.txt
+          set +e; BB_UI_SELFTEST=1 ./build/stage/Blueberry/blueberry.exe > evidence/smoke_gui.txt 2>&1; rc=$?; set -e
+          echo "gui_exit=$rc" | tee -a evidence/smoke_gui.txt
+          grep -E "ui selftest:" evidence/smoke_gui.txt | tail -1
+          test $rc = 0
+      - name: Evidence hashes
+        if: always()
+        run: |
+          cd evidence && find . -type f ! -name SHA256SUMS.txt -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS.txt; wc -l SHA256SUMS.txt
+      - name: Runnable engineering build (separate artifact; exe only, never with evidence)
+        if: matrix.publish_build
+        run: |
+          N=blueberry-w05-win64-${BB_SHA:0:12}
+          mkdir -p "w05-build/$N"
+          cp build/stage/Blueberry/blueberry.exe build/stage/Blueberry/BUILD_CONFIG.txt "w05-build/$N/"
+          cp -r build/stage/Blueberry/licenses "w05-build/$N/licenses"
+          { echo "Blueberry PH03-W05-I01 ENGINEERING BUILD - NOT A RELEASE, unsigned, no workspace data."; echo "source $BB_SHA"; cat evidence/smoke_version.txt; } > "w05-build/$N/ENGINEERING_BUILD.txt"
+          (cd "w05-build/$N" && find . -type f ! -name SHA256SUMS.txt -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS.txt)
+          sha256sum "w05-build/$N/blueberry.exe" | tee evidence/runnable_exe.sha256
+          echo "W05_BUILD_NAME=$N" >> $GITHUB_ENV
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: blueberry-w05-evidence-${{ matrix.config }}-${{ github.run_attempt }}
+          path: evidence/
+          if-no-files-found: error
+          retention-days: 30
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: matrix.publish_build
+        with:
+          name: ${{ env.W05_BUILD_NAME }}
+          path: w05-build/${{ env.W05_BUILD_NAME }}/
+          if-no-files-found: error
+          retention-days: 30

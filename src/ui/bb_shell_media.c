@@ -1564,6 +1564,7 @@ static int content_show(bb_shell *sh, cui_rect c, cui_rect r) {   /* scroll "con
     return 1;
 }
 static cui_id g_content_id, g_sidebar_id;
+static int g_on_detail;   /* the frame just built showed MEDIA-02 */
 static int g_det_scroll, g_scroll_reset;   /* self-test: 1 timeline in view (MA-DETS), 2 end of page (MA-DETE); reset to top */
 void bb_media_content_after(bb_shell *sh) {
     cui_ctx *ui = sh->ui;
@@ -1572,6 +1573,7 @@ void bb_media_content_after(bb_shell *sh) {
     cui_rect c = cui_get_rect(ui, cid);
     int detail = loc->index == bb_router_find_id("MEDIA-02") && sh->st->router.state[loc->index] == BBF_ROUTE_AVAILABLE;
     g_content_id = cid;
+    g_on_detail = detail;
     if (getenv("BB_MA_SELFTEST")) {   /* self-test evidence: the viewports nodes are clipped to, the page offset, the shot's scroll */
         float off;
         char v[32];
@@ -1599,6 +1601,19 @@ void bb_media_content_after(bb_shell *sh) {
         g.reveal_pending = 0;
         if (cx >= d.x && cx <= d.x + d.w && cy >= d.y && cy <= d.y + d.h) content_show(sh, c, r);   /* a control of the page */
     }
+}
+
+/* self-test layer of an accessibility node: "cv" = a control/text of the MEDIA-02 page inside the "content" scroll. CUI's
+ * accessibility parents are the annotated elements, not layout boxes, so the scroll box is never an ancestor in the tree
+ * (run 48776818120: no node was marked); a node belongs to the page when its centre lies in the page's own row
+ * ("ma-detail", laid out in content coordinates whatever the scroll offset, so nodes scrolled out of view are included).
+ * Not while a dialog is open (its nodes overlay the page). */
+static int a11y_in_page(bb_shell *sh, cui_rect r) {
+    cui_rect d;
+    float cx = r.x + r.w * 0.5f, cy = r.y + r.h * 0.5f;
+    if (!g_on_detail || !g.detail_id || g.tx_open || g.import_open || g.relink_open || g.remove_open || g.prov_open[0]) return 0;
+    d = cui_get_rect(sh->ui, g.detail_id);
+    return d.w > 0 && cx >= d.x && cx <= d.x + d.w && cy >= d.y && cy <= d.y + d.h;
 }
 
 /* ------------------------------------------------------------------ engineering self-test (BB_MA_SELFTEST=1)
@@ -1696,7 +1711,7 @@ void bb_media_selftest_captured(bb_shell *sh, const char *dir, const char *png_n
     for (i = 0; i < t->count; i++) {
         const cui_a11y_node *nd = &t->nodes[i];
         const char *layer = bb_overlay_open(sh) != BB_OV_NONE && a11y_under(t, i, g_jc_rows) ? "jcl" : bb_overlay_open(sh) != BB_OV_NONE && a11y_under(t, i, g_jc_panel) ? "jc"
-                          : a11y_under(t, i, g_content_id) ? "cv" : a11y_under(t, i, g_sidebar_id) ? "sv" : "";   /* I05: page content / sidebar list scroll */
+                          : a11y_in_page(sh, nd->rect) ? "cv" : "";   /* I05: MEDIA-02 page content (inside the "content" scroll) */
         fprintf(f, "%d\t%u\t%.1f\t%.1f\t%.1f\t%.1f\t%s\t%s\n", (int)nd->role, nd->state, nd->rect.x, nd->rect.y, nd->rect.w, nd->rect.h, nd->name ? nd->name : "", layer);
     }
     fclose(f);
@@ -1725,7 +1740,6 @@ static cui_id g_kb_last, g_kb_first, g_kb_pend;
 static cui_rect g_kb_pend_r, g_prev_rows, g_prev_cview, g_prev_sview;
 static int g_kb_pend_n, g_prev_rows_ok, g_kb_pend_same, g_prev_cview_ok, g_prev_sview_ok;
 static float g_prev_coff;
-static cui_id g_kb_content, g_kb_sidebar;
 #define KB_MAX_FRAMES 6000   /* I04: a stop is recorded once its rectangle is stable (scroll into view finished) */
 #define KB_STOP_FRAMES 120
 #define KB_STABLE_FRAMES 3   /* I05: the rectangle unchanged for 3 frames (a page scroll into view starts a frame later) */
@@ -1748,7 +1762,6 @@ static void kbd_start(bb_shell *sh, const char *page) {
     snprintf(g_kb_tag, sizeof g_kb_tag, "%s_%s-%s", page, sh->st->locale == BBF_LOCALE_FA ? "fa" : "en", sh->st->theme.mode == BBF_THEME_LIGHT ? "light" : "dark");
     snprintf(p, sizeof p, "%s/ma_keyboard_%s.tsv", dir ? dir : ".", g_kb_tag);
     if (!(g_kbd = fopen(p, "wb"))) return;
-    snprintf(g_kb_win, sizeof g_kb_win, "%dx%d", sh->width, sh->height);
     fprintf(g_kbd, "# dir\tstep\ttree_index\trole\tstate\tx\ty\tw\th\tfocus_visible\tname\tlayer\tlist_view\tpage_offset\n");
     g_kb_phase = KB_FWD;
     g_kb_fwd = g_kb_bwd = g_kb_unnamed = g_kb_hidden = g_kb_frames = 0;
@@ -1777,7 +1790,7 @@ void bb_media_selftest_before_build(bb_shell *sh) {   /* this frame has begun; t
             if (!strcmp(g_geom[i].kind, "sidebar_view")) { g_prev_sview = g_geom[i].r; g_prev_sview_ok = 1; }
             if (!strcmp(g_geom[i].kind, "content_offset")) g_prev_coff = (float)atof(g_geom[i].value);
         }
-        g_kb_content = g_content_id; g_kb_sidebar = g_sidebar_id;
+        snprintf(g_kb_win, sizeof g_kb_win, "%dx%d", sh->width, sh->height);   /* the window of the frame read below */
         g_kb_panel = g_jc_panel; g_kb_rows = g_jc_rows;   /* ids of the frame whose tree is read below */
         g_ngeom = 0; g_jc_panel = g_jc_rows = 0;
     }
@@ -1805,7 +1818,7 @@ void bb_media_selftest_before_build(bb_shell *sh) {   /* this frame has begun; t
             if (++g_kb_pend_same < KB_STABLE_FRAMES) { cui_request_redraw(sh->ui); return; }
         }
         layer = n && bb_overlay_open(sh) != BB_OV_NONE ? (a11y_under(t, idx, g_kb_rows) ? "jcl" : a11y_under(t, idx, g_kb_panel) ? "jc" : "") : "";
-        if (n && !layer[0]) layer = a11y_under(t, idx, g_kb_content) ? "cv" : a11y_under(t, idx, g_kb_sidebar) ? "sv" : "";   /* I05 */
+        if (n && !layer[0] && a11y_in_page(sh, n->rect)) layer = "cv";   /* I05 */
         if (g_prev_rows_ok && bb_overlay_open(sh) != BB_OV_NONE && (!strcmp(layer, "jc") || !strcmp(layer, "jcl")))
             snprintf(view, sizeof view, "%.1f,%.1f,%.1f,%.1f", g_prev_rows.x, g_prev_rows.y, g_prev_rows.w, g_prev_rows.h);
         else if (!strcmp(layer, "cv") && g_prev_cview_ok)   /* I05 K9: the content viewport the user saw */

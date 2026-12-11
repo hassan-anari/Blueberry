@@ -103,9 +103,12 @@ def main(d):
             if not r:
                 continue
             n_meas += 1
-            need = 3.0 if h >= 24 and role == 4 else 4.5
+            # a checkbox / radio whose node is only its box (<= 24 px, no label drawn: the name is the accessible name, not
+            # rendered text) is a non-text UI component: WCAG 1.4.11 (3:1), not 1.4.3. Text keeps 4.5 (3.0 for large headings).
+            glyph_only = role in (7, 9) and w <= 24 and h <= 24
+            need = 3.0 if (h >= 24 and role == 4) or glyph_only else 4.5
             rec = {"shot": os.path.basename(pngs[0]), "role": TEXT_ROLES[role], "name": f[6][:80], "ratio": r["ratio"], "bg": r["bg"],
-                   "need": need, "disabled": bool(state & 4) or inside_disabled(x, y, w, h), "shared_overlay": shared}
+                   "need": need, "wcag": "1.4.11 non-text" if glyph_only else "1.4.3 text", "disabled": bool(state & 4) or inside_disabled(x, y, w, h), "shared_overlay": shared}
             out.append(rec)
             if r["ratio"] < need and not rec["disabled"]:
                 (shared_fails if shared else fails).append(rec)

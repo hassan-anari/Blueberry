@@ -457,10 +457,6 @@ static void tile(bb_shell *sh, const bb_ma_rt *rt, int idx, float w) {
     if (pv && pv->frame_state == 2) tx = tex_for(sh, pv, &tw, &th);
     cui_push_id(ui, a->asset_id);
     hit = cui_card_begin(ui, &(cui_card_opts){ .id = "tile", .width = CUI_PX(w), .pad = 0.5f, .gap = 0, .hoverable = !imp, .selected = chk });
-    /* FINAL (run 48679362747 keyboard): CUI exposes the children of a focusable node only when it is annotated as a
-     * container; unannotated, the tile's selection checkbox and Relink button took focus with no accessibility node
-     * (unnamed stops outside the reading order). The tile is a group named by its own text, its controls are its children. */
-    if (!imp) bb_a11y(sh, cui_make_id(ui, "tile"), CUI_A11Y_GROUP, "", "", 0u);
     cui_box(ui, .dir = CUI_STACK, .width = CUI_FILL, .height = CUI_PX(w * 0.5f), .bg = bb_c(sh, BB_ROLE_ELEVATED), .clip = true, .radius_tl = 10, .radius_tr = 10) {
         if (tx) {   /* the real first-tenth frame, cropped to fill (never stretched) */
             float bw = w, bh = w * 0.5f, s1 = bw / (float)tw, s2 = bh / (float)th, s = s1 > s2 ? s1 : s2;
@@ -537,7 +533,11 @@ static void tile(bb_shell *sh, const bb_ma_rt *rt, int idx, float w) {
         }
     }
     cui_card_end(ui);
-    bb_a11y(sh, 0, CUI_A11Y_BUTTON, a->name, bb_t(sh, imp ? asset_state_key(a->state) : "ma.open_detail"), 0u);
+    /* FINAL (runs 48679362747 / 48681545520): the tile is annotated by its own id. CUI exposes the children of a focusable
+     * node only when it is a container, so the tile is a GROUP named by the asset: its selection checkbox and Relink /
+     * Dismiss buttons are its own accessibility nodes (before: focus stops with no node). The earlier annotation used
+     * id 0 (= the last widget drawn), which renamed the tile's last control (its checkbox, or Dismiss) to the asset name. */
+    bb_a11y(sh, cui_make_id(ui, "tile"), CUI_A11Y_GROUP, a->name, bb_t(sh, imp ? asset_state_key(a->state) : "ma.open_detail"), 0u);
     cui_pop_id(ui);
     if (hit && !imp) open_detail(sh, a->asset_id);
 }

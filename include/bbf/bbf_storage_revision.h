@@ -1,10 +1,10 @@
-/* Blueberry storage revision API — PROPOSED, NOT ADOPTED (PH03-W02-I01, Content Domain R-01/R-02).
+/* Blueberry storage revision API - native contract 1.6.0 ADMISSION CANDIDATE (BB-PRODUCT-ADMISSION02, N-1..N-6).
  *
- * Status: isolated proposal for the next coordinated native contract change (issue #79: "Combine reviewed native
- * additions in one coordinated subsequent contract version"). It is NOT part of native contract 1.5.0, does not change
- * BBF_STORAGE_SYNC_ABI (1), bbf_rev_ref, or any 1.5.0 function, and is not included by any other public header: a
- * consumer opts in by including this header. Delta, guards and rationale:
- * docs/development/phase03/workstreams/W02-I01-revision-restore/INTERFACE_DELTA.md.
+ * Status: PH03-W02-I01 public form (Content Domain R-01/R-02), unchanged, admitted only when the native-contract owner
+ * records 1.6.0 on Issue #79 (coordinated with N-7..N-13 in bbf_content_policy.h and director_view@1 in bbf_interop.h).
+ * It does not change BBF_STORAGE_SYNC_ABI (1), bbf_rev_ref or any 1.5.0 function, and is not included by any other public
+ * header: a consumer includes it. Delta, guards and rationale: W02-I01-revision-restore/INTERFACE_DELTA.md; normative
+ * text: docs/development/phase03/contracts/native-1.6.0/CONTRACT_DELTA_1_6_0.md.
  *
  * Every bbf_<x> below is the 1:1 public form of the storage-private bb_<x> (src/storage/bb_storage_sync.h, section
  * "PH03-W02-I01", normative behaviour and status codes) with the 1.5.0 conventions of bbf_storage_sync.h: UTF-8, owned
@@ -17,7 +17,8 @@
 #include "bbf/bbf_storage_sync.h"
 BBF_EXTERN_C_BEGIN
 
-#define BBF_STORAGE_REVISION_PROPOSAL 1   /* proposal marker, not a contract version */
+#define BBF_STORAGE_REVISION_PROPOSAL 1   /* kept for existing engineering consumers (PR #108); not a contract version */
+#define BBF_STORAGE_REVISION_API 1        /* present from native contract 1.6.0 (candidate) */
 #define BBF_STORAGE_SCHEMA_PROVENANCE 9   /* workspace schema step m0009 required by restore/undo */
 
 /* revision state token: "available" | "tombstone" | "purged" | "mismatched" | "unavailable" (BBF_OK for each) */

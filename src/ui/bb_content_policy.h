@@ -1,7 +1,7 @@
 /* PH03-W04-I01 Content Domain product services (owner: B-UI, internal). PLAN-01 stage / approval controls and PLAN-04
- * revision history, exact comparison, restore and undo call ONLY the engineering-candidate public forms
- * (include/bbf/bbf_content_policy.h N-7..N-13, include/bbf/bbf_storage_revision.h N-1..N-6). They are compiled into
- * engineering builds and stay engineering-only until the coordinated native admission (ADMISSION_PROPOSAL.md).
+ * revision history, exact comparison, restore and undo call ONLY the native 1.6.0 public forms
+ * (include/bbf/bbf_content_policy.h N-7..N-13, include/bbf/bbf_storage_revision.h N-1..N-6), admitted with PR #115
+ * (CONTRACT_DELTA_1_6_0.md). The N-12 authority writer is storage-private and never called here.
  *
  * Rules carried from PRODUCT_HANDOFF.md: a control is enabled only when the store authority view lists its action;
  * never-linked workspaces are the local owner (every local control, no sign-in, no expiry); linked approval, restore and

@@ -154,3 +154,10 @@ handling and acceptance cases.
 
 ## Next action (PH05-M01, superseded)
 Independent review of PR #49 at tested SHA `839bfb6` — done by PR #54; see PH05-M02 above.
+
+
+## PH05-M-GPU01 (2026-12-10) — GPU runtime adoption, F4 (branch `phase05/director-gpu`, Draft PR #85)
+READY-FOR-DIRECTOR-GPU-TARGETED-ACCEPTANCE. Record: `GPU_ADOPTION_M_GPU01.md`. F8/IR-11 closed engine-side via the
+1.5 runtime lease (`dir_gpu_rt.c`); `bb.director.gpu.r3d` 0.7.0 kind runtime, interface `bb3d_gpu@2`, no Mesa. F4 frozen
+criterion GO on Windows software GL (run 48598081727, after corrections at `47d910e`); TB-012 physical GPU OPEN. GPU not
+activated. Functional tested SHA `66bb562` (run 48602844271). PR #49 untouched.

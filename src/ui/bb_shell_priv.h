@@ -228,6 +228,9 @@ int bb_ws_dirty(bb_shell *sh);              /* drafts in the workspace / account
 /* PH03-W01 Content Workspace (bb_shell_content.c): PLAN-01 board, PLAN-04 detail on the canonical content model */
 void bb_view_board(bb_shell *sh);           /* PLAN-01 work/board */
 void bb_view_content(bb_shell *sh);         /* PLAN-04 work/content/:id */
+#ifdef BB_ENG_DIRECTOR_STUDIO
+void bb_view_director(bb_shell *sh);        /* PH05-DS-I01 DIR-03 Director Studio (engineering configuration only) */
+#endif
 /* open PLAN-04 on an exact content id; rev > 0 = the revision the opener displayed (a mismatch is reported) */
 void bb_content_request(bb_shell *sh, const char *id, long long rev);
 /* tests */
@@ -326,6 +329,13 @@ unsigned bb_analytics_count(int which);   /* 0 saves 1 refusals 2 conflicts 3 au
  * id ("PLAN-01") or a route path ("work/content/<uuid>"); label (may be NULL) names the screenshot. NULL restores. */
 typedef struct bb_selftest_shot { const char *route; int light, fa, w, h, collapsed, jobs, uia; const char *label; } bb_selftest_shot;
 void bb_shell_selftest_shots(const bb_selftest_shot *shots, int n);
+/* Windows engineering evidence (tests only, PH05-DS-I02): observers of the BB_UI_SELFTEST loop. before(shot) runs on the
+ * UI thread when shot `index` is set up (a test may act on the page: change the camera, pick ...); after(shot) receives
+ * the pixels the Win32 backend presented for it (RGBA, device pixels) with the live cui_ctx, so a test can check what was
+ * really drawn. NULL removes them. Nothing is called outside BB_UI_SELFTEST. */
+typedef void (*bb_selftest_before_fn)(void *user, int index, void *cui);
+typedef void (*bb_selftest_after_fn)(void *user, int index, const char *file, void *cui, const unsigned char *rgba, int w, int h);
+void bb_shell_selftest_observe(bb_selftest_before_fn before, bb_selftest_after_fn after, void *user);
 /* PH04-AB-INT02 (IP-1): prepare(sh, index, user) runs before each shot of the caller's list settles (the Agent
  * owner-review preview's fixture states, never blueberry.exe). Cleared with the list (bb_shell_selftest_shots(NULL, 0)). */
 void bb_shell_selftest_set_prepare(void (*prepare)(bb_shell *, int, void *), void *user);

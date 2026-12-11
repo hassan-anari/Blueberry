@@ -8,6 +8,9 @@
  * (apps/foundation_lab.c @ e078bf7): only the CUI frame/headless-render pattern (sw renderer + viewport); no Lab
  * composition is reused as product UI. */
 #include "bb_shell_priv.h"
+#ifdef BB_ENG_DIRECTOR_STUDIO
+#include "bb_director.h"
+#endif
 #include "bb_shell_calendar.h"   /* PH03-W03-A PLAN-02 */
 #include "bb_ui_kit.h"
 #include <cui/cui_render.h>
@@ -396,7 +399,11 @@ static void sidebar(bb_shell *sh) {
                                    !strcmp(active, n->key), n->disabled != 0, collapsed != 0)) {
                         bbf_error e;
                         const char *target = n->target;
+#ifdef BB_ENG_DIRECTOR_STUDIO
+                        if (!strcmp(n->key, "director")) bb_router_navigate_id(&sh->st->router, "DIR-03", NULL, 0, &e);   /* PH05-DS-I01 */
+#else
                         if (!strcmp(n->key, "director")) bb_router_navigate_id(&sh->st->router, "DIR-01", NULL, 0, &e);
+#endif
                         else bb_router_navigate_path(&sh->st->router, target, &e);
                     }
                 }
@@ -632,6 +639,9 @@ static void content(bb_shell *sh) {
             else if (sh->st->router.state[i] == BBF_ROUTE_AVAILABLE && !strcmp(bb_router_id(i), "AUTH-03")) bb_view_workspaces(sh);
             else if (sh->st->router.state[i] == BBF_ROUTE_AVAILABLE && !strcmp(bb_router_id(i), "PLAN-01")) bb_view_board(sh);
             else if (sh->st->router.state[i] == BBF_ROUTE_AVAILABLE && !strcmp(bb_router_id(i), "PLAN-04")) bb_view_content(sh);
+#ifdef BB_ENG_DIRECTOR_STUDIO
+            else if (sh->st->router.state[i] == BBF_ROUTE_AVAILABLE && !strcmp(bb_router_id(i), "DIR-03")) bb_view_director(sh);
+#endif
             else if (sh->st->router.state[i] == BBF_ROUTE_AVAILABLE && !strcmp(bb_router_id(i), "PLAN-02")) bb_view_calendar(sh);
             else if (sh->st->router.state[i] == BBF_ROUTE_AVAILABLE && !strcmp(bb_router_id(i), "BRAND-01")) bb_view_brand(sh);
             else if (sh->st->router.state[i] == BBF_ROUTE_AVAILABLE && !strcmp(bb_router_id(i), "AUTH-04")) bb_view_onboarding(sh);
@@ -775,6 +785,10 @@ static void frame(bb_shell *sh) {
     bb_ov05(sh);                  /* OV-05 resource install (only when opened) */
     bb_ws_overlay(sh);            /* workspace / brand switch confirmation (only when asked) */
     bb_ops_poll(sh);              /* service jobs: completion, deadlines, end of network grants */
+#ifdef BB_ENG_DIRECTOR_STUDIO
+    /* PH05-DS-I02 (C3): Studio not drawn this frame -> hidden-view session cleanup (bounded; work runs on host jobs) */
+    if (bb_ds_frame_end(sh->st->svc.host, sh->st->svc.jobs)) sh->pending_wake = sh->pending_wake > 0 && sh->pending_wake < 0.05f ? sh->pending_wake : 0.05f;
+#endif
     bb_overlay_check_route(sh);   /* any navigation this frame (sidebar, tabs, Alt+arrows, palette) closes OV-03 */
     if (sh->st->settings_status == BBF_OK) bb_ui_state_save_ui(sh->st, "ui.route");   /* writes only on change */
     schedule(sh);
@@ -963,6 +977,9 @@ static const selftest_builtin selftest_builtin_list[] = {   /* uia = 1: an in-pr
 #define SELFTEST_BUILTIN_N ((int)(sizeof selftest_builtin_list / sizeof selftest_builtin_list[0]))
 static const selftest_shot *selftest_shots;   /* a caller's list (bb_shell_selftest_shots), NULL = the built-in list */
 static int selftest_nshots;
+static bb_selftest_before_fn selftest_before;
+static bb_selftest_after_fn selftest_after_obs;
+static void *selftest_obs_user;
 static void (*g_st_prepare)(bb_shell *, int, void *);   /* bb_shell_selftest_set_prepare (Agent preview) */
 static void *g_st_user;
 static const selftest_shot *st_shot(int i) { return selftest_shots ? &selftest_shots[i] : &selftest_builtin_list[i].s; }
@@ -1125,6 +1142,7 @@ static void selftest_step(bb_shell *sh, cui_app *app, selftest_cap *c, int frame
     sh->st->sidebar_collapsed = s->collapsed;
     bb_overlay_set(sh, s->jobs ? BB_OV_JOBS : BB_OV_NONE, 0);
     if (!selftest_shots) sh->dock_open = st_dock(c->shot) != 0;   /* built-in list only; a caller's list prepares its own */
+    if (selftest_before) selftest_before(selftest_obs_user, c->shot, cui_app_ui(app));
     cui_scroll_to(sh->ui, "content", selftest_scroll(s->label));   /* every shot sets it: 0 returns to the top */
     if (g_st_prepare) g_st_prepare(sh, c->shot, g_st_user);
 }
@@ -1155,6 +1173,10 @@ static int selftest_after(bb_shell *sh, cui_app *app, selftest_cap *c) {
         c->frame = 0;
         return c->shot >= SELFTEST_SHOTS;
     }
+#ifdef BB_ENG_DIRECTOR_STUDIO
+    /* PH05-DS-I01: a Studio frame is captured only after the engine delivered it (bounded: 60 s per shot) */
+    if (c->frame >= SELFTEST_SETTLE - 2 && bb_ds_pending() && c->frame < SELFTEST_SETTLE + 3600) { c->frame++; Sleep(16); return 0; }
+#endif
     /* BB-UX02: re-apply the capture scroll once the new page has laid out (a scroll set on the navigation frame is
      * clamped to the previous page's height) */
     if (c->frame == 8) cui_scroll_to(sh->ui, "content", selftest_scroll(s->label));
@@ -1169,6 +1191,7 @@ static int selftest_after(bb_shell *sh, cui_app *app, selftest_cap *c) {
         snprintf(path, sizeof path, "%s/%s", c->dir, name);
         if (px && cui_app_screenshot(app, px, w, h) && cui_write_png(path, px, w, h, w * 4)) {
             c->saved++;
+            if (selftest_after_obs) selftest_after_obs(selftest_obs_user, c->shot, name, cui_app_ui(app), px, w, h);
             if (c->manifest)
                 fprintf(c->manifest, "%s\t%s\t%s\t%s\t%dx%d\t%dx%d\t%.2f\t%s\n", name, s->label ? s->label : s->route, s->light ? "light" : "dark",
                         s->fa ? "fa" : "en", s->w, s->h, w, h, sh->width > 0 ? (double)w / sh->width : 0.0, cui_app_backend(app));
@@ -1193,6 +1216,14 @@ static int selftest_after(bb_shell *sh, cui_app *app, selftest_cap *c) {
     return c->shot >= SELFTEST_SHOTS;
 }
 #endif
+
+void bb_shell_selftest_observe(bb_selftest_before_fn before, bb_selftest_after_fn after, void *user) {
+#if defined(BB_UI_WIN32)
+    selftest_before = before; selftest_after_obs = after; selftest_obs_user = user;
+#else
+    (void)before; (void)after; (void)user;
+#endif
+}
 
 void bb_shell_selftest_shots(const bb_selftest_shot *shots, int n) {
 #if defined(BB_UI_WIN32)
@@ -1227,6 +1258,18 @@ bb_shell *bb_shell_create(bb_ui_state *st, bbf_error *err) {
 #endif
 }
 
+/* PH05-DS-I04: the window's CUI context is destroyed by cui_app_destroy INSIDE bb_shell_run, before bb_shell_destroy.
+ * The Studio's textures (viewport, preview, shot-strip thumbnails) belong to that context: the session is quiesced and
+ * the textures are released / forgotten while the context is still alive (a later quiesce in bb_shell_destroy would
+ * otherwise destroy thumbnails on a context that no longer exists - use after free on window close). */
+#if defined(BB_UI_WIN32)
+static void studio_detach_ctx(void) {
+#ifdef BB_ENG_DIRECTOR_STUDIO
+    bb_ds_quiesce(5000);
+    bb_ds_forget_textures();
+#endif
+}
+#endif
 int bb_shell_run(bb_shell *sh, bbf_error *err) {
 #if defined(BB_UI_WIN32)
     cui_app_desc d;
@@ -1254,6 +1297,7 @@ int bb_shell_run(bb_shell *sh, bbf_error *err) {
     sh->app = app;
     sh->ui = cui_app_ui(app);
     if (!load_fonts(sh)) {
+        studio_detach_ctx();
         cui_app_destroy(app);
         sh->app = NULL;
         return bbf_err(err, BBF_E_INTERNAL, "ui", "embedded fonts failed to load");
@@ -1288,6 +1332,7 @@ int bb_shell_run(bb_shell *sh, bbf_error *err) {
         }
     }
     if (probe && !idle_probe_report(sh, app, &prb)) {
+        studio_detach_ctx();
         cui_app_destroy(app);
         sh->app = NULL;
         sh->ui = NULL;
@@ -1299,12 +1344,14 @@ int bb_shell_run(bb_shell *sh, bbf_error *err) {
                 sh->fonts_ok ? "ok" : "missing", cui_app_backend(app), cap.saved, cap.dir[0] ? SELFTEST_SHOTS : 0,
                 cap.dir[0] ? " in " : "", cap.dir, cap.uia_pass, cap.uia_run);
         if (cap.dir[0] && (cap.saved != SELFTEST_SHOTS || cap.uia_pass != cap.uia_run)) {
-            cui_app_destroy(app);
+            studio_detach_ctx();
+        cui_app_destroy(app);
             sh->app = NULL;
             sh->ui = NULL;
             return bbf_err(err, BBF_E_IO, "ui", "selftest screenshots or UIA walks incomplete");
         }
     }
+    studio_detach_ctx();
     cui_app_destroy(app);
     sh->app = NULL;
     sh->ui = NULL;
@@ -1318,6 +1365,10 @@ int bb_shell_run(bb_shell *sh, bbf_error *err) {
 
 void bb_shell_destroy(bb_shell *sh) {
     if (!sh) return;
+#ifdef BB_ENG_DIRECTOR_STUDIO
+    bb_ds_quiesce(5000);        /* PH05-DS-I01: close the Studio session while the host still exists */
+    bb_ds_forget_textures();    /* they belong to the CUI context destroyed below */
+#endif
     bb_ops_cancel_all();
     bb_shell_agent_free(sh);   /* Phase 04: cancels the Agent's requests and streams (disconnect is not cancel) */
     if (sh->ui && !sh->app) cui_destroy(sh->ui);

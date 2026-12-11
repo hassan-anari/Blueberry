@@ -3,6 +3,7 @@
  * engine index the sibling asset packages itself, and renders a scene that pins them.
  * usage: dir_pkg_smoke <engine_package_dir> <scene_fixture.json> <out_dir> <expect_packs 0|1> */
 #include "dir_testlib.h"
+#include "dir_testdl.h"
 #include "dir_engine.h"
 #include "../src/core/bb3d_sys.h"
 #include <stdlib.h>
@@ -27,7 +28,7 @@ int main(int argc, char **argv) {
     snprintf(p, sizeof p, "%s/pkg_smoke_%d.txt", argv[3], expect); t_open_log(p);
 #if defined(_WIN32)
     snprintf(dll, sizeof dll, "%s\\bb_director.dll", argv[1]);
-    lib = (HMODULE)bb3d_dl_open(dll); ent = lib ? (bbf_module_entry_fn)(void *)GetProcAddress(lib, BBF_MODULE_ENTRY_SYMBOL) : NULL;
+    lib = (HMODULE)dir_test_dl_open(dll); ent = lib ? (bbf_module_entry_fn)(void *)GetProcAddress(lib, BBF_MODULE_ENTRY_SYMBOL) : NULL;
 #else
     snprintf(dll, sizeof dll, "%s/bb_director.so", argv[1]);
     lib = dlopen(dll, RTLD_NOW | RTLD_LOCAL); ent = lib ? (bbf_module_entry_fn)dlsym(lib, BBF_MODULE_ENTRY_SYMBOL) : NULL;

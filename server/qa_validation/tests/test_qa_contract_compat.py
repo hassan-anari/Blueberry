@@ -1,8 +1,10 @@
 """PH03-E02 — contract compatibility of the P-1/P-2 delta.
 
 * The delta against the accepted baseline is exactly the 10 pinned files plus the two O-OD2 amendment files (exact
-  SHA-256, PH03-INT-QA02) plus the 10 CR-002 native interop files (exact SHA-256, PH03-INT03 / R-4) plus the 10 files
-  of the accepted Agent 1.1.0 delta (exact SHA-256, PH04-AB-INT03 E-QA adaptation) and nothing else under contracts/.
+  SHA-256, PH03-INT-QA02) plus the 10 CR-002 native interop files (exact SHA-256, PH03-INT03 / R-4) plus the native
+  1.6.0 delta (11 files) and the shared transcript contract files (5 files), each by exact SHA-256 (owner decision on
+  Issue #79, comment 7616874958, item 4), plus the 10 files of the accepted Agent 1.1.0 delta (exact SHA-256,
+  PH04-AB-INT03 E-QA adaptation) and nothing else under contracts/.
 * Responses the CANDIDATE server emits for 1.1 shapes (account/workspace/brand jobs, the export intent's sibling
   getJob/listJobs, job.updated envelopes) are accepted by the BASELINE 1.0 reader profile, built from the baseline
   commit's own contract files in a separate process (BLUEBERRY_CONTRACT_DIR), so 1.0 readers keep working.
@@ -106,7 +108,48 @@ AGENT_1_1_0_OPS = {
 AGENT_1_1_0_DEFS = {"RouteId", "CapabilityState", "CapabilityOp", "CapabilitySnapshot", "SurfaceContext", "DeviceBinding",
                     "LocalActionState", "LocalActionRequest", "LocalActionAck", "LocalActionOutcomeState",
                     "LocalActionOutcome", "LocalAction"}
-DIGESTS = {**O_OD2_AMENDMENT, **CR002_NATIVE, **AGENT_1_1_0}
+# BB-PRODUCT-ADMISSION03 (owner decision on Issue #79, comment 7616874958, item 4: narrowly scoped independent QA pin
+# update for the accepted Native 1.6.0 contract delta; exact reviewed file identities and operations, no blanket
+# exemption). Admitted by name AND exact SHA-256; no pattern. Three entries AMEND files already in the delta:
+# fixtures/native/index.json and schemas/native/operations.v1.json (their CR-002 identities above stay recorded as
+# history and are superseded here) and schemas/domain.v1.json (P-1/P-2 name-pinned above; now also exact). Digests:
+# NATIVE_1_6_0_PINS.md (computed from the git blobs of the PR #115 executable head, re-computed independently from the
+# GitHub contents API). Any other file, or any later edit of one of these, fails this guard.
+NATIVE_1_6_0 = {
+    "contracts/v1/fixtures/native/index.json": "3a84f189b5cf7f2afbf36b904f868cbb623847fc4c0d61186e36dac8154da0d2",
+    "contracts/v1/fixtures/native/manifest-director-view-a1-no-feature-invalid.json":
+        "454d7c367122416b8ace37db8b3a790f03e458fb16eb24df0c5ce85880d55605",
+    "contracts/v1/fixtures/native/manifest-director-view-a1.json":
+        "ccf863134395f3b21fcfa68a8be35d4cecc596484c0b2161c90c0967edbe1888",
+    "contracts/v1/fixtures/native/manifest-director-view-base.json":
+        "b9f792c695f8e4daf360bc04cc9f7683c186b8039cabe5ba25314f5f4454b935",
+    "contracts/v1/fixtures/native/manifest-director-view-feature-base-size-invalid.json":
+        "d7749e086f121747312cf95f4d2525be2bcfadce66f9e62fdcae2119f0f4bc73",
+    "contracts/v1/fixtures/native/manifest-director-view-without-director-invalid.json":
+        "7a7798dda9faf6e2d776e8ee680674d94403e04e03317c8e0e2b8ef2af8d7571",
+    "contracts/v1/native/bbf_content_policy.h": "65ca28c52b79c63440734a27f579d2e9d7d83fa7cf2c0e7ba45f78ac8c997cc7",
+    "contracts/v1/native/bbf_director_view_v1.h": "a6536a2b8284cdf768941c24ab04985f3b26dba87c3a399f7531d1fd8dcf1841",
+    "contracts/v1/native/bbf_storage_revision.h": "2f65cb9b29b2fc63d2db988869fc32377f8cabb8b2e4d004f2b722a4816bdaa6",
+    "contracts/v1/schemas/domain.v1.json": "c9ac8dc9700e8171799c0571440fac492910c7221b14aadf8aa1b115c433b967",
+    "contracts/v1/schemas/native/operations.v1.json": "c03363d3809fe2d7fdb5e0b527d80aa217d06ec1a8282b64828e2f2d0655f201",
+}
+# Shared transcript contract (direction approved, item 3; formal admission conditional on the independent review of the
+# B-1 closure). Pinned exactly so that any later edit fails here; if the transcript admission is refused these five
+# files leave the branch together with this dict.
+TRANSCRIPT_1_0 = {
+    "contracts/v1/fixtures/transcript/cases.json": "d3ff88d083566048f863e7b9d2e697abc51712216726d1196785b5eae98b24c6",
+    "contracts/v1/fixtures/transcript/jcs.json": "cde3d504c661c99ce7e01423316ea861cca2eff20afc04ed1ef0fff444e83e9c",
+    "contracts/v1/fixtures/transcript/projects.json": "653d41a38db5e87661ecdf1fedb6c5b27d692ce29f636edc8f8ae79d10b0a724",
+    "contracts/v1/fixtures/transcript/store.json": "7ca14c1651e7a4c9e4f6bd1adabb44a4dfff764b0935bbb0d6fe049eacf71b3c",
+    "contracts/v1/schemas/native/subtitle_project.v1.json": "1f6ad809d2afdc3728d0156ea3085f204900560ec0030ca1d1b7a69e61ef19b9",
+}
+# native engine operation table after 1.6.0: exactly one table added (director_view@1, struct table, no operations)
+NATIVE_OPERATIONS_1_6_0 = {
+    "media@1": ["probe"], "asr@1": ["list_models", "transcribe"],
+    "subtitle@1": ["compose", "export_ass", "export_srt", "export_vtt", "import_srt", "render_preview"],
+    "render@1": ["export"], "director@1": ["export_shot_list", "render_preview", "validate_scene"], "director_view@1": [],
+}
+DIGESTS = {**O_OD2_AMENDMENT, **CR002_NATIVE, **NATIVE_1_6_0, **TRANSCRIPT_1_0, **AGENT_1_1_0}
 ADMITTED = PINNED | set(DIGESTS)
 
 pytestmark = pytest.mark.skipif(
@@ -189,8 +232,10 @@ def _agent_schema_violations(old: dict, new: dict) -> list[str]:
 
 def test_delta_is_exactly_the_pinned_files():
     changed = set(_git("diff", "--name-only", BASELINE, "HEAD", "--", "contracts/").split())
-    assert changed == PINNED | set(O_OD2_AMENDMENT) | set(CR002_NATIVE) | set(AGENT_1_1_0)
-    for path, digest in DIGESTS.items():   # exact content, independent of the F-owned pin files
+    assert changed == PINNED | set(O_OD2_AMENDMENT) | set(CR002_NATIVE) | set(NATIVE_1_6_0) | set(TRANSCRIPT_1_0) \
+        | set(AGENT_1_1_0)
+    # exact content, independent of the F-owned pin files; later dicts supersede the amended entries of earlier ones
+    for path, digest in DIGESTS.items():
         assert hashlib.sha256((REPO_ROOT / path).read_bytes()).hexdigest() == digest, path
     assert _delta_violations(changed, {p: (REPO_ROOT / p).read_bytes() for p in DIGESTS}) == []
     # the delta guard itself passes on this tree
@@ -335,3 +380,9 @@ def test_negative_control_non_additive_agent_schema_fails(mutation, baseline_dir
     else:
         new["x-contract"]["version"] = "1.2.0"
     assert _agent_schema_violations(old, new), mutation
+
+
+def test_native_1_6_0_operation_table_is_additive():
+    ops = json.loads((REPO_ROOT / "contracts/v1/schemas/native/operations.v1.json").read_text())
+    assert ops["x-contract"]["version"] == "1.2.0"
+    assert {k: sorted(v.get("operations", {})) for k, v in ops["x-operations"].items()} == NATIVE_OPERATIONS_1_6_0

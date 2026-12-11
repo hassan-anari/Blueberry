@@ -50,7 +50,7 @@ int main(void) {
         CHECK(strlen(e.domain) == sizeof e.domain - 1 && strlen(e.message) == sizeof e.message - 1);
     }
     /* contract identity */
-    CHECK(strcmp(BBF_CONTRACT_VERSION, "1.5.0") == 0);   /* PH03-INT03 coordinated 1.5.0 (1.4.0 + PH03-CR-002 + OD-10) */
+    CHECK(strcmp(BBF_CONTRACT_VERSION, "1.6.0") == 0 && BBF_CONTRACT_VERSION_MINOR == 6);   /* 1.6.0 admission candidate (1.5.0 + N-1..N-13 + director_view@1/A1) */
     CHECK_EQ_INT(BBF_CORE_API_VERSION, 1);
     CHECK(strcmp(bbf_build()->contract_version, BBF_CONTRACT_VERSION) == 0);
     CHECK(strcmp(bbf_build()->channel, "engineering") == 0);

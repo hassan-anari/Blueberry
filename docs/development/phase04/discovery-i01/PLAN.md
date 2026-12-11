@@ -4,9 +4,17 @@ Task PH04-DISC-I01 (engineering). Branch `phase04/discovery-i01`, Draft PR to `p
 Do not merge, promote, deploy, activate a provider or admit a public contract.
 
 Resume (2026-12-11): every item below is implemented and verified on `d623304d` (CI run 48791527692); the
-UIA-interaction window test, rollback cases and the interface delta were completed in the resume. See HANDOFF.md.
+UIA-interaction window test, rollback cases and the interface delta were completed in the resume. Functional
+foundation accepted (PR #121 comment 7623748332).
+
+PH04-DISC-INT01 (2026-12-11): forward-integrated onto the promoted baseline `phase03/integration` @ `33631e17`
+(W04 Board/Detail + W05 Brand Profile), restore records corrected (B-2), finite improvements C-1..C-4, C-7, O-1,
+O-3, O-4 closed. Final executable `0d9c196b7b0bc502fa032933898dd6382e01244f`, CI run 48823508332. See HANDOFF.md.
 
 ## Base
+
+Now (PH04-DISC-INT01): `phase03/integration` @ `33631e176d03702f22b77a5499a60167804af8bd`, merged into the branch
+(0 behind). The original base is kept below for the record.
 
 `phase03/integration` @ `d64b27b4919062ade047cfb8a4f85ea6c2b34fd3` (2026-12-11 14:20 +0330): newest promotion record on the
 branch is PH04-AB-INT03 (`docs/development/phase04/agent-bridge/int03/INT03.md`, AGENT-INTEGRATED on gated candidate

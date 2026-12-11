@@ -1328,7 +1328,9 @@ int main(int argc, char **argv) {
             bb_ss_apply_word(4, d->w[4].text, a, b); settle(60);
             bb_ss_select(4); tk_frames(g_sh, 4);
             STEP("U185.user_timing_edit_marked_as_edited", d->w[4].timing_edited && d->timing_edited == 1 && found("ss.timing_edited"), "edited %d", d->timing_edited);
-            CHECK(bb_ss_save() == BBF_OK);
+            {   int sv = bb_ss_save(); settle(30);
+                if (sv != BBF_OK) logf_("INFO U186 save %s reason %s err %s stage %s pins %s\n", bbf_status_name(sv), d->save_reason_key, d->err, d->content_stage, bbf_status_name(d->pins_status));
+                STEP("U185b.edited_project_saved", sv == BBF_OK, "save %s reason %s", bbf_status_name(sv), d->save_reason_key); }
             bb_ss_reopen(); settle(120);
             pj = entity(ws, &scope, rproj); po = pj ? cJSON_Parse(pj) : NULL;
             e0 = cJSON_GetArrayItem(cJSON_GetObjectItem(cJSON_GetObjectItem(cJSON_GetObjectItem(po, "data"), "body"), "edits"), 0);

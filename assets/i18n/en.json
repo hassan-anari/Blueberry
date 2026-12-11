@@ -1119,5 +1119,10 @@
  "ds.asset.shelves_steel_frame": "Steel-frame shelves",
  "ds.asset.lamp_ceiling_dome": "Dome ceiling lamp",
  "ds.asset.vase_ceramic_white": "White ceramic vase",
- "ds.asset.frame_hanging_print": "Framed print"
+ "ds.asset.frame_hanging_print": "Framed print",
+ "diag.publisher": "Publisher",
+ "diag.build": "Build",
+ "kit.editor_layout": "Editor canvas and inspector",
+ "kit.canvas": "Canvas",
+ "kit.board_layout": "Board columns"
 }

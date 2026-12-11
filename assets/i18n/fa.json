@@ -1119,5 +1119,10 @@
  "ds.asset.shelves_steel_frame": "قفسهٔ فلزی",
  "ds.asset.lamp_ceiling_dome": "چراغ سقفی گنبدی",
  "ds.asset.vase_ceramic_white": "گلدان سرامیکی سفید",
- "ds.asset.frame_hanging_print": "تابلوی قاب‌شده"
+ "ds.asset.frame_hanging_print": "تابلوی قاب‌شده",
+ "diag.publisher": "ناشر",
+ "diag.build": "ساخت",
+ "kit.editor_layout": "بوم ویرایشگر و بازرس",
+ "kit.canvas": "بوم",
+ "kit.board_layout": "ستون‌های بورد"
 }

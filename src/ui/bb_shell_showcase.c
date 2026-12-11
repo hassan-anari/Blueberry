@@ -78,6 +78,35 @@ static void kit_specimens(bb_shell *sh) {
             bb_timeline_track(sh, "kit-track", &v, b, 4, 30.0f);
         }
     }
+    /* S-07: editor canvas + inspector pane (column >= 1366 px, side sheet below) and flexible board columns */
+    cui_text(ui, bb_t(sh, "kit.editor_layout"), .font = sh->f_medium, .size = 13, .color = bb_c(sh, BB_ROLE_TEXT));
+    cui_row(ui, .width = CUI_FILL, .gap = 12, .align = CUI_ALIGN_START, .id = "kit-editor") {
+        cui_box(ui, .width = CUI_FILL, .height = CUI_PX(200), .radius = 10, .bg = bb_c(sh, BB_ROLE_BACKGROUND),
+                .border = 1, .border_color = bb_c(sh, BB_ROLE_BORDER), .align = CUI_ALIGN_CENTER, .justify = CUI_JUSTIFY_CENTER) {
+            cui_text(ui, bb_t(sh, "kit.canvas"), .size = 13, .color = bb_c(sh, BB_ROLE_TEXT_MUTED));
+        }
+        if (bb_inspector_pane_begin(sh, "kit-pane", bb_t(sh, "kit.inspector"), 300.0f)) {
+            static bool pane_sec = true;
+            if (bb_inspector_section_begin(sh, bb_t(sh, "kit.fact_name"), "sliders-horizontal", &pane_sec))
+                bb_inspector_fact(sh, bb_t(sh, "kit.fact_name"), "Spring launch reel");
+            bb_inspector_section_end(sh);
+        }
+        bb_inspector_pane_end(sh);
+    }
+    {
+        static const char *const cols[5] = { "home.stage_ideas", "home.stage_scripting", "home.stage_filming", "home.stage_editing", "home.stage_scheduled" };
+        bb_board_layout l = bb_board_measure((float)sh->width - 360.0f, 5, 12.0f);
+        int i;
+        cui_text(ui, bb_t(sh, "kit.board_layout"), .font = sh->f_medium, .size = 13, .color = bb_c(sh, BB_ROLE_TEXT));
+        bb_board_begin(sh, "kit-board", &l, 12.0f);
+        for (i = 0; i < 5; i++) {
+            bb_board_column_begin(sh, i, &l);
+            cui_text(ui, bb_t(sh, cols[i]), .font = sh->f_semibold, .size = 13, .color = bb_c(sh, BB_ROLE_TEXT));
+            cui_box(ui, .width = CUI_FILL, .height = CUI_PX(56), .radius = 8, .border = 1, .border_color = bb_c(sh, BB_ROLE_BORDER)) {}
+            bb_board_column_end(sh);
+        }
+        bb_board_end(sh);
+    }
     bb_panel_end(sh);
 }
 

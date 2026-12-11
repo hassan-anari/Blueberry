@@ -1,4 +1,6 @@
-# BB-UX02 — checkpoint evidence (wave 2, checkpoint 2)
+# BB-UX02 — checkpoint evidence (wave 2, checkpoints 2–3)
+
+Superseded for promotion by `PROMOTION_RECORD.md` (CI head `bfe92ae3`). The cp2 record below is kept as history.
 
 Recorded 2026-12-11T01:55+03:30. Self-verification only; independent acceptance is separate.
 

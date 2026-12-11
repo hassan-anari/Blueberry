@@ -9,6 +9,7 @@
  * composition is reused as product UI. */
 #include "bb_shell_priv.h"
 #include "bb_shell_calendar.h"   /* PH03-W03-A PLAN-02 */
+#include "bb_ui_kit.h"
 #include <cui/cui_render.h>
 #if defined(BB_UI_WIN32)
 #include <cui/cui_app.h>
@@ -342,6 +343,15 @@ static const char *nav_label(bb_shell *sh, const char *key) {
     return bb_t(sh, k);
 }
 
+/* BB-UX02 S-07: focused editors collapse the sidebar to the rail below 1600 px logical. The saved preference is never
+ * changed by this; expanding it from the rail in the editor wins for the rest of that visit (rail_override). */
+static int sidebar_collapsed_now(bb_shell *sh) {
+    const char *rid = bb_router_id(bb_router_current(&sh->st->router)->index);
+    sh->rail_auto = !sh->st->sidebar_collapsed && bb_route_is_focused_editor(rid) && bb_layout_editor_rail((float)sh->width);
+    if (!sh->rail_auto) sh->rail_override = 0;
+    return sh->st->sidebar_collapsed || (sh->rail_auto && !sh->rail_override);
+}
+
 static void sidebar(bb_shell *sh) {
     cui_ctx *ui = sh->ui;
     int collapsed, i;
@@ -362,7 +372,8 @@ static void sidebar(bb_shell *sh) {
             bool hit = cui_icon_button(ui, bb_dir_icon(sh, collapsed ? BB_SEM_SIDEBAR_EXPAND : BB_SEM_SIDEBAR_COLLAPSE), .size = CUI_SIZE_SM,
                                        .tooltip = bb_t(sh, collapsed ? "shell.expand" : "shell.collapse"));
             bb_a11y(sh, 0, CUI_A11Y_BUTTON, bb_t(sh, collapsed ? "shell.expand" : "shell.collapse"), "", 0);
-            if (hit) {
+            if (hit && sh->rail_auto) sh->rail_override = !sh->rail_override;   /* auto rail: session-only, pref untouched */
+            else if (hit) {
                 sh->st->sidebar_collapsed = !collapsed;
                 bb_ui_state_save_ui(sh->st, "ui.sidebar_collapsed");
             }
@@ -419,6 +430,11 @@ static void topbar(bb_shell *sh) {
     else snprintf(key, sizeof key, "screen.%s", bb_router_id(loc->index));
     title = bb_t(sh, key);
     if (loc->index < BB_SCREEN_COUNT && !strcmp(bb_gen_screens[loc->index].module, "Settings")) { title = bb_t(sh, "set.title"); sub = bb_t(sh, "set.sub"); }
+    /* BB-UX02 S-06: the page title matches the navigation label that opened it (nav "Packages" -> "Packages") */
+    if (!strcmp(bb_router_active_nav(&sh->st->router), "packages")) title = bb_t(sh, "nav.packages");
+    /* BB-UX02 S-06: crumbs the page set last frame (bb_shell_context); dropped when the page stops setting them */
+    if (!sh->ctx.fresh || sh->ctx.route != loc->index) sh->ctx.n = 0;
+    sh->ctx.fresh = 0;
     {   /* PH03-W01 D-1 / D-5: Content Board subtitle (counts + sync), Content Detail breadcrumb */
         static char ct[400], cs[300];
         int avail = loc->index < BB_SCREEN_COUNT && sh->st->router.state[loc->index] == BBF_ROUTE_AVAILABLE;
@@ -431,7 +447,20 @@ static void topbar(bb_shell *sh) {
     }
     cui_row(ui, .height = CUI_PX(74), .width = CUI_FILL, .pad_x = 22, .gap = 10, .align = CUI_ALIGN_CENTER, .id = "topbar") {
         bb_back_control(sh);
-        bb_page_title(sh, title, sub);
+        if (sh->ctx.n > 0) {
+            const char *labels[BB_CTX_MAX];
+            int i, hit;
+            for (i = 0; i < sh->ctx.n; i++) labels[i] = sh->ctx.label[i];
+            cui_column(ui, .gap = 2) {
+                cui_text(ui, title, .font = sh->f_semibold, .size = 26, .color = bb_c(sh, BB_ROLE_TEXT), .nowrap = true);
+                hit = bb_breadcrumb(sh, "page-ctx", labels, sh->ctx.n);
+            }
+            if (hit >= 0 && sh->ctx.route_id[hit][0]) {
+                bbf_error e;
+                const char *param = sh->ctx.param[hit];
+                bb_router_navigate_id(&sh->st->router, sh->ctx.route_id[hit], param[0] ? &param : NULL, param[0] ? 1 : 0, &e);
+            }
+        } else bb_page_title(sh, title, sub);
         cui_spacer(ui);
         if (loc->index == bb_router_find_id("HOME-01")) {
             if (cui_button(ui, bb_t(sh, "shell.ask_agent"), .variant = CUI_BUTTON_GHOST, .icon = CUI_ICON_SPARKLES, .shortcut = "Ctrl J"))
@@ -600,7 +629,7 @@ static void motion_targets(bb_shell *sh) {
     }
     bb_motion_set(&sh->mo_nav, 1.0f, BB_MOTION_NAV, snap);
     bb_motion_set(&sh->mo_dock, sh->dock_open ? 1.0f : 0.0f, BB_MOTION_PANEL, snap);
-    bb_motion_set(&sh->mo_side, sh->st->sidebar_collapsed ? 1.0f : 0.0f, BB_MOTION_PANEL, snap);
+    bb_motion_set(&sh->mo_side, sidebar_collapsed_now(sh) ? 1.0f : 0.0f, BB_MOTION_PANEL, snap);
 }
 
 static void motion_step(bb_shell *sh) {
@@ -852,6 +881,12 @@ static const selftest_shot selftest_shots_default[] = {   /* uia = 1: an in-proc
      * Populated real-storage pages are the headless test_ui_content snapshots (labelled headless). */
     { "PLAN-01", 0, 0, 1600, 1000, 0, 0, 1, NULL }, { "PLAN-01", 1, 1, 1600, 1000, 0, 0, 0, NULL },
     { "PLAN-01", 0, 1, 1280, 720, 0, 0, 0, NULL },  { "PLAN-04", 0, 0, 1600, 1000, 0, 0, 1, NULL },
+    /* BB-UX02 wave 2: shared kit specimens scrolled into view (inspector column at 1600, edge strip below 1366), the
+     * focused-editor rail below 1600 px (saved preference: expanded), and the Settings footer (name + version) */
+    { "LIB-01", 0, 0, 1600, 1000, 0, 0, 0, "LIB-01-kit" }, { "LIB-01", 1, 1, 1600, 1000, 0, 0, 0, "LIB-01-kit" },
+    { "LIB-01", 0, 0, 1280, 720, 0, 0, 0, "LIB-01-kit-compact" }, { "LIB-01", 1, 1, 1280, 720, 0, 0, 0, "LIB-01-kit-compact" },
+    { "DIR-03", 0, 0, 1280, 720, 0, 0, 0, "DIR-03-rail" }, { "DIR-03", 1, 1, 1366, 768, 0, 0, 0, "DIR-03-rail" },
+    { "SET-05", 0, 0, 1600, 1000, 0, 0, 0, "SET-05-footer" }, { "SET-02", 1, 1, 1600, 1000, 0, 0, 0, "SET-02-title" },
 };
 static const selftest_shot *selftest_shots = selftest_shots_default;
 static int selftest_nshots = (int)(sizeof selftest_shots_default / sizeof selftest_shots_default[0]);
@@ -989,6 +1024,14 @@ static void selftest_open(selftest_cap *c) {
     }
 }
 
+/* BB-UX02: content scroll offset for labelled captures that show a part of a long page (shot struct unchanged) */
+static float selftest_scroll(const char *label) {
+    if (!label) return 0.0f;
+    if (!strcmp(label, "LIB-01-kit")) return 1350.0f;
+    if (!strcmp(label, "LIB-01-kit-compact")) return 5000.0f;   /* clamps to the end of the page */
+    return 0.0f;
+}
+
 static void selftest_step(bb_shell *sh, cui_app *app, selftest_cap *c, int frames_run) {
     const selftest_shot *s;
     bbf_error e;
@@ -1004,6 +1047,7 @@ static void selftest_step(bb_shell *sh, cui_app *app, selftest_cap *c, int frame
     bb_ui_state_set_locale(sh->st, s->fa ? BBF_LOCALE_FA : BBF_LOCALE_EN);
     sh->st->sidebar_collapsed = s->collapsed;
     bb_overlay_set(sh, s->jobs ? BB_OV_JOBS : BB_OV_NONE, 0);
+    cui_scroll_to(sh->ui, "content", selftest_scroll(s->label));   /* every shot sets it: 0 returns to the top */
 }
 
 /* returns 1 when the self-test is finished */
@@ -1032,6 +1076,9 @@ static int selftest_after(bb_shell *sh, cui_app *app, selftest_cap *c) {
         c->frame = 0;
         return c->shot >= SELFTEST_SHOTS;
     }
+    /* BB-UX02: re-apply the capture scroll once the new page has laid out (a scroll set on the navigation frame is
+     * clamped to the previous page's height) */
+    if (c->frame == 8) cui_scroll_to(sh->ui, "content", selftest_scroll(s->label));
     if (++c->frame < SELFTEST_SETTLE) return 0;
     dd = cui_get_draw_data(cui_app_ui(app));
     if (dd && dd->width_px > 0 && dd->height_px > 0) {

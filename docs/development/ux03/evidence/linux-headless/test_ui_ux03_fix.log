@@ -1,0 +1,76 @@
+ux03: NAV en-dark 1280x720 expanded          Packages  focus="Packages" row y=571.0..611.0 viewport y=62.0..615.3 window_h=720 IN-VIEW
+ux03: NAV en-dark 1280x720 expanded          Settings  focus="Settings" row y=575.0..615.0 viewport y=62.0..615.3 window_h=720 IN-VIEW
+ux03: NAV en-dark 1280x720 expanded          Overview  focus="Overview" row y=62.0..102.0 viewport y=62.0..615.3 window_h=720 IN-VIEW
+ux03: NAV en-dark 1280x720 expanded          Settings  focus="Settings" row y=575.0..615.0 viewport y=62.0..615.3 window_h=720 IN-VIEW
+ux03: NAV en-dark 1280x720 expanded          wheel-up  focus="Settings" row y 575.0 -> 753.0 (must move down, not snap back)
+ux03: NAV en-dark 1280x720 expanded          click     Calendar row y 272.0 -> 272.0, reveals 46 -> 46
+ux03: NAV en-dark 1280x720 collapsed-rail    Settings  focus="Settings" row y=616.0..656.0 viewport y=62.0..656.0 window_h=720 IN-VIEW
+ux03: NAV en-dark 1280x720 DIR-03-rail       Packages  focus="Packages" row y=612.0..652.0 viewport y=62.0..656.0 window_h=720 IN-VIEW
+ux03: NAV en-dark 1280x720 DIR-03-rail       Settings  focus="Settings" row y=616.0..656.0 viewport y=62.0..656.0 window_h=720 IN-VIEW
+ux03: NAV en-dark 1366x768 expanded          Packages  focus="Packages" row y=619.0..659.0 viewport y=62.0..663.3 window_h=768 IN-VIEW
+ux03: NAV en-dark 1366x768 expanded          Settings  focus="Settings" row y=623.0..663.0 viewport y=62.0..663.3 window_h=768 IN-VIEW
+ux03: NTC en-dark SET-05 button "Export redacted logs" present; focusable named "No update to describe": none; "Not recorded in this version": none
+ux03: NTC en-dark SET-05 focusable=29 unnamed=0
+ux03: NTC en-dark LIB-01 action "Retry" present; group "Interrupted" present
+ux03: NTC en-dark HOME-01 control renamed by a region notice: none
+ux03: NTC en probe control "Probe save" keeps its name; control named "Probe notice compact": none; own text element: yes
+ux03: NTC en probe control "Probe next" keeps its name; control named "Probe notice framed": none; own text element: yes
+ux03: NTC en probe control "Probe apply" keeps its name; control named "Probe notice action": none; own group element: yes
+ux03: NTC en probe control "Probe open" keeps its name; control named "Probe region notice": none; own text element: yes
+ux03: NTC en probe control "Probe close" keeps its name; control named "Probe region two notice": none; own text element: yes
+ux03: NAV en-light 1280x720 expanded         Packages  focus="Packages" row y=571.0..611.0 viewport y=62.0..615.3 window_h=720 IN-VIEW
+ux03: NAV en-light 1280x720 expanded         Settings  focus="Settings" row y=575.0..615.0 viewport y=62.0..615.3 window_h=720 IN-VIEW
+ux03: NAV en-light 1280x720 expanded         Overview  focus="Overview" row y=62.0..102.0 viewport y=62.0..615.3 window_h=720 IN-VIEW
+ux03: NAV en-light 1280x720 expanded         Settings  focus="Settings" row y=575.0..615.0 viewport y=62.0..615.3 window_h=720 IN-VIEW
+ux03: NAV en-light 1280x720 expanded         wheel-up  focus="Settings" row y 575.0 -> 753.0 (must move down, not snap back)
+ux03: NAV en-light 1280x720 expanded         click     Calendar row y 272.0 -> 272.0, reveals 134 -> 134
+ux03: NAV en-light 1280x720 collapsed-rail   Settings  focus="Settings" row y=616.0..656.0 viewport y=62.0..656.0 window_h=720 IN-VIEW
+ux03: NAV en-light 1280x720 DIR-03-rail      Packages  focus="Packages" row y=612.0..652.0 viewport y=62.0..656.0 window_h=720 IN-VIEW
+ux03: NAV en-light 1280x720 DIR-03-rail      Settings  focus="Settings" row y=616.0..656.0 viewport y=62.0..656.0 window_h=720 IN-VIEW
+ux03: NAV en-light 1366x768 expanded         Packages  focus="Packages" row y=619.0..659.0 viewport y=62.0..663.3 window_h=768 IN-VIEW
+ux03: NAV en-light 1366x768 expanded         Settings  focus="Settings" row y=623.0..663.0 viewport y=62.0..663.3 window_h=768 IN-VIEW
+ux03: NTC en-light SET-05 button "Export redacted logs" present; focusable named "No update to describe": none; "Not recorded in this version": none
+ux03: NTC en-light SET-05 focusable=29 unnamed=0
+ux03: NTC en-light LIB-01 action "Retry" present; group "Interrupted" present
+ux03: NTC en-light HOME-01 control renamed by a region notice: none
+ux03: NAV fa-dark 1280x720 expanded          Packages  focus="بسته‌ها" row y=571.0..611.0 viewport y=62.0..615.3 window_h=720 IN-VIEW
+ux03: NAV fa-dark 1280x720 expanded          Settings  focus="تنظیمات" row y=575.0..615.0 viewport y=62.0..615.3 window_h=720 IN-VIEW
+ux03: NAV fa-dark 1280x720 expanded          Overview  focus="نمای کلی" row y=62.0..102.0 viewport y=62.0..615.3 window_h=720 IN-VIEW
+ux03: NAV fa-dark 1280x720 expanded          Settings  focus="تنظیمات" row y=575.0..615.0 viewport y=62.0..615.3 window_h=720 IN-VIEW
+ux03: NAV fa-dark 1280x720 expanded          wheel-up  focus="تنظیمات" row y 575.0 -> 753.0 (must move down, not snap back)
+ux03: NAV fa-dark 1280x720 expanded          click     Calendar row y 272.0 -> 272.0, reveals 222 -> 222
+ux03: NAV fa-dark 1280x720 collapsed-rail    Settings  focus="تنظیمات" row y=616.0..656.0 viewport y=62.0..656.0 window_h=720 IN-VIEW
+ux03: NAV fa-dark 1280x720 DIR-03-rail       Packages  focus="بسته‌ها" row y=612.0..652.0 viewport y=62.0..656.0 window_h=720 IN-VIEW
+ux03: NAV fa-dark 1280x720 DIR-03-rail       Settings  focus="تنظیمات" row y=616.0..656.0 viewport y=62.0..656.0 window_h=720 IN-VIEW
+ux03: NAV fa-dark 1366x768 expanded          Packages  focus="بسته‌ها" row y=619.0..659.0 viewport y=62.0..663.3 window_h=768 IN-VIEW
+ux03: NAV fa-dark 1366x768 expanded          Settings  focus="تنظیمات" row y=623.0..663.0 viewport y=62.0..663.3 window_h=768 IN-VIEW
+ux03: NTC fa-dark SET-05 button "خروجی گزارش‌های پاک‌سازی‌شده" present; focusable named "به‌روزرسانی‌ای برای توضیح نیست": none; "در این نسخه ثبت نمی‌شود": none
+ux03: NTC fa-dark SET-05 focusable=29 unnamed=0
+ux03: NTC fa-dark LIB-01 action "تلاش دوباره" present; group "متوقف شد" present
+ux03: NTC fa-dark HOME-01 control renamed by a region notice: none
+ux03: NTC fa probe control "Probe save" keeps its name; control named "Probe notice compact": none; own text element: yes
+ux03: NTC fa probe control "Probe next" keeps its name; control named "Probe notice framed": none; own text element: yes
+ux03: NTC fa probe control "Probe apply" keeps its name; control named "Probe notice action": none; own group element: yes
+ux03: NTC fa probe control "Probe open" keeps its name; control named "Probe region notice": none; own text element: yes
+ux03: NTC fa probe control "Probe close" keeps its name; control named "Probe region two notice": none; own text element: yes
+ux03: NAV fa-light 1280x720 expanded         Packages  focus="بسته‌ها" row y=571.0..611.0 viewport y=62.0..615.3 window_h=720 IN-VIEW
+ux03: NAV fa-light 1280x720 expanded         Settings  focus="تنظیمات" row y=575.0..615.0 viewport y=62.0..615.3 window_h=720 IN-VIEW
+ux03: NAV fa-light 1280x720 expanded         Overview  focus="نمای کلی" row y=62.0..102.0 viewport y=62.0..615.3 window_h=720 IN-VIEW
+ux03: NAV fa-light 1280x720 expanded         Settings  focus="تنظیمات" row y=575.0..615.0 viewport y=62.0..615.3 window_h=720 IN-VIEW
+ux03: NAV fa-light 1280x720 expanded         wheel-up  focus="تنظیمات" row y 575.0 -> 753.0 (must move down, not snap back)
+ux03: NAV fa-light 1280x720 expanded         click     Calendar row y 272.0 -> 272.0, reveals 310 -> 310
+ux03: NAV fa-light 1280x720 collapsed-rail   Settings  focus="تنظیمات" row y=616.0..656.0 viewport y=62.0..656.0 window_h=720 IN-VIEW
+ux03: NAV fa-light 1280x720 DIR-03-rail      Packages  focus="بسته‌ها" row y=612.0..652.0 viewport y=62.0..656.0 window_h=720 IN-VIEW
+ux03: NAV fa-light 1280x720 DIR-03-rail      Settings  focus="تنظیمات" row y=616.0..656.0 viewport y=62.0..656.0 window_h=720 IN-VIEW
+ux03: NAV fa-light 1366x768 expanded         Packages  focus="بسته‌ها" row y=619.0..659.0 viewport y=62.0..663.3 window_h=768 IN-VIEW
+ux03: NAV fa-light 1366x768 expanded         Settings  focus="تنظیمات" row y=623.0..663.0 viewport y=62.0..663.3 window_h=768 IN-VIEW
+ux03: NTC fa-light SET-05 button "خروجی گزارش‌های پاک‌سازی‌شده" present; focusable named "به‌روزرسانی‌ای برای توضیح نیست": none; "در این نسخه ثبت نمی‌شود": none
+ux03: NTC fa-light SET-05 focusable=29 unnamed=0
+ux03: NTC fa-light LIB-01 action "تلاش دوباره" present; group "متوقف شد" present
+ux03: NTC fa-light HOME-01 control renamed by a region notice: none
+ux03: THB default 9:16 w200 box 184.00x220.80 img 184.00x220.80 (img h/w 1.2000)
+ux03: THB full    9:16 w200 box 184.00x327.11 img 184.00x327.11 (img h/w 1.7778)
+ux03: THB full+fixed 9:16 w200 h220.80 box 184.00x220.80 img 124.20x220.80 (img h/w 1.7778)
+ux03: THB LIB-01 default tile 200.0x415.9 at y 194.4, full 9:16 tile 200.0x415.9 at y 194.4
+PASS test_ui_ux03: 233 passed, 0 failed
+rc=0

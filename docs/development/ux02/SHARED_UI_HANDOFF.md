@@ -86,3 +86,14 @@ Owner notes added at integration (details in `PROMOTION_RECORD.md`):
   Split overlapping timeline blocks into separate tracks (O-2). Re-check crumb navigation timing on adoption (O-3).
   #86 integration keeps one editor-rail mechanism (L-3, QA03-F2).
 - Calendar #87 (already integrated): the `bb_layout_calendar_month_fits` row is optional; Calendar's own equal thresholds stand (O-4).
+
+## BB-UX03 update (finite shared corrections, Draft PR #126 — candidate, not yet integrated)
+
+- **L-1 / L-1b:** `bb_capability_notice` and `bb_region_unavailable` now own their accessible element (Text, or Group when
+  the notice holds an action or Details; region = Group named by its title). The "keep an id'd anchor before the notice"
+  note above stays valid until the owner meets the removal conditions in `docs/development/ux03/MIGRATION.md` §2.
+- **L-2:** `bb_thumb` gains `frame = BB_THUMB_FRAME_FULL_9_16` and `frame_height` (appended fields, zero = unchanged).
+  Director #86 / Subtitle #93 may replace their own uncropped 9:16 cards with it in their branches (MIGRATION §3).
+- **L-4 (new, closed by the shell):** keyboard focus on a sidebar row reveals it inside the module list (Packages and
+  Settings at 1280×720). No consumer action.
+Register rows: `PROMOTION_RECORD.md` § "Obligation register update — BB-UX03".

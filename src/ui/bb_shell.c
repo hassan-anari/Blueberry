@@ -439,7 +439,7 @@ static void sidebar(bb_shell *sh) {
                 }
             }
         }
-        nav_reveal(sh);
+        (void)nav_reveal;   /* BB-UX03 NEGATIVE CONTROL (branch ux/ux03-negctl only): sidebar keyboard reveal disabled */
         cui_gap(ui, 8);
         /* Phase 03: the open workspace and brand (real identity from the live context), local/online and sync state;
          * the switcher opens AUTH-03 */

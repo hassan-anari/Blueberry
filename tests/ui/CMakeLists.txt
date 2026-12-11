@@ -33,6 +33,9 @@ if(BB_UI_NATIVE)
   target_compile_definitions(test_ui_ux03 PRIVATE BB_UI_EVIDENCE="${BB_UI_EVIDENCE}")
   target_link_libraries(test_ui_ux03 PRIVATE cui::cui)
   set_tests_properties(test_ui_ux03 PROPERTIES TIMEOUT 300)
+  # BB-UX03 NEGATIVE CONTROL (branch ux/ux03-negctl only): the fixes are disabled, so this test is expected to FAIL;
+  # WILL_FAIL lets CTest continue to the native self-test, whose UX03 checks must FAIL on this branch
+  set_tests_properties(test_ui_ux03 PROPERTIES WILL_FAIL TRUE)
   bb_add_test(test_ui_a11y ui test_ui_a11y.c)
   target_compile_definitions(test_ui_a11y PRIVATE BB_UI_EVIDENCE="${BB_UI_EVIDENCE}")
   target_link_libraries(test_ui_a11y PRIVATE cui::cui)

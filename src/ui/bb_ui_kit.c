@@ -99,8 +99,9 @@ bool bb_capability_notice(bb_shell *sh, const char *id, const bb_notice *n) {
     }
     /* a notice with a control inside (action, Details) is a named group that keeps its controls reachable; a plain
      * notice is one text element: name = title, value = the sentence */
-    bb_a11y(sh, nid, (n->action || (!n->compact && n->status != BBF_OK)) ? CUI_A11Y_GROUP : CUI_A11Y_TEXT, n->title,
-            n->body ? n->body : "", 0);
+    /* BB-UX03 NEGATIVE CONTROL (branch ux/ux03-negctl only): the baseline annotation of "the previous component" */
+    (void)nid;
+    bb_a11y(sh, 0, CUI_A11Y_TEXT, n->title, n->body ? n->body : "", 0);
     cui_pop_id(ui);
     return hit;
 }
@@ -119,7 +120,7 @@ bool bb_region_unavailable(bb_shell *sh, const char *id, const char *title, cons
         hit = bb_capability_notice(sh, "region", &c);
     }
     bb_panel_end(sh);
-    bb_a11y(sh, rid, CUI_A11Y_GROUP, title ? title : "", "", 0);
+    (void)rid;   /* BB-UX03 NEGATIVE CONTROL (branch ux/ux03-negctl only): the region frame is not a named group */
     cui_pop_id(sh->ui);
     return hit;
 }

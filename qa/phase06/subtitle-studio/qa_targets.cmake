@@ -1,9 +1,10 @@
-# PH06-SS-QA01 independent probe target (appended to tests/subtitle_studio/ss_targets.cmake in the QA workflow only)
+# PH06-SS-QA02 independent probe target (appended to tests/subtitle_studio/ss_targets.cmake in the QA workflow only;
+# same include/link set as the author's ss_studio_ui target @ 82f1c41e)
 if(TARGET bbf_app)
   add_executable(qa_ss_probe EXCLUDE_FROM_ALL "${CMAKE_SOURCE_DIR}/qa/phase06/subtitle-studio/qa_ss_probe.c" "${CMAKE_SOURCE_DIR}/src/app/bbf_pkg_gate.c")
   set_target_properties(qa_ss_probe PROPERTIES C_STANDARD 99 C_STANDARD_REQUIRED ON)
-  target_include_directories(qa_ss_probe PRIVATE "${CMAKE_SOURCE_DIR}/src/ui" "${CMAKE_SOURCE_DIR}/tests/ui" "${CMAKE_SOURCE_DIR}/tests/contract")
-  target_link_libraries(qa_ss_probe PRIVATE bbf_app bb_ui bb_storage bb_packages bbf_core cui::cui bb_dep_cjson)
+  target_include_directories(qa_ss_probe PRIVATE "${CMAKE_SOURCE_DIR}/src/ui" "${CMAKE_SOURCE_DIR}/tests/ui" "${CMAKE_SOURCE_DIR}/tests/contract" "${CMAKE_SOURCE_DIR}/src/storage")
+  target_link_libraries(qa_ss_probe PRIVATE bbf_app bb_ui bb_storage bb_packages bbf_core cui::cui bb_dep_cjson bbf_sqlite3)
   if(WIN32)
     target_compile_definitions(qa_ss_probe PRIVATE BB_UI_WIN32=1)
     target_link_libraries(qa_ss_probe PRIVATE shell32)

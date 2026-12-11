@@ -1,0 +1,265 @@
+name: qa-phase06-subtitle-studio-qa02
+# PH06-SS-QA02 (independent final delta acceptance, PR #93): runs the author's functional suite UNCHANGED and the QA01
+# probe (reused; Q050 adapted to the I02 M2 accessible name; new mode "delta" = MA-06 consumer requirements) on
+# (1) the exact final candidate 82f1c41e and (2) a QA compatibility merge of the candidate with the LATEST promoted
+# baseline phase03/integration 07efc78e: two additive conflicts (src/ui/CMakeLists.txt, src/ui/bb_shell.c) resolved by
+# keeping both sides (qa_union_merge.py, recorded) - QA-only, never pushed to #93.
+# Canonical bb.subtitle 1.1.0 / bb.tpl.core 1.0.0 / font.base 1.0.0 bytes of artifact 16424446582 (not expired), verified,
+# never rebuilt. No product change, no release, no merge.
+on:
+  workflow_dispatch:
+  push:
+    branches: [phase06/qa-subtitle-studio-qa02]
+    paths:
+      - "qa/phase06/subtitle-studio/**"
+      - ".github/workflows/qa-phase06-subtitle-studio-qa02.yml"
+
+concurrency:
+  group: qa-phase06-subtitle-studio-qa02-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  PYTHONIOENCODING: utf-8
+  PYTHONUTF8: "1"
+  CANON_RUN: "48585974197"
+  CANON_ARTIFACT: "16424446582"
+  CANON_HEAD: 5a83c716fcfbb142a3f01d8df75b3754bb35872c
+  CANON_ZIP_SHA256: d92e35132517f2d31dd26b2baf16fdc92912eb5e7550705433d9ea99815622f2
+  ENGINE_ZIP_SHA256: ac5dd6362a06e67d1817166875076365976fe56e05cfaaf6e01e03bb2fe710c9
+  ENGINE_MANIFEST_SHA256: d30b47065721ad31a2bf21c74aa9eb5aea2961966918a2f2ecd566229440317b
+  ENGINE_DLL_SHA256: 05a79857dc848f5dd7af2358e50ebe8d98da14d1cec2ede52e772692ebc3afc3
+  TPL_ZIP_SHA256: e34e7d08c07fb177e8ade83a1ed1ca55b8c1879d64eb1016a4407e39c3995fc4
+  TPL_MANIFEST_SHA256: e3a06a25001244317918fef3344483004ac248ba2c92d48fdd878f2cf204fcc3
+  FONT_ZIP_SHA256: 6a8db242ca1a9163263ace6a044e36a44bef5c949b41e825391012696b2faa61
+  FONT_MANIFEST_SHA256: 0993ecd5567fa1cab7ec78bba1690c9bad04d50473466776f3652acd547c9ff3
+  TEST_KEY_ID: test-bb-subtitle-ci
+
+  CANDIDATE: 82f1c41ea6769988c2f8277535eefd10adf5f754
+  BASELINE: 07efc78e0d7be1c0dbd6c9ae888a927cd960dd91
+jobs:
+  kit:
+    name: Canonical kit (artifact 16424446582, identities verified, no rebuild; samples from candidate 82f1c41e)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          ref: ${{ env.CANDIDATE }}
+      - name: Download the canonical accepted artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p kit-ev
+          H=(-H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" -H "X-GitHub-Api-Version: 2022-11-28")
+          curl -fsSL "${H[@]}" "https://api.github.com/repos/${{ github.repository }}/actions/artifacts/$CANON_ARTIFACT" | tee kit-ev/artifact_meta.json
+          python3 - <<'EOF'
+          import json, os, sys
+          m = json.load(open("kit-ev/artifact_meta.json"))
+          ok = (m["workflow_run"]["id"] == int(os.environ["CANON_RUN"]) and m["workflow_run"]["head_sha"] == os.environ["CANON_HEAD"]
+                and not m["expired"] and m["digest"] == "sha256:" + os.environ["CANON_ZIP_SHA256"])
+          print("artifact_meta run=%s head=%s expired=%s digest=%s -> %s" % (m["workflow_run"]["id"], m["workflow_run"]["head_sha"], m["expired"], m["digest"], "OK" if ok else "MISMATCH"))
+          sys.exit(0 if ok else 1)
+          EOF
+          curl -fsSL "${H[@]}" -o canon.zip "https://api.github.com/repos/${{ github.repository }}/actions/artifacts/$CANON_ARTIFACT/zip"
+          echo "$CANON_ZIP_SHA256  canon.zip" | sha256sum -c - | tee kit-ev/identity.txt
+      - name: Verify package, manifest, signature and DLL identities (exact accepted bytes)
+        run: |
+          set -euo pipefail
+          mkdir -p canon && unzip -q canon.zip -d canon
+          P=canon/dist/packages
+          {
+            echo "$ENGINE_ZIP_SHA256  $P/bb.subtitle-1.1.0.zip"
+            echo "$ENGINE_MANIFEST_SHA256  $P/bb.subtitle-1.1.0.manifest.json"
+            echo "$TPL_ZIP_SHA256  $P/bb.tpl.core-1.0.0.zip"
+            echo "$TPL_MANIFEST_SHA256  $P/bb.tpl.core-1.0.0.manifest.json"
+            echo "$FONT_ZIP_SHA256  $P/font.base-1.0.0.zip"
+            echo "$FONT_MANIFEST_SHA256  $P/font.base-1.0.0.manifest.json"
+          } > expect.sha256
+          sha256sum -c expect.sha256 | tee -a kit-ev/identity.txt
+          # every published file (signatures included) equals the accepted run's own SHA256SUMS
+          (cd $P && for f in *; do grep -q "^$(sha256sum "$f" | cut -d' ' -f1)  import/$f\$" ../../evidence/SHA256SUMS.txt || { echo "::error::$f not in the accepted SHA256SUMS"; exit 1; }; echo "accepted_sums $f OK"; done) | tee -a kit-ev/identity.txt
+          dll=$(unzip -p $P/bb.subtitle-1.1.0.zip bb_subtitle.dll | sha256sum | cut -d' ' -f1)
+          echo "bb_subtitle.dll (inside bb.subtitle-1.1.0.zip) $dll expected $ENGINE_DLL_SHA256" | tee -a kit-ev/identity.txt
+          test "$dll" = "$ENGINE_DLL_SHA256"
+          grep -q "^$ENGINE_DLL_SHA256 \*build-sub/bb_subtitle.dll" canon/evidence/artifact_sha256.txt
+          python3 -c "import json,sys;k=json.load(open('canon/evidence/test_key.json'));print('test_key',k['key_id']);sys.exit(0 if k['key_id']==sys.argv[1] else 1)" "$TEST_KEY_ID" | tee -a kit-ev/identity.txt
+      - name: Kit = canonical packages + TEST key + samples (make_kit_samples.py, hash-pinned contract toolchain)
+        run: |
+          set -euo pipefail
+          python3 -m venv .venv
+          .venv/bin/pip install --disable-pip-version-check --no-deps --require-hashes --only-binary=:all: -r tools/contracts/requirements.txt
+          mkdir -p kit/packages
+          cp canon/dist/packages/* kit/packages/
+          cp canon/evidence/test_key.json kit/
+          .venv/bin/python tests/subtitle_studio/make_kit_samples.py kit/samples
+          (cd kit && find . -type f | sort | xargs sha256sum) | tee kit-ev/kit_sha256.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        with:
+          name: qa02-ss-kit-${{ github.run_attempt }}
+          path: kit/
+          if-no-files-found: error
+          retention-days: 30
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: qa02-ss-kit-evidence-${{ github.run_attempt }}
+          path: kit-ev/
+          retention-days: 30
+
+  windows-x64:
+    name: QA ${{ matrix.target }} - author suite unchanged + independent probe (Windows x64, real host)
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: candidate
+            ref: 82f1c41ea6769988c2f8277535eefd10adf5f754
+          - target: merged-latest
+            ref: 82f1c41ea6769988c2f8277535eefd10adf5f754
+    needs: kit
+    runs-on: windows-2025
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - name: Git line endings
+        shell: pwsh
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          ref: ${{ matrix.ref }}
+          fetch-depth: 0
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          path: qa-src
+          fetch-depth: 1
+      - name: Source SHA
+        shell: pwsh
+        run: |
+          $sha = (git rev-parse HEAD).Trim()
+          if ($sha.Length -ne 40) { throw "bad SHA $sha" }
+          "BB_SHA=$sha" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
+        with:
+          name: qa02-ss-kit-${{ github.run_attempt }}
+          path: kit
+      - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c   # v2.34.0 (same pin as phase03-build)
+        with:
+          msystem: UCRT64
+          release: true
+          update: false
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: msys2-pkg-cache
+          key: msys2-ucrt64-${{ hashFiles('tools/ci/msys2-ucrt64.lock') }}
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: deps-cache
+          key: bb-deps-${{ hashFiles('cmake/BBDepsLock.cmake') }}
+      - name: Locked toolchain + kit identities re-verified on the Windows host
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          bash tools/ci/msys2_install_locked.sh tools/ci/msys2-ucrt64.lock msys2-pkg-cache 2>&1 | tail -3 | tee evidence/toolchain_install.txt
+          { echo "source_sha=$BB_SHA"; echo "runner=windows-2025 msystem=$MSYSTEM"; gcc --version | head -1; cmake --version | head -1; echo "ninja $(ninja --version)"; } | tee evidence/toolchain.txt
+          P=kit/packages
+          {
+            echo "$ENGINE_ZIP_SHA256  $P/bb.subtitle-1.1.0.zip"
+            echo "$ENGINE_MANIFEST_SHA256  $P/bb.subtitle-1.1.0.manifest.json"
+            echo "$TPL_ZIP_SHA256  $P/bb.tpl.core-1.0.0.zip"
+            echo "$TPL_MANIFEST_SHA256  $P/bb.tpl.core-1.0.0.manifest.json"
+            echo "$FONT_ZIP_SHA256  $P/font.base-1.0.0.zip"
+            echo "$FONT_MANIFEST_SHA256  $P/font.base-1.0.0.manifest.json"
+          } | sha256sum -c - | tee evidence/kit_identity.txt
+          dll=$(unzip -p $P/bb.subtitle-1.1.0.zip bb_subtitle.dll | sha256sum | cut -d' ' -f1)
+          echo "bb_subtitle.dll $dll expected $ENGINE_DLL_SHA256" | tee -a evidence/kit_identity.txt
+          test "$dll" = "$ENGINE_DLL_SHA256"
+      - name: Target identity (candidate = exact final executable; merged-latest = QA union merge with phase03/integration 07efc78e)
+        shell: bash   # Git Bash: git + the runner's Python (not in the MSYS2 shell)
+        run: |
+          set -euo pipefail
+          git config --global --add safe.directory '*'
+          mkdir -p evidence
+          test "$(git rev-parse HEAD)" = "$CANDIDATE"
+          if [ "${{ matrix.target }}" = merged-latest ]; then
+            git fetch -q origin "$BASELINE"
+            git -c user.email=qa@local -c user.name=qa02 merge --no-ff --no-commit "$BASELINE" > evidence/merge.txt 2>&1 || true
+            cat evidence/merge.txt
+            git diff --name-only --diff-filter=U | tee evidence/merge_conflicts.txt
+            python qa-src/qa/phase06/subtitle-studio/qa_union_merge.py | tee -a evidence/merge.txt
+            git add -A src/ui/CMakeLists.txt src/ui/bb_shell.c
+            test -z "$(git diff --name-only --diff-filter=U)"
+            python -c "import json;[json.load(open(f,encoding='utf-8')) for f in ('assets/i18n/en.json','assets/i18n/fa.json')];print('i18n json ok')" | tee -a evidence/merge.txt
+            git diff --cached "$CANDIDATE" -- src/ui/CMakeLists.txt src/ui/bb_shell.c > evidence/union_resolution.diff
+          fi
+          { echo "target=${{ matrix.target }}"; echo "candidate=$(git rev-parse HEAD)"; echo "baseline=$BASELINE"; echo "index_tree=$(git write-tree)"; } | tee evidence/target_identity.txt
+      - name: Add the QA probe target (tests only; recorded) - probe helper lines verbatim from the suite
+        run: |
+          set -euo pipefail
+          export PATH="$PATH:/c/Program Files/Git/cmd"
+          mkdir -p qa/phase06/subtitle-studio
+          cp qa-src/qa/phase06/subtitle-studio/qa_ss_probe.c qa/phase06/subtitle-studio/
+          sed -n 2,291p qa/phase06/subtitle-studio/qa_ss_probe.c > "$RUNNER_TEMP/a.c"; sed -n 1,290p tests/subtitle_studio/ss_studio_ui.c > "$RUNNER_TEMP/b.c"
+          git diff --no-index --exit-code "$RUNNER_TEMP/a.c" "$RUNNER_TEMP/b.c"   # no diffutils in the MSYS2 shell
+          echo "probe helpers identical to tests/subtitle_studio/ss_studio_ui.c lines 1-290" | tee evidence/qa_adaptation.txt
+          cat qa-src/qa/phase06/subtitle-studio/qa_targets.cmake >> tests/subtitle_studio/ss_targets.cmake
+          git diff -- tests | tee -a evidence/qa_adaptation.txt
+          sha256sum qa/phase06/subtitle-studio/qa_ss_probe.c | tee -a evidence/qa_adaptation.txt
+      - name: Configure + build (engineering configuration, warnings as errors, same flags as the author workflow)
+        run: |
+          set -euo pipefail
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBB_WERROR=ON -DBB_FETCH_DEPS=ON -DBB_BUILD_TESTS=ON \
+            -DBB_ASSERTS=OFF -DBB_FAULT_INJECTION=OFF -DBB_ENG_SUBTITLE_STUDIO=ON -DBB_DEPS_DIR="$PWD/deps-cache" \
+            -DBB_SOURCE_SHA=$BB_SHA -DCMAKE_EXE_LINKER_FLAGS="-static" 2>&1 | tee evidence/configure.log
+          cmake --build build --target blueberry ss_studio_ui qa_ss_probe -j4 2>&1 | tee evidence/build.log
+          cp build/stage/Blueberry/BUILD_CONFIG.txt evidence/build_config.txt
+      - name: Author suite ss_studio_ui (unchanged)
+        id: suite
+        continue-on-error: true
+        run: |
+          ROOT="$RUNNER_TEMP/ss-root پوشه"
+          rm -rf "$ROOT" ss-ev; mkdir -p ss-ev
+          set +e
+          ./build/ss_studio_ui.exe "$(cygpath -w "$ROOT")" "$(cygpath -w "$PWD/kit")" "$(cygpath -w "$PWD/ss-ev")" > evidence/ss_studio_ui_console.txt 2>&1
+          rc=$?
+          set -e
+          echo "ss_studio_ui_exit=$rc" | tee -a evidence/ss_studio_ui_console.txt
+          echo "case_pass=$(grep -c '^CASE .* PASS' evidence/ss_studio_ui_console.txt) case_fail=$(grep -c '^CASE .* FAIL' evidence/ss_studio_ui_console.txt)" | tee evidence/ss_summary.txt
+          grep -E '^(PASS|FAIL) ss_studio_ui' evidence/ss_studio_ui_console.txt | tee -a evidence/ss_summary.txt
+          grep '^CASE .* FAIL' evidence/ss_studio_ui_console.txt || true
+          test $rc -eq 0
+      - name: Independent probe - process 1 (run) then process 2 (reopen after restart)
+        id: probe
+        continue-on-error: true
+        run: |
+          ROOT="$RUNNER_TEMP/qa-root پوشه"
+          rm -rf "$ROOT" qa-ev; mkdir -p qa-ev
+          set +e
+          ./build/qa_ss_probe.exe "$(cygpath -w "$ROOT")" "$(cygpath -w "$PWD/kit")" "$(cygpath -w "$PWD/qa-ev")" run > evidence/qa_probe_run.txt 2>&1; r1=$?
+          ./build/qa_ss_probe.exe "$(cygpath -w "$ROOT")" "$(cygpath -w "$PWD/kit")" "$(cygpath -w "$PWD/qa-ev")" reopen > evidence/qa_probe_reopen.txt 2>&1; r2=$?
+          DROOT="$RUNNER_TEMP/qa-delta پوشه"; rm -rf "$DROOT"; mkdir -p qa-ev-delta
+          ./build/qa_ss_probe.exe "$(cygpath -w "$DROOT")" "$(cygpath -w "$PWD/kit")" "$(cygpath -w "$PWD/qa-ev-delta")" delta > evidence/qa_probe_delta.txt 2>&1; r3=$?
+          set -e
+          cat evidence/qa_probe_run.txt evidence/qa_probe_reopen.txt evidence/qa_probe_delta.txt | grep -E '^CASE|^(PASS|FAIL) qa_ss_probe|^INFO' | head -500
+          echo "run_exit=$r1 reopen_exit=$r2 delta_exit=$r3" | tee evidence/qa_probe_summary.txt
+          cat evidence/qa_probe_run.txt evidence/qa_probe_reopen.txt evidence/qa_probe_delta.txt | grep -c '^CASE .* PASS' | sed 's/^/case_pass=/' | tee -a evidence/qa_probe_summary.txt
+          cat evidence/qa_probe_run.txt evidence/qa_probe_reopen.txt evidence/qa_probe_delta.txt | grep -E '^CASE .* (FAIL|FINDING)' | tee -a evidence/qa_probe_summary.txt || true
+          test $r1 -eq 0 -a $r2 -eq 0 -a $r3 -eq 0
+      - name: Outcomes
+        if: always()
+        run: printf "suite=%s\nprobe=%s\n" "${{ steps.suite.outcome }}" "${{ steps.probe.outcome }}" | tee evidence/step_outcomes.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: qa-ss02-evidence-${{ matrix.target }}-${{ github.run_attempt }}
+          path: |
+            evidence/
+            qa-ev/
+            qa-ev-delta/
+          retention-days: 30

@@ -1,4 +1,4 @@
-/* PH06-SS-QA01 qa_ss_probe.c — lines 1-208 copied verbatim from tests/subtitle_studio/ss_studio_ui.c @ 08eb3b8779d23063ad02490daf77a6ee2016b2ff */
+/* PH06-SS-QA02 qa_ss_probe.c — lines 2-291 copied verbatim from tests/subtitle_studio/ss_studio_ui.c @ 82f1c41ea6769988c2f8277535eefd10adf5f754 (lines 1-290) */
 #if !defined(_WIN32) && !defined(_POSIX_C_SOURCE)
 #define _POSIX_C_SOURCE 200809L
 #endif
@@ -31,7 +31,9 @@
 #include "bbf/bbf_storage.h"
 #include "bbf/bbf_storage_ext.h"
 #include "bbf/bbf_storage_sync.h"
+#include "bb_stg_policy.h"          /* storage-private stage walk + approval (test fixture only, as tests/storage do) */
 #include <cJSON.h>
+#include <sqlite3.h>
 #include <cui/cui_render.h>
 #include <math.h>
 #include <stdarg.h>
@@ -147,9 +149,10 @@ static int reveal(const char *name) {
     cui_rect r = { 0, 0, 0, 0 }; int k; cui_ctx *ui = tk_ui(g_sh); cui_vec2 vs = cui_viewport_size(ui);
     for (k = 0; k < 60; k++) {
         if (tk_find(g_sh, name, &r) < 0) return 0;
-        if (r.y >= 0 && r.y + r.h <= vs.y - 4) return 1;
-        cui_input_mouse_move(ui, r.x + r.w / 2 > 0 ? r.x + r.w / 2 : vs.x - 180, vs.y * 0.6f); tk_frames(g_sh, 1);
-        cui_input_scroll(ui, 0, r.y + r.h > vs.y ? -2.0f : 2.0f); tk_frames(g_sh, 4);
+        /* the inspector's visible band ends above the full-width timeline (~200 px at the bottom of SUB-02) */
+        if (r.y >= 80 && r.y + r.h <= vs.y - 230) return 1;
+        cui_input_mouse_move(ui, r.x + r.w / 2 > 0 ? r.x + r.w / 2 : vs.x - 180, vs.y * 0.45f); tk_frames(g_sh, 1);
+        cui_input_scroll(ui, 0, r.y + r.h > vs.y - 230 ? -2.0f : 2.0f); tk_frames(g_sh, 4);
     }
     return 0;
 }
@@ -204,23 +207,107 @@ static int file_has(const char *path, const char *needle) {
     bbf_free(t);
     return r;
 }
+/* ---- real storage failure boundaries (I02 QF-3): a second SQLite connection to the workspace database installs a
+ * trigger that makes the store's own INSERT/UPDATE fail inside its transaction (no product test hook exists) */
+static int sql_exec(bbf_store *s, const char *sql) {
+    sqlite3 *db = NULL; char *err = NULL; int rc = sqlite3_open(bbf_store_db_path(s), &db);
+    if (rc == SQLITE_OK) { sqlite3_busy_timeout(db, 10000); rc = sqlite3_exec(db, sql, NULL, NULL, &err); }
+    if (rc != SQLITE_OK) logf_("INFO sql %d %s (%s)\n", rc, err ? err : (db ? sqlite3_errmsg(db) : "open"), sql);
+    sqlite3_free(err); sqlite3_close(db);
+    return rc;
+}
+static long long sql_count(bbf_store *s, const char *sql) {
+    sqlite3 *db = NULL; sqlite3_stmt *st = NULL; long long n = -1;
+    if (sqlite3_open(bbf_store_db_path(s), &db) == SQLITE_OK && sqlite3_prepare_v2(db, sql, -1, &st, NULL) == SQLITE_OK && sqlite3_step(st) == SQLITE_ROW) n = sqlite3_column_int64(st, 0);
+    sqlite3_finalize(st); sqlite3_close(db);
+    return n;
+}
+/* everything an import can write: entities (content items, documents), their revisions, assets, outbox operations */
+static void footprint(bbf_store *s, long long f[5]) {
+    f[0] = sql_count(s, "SELECT count(*) FROM entity_head WHERE kind='content_item'");
+    f[1] = sql_count(s, "SELECT count(*) FROM entity_head WHERE kind='document'");
+    f[2] = sql_count(s, "SELECT count(*) FROM entity_revision");
+    f[3] = sql_count(s, "SELECT count(*) FROM asset");
+    f[4] = sql_count(s, "SELECT count(*) FROM pending_operation");
+}
+static int same_footprint(const long long a[5], const long long b[5]) { int i; for (i = 0; i < 5; i++) if (a[i] != b[i] || a[i] < 0) return 0; return 1; }
+#define FAULT_DROP "DROP TRIGGER IF EXISTS ss_fault"
 static int word_by_text(const bb_ss *d, const char *t) { int i; for (i = 0; i < d->nwords; i++) if (!strcmp(d->w[i].text, t)) return i; return -1; }
 static int find_tpl(const bb_ss *d, const char *id) { int i; for (i = 0; i < d->ntpl; i++) if (!strcmp(d->tpl[i].id, id)) return i; return -1; }
 
+/* a valid blueberry.transcript.v1 of n words (10 per segment, Persian), absolute times from t0; written to path */
+static int write_long_transcript(const char *path, int n, long long t0, const char *content_id) {
+    static const char *const W[] = { "\xd8\xb3\xd9\x84\xd8\xa7\xd9\x85", "\xd8\xaf\xd9\x86\xdb\x8c\xd8\xa7", "\xd8\xb2\xdb\x8c\xd8\xb1\xd9\x86\xd9\x88\xdb\x8c\xd8\xb3",
+                                     "\xd8\xb4\xd9\x87\xd8\xb1", "\xd8\xb1\xd9\x88\xd8\xb2", "Blueberry" };
+    cJSON *t = cJSON_CreateObject(), *src, *eng, *segs, *words; int i; char id[16], sid[16], *txt; FILE *f; int ok;
+    cJSON_AddStringToObject(t, "schema", "blueberry.transcript.v1");
+    cJSON_AddStringToObject(t, "transcript_id", "7d1c2b3a-4e5f-4a6b-8c7d-9e0f1a2b3c4d");
+    if (content_id) cJSON_AddStringToObject(t, "content_id", content_id); else cJSON_AddNullToObject(t, "content_id");
+    src = cJSON_AddObjectToObject(t, "source");
+    cJSON_AddStringToObject(src, "asset_id", "3f2e1d0c-9b8a-4765-8432-10fedcba9876");
+    cJSON_AddStringToObject(src, "asset_sha256", "8d969eef6ecad3c29a3a629280e686cf0c3f5d5a86aff3ca12020c923adc6c92");
+    cJSON_AddNumberToObject(src, "audio_stream", 0);
+    {   cJSON *r = cJSON_AddObjectToObject(src, "range_us"); cJSON_AddNumberToObject(r, "start_us", (double)t0); cJSON_AddNumberToObject(r, "end_us", (double)(t0 + (long long)n * 400000)); }
+    cJSON_AddStringToObject(t, "language", "fa"); cJSON_AddStringToObject(t, "direction", "rtl");
+    eng = cJSON_AddObjectToObject(t, "engine");
+    cJSON_AddStringToObject(eng, "id", "asr"); cJSON_AddStringToObject(eng, "version", "1.1.0");
+    cJSON_AddStringToObject(eng, "package_id", "module.asr"); cJSON_AddStringToObject(eng, "package_version", "1.1.0"); cJSON_AddStringToObject(eng, "word_timing", "native");
+    cJSON_AddNumberToObject(t, "low_confidence_threshold", 0.5);
+    cJSON_AddStringToObject(t, "created_at", "2026-12-10T20:00:00Z");
+    segs = cJSON_AddArrayToObject(t, "segments"); words = cJSON_AddArrayToObject(t, "words");
+    for (i = 0; i < n; i += 10) {
+        cJSON *sg = cJSON_CreateObject(); int k, m = n - i < 10 ? n - i : 10; char text[2000] = "";
+        snprintf(sid, sizeof sid, "s%06d", i / 10 + 1);
+        for (k = 0; k < m; k++) {
+            cJSON *w = cJSON_CreateObject(); long long a = t0 + (long long)(i + k) * 400000;
+            snprintf(id, sizeof id, "w%06d", i + k + 1);
+            cJSON_AddStringToObject(w, "id", id); cJSON_AddStringToObject(w, "text", W[(i + k) % 6]);
+            cJSON_AddNumberToObject(w, "start_us", (double)a); cJSON_AddNumberToObject(w, "end_us", (double)(a + 350000));
+            cJSON_AddNullToObject(w, "confidence"); cJSON_AddStringToObject(w, "segment_id", sid);
+            cJSON_AddItemToArray(words, w);
+            if (k) strcat(text, " ");
+            strcat(text, W[(i + k) % 6]);
+        }
+        cJSON_AddStringToObject(sg, "id", sid);
+        cJSON_AddNumberToObject(sg, "start_us", (double)(t0 + (long long)i * 400000)); cJSON_AddNumberToObject(sg, "end_us", (double)(t0 + (long long)(i + m - 1) * 400000 + 350000));
+        cJSON_AddStringToObject(sg, "text", text); cJSON_AddNullToObject(sg, "confidence");
+        cJSON_AddItemToArray(segs, sg);
+    }
+    txt = cJSON_PrintUnformatted(t); cJSON_Delete(t);
+    f = fopen(path, "wb"); ok = f && fwrite(txt, 1, strlen(txt), f) == strlen(txt); if (f) fclose(f);
+    cJSON_free(txt);
+    return ok;
+}
+static long long jll_(const cJSON *o, const char *k) { const cJSON *v = cJSON_GetObjectItem(o, k); return cJSON_IsNumber(v) ? (long long)v->valuedouble : -1; }
+/* word ids, texts and absolute times of two transcripts are identical */
+static int same_words(const cJSON *a, const cJSON *b) {
+    const cJSON *wa = cJSON_GetObjectItem(a, "words"), *wb = cJSON_GetObjectItem(b, "words"); int i, n = cJSON_GetArraySize(wa);
+    if (n != cJSON_GetArraySize(wb) || n == 0) return 0;
+    for (i = 0; i < n; i++) {
+        const cJSON *x = cJSON_GetArrayItem(wa, i), *y = cJSON_GetArrayItem(wb, i);
+        if (strcmp(jstr(x, "id"), jstr(y, "id")) || strcmp(jstr(x, "text"), jstr(y, "text")) || jll_(x, "start_us") != jll_(y, "start_us") || jll_(x, "end_us") != jll_(y, "end_us")) return 0;
+    }
+    return 1;
+}
+
 
 /* ======================================================================================================================
- * PH06-SS-QA01 INDEPENDENT PROBE (QA-owned; not author evidence). The helpers above are copied VERBATIM from
- * tests/subtitle_studio/ss_studio_ui.c @ 08eb3b8779d2 (lines 1-208) so the probe drives the shipped shell exactly as the
- * existing infrastructure does. Everything below is new and targets the evidence gaps found in review:
+ * PH06-SS-QA01/QA02 INDEPENDENT PROBE (QA-owned; not author evidence). The helpers above are copied VERBATIM from
+ * tests/subtitle_studio/ss_studio_ui.c @ 82f1c41ea676 (lines 1-290) so the probe drives the shipped shell exactly as the
+ * existing infrastructure does. QA01 cases (G1-G4) are reused unchanged except Q050 (QA02 adaptation: the inspector
+ * tile's accessible name is now the template's DISPLAY name, the id is its value - I02 M2). QA02 adds mode "delta"
+ * (G5, Media handoff consumer requirements MA-06 CF-1..CF-3, recorded as PASS or FINDING without failing). Targets:
  *   G1  R01 relocated controls driven through POINTER/KEYBOARD (author cases call bb_ss_* directly): top-bar Undo/Redo,
  *       Ctrl+Y, word editor End field, Active Word select, Emphasis select, inspector template tile, SUB-03 "Use".
  *   G2  the same edits in FA/RTL (author interactions run in EN/LTR only) and in the narrow tab layout (1280x720).
  *   G3  persistence across a PROCESS RESTART (author U084 reopens inside one process): mode "reopen".
  *   G4  exported SRT timing equals the composed cues after a timing edit (author U091 checks format markers only).
- * usage: qa_ss_probe ROOT KIT EVIDENCE run|reopen
+ * usage: qa_ss_probe ROOT KIT EVIDENCE run|reopen|delta
  * ==================================================================================================================== */
 #include <ctype.h>
 #define QSTEP(id, ok, ...) STEP(id, ok, __VA_ARGS__)
+/* a consumer requirement observed, not asserted (MA-06 consumer class): PASS or FINDING, never fails the binary */
+#define QFIND(id, ok, ...) do { int _ok = (ok); logf_("CASE %-58s %s ", id, _ok ? "PASS" : "FINDING"); logf_(__VA_ARGS__); logf_("\n"); } while (0)
 static int find_role(const char *name, int role, int after, cui_rect *r) {
     const cui_a11y_tree *t = cui_a11y_tree_get(tk_ui(g_sh)); int i;
     for (i = after + 1; t && i < t->count; i++)
@@ -293,14 +380,14 @@ int main(int argc, char **argv) {
     bbf_error e; bbf_paths p; bbf_store_config sc; bbf_pkg_config pc; bbf_jobs_config jc; bbf_trust_gate gate; bbf_host_config hc;
     bbf_ui_services svc; bbf_ui_context ctx; bbf_jobs *js; bbf_host *host; bbf_store *ws = NULL; bbf_scope scope;
     char root[1024], wsid[64] = "", brand[64] = "", logp[1200], statep[1200], proj[64] = "", content[64] = "";
-    const bb_ss *d; int reopen;
+    const bb_ss *d; int reopen, delta;
     setvbuf(stdout, NULL, _IONBF, 0);
-    if (argc != 5) { fprintf(stderr, "usage: qa_ss_probe ROOT KIT EVIDENCE run|reopen\n"); return 2; }
-    KIT = ss_arg(argc, argv, 2); EVID = ss_arg(argc, argv, 3); reopen = !strcmp(argv[4], "reopen");
+    if (argc != 5) { fprintf(stderr, "usage: qa_ss_probe ROOT KIT EVIDENCE run|reopen|delta\n"); return 2; }
+    KIT = ss_arg(argc, argv, 2); EVID = ss_arg(argc, argv, 3); reopen = !strcmp(argv[4], "reopen"); delta = !strcmp(argv[4], "delta");
     if (!KIT || !EVID || !ss_arg(argc, argv, 1)) return 2;
     bbf_platform_init(NULL);
     bbf_mkdirs(EVID);
-    snprintf(logp, sizeof logp, "%s/qa_ss_probe_%s.log", EVID, reopen ? "reopen" : "run");
+    snprintf(logp, sizeof logp, "%s/qa_ss_probe_%s.log", EVID, reopen ? "reopen" : delta ? "delta" : "run");
     snprintf(statep, sizeof statep, "%s/qa_state.json", EVID);
     g_log = fopen(logp, "w");
 #ifdef _WIN32
@@ -340,7 +427,95 @@ int main(int argc, char **argv) {
     ctx.pkgmgr = g_pm; ctx.generation++;
     tk_frames(g_sh, 4);
 
-    if (!reopen) {
+    if (delta) {
+/* ---------------------------------------------------------------- DELTA (QA02 G5, fresh root): Media handoff consumer
+         * requirements on the final candidate, through the product entry bb_ss_import_transcript(content_id, doc_id).
+         * Q200-Q203 shared (asserted); Q210-Q212 consumer requirements of MA-06 (CF-1..CF-3, recorded PASS or FINDING). */
+        bbf_error e6; char hcid[37] = "", hdoc[37] = "", p1doc[37] = "", p2doc[37] = "", op[37], tpath[1200], *txt = NULL, first_proj[37] = "";
+        size_t tn = 0; bbf_rev_ref ref; long long f0[5], f1[5], f2[5]; cJSON *tr0 = NULL; int st, np0, np1, np2;
+        memset(&e6, 0, sizeof e6);
+        click("ss.install_kit"); settle(180); tk_frames(g_sh, 6); settle(60);
+        CHECK_EQ_INT(bbf_store_create_workspace(&sc, "QA Delta", wsid, &e), BBF_OK);
+        ws = bbf_store_open(&sc, wsid, &e);
+        CHECK_EQ_INT(bbf_brand_create(ws, "QA Brand", "fa", brand, &e), BBF_OK);
+        CHECK_EQ_INT(bbf_scope_for(ws, brand, &scope, &e), BBF_OK);
+        ctx.workspace = ws; ctx.scope = scope; ctx.generation++;
+        bbf_strlcpy(ctx.project_id, wsid, sizeof ctx.project_id);
+        tk_frames(g_sh, 4); settle(60);
+        theme(1, 1); settle(30);
+        BBF_STRUCT_INIT_HEADER(ref, bbf_rev_ref, 1);
+        CHECK_EQ_INT(bbf_entity_create(ws, &scope, "content_item", NULL, "{\"title\":\"QA handoff\",\"stage\":\"draft\"}", hcid, &ref, op, &e6), BBF_OK);
+        snprintf(tpath, sizeof tpath, "%s/qa_handoff_transcript.json", EVID);
+        CHECK(write_long_transcript(tpath, 60, 3600000000LL, hcid));
+        CHECK(bbf_read_file(tpath, &txt, &tn) == BBF_OK);
+        tr0 = cJSON_Parse(txt); bbf_free(txt);
+        {   cJSON *dd = cJSON_CreateObject(); char *dt;
+            cJSON_AddStringToObject(dd, "content_id", hcid); cJSON_AddStringToObject(dd, "doc_kind", "transcript"); cJSON_AddStringToObject(dd, "schema", "blueberry.transcript.v1");
+            cJSON_AddStringToObject(dd, "title", "QA interview"); cJSON_AddItemToObject(dd, "body", cJSON_Duplicate(tr0, 1));
+            dt = cJSON_PrintUnformatted(dd); cJSON_Delete(dd);
+            BBF_STRUCT_INIT_HEADER(ref, bbf_rev_ref, 1);
+            CHECK_EQ_INT(bbf_entity_create(ws, &scope, "document", NULL, dt, hdoc, &ref, op, &e6), BBF_OK);
+            cJSON_free(dt); }
+        bb_ss_refresh_projects(); settle(30); np0 = d->nproj;
+        footprint(ws, f0);
+        st = bb_ss_import_transcript(hcid, hdoc); settle(120);
+        footprint(ws, f1);
+        bb_ss_refresh_projects(); settle(30); np1 = d->nproj;
+        {   cJSON *b = body(); const cJSON *bt = cJSON_GetObjectItem(b, "transcript");
+            bbf_strlcpy(first_proj, d->doc_id, sizeof first_proj);
+            QSTEP("Q200.handoff_opens_project_on_the_same_content_item", st == BBF_OK && d->import_status == BBF_OK && !strcmp(d->content_id, hcid) && f1[0] == f0[0],
+                  "import %s content %s items %lld->%lld", bbf_status_name(d->import_status), d->content_id, f0[0], f1[0]);
+            QSTEP("Q201.handoff_keeps_ids_absolute_times_transcript_id_source", same_words(tr0, bt) && !strcmp(jstr(tr0, "transcript_id"), jstr(bt, "transcript_id")) &&
+                  cJSON_Compare(cJSON_GetObjectItem(tr0, "source"), cJSON_GetObjectItem(bt, "source"), 1) && cJSON_Compare(cJSON_GetObjectItem(tr0, "engine"), cJSON_GetObjectItem(bt, "engine"), 1), "");
+            QSTEP("Q202.handoff_registers_no_asset", f1[3] == f0[3], "assets %lld->%lld", f0[3], f1[3]);
+            QFIND("Q210.CF1_media_transcript_reused_no_second_copy", f1[1] - f0[1] == 1, "documents %lld->%lld (reuse = +1, the project only); source doc %s vs media %s",
+                  f0[1], f1[1], d->transcript_doc_id, hdoc);
+            {   char *pj = bb_ss_document_json(); int names = pj && strstr(pj, hdoc) != NULL; char *bj = bb_ss_body_json(); int namesb = bj && strstr(bj, hdoc) != NULL;
+                QFIND("Q211.project_records_the_media_transcript_document_it_came_from", names || namesb, "media doc id in project/body %d/%d", names, namesb);
+                free(pj); free(bj); }
+            cJSON_Delete(b); }
+        /* an override on the handed-off project, saved; then the same transcript handed off again */
+        bb_ss_set_override_highlight(3, 1); settle(60);
+        QSTEP("Q203.handoff_project_override_saved", bb_ss_save() == BBF_OK, "save %s", bbf_status_name(d->save_status));
+        footprint(ws, f1);
+        bb_ss_refresh_projects(); settle(30); np1 = d->nproj;
+        st = bb_ss_import_transcript(hcid, hdoc); settle(120);
+        footprint(ws, f2);
+        bb_ss_refresh_projects(); settle(30); np2 = d->nproj;
+        QFIND("Q212.CF2_repeated_handoff_reopens_the_same_project_nothing_created", st == BBF_OK && !strcmp(d->doc_id, first_proj) && np2 == np1 && f2[1] == f1[1],
+              "import %s open %s first %s projects %d->%d->%d documents %lld->%lld", bbf_status_name(d->import_status), d->doc_id, first_proj, np0, np1, np2, f1[1], f2[1]);
+        QFIND("Q213.CF2_reopened_project_keeps_override", d->nwords > 3 && d->w[3].ov_highlight, "ov %d", d->nwords > 3 ? d->w[3].ov_highlight : -1);
+        /* CF-3a: one RANGE PART of a longer transcript (same transcript_id, contiguous source.range_us) handed off */
+        {   cJSON *w120 = NULL; char lp[1200], *lt = NULL; size_t ln = 0; int k, nw = -1;
+            snprintf(lp, sizeof lp, "%s/qa_long120.json", EVID);
+            CHECK(write_long_transcript(lp, 120, 0, hcid));
+            CHECK(bbf_read_file(lp, &lt, &ln) == BBF_OK);
+            w120 = cJSON_Parse(lt); bbf_free(lt);
+            cJSON_ReplaceItemInObject(w120, "transcript_id", cJSON_CreateString("5b0e7c1a-2d3f-4e5a-9b6c-7d8e9f0a1b2c"));
+            for (k = 0; k < 2; k++) {
+                cJSON *p = cJSON_Duplicate(w120, 1), *ws_ = cJSON_GetObjectItem(p, "words"), *sg = cJSON_GetObjectItem(p, "segments"), *r, *dd; int i; char *dt;
+                for (i = 119; i >= 0; i--) if ((k == 0) != (i < 60)) cJSON_DeleteItemFromArray(ws_, i);
+                for (i = 11; i >= 0; i--) if ((k == 0) != (i < 6)) cJSON_DeleteItemFromArray(sg, i);
+                r = cJSON_GetObjectItem(cJSON_GetObjectItem(p, "source"), "range_us");
+                cJSON_ReplaceItemInObject(r, "start_us", cJSON_CreateNumber(k ? 24000000.0 : 0.0));
+                cJSON_ReplaceItemInObject(r, "end_us", cJSON_CreateNumber(k ? 48000000.0 : 24000000.0));
+                dd = cJSON_CreateObject();
+                cJSON_AddStringToObject(dd, "content_id", hcid); cJSON_AddStringToObject(dd, "doc_kind", "transcript"); cJSON_AddStringToObject(dd, "schema", "blueberry.transcript.v1");
+                cJSON_AddStringToObject(dd, "title", k ? "QA long (part 2)" : "QA long (part 1)"); cJSON_AddItemToObject(dd, "body", p);
+                dt = cJSON_PrintUnformatted(dd); cJSON_Delete(dd);
+                BBF_STRUCT_INIT_HEADER(ref, bbf_rev_ref, 1);
+                CHECK_EQ_INT(bbf_entity_create(ws, &scope, "document", NULL, dt, k ? p2doc : p1doc, &ref, op, &e6), BBF_OK);
+                cJSON_free(dt); }
+            cJSON_Delete(w120);
+            footprint(ws, f1); bb_ss_refresh_projects(); settle(30); np1 = d->nproj;
+            st = bb_ss_import_transcript(hcid, p1doc); settle(120);
+            footprint(ws, f2); bb_ss_refresh_projects(); settle(30); np2 = d->nproj;
+            nw = d->state == BB_SS_READY ? d->nwords : -1;
+            QFIND("Q214.CF3_range_part_refused_before_anything_is_created", !(st == BBF_OK && d->import_status == BBF_OK) && np2 == np1 && f2[1] == f1[1],
+                  "import %s/%s opened words %d of 120, projects %d->%d documents %lld->%lld", bbf_status_name(st), bbf_status_name(d->import_status), nw, np1, np2, f1[1], f2[1]); }
+        cJSON_Delete(tr0);
+        (void)p2doc;
+    } else if (!reopen) {
         /* ---------------------------------------------------------------- RUN (process 1) */
         click("ss.install_kit"); settle(180); tk_frames(g_sh, 6); settle(60);
         {   char v[64] = ""; QSTEP("Q000.canonical_engine_active_through_page_action", bbf_pkg_active(g_pm, "bb.subtitle", v, sizeof v, NULL, 0) == 1 && !strcmp(v, "1.1.0") && bbf_host_is_loaded(host, "bb.subtitle"), "active %s", v); }
@@ -431,8 +606,9 @@ int main(int argc, char **argv) {
 
         /* G1 SS-06: inspector template tile, then SUB-03 card + "Use"; exact version + hash each time */
         {   int k = find_tpl(d, "bb.karaoke"), o = find_tpl(d, "bb.outline"); int ok;
-            reveal(d->tpl[k].id);
-            ok = tk_click(g_sh, d->tpl[k].id); settle(60);   /* the tile's accessible name is the template id */
+            const char *kn = bb_rtl(g_sh) && d->tpl[k].name_fa[0] ? d->tpl[k].name_fa : d->tpl[k].name_en;
+            reveal(kn);
+            ok = tk_click(g_sh, kn); settle(60);   /* QA02: the tile's accessible name is the template's display name (I02 M2) */
             QSTEP("Q050.inspector_tile_pins_exact_template", ok && d->pin_index == k && !strcmp(d->pin_sha, d->tpl[k].sha) && !strcmp(d->pin_version, d->tpl[k].version) && d->preview_status == BBF_OK, "clicked %d pin %s", ok, d->pin_id);
             go(2); tk_frames(g_sh, 6);
             {   cui_rect r; ok = tk_find_ex(g_sh, bb_t(g_sh, "ss.details"), o, 0, &r) >= 0;   /* card o of the catalog grid */

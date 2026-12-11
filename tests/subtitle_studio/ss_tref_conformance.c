@@ -87,7 +87,7 @@ int main(int argc, char **argv) {
         bb_ss_jcs_member(t, "body", bs, NULL);
         ok = streq(rs, js(c, "revision_sha256")) && streq(bs, js(c, "body_sha256")) && (double)n == cJSON_GetObjectItemCaseSensitive(c, "jcs_bytes")->valuedouble && strcmp(rs, bs);
         snprintf(id, sizeof id, "S.%s@%d", js(v, "document_id"), (int)cJSON_GetObjectItemCaseSensitive(v, "rev")->valuedouble);
-        rep(id, ok, "revision %s body %s bytes %zu; stored digest %s", rs, bs, n, streq(rs, js(v, "sha256")) ? "equal" : "tampered row");
+        rep(id, ok, "revision %s body %s bytes %lu; stored digest %s", rs, bs, (unsigned long)n, streq(rs, js(v, "sha256")) ? "equal" : "tampered row");
         cJSON_free(t);
     }
     /* C: verification cases (status AND reason, normative order) */

@@ -752,18 +752,21 @@ int main(int argc, char **argv) {
             STEP("U201.inspector_tile_pointer_click_pins_the_displayed_template", rv && pinned_exactly(d, k) && d->preview_status == BBF_OK, "tile %s revealed %d rect %.0f,%.0f %.0fx%.0f pin %s@%s",
                  k >= 0 ? d->tpl[k].id : "-", rv, tr.x, tr.y, tr.w, tr.h, d->pin_id, d->pin_version);
             if (!pinned_exactly(d, k)) { snap("U201_tile-click_en-dark_1600x1000"); dump_tree("U201"); } }
-        /* the frame centre specifically (where the I02 canvas swallowed the click): back to bb.outline by its own tile */
-        {   cui_rect orr; int rv = reveal_role(tpl_label(d, o), CUI_A11Y_BUTTON, &orr, NULL);
+        /* the frame centre specifically (where the I02 canvas swallowed the click), on another displayed tile */
+        {   int k2 = -1, j, sn = 0, rv = 0; cui_rect orr;
+            for (j = 0; j < d->ntpl && sn < 3; j++) if (j != d->pin_index) { sn++; if (k2 < 0 && j != k && bb_ss_tpl_preview_status(j) != BBF_E_UNSUPPORTED) k2 = j; }
+            rv = k2 >= 0 && reveal_role(tpl_label(d, k2), CUI_A11Y_BUTTON, &orr, NULL);
             if (rv) { tk_click_at(g_sh, orr.x + orr.w / 2, orr.y + 6 + 59); settle(60); }
-            STEP("U202.inspector_tile_click_on_the_sample_frame_pins_it", rv && pinned_exactly(d, o), "pin %s", d->pin_id); }
+            STEP("U202.inspector_tile_click_on_the_sample_frame_pins_it", rv && pinned_exactly(d, k2), "tile %s revealed %d pin %s", k2 >= 0 ? d->tpl[k2].id : "-", rv, d->pin_id); }
         /* keyboard: Tab to the tile (focus ring), Enter selects it */
         {   int n, hit = 0; cui_id fid = 0; cui_rect kr;
-            if (k >= 0 && reveal_role(tpl_label(d, k), CUI_A11Y_BUTTON, &kr, &tid)) {
-                find_edit(bb_t(g_sh, "ss.word_text"), 0, &kr); tk_click_at(g_sh, kr.x + 10, kr.y + kr.h / 2);
-                for (n = 0; n < 60 && !hit; n++) { tk_key(g_sh, CUI_KEY_TAB, 0); tk_frames(g_sh, 1); fid = cui_focused_id(tk_ui(g_sh)); hit = fid && fid == tid; }
+            if (k >= 0 && reveal(bb_t(g_sh, "ss.word_text")) && find_edit(bb_t(g_sh, "ss.word_text"), 0, &kr) >= 0) {
+                tk_click_at(g_sh, kr.x + 10, kr.y + kr.h / 2);   /* focus starts in the word editor; Tab walks forward to the tiles */
+                find_role(tpl_label(d, k), CUI_A11Y_BUTTON, NULL, &tid);
+                for (n = 0; n < 250 && !hit; n++) { tk_key(g_sh, CUI_KEY_TAB, 0); fid = cui_focused_id(tk_ui(g_sh)); hit = fid && fid == tid; }
                 if (hit) { tk_key(g_sh, CUI_KEY_ENTER, 0); settle(60); }
             }
-            STEP("U203.inspector_tile_keyboard_tab_enter_pins_the_displayed_template", hit && pinned_exactly(d, k), "focused %d after tabs, pin %s", hit, d->pin_id); }
+            STEP("U203.inspector_tile_keyboard_tab_enter_pins_the_displayed_template", hit && pinned_exactly(d, k), "focused %d after %d tabs, pin %s", hit, n, d->pin_id); }
         /* SUB-03 (Templates): a pointer click on a non-pinned tile opens ITS detail pane; Use pins exactly that template */
         go(2); tk_frames(g_sh, 6);
         {   int rv = reveal_role(tpl_label(d, o), CUI_A11Y_BUTTON, &tr, NULL), use = 0;
@@ -790,8 +793,9 @@ int main(int argc, char **argv) {
             STEP(V[v].id1, rv && pinned_exactly(d, k), "tile %s pin %s", k >= 0 ? d->tpl[k].id : "-", d->pin_id);
             bb_ss_select(2); settle(30); tk_frames(g_sh, 3);
             bbf_strlcpy(wid, d->w[2].id, sizeof wid); bbf_strlcpy(t0, d->w[2].text, sizeof t0); u0 = d->undo_depth;
-            type_into(bb_t(g_sh, "ss.word_text"), V[v].fa ? "\xd8\xaa\xd8\xb3\xd8\xaa" : "test"); settle(60);
-            STEP(V[v].id2, !strcmp(d->w[2].id, wid) && !strcmp(d->w[2].text, V[v].fa ? "\xd8\xaa\xd8\xb3\xd8\xaa" : "test") && d->undo_depth == u0 + 1, "text %s depth %d->%d", d->w[2].text, u0, d->undo_depth);
+            {   const char *nt = V[v].fa ? "\xd8\xa2\xd8\xb2\xd9\x85\xd9\x88\xd9\x86" : "alpha";   /* "آزمون" / "alpha": never the word's current text */
+                int fnd = reveal(bb_t(g_sh, "ss.word_text")) && type_into(bb_t(g_sh, "ss.word_text"), nt); settle(60);
+                STEP(V[v].id2, fnd && strcmp(t0, nt) && !strcmp(d->w[2].id, wid) && !strcmp(d->w[2].text, nt) && d->undo_depth == u0 + 1, "field %d text %s -> %s depth %d->%d", fnd, t0, d->w[2].text, u0, d->undo_depth); }
             snap(V[v].fa ? "SS12c_interaction_fa-dark_1600x1000" : "SS12c_interaction_en-light_1600x1000");
             bb_ss_undo(); settle(60);
         }
@@ -1176,7 +1180,7 @@ int main(int argc, char **argv) {
         cJSON_Delete(t); }
 
     /* ---- I03 B long transcripts stay GATED (no editing before combined acceptance); completeness is still verified */
-    {   char lpath[1200], lcid[37] = "", pdoc[3][37], *txt = NULL, *refj, reason[40] = "", tsha[65] = ""; size_t tn = 0; long long f0[5], f1[5]; cJSON *t; int n = 6000, st, words = 0, segs = 0;
+    {   char lpath[1200], lcid[37] = "", pdoc[6][37], *txt = NULL, *refj, reason[40] = "", tsha[65] = ""; size_t tn = 0; long long f0[5], f1[5]; cJSON *t; int n = 6000, st, words = 0, segs = 0;
         snprintf(lpath, sizeof lpath, "%s/long_transcript.json", EVID);
         CHECK(write_long_transcript(lpath, n, 0, NULL));
         CHECK(retag_file(lpath, "5b6c7d8e-9f01-4a2b-8c3d-4e5f6a7b8c9d"));   /* its own transcript identity */
@@ -1192,14 +1196,14 @@ int main(int argc, char **argv) {
         CHECK(make_content(ws, &scope, "Long recording", lcid));
         CHECK(bbf_read_file(lpath, &txt, &tn) == BBF_OK); t = cJSON_Parse(txt); bbf_free(txt);
         cJSON_ReplaceItemInObject(t, "content_id", cJSON_CreateString(lcid));
-        CHECK(store_range_parts(ws, &scope, lcid, t, 3, pdoc));
+        CHECK(store_range_parts(ws, &scope, lcid, t, 6, pdoc));
         footprint(ws, f0);
         st = bb_ss_import_transcript(lcid, pdoc[0]); settle(120);
         footprint(ws, f1);
         STEP("U162.range_part_handoff_refused_gated_never_a_prefix_project", st == BBF_E_UNSUPPORTED && !strcmp(d->import_reason_key, "ss.reason.long_gated") && d->state != BB_SS_READY && same_footprint(f0, f1),
-             "handoff of part 1 of 3: %s %s footprint %d", bbf_status_name(st), d->import_reason_key, same_footprint(f0, f1));
-        {   const char *ids[3] = { pdoc[0], pdoc[1], pdoc[2] }, *two[2] = { pdoc[0], pdoc[2] };
-            refj = bb_ss_ref_from_documents(ids, 3);
+             "handoff of part 1 of 6: %s %s footprint %d", bbf_status_name(st), d->import_reason_key, same_footprint(f0, f1));
+        {   const char *ids[6] = { pdoc[0], pdoc[1], pdoc[2], pdoc[3], pdoc[4], pdoc[5] }, *two[2] = { pdoc[0], pdoc[2] };
+            refj = bb_ss_ref_from_documents(ids, 6);
             st = bb_ss_verify_ref(refj, lcid, &words, &segs, tsha, reason);
             {   char ws2[65] = ""; cJSON *whole = cJSON_Duplicate(t, 1); char *wt;
                 cJSON_DeleteItemFromObject(cJSON_GetObjectItem(whole, "source"), "range_us");
@@ -1212,7 +1216,7 @@ int main(int argc, char **argv) {
             footprint(ws, f0);
             st = bb_ss_import_ref(refj); settle(60);
             footprint(ws, f1);
-            STEP("U164.verified_long_reference_import_refused_gated_nothing_written", st == BBF_E_UNSUPPORTED && d->ref_words == n && d->ref_parts == 3 && same_footprint(f0, f1) && d->state != BB_SS_READY,
+            STEP("U164.verified_long_reference_import_refused_gated_nothing_written", st == BBF_E_UNSUPPORTED && d->ref_words == n && d->ref_parts == 6 && same_footprint(f0, f1) && d->state != BB_SS_READY,
                  "import_ref %s words %d parts %d footprint %d", bbf_status_name(st), d->ref_words, d->ref_parts, same_footprint(f0, f1));
             free(refj);
             refj = bb_ss_ref_from_documents(two, 2);
@@ -1252,6 +1256,43 @@ int main(int argc, char **argv) {
         STEP("U169b.legacy_notice_shown", found("ss.legacy_note"), "");
         bbf_free(l0); bbf_free(l1);
         bb_ss_reopen(); settle(60); bb_ss_close(); settle(30); }
+    /* ---- I03 C (C-1): every Content Domain stage refusal EXECUTED on the shipped Studio: the save is refused with its
+     * localized reason, the reason is on screen, and nothing (document, revision, pins, outbox) is written */
+    {   char c_cid[37], c_pid[37], q[600], *p0, *p1; long long f0[5], f1[5]; int st;
+        static const struct { const char *stage, *key, *id; } SRV[2] = {
+            { "scheduled", "ss.reason.publication_active", "U170.scheduled_content_save_refused_reason_nothing_written" },
+            { "published", "ss.reason.published_content_protected", "U171.published_content_save_refused_reason_nothing_written" } };
+        int k;
+        for (k = 0; k < 2; k++) {
+            char tid[40]; snprintf(tid, sizeof tid, "c1000000-0000-4000-8000-00000000000%d", k + 1);
+            CHECK(c1_project(ws, &scope, SRV[k].stage, tid, c_cid, c_pid));
+            /* a server-only stage (event_not_client for every client path): set through the test's own SQL connection */
+            snprintf(q, sizeof q, "UPDATE entity_head SET data=json_set(data,'$.stage','%s') WHERE kind='content_item' AND id='%s'", SRV[k].stage, c_cid);
+            CHECK(sql_exec(ws, q) == SQLITE_OK);
+            bb_ss_set_font_size(d->font_size_px + 2); settle(60);
+            SLEEP_MS(700); go(1); tk_frames(g_sh, 3);
+            p0 = entity(ws, &scope, c_pid); footprint(ws, f0);
+            st = bb_ss_save(); settle(30); tk_frames(g_sh, 3);
+            footprint(ws, f1); p1 = entity(ws, &scope, c_pid);
+            STEP(SRV[k].id, st == BBF_E_STATE && !strcmp(d->save_reason_key, SRV[k].key) && found(SRV[k].key) && same_footprint(f0, f1) && p0 && p1 && !strcmp(p0, p1) && d->dirty,
+                 "stage %s save %s reason %s shown %d footprint %d", d->content_stage, bbf_status_name(st), d->save_reason_key, found(SRV[k].key), same_footprint(f0, f1));
+            bbf_free(p0); bbf_free(p1);
+        }
+        /* deleted (tombstoned) content */
+        CHECK(c1_project(ws, &scope, "deleted", "c1000000-0000-4000-8000-000000000003", c_cid, c_pid));
+        {   bbf_error e6; char *j = bbf_entity_get_json(ws, &scope, "content_item", c_cid, &e6); cJSON *o = j ? cJSON_Parse(j) : NULL; char op[37];
+            memset(&e6, 0, sizeof e6);
+            CHECK(bbf_entity_delete(ws, &scope, "content_item", c_cid, (long long)cJSON_GetObjectItem(o, "rev")->valuedouble, jstr(o, "sha256"), op, &e6) == BBF_OK);
+            cJSON_Delete(o); bbf_free(j); }
+        bb_ss_set_font_size(d->font_size_px + 2); settle(60);
+        SLEEP_MS(700); tk_frames(g_sh, 3);
+        p0 = entity(ws, &scope, c_pid); footprint(ws, f0);
+        st = bb_ss_save(); settle(30); tk_frames(g_sh, 3);
+        footprint(ws, f1); p1 = entity(ws, &scope, c_pid);
+        STEP("U172.deleted_content_save_refused_reason_nothing_written", st == BBF_E_STATE && !strcmp(d->save_reason_key, "ss.reason.tombstoned") && found("ss.reason.tombstoned") && same_footprint(f0, f1) && p0 && p1 && !strcmp(p0, p1),
+             "save %s reason %s footprint %d", bbf_status_name(st), d->save_reason_key, same_footprint(f0, f1));
+        bbf_free(p0); bbf_free(p1);
+        bb_ss_close(); settle(30); bb_ss_open(proj1); settle(120); go(1); settle(60); }
 #ifdef BB_UI_WIN32
     /* ---- the same Studio in a REAL Win32 window: populated Persian project, EN/FA x Light/Dark x sizes, UIA walk */
     {   /* run 1: SUB-02 / SUB-04 / SUB-01 in every theme x locale at the reference size, the minimum-size render (1280x800,
@@ -1305,53 +1346,8 @@ int main(int argc, char **argv) {
         STEP("U132.window_teardown_released_everything", bbf_pkg_lease_count(g_pm, NULL) == 0, "leases %d", bbf_pkg_lease_count(g_pm, NULL));
     }
 #else
-    bb_shell_destroy(g_sh); g_sh = NULL;
-#endif
-    {   int st = bbf_host_unload(host, "bb.subtitle", 5000, &e);
-        STEP("U140.host_unloads_engine_after_studio", st == BBF_OK && bbf_pkg_lease_count(g_pm, NULL) == 0, "unload %s leases %d", bbf_status_name(st), bbf_pkg_lease_count(g_pm, NULL)); }
-    bb_services_bind(NULL);
-    bbf_store_close(ws);
-    bbf_host_free(host);
-    bbf_pkg_close(g_pm);
-    bbf_jobs_free(js);
-    if (g_log) fclose(g_log);
-
-    /* ---- I03 C (C-1): every Content Domain stage refusal EXECUTED on the shipped Studio: the save is refused with its
-     * localized reason, the reason is on screen, and nothing (document, revision, pins, outbox) is written */
-    {   char c_cid[37], c_pid[37], q[600], *p0, *p1; long long f0[5], f1[5]; int st;
-        static const struct { const char *stage, *key, *id; } SRV[2] = {
-            { "scheduled", "ss.reason.publication_active", "U170.scheduled_content_save_refused_reason_nothing_written" },
-            { "published", "ss.reason.published_content_protected", "U171.published_content_save_refused_reason_nothing_written" } };
-        int k;
-        for (k = 0; k < 2; k++) {
-            char tid[40]; snprintf(tid, sizeof tid, "c1000000-0000-4000-8000-00000000000%d", k + 1);
-            CHECK(c1_project(ws, &scope, SRV[k].stage, tid, c_cid, c_pid));
-            /* a server-only stage (event_not_client for every client path): set through the test's own SQL connection */
-            snprintf(q, sizeof q, "UPDATE entity_head SET data=json_set(data,'$.stage','%s') WHERE kind='content_item' AND id='%s'", SRV[k].stage, c_cid);
-            CHECK(sql_exec(ws, q) == SQLITE_OK);
-            bb_ss_set_font_size(d->font_size_px + 2); settle(60);
-            SLEEP_MS(700); go(1); tk_frames(g_sh, 3);
-            p0 = entity(ws, &scope, c_pid); footprint(ws, f0);
-            st = bb_ss_save(); settle(30); tk_frames(g_sh, 3);
-            footprint(ws, f1); p1 = entity(ws, &scope, c_pid);
-            STEP(SRV[k].id, st == BBF_E_STATE && !strcmp(d->save_reason_key, SRV[k].key) && found(SRV[k].key) && same_footprint(f0, f1) && p0 && p1 && !strcmp(p0, p1) && d->dirty,
-                 "stage %s save %s reason %s shown %d footprint %d", d->content_stage, bbf_status_name(st), d->save_reason_key, found(SRV[k].key), same_footprint(f0, f1));
-            bbf_free(p0); bbf_free(p1);
-        }
-        /* deleted (tombstoned) content */
-        CHECK(c1_project(ws, &scope, "deleted", "c1000000-0000-4000-8000-000000000003", c_cid, c_pid));
-        {   bbf_error e6; char *j = bbf_entity_get_json(ws, &scope, "content_item", c_cid, &e6); cJSON *o = j ? cJSON_Parse(j) : NULL; char op[37];
-            memset(&e6, 0, sizeof e6);
-            CHECK(bbf_entity_delete(ws, &scope, "content_item", c_cid, (long long)cJSON_GetObjectItem(o, "rev")->valuedouble, jstr(o, "sha256"), op, &e6) == BBF_OK);
-            cJSON_Delete(o); bbf_free(j); }
-        bb_ss_set_font_size(d->font_size_px + 2); settle(60);
-        SLEEP_MS(700); tk_frames(g_sh, 3);
-        p0 = entity(ws, &scope, c_pid); footprint(ws, f0);
-        st = bb_ss_save(); settle(30); tk_frames(g_sh, 3);
-        footprint(ws, f1); p1 = entity(ws, &scope, c_pid);
-        STEP("U172.deleted_content_save_refused_reason_nothing_written", st == BBF_E_STATE && !strcmp(d->save_reason_key, "ss.reason.tombstoned") && found("ss.reason.tombstoned") && same_footprint(f0, f1) && p0 && p1 && !strcmp(p0, p1),
-             "save %s reason %s footprint %d", bbf_status_name(st), d->save_reason_key, same_footprint(f0, f1));
-        bbf_free(p0); bbf_free(p1);
+    /* ---- I03 C (C-1, linked workspace; headless run only: the link is permanent and would change the Win32 captures) */
+    {   char *p0, *p1; long long f0[5], f1[5]; int st;
         /* a LINKED workspace (last: the link is not undone): a viewer role is refused (forbidden), an unconfirmed role is
          * refused (permission_unknown), approved shared content cannot be demoted by the client (linked_approval_unavailable) */
         {   bbf_error e7; char a_cid[37], a_pid[37], v_cid[37], v_pid[37];
@@ -1387,6 +1383,18 @@ int main(int argc, char **argv) {
             STEP("U175.linked_approved_content_save_refused_linked_approval_unavailable", st != BBF_OK && !strcmp(d->save_reason_key, "ss.reason.linked_approval_unavailable") && found("ss.reason.linked_approval_unavailable") &&
                  p0 && p1 && !strcmp(p0, p1) && f1[1] == f0[1], "save %s reason %s (%s)", bbf_status_name(st), d->save_reason_key, d->err);
             snap("SS41_linked-approval_en-dark_1600x1000");
-            bbf_free(p0); bbf_free(p1); } }
+            bbf_free(p0); bbf_free(p1); }
+        bb_ss_close(); settle(30); }
+    bb_shell_destroy(g_sh); g_sh = NULL;
+#endif
+    {   int st = bbf_host_unload(host, "bb.subtitle", 5000, &e);
+        STEP("U140.host_unloads_engine_after_studio", st == BBF_OK && bbf_pkg_lease_count(g_pm, NULL) == 0, "unload %s leases %d", bbf_status_name(st), bbf_pkg_lease_count(g_pm, NULL)); }
+    bb_services_bind(NULL);
+    bbf_store_close(ws);
+    bbf_host_free(host);
+    bbf_pkg_close(g_pm);
+    bbf_jobs_free(js);
+    if (g_log) fclose(g_log);
+
     return CHECK_DONE("ss_studio_ui");
 }

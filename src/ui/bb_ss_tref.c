@@ -146,7 +146,7 @@ int bb_ss_tref_verify(const cJSON *ref, const char *project_content_id, size_t s
             if ((!pr || cJSON_IsNull(pr)) && n != 1) { st = refuse(r, BBF_E_VERIFY, "range_mismatch", "null range in a multi-part set"); break; }
         }
         /* R10 */
-        if (dlen > snap_max) { st = refuse(r, BBF_E_ARG, "part_size", "part %d: %zu bytes", i, dlen); break; }
+        if (dlen > snap_max) { st = refuse(r, BBF_E_ARG, "part_size", "part %d: %lu bytes", i, (unsigned long)dlen); break; }
     }
     /* R11 */
     for (i = 1; i < n && st == BBF_OK; i++) {

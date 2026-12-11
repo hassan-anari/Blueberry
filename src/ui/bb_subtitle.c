@@ -845,7 +845,7 @@ static int find_projects(const char *cid, const char *tid, char out_id[37]) {
 }
 /* the stored transcript documents of (content_id, transcript_id), each with its source-body digest and range; content_id
  * NULL = any content item. Returns the count (< 0 storage error). */
-typedef struct tdoc_row { char id[37], cid[37], body_sha[65]; long long rev; int ranged; } tdoc_row;
+typedef struct tdoc_row { char id[37], cid[37], body_sha[65]; long long rev; int ranged; long long start_us, end_us; } tdoc_row;
 static int find_transcripts(const char *cid, const char *tid, const char *asset_sha, tdoc_row *rows, int cap) {
     bbf_scope sc; bbf_error e; char *j; cJSON *a, *o; int n = 0;
     if (scope(&sc)) return -1;
@@ -866,6 +866,8 @@ static int find_transcripts(const char *cid, const char *tid, const char *asset_
             if (dt) bb_ss_jcs_member(dt, "body", rows[n].body_sha, NULL);
             free(dt);
             rows[n].ranged = cJSON_IsObject(cJSON_GetObjectItemCaseSensitive(src, "range_us"));
+            rows[n].start_us = rows[n].ranged ? jll(cJSON_GetObjectItemCaseSensitive(src, "range_us"), "start_us") : 0;
+            rows[n].end_us = rows[n].ranged ? jll(cJSON_GetObjectItemCaseSensitive(src, "range_us"), "end_us") : 0;
         }
         n++;
     }
@@ -1430,8 +1432,8 @@ static void import_complete(void) {
             for (k = 1; k < nr; k++) if (strcmp(rows[k].body_sha, rows[0].body_sha) || strcmp(rows[k].cid, rows[0].cid)) same = 0;
             if (nr > 0) {
                 cJSON *ref, *whole = NULL; bb_ss_tref_result r; char *ej; bbf_error e2;
-                if (!same) {   /* range parts of a longer transcript: gated; otherwise two different sources: ambiguous */
-                    int rg = 0; for (k = 0; k < nr; k++) rg |= rows[k].ranged;
+                if (!same) {   /* disjoint range parts of a longer transcript: gated; otherwise two different sources: ambiguous */
+                    int rg = 1, k2; for (k = 0; k < nr; k++) { if (!rows[k].ranged) rg = 0; for (k2 = 0; k2 < k; k2++) if (rows[k].ranged && rows[k2].ranged && rows[k].start_us < rows[k2].end_us && rows[k2].start_us < rows[k].end_us) rg = 0; }
                     cJSON_Delete(transcript);
                     if (rg) import_refuse(BBF_E_UNSUPPORTED, "ss.reason.long_gated", "the stored transcript is a set of range parts");
                     else import_refuse(BBF_E_CONFLICT, "ss.reason.source_ambiguous", "the stored transcripts of this source differ");
@@ -1542,12 +1544,19 @@ int bb_ss_import_transcript(const char *content_id, const char *transcript_doc_i
     tid = js(cJSON_GetObjectItemCaseSensitive(d, "body"), "transcript_id");
     n = tid ? find_transcripts(content_id, tid, NULL, rows, BB_SS_PARTS_MAX + 1) : -1;
     if (n < 0) { cJSON_Delete(o); bbf_free(j); return import_refuse(BBF_E_FORMAT, "ss.reason.not_a_transcript", "no transcript_id"); }
-    for (k = 0; k < n && k <= BB_SS_PARTS_MAX; k++) if (strcmp(rows[k].id, transcript_doc_id)) {
-        int i2; const char *mine = NULL;
-        for (i2 = 0; i2 < n && i2 <= BB_SS_PARTS_MAX; i2++) if (!strcmp(rows[i2].id, transcript_doc_id)) mine = rows[i2].body_sha;
-        if (!mine || strcmp(rows[k].body_sha, mine)) { others++; ranged |= rows[k].ranged; }   /* equal bodies are copies, not parts */
+    {   /* other stored documents under the same transcript_id with a DIFFERENT body: equal bodies are copies (earlier
+         * engineering builds), not parts. A differing document whose range is disjoint from (contiguous with) this one is
+         * another range part of a longer transcript (gated); one that overlaps it is a competing source (ambiguous). */
+        const tdoc_row *me = NULL; int overlap = 0, i2;
+        for (i2 = 0; i2 < n && i2 <= BB_SS_PARTS_MAX; i2++) if (!strcmp(rows[i2].id, transcript_doc_id)) me = &rows[i2];
+        for (k = 0; k < n && k <= BB_SS_PARTS_MAX; k++) {
+            if (!me || &rows[k] == me || !strcmp(rows[k].body_sha, me->body_sha)) continue;
+            others++;
+            if (me->ranged && rows[k].ranged && (rows[k].end_us <= me->start_us || rows[k].start_us >= me->end_us)) ranged = 1;
+            else overlap = 1;
+        }
+        if (overlap) ranged = 0;
     }
-    for (k = 0; k < n && k <= BB_SS_PARTS_MAX; k++) if (!strcmp(rows[k].id, transcript_doc_id)) ranged |= rows[k].ranged && others;
     if (others) {   /* never a project of one range part of a longer transcript; never a guess between two sources */
         cJSON_Delete(o); bbf_free(j);
         return ranged ? import_refuse(BBF_E_UNSUPPORTED, "ss.reason.long_gated", "the document is one range part of a longer transcript")

@@ -10,7 +10,7 @@ Engine, contracts and package bytes unchanged: `engines/**`, `contracts/**` and 
 | Candidate start | `08eb3b8779d23063ad02490daf77a6ee2016b2ff` |
 | Promoted baseline | `phase03/integration` `d16969a004…` (merged in, no conflicts: cp0 `75aaa9c9`) |
 | Shared UI foundation | PR #109 `ux/ux02-shared-foundation` `b668ae8d2caed5874ac3966f19f64f769928e094` (merged as its SHARED_UI_HANDOFF instructs; i18n additive key union: cp1 `3cd804a9`) |
-| Independent functional QA | PH06-SS-QA01, run 48662501504 (`phase06/qa-subtitle-studio` `e828997d`, probe 35/0 + 16/0, suite 141/0) |
+| Independent functional QA | PH06-SS-QA01, run 48662501504 (`phase06/qa-subtitle-studio` `e828997d`, probe 37 cases = 28 run + 9 reopen, 0 fail, suite 141/0 checks; I03 correction: "35/0 + 16/0" was the author's reconstruction, the QA01 verbatim report says 37 cases — QA02 verdict A) |
 | Design delta | `qa/ux01/SUBTITLE_DESIGN_DELTA.md` (PR #106 @ 54170913): ACCEPTED WITH CONDITIONS, M1–M5 |
 | Media | PR #101 `54a7164d`, `TRANSCRIPT_PARTS_PROPOSAL.md`, #93 comments 7599516107 / 7600055308 |
 | Durability | preservation artifact 16431312166 (Issue #89) |

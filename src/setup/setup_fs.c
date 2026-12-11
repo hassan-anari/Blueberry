@@ -8,6 +8,7 @@
 #define WIN32_LEAN_AND_MEAN
 #endif
 #include <windows.h>
+#include <tlhelp32.h>
 #else
 #define _POSIX_C_SOURCE 200809L
 #include <dirent.h>
@@ -173,8 +174,19 @@ int st_temp_dir(char *out, size_t cap) {
 #endif
 }
 
-/* Windows keeps a running image open: an exclusive (no-sharing) open of the .exe then fails with a sharing violation.
- * Renaming the directory or the file would succeed, so this is the fence uninstall relies on. */
+/* In-use fence for uninstall. Two independent Windows checks, either one is enough to refuse:
+ *  1. process scan: any process (other than this one) whose image path lies below the install prefix
+ *     (CreateToolhelp32Snapshot + QueryFullProcessImageNameW, compared case-insensitively on long paths);
+ *  2. image-section probe: an .exe/.dll below the prefix that cannot be opened for write access while sharing
+ *     everything is mapped as a running image (ERROR_SHARING_VIOLATION / ERROR_USER_MAPPED_FILE).
+ * Windows 10+ does not keep an open file handle on a running image, so an exclusive read open succeeds and renaming
+ * the parent directory succeeds too; neither is a valid fence (CI run 48814758840, S9). */
+#if defined(_WIN32)
+static int ends_with_ci(const char *s, size_t n, const char *suf) {
+    size_t m = strlen(suf);
+    return n >= m && _stricmp(s + n - m, suf) == 0;
+}
+#endif
 static int in_use_one(void *user, const char *rel, int is_dir, bbf_error *err) {
     const char *root = (const char *)((void **)user)[0];
     int *hit = (int *)((void **)user)[1];
@@ -182,21 +194,71 @@ static int in_use_one(void *user, const char *rel, int is_dir, bbf_error *err) {
     (void)err;
     if (is_dir || n < 4) return BBF_OK;
 #if defined(_WIN32)
-    if (_stricmp(rel + n - 4, ".exe") == 0) {
+    if (ends_with_ci(rel, n, ".exe") || ends_with_ci(rel, n, ".dll")) {
         char full[ST_PATH];
         wchar_t *w;
         HANDLE h;
         if (bbf_path_join(full, sizeof full, root, rel) != BBF_OK || !(w = widen(full))) return BBF_OK;
-        h = CreateFileW(w, GENERIC_READ, 0, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+        h = CreateFileW(w, FILE_WRITE_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING,
+                        FILE_ATTRIBUTE_NORMAL, NULL);
         free(w);
-        if (h == INVALID_HANDLE_VALUE) { if (GetLastError() == ERROR_SHARING_VIOLATION) { *hit = 1; return BBF_E_BUSY; } }
-        else CloseHandle(h);
+        if (h == INVALID_HANDLE_VALUE) {
+            DWORD le = GetLastError();
+            if (le == ERROR_SHARING_VIOLATION || le == ERROR_USER_MAPPED_FILE || le == ERROR_LOCK_VIOLATION) { *hit = 1; return BBF_E_BUSY; }
+        } else CloseHandle(h);
     }
 #else
     (void)root; (void)hit;
 #endif
     return BBF_OK;
 }
+#if defined(_WIN32)
+/* canonical long absolute path with a trailing backslash; 0 on failure */
+static int canon_dir_w(const wchar_t *in, wchar_t *out, DWORD cap) {
+    wchar_t tmp[ST_PATH];
+    DWORD n = GetFullPathNameW(in, ST_PATH, tmp, NULL);
+    DWORD m;
+    if (n == 0 || n >= ST_PATH) return 0;
+    m = GetLongPathNameW(tmp, out, cap);
+    if (m == 0 || m >= cap) { if (n >= cap) return 0; wcscpy(out, tmp); m = n; }
+    if (m + 1 >= cap) return 0;
+    if (out[m - 1] != L'\\') { out[m] = L'\\'; out[m + 1] = 0; }
+    return 1;
+}
+static int process_running_below(const char *dir) {
+    wchar_t *wd = widen(dir), pre[ST_PATH];
+    HANDLE snap;
+    PROCESSENTRY32W pe;
+    DWORD self = GetCurrentProcessId();
+    size_t pl;
+    int hit = 0;
+    if (!wd) return 0;
+    if (!canon_dir_w(wd, pre, ST_PATH)) { free(wd); return 0; }
+    free(wd);
+    pl = wcslen(pre);
+    snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    if (snap == INVALID_HANDLE_VALUE) return 0;
+    pe.dwSize = sizeof pe;
+    if (Process32FirstW(snap, &pe)) {
+        do {
+            HANDLE ph;
+            wchar_t img[ST_PATH], limg[ST_PATH];
+            DWORD cap = ST_PATH, ln;
+            if (pe.th32ProcessID == self || pe.th32ProcessID == 0) continue;
+            ph = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pe.th32ProcessID);
+            if (!ph) continue;
+            if (QueryFullProcessImageNameW(ph, 0, img, &cap)) {
+                ln = GetLongPathNameW(img, limg, ST_PATH);
+                if (ln == 0 || ln >= ST_PATH) { wcscpy(limg, img); ln = cap; }
+                if ((size_t)ln > pl && CompareStringOrdinal(limg, (int)pl, pre, (int)pl, TRUE) == CSTR_EQUAL) hit = 1;
+            }
+            CloseHandle(ph);
+        } while (!hit && Process32NextW(snap, &pe));
+    }
+    CloseHandle(snap);
+    return hit;
+}
+#endif
 int st_tree_in_use(const char *dir) {
     int hit = 0;
     void *ctx[2];
@@ -204,6 +266,9 @@ int st_tree_in_use(const char *dir) {
     memset(&e, 0, sizeof e);
     ctx[0] = (void *)dir;
     ctx[1] = &hit;
+#if defined(_WIN32)
+    if (process_running_below(dir)) return 1;
+#endif
     walk_rec(dir, "", in_use_one, ctx, 0, &e);
     return hit;
 }

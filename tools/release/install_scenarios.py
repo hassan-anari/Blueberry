@@ -419,11 +419,11 @@ def main():
         shutil.copytree(a.fixture, fxcopy2)
         rc, out = t.run(os.path.abspath(a.inapp_test), fxcopy2, t.prefix, vn, vn1, os.path.join(t.data, "user", "ph09-fixture-workspace"),
                         os.path.join(t.base, "updater-work"), timeout=600)
-        starts = [t.launcher("--version")[1].strip()[-30:] for _ in range(3)]   # headless starts never confirm a trial
+        starts = [t.launcher("--version")[1].strip() for _ in range(3)]   # headless starts never confirm a trial
         a10 = t.activation() or {}
         check("S5b.unconfirmed_trial_rolls_back_automatically", rc == 0 and a10.get("current") == vn and vn1 in a10.get("failed", [])
               and a10.get("last_event") == "rolled_back" and f"release={vn}" in starts[-1] and fixture_hashes(t) == fxt,
-              f"driver exit={rc} current={a10.get('current')} failed={a10.get('failed')} starts={starts}")
+              f"driver exit={rc} current={a10.get('current')} failed={a10.get('failed')} starts={[x[-40:] for x in starts]}")
     else:
         not_run("S13.inapp.update_manager_stages_real_build", "no --inapp-test/--fixture")
 

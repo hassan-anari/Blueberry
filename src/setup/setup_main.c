@@ -415,7 +415,8 @@ static int cmd_uninstall(const opts *o) {
     } else {
         pj(lock, sizeof lock, prefix, "setup.lock");
         if (bbf_file_lock_acquire(lock, 0, &lk, &e) != BBF_OK) { say("another setup is running (%s)", e.message); return result("uninstall", ST_EXIT_REFUSED, "stage=lock"); }
-        /* fence: renaming versions/ fails while any installed blueberry.exe runs (Windows keeps running images open) */
+        /* fence: refuse while any process image runs from, or any .exe/.dll is mapped below, the prefix (st_tree_in_use);
+         * the versions/ rename that follows is a second, weaker guard */
         pj(vers, sizeof vers, prefix, "versions");
         pj(removing, sizeof removing, prefix, "versions.removing");
         if (st_tree_in_use(prefix)) {

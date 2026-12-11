@@ -62,16 +62,17 @@ earlier approval `stale`: an approval is never carried to content it did not see
 ### Refusal codes (message prefix; rc in parentheses)
 | Code | When | rc |
 |---|---|---|
-| `batch_invalid` | guards in 1.5 (counts, NULLs, dates, expected-head list) | `BBF_E_ARG` |
+| `batch_invalid` | guards in 1.5 (counts, NULLs, dates, expected-head list; a malformed document → `BBF_E_FORMAT`) | `BBF_E_ARG` / `BBF_E_FORMAT` |
 | `plan_too_large` | resulting PlanData.items > 500 | `BBF_E_ARG` |
 | `stale_base` | an expected head or the plan base moved / was deleted / an "absent" entity exists | `BBF_E_CONFLICT` |
-| `forbidden` | authority lacks `write` (or `approve` for N-15), e.g. linked viewer | `BBF_E_FORBIDDEN` |
-| `permission_unknown` | linked store, membership not yet verified | `BBF_E_FORBIDDEN` |
-| `approval_not_exact` | approval target ≠ the exact plan base, revoked or deleted | `BBF_E_CONFLICT` |
-| `linked_approval_unavailable` | any plan approval on a linked store (OD-PL-04) | `BBF_E_STATE` |
+| `forbidden` | authority lacks `write` (or `approve` for N-15), e.g. linked viewer | the shared authority check's rc (`bb_stg_authz`, unchanged) |
+| `permission_unknown` | linked store, membership not yet verified | idem |
+| `tombstoned` | N-15: the plan is not live in this scope | `BBF_E_STATE` |
+| `approval_not_exact` | approval target ≠ the exact plan base, revoked or deleted | `BBF_E_STATE` |
+| `linked_approval_unavailable` | any plan approval on a linked store (OD-PL-04) | `BBF_E_UNSUPPORTED` |
 | per-item code | the N-10 path's own refusal (e.g. title length, unreachable stage) at item k | its rc, `failed_index = k` |
 
-(rc mapping as implemented in `bb_stg_batch.c`; the codes are the stable part.)
+(rc mapping as implemented in `bb_stg_batch.c`; the codes are the stable part. Test builds only: `injected_failure` → `BBF_E_IO` from the BA-05 hook.)
 
 ## 3. Board-wide precondition limit: 1000 expected heads
 
@@ -100,10 +101,10 @@ readers ignore unknown members). Admission needs these added to PlanData (all op
 |---|---|---|
 | `horizon_kind` | enum `week` \| `30_days` \| `custom` | the horizon chooser's choice (a 7-day custom range stays custom) |
 | `publishing_days` | array of unique enum `mon`..`sun` | selected publishing weekdays (also mirrored as `cadence.posts_per_week`) |
-| `item_format` | enum `reel` \| `post` \| `story` (the ContentItem format values used) | format of the items the plan creates |
+| `item_format` | enum `reel` \| `carousel` \| `image` (the ContentItem `format` values PLAN-03 offers) | format of the items the plan creates |
 | `blocked_dates` | array (≤ 64) of `{start_date: Date, end_date: Date (≥ start, span ≤ 366 days), kind: enum holiday \| day_off \| crew_unavailable \| equipment_unavailable \| travel \| other, note?: string ≤ 200 code points}` | typed blocked dates; an unknown stored `kind` is kept verbatim and shown as stored |
 
-Horizon limits enforced in the model (not proposed as schema): custom horizon ≤ 92 days, Gregorian years 1900–2199.
+Horizon limits enforced in the model (not proposed as schema): custom horizon ≤ 92 days, Gregorian years 2000–2100.
 
 ## 5. Test evidence (real SQLite, isolated roots, no network, no mocks)
 

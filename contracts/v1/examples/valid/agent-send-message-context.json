@@ -1,0 +1,38 @@
+{
+ "client_message_id": "99999999-9999-4999-8999-999999999999",
+ "parent_message_id": null,
+ "text": "Open the content I'm drafting",
+ "attachments": [],
+ "context": {
+  "content": null,
+  "planning_period": null,
+  "surface": {
+   "route_id": "HOME-01",
+   "selection": []
+  },
+  "capabilities": {
+   "catalogue_version": "core-1.0.0",
+   "policy_version": "m1.1",
+   "ops": [
+    {
+     "op": "ui.navigate",
+     "op_version": 1,
+     "state": "ready",
+     "reason": null
+    },
+    {
+     "op": "director.render_preview",
+     "op_version": 1,
+     "state": "blocked",
+     "reason": "engine_activation_gate"
+    }
+   ],
+   "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  "device": {
+   "device_id": "88888888-8888-4888-8888-888888888888"
+  }
+ },
+ "mode": "auto",
+ "generate": true
+}

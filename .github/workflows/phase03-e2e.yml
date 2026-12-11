@@ -64,6 +64,9 @@ jobs:
       BLUEBERRY_S3_ENDPOINT: http://127.0.0.1:18333
       BLUEBERRY_S3_PUBLIC_ORIGIN: http://127.0.0.1:18333
       BLUEBERRY_MAIL_DELIVERY: capture
+      # PH04-AB-M1 R7: a short navigation TTL (test-only, Amendment C configurable default 300 s) so the uncertain-
+      # acknowledgement / expiry case is reachable in the run; every other default is the product's
+      BLUEBERRY_AGENT_LOCAL_TTL_NAVIGATE_S: "45"
       NO_PROXY: 127.0.0.1,localhost
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
@@ -110,7 +113,7 @@ jobs:
         run: |
           mkdir -p out
           ./build/tests/e2e/test_e2e_backend 2>&1 | tee out/e2e.log
-          grep -q "^e2e_backend=checked steps=17 failures=0$" out/e2e.log
+          grep -q "^e2e_backend=checked steps=20 failures=0$" out/e2e.log
           grep -q "^PASS test_e2e_backend" out/e2e.log
       - name: The same flows through the product UI (PH03-INT02 R2/R5; headless shell, real input, real backend)
         env:

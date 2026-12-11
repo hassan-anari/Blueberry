@@ -19,7 +19,13 @@ static const char *const k_available[] = { "HOME-01", "SET-01", "SET-02", "SET-0
                                            "PLAN-02",
                                            /* PH03-W05-I01: Brand profile & strategy and the manual onboarding on the
                                             * admitted brand / brand_profile entities (bb_shell_brand.c) */
-                                           "BRAND-01", "AUTH-04" };
+                                           "BRAND-01", "AUTH-04",
+                                           "AGENT-01" /* Phase 04 (L-AGENT-UI): states its own availability (OV-07) */ };
+
+int bb_router_route_needs_param(int index) {
+    const char *p = bb_router_pattern(index);
+    return p && strchr(p, ':') != NULL;
+}
 
 const char *bb_router_id(int i) {
     if (i >= 0 && i < BB_SCREEN_COUNT) return bb_gen_screens[i].id;

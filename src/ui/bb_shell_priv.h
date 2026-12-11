@@ -132,6 +132,8 @@ struct bb_shell {
     int rail_auto, rail_override;
     /* Phase 03 workspace / brand / account (bb_shell_workspace.c) */
     struct bb_ws_view *ws;
+    /* Phase 04 Agent (bb_shell_agent.c, owner L-AGENT-UI): one model shared by AGENT-01 and the OV-01 dock */
+    struct bb_agent_view *ag;
 };
 
 /* tokens -> CUI */
@@ -292,6 +294,26 @@ void bb_brand_reset_view(void);
  * id ("PLAN-01") or a route path ("work/content/<uuid>"); label (may be NULL) names the screenshot. NULL restores. */
 typedef struct bb_selftest_shot { const char *route; int light, fa, w, h, collapsed, jobs, uia; const char *label; } bb_selftest_shot;
 void bb_shell_selftest_shots(const bb_selftest_shot *shots, int n);
+/* PH04-AB-INT02 (IP-1): prepare(sh, index, user) runs before each shot of the caller's list settles (the Agent
+ * owner-review preview's fixture states, never blueberry.exe). Cleared with the list (bb_shell_selftest_shots(NULL, 0)). */
+void bb_shell_selftest_set_prepare(void (*prepare)(bb_shell *, int, void *), void *user);
+/* Phase 04 Agent (bb_shell_agent.c, owner L-AGENT-UI) */
+void bb_view_agent(bb_shell *sh);            /* AGENT-01 (full height, no page scroll) */
+void bb_agent_dock_body(bb_shell *sh);       /* OV-01 content (same model) */
+void bb_agent_topbar_actions(bb_shell *sh);  /* AGENT-01 header: New chat */
+void bb_agent_overlays(bb_shell *sh);        /* OV-04 / OV-06 / OV-09 / link / save dialogs */
+void bb_shell_agent_tick(bb_shell *sh);      /* scope + transport events, every frame */
+const char *bb_shell_agent_device_id(bb_shell *sh);   /* originating device of the bound session, "" none */
+void bb_shell_agent_free(bb_shell *sh);
+/* tests and the owner-review preview only: bind a LABELLED fixture transport (never the product) */
+struct bb_agent_transport;
+void bb_shell_agent_set_transport(bb_shell *sh, const struct bb_agent_transport *t);
+void bb_shell_agent_set_download_dir(bb_shell *sh, const char *dir);
+struct bb_agent *bb_shell_agent_model(bb_shell *sh);
+struct bb_brc *bb_shell_agent_bridge(bb_shell *sh);   /* PH04-AB-M1 R5: the bridge controller (tests read its cards) */
+void bb_shell_agent_test_dialog(bb_shell *sh, int which);   /* preview: 0 none, 1 OV-04, 2 OV-06, 3 OV-09 */
+/* R03 test hook (labelled fixture binding only): the account switch host_bind performs for the product transport */
+void bb_shell_agent_test_account(bb_shell *sh, const char *account_id);
 /* F-22 local-path guidance; returns 1 when "Try again" was pressed (the caller classifies again) */
 int bb_path_guidance(bb_shell *sh, int verdict);
 #endif

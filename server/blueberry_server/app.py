@@ -61,6 +61,7 @@ def create_app() -> FastAPI:
     def healthz():
         return {"status": "ok"}
 
-    for module in (meta, auth, tenancy, entities, sync, jobs, events, objects, account, future):
+    from .agent import routes as agent_routes
+    for module in (meta, auth, tenancy, entities, sync, jobs, events, objects, account, agent_routes, future):
         app.include_router(module.router, prefix="/api/v1")
     return app

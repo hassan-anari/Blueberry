@@ -162,10 +162,11 @@ static const char *scene_title(bb_shell *sh, const bb_ds *d) {
     return d->title[0] ? d->title : bb_t(sh, "ds.untitled_scene");
 }
 
-/* BB-PRODUCT-I01: Director's route carries its content key (director/:id/scene/:scene, NAVIGATION_ROUTING.md §2):
- * entered from a content item, the scene list is THAT item's scenes, a new scene is bound to that item (no new item is
- * created), and a scene opens only when it is bound to that item. Without a content key (sidebar) the accepted
- * standalone behaviour is unchanged. */
+/* BB-PRODUCT-I01: Director's route carries its content key (director/:id/scene/:scene, NAVIGATION_ROUTING.md §2).
+ * Entered FROM a content item (the route carries ?cnt=<uuid>, the origin): the scene list is that item's scenes, a new
+ * scene is bound to that item (no new item is created), a scene opens only when it is bound to that item, and the page
+ * names the item with "Back to content". Without an origin (sidebar) the accepted standalone behaviour is unchanged.
+ * In both, a stored open scene becomes the route, so a restart (or Back) reopens exactly that scene. */
 static const char *route_content(bb_shell *sh) {
     const bb_location *loc = bb_router_current(&sh->st->router);
     return !strcmp(bb_router_id(loc->index), "DIR-03") && loc->nparams > 0 && bb_router_uuid_ok(loc->val[0]) ? loc->val[0] : "";
@@ -174,33 +175,36 @@ static const char *route_scene(bb_shell *sh) {
     const bb_location *loc = bb_router_current(&sh->st->router);
     return !strcmp(bb_router_id(loc->index), "DIR-03") && loc->nparams > 1 && bb_router_uuid_ok(loc->val[1]) ? loc->val[1] : "";
 }
+static const char *route_origin(bb_shell *sh) {   /* the content item Director was opened for ("" = standalone) */
+    const bb_location *loc = bb_router_current(&sh->st->router);
+    return !strcmp(bb_router_id(loc->index), "DIR-03") ? loc->cnt : "";
+}
+static int g_open_rc;   /* the last exact open of a route's scene (0 none) */
+static char g_open_for[80];   /* the route (content/scene) already opened or written by this page: never reopened */
 /* the route names the open scene once it is stored (doc_rev > 0); the list route has no scene */
 static void route_to(bb_shell *sh, const char *content_id, const char *scene_id) {
     const char *p[2];
     char c[37], sc[37];
     snprintf(c, sizeof c, "%s", content_id ? content_id : "");
     snprintf(sc, sizeof sc, "%s", scene_id ? scene_id : "");
+    snprintf(g_open_for, sizeof g_open_for, "%s/%s", c, sc);   /* a route this page wrote is not an open request */
     if (!strcmp(route_content(sh), c) && !strcmp(route_scene(sh), sc)) return;
     p[0] = c[0] ? c : NULL; p[1] = sc[0] ? sc : NULL;
     bb_nav_go(sh, "DIR-03", p, 2);
 }
-static int g_open_rc;   /* the last exact open of a route's scene (0 none) */
-static char g_open_for[80];
 
 static void close_scene(bb_shell *sh) {   /* BB-PRODUCT-I01: back to the list of the route's origin (or all scenes) */
-    const bb_location *loc = bb_router_current(&sh->st->router);
     char origin[37];
-    snprintf(origin, sizeof origin, "%s", loc->cnt);
+    snprintf(origin, sizeof origin, "%s", route_origin(sh));
     bb_ds_close();
-    g_open_for[0] = 0; g_open_rc = 0;
+    g_open_rc = 0;
     route_to(sh, origin, NULL);
 }
 
 static void scene_list(bb_shell *sh, const bb_ds *d) {
     char b[240]; int i, shown = 0;
-    const char *cnt = route_content(sh);
     char cid[37];
-    snprintf(cid, sizeof cid, "%s", cnt);
+    snprintf(cid, sizeof cid, "%s", route_origin(sh));   /* standalone: every scene (unchanged) */
     bb_panel_begin_id(sh, "ds-scenes", bb_t(sh, "ds.scenes"), NULL);
     if (d->scenes_status != BBF_OK && d->scenes_status != 0) muted(sh, bb_t(sh, bb_ds_status_key(d->scenes_status)));
     if (route_scene(sh)[0] && g_open_rc && g_open_rc != BBF_OK)
@@ -668,35 +672,34 @@ void bb_view_director(bb_shell *sh) {
     const bb_ds *d;
     float vh, side, insp, ctx_h = 0.0f;
     int bp, nav = BB_NAV_NONE;
-    char cnt[37], scn[37], key[80];
+    char cnt[37], scn[37], org[37], key[80];
     bb_ds_poll(sh->ui, sh->st->svc.host, sh->st->svc.jobs);
     d = bb_ds_get();
     if (d->busy || d->install_running) sh->pending_wake = sh->pending_wake > 0 && sh->pending_wake < 0.05f ? sh->pending_wake : 0.05f;
-    /* BB-PRODUCT-I01: the exact content item (and scene) the route names */
+    /* BB-PRODUCT-I01: the exact content item (and scene) the route names, and the item Director was opened for */
     snprintf(cnt, sizeof cnt, "%s", route_content(sh));
     snprintf(scn, sizeof scn, "%s", route_scene(sh));
-    if (cnt[0]) {
-        const bb_location *loc = bb_router_current(&sh->st->router);
-        nav = bb_nav_context_bar(sh, loc->cnt[0] ? loc->cnt : cnt);
+    snprintf(org, sizeof org, "%s", route_origin(sh));
+    if (org[0]) {
+        nav = bb_nav_context_bar(sh, org);
         ctx_h = 52.0f;
         if (nav != BB_NAV_LIVE && d->state != BB_DS_READY && d->state != BB_DS_OPENING) return;   /* nothing is created or opened for it */
-    }
-    if (cnt[0] && (d->state == BB_DS_READY || d->state == BB_DS_OPENING) && d->content_id[0] && strcmp(d->content_id, cnt)) {
-        /* a scene of ANOTHER content item is still open from an earlier visit: it is never shown as this item's scene */
-        if (!d->dirty && d->state == BB_DS_READY) { bb_ds_close(); d = bb_ds_get(); }
-        else {
-            cui_alert(sh->ui, bb_t(sh, "ds.ctx.other_open"), .tone = CUI_TONE_WARNING, .icon = CUI_ICON_CIRCLE_ALERT);
-            return;
+        if ((d->state == BB_DS_READY || d->state == BB_DS_OPENING) && d->content_id[0] && strcmp(d->content_id, org)) {
+            /* a scene of ANOTHER content item is still open from an earlier visit: never shown as this item's scene */
+            if (!d->dirty && d->state == BB_DS_READY) { bb_ds_close(); d = bb_ds_get(); }
+            else {
+                cui_alert(sh->ui, bb_t(sh, "ds.ctx.other_open"), .tone = CUI_TONE_WARNING, .icon = CUI_ICON_CIRCLE_ALERT);
+                return;
+            }
         }
     }
-    if (d->state == BB_DS_NO_SCENE && scn[0]) {   /* restart / link: open exactly the route's scene, once per route */
-        snprintf(key, sizeof key, "%s/%s", cnt, scn);
-        if (strcmp(g_open_for, key) && d->scenes_status == BBF_OK) {
-            snprintf(g_open_for, sizeof g_open_for, "%s", key);
-            g_open_rc = bb_ds_open_scene_of(scn, cnt);
-        }
-    } else if (!scn[0]) { g_open_for[0] = 0; g_open_rc = 0; }
-    if ((d->state == BB_DS_READY) && d->doc_rev > 0 && d->scene_id[0] && (!cnt[0] || !strcmp(d->content_id, cnt)))
+    snprintf(key, sizeof key, "%s/%s", cnt, scn);
+    if (d->state == BB_DS_NO_SCENE && scn[0] && strcmp(g_open_for, key) && d->scenes_status == BBF_OK) {
+        /* a route that arrived from outside (restart, Back, a link): open exactly its scene, once */
+        snprintf(g_open_for, sizeof g_open_for, "%s", key);
+        g_open_rc = bb_ds_open_scene_of(scn, org[0] ? org : cnt);
+    } else if (!scn[0]) g_open_rc = 0;
+    if (d->state == BB_DS_READY && d->doc_rev > 0 && d->scene_id[0] && (!org[0] || !strcmp(d->content_id, org)))
         route_to(sh, d->content_id, d->scene_id);   /* the open, stored scene is the route (restart reopens it exactly) */
     switch (d->state) {
     case BB_DS_NO_HOST: state_page(sh, CUI_ICON_CPU, bb_t(sh, "ds.nohost.title"), bb_t(sh, "ds.nohost.desc"), NULL, NULL); return;

@@ -68,7 +68,17 @@ integrated build, navigation/Planning suites, smoke, separate engineering-build 
 `phase03/integration` runs phase03-build, phase03-e2e, phase03-win-e2e and qa-phase03-backend-validation. Run ids and
 outcomes are recorded on PR #127.
 
-### 5.1 Findings on the first gated head `d7ffd5a6`
+### 5.1 Findings on the gated heads
+
+On `65a7bc2b` (17 of 18 green, incl. product-i01-integrated Linux + Windows and phase06-subtitle-studio):
+- **phase05-director-studio Studio suite FAIL — caused by I01, fixed.** In the standalone (sidebar) mode the first I01
+  revision treated the content key it had written into the route as an origin, so a scene opened by the Studio's own
+  paths (hidden-view resume, repeated open/close) was closed as "another item's" and a route scene could be reopened
+  after a direct close (ds_studio_ui U070, U111-U120, U150). Now only an explicit origin (`?cnt`) scopes Director; a
+  route this page wrote is never an open request (`g_open_for`). Local reproduction of the Linux Studio suite on a local
+  engineering engine build (not issued): `PASS ds_studio_ui: 168 passed, 0 failed`.
+
+On the first gated head `d7ffd5a6`:
 
 - 15 of 18 runs green (phase03-build, -e2e, -win-e2e, qa-phase03-backend-validation, contracts-v1, server-ci,
   phase03-w01-content, -w03a-calendar, -w05-brand, phase04-agent-ui, -win-agent-e2e, qa-phase04-agent-backend-validation,

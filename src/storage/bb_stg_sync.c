@@ -5,6 +5,7 @@
  * New for Phase 03. */
 #include "bb_stg_sync_internal.h"
 #include "bb_stg_policy.h"
+#include "bb_stg_batch.h"   /* PH03-W06-I03 bb_stg_plan_link_gate */
 #include <stdlib.h>
 #include <string.h>
 
@@ -236,6 +237,7 @@ int bb_sync_link(bbf_store *s, const char *account_id, const char *tenant_id, co
     sqlite3_finalize(st);
     if (!first_brand[0] && s->schema < BB_STG_SCHEMA_SCOPE)   /* schema 6: workspace ops have their own (workspace) scope */
         return bb_stg_wend(s, bbf_err(err, BBF_E_STATE, "storage", "linking needs a brand (outbox rows are brand-scoped)"), err);
+    if ((rc = bb_stg_plan_link_gate(s, err))) return bb_stg_wend(s, rc, err);   /* PH03-W06-I03 AC-2: nothing updated or queued */
     rc = bb_stg_step_done(bb_stg_prep(s->db, "UPDATE sync_state SET link_state='linked', account_id=?, tenant_id=?, device_id=?, linked_ms=?, paused_reason=NULL,"
                                              " updated_ms=? WHERE workspace_id=?", "sssIIs", account_id, tenant_id, device_id, bbf_unix_ms(), bbf_unix_ms(), s->id));
     if (rc) rc = bb_stg_map(s->db, rc, err, "link");

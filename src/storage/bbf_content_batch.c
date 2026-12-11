@@ -6,6 +6,10 @@
 #include <stdio.h>
 #include <string.h>
 
+/* PH03-W06-I03: the public bounds equal the private ones (compile-time) */
+typedef char bbf_batch_bounds_agree[(BBF_BATCH_EXPECT_MAX == BB_BATCH_EXPECT_MAX && BBF_BOARD_MAX == BB_BATCH_BOARD_MAX &&
+                                     BBF_CONTENT_BATCH_MAX == BB_BATCH_MAX) ? 1 : -1];
+
 #define GATE(p, T) ((p) && ((p)->abi != 1 || (p)->size < (uint32_t)sizeof(T)))
 
 static void res_clear(bbf_content_batch_result *o) {

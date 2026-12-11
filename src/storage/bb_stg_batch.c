@@ -25,6 +25,52 @@ void bb_stg_test_snapshot_hook(void (*fn)(void *), void *user) { g_snap_fn = fn;
 #define SNAP_HOOK() do { } while (0)
 #endif
 
+/* ---------------------------------------------------------------- PH03-W06-I03 link gate (bb_stg_batch.h, QA02 AC-2) */
+static int ver_ge_1_2_0(const char *v) {
+    long p[3] = { 0, 0, 0 };
+    int k;
+    if (!v) return 0;
+    for (k = 0; k < 3; k++) {
+        int d = 0;
+        while (*v >= '0' && *v <= '9') { p[k] = p[k] * 10 + (*v - '0'); v++; if (++d > 6) return 0; }
+        if (!d) return 0;
+        if (k < 2) { if (*v != '.') return 0; v++; }
+    }
+    if (*v) return 0;
+    return p[0] != 1 ? p[0] > 1 : p[1] != 2 ? p[1] > 2 : 1;   /* >= 1.2.0 (BB_STG_PLAN_MEMBERS_SINCE) */
+}
+
+int bb_stg_plan_link_gate(bbf_store *s, bbf_error *err) {
+    sqlite3_stmt *st;
+    char *v;
+    long long n = 0;
+    char first[37] = "";
+    int rc;
+    if (!s || s->schema < BB_STG_SCHEMA_SYNC) return BBF_OK;
+    v = bb_stg_query_json(s->db, "SELECT v FROM workspace_setting WHERE k=?", "s", BB_STG_DOMAIN_VERSION_KEY);
+    if (ver_ge_1_2_0(v)) { bbf_free(v); return BBF_OK; }
+    /* never-acknowledged live plans (exactly what bb_sync_link queues) with a revision that carries a PLAN-03 member */
+    st = bb_stg_prep(s->db, "SELECT count(*), min(h.id) FROM entity_head h WHERE h.workspace_id=? AND h.kind='plan' AND h.synced_rev IS NULL"
+                            " AND h.deleted_ms IS NULL AND EXISTS (SELECT 1 FROM entity_revision r WHERE r.kind='plan' AND r.id=h.id AND r.data IS NOT NULL"
+                            " AND (json_type(r.data,'$.horizon_kind') IS NOT NULL OR json_type(r.data,'$.publishing_days') IS NOT NULL"
+                            " OR json_type(r.data,'$.item_format') IS NOT NULL OR json_type(r.data,'$.blocked_dates') IS NOT NULL))", "s", s->id);
+    if (!st || sqlite3_step(st) != SQLITE_ROW) {
+        rc = bbf_err(err, BBF_E_DB, "storage", "link: plan compatibility check failed");
+        sqlite3_finalize(st);
+        bbf_free(v);
+        return rc;
+    }
+    n = sqlite3_column_int64(st, 0);
+    bbf_strlcpy(first, bb_stg_col(st, 1), sizeof first);
+    sqlite3_finalize(st);
+    rc = n == 0 ? BBF_OK
+                : bbf_err(err, BBF_E_INCOMPATIBLE, "storage", "plan_schema_unsupported: %lld local plan(s) (first %s) carry plan settings of domain.v1 %s and"
+                          " the server advertises blueberry.domain %s; the workspace stays local and nothing was queued",
+                          n, first, BB_STG_PLAN_MEMBERS_SINCE, v && v[0] ? v : "(unknown)");
+    bbf_free(v);
+    return rc;
+}
+
 /* ---------------------------------------------------------------- PH03-W06-I02 board digest (bb_stg_batch.h) */
 int bb_board_digest(bbf_store *s, const bbf_scope *sc, char out[65], int64_t *heads, bbf_error *err) {
     sqlite3_stmt *st;

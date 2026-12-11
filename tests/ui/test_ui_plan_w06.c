@@ -28,7 +28,21 @@
  *  P12 duplicate first Apply from one preview through the model (two sessions): one plan; a separate plan from a fresh
  *      preview commits (no one-plan-per-workspace rule); the page's snapshot digest equals storage's
  *  P13 S-W06-1 blocked_dates.kind: an unknown valid stored kind is shown and written back verbatim; a kind outside the
- *      schema refuses Save / Apply blocked_kind_unreadable (EN/FA), plan unchanged; new input offers only the six kinds */
+ *      schema refuses Save / Apply blocked_kind_unreadable (EN/FA), plan unchanged; new input offers only the six kinds
+ * PH03-W06-I03 (QA02 AC-2/AC-3, emission gate of the PLAN-03 PlanData members, domain.v1 x-since 1.2.0):
+ *  P08 now records a 1.2.0 server (what the composition root does on /capabilities) before the linked checks
+ *  P14 a) old linked server (1.1.0) and unknown version: the page states the reason (EN/FA), Save and Apply disabled and
+ *         refused plan_schema_unsupported, nothing written, nothing queued, the settings stay on the page
+ *      b) new linked server (1.2.0): Save + Apply accepted, the members are written and the ops queued
+ *      c) reconnect: the advertised version changes (1.2.0 -> 1.1.0 -> 1.3.0): refused, then accepted again
+ *      d) local (never linked) workspace without any recorded version: Save + Apply persist, nothing queued
+ *      e) later linking: a plan built locally, then linked to an old / unknown-version server -> the link is refused
+ *         plan_schema_unsupported, the workspace stays local, nothing queued, plan unchanged; to a 1.2.0 server -> linked
+ *         and the plan queued; the EN/FA account text for the refused link exists
+ *      f) AC-3: a stored kind with '.' (reader token) is kept verbatim
+ *  P15 QA02 O-2: EXACTLY 10 000 heads through bb_plan_apply with the full 10 000-head diagnostic inventory (a change of
+ *      head 10 000 after the preview is named by the per-row diagnostic, nothing written), then the page's Apply at the
+ *      bound commits; afterwards the brand is past the bound for good (deleting does not lower the count) */
 #include "bb_ui_testkit.h"
 #include "bb_content.h"
 #include "bb_plan.h"
@@ -230,6 +244,30 @@ static int plan_with_kinds(bbf_store *s, const bbf_scope *sc, const char *kinds_
     return bbf_entity_create(s, sc, "plan", NULL, d, id, &r, op, &e);
 }
 static int stg_has(const char *h, const char *n) { return h && n && strstr(h, n) != NULL; }
+/* I03: queued sync operations of the workspace (all scopes), read directly; kind NULL = every entity kind */
+static long long ops_count(bbf_store *st, const char *kind) {
+    sqlite3 *db = NULL;
+    sqlite3_stmt *x = NULL;
+    long long n = -1;
+    if (sqlite3_open_v2(bbf_store_db_path(st), &db, SQLITE_OPEN_READONLY, NULL) == SQLITE_OK &&
+        sqlite3_prepare_v2(db, "SELECT count(*) FROM pending_operation WHERE ?1 IS NULL OR entity = ?1", -1, &x, NULL) == SQLITE_OK) {
+        if (kind) sqlite3_bind_text(x, 1, kind, -1, SQLITE_STATIC);
+        if (sqlite3_step(x) == SQLITE_ROW) n = sqlite3_column_int64(x, 0);
+    }
+    sqlite3_finalize(x);
+    sqlite3_close(db);
+    return n;
+}
+static char *link_state_of(bbf_store *st) {   /* owned (malloc) copy of sync_state.link_state */
+    bbf_error e;
+    char *j = bbf_sync_state_json(st, &e), *out = NULL;
+    cJSON *o = j ? cJSON_Parse(j) : NULL, *l = o ? cJSON_GetObjectItem(o, "link_state") : NULL;
+    if (cJSON_IsString(l)) { out = (char *)malloc(strlen(l->valuestring) + 1); if (out) strcpy(out, l->valuestring); }
+    cJSON_Delete(o);
+    bbf_free(j);
+    return out;
+}
+static int has_member(const char *data, const char *m) { return data && m && strstr(data, m) != NULL; }
 static const char *p12_title(int slot, void *u) { (void)slot; (void)u; return "Planned post"; }
 static int plan_set_kinds(bbf_store *s, const bbf_scope *sc, const char *id, const char *kinds_json) {   /* labelled other writer */
     bbf_error e;
@@ -651,6 +689,106 @@ int main(void) {
     }
     printf("W06-P10 done\n");
 
+    /* ---- P15 PH03-W06-I03 (QA02 O-2): the application boundary at EXACTLY 10 000 content + plan heads, through the
+     *      PLAN-03 model (bb_plan_apply with the full 10 000-head diagnostic inventory) and the page's own Apply */
+    {
+        char wsx[37], x1[37], t0[37], last[37], pid[37], ids1[BB_PLAN_APPLY_MAX][37];
+        bbf_store *wx;
+        bbf_scope sx;
+        bb_plan_snapshot a;
+        bb_plan_settings set;
+        bb_plan_row *rows = NULL;
+        int nrows, skp, nc1 = 0;
+        long fi = 0;
+        long long pr = 0;
+        double t;
+        CHECK_EQ_INT(bbf_store_create_workspace(&sc, "Boundary Board", wsx, &e), BBF_OK);
+        wx = bbf_store_open(&sc, wsx, &e);
+        CHECK(wx != NULL);
+        if (wx) {
+            bb_plan_apply_in in;
+            CHECK_EQ_INT(bbf_brand_create(wx, "Boundary Brand", "en", x1, &e), BBF_OK);
+            CHECK_EQ_INT(bbf_scope_for(wx, x1, &sx, &e), BBF_OK);
+            CHECK_EQ_INT(create_item(wx, &sx, "Board item", t0), BBF_OK);
+            CHECK_EQ_INT(clone_items(wx, t0, BB_PLAN_BOARD_MAX - 1), SQLITE_OK);   /* 1 + 9 999 = exactly 10 000 heads */
+            CHECK_EQ_INT(count_kind(wx, &sx, "content_item"), BB_PLAN_BOARD_MAX);
+            snprintf(last, sizeof last, "%08x-0000-4000-8000-%012x", BB_PLAN_BOARD_MAX - 1, BB_PLAN_BOARD_MAX - 1);   /* the last clone */
+            ctx.workspace = wx;
+            ctx.scope = sx;
+            ws_ops(&ctx, &sc, wx);
+            bump(&ctx);
+            bb_plan_t_reset();
+            go(sh, &st, "home");
+            go(sh, &st, "work/plan");
+            bb_plan_t_horizon(BB_HZ_WEEK, "2026-12-09", NULL);
+            bb_plan_t_days(MASK);
+            tk_frames(sh, 3);
+            CHECK(!bb_plan_t_board_too_large() && bb_plan_t_digest()[0]);                       /* at the bound: not too large */
+            CHECK(!(state_of(sh, bb_t(sh, "pb.apply")) & CUI_A11Y_DISABLED));
+            /* the model: one snapshot of 10 000 heads, every live board head sent as a diagnostic expected head */
+            CHECK_EQ_INT(bb_plan_snapshot_load(bb_content_svc(), &a, &e), BBF_OK);
+            CHECK(a.heads == BB_PLAN_BOARD_MAX && a.nboard == BB_PLAN_BOARD_MAX && !strcmp(a.digest, bb_plan_t_digest()));
+            memset(&set, 0, sizeof set);
+            set.horizon = BB_HZ_WEEK; set.start = day("2026-12-09"); set.end = set.start + 6; set.days_mask = MASK;
+            bbf_strlcpy(set.format, "reel", sizeof set.format);
+            nrows = bb_plan_build_rows(&set, &a.head, a.board, a.nboard, p12_title, NULL, &rows, &skp);
+            CHECK(nrows == 4);
+            CHECK_EQ_INT(other_title(wx, &sx, last, "Changed by another writer"), BBF_OK);       /* head 10 000 of the inventory moves */
+            CHECK_EQ_INT(count_kind(wx, &sx, "content_item"), BB_PLAN_BOARD_MAX);               /* still exactly 10 000 heads */
+            memset(&in, 0, sizeof in);
+            in.rows = rows; in.nrows = nrows; in.format = "reel"; in.head = &a.head; in.board = a.board; in.nboard = a.nboard;
+            in.board_digest = a.digest;
+            {
+                char *doc = bb_plan_build_doc(NULL, &set, "Asia/Tehran", "Boundary plan", &e);
+                in.doc = doc;
+                memset(&e, 0, sizeof e);
+                t = (bbf_now() * 1000.0);
+                CHECK(bb_plan_apply(bb_content_svc(), &in, ids1, &nc1, &fi, pid, &pr, &e) == BBF_E_CONFLICT && stg_has(e.message, "stale_base") &&
+                      stg_has(e.message, last));                                                /* the per-row diagnostic names head 10 000 */
+                printf("EVIDENCE W06-P15 O-2 inventory %d board heads + %d rows -> %s (%.0f ms)\n", a.nboard, nrows, e.message, (bbf_now() * 1000.0) - t);
+                CHECK(count_kind(wx, &sx, "content_item") == BB_PLAN_BOARD_MAX && count_kind(wx, &sx, "plan") == 0 && nc1 == 0);
+                bbf_free(doc);
+            }
+            bbf_free(rows);
+            bb_plan_snapshot_free(&a);
+            /* the page re-reads and applies at exactly 10 000 heads (the full inventory again, now current) */
+            bump(&ctx);
+            go(sh, &st, "home");
+            go(sh, &st, "work/plan");
+            bb_plan_t_horizon(BB_HZ_WEEK, "2026-12-09", NULL);
+            bb_plan_t_days(MASK);
+            tk_frames(sh, 3);
+            CHECK(!bb_plan_t_board_too_large());
+            t = (bbf_now() * 1000.0);
+            CHECK_EQ_INT(bb_plan_t_apply(sh), BBF_OK);
+            printf("EVIDENCE W06-P15 O-2 Apply at exactly %d heads: ok (%.0f ms)\n", BB_PLAN_BOARD_MAX, (bbf_now() * 1000.0) - t);
+            CHECK(count_kind(wx, &sx, "content_item") == BB_PLAN_BOARD_MAX + 4 && count_kind(wx, &sx, "plan") == 1);
+            /* D-B3 permanence: the brand is now past the bound; deleting records does not bring it back (tombstones count) */
+            tk_frames(sh, 3);
+            CHECK(bb_plan_t_board_too_large() && (state_of(sh, bb_t(sh, "pb.apply")) & CUI_A11Y_DISABLED));
+            {
+                char sh2[65];
+                long long rv = head(wx, &sx, "content_item", t0, sh2, NULL, NULL);
+                CHECK(rv > 0 && bbf_entity_delete(wx, &sx, "content_item", t0, rv, sh2, NULL, &e) == BBF_OK);
+            }
+            bump(&ctx);
+            go(sh, &st, "home");
+            go(sh, &st, "work/plan");
+            tk_frames(sh, 3);
+            CHECK(bb_plan_t_board_too_large());
+            CHECK(bb_plan_t_apply(sh) == BBF_E_STATE && !strcmp(bb_plan_t_refusal(), "board_too_large"));
+            printf("EVIDENCE W06-P15 D-B3 after Apply: %d live content items + 1 tombstone + 1 plan -> board_too_large stays (tombstones are never purged from entity_head)\n",
+                   count_kind(wx, &sx, "content_item"));
+            ctx.workspace = wa;
+            ctx.scope = s1;
+            ws_ops(&ctx, &sc, wa);
+            bump(&ctx);
+            go(sh, &st, "home");
+            bbf_store_close(wx);
+        }
+    }
+    printf("W06-P15 done\n");
+
     /* ---- P12 duplicate first Apply from one preview (model, two sessions); a separate plan from a fresh preview */
     {
         char wsk[37], k1[37], pid[37], pid2[37], ids1[BB_PLAN_APPLY_MAX][37];
@@ -776,6 +914,7 @@ int main(void) {
     CHECK_EQ_INT(bbf_brand_create(wl, "Shared Brand", "en", l1, &e), BBF_OK);
     CHECK_EQ_INT(bbf_scope_for(wl, l1, &sl, &e), BBF_OK);
     CHECK_EQ_INT(bbf_sync_link(wl, ACC, TEN, DEV, &e), BBF_OK);
+    CHECK_EQ_INT(bbf_ws_setting_set(wl, BB_PLAN_DOMAIN_VERSION_KEY, "1.2.0", &e), BBF_OK);   /* I03: a 1.2.0 server (/capabilities) */
     ctx.workspace = wl;
     ctx.scope = sl;
     ws_ops(&ctx, &sc, wl);
@@ -813,6 +952,183 @@ int main(void) {
     snap(sh, "PLAN-03_linked_en-dark_1600x1000");
     bbf_store_close(wl);
     printf("W06-P08 done\n");
+
+    /* ---- P14 PH03-W06-I03 emission gate of the PLAN-03 members (QA02 AC-2) */
+    CHECK(!strcmp(BB_PLAN_DOMAIN_VERSION_KEY, "sync.server.domain_version") && !strcmp(BB_PLAN_MEMBERS_SINCE, "1.2.0"));
+    {
+        int v3[3];
+        CHECK(bb_semver_parse("1.2.0", v3) == 0 && v3[0] == 1 && v3[1] == 2 && v3[2] == 0);
+        CHECK(bb_semver_parse("1.10.3", v3) == 0 && v3[1] == 10);
+        CHECK(bb_semver_parse("1.2", v3) && bb_semver_parse("", v3) && bb_semver_parse(NULL, v3) && bb_semver_parse("1.2.0-rc", v3) &&
+              bb_semver_parse("v1.2.0", v3) && bb_semver_parse("1..0", v3));
+    }
+    {
+        char wso[37], o1[37], wsn[37], n1[37], pid[37], *d0, *d1, *ls;
+        bbf_store *wo, *wn;
+        bbf_scope so, sn;
+        long long ops0, ops1;
+        /* a) an OLD linked server: refused before any write, with the reason on the page (EN and FA) */
+        CHECK_EQ_INT(bbf_store_create_workspace(&sc, "Old Server Studio", wso, &e), BBF_OK);
+        wo = bbf_store_open(&sc, wso, &e);
+        CHECK(wo != NULL);
+        if (wo) {
+            CHECK_EQ_INT(bbf_brand_create(wo, "Old Server Brand", "en", o1, &e), BBF_OK);
+            CHECK_EQ_INT(bbf_scope_for(wo, o1, &so, &e), BBF_OK);
+            CHECK_EQ_INT(bbf_sync_link(wo, ACC, TEN, DEV, &e), BBF_OK);
+            CHECK_EQ_INT(bbf_store_set_authority(wo, "editor", 1, ACC, 0, &e), BBF_OK);
+            ctx.workspace = wo;
+            ctx.scope = so;
+            ws_ops(&ctx, &sc, wo);
+            for (k = 0; k < 2; k++) {   /* k 0: version never recorded (unknown: fail closed); k 1: the server advertises 1.1.0 */
+                if (k == 1) CHECK_EQ_INT(bbf_ws_setting_set(wo, BB_PLAN_DOMAIN_VERSION_KEY, "1.1.0", &e), BBF_OK);
+                bump(&ctx);
+                bb_plan_t_reset();
+                go(sh, &st, "home");
+                go(sh, &st, "work/plan");
+                bb_plan_t_horizon(BB_HZ_WEEK, "2026-12-09", NULL);
+                bb_plan_t_days(MASK);
+                tk_frames(sh, 3);
+                ops0 = ops_count(wo, NULL);
+                CHECK(bb_plan_t_writable());
+                CHECK(bb_plan_t_compat_rc() == BBF_E_INCOMPATIBLE && !strcmp(bb_plan_t_compat_version(), k ? "1.1.0" : ""));
+                CHECK(tree_has(sh, bb_t(sh, "pb.compat.old_server")));                         /* stated before any click */
+                CHECK(state_of(sh, bb_t(sh, "pb.apply")) & CUI_A11Y_DISABLED);
+                CHECK(state_of(sh, bb_t(sh, "pb.save")) & CUI_A11Y_DISABLED);
+                memset(&e, 0, sizeof e);
+                CHECK(bb_plan_t_apply(sh) == BBF_E_INCOMPATIBLE && !strcmp(bb_plan_t_refusal(), "plan_schema_unsupported"));
+                printf("EVIDENCE W06-P14a apply refused (%s): %s\n", k ? "1.1.0" : "unknown", bb_plan_t_message());
+                CHECK(bb_plan_t_save(sh) == BBF_E_INCOMPATIBLE && !strcmp(bb_plan_t_refusal(), "plan_schema_unsupported"));
+                tk_frames(sh, 2);
+                CHECK(tree_has(sh, bb_t(sh, "pb.why.plan_schema_unsupported")));                /* the refusal's reason */
+                CHECK(count_kind(wo, &so, "content_item") == 0 && count_kind(wo, &so, "plan") == 0);
+                CHECK(ops_count(wo, NULL) == ops0 && ops_count(wo, "plan") == 0 && ops_count(wo, "content_item") == 0);   /* nothing queued */
+                tk_frames(sh, 2);
+                bb_plan_t_counts(&nn, &nu, &nc, &ns, &nsk);
+                CHECK(nn == 4 && ns == 4);                                                      /* the settings and rows stay */
+                printf("EVIDENCE W06-P14a nothing written: content 0 plan 0 ops %lld -> %lld; rows kept new=%d selected=%d\n", ops0, ops_count(wo, NULL), nn, ns);
+            }
+            set_look(&st, 1, 0);
+            tk_frames(sh, 3);
+            CHECK(bb_text_has_rtl(bb_t(sh, "pb.why.plan_schema_unsupported")) && tree_has(sh, bb_t(sh, "pb.why.plan_schema_unsupported")));
+            CHECK(bb_text_has_rtl(bb_t(sh, "pb.compat.old_server")) && tree_has(sh, bb_t(sh, "pb.compat.old_server")));
+            printf("EVIDENCE W06-P14a FA: %s\n", bb_t(sh, "pb.why.plan_schema_unsupported"));
+            snap(sh, "PLAN-03_old-server_fa-dark_1600x1000");
+            set_look(&st, 0, 0);
+            tk_frames(sh, 2);
+            snap(sh, "PLAN-03_old-server_en-dark_1600x1000");
+            /* b) + c) the same workspace reconnects to a 1.2.0 server: accepted; then to 1.1.0 again: refused; 1.3.0: accepted */
+            CHECK_EQ_INT(bbf_ws_setting_set(wo, BB_PLAN_DOMAIN_VERSION_KEY, "1.2.0", &e), BBF_OK);
+            bump(&ctx);
+            go(sh, &st, "home");
+            go(sh, &st, "work/plan");
+            bb_plan_t_horizon(BB_HZ_WEEK, "2026-12-09", NULL);
+            bb_plan_t_days(MASK);
+            tk_frames(sh, 3);
+            CHECK(bb_plan_t_compat_rc() == BBF_OK && !(state_of(sh, bb_t(sh, "pb.apply")) & CUI_A11Y_DISABLED));
+            CHECK_EQ_INT(bb_plan_t_apply(sh), BBF_OK);
+            CHECK(count_kind(wo, &so, "content_item") == 4 && count_kind(wo, &so, "plan") == 1);
+            CHECK(the_plan(wo, &so, pid, NULL, NULL) >= 1);
+            d0 = plan_data_of(wo, &so, pid);
+            CHECK(has_member(d0, "\"horizon_kind\"") && has_member(d0, "\"publishing_days\"") && has_member(d0, "\"item_format\"") && has_member(d0, "\"blocked_dates\""));
+            ops1 = ops_count(wo, "plan");
+            CHECK(ops1 >= 1 && ops_count(wo, "content_item") >= 4);                            /* queued for the 1.2.0 server */
+            printf("EVIDENCE W06-P14b 1.2.0 server: applied, plan ops %lld content ops %lld\n", ops1, ops_count(wo, "content_item"));
+            CHECK_EQ_INT(bbf_ws_setting_set(wo, BB_PLAN_DOMAIN_VERSION_KEY, "1.1.0", &e), BBF_OK);   /* reconnect: an older server */
+            bump(&ctx);
+            go(sh, &st, "home");
+            go(sh, &st, "work/plan");
+            bb_plan_t_days((1u << 1) | (1u << 4));
+            tk_frames(sh, 3);
+            ops0 = ops_count(wo, NULL);
+            CHECK(bb_plan_t_compat_rc() == BBF_E_INCOMPATIBLE);
+            CHECK(bb_plan_t_save(sh) == BBF_E_INCOMPATIBLE && !strcmp(bb_plan_t_refusal(), "plan_schema_unsupported"));
+            d1 = plan_data_of(wo, &so, pid);
+            CHECK(d0 && d1 && !strcmp(d0, d1) && ops_count(wo, NULL) == ops0);                  /* plan unchanged, nothing queued */
+            CHECK(bb_plan_t_dirty());                                                           /* the unsaved settings are kept */
+            bbf_free(d1);
+            CHECK_EQ_INT(bbf_ws_setting_set(wo, BB_PLAN_DOMAIN_VERSION_KEY, "1.3.0", &e), BBF_OK);   /* reconnect: a newer server */
+            bump(&ctx);
+            go(sh, &st, "home");
+            go(sh, &st, "work/plan");
+            tk_frames(sh, 3);
+            CHECK(bb_plan_t_compat_rc() == BBF_OK);
+            CHECK_EQ_INT(bb_plan_t_save(sh), BBF_OK);
+            d1 = plan_data_of(wo, &so, pid);
+            CHECK(d0 && d1 && strcmp(d0, d1) && ops_count(wo, NULL) == ops0 + 1);
+            printf("EVIDENCE W06-P14c reconnect 1.2.0 -> 1.1.0 refused (plan unchanged, ops %lld) -> 1.3.0 saved (ops %lld)\n", ops0, ops_count(wo, NULL));
+            bbf_free(d0);
+            bbf_free(d1);
+        }
+        /* d) + e) a never-linked workspace: no recorded version, the plan persists locally, nothing is queued */
+        CHECK_EQ_INT(bbf_store_create_workspace(&sc, "Local First Studio", wsn, &e), BBF_OK);
+        wn = bbf_store_open(&sc, wsn, &e);
+        CHECK(wn != NULL);
+        if (wn) {
+            char *dl;
+            CHECK_EQ_INT(bbf_brand_create(wn, "Local Brand", "fa", n1, &e), BBF_OK);
+            CHECK_EQ_INT(bbf_scope_for(wn, n1, &sn, &e), BBF_OK);
+            ctx.workspace = wn;
+            ctx.scope = sn;
+            ws_ops(&ctx, &sc, wn);
+            bump(&ctx);
+            bb_plan_t_reset();
+            go(sh, &st, "home");
+            go(sh, &st, "work/plan");
+            bb_plan_t_horizon(BB_HZ_WEEK, "2026-12-09", NULL);
+            bb_plan_t_days(MASK);
+            tk_frames(sh, 3);
+            CHECK(bb_plan_t_compat_rc() == BBF_OK && !strcmp(bb_plan_t_compat_version(), ""));
+            CHECK_EQ_INT(bb_plan_t_save(sh), BBF_OK);
+            CHECK_EQ_INT(bb_plan_t_apply(sh), BBF_OK);
+            CHECK(count_kind(wn, &sn, "plan") == 1 && count_kind(wn, &sn, "content_item") == 4);
+            CHECK(ops_count(wn, NULL) == 0);                                                    /* local: nothing queued */
+            CHECK(the_plan(wn, &sn, pid, NULL, NULL) >= 1);
+            dl = plan_data_of(wn, &sn, pid);
+            CHECK(has_member(dl, "\"publishing_days\"") && has_member(dl, "\"blocked_dates\""));
+            printf("EVIDENCE W06-P14d local: plan + 4 items persisted, ops 0\n");
+            /* e) later linking to an old server (recorded 1.1.0), then to an unknown version: refused, nothing queued */
+            for (k = 0; k < 2; k++) {
+                CHECK_EQ_INT(bbf_ws_setting_set(wn, BB_PLAN_DOMAIN_VERSION_KEY, k ? "" : "1.1.0", &e), BBF_OK);
+                memset(&e, 0, sizeof e);
+                CHECK(bbf_sync_link(wn, ACC, TEN, DEV, &e) == BBF_E_INCOMPATIBLE && stg_has(e.message, "plan_schema_unsupported"));
+                printf("EVIDENCE W06-P14e link to %s server refused: %s\n", k ? "unknown-version" : "1.1.0", e.message);
+                ls = link_state_of(wn);
+                CHECK(ls && !strcmp(ls, "local"));
+                free(ls);
+                CHECK(ops_count(wn, NULL) == 0);
+                d1 = plan_data_of(wn, &sn, pid);
+                CHECK(dl && d1 && !strcmp(dl, d1));
+                bbf_free(d1);
+            }
+            CHECK(strcmp(bb_t(sh, "pb.compat.link_refused"), "pb.compat.link_refused") != 0);
+            set_look(&st, 1, 0);
+            CHECK(bb_text_has_rtl(bb_t(sh, "pb.compat.link_refused")));
+            set_look(&st, 0, 0);
+            bump(&ctx);   /* the page still works locally after the refused link */
+            go(sh, &st, "home");
+            go(sh, &st, "work/plan");
+            tk_frames(sh, 2);
+            CHECK(bb_plan_t_compat_rc() == BBF_OK);
+            /* ... and linking to a 1.2.0 server succeeds: the plan (with its members) is queued */
+            CHECK_EQ_INT(bbf_ws_setting_set(wn, BB_PLAN_DOMAIN_VERSION_KEY, "1.2.0", &e), BBF_OK);
+            CHECK_EQ_INT(bbf_sync_link(wn, ACC, TEN, DEV, &e), BBF_OK);
+            ls = link_state_of(wn);
+            CHECK(ls && !strcmp(ls, "linked"));
+            free(ls);
+            CHECK(ops_count(wn, "plan") >= 1 && ops_count(wn, "content_item") >= 4);
+            printf("EVIDENCE W06-P14e link to 1.2.0 server: linked, plan ops %lld content ops %lld\n", ops_count(wn, "plan"), ops_count(wn, "content_item"));
+            bbf_free(dl);
+            /* f) AC-3: a stored kind with '.' (reader token_pattern) is accepted as stored and kept */
+            CHECK(bb_blk_kind_stored_ok("festival.week") && bb_blk_kind_of("festival.week") < 0 && !bb_blk_kind_stored_ok(".x") &&
+                  !bb_blk_kind_stored_ok("x-y"));
+        }
+        ctx.workspace = NULL;
+        bump(&ctx);
+        go(sh, &st, "home");
+        if (wo) bbf_store_close(wo);
+        if (wn) bbf_store_close(wn);
+    }
+    printf("W06-P14 done\n");
 
     ctx.workspace = NULL;
     bump(&ctx);

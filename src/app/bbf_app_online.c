@@ -51,6 +51,7 @@ struct bb_online {
     int nmem;
     char storage[8][256];
     int nstorage;
+    char domain_ver[24];    /* PH03-W06-I03: the server's advertised blueberry.domain (GET /capabilities "schemas"), "" unknown */
     char *pending_login;    /* login body kept only until the main client exists (wiped) */
     int pending_kind;       /* T_LOGIN / T_REGISTER / T_RECOVER waiting for capabilities */
     char last_error[160];
@@ -1284,13 +1285,32 @@ static void on_export(bb_online *o, int tag, const bbf_api_response *rs) {
 }
 
 /* ------------------------------------------------------------------ account responses */
+/* PH03-W06-I03 (QA02 AC-2): the open workspace records the advertised blueberry.domain version of its server on every
+ * capabilities answer (connect and every reconnect) and before linking. PLAN-03 (bb_plan_emit_check) and storage's link
+ * gate read it: plan settings (domain.v1 x-since 1.2.0) are emitted only to a server that advertises >= 1.2.0. The key
+ * equals BB_PLAN_DOMAIN_VERSION_KEY (src/ui/bb_plan.h) and BB_STG_DOMAIN_VERSION_KEY (src/storage/bb_stg_batch.h). */
+#define BB_DOMAIN_VERSION_KEY "sync.server.domain_version"
+static void record_domain_version(bb_online *o) {
+    bbf_scope sc;
+    bbf_store *ws = o->h.workspace ? o->h.workspace(o->h.app, &sc) : NULL;
+    bbf_error e;
+    memset(&e, 0, sizeof e);
+    if (ws && bbf_ws_setting_set(ws, BB_DOMAIN_VERSION_KEY, o->domain_ver, &e) != BBF_OK)
+        bbf_log(BBF_LOG_WARN, "online", "advertised domain version not recorded: %s", e.message);
+}
+
 static void parse_caps(bb_online *o, const bbf_api_response *rs) {
     bj_doc *d = bj_parse(rs->body, rs->body_len, 32, NULL);
     const bj_val *so = d ? bj_get(bj_root(d), "storage_origins") : NULL, *it;
+    const bj_val *sch = d ? bj_get(bj_root(d), "schemas") : NULL;
+    const char *dv = sch ? bj_str(bj_get(sch, "blueberry.domain")) : NULL;
     o->nstorage = 0;
     for (it = so ? so->child : NULL; it && o->nstorage < 8; it = it->next)
         if (bj_str(it) && strlen(bj_str(it)) < sizeof o->storage[0]) snprintf(o->storage[o->nstorage++], sizeof o->storage[0], "%s", bj_str(it));
+    o->domain_ver[0] = 0;   /* absent or unusable: unknown (the plan gates fail closed) */
+    if (dv && strlen(dv) < sizeof o->domain_ver) snprintf(o->domain_ver, sizeof o->domain_ver, "%s", dv);
     bj_free(d);
+    record_domain_version(o);
 }
 
 static void on_caps(bb_online *o, const bbf_api_response *rs) {
@@ -1398,6 +1418,7 @@ static void on_link(bb_online *o, const bbf_api_response *rs) {
         seterr(o, "link: %s", rs->problem_code[0] ? rs->problem_code : bbf_status_name(rs->status));
         return;
     }
+    record_domain_version(o);   /* PH03-W06-I03: storage's link gate reads the version of THIS server */
     if (bbf_sync_link(ws, o->account_id, o->tenant_id, o->device_id, &e) != BBF_OK) { seterr(o, "link: %s", e.message); return; }
     refresh_authority(o);   /* PH03-W02-I02 P-01: the exact membership role replaces the link-derived one */
     if (o->h.settings) {

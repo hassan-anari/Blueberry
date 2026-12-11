@@ -3,8 +3,10 @@ owner-approved additive P-1/P-2 delta (2026-12-09) plus the owner-approved OD-3 
 (opaque idempotency keys, P03-D-16, 2026-12-09) plus the owner-approved O-OD2 F-1 amendment of
 state-machines.v1.json outbox_op and its state fixtures (pending|blocked -> failed on obsoleted_by_resolution,
 P03-D-15, applied by PH03-INT02 R3), which is pinned file-by-file by SHA-256 in
-docs/development/phase03/agents/F-BACKEND/CONTRACT_DELTA_P1_P2.sha256. Any other change, or any later edit of a
-pinned file, fails the job.
+docs/development/phase03/agents/F-BACKEND/CONTRACT_DELTA_P1_P2.sha256. PH03-W06-I03 re-pinned it for the PREPARED (not
+admitted) S-W06-1 candidate on PR #119 (domain.v1 1.1.0 -> 1.2.0: the four PLAN-03 PlanData members, x-since 1.2.0;
+compat.v1.json extensible enums; examples and compat cases), so server and schema stay on one head for the coordinated
+additive admission (QA02 AC-1). Any other change, or any later edit of a pinned file, fails the job.
 
   python server/scripts/contract_delta.py <baseline-sha>            # check
   python server/scripts/contract_delta.py <baseline-sha> --write    # re-pin (only with owner approval)"""

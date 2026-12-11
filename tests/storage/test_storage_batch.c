@@ -31,7 +31,12 @@
  *        the snapshot and in the application, zero writes; an expected-head inventory past the bound -> board_too_large
  *  BA-17 preview / digest snapshot consistency: another connection commits INSIDE the snapshot (test hook between the
  *        digest and the list reads): the snapshot's rows and digest still describe the same state; the application
- *        made from it is refused stale_base */
+ *        made from it is refused stale_base
+ * PH03-W06-I03 (QA02 AC-2):
+ *  BA-18 link gate: a never-acknowledged local plan carrying a PLAN-03 member (domain.v1 x-since 1.2.0) and a recorded
+ *        server version that is absent, empty, older or not a version -> bbf_sync_link refused plan_schema_unsupported:
+ *        still local, no op queued, no authority written, plan unchanged; recorded 1.2.0 -> linked, plan op queued; a
+ *        workspace without such a plan (a 1.1 plan, a deleted PLAN-03 plan) links exactly as before */
 #include "stg_test_util.h"
 #include "bbf_check.h"
 #include "bb_stg_sync_internal.h"
@@ -966,6 +971,64 @@ static void test_snapshot(stg_env *v) {
     bbf_store_close(s);
 }
 
+/* ---- BA-18 PH03-W06-I03 (QA02 AC-2, later linking): storage's link gate for never-acknowledged plans that carry the
+ *      PLAN-03 members (domain.v1 x-since 1.2.0) */
+static long long linked_rows(bbf_store *s) { return stg_sql_int(s, "SELECT count(*) FROM sync_state WHERE link_state <> 'local'"); }
+static long long auth_rows(bbf_store *s) { return stg_sql_int(s, "SELECT count(*) FROM workspace_setting WHERE substr(k,1,10)='authority/'"); }
+static void test_link_gate(stg_env *v) {
+    bbf_error e;
+    char b1[37], pid[37], op[37], *d0, *d1;
+    bbf_scope sc;
+    bbf_rev_ref r;
+    snap s0;
+    long long a0;
+    static const char *const OLD[] = { NULL, "", "1.1.0", "1.1.9", "1.2", "v1.2.0", "1.2.0-rc1" };
+    size_t k;
+    bbf_store *s = fresh(v, "link gate", b1, &sc);
+    CHECK(!strcmp(BB_STG_DOMAIN_VERSION_KEY, "sync.server.domain_version") && !strcmp(BB_STG_PLAN_MEMBERS_SINCE, "1.2.0"));
+    CHECK(s != NULL);
+    if (!s) return;
+    ref_init(&r);
+    CHECK(bbf_entity_create(s, &sc, "plan", NULL, PLAN0, pid, &r, op, &e) == BBF_OK);   /* local: blocked_dates member */
+    d0 = plan_data(s, pid);
+    for (k = 0; k < sizeof OLD / sizeof OLD[0]; k++) {   /* never recorded, empty, older, or not a version: fail closed */
+        if (OLD[k]) CHECK(bbf_ws_setting_set(s, BB_STG_DOMAIN_VERSION_KEY, OLD[k], &e) == BBF_OK);
+        s0 = take(s);
+        a0 = auth_rows(s);
+        memset(&e, 0, sizeof e);
+        CHECK(bbf_sync_link(s, ACC, TEN, DEV, &e) == BBF_E_INCOMPATIBLE && stg_contains(e.message, "plan_schema_unsupported"));
+        CHECK(unchanged(s, &s0) && ops(s) == 0 && linked_rows(s) == 0 && auth_rows(s) == a0);   /* nothing linked or queued */
+        d1 = plan_data(s, pid);
+        CHECK(d0 && d1 && !strcmp(d0, d1));
+        bbf_free(d1);
+        printf("EVIDENCE BA-18 link refused (recorded %s): %s\n", OLD[k] ? (OLD[k][0] ? OLD[k] : "\"\"") : "none", e.message);
+    }
+    CHECK(bbf_ws_setting_set(s, BB_STG_DOMAIN_VERSION_KEY, "1.2.0", &e) == BBF_OK);
+    CHECK(bbf_sync_link(s, ACC, TEN, DEV, &e) == BBF_OK);
+    CHECK(linked_rows(s) == 1 && stg_sql_int(s, "SELECT count(*) FROM pending_operation WHERE entity='plan'") == 1);
+    printf("EVIDENCE BA-18 link to a 1.2.0 server: linked, plan op queued (ops %lld)\n", ops(s));
+    bbf_free(d0);
+    bbf_store_close(s);
+    {   /* no behaviour change for a workspace without such a plan: a 1.1 plan, and a deleted PLAN-03 plan, link with no version */
+        char p2[37], p3[37];
+        bbf_rev_ref r3;
+        s = fresh(v, "link gate control", b1, &sc);
+        CHECK(s != NULL);
+        if (!s) return;
+        ref_init(&r);
+        ref_init(&r3);
+        CHECK(bbf_entity_create(s, &sc, "plan", NULL, "{\"title\":\"1.1 plan\",\"status\":\"draft\",\"horizon\":{\"start_date\":\"2026-12-09\","
+                                "\"end_date\":\"2026-12-15\",\"time_zone\":\"Asia/Tehran\"},\"items\":[]}", p2, &r, op, &e) == BBF_OK);
+        CHECK(bbf_entity_create(s, &sc, "plan", NULL, PLAN0, p3, &r3, op, &e) == BBF_OK);
+        CHECK(bbf_entity_delete(s, &sc, "plan", p3, r3.rev, r3.sha256, op, &e) == BBF_OK);
+        CHECK(bbf_sync_link(s, ACC, TEN, DEV, &e) == BBF_OK);
+        CHECK(linked_rows(s) == 1);
+        printf("EVIDENCE BA-18 control: 1.1 plan + deleted PLAN-03 plan, no recorded version: linked as before\n");
+        bbf_store_close(s);
+    }
+    printf("BA-18 done\n");
+}
+
 int main(int argc, char **argv) {
     stg_env v;
     setvbuf(stdout, NULL, _IONBF, 0);
@@ -981,6 +1044,7 @@ int main(int argc, char **argv) {
     test_crash(&v);
     test_bound(&v);
     test_snapshot(&v);
+    test_link_gate(&v);
     stg_rmtree(v.root);
     return CHECK_DONE("test_storage_batch");
 }

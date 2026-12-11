@@ -36,6 +36,15 @@ BBF_EXTERN_C_BEGIN
 #define BBF_CONTENT_BATCH_CANDIDATE 1   /* engineering-candidate marker, not a contract version */
 #define BBF_CONTENT_BATCH_MAX 200       /* items per plan application */
 #define BBF_BOARD_MAX 10000             /* PH03-W06-I02 provisional owner bound: content_item + plan heads of one scope */
+/* PH03-W06-I03 (QA02 admission note): expected-head inventory bound enforced by storage (BB_BATCH_EXPECT_MAX):
+ * nexpect <= BBF_BOARD_MAX + 500 (PlanData.items maxItems) = 10 500 diagnostic heads (every board head + the preview rows);
+ * a larger inventory is refused as a whole with "board_too_large" (BBF_E_STATE), never truncated. */
+#define BBF_BATCH_EXPECT_MAX (BBF_BOARD_MAX + 500)
+
+/* ABI layout for admission (PH03-W06-I03, QA02): the candidate v1 layout of bbf_content_batch is EXACTLY the I02 layout
+ * below (board_digest last, required). It is the only layout to be admitted: the size gate (size >= sizeof) refuses an
+ * I01-layout caller (no board_digest) with BBF_E_ARG, which is correct for this unadmitted candidate and must not become a
+ * second admitted layout. */
 
 typedef struct bbf_batch_expect {
     const char *kind;                   /* entity kind ("content_item", "plan", ...) */

@@ -29,17 +29,33 @@
 #define BB_PLAN_APPLY_MAX 200        /* BBF_CONTENT_BATCH_MAX */
 #define BB_PLAN_ZONE_BUF 72
 #define BB_PLAN_BOARD_MAX 10000      /* BBF_BOARD_MAX: content + plan records a preview / application may cover (I02) */
-#define BB_BLK_KIND_MAX_CP 64        /* S-W06-1 blocked_dates[].kind: open string, 1..64 code points */
+#define BB_BLK_KIND_MAX_CP 64        /* S-W06-1 blocked_dates[].kind: reader token, 1..64 code points */
+/* PH03-W06-I03 (QA02 AC-2): the four PLAN-03 PlanData members (horizon_kind, publishing_days, item_format, blocked_dates)
+ * are domain.v1 members with x-since 1.2.0. contracts/v1/policy/compat.v1.json "emission": a client emits them only when
+ * the server advertises blueberry.domain >= 1.2.0 (GET /capabilities "schemas"). The composition root records the
+ * advertised version of the open workspace's server under BB_PLAN_DOMAIN_VERSION_KEY (bbf_ws_setting_set) on every
+ * capabilities answer (connect, reconnect) and before linking; storage's bb_sync_link reads the same key. */
+#define BB_PLAN_MEMBERS_SINCE "1.2.0"
+#define BB_PLAN_DOMAIN_VERSION_KEY "sync.server.domain_version"
 #define BB_BLK_KIND_BUF (BB_BLK_KIND_MAX_CP * 4 + 8)
 
 enum { BB_HZ_WEEK = 0, BB_HZ_30 = 1, BB_HZ_CUSTOM = 2, BB_HZ_COUNT };
 enum { BB_BLK_HOLIDAY = 0, BB_BLK_DAY_OFF, BB_BLK_CREW, BB_BLK_EQUIPMENT, BB_BLK_TRAVEL, BB_BLK_OTHER, BB_BLK_COUNT };
 const char *bb_blk_kind_name(int kind);        /* "holiday" ... ("other" for an out-of-range value) */
 int bb_blk_kind_of(const char *name);          /* BB_BLK_* or -1 (an unknown stored kind is kept, shown as stored) */
-/* S-W06-1 (I02): a stored blocked_dates[].kind is an open string. 1 when it is a schema-valid kind (1..64 code points,
- * [a-z0-9_], starting with a letter); known or not, a valid stored value is kept verbatim. New input offers only the
- * six known kinds (bb_plan_blocked_validate). */
+/* S-W06-1: blocked_dates[].kind is an extensible enum of domain.v1 1.2.0 (six values, fallback "other";
+ * compat.v1.json extensible_enums). 1 when a stored kind matches the reader token_pattern ^[a-z][a-z0-9_.]{0,63}$ (I03:
+ * '.' allowed, AC-3); known or not, such a stored value is kept verbatim and written back unchanged. New input offers
+ * only the six known kinds (bb_plan_blocked_validate). */
 int bb_blk_kind_stored_ok(const char *raw);
+/* "x.y.z" (decimal, no sign) -> 0 and the three parts; anything else -> -1 */
+int bb_semver_parse(const char *v, int out[3]);
+/* PH03-W06-I03 AC-2 emission gate of the PLAN-03 members. BBF_OK when the open workspace is local (never linked: the plan
+ * is kept on this device, nothing is queued), or linked and its server advertised blueberry.domain >= 1.2.0. Otherwise
+ * BBF_E_INCOMPATIBLE "plan_schema_unsupported: ..." (server older, or its version not known yet: fail closed). Save and
+ * Apply call it BEFORE any write: a refused plan is not written, nothing enters the outbox, the settings stay on the page.
+ * advertised (may be NULL, >= 16 bytes) receives the recorded version ("" when none). */
+int bb_plan_emit_check(const bb_content_service *s, char *advertised, size_t cap, bbf_error *err);
 
 /* settings validation */
 enum { BB_PV_OK = 0, BB_PV_RANGE, BB_PV_TOO_LONG, BB_PV_YEAR, BB_PV_NO_DAYS, BB_PV_ZONE, BB_PV_NOTE, BB_PV_KIND, BB_PV_FULL };

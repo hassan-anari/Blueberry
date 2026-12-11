@@ -82,6 +82,8 @@ typedef struct pb_view {
     char digest[65];                 /* I02: board digest of the snapshot board + head were read from */
     long long heads;
     int too_large;                   /* the snapshot refused board_too_large: nothing is shown as applicable */
+    int compat_rc;                   /* I03 AC-2: bb_plan_emit_check of the open workspace (BBF_OK: the plan may be written) */
+    char compat_ver[32];             /* the linked server's advertised blueberry.domain ("" unknown) */
     bb_plan_approval_view appr;
     char zone[BB_PLAN_ZONE_BUF], zone_why[32];
     int zone_rc;
@@ -279,6 +281,8 @@ static void load(bb_shell *sh, const bb_content_service *s) {
             bbf_log(BBF_LOG_WARN, "ui", "plan: approval state unavailable (%s)", bbf_status_name(e.code));
     }
     v->zone_rc = bb_plan_system_zone(v->zone, v->zone_why);
+    memset(&e, 0, sizeof e);
+    v->compat_rc = bb_plan_emit_check(s, v->compat_ver, sizeof v->compat_ver, &e);   /* I03 AC-2: shown before any click */
     if (!v->set_init) {
         if (v->head.present && v->head.has_settings) v->set = v->head.set;
         else set_defaults(v);
@@ -880,14 +884,16 @@ static void apply_panel(bb_shell *sh, int writable) {
         if (payload_edited(v)) bb_status_line(sh, "circle-alert", BB_ROLE_WARNING, bb_t(sh, "pb.apply_edits_unapproved"));
     }
     if (v->too_large) bb_status_line(sh, "circle-alert", BB_ROLE_ERROR, bb_t(sh, "pb.board_too_large"));
+    if (v->compat_rc != BBF_OK) bb_status_line(sh, "circle-alert", BB_ROLE_WARNING, bb_t(sh, "pb.compat.old_server"));
     if (!writable) {
         const char *k = bb_authz_reason_key(&v->authz);
         bb_status_line(sh, "lock", BB_ROLE_WARNING, bb_t(sh, k ? k : "cnt.auth.unavailable"));
     }
     cui_row(ui, .width = CUI_FILL, .gap = 8, .align = CUI_ALIGN_CENTER) {
-        int sv = writable && bb_plan_validate(&v->set) == BB_PV_OK && v->zone_rc == BBF_OK && d;
-        int ap = writable && ns > 0 && bb_plan_validate(&v->set) == BB_PV_OK && v->zone_rc == BBF_OK && !v->too_large;
-        const char *apwhy = !writable ? bb_t(sh, "pb.read_only") : v->too_large ? bb_t(sh, "pb.board_too_large") : v->zone_rc != BBF_OK ? bb_t(sh, "pb.zone_unavailable")
+        int sv = writable && bb_plan_validate(&v->set) == BB_PV_OK && v->zone_rc == BBF_OK && d && v->compat_rc == BBF_OK;
+        int ap = writable && ns > 0 && bb_plan_validate(&v->set) == BB_PV_OK && v->zone_rc == BBF_OK && !v->too_large && v->compat_rc == BBF_OK;
+        const char *apwhy = !writable ? bb_t(sh, "pb.read_only") : v->too_large ? bb_t(sh, "pb.board_too_large")
+                          : v->compat_rc != BBF_OK ? bb_t(sh, "pb.compat.old_server") : v->zone_rc != BBF_OK ? bb_t(sh, "pb.zone_unavailable")
                           : bb_plan_validate(&v->set) != BB_PV_OK ? bb_t(sh, pv_key(bb_plan_validate(&v->set))) : ns == 0 ? bb_t(sh, "pb.nothing_selected") : "";
         if (cui_button(ui, bb_t(sh, "pb.save"), .variant = CUI_BUTTON_GHOST, .size = CUI_SIZE_MD, .disabled = !sv)) request(PB_ACT_SAVE, 0);
         bb_a11y(sh, 0, CUI_A11Y_BUTTON, bb_t(sh, "pb.save"), "", sv ? 0u : CUI_A11Y_DISABLED);
@@ -1101,5 +1107,7 @@ int bb_plan_t_dirty(void) { return dirty(V()); }
 int bb_plan_t_approval_effective(void) { return V()->appr.effective; }
 int bb_plan_t_payload_edited(void) { return payload_edited(V()); }
 int bb_plan_t_board_too_large(void) { return V()->too_large; }
+int bb_plan_t_compat_rc(void) { return V()->compat_rc; }
+const char *bb_plan_t_compat_version(void) { return V()->compat_ver; }
 const char *bb_plan_t_digest(void) { return V()->digest; }
 int bb_plan_t_writable(void) { return can(V(), BB_ACT_WRITE); }

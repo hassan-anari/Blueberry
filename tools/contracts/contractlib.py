@@ -224,6 +224,26 @@ def check_scheduled_time(st, where):
     return errs
 
 
+PLAN_BLOCK_SPAN_MAX = 366
+
+
+def plan_blocked_errors(data):
+    """S-W06-1 rules the schema cannot express: each blocked range end_date >= start_date and spans at most 366 days
+    (inclusive). Same rule as server/blueberry_server/domain.py plan_structural_errors."""
+    import datetime
+    errs = []
+    for i, b in enumerate(data.get("blocked_dates") or []):
+        try:
+            a, z = datetime.date.fromisoformat(b["start_date"]), datetime.date.fromisoformat(b["end_date"])
+        except (KeyError, TypeError, ValueError):
+            continue   # the schema reports a missing or malformed date
+        if z < a:
+            errs.append(f"plan: blocked_dates[{i}] end_date before start_date")
+        elif (z - a).days + 1 > PLAN_BLOCK_SPAN_MAX:
+            errs.append(f"plan: blocked_dates[{i}] spans more than {PLAN_BLOCK_SPAN_MAX} days")
+    return errs
+
+
 def semantic_errors(kind, doc):
     """Returns a list of semantic rule violations for known document kinds."""
     errs = []
@@ -243,6 +263,8 @@ def semantic_errors(kind, doc):
                 errs.append("calendar_entry: end_date before start_date")
         if doc.get("kind") == "plan" and data and data["horizon"]["end_date"] < data["horizon"]["start_date"]:
             errs.append("plan: horizon end before start")
+        if doc.get("kind") == "plan" and data:   # S-W06-1 (domain 1.2.0): mirrors the server's structural rule (domain.py)
+            errs += plan_blocked_errors(data)
         if doc.get("kind") == "brief" and data and doc.get("deleted_at") is None and not data.get("content_id"):
             errs.append("brief: content_id required")
     elif kind == "PushOp":

@@ -38,14 +38,51 @@ int bb_blk_kind_of(const char *n) {
     for (i = 0; n && i < BB_BLK_COUNT; i++) if (!strcmp(BLK[i], n)) return i;
     return -1;
 }
-int bb_blk_kind_stored_ok(const char *r) {   /* S-W06-1: ^[a-z][a-z0-9_]{0,63}$ (ASCII, so bytes == code points) */
+int bb_blk_kind_stored_ok(const char *r) {   /* reader token_pattern ^[a-z][a-z0-9_.]{0,63}$ (ASCII, so bytes == code points) */
     size_t i;
     if (!r || !(r[0] >= 'a' && r[0] <= 'z')) return 0;
     for (i = 1; r[i]; i++) {
         if (i >= BB_BLK_KIND_MAX_CP) return 0;
-        if (!((r[i] >= 'a' && r[i] <= 'z') || (r[i] >= '0' && r[i] <= '9') || r[i] == '_')) return 0;
+        if (!((r[i] >= 'a' && r[i] <= 'z') || (r[i] >= '0' && r[i] <= '9') || r[i] == '_' || r[i] == '.')) return 0;
     }
     return 1;
+}
+
+/* ---------------------------------------------------------------- I03 emission gate (AC-2) */
+int bb_semver_parse(const char *v, int out[3]) {
+    int k;
+    if (!v) return -1;
+    for (k = 0; k < 3; k++) {
+        long n = 0;
+        int d = 0;
+        while (*v >= '0' && *v <= '9') { n = n * 10 + (*v - '0'); v++; if (++d > 6) return -1; }
+        if (!d) return -1;
+        out[k] = (int)n;
+        if (k < 2) { if (*v != '.') return -1; v++; }
+    }
+    return *v ? -1 : 0;
+}
+static int semver_ge(const char *a, const char *b) {
+    int x[3], y[3], i;
+    if (bb_semver_parse(a, x) || bb_semver_parse(b, y)) return 0;
+    for (i = 0; i < 3; i++) if (x[i] != y[i]) return x[i] > y[i];
+    return 1;
+}
+int bb_plan_emit_check(const bb_content_service *s, char *advertised, size_t cap, bbf_error *err) {
+    char ls[24] = "", *v;
+    int unsettled = 0, conflicts = 0, rc, ok;
+    if (advertised && cap) advertised[0] = 0;
+    if (!s || !s->available || !s->store) return bbf_err(err, BBF_E_UNAVAILABLE, "ui", "no workspace is open");
+    if ((rc = bb_content_sync_state(s, ls, &unsettled, &conflicts, err))) return rc;   /* unknown link state: fail closed */
+    if (!strcmp(ls, "local")) return BBF_OK;                                          /* never linked: kept on this device */
+    v = bbf_ws_setting_get((bbf_store *)s->store, BB_PLAN_DOMAIN_VERSION_KEY, "");
+    if (advertised && cap && v) cpy(advertised, cap, v);
+    ok = v && semver_ge(v, BB_PLAN_MEMBERS_SINCE);
+    rc = ok ? BBF_OK
+            : bbf_err(err, BBF_E_INCOMPATIBLE, "ui", "plan_schema_unsupported: the linked server advertises blueberry.domain %s; plan settings need %s"
+                      " (nothing was written or queued)", v && v[0] ? v : "(unknown)", BB_PLAN_MEMBERS_SINCE);
+    bbf_free(v);
+    return rc;
 }
 
 /* ---------------------------------------------------------------- settings */
@@ -486,6 +523,7 @@ int bb_plan_save(const bb_content_service *s, const bb_plan_head *h, const char 
     int rc;
     if (out_id) out_id[0] = 0;
     if ((rc = scope(s, &sc, err))) return rc;
+    if ((rc = bb_plan_emit_check(s, NULL, 0, err))) return rc;   /* I03 AC-2: never queue members the server cannot read */
     BBF_STRUCT_INIT_HEADER(r, bbf_rev_ref, 1);
     if (h && h->present) {
         rc = bbf_entity_update((bbf_store *)s->store, &sc, "plan", h->id, h->rev, h->sha256, doc, &r, op, err);
@@ -597,6 +635,7 @@ int bb_plan_apply(const bb_content_service *s, const bb_plan_apply_in *in, char 
     if (out_plan_id) out_plan_id[0] = 0;
     if (plan_rev) *plan_rev = 0;
     if ((rc = scope(s, &sc, err))) return rc;
+    if ((rc = bb_plan_emit_check(s, NULL, 0, err))) return rc;   /* I03 AC-2: refused before any write, nothing queued */
     for (i = 0; i < in->nrows; i++) if (in->rows[i].selectable && in->rows[i].selected) n++;
     if (n < 1) return bbf_err(err, BBF_E_ARG, "ui", "batch_invalid: nothing is selected");
     if (n > BB_PLAN_APPLY_MAX) return bbf_err(err, BBF_E_ARG, "ui", "batch_invalid: at most %d items per application", BB_PLAN_APPLY_MAX);

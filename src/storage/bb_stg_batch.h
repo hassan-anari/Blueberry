@@ -37,6 +37,18 @@
 #define BB_BATCH_EXPECT_MAX (BB_BATCH_BOARD_MAX + BB_PLAN_ITEMS_MAX)   /* diagnostic per-row heads: every board head + rows */
 #define BB_BOARD_DIGEST_FORMAT "bb.board_digest.v1"
 
+/* PH03-W06-I03 (QA02 AC-2, later linking): the four PLAN-03 PlanData members (horizon_kind, publishing_days, item_format,
+ * blocked_dates) are domain.v1 members with x-since 1.2.0. The composition root records the server's advertised
+ * blueberry.domain version (GET /capabilities "schemas") in the workspace setting BB_STG_DOMAIN_VERSION_KEY (same key as
+ * the PLAN-03 model's BB_PLAN_DOMAIN_VERSION_KEY). bb_stg_plan_link_gate is called by bb_sync_link inside its write
+ * transaction BEFORE anything is updated or queued: when the recorded version is not >= 1.2.0 (older, or unknown: fail
+ * closed) and a never-acknowledged live plan has a revision carrying any of the four members, the link is refused with
+ * BBF_E_INCOMPATIBLE "plan_schema_unsupported: ..." - the workspace stays local, nothing enters the outbox, the plan is kept
+ * exactly as stored. Workspaces without such a plan link exactly as before (no behaviour change for them). */
+#define BB_STG_DOMAIN_VERSION_KEY "sync.server.domain_version"
+#define BB_STG_PLAN_MEMBERS_SINCE "1.2.0"
+int bb_stg_plan_link_gate(bbf_store *s, bbf_error *err);
+
 /* PH03-W06-I02 board digest (closes QA01 B-1..B-3). The canonical byte string, hashed with SHA-256 (lowercase hex):
  *   "bb.board_digest.v1\n"
  *   "scope\t<workspace_id>\t<brand_id>\n"

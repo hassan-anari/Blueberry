@@ -100,3 +100,20 @@ Local results on a fresh build (`build-int`):
 - ctest: 156/158 pass. The two non-passes are environment-only, not regressions:
   - `test_file:140`: hardlink append in the sandbox filesystem. It also failed on the pre-merge binary.
   - `test_ui_overlay`: hit the 300 s timeout under -j6 load. It passes alone in 171 s.
+
+## Step 5 and MA-06 D1 (2026-12-11)
+
+- Run 48780022102 (a8d6c2cd): Windows failed only in MA-06 combine (ma06_merge.py could not combine #93 44c3b108 with d64b27b4, two bb_shell.c blocks owned by Subtitle/B-UI). All other Windows suites passed. Superseded.
+- 3aaaf288 (test only): H06c rewritten per user decision bc00cd96: positive interoperability and negative control are distinct; a correct refusal of an old consumer is never interoperability.
+- a4c53de0 (CI): MA-06 handoff consumer moved from 44c3b108 to PR #93 c711c85f; kit job and package identities unchanged.
+- fabe4cb3 (test + CI label): D1 harness against PR #93 I04 final executable c711c85f (records 1a2712c5, run 48778222638).
+  - H06a/H06b: long handoff and long file import refused ss.reason.long_gated, nothing written (editing gated until combined acceptance).
+  - H06c POSITIVE: consumer bb_ss_import_ref verifies the producer's transcript_ref over the exact producer part set, 4872 words / 3 parts, consumer compose digest f377b80ae69f535667facd604b307c8b35aa697e3d1e4d35b1f4dbafc9079df7 = Media's; repeated import identical; projects/documents/content items unchanged; 0 copied transcript documents; producer part documents byte-identical; Media reassembles 4872 words.
+  - H06d NEGATIVE: truncated reference keeping its commitment -> Media BBF_E_VERIFY incomplete_set/R13a, consumer incomplete_set; nothing written.
+  - H06e NEGATIVE: truncated reference recommitted -> Media unreferenced_part/R14, consumer unreferenced_part; nothing written.
+  - H06f NEGATIVE: intentional duplicate source part -> R14, nothing composed.
+  - H04e (reuse, not copy) and H05b (idempotent re-import, project reopened with its 3 overrides) promoted to shared requirements: PASS.
+  - Run 48786462527: all four jobs SUCCESS; ma_ss_handoff 32/0; ctest 163; conformance 63/63 cases and 63/63 store cases; lowest enabled text ratio 4.55.
+- 8e8537b8 (step 5): merge of PR #117 Q2-B1 closure, final executable 1158758e, records ede8b158 (MEDIA-PRESENTATION-ACCEPTED under QA02). Clean merge. Local Linux: ma_present 114/0, ma_core 249/0, ma_tx 85/0, ma_conformance 577/0.
+- Promoted baseline unchanged at d64b27b4 (already integrated in step 4).
+- Open: H-ASR timing-quality obligation (22 words at exactly 1.000 s) stays with the owner ASR investigation. Long-transcript editing remains gated. Full shared CI reserved for the final combined candidate. Not READY until all gates pass on it.

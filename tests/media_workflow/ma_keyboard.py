@@ -10,7 +10,8 @@ A traversal passes when:
   K1 it is complete (forward wrapped, backward came back to the first stop) and has at least MIN_STOPS stops;
   K2 every stop has an accessible name;
   K3 the focus ring is visible on every stop;
-  K4 Shift+Tab visits exactly the forward stops in reverse order (name and rectangle per stop);
+  K4 Shift+Tab visits exactly the forward stops in reverse order (name and rectangle per stop; for a stop in the
+     drawer's scrolling job list, name and tree index, since its rectangle follows the scroll offset - see K7);
   K5 Tab order is the reading order: the stops' accessibility-tree indices strictly increase;
   K6 no control is visited twice in one direction.
 PH06-MA-I04 adds the open OV-03 Job Center drawer (MA-KEYJ1, 1280x720, the drawer's list scrolls):
@@ -53,7 +54,11 @@ def check(p):
     rows, summary = read(p)
     fwd = [r for r in rows if r["dir"] == "F"]
     bwd = [r for r in rows if r["dir"] == "B"]
-    key = lambda r: (r["name"], r["rect"])
+    # a stop is identified by its name and rectangle; a stop inside the drawer's scrolling job list by its name and
+    # accessibility-tree index, because its rectangle depends on the list's scroll offset, which legitimately differs
+    # between Tab (the focused row is revealed at the bottom) and Shift+Tab (revealed at the top). K7 still requires
+    # every such stop to be inside the list's visible viewport in both directions.
+    key = lambda r: (r["name"], r["idx"]) if r["layer"] == "jcl" else (r["name"], r["rect"])
     res = {"file": os.path.basename(p), "forward": len(fwd), "backward": len(bwd), "checks": {}}
     c = res["checks"]
     c["K1_complete"] = bool(summary) and summary.get("complete") == "1" and len(fwd) >= MIN_STOPS

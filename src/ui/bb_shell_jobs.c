@@ -86,6 +86,17 @@ static const char *cancel_note_key(int rc) {
 /* PH06-MA-I04 B2: the drawer's secondary text is resolved against the drawer surface (elevated) and the page surfaces
  * so the RENDERED text stays >= 4.5:1 (the theme's muted role measured 4.28-4.35:1 on the captured drawer pixels in
  * run 48684191228). The shared theme roles are unchanged. */
+/* a colour drawn at alpha a over bg, blended in sRGB as the kit composites */
+static uint32_t srgb_over(uint32_t bg, uint32_t fg, double a) {
+    uint32_t o = 0;
+    int sh_;
+    for (sh_ = 0; sh_ <= 16; sh_ += 8) {
+        double v = (double)((bg >> sh_) & 255u) * (1.0 - a) + (double)((fg >> sh_) & 255u) * a;
+        o |= ((uint32_t)(v + 0.5) & 255u) << sh_;
+    }
+    return o | (bg & 0xFF000000u);
+}
+
 static cui_color jc_sec(bb_shell *sh) {
     const uint32_t *c = bb_theme_colors(&sh->st->theme, 1);
     uint32_t f = c[BB_ROLE_TEXT_SECONDARY];
@@ -94,9 +105,25 @@ static cui_color jc_sec(bb_shell *sh) {
     return bb_rgb(f);
 }
 
+/* the row's displayed title (also the base of its accessible names) */
+static void job_title(bb_shell *sh, const bbf_job_info *j, char *tt, size_t n) {
+#ifdef BB_ENG_MEDIA_WORKFLOW
+    {   /* PH06-MA-I01/I02: media jobs are submitted with an i18n key as title ("ma.job.*"), shown localised; a
+         * transcription row names its file (OV-03 design: "Transcribe <name> (local)") */
+        char nm[256];
+        if (!strcmp(j->title, "ma.job.transcribe") && bb_ma_host_job_name(j->id, nm, sizeof nm)) snprintf(tt, n, "%s \xe2\x80\x9c%s\xe2\x80\x9d", bb_t(sh, "ma.job.transcribe_named"), nm);
+        else bbf_strlcpy(tt, !strncmp(j->title, "ma.job.", 7) ? bb_t(sh, j->title) : j->title[0] ? j->title : j->owner, n);
+    }
+#else
+    bbf_strlcpy(tt, j->title[0] ? j->title : j->owner, n);
+#endif
+}
+
 /* one row (frozen OV-03 design: state icon, title, progress, one status line, the row action at the end). Returns
- * the row's id so the list can scroll a focused row into view. */
-static cui_id job_row(bb_shell *sh, const bbf_job_info *j) {
+ * the row's id so the list can scroll a focused row into view. ordinal > 0 when other visible rows have the same
+ * title: it is added to the row's accessible names so each Cancel stop has its own name (PH06-MA-I04 K8, run
+ * 48760447252: seven queued transcriptions of one file were all "Cancel: Transcribe <file>"). */
+static cui_id job_row(bb_shell *sh, const bbf_job_info *j, int ordinal) {
     cui_ctx *ui = sh->ui;
     const char *icon = "loader";
     int role = BB_ROLE_TEXT_MUTED;
@@ -104,16 +131,7 @@ static cui_id job_row(bb_shell *sh, const bbf_job_info *j) {
     cui_id row_id, focus_in_row = 0;
     detail[0] = 0;
     p2[0] = 0;
-#ifdef BB_ENG_MEDIA_WORKFLOW
-    {   /* PH06-MA-I01/I02: media jobs are submitted with an i18n key as title ("ma.job.*"), shown localised; a
-         * transcription row names its file (OV-03 design: "Transcribe <name> (local)") */
-        char nm[256];
-        if (!strcmp(j->title, "ma.job.transcribe") && bb_ma_host_job_name(j->id, nm, sizeof nm)) snprintf(tt, sizeof tt, "%s \xe2\x80\x9c%s\xe2\x80\x9d", bb_t(sh, "ma.job.transcribe_named"), nm);
-        else bbf_strlcpy(tt, !strncmp(j->title, "ma.job.", 7) ? bb_t(sh, j->title) : j->title[0] ? j->title : j->owner, sizeof tt);
-    }
-#else
-    bbf_strlcpy(tt, j->title[0] ? j->title : j->owner, sizeof tt);
-#endif
+    job_title(sh, j, tt, sizeof tt);
     if (j->state == BBF_JOB_QUEUED) {
         icon = "clock";
         snprintf(line, sizeof line, "%s", bb_t(sh, j->cancel_requested ? "jobs.cancelling" : "jobs.queued_one"));
@@ -154,7 +172,8 @@ static cui_id job_row(bb_shell *sh, const bbf_job_info *j) {
                 char pn[480];
                 cui_box(ui, .width = CUI_FILL, .id = "jc-progress") { cui_progress(ui, (float)j->fraction, .height = 4); }
                 /* PH06-MA-I04 B: the bar is a named progress element (its job and value), not an anonymous shape */
-                snprintf(pn, sizeof pn, "%s", tt);
+                if (ordinal > 0) { char on[24]; num(sh, ordinal, on, sizeof on); snprintf(pn, sizeof pn, "%.440s (%s)", tt, on); }
+                else snprintf(pn, sizeof pn, "%s", tt);
                 bb_a11y(sh, cui_make_id(ui, "jc-progress"), CUI_A11Y_PROGRESS, pn, p2, 0u);
             }
             cui_text(ui, line, .size = 12.5f, .color = jc_sec(sh));
@@ -168,7 +187,11 @@ static cui_id job_row(bb_shell *sh, const bbf_job_info *j) {
             hit = cui_button(ui, bb_t(sh, "jobs.cancel"), .variant = CUI_BUTTON_GHOST, .size = CUI_SIZE_SM);
             if (cui_focused_id(ui) && cui_focused_id(ui) == cui_last_id(ui)) focus_in_row = cui_last_id(ui);
             /* PH06-MA-I04 B: a unique accessible name per row, from the localised title (never the raw i18n key) */
-            snprintf(nm, sizeof nm, "%.40s: %.400s", bb_t(sh, "jobs.cancel"), tt);
+            if (ordinal > 0) {
+                char on[24];
+                num(sh, ordinal, on, sizeof on);
+                snprintf(nm, sizeof nm, "%.40s: %.380s (%s)", bb_t(sh, "jobs.cancel"), tt, on);
+            } else snprintf(nm, sizeof nm, "%.40s: %.400s", bb_t(sh, "jobs.cancel"), tt);
             bb_a11y(sh, 0, CUI_A11Y_BUTTON, nm, "", 0);
             if (hit) bb_jobs_cancel_row(sh, j->id);
         }
@@ -302,7 +325,21 @@ void bb_job_center(bb_shell *sh) {
                 num(sh, 0, a, sizeof a);
                 snprintf(t1, sizeof t1, "%s %s", bb_t(sh, "notif.title"), a);
                 tabs[0] = t0; tabs[1] = t1;
-                cui_segmented(ui, "ov-03-tabs", tabs, 2, &tab, .size = CUI_SIZE_SM);
+                {
+                    /* PH06-MA-I04 B2 (run 48760447252): the inactive tab label is the kit's secondary text on the
+                     * segmented track (foreground at 6 % over the drawer, blended in sRGB) and measured 4.39:1 in light.
+                     * For this control only, the secondary token is raised to >= 5:1 against that track (dark already
+                     * has 6.4:1 and is unchanged); the shared theme is unchanged. */
+                    cui_theme *th = cui_theme_get(ui);
+                    const uint32_t *c = bb_theme_colors(&sh->st->theme, 1);
+                    cui_color keep = th->colors[CUI_TOKEN_TEXT_SECONDARY];
+                    uint32_t f = c[BB_ROLE_TEXT_SECONDARY];
+                    f = bb_color_fix_contrast(f, srgb_over(c[BB_ROLE_ELEVATED], c[BB_ROLE_TEXT], 0.06), 5.0);
+                    f = bb_color_fix_contrast(f, srgb_over(c[BB_ROLE_SURFACE], c[BB_ROLE_TEXT], 0.06), 5.0);
+                    th->colors[CUI_TOKEN_TEXT_SECONDARY] = bb_rgb(f);
+                    cui_segmented(ui, "ov-03-tabs", tabs, 2, &tab, .size = CUI_SIZE_SM);
+                    th->colors[CUI_TOKEN_TEXT_SECONDARY] = keep;
+                }
                 if (tab != bb_overlay_tab(sh) && sh->overlay != BB_OV_NONE) bb_overlay_set(sh, tab ? BB_OV_NOTIF : BB_OV_JOBS, 0);
                 cui_spacer(ui);
                 if (tab == 0 &&
@@ -335,7 +372,17 @@ void bb_job_center(bb_shell *sh) {
                             cui_id f;
                             if (!visible(sh, &sh->jobs_view[i])) continue;
                             if (shown++) cui_box(ui, .width = CUI_FILL, .height = CUI_PX(1), .bg = bb_c(sh, BB_ROLE_BORDER)) {}
-                            if ((f = job_row(sh, &sh->jobs_view[i])) != 0) reveal = f;
+                            {
+                                char ti[400], tk[400];
+                                int k, same = 0, ord = 0;
+                                job_title(sh, &sh->jobs_view[i], ti, sizeof ti);
+                                for (k = 0; k < sh->jobs_count; k++) {
+                                    if (!visible(sh, &sh->jobs_view[k])) continue;
+                                    job_title(sh, &sh->jobs_view[k], tk, sizeof tk);
+                                    if (!strcmp(ti, tk)) { same++; if (k <= i) ord++; }
+                                }
+                                if ((f = job_row(sh, &sh->jobs_view[i], same > 1 ? ord : 0)) != 0) reveal = f;
+                            }
                         }
                         if (!shown) cui_empty_state(ui, bb_t(sh, "jobs.empty"), .icon = CUI_ICON_LIST_CHECKS);
                         if (total > sh->jobs_count) {
@@ -357,8 +404,12 @@ void bb_job_center(bb_shell *sh) {
                     s_rows_h = rr.h > 0 ? rr.h : -1.0f;
                 }
             }
-            cui_text(ui, bb_t(sh, "jobs.footer"), .size = 12, .color = jc_sec(sh));
-            footer = cui_last_rect(ui);
+            /* the footer is its own box so its rectangle is the footer's (cui_last_rect after a text returned the last
+             * row's icon, which made the B1 geometry record report a 16x16 footer inside the list) */
+            cui_box(ui, .id = "jc-footer", .width = CUI_FILL) {
+                cui_text(ui, bb_t(sh, "jobs.footer"), .size = 12, .color = jc_sec(sh));
+            }
+            footer = cui_get_rect(ui, cui_make_id(ui, "jc-footer"));
         }
         if (tab == 1 || sh->st->jobs_status != BBF_OK || sh->jobs_list_status != BBF_OK) s_rows_h = 0.0f;
     }

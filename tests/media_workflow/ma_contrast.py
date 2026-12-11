@@ -28,7 +28,7 @@ PH06-MA-I04 changes (B2/B3/B1/B4), stated plainly:
   * B4 (MA-LIB / MA-DET): the header actions Import / Relink / Transcribe are present at 1280 px and are not narrower
     than at 1600 px in the same locale (CUI shrinks a fitting button below its natural width and ellipsises its label).
 Outputs ma_contrast.json + a summary; exit 1 when any gated check fails, 2 on a pairing error."""
-import glob, json, os, re, sys
+import glob, json, math, os, re, sys
 from PIL import Image
 
 TEXT_ROLES = {3: "text", 4: "heading", 5: "button", 6: "link", 7: "checkbox", 9: "radio", 10: "tab", 12: "combobox", 16: "list_item", 17: "menu_item", 20: "status"}   # cui_a11y_role
@@ -80,8 +80,14 @@ def measure(img, x, y, w, h, scale):
 
 
 def measure_progress(img, x, y, w, h, scale):
-    """fill against track: the two most frequent colours of the bar (a bar of 1-4 px is measured even when thin)"""
-    x0, y0, x1, y1 = box(img, x, y, w, h, scale)
+    """fill against track: the two most frequent colours of the bar (a bar of 1-4 px is measured even when thin).
+    Only pixel rows and columns the bar covers completely are read: at a fractional y (run 48760447252: 173.7) the edge
+    rows are the track anti-aliased into the drawer, and on a bar with a short fill (9 %) such an edge row outnumbered
+    the fill and was taken for it (1.17:1). A bar that covers no whole pixel row is read on the row through its middle."""
+    x0, y0 = max(0, math.ceil(x * scale - 1e-3)), max(0, math.ceil(y * scale - 1e-3))
+    x1, y1 = min(img.width, math.floor((x + w) * scale + 1e-3)), min(img.height, math.floor((y + h) * scale + 1e-3))
+    if y1 <= y0:
+        y0 = max(0, min(img.height - 1, int((y + h / 2.0) * scale))); y1 = y0 + 1
     if x1 - x0 < 3 or y1 - y0 < 1:
         return None
     cols = img.crop((x0, y0, x1, y1)).convert("RGB").getcolors(maxcolors=1 << 20) or []

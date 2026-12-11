@@ -9,7 +9,7 @@
 | **Candidate executable SHA** | **`30f6f481a80e93b6822371ea1805dfcb63d97f1b`** (later commits are docs-only, `[skip ci]`) |
 | **Windows CI** | `phase05-director-studio` run **48620805694** — all 3 jobs success: <https://github.com/hassan-anari/Blueberry/actions/runs/48620805694> |
 | Other CI on the candidate | contracts-v1, server-ci, qa-phase03-backend-validation, phase03-e2e, phase03-win-e2e: success (phase03-build was still running when this was written) |
-| **Status** | I01: READY-FOR-DIRECTOR-STUDIO-I01-ACCEPTANCE (superseded). **Current: PH05-DS-I04 READY-FOR-DIRECTOR-FINAL-INTEGRATION** — final executable `dc6ec514`, see the last section and `ds-i04/FINAL_CANDIDATE_RECORD.md` |
+| **Status** | I01: READY-FOR-DIRECTOR-STUDIO-I01-ACCEPTANCE (superseded). **Current: PH05-DS-INT01 READY-FOR-ATOMIC-DIRECTOR-ADMISSION** on branch `phase05/director-admission-candidate` (executable `6d4f42ad`; 0.8.2 NOT issued). PR #86 itself stays at the accepted I04 configuration — final executable `dc6ec514`, see the last section and `ds-i04/FINAL_CANDIDATE_RECORD.md` |
 
 ## 1. Package identities
 | Package | Identity | Notes |
@@ -362,3 +362,22 @@ Note: pushes in this task went through the GitHub REST git-data API (commits rec
 
 ## Next action
 Independent final integration QA of `dc6ec514` (#111 continuation). Owner: `director_view@1` admission with #115 (0.8.2 by one designated run, landed with the row). Kit follow-ups L-1/L-2 (QA03-F7) then Studio adoption. Activation NOT AUTHORIZED.
+
+
+## PH05-DS-INT01 — coordinated admission integration (prepared; 0.8.2 issuance NOT executed)
+
+- Status: **READY-FOR-ATOMIC-DIRECTOR-ADMISSION**. Details, sequence and acceptance: `ds-int01/ATOMIC_ADMISSION_SEQUENCE.md`.
+- Candidate branch `phase05/director-admission-candidate` (no PR; not a second native admission): `3ed1fea5` + merge of
+  #115 `0f2baeff` (`afc47751`) + Director switch (`f89cebb0`, `6d4f42ad` = executable) + this records commit (docs only).
+- QA04-F1: producer base = `dc6ec514` (+ records) + #115; patch `8f23caf4…5db` verified on the three engine files and
+  applied unchanged. QA04-F2: A1 admission, APPROVED row, ENG_CANDIDATES/BBF_ENG_DIRECTOR_VIEW removal, 0.8.2 switch,
+  isolation job (A000 admit-by-row, A00R 0.8.1 refused) and compatibility tests (S002b/S003b) are one change.
+- Workflow: DIR_VERSION 0.8.2 / TEST 0.8.2-test.1 / DIR_TASK PH05-DS-INT01; 0.8.1 → HIST_081_* (verified, refused);
+  CANON_* empty; `issuance-gate` blocks every Windows job until `ISSUANCE_AUTHORIZATION` = the #79 authorization comment.
+- Pre-verification on `6d4f42ad`: phase05-director-studio 48751841556 success (gate blocked, Windows skipped; Linux ASan
+  ds_lifecycle 42/0, ds_studio_ui 168/0, DV-01..06 + interop 2/2, baseline 4/0, shared ui 30/30, 0 sanitizer reports);
+  phase03-build 48751894460, phase03-e2e 48751899715, phase03-win-e2e 48751905187, contracts-v1 48751910648, server-ci
+  48751916125 success; qa-phase03-backend-validation 48751920732 failure = the QA-pin failure inherited from #115
+  (expected; closes with QA's re-pin, #115 step 1).
+- Unchanged: 0.8.1 identity, GPU runtime 0.7.0, packs 1.0.1, L-1/L-2 workarounds, physical and activation gates.
+  Production activation NOT AUTHORIZED.

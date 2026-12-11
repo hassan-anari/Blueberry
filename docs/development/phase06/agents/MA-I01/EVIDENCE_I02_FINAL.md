@@ -42,3 +42,13 @@ No model weights and no packages in any upload (upload guard step).
 | Shared regression ctest (heavy excluded) | 144 / 144 | `ctest.txt` |
 | Linux engineering ON / default OFF | ON 141 / 141, OFF 145 / 145 (OFF builds no Media workflow code) | Linux evidence |
 | Studio kit recovery | preservation 16431312166 outer + SHA256SUMS + inner 16424446582 + 10/10 EXPECT_I02 + engine zip + DLL: OK | kit evidence `identity.txt` |
+
+## Correction note (PH06-MA-I04, appended 2026-12-11; the record above is kept as written)
+The contrast row above ("4045 nodes, 0 below minimum … shared OV-03 overlay: 20 informational findings") did **not**
+represent full contrast coverage. `ma_contrast` at `44994093` carried a blanket OV-03 exemption: the 20 findings on the
+Job Center captures were reported as "shared informational" and **not gated**, and they were measured on page nodes
+under the drawer, not on the drawer's own nodes (e.g. 1.20:1, 1.28:1). "0 below minimum" therefore held only for the
+non-OV-03 captures. Re-measured without any exemption by the I04 harness on this same frozen evidence (artifact
+16474807546, digest verified): **20 below the minimum**, lowest enabled text 1.20:1, 0 drawer nodes measured; B1, B3,
+B4 and keyboard K8 also FAIL. The I04 result on `b8978b95` (run 48765182433: 0 below minimum, zero exemptions, 228 drawer
+nodes measured) is in [I04/EVIDENCE_I04.md](I04/EVIDENCE_I04.md).

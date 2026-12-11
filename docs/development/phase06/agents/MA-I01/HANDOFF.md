@@ -237,3 +237,11 @@ then the steps of `.github/workflows/phase06-ma-i01.yml` (issued artifacts, make
 
 ## Next action
 Owner: focused acceptance of `613e14da` for MA-01..MA-05/MA-07 (engineering scope) and disposition of D1–D5.
+
+## Correction note (PH06-MA-I04, appended 2026-12-11; earlier sections kept as written)
+"Contrast + screenshot/UIA pairing … **PASS**: 59 captures, 4045 nodes, 0 below minimum" in the PH06-MA-I02-FINAL
+section was not full coverage: the OV-03 Job Center captures were exempted by a blanket "shared informational" rule in
+`ma_contrast` (20 findings reported, not gated, measured on page nodes under the drawer). Re-measured without the
+exemption on the frozen evidence (artifact 16474807546): 20 below the minimum. Closed by PH06-MA-I04 on `b8978b95`
+(run 48765182433): 0 below minimum with zero exemptions; see [I04/EVIDENCE_I04.md](I04/EVIDENCE_I04.md) and
+[I04/HANDOFF.md](I04/HANDOFF.md).

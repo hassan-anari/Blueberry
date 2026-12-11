@@ -16,16 +16,7 @@ name: product-i01-integrated
 on:
   workflow_dispatch:
   push:
-    branches: [bb-product-i01-integrated-navigation]
-    paths:
-      - "src/**"
-      - "include/**"
-      - "assets/i18n/**"
-      - "cmake/**"
-      - "CMakeLists.txt"
-      - "engines/director/studio/**"
-      - "tests/ui/**"
-      - ".github/workflows/product-i01-integrated.yml"
+    branches: [bb-product-i01-integrated-navigation]   # every push (records commits included): the final head is always gated
 
 concurrency:
   group: product-i01-integrated-${{ github.sha }}

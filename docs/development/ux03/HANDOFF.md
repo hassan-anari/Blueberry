@@ -27,6 +27,8 @@ and the UX02 obligation register rows). No Director / Subtitle / Media / Publish
 | 0 | `8a240c6f` | plan + frozen inputs | [skip ci], unverified |
 | 1 | `cc7072f2` | sidebar keyboard reveal, notice/region own accessible element, opt-in uncropped 9:16, `test_ui_ux03` | [skip ci], unverified |
 | 2 | `a5dd3f3a` | Windows self-test UX03 checks (Tab posted to the window + UIA bounds; notice naming read by the UIA client; 9:16 specimen), kit probe negative control, MIGRATION.md | PR CI started (phase03-build 48816144326 …) |
+| 3 | `6a772acd` | **final executable**: 5th probe case (region without header icon, L-1b), Linux headless evidence logs, register L-1/L-1b/L-2/L-4 | head-exact dispatch: all gates PASS (REVIEW §2) |
+| 4 | (records, `[skip ci]`) | REVIEW.md, Windows `ux03_checks` TSVs, HANDOFF | docs only |
 
 ## Local commands (Linux headless, aarch64 sandbox; zig cc 0.x as C compiler, BB_WERROR=OFF — CI keeps -Werror with GCC)
 ```
@@ -35,5 +37,11 @@ ninja -C ../ux03-build test_ui_ux03 && TZ=Asia/Tehran ../ux03-build/tests/ui/tes
 # negative control: baseline 33631e17 worktree + tests/ui/test_ui_ux03.c, compiled with -DBB_UX03_NEGCTL_BASELINE=1
 ```
 
+## Final status (2026-12-11)
+- Final executable `6a772acd9552343c001e1fcc6c95db394dd99e4f`: phase03-build run 48821269125 (release, debug-asserts, stubs PASS; UX03 34/34, UIA 31/31, CTest 172/172), contracts-v1 48821289751, qa-phase03-backend-validation 48821296605, phase03-e2e 48821275712, phase03-win-e2e 48821282919, server-ci 48821301160 — all PASS (head-exact `workflow_dispatch`, because the PR conflicts with the advanced `phase03/integration` and gets no `pull_request` runs).
+- Windows negative control: branch `ux/ux03-negctl` `37a8c9ba` (no PR), run 48821765369: release + debug-asserts FAIL as expected, UX03 0/34, Packages y=711–751 / Settings y=753–793 below viewport 615.3, LIB-01 "Retry" renamed.
+- Local `ctest -L ui`: 42/43 PASS, `test_ui_overlay` timed out at 300 s locally (solo PASS 113/0 in 454 s); `test_ui_ux03` PASS 233/0.
+- Evidence and hashes: `REVIEW.md`.
+
 ## Next action
-Final CI on the exact final executable SHA; negative-control CI branch; records.
+Owner: final shared-UX delta acceptance of `6a772acd`. Integrator (after explicit approval): resolve the single `src/ui/bb_shell.c` hunk against current `phase03/integration` `3c5b00ea` (keep both the UX03 summary/condition and `studio_detach_ctx()`), re-run gates on the combined tree. Delete `ux/ux03-negctl` when no longer needed as evidence.

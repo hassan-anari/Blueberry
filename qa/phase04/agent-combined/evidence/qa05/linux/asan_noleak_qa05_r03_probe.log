@@ -1,0 +1,51 @@
+qa05 ok setup: a conversation X exists
+== P1 send in flight, host-order switch
+qa05 ok P1 send accepted locally
+qa05 ok P1 B not busy after the switch
+qa05 ok P1 B never sees A's in-flight text as a local record
+qa05 ok P1 B's draft carries nothing of A
+qa05 p1 back_in_A shown_server=1 shown_unconfirmed=0 unsent_total=0 sends_delta=1
+qa05 ok P1 sent exactly once (never re-sent automatically)
+qa05 ok P1 back in A: shown once (server or Not confirmed), not lost
+== P1 send in flight, direct switch
+qa05 ok P1 send accepted locally
+qa05 ok P1 B not busy after the switch
+qa05 ok P1 B never sees A's in-flight text as a local record
+qa05 ok P1 B's draft carries nothing of A
+qa05 p1 back_in_A shown_server=1 shown_unconfirmed=0 unsent_total=0 sends_delta=1
+qa05 ok P1 sent exactly once (never re-sent automatically)
+qa05 ok P1 back in A: shown once (server or Not confirmed), not lost
+== P2 edit in flight, direct switch
+qa05 ok P2 a sent user message exists
+qa05 ok P2 edit accepted locally
+qa05 ok P2 B not busy
+qa05 ok P2 B sees no local record of A's edit
+qa05 p2 back_in_A server=1 unconfirmed=0 sends_delta=1
+qa05 ok P2 edit sent once, never re-sent
+qa05 ok P2 edit text not lost in A
+== P3 uncertain create, cross-account identity
+qa05 ok P3 A send
+qa05 p3 after_lost_reply cc_delta=1 draft='QA05-P3 A uncertain' busy=0
+qa05 ok P3 B's new-chat draft has nothing of A
+qa05 ok P3 B send
+qa05 p3 after_B cc_delta=2 posts_delta=2
+qa05 ok P3 B's create is a new conversation (no replay of A's identity)
+qa05 ok P3 nothing of A in B's conversation
+qa05 p3 back_in_A draft='QA05-P3 A uncertain'
+qa05 p3 after_A_replay cc_delta=2 sends_delta=2
+qa05 ok P3 A's replay reuses A's identity (no third conversation)
+qa05 ok P3 one message per account, no duplicate
+== P4 late successful create
+qa05 ok P4 A send
+qa05 ok P4 late answer does not change B's selection
+qa05 ok P4 late answer shows nothing of A in B
+qa05 ok P4 B's draft untouched
+qa05 p4 cc_delta=1
+qa05 ok P4 at most one conversation for A's text
+== P5 signed-out scope-less
+qa05 ok P5 A cannot see the signed-out scope-less draft
+qa05 ok P5 signed-out draft restored after A signs out
+qa05 ok P5 A's scope-less draft restored
+== P6 draft capacity across accounts (observation)
+qa05 observation P6 A_draft_kept_after_B_wrote_18_drafts=0 (BB_AG_DRAFTS=16, shared table)
+qa05_r03 ok=34 failures=0

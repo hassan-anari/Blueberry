@@ -1,0 +1,30 @@
+== P1 new chat, POST /conversations -> 404 not_found
+qa_sending path=P1 phase=after_refusal pending_echoes=0 sending_label_visible=0 busy=0 notice=11 problem=not_found draft_len=19 sel=(new) msgs=0 conv_posts=1 conv_fwd=0 msg_posts=0 msg_fwd=0
+qa_sending P1 conversations_listed=3 (before 3)
+  shot QA03_S1_refused-new-chat-after-refusal_en-light_1600x1000
+  shot QA03_S1_refused-new-chat-after-refusal_en-dark_1600x1000
+  shot QA03_S1_refused-new-chat-after-refusal_fa-light_1600x1000
+  shot QA03_S1_refused-new-chat-after-refusal_fa-dark_1600x1000
+qa_sending P1 verdict_inputs: echo_kept=0 sending_visible=0 composer_enabled=1 draft_restored=1
+qa_sending path=P1 phase=after_600_frames_idle pending_echoes=0 sending_label_visible=0 busy=0 notice=11 problem=not_found draft_len=19 sel=(new) msgs=0 conv_posts=1 conv_fwd=0 msg_posts=0 msg_fwd=0
+qa_sending path=P1 phase=after_next_successful_send pending_echoes=0 sending_label_visible=0 busy=0 notice=0 problem=not_found draft_len=0 sel=f1000001-001f-401f-80d9-000028b7bc6f msgs=2 conv_posts=2 conv_fwd=1 msg_posts=1 msg_fwd=1
+  shot QA03_S2_refused-new-chat-after-next-send_en-light_1600x1000
+  shot QA03_S2_refused-new-chat-after-next-send_en-dark_1600x1000
+  shot QA03_S2_refused-new-chat-after-next-send_fa-light_1600x1000
+  shot QA03_S2_refused-new-chat-after-next-send_fa-dark_1600x1000
+qa_sending P1 transcript_first=1 transcript_second=1 (first>=100: still a local pending echo)
+qa_sending P1 server_sends=1 conv_fwd=1 msg_fwd=1
+qa_sending path=P1 phase=after_reselect pending_echoes=0 sending_label_visible=0 busy=0 notice=0 problem=not_found draft_len=0 sel=f1000001-001f-401f-80d9-000028b7bc6f msgs=2 conv_posts=2 conv_fwd=1 msg_posts=1 msg_fwd=1
+== P2 existing conversation, POST /conversations/{id}/messages -> 404 not_found
+qa_sending path=P2 phase=after_refusal pending_echoes=0 sending_label_visible=0 busy=0 notice=11 problem=not_found draft_len=21 sel=f1000001-001f-401f-80d9-000028b7bc6f msgs=2 conv_posts=2 conv_fwd=1 msg_posts=2 msg_fwd=1
+  shot QA03_S3_refused-existing-conversation_en-dark_1600x1000
+== P3 new chat, POST /conversations -> no response, outcome_unknown
+qa_sending path=P3 phase=after_unknown pending_echoes=0 sending_label_visible=0 busy=0 notice=5 problem=- draft_len=15 sel=(new) msgs=0 conv_posts=3 conv_fwd=1 msg_posts=2 msg_fwd=1
+  shot QA03_S4_uncertain-new-chat_en-light_1600x1000
+  shot QA03_S4_uncertain-new-chat_en-dark_1600x1000
+  shot QA03_S4_uncertain-new-chat_fa-light_1600x1000
+  shot QA03_S4_uncertain-new-chat_fa-dark_1600x1000
+qa_sending path=P3 phase=after_next_send pending_echoes=0 sending_label_visible=0 busy=0 notice=0 problem=- draft_len=0 sel=f1000001-0026-4026-810a-00007c3c1046 msgs=2 conv_posts=4 conv_fwd=2 msg_posts=3 msg_fwd=2
+qa_sending P3 conv_posts=4 (2 = a second conversation create; the first may exist server-side)
+qa_sending shots=13
+PASS qa_sending_probe: 9 passed, 0 failed

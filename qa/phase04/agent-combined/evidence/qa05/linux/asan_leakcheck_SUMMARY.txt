@@ -1,0 +1,43 @@
+Direct leak of 801 byte(s) in 1 object(s) allocated from:
+Direct leak of 767 byte(s) in 1 object(s) allocated from:
+Direct leak of 635 byte(s) in 1 object(s) allocated from:
+Direct leak of 1208 byte(s) in 2 object(s) allocated from:
+    #0 malloc ../../../../src/libsanitizer/asan/asan_malloc_linux.cpp:69
+    #1 dupf tests/ui/agent/bb_agent_fixture.c:87
+    #2 run_json tests/ui/agent/bb_agent_fixture.c:164
+    #3 ev_run_status tests/ui/agent/bb_agent_fixture.c:260
+    #4 finish_run tests/ui/agent/bb_agent_fixture.c:381
+    #5 run_step tests/ui/agent/bb_agent_fixture.c:524
+    #6 fx_advance tests/ui/agent/bb_agent_fixture.c:593
+    #7 pump_until_idle /workspace/work/qa05/qa05_r03_probe.c:24
+    #8 main /workspace/work/qa05/qa05_r03_probe.c:90
+    #9 0xffffa9a72258  (/lib/aarch64-linux-gnu/libc.so.6+0x22258) (BuildId: de434b6abb901313cb1b989f26ef77a4e48eb2a6)
+    #10 __libc_start_main (/lib/aarch64-linux-gnu/libc.so.6+0x22338) (BuildId: de434b6abb901313cb1b989f26ef77a4e48eb2a6)
+    #11 _start (build-asan/qa05_r03_probe+0x173b2c) (BuildId: d0cd238f78d9a309104b056e7c450c11cf0ee870)
+Direct leak of 1202 byte(s) in 2 object(s) allocated from:
+    #0 malloc ../../../../src/libsanitizer/asan/asan_malloc_linux.cpp:69
+    #1 dupf tests/ui/agent/bb_agent_fixture.c:87
+    #2 run_json tests/ui/agent/bb_agent_fixture.c:164
+    #3 ev_run_status tests/ui/agent/bb_agent_fixture.c:260
+    #4 run_step tests/ui/agent/bb_agent_fixture.c:393
+    #5 fx_advance tests/ui/agent/bb_agent_fixture.c:593
+    #6 pump_until_idle /workspace/work/qa05/qa05_r03_probe.c:24
+    #7 main /workspace/work/qa05/qa05_r03_probe.c:90
+    #8 0xffffa9a72258  (/lib/aarch64-linux-gnu/libc.so.6+0x22258) (BuildId: de434b6abb901313cb1b989f26ef77a4e48eb2a6)
+    #9 __libc_start_main (/lib/aarch64-linux-gnu/libc.so.6+0x22338) (BuildId: de434b6abb901313cb1b989f26ef77a4e48eb2a6)
+    #10 _start (build-asan/qa05_r03_probe+0x173b2c) (BuildId: d0cd238f78d9a309104b056e7c450c11cf0ee870)
+Direct leak of 1200 byte(s) in 2 object(s) allocated from:
+    #0 malloc ../../../../src/libsanitizer/asan/asan_malloc_linux.cpp:69
+    #1 dupf tests/ui/agent/bb_agent_fixture.c:87
+    #2 run_json tests/ui/agent/bb_agent_fixture.c:164
+    #3 ev_run_status tests/ui/agent/bb_agent_fixture.c:260
+    #4 start_run tests/ui/agent/bb_agent_fixture.c:676
+    #5 fx_submit tests/ui/agent/bb_agent_fixture.c:935
+    #6 submit src/ui/agent/bb_agent.c:209
+    #7 post src/ui/agent/bb_agent.c:244
+    #8 do_send src/ui/agent/bb_agent.c:1701
+    #9 send_after_uploads src/ui/agent/bb_agent.c:1797
+    #10 bb_agent_send src/ui/agent/bb_agent.c:1757
+    #11 main /workspace/work/qa05/qa05_r03_probe.c:79
+    #12 0xffffa9a72258  (/lib/aarch64-linux-gnu/libc.so.6+0x22258) (BuildId: de434b6abb901313cb1b989f26ef77a4e48eb2a6)
+    #13 __libc_start_main (/lib/aarch64-linux-gnu/libc.so.6+0x22338) (BuildId: de434b6abb901313cb1b989f26ef77a4e48eb2a6)

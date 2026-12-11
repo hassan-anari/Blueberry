@@ -1,0 +1,10 @@
+/workspace/work/neg/tests/ui/agent/test_agent_core.c:1070: CHECK failed: bb_agent_draft(a)[0] == 0
+/workspace/work/neg/tests/ui/agent/test_agent_core.c:1076: CHECK failed: bb_agent_draft(a)[0] == 0
+/workspace/work/neg/tests/ui/agent/test_agent_core.c:1079: CHECK failed: bb_agent_draft(a)[0] == 0
+/workspace/work/neg/tests/ui/agent/test_agent_core.c:1097: CHECK failed: !strcmp(bb_agent_draft(a), "A secret new-chat draft")
+/workspace/work/neg/tests/ui/agent/test_agent_core.c:1109: CHECK failed: !bb_agent_busy(a)
+/workspace/work/neg/tests/ui/agent/test_agent_core.c:1112: CHECK failed: !strcmp(bb_agent_draft(a), "B unsent draft")
+/workspace/work/neg/tests/ui/agent/test_agent_core.c:1126: CHECK failed: !bb_agent_busy(a)
+/workspace/work/neg/tests/ui/agent/test_agent_core.c:1137: CHECK failed: bb_agent_draft(a)[0] == 0
+/workspace/work/neg/tests/ui/agent/test_agent_core.c:1140: CHECK failed: !strcmp(bb_agent_draft(a), "A scope-less")
+test_agent_core: 363 checks, 9 failed

@@ -1,3 +1,30 @@
+# PH04-AB-QA05 — Final Agent delta acceptance — HANDOFF (top section; QA04/QA03 records below)
+
+Status: **FINAL-AGENT-DELTA-VERDICT delivered — ACCEPTED (engineering); integration RECOMMENDED.** C-03, C-04 and
+C-05 are CLOSED, R03 account isolation is ACCEPTED, and there is no blocking finding. Observations QA05-O1..O4 are
+non-blocking. See FINAL_AGENT_DELTA_QA05.md.
+
+## Frozen inputs (QA05)
+Executable `5218271add1539631ce7af4a57e0b601e0271ef9`; records `3055ea64f411d8573b6e70736700170e0f819987`; R02
+executable `37aa7c7c`; runs 48664801569 (attempt 2, 12/12), 48664836701, 48668979420, 48668995925, 48664801543;
+artifacts 16463449602, 16465478019, 16467373266 (digests match R03); previous QA `54e372bd`. Promoted baseline
+`phase03/integration` = `d16969a0` (Content Domain #81 integrated through #103 = `3e549f73`); PR #67 base
+`phase03/integration-candidate` = `07efc78e` (adds Calendar PLAN-02).
+
+## Checkpoints (QA05)
+- CP0 (this commit) probes `qa05_r03_probe.c`, `qa05_c01_delta_rebase.c` (QA04 probe, D2 strengthened, D3
+  re-baselined), targets appended to `qa_targets.cmake`; record and curated Linux evidence `evidence/qa05/` [skip ci].
+
+## Next action (owners)
+1. Integration PR from `5218271` onto the promoted base with IP-1..IP-8 as amended (IP-2 count by landing order,
+   IP-5 forward-only merge revision + the listed non-conflicting server tests, IP-8 Agent proposals under W02 stage
+   policy). Each merge needs explicit owner approval.
+2. Optional, non-blocking: QA05-O1 (edit restore only when modified), QA05-O4 (fixture leak).
+3. Unchanged gates: PH04-AG-DRAFT-PERSIST, F09 §12.1, PLAN-04 guide admission, Agent Undo, physical
+   Narrator/keyboard/IME/DPI, live providers; visual refinements under BB-UX02.
+
+---
+
 # PH04-AB-QA04 — Final combined Agent delta acceptance — HANDOFF (top section; QA03 record below)
 
 Status: **FINAL-COMBINED-AGENT-DELTA-VERDICT delivered — NOT ACCEPTED** (C-01 PARTIAL: core fixed, residuals QA04-F02 /

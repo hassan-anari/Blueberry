@@ -107,3 +107,20 @@ UIA walks; connected menus/dialogs/tooltips: NOT VERIFIED here.
   leak. `qa_c01_delta` D6 (the 1 FAIL).
 - **QA04-O1 — Info.** Uncertain-create identity is per process; R01 should declare restart outside the replay scope.
 - **QA04-O2 — Info.** Persian inside a code span follows UAX #9 within the LTR unit (browser-conforming).
+
+
+## QA05 final delta (candidate `5218271`) — see FINAL_AGENT_DELTA_QA05.md
+
+**FINAL-AGENT-DELTA-VERDICT: ACCEPTED (engineering); integration RECOMMENDED** (IP plan as amended in §5 there).
+- **QA04-F01 / C-03:** CLOSED (QA `answer3.md` clean in every look; oracle byte-identical to QA04).
+- **QA04-F02 / C-04:** CLOSED (record kept only in its origin new chat across send + leave/return; Dismiss ends it).
+- **QA04-F03 / C-05:** CLOSED (QA04 D6 passes unchanged).
+- **R03 account isolation:** ACCEPTED. The QA probe `qa05_r03_probe` passes 34/0 and fails 8 against the R02 model;
+  the author's control reproduces at 9 failures.
+- **QA05-O1 — Low (UX).** An unmodified open edit is copied into the draft on sign-out/account change (pre-filled
+  text). Nothing is sent automatically and nothing crosses accounts. BB-UX02 / L-AGENT-UI.
+- **QA05-O2 — Info.** The 16-entry draft table is shared by every account; eviction is loss, not a leak. Noted under
+  PH04-AG-DRAFT-PERSIST (no new obligation).
+- **QA05-O3 — Info.** The QA04 probe's D3 step is a probe artefact after C-04; the re-baselined probe passes 31/0.
+- **QA05-O4 — Low (test fixture).** `bb_agent_fixture.c:260` leaks `run_json()`; visible only with `detect_leaks=1`.
+  Product code is clean.

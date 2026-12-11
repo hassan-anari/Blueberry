@@ -923,7 +923,9 @@ static void session_list(bb_shell *sh) {
     if (v->new_open) {
         cui_column(ui, .width = CUI_FILL, .gap = 8, .pad = 10, .radius = 10, .border = 1, .border_color = bb_c(sh, BB_ROLE_ACCENT_SOFT), .id = "disc-new-session") {
             cui_input(ui, "disc-n-title", v->n_title, sizeof v->n_title, .label = bb_t(sh, "disc.session_title"), .placeholder = bb_t(sh, "disc.session_title_ph"), .width = CUI_FILL);
+            bb_a11y(sh, 0, CUI_A11Y_EDIT, bb_t(sh, "disc.session_title"), v->n_title, 0u);   /* UIA Name of the field (window test DW-C) */
             cui_input(ui, "disc-n-topic", v->n_topic, sizeof v->n_topic, .label = bb_t(sh, "disc.topic"), .placeholder = bb_t(sh, "disc.topic_ph"), .width = CUI_FILL);
+            bb_a11y(sh, 0, CUI_A11Y_EDIT, bb_t(sh, "disc.topic"), v->n_topic, 0u);   /* UIA Name of the field (window test DW-C) */
             if (cui_button(ui, bb_t(sh, "disc.create_session"), .variant = CUI_BUTTON_PRIMARY, .size = CUI_SIZE_SM, .disabled = !v->n_title[0]))
                 request(RQ_SESSION_NEW, 0, NULL, NULL);
             bb_a11y(sh, 0, CUI_A11Y_BUTTON, bb_t(sh, "disc.create_session"), "", v->n_title[0] ? 0u : CUI_A11Y_DISABLED);
@@ -1088,7 +1090,9 @@ static void session_panel(bb_shell *sh, bb_rs_session *x) {
     bb_status_line(sh, "lock", BB_ROLE_TEXT_MUTED, l);
     cui_row(ui, .width = CUI_FILL, .gap = 10, .wrap = true) {
         cui_input(ui, "disc-e-title", v->e_title, sizeof v->e_title, .label = bb_t(sh, "disc.session_title"), .width = CUI_GROW(1), .disabled = x->archived);
+        bb_a11y(sh, 0, CUI_A11Y_EDIT, bb_t(sh, "disc.session_title"), v->e_title, (x->archived) ? CUI_A11Y_DISABLED : 0u);   /* UIA Name of the field (window test DW-C) */
         cui_input(ui, "disc-e-topic", v->e_topic, sizeof v->e_topic, .label = bb_t(sh, "disc.topic"), .width = CUI_GROW(1), .disabled = x->archived);
+        bb_a11y(sh, 0, CUI_A11Y_EDIT, bb_t(sh, "disc.topic"), v->e_topic, (x->archived) ? CUI_A11Y_DISABLED : 0u);   /* UIA Name of the field (window test DW-C) */
     }
     items[0] = bb_t(sh, "disc.no_content");
     n = v->nitems < 512 ? v->nitems : 512;
@@ -1116,10 +1120,12 @@ static void session_panel(bb_shell *sh, bb_rs_session *x) {
                 cui_text(ui, bb_t(sh, "disc.add_finding"), .font = sh->f_medium, .size = 13.5f, .color = bb_c(sh, BB_ROLE_TEXT));
                 cui_row(ui, .width = CUI_FILL, .gap = 10, .wrap = true) {
                     cui_input(ui, "disc-f-topic", v->f_topic, sizeof v->f_topic, .label = bb_t(sh, "disc.finding_topic"), .placeholder = bb_t(sh, "disc.finding_topic_ph"), .width = CUI_GROW(1));
+                    bb_a11y(sh, 0, CUI_A11Y_EDIT, bb_t(sh, "disc.finding_topic"), v->f_topic, 0u);   /* UIA Name of the field (window test DW-C) */
                     cui_select(ui, "disc-f-intent", intents, BB_RS_INTENT_COUNT, &v->f_intent, .label = bb_t(sh, "disc.intent"), .width = CUI_PX(180));
                     cui_select(ui, "disc-f-src", srcs, 1 + nlive, &v->f_src, .label = bb_t(sh, "disc.cite_source"), .width = CUI_GROW(1), .searchable = nlive > 8);
                 }
                 cui_textarea(ui, "disc-f-text", v->f_text, sizeof v->f_text, .placeholder = bb_t(sh, "disc.finding_text_ph"), .width = CUI_FILL, .height = 70);
+                bb_a11y(sh, 0, CUI_A11Y_EDIT, bb_t(sh, "disc.finding_text_ph"), v->f_text, 0u);   /* UIA Name of the field (window test DW-C) */
                 cui_row(ui, .gap = 10, .align = CUI_ALIGN_CENTER) {
                     bool ready = v->f_ready != 0;
                     cui_checkbox(ui, bb_t(sh, "disc.ready_for_planning"), &ready, .disabled = false);
@@ -1187,6 +1193,7 @@ static void view_research(bb_shell *sh) {
     cui_row(ui, .width = CUI_FILL, .gap = 10, .align = CUI_ALIGN_CENTER, .wrap = true, .id = "disc-search-row") {
         cui_input(ui, "disc-query", v->query, sizeof v->query, .placeholder = bb_t(sh, "disc.search_ph"), .icon = CUI_ICON_SEARCH, .width = CUI_GROW(1),
                   .clearable = true, .hint = bb_t(sh, "disc.search_hint"));
+        bb_a11y(sh, 0, CUI_A11Y_EDIT, bb_t(sh, "disc.search_ph"), v->query, 0u);   /* UIA Name of the field (window test DW-C) */
         cui_row(ui, .gap = 4, .align = CUI_ALIGN_CENTER) {
             for (m = 0; m < sizeof modes / sizeof modes[0]; m++) {
                 cui_button(ui, bb_t(sh, modes[m]), .variant = CUI_BUTTON_GHOST, .size = CUI_SIZE_SM, .disabled = true, .tooltip = bb_t(sh, "disc.unavailable_g01"));
@@ -1241,6 +1248,7 @@ static void add_form(bb_shell *sh) {
     bb_panel_begin_id(sh, "disc-add", bb_t(sh, "disc.add_manually_title"), "link");
     cui_input(ui, "disc-a-url", v->a_url, sizeof v->a_url, .label = bb_t(sh, "disc.link"), .placeholder = "https://www.instagram.com/reel/\xE2\x80\xA6",
               .icon = CUI_ICON_LINK, .width = CUI_FILL);
+    bb_a11y(sh, 0, CUI_A11Y_EDIT, bb_t(sh, "disc.link"), v->a_url, 0u);   /* UIA Name of the field (window test DW-C) */
     memset(&e, 0, sizeof e);
     if (v->a_url[0] && bbf_research_source_key(v->a_url, key, &e) != BBF_OK)
         bb_status_line(sh, "circle-alert", BB_ROLE_WARNING, bb_t(sh, "disc.link_invalid"));
@@ -1253,12 +1261,17 @@ static void add_form(bb_shell *sh) {
         }
     }
     cui_input(ui, "disc-a-label", v->a_label, sizeof v->a_label, .label = bb_t(sh, "disc.ref_title"), .placeholder = bb_t(sh, "disc.ref_title_ph"), .width = CUI_FILL);
+    bb_a11y(sh, 0, CUI_A11Y_EDIT, bb_t(sh, "disc.ref_title"), v->a_label, 0u);   /* UIA Name of the field (window test DW-C) */
     cui_input(ui, "disc-a-author", v->a_author, sizeof v->a_author, .label = bb_t(sh, "disc.author_label"), .placeholder = "@", .width = CUI_FILL);
+    bb_a11y(sh, 0, CUI_A11Y_EDIT, bb_t(sh, "disc.author_label"), v->a_author, 0u);   /* UIA Name of the field (window test DW-C) */
     cui_textarea(ui, "disc-a-note", v->a_note, sizeof v->a_note, .label = bb_t(sh, "disc.caught"), .width = CUI_FILL, .height = 64);
+    bb_a11y(sh, 0, CUI_A11Y_EDIT, bb_t(sh, "disc.caught"), v->a_note, 0u);   /* UIA Name of the field (window test DW-C) */
     cui_text(ui, bb_t(sh, "disc.metrics_optional"), .size = 12.5f, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY));
     cui_row(ui, .width = CUI_FILL, .gap = 8) {
         cui_input(ui, "disc-a-views", v->a_views, sizeof v->a_views, .placeholder = bb_t(sh, "disc.metric.views"), .width = CUI_GROW(1));
+        bb_a11y(sh, 0, CUI_A11Y_EDIT, bb_t(sh, "disc.metric.views"), v->a_views, 0u);   /* UIA Name of the field (window test DW-C) */
         cui_input(ui, "disc-a-likes", v->a_likes, sizeof v->a_likes, .placeholder = bb_t(sh, "disc.metric.likes"), .width = CUI_GROW(1));
+        bb_a11y(sh, 0, CUI_A11Y_EDIT, bb_t(sh, "disc.metric.likes"), v->a_likes, 0u);   /* UIA Name of the field (window test DW-C) */
     }
     cui_text(ui, bb_t(sh, "disc.user_entered_note"), .size = 12, .color = bb_c(sh, BB_ROLE_TEXT_MUTED), .width = CUI_FILL);
     cui_row(ui, .width = CUI_FILL, .gap = 8) {
@@ -1266,6 +1279,7 @@ static void add_form(bb_shell *sh) {
         cui_select(ui, "disc-a-session", sess, 1 + n, &v->a_session, .label = bb_t(sh, "disc.to_session"), .width = CUI_GROW(1));
     }
     cui_input(ui, "disc-a-tags", v->a_tags, sizeof v->a_tags, .label = bb_t(sh, "disc.tags"), .placeholder = "#hook #silence", .width = CUI_FILL);
+    bb_a11y(sh, 0, CUI_A11Y_EDIT, bb_t(sh, "disc.tags"), v->a_tags, 0u);   /* UIA Name of the field (window test DW-C) */
     if (cui_button(ui, bb_t(sh, "disc.save"), .variant = CUI_BUTTON_PRIMARY, .size = CUI_SIZE_SM, .disabled = !v->a_url[0] || !v->a_label[0]))
         request(RQ_SOURCE_NEW, 0, NULL, NULL);
     bb_a11y(sh, 0, CUI_A11Y_BUTTON, bb_t(sh, "disc.save_reference"), "", (!v->a_url[0] || !v->a_label[0]) ? CUI_A11Y_DISABLED : 0u);
@@ -1499,6 +1513,7 @@ static void view_reference(bb_shell *sh, const char *id) {
             }
             bb_a11y(sh, 0, CUI_A11Y_BUTTON, bb_t(sh, "disc.add_to_session"), "", v->r_session <= 0 ? CUI_A11Y_DISABLED : 0u);
             cui_textarea(ui, "disc-r-note", v->r_note, sizeof v->r_note, .label = bb_t(sh, "disc.your_note"), .width = CUI_FILL, .height = 90);
+            bb_a11y(sh, 0, CUI_A11Y_EDIT, bb_t(sh, "disc.your_note"), v->r_note, 0u);   /* UIA Name of the field (window test DW-C) */
             if (cui_button(ui, bb_t(sh, "disc.save_note"), .variant = CUI_BUTTON_PRIMARY, .size = CUI_SIZE_SM, .disabled = !strcmp(v->r_note, x->note ? x->note : "")))
                 request(RQ_SOURCE_NOTE, 0, x->id, NULL);
             bb_a11y(sh, 0, CUI_A11Y_BUTTON, bb_t(sh, "disc.save_note"), "", 0u);

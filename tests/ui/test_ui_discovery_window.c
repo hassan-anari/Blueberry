@@ -138,7 +138,7 @@ int main(void) {
     {
         char op[37];
         bbf_rev_ref ref = ref0();
-        CHECK_EQ_INT(bbf_entity_create(wa, &s1, "content_item", NULL, "{\"title\":\"Forest walk Reel\",\"stage\":\"idea\"}", content, &ref, op, &e), BBF_OK);
+        CHECK_EQ_INT(bbf_entity_create(wa, &s1, "content_item", NULL, "{\"title\":\"Forest walk Reel\",\"stage\":\"draft\"}", content, &ref, op, &e), BBF_OK);
     }
     CHECK_EQ_INT(rs_create(wa, &s1, "research_session", bb_rs_session_data(NULL, FA_SESSION, FA_TOPIC, 0, content, NULL, NULL, &e), sess), BBF_OK);
     {

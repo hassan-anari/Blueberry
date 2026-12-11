@@ -595,10 +595,12 @@ static void test_migration(stg_env *v) {
     s = bbf_store_open(&v->cfg, ws, &e);
     CHECK(s && bbf_store_schema_version(s) == 8 && stg_sql_int(s, "SELECT count(*) FROM sqlite_schema WHERE name='entity_revision_provenance'") == 0);
     bbf_store_close(s);
-    /* MG-03 upgrade 8 -> 9: steps 1..8 identities unchanged, step 9 recorded, data intact, foreign keys clean */
-    bb_stg_test_set_target_schema(0);
+    /* MG-03 upgrade 8 -> 9: steps 1..8 identities unchanged, step 9 recorded, data intact, foreign keys clean.
+     * PH04-DISC-I01: the suite pins step 9 (target 9) so the 8 -> 9 upgrade, its backup name and user_version are
+     * checked exactly as before the candidate research step 10 existed; 9 -> 10 has test_storage_research (RS-R/RS-D) */
+    bb_stg_test_set_target_schema(9);
     s = bbf_store_open(&v->cfg, ws, &e);
-    CHECK(s && bbf_store_schema_version(s) == 9 && bb_stg_latest_schema() == 9);
+    CHECK(s && bbf_store_schema_version(s) == 9 && bb_stg_latest_schema() >= 9 && bb_stg_target_schema() == 9);
     if (!s) { bbf_free(sums8); return; }
     CHECK(stg_contains(bbf_store_open_report(s), "pre-migration backup written (v8 -> v9)"));
     sums9 = stg_sql_text(s, "SELECT group_concat(version||':'||checksum, ',') FROM (SELECT * FROM schema_migration WHERE version <= 8 ORDER BY version)");

@@ -388,6 +388,7 @@ static int child(const char *root) {
     if (!s || bbf_scope_for(s, brand, &sc, &e)) return 3;
     BBF_STRUCT_INIT_HEADER(r, bbf_rev_ref, 1);
     bbf_research_create(s, &sc, "research_source", SRC_A, id, &r, &e);   /* crash point storage.research.after_revision */
+    bbf_store_close(s);   /* the clean second attempt returns here: close the handle (LeakSanitizer, CI run 48784057739) */
     return 0;
 }
 static void test_restart(stg_env *v) {

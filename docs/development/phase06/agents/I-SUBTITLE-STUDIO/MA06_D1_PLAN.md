@@ -8,7 +8,7 @@ of every MA-06 check on this candidate, and the one blocker that stops the run t
 
 | Side | Identity |
 |---|---|
-| Consumer (Studio, PR #93) | the I03 candidate recorded in HANDOFF.md (`STUDIO_HEAD`) |
+| Consumer (Studio, PR #93) | `5981aa85a83b4204b25386dc88c6f8d6c37486e5` (`STUDIO_HEAD`) |
 | Producer (Media, PR #101) | the final Media checkpoint that is forward-integrated onto the promoted Shared UX foundation `d41a7017` (see Blocker); last Media head `7772735432c46154c7cc86cd4af7558ab508cc21` (candidate `44994093`) is NOT yet compatible |
 | Shared contract | PR #115 head `0f2baeff37d6785d6c0613b9a8a89e61d67e0095` (`TRANSCRIPT_REF.md`, fixtures vendored verbatim in `tests/subtitle_studio/fixtures/transcript_pr115`, git blob ids in `GIT_BLOBS`) |
 | Studio packages | accepted `bb.subtitle` 1.1.0 / `bb.tpl.core` 1.0.0 / `font.base` 1.0.0 recovered from preservation artifact 16431312166 (inner 16424446582), unchanged |

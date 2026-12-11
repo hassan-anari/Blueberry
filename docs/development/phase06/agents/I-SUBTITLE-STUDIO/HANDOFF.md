@@ -1,4 +1,4 @@
-# PH06-SS-I01 — Subtitle Studio product implementation (HANDOFF)
+# PH06-SS-I01..I03 — Subtitle Studio product implementation (HANDOFF)
 
 Branch `phase06/subtitle-studio`, created from the promoted baseline `phase03/integration` @
 `8fbe9f6da1a6635c669bf7589eaf3d89b60f6f83`. Draft PR (do not merge). Product implementation of SS-01..SS-09
@@ -34,7 +34,49 @@ Rules engine. Not engine development: `engines/subtitle/**`, `engines/semantic/*
 5. Workflow `phase06-subtitle-studio.yml`: canonical accepted packages (digest-verified), engineering build, functional
    suite, captures, separate deliverable and evidence artifacts.
 
-## Status: READY-FOR-SUBTITLE-FINAL-DELTA-ACCEPTANCE (PH06-SS-I02), 2026-12-11
+## Status: READY-FOR-SUBTITLE-FINAL-CONFORMANCE-AND-INTEGRATION (PH06-SS-I03), 2026-12-11
+Candidate (exact executable source): **`5981aa85a83b4204b25386dc88c6f8d6c37486e5`**. Later commits are documentation only
+(`[skip ci]`). Record: [I03_CLOSURE.md](I03_CLOSURE.md) (A QD-1, B IB-1..IB-3 on the PR #115 transcript_ref candidate,
+C IB-4/IB-5 + C-1..C-4 + QF-7, D), [MA06_D1_PLAN.md](MA06_D1_PLAN.md). Author evidence; independent acceptance open.
+Checkpoints (remote, fast-forward; pushed through the GitHub git-data API, SHAs identical to the local commits):
+cp0 `7027b0d5` (merge of promoted `d41a7017`) · cp1 `e6b67c2f` (QD-1 fix, transcript_ref consumer + conformance) ·
+cp2 `a06118f5` · cp3 `1f31770f` · candidate cp4 `5981aa85`.
+
+### CI on the candidate
+| Gate | Run | Result |
+|---|---|---|
+| phase06-subtitle-studio: kit (preservation artifact 16431312166, outer + inner identities) | [48754236215](https://github.com/hassan-anari/Blueberry/actions/runs/48754236215) job 149877442223 | success |
+| phase06-subtitle-studio: Windows x64 functional + real Win32 + pointer/keyboard | same run, job 149877696639 | `ss_tref_conformance` 58/0; `ss_studio_ui` 204 CASE lines (147 unique case ids), 0 FAIL, 235 checks / 0 failed; Win32 captures + UIA, design comparison, smoke: success |
+| phase06-subtitle-studio: Linux x64 sanitizers | same run, job 149877441936 | PR #115 fixture blob identity verified; `ss_tref_conformance` 58/0; `ss_studio_ui` 203 CASE lines, 0 FAIL, 241 checks; ASan 0 / UBSan 0 / LSan 0 (dev linux-x64 packages from unchanged engine sources) |
+| contracts-v1 (PR + push) | [48754245855](https://github.com/hassan-anari/Blueberry/actions/runs/48754245855), [48754236292](https://github.com/hassan-anari/Blueberry/actions/runs/48754236292) | success |
+| phase03-win-e2e | [48754246009](https://github.com/hassan-anari/Blueberry/actions/runs/48754246009) | success |
+| phase03-e2e | [48754246168](https://github.com/hassan-anari/Blueberry/actions/runs/48754246168) | success |
+| server-ci | [48754245914](https://github.com/hassan-anari/Blueberry/actions/runs/48754245914) | success |
+| qa-phase03-backend-validation | [48754245797](https://github.com/hassan-anari/Blueberry/actions/runs/48754245797) | success |
+| phase03-build | [48754245891](https://github.com/hassan-anari/Blueberry/actions/runs/48754245891) | success (release, debug-asserts, stubs) |
+
+Windows has U130–U133 (real window) and not U173–U175 (linked workspace, headless only); Linux the reverse: 204 = 203 - 3 + 4.
+
+### Artifacts of run 48754236215 (deliverable separate from evidence)
+| Kind | Artifact | Identity |
+|---|---|---|
+| Engineering deliverable (NOT a release, unsigned, TEST trust) | `blueberry-subtitle-studio-eng-win64-5981aa85a83b` (id 16504009711) | `sha256:5694b4109e07bf312b2797e64c9da3911173128b8adca980fda64301130ca1a1` |
+| Windows evidence | `phase06-subtitle-studio-evidence-windows-1` (id 16504134559) | `sha256:f0b20afe089a9c5fc4c50458184171f72a993c995e96299cbe088f1633e9dcd2` |
+| Visual evidence | `phase06-subtitle-studio-visual-evidence-windows-1` (id 16505019470) | `sha256:893d987d5b3641139a65ab2a245ef9e94171d777ad6c215ebbc8484a86e77c78` |
+| Sanitizer evidence | `phase06-subtitle-studio-evidence-sanitizers-linux-1` (id 16505485922) | `sha256:6abe134c63c18272e6eb363b2468530eebed2a82f547a421080f79fd1b6846a7` |
+| Canonical kit | `phase06-subtitle-studio-kit-1` (id 16505027971) | `sha256:5d8090f107313d01774b6485db912b142422bbc34f030666b77a0b980d922566` |
+| Kit identity evidence | `phase06-subtitle-studio-kit-evidence-1` (id 16503933890) | `sha256:e92d3ab3296e5d68a879356c4b8d591a9537b2249570ad010738117d1adbe808` |
+
+### Remaining dependencies (finite)
+| # | Dependency | Owner | Blocks |
+|---|---|---|---|
+| 1 | Formal admission of the PR #115 candidate (CD-1 single-transaction part sets on the producer, CD-2 `subtitle_project.v1`) | owner / Content Domain | admission; long-transcript editing stays gated until combined acceptance |
+| 2 | Media forward integration onto `d41a7017`, then the combined MA-06 D1 run with `STUDIO_HEAD = 5981aa85` (MA06_D1_PLAN.md) | Media | combined acceptance |
+| 3 | Independent acceptance of `5981aa85` | QA | acceptance |
+| 4 | Persian review of the I02/I03 strings (`ss.reason.*`, `ss.legacy_*`, `ss.open_refused`, `ss.import_reopened`) | owner | SS-09 FA sign-off |
+| 5 | render@1, FP32 model, physical DPI, `effect.behind_subject`, Issue #89 durability, signing / N-12 | unchanged owners | unchanged, not claimed |
+
+## Status (historical): READY-FOR-SUBTITLE-FINAL-DELTA-ACCEPTANCE (PH06-SS-I02), 2026-12-11
 Candidate (exact executable source): **`82f1c41ea6769988c2f8277535eefd10adf5f754`**. Later commits are documentation only
 (`[skip ci]`). Record: [I02_REMEDIATION.md](I02_REMEDIATION.md) (QF-1…QF-6, M1–M5, D, E, F),
 [STORAGE_DECISION_D_SS_02.md](STORAGE_DECISION_D_SS_02.md) (pending admission). Author evidence; independent targeted
@@ -46,8 +88,8 @@ b668ae8d merged) · cp2 `7d321358` · cp3 `44c3b108` · candidate `82f1c41e`.
 | Gate | Run | Result |
 |---|---|---|
 | phase06-subtitle-studio: kit from preservation artifact 16431312166 | [48675524214](https://github.com/hassan-anari/Blueberry/actions/runs/48675524214) job 149612400647 | outer digest + exact inner 16424446582 / 16427347964 zips + every package/manifest/signature/DLL identity OK; original artifact not downloaded |
-| phase06-subtitle-studio: Windows x64 functional + real Win32 | same run, job 149612573733 | `ss_studio_ui` 193/0 (178 CASE lines incl. U130–U133), 26 Win32 captures + 4 UIA walks, design comparison, smoke |
-| phase06-subtitle-studio: Linux x64 sanitizers | same run, job 149612400967 | ASan + UBSan + LSan: exit 0, 174 CASE PASS / 0 FAIL, 0 ASan / 0 UBSan / 0 LSan reports (dev-built linux-x64 packages from unchanged engine sources; not the canonical bytes) |
+| phase06-subtitle-studio: Windows x64 functional + real Win32 | same run, job 149612573733 | `ss_studio_ui` 193 checks / 0 failed = 178 CASE lines, 121 unique case ids (I03 correction: 193 is the check count, not cases), 26 Win32 captures + 4 UIA walks, design comparison, smoke |
+| phase06-subtitle-studio: Linux x64 sanitizers | same run, job 149612400967 | ASan + UBSan + LSan: exit 0, 174 CASE lines PASS / 0 FAIL, 0 ASan / 0 UBSan / 0 LSan reports (dev-built linux-x64 packages from unchanged engine sources; not the canonical bytes) |
 | phase03-build | [48675531966](https://github.com/hassan-anari/Blueberry/actions/runs/48675531966) | success |
 | phase03-win-e2e | [48675532009](https://github.com/hassan-anari/Blueberry/actions/runs/48675532009) | success |
 | phase03-e2e | [48675531991](https://github.com/hassan-anari/Blueberry/actions/runs/48675531991) | success |

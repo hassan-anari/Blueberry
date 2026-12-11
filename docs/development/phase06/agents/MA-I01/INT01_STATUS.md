@@ -117,3 +117,7 @@ Local results on a fresh build (`build-int`):
 - 8e8537b8 (step 5): merge of PR #117 Q2-B1 closure, final executable 1158758e, records ede8b158 (MEDIA-PRESENTATION-ACCEPTED under QA02). Clean merge. Local Linux: ma_present 114/0, ma_core 249/0, ma_tx 85/0, ma_conformance 577/0.
 - Promoted baseline unchanged at d64b27b4 (already integrated in step 4).
 - Open: H-ASR timing-quality obligation (22 words at exactly 1.000 s) stays with the owner ASR investigation. Long-transcript editing remains gated. Full shared CI reserved for the final combined candidate. Not READY until all gates pass on it.
+
+## Superseded by PH06-MS-INT02
+
+The combined Media + Subtitle product integration continues in `MS_INT02_STATUS.md` (branch `ph06-ms-int02-media-subtitle`, Draft PR #125). The H-ASR timing-quality obligation listed above is **closed** by PH06-ASR-Q01 (issue #100 comment 7624010763): no defect or clamp; the 40 ms emission-derived timing limitation is recorded there.

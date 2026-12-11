@@ -118,6 +118,12 @@ int main(void) {
     CHECK_EQ_INT(bbf_scope_for(wa, a1, &s1, &e), BBF_OK);
     ctx.workspace = wa;
     ctx.scope = s1;
+    {   /* PH03-W04-R01: workspace / brand display names as the composition root provides them */
+        static bbf_ui_workspace_ops wsops;
+        static w04_ws_ops_user wsu;
+        w04_ws_ops_init(&wsops, &wsu, &sc, wa);
+        ctx.workspace_ops = &wsops;
+    }
     ctx.generation++;
 
     /* a never-linked studio across the workflow (EN + FA), with device-local pictures on the produced items */

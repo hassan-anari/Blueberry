@@ -99,4 +99,21 @@ static int add_image(bbf_store *s, const bbf_scope *sc, const char *dir, const c
     }
     return rc;
 }
+
+/* PH03-W04-R01: the composition root's read-only workspace operations (bbf_app.c ws_list_json / ws_brands_json), so the
+ * populated fixtures show the open workspace and brand by their display names exactly as the product does (BB-UX02
+ * S-02). Create / open / close stay unbound (NULL = unavailable): the fixture never switches workspaces. */
+#include "bbf/bbf_ui.h"
+typedef struct w04_ws_ops_user { const bbf_store_config *cfg; bbf_store *ws; } w04_ws_ops_user;
+static char *w04_ws_list(void *user, bbf_error *err) { return bbf_store_list_workspaces_json(((w04_ws_ops_user *)user)->cfg, err); }
+static char *w04_ws_brands(void *user, bbf_error *err) { return bbf_brand_list_json(((w04_ws_ops_user *)user)->ws, err); }
+static void w04_ws_ops_init(bbf_ui_workspace_ops *o, w04_ws_ops_user *u, const bbf_store_config *cfg, bbf_store *ws) {
+    memset(o, 0, sizeof *o);
+    BBF_STRUCT_INIT_HEADER(*o, bbf_ui_workspace_ops, 1);
+    u->cfg = cfg;
+    u->ws = ws;
+    o->user = u;
+    o->list_json = w04_ws_list;
+    o->brands_json = w04_ws_brands;
+}
 #endif

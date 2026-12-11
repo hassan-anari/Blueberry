@@ -13,6 +13,7 @@
  *  P08 media tile: an image asset of this device is drawn as the card / hero picture */
 #include "bb_ui_testkit.h"
 #include "bb_content.h"
+#include "bb_present.h"
 #include "bb_content_policy.h"
 #include "bb_services.h"
 #include "bbf_check.h"
@@ -107,6 +108,12 @@ static int visible_rect(bb_shell *sh, const char *name, int h) {
     memset(&r, 0, sizeof r);
     if (tk_find(sh, name, &r) < 0) return 0;
     return r.w > 0 && r.y >= 0 && r.y + r.h <= (float)h;
+}
+static const char *bb_display_name_untitled_ws(bb_shell *sh) {
+    static char u[96];
+    bb_display_name(BBF_LOCALE_EN, BB_NAME_WORKSPACE, NULL, u, sizeof u);
+    (void)sh;
+    return u;
 }
 static int names_contain(bb_shell *sh, const char *needle) {
     const cui_a11y_tree *t = cui_a11y_tree_get(tk_ui(sh));
@@ -226,6 +233,12 @@ int main(void) {
     CHECK_EQ_INT(bbf_scope_for(wa, a1, &s1, &e), BBF_OK);
     ctx.workspace = wa;
     ctx.scope = s1;
+    {   /* PH03-W04-R01: workspace / brand display names as the composition root provides them */
+        static bbf_ui_workspace_ops wsops;
+        static w04_ws_ops_user wsu;
+        w04_ws_ops_init(&wsops, &wsu, &sc, wa);
+        ctx.workspace_ops = &wsops;
+    }
     bump(&ctx);
     go(sh, &st, "work/board");
 
@@ -482,6 +495,8 @@ int main(void) {
             bbf_strlcpy(bid, a1, sizeof bid);
             CHECK(!names_contain(sh, " UTC"));
             CHECK(!names_contain(sh, wid) && !names_contain(sh, bid));
+            CHECK(tree_has(sh, "Kooch Travel Studio"));   /* the open workspace by its display name (BB-UX02 S-02) */
+            CHECK(!tree_has(sh, bb_display_name_untitled_ws(sh)));
         }
         for (fa9 = 0; fa9 < 2; fa9++) {
             char n[96];

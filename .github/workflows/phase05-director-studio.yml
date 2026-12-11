@@ -63,7 +63,7 @@ env:
   # Formal authorization of native 1.6.0 + director_view@1 + A1 recorded by the owner on Issue #79 (comment URL). EMPTY =
   # not authorized: the designated 0.8.2 producing run cannot start (issuance-gate). Set in the same commit that is
   # designated as the producer source, never before the authorization exists.
-  ISSUANCE_AUTHORIZATION: ""
+  ISSUANCE_AUTHORIZATION: "https://github.com/hassan-anari/Blueberry/issues/79#issuecomment-7616874958"
   RT_VERSION: "0.7.0"           # accepted GPU runtime, reused bytes (QA01 FINAL-DIRECTOR-GPU-TARGETED-VERDICT)
   RT_RUN_ID: "48598081727"      # F4 run that produced the accepted runtime (artifact director-gpu-packages)
   RT_MANIFEST_SHA256: f6de234c45c902b5e53f589a6cb65fdbafe2d39c38b3c6069f10503671af82db

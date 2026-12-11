@@ -43,10 +43,25 @@ static void br_name(bb_shell *sh, const char *name, char *out, size_t cap) {
 }
 /* "<label>: <user text>" with the user text in an FSI..PDI isolate (S-04 / D-B3): a mixed-script value keeps its own
  * order inside an EN or FA line; bytes are kept */
+static void br_append(char *out, size_t cap, size_t *o, const char *s) {   /* bounded; a cut never splits a UTF-8 sequence */
+    size_t n = s ? strlen(s) : 0;
+    if (!cap || *o >= cap) return;
+    if (*o + n >= cap) {
+        n = cap - 1 - *o;
+        while (n && ((unsigned char)s[n] & 0xC0) == 0x80) n--;
+    }
+    if (n) memcpy(out + *o, s, n);
+    *o += n;
+    out[*o] = 0;
+}
 void bb_brand_labelled_text(const char *label, const char *sep, const char *user, char *out, size_t cap) {
     char iso[BB_BR_TEXT_BUF + 16];
+    size_t o = 0;
+    if (cap) out[0] = 0;
     bb_fmt_user_name(user, iso, sizeof iso);
-    snprintf(out, cap, "%s%s%s", label, sep, iso);
+    br_append(out, cap, &o, label);
+    br_append(out, cap, &o, sep);
+    br_append(out, cap, &o, iso);
 }
 
 #define BR_HIST_MAX 32

@@ -1,0 +1,46 @@
+PH05-DS-QA03 - identities and artifacts checked independently by QA (2026-12-11, Asia/Tehran)
+
+Git
+  PR #86 head (records)      17bcab7c8a18227d7a7cd9ee573e99d42ce1179d  parent fd131600; changes only HANDOFF.md + 13 evidence JPGs
+  Final executable           fd1316002899f9d5e387cbbfa963e08c02d54d14
+  Previous QA verdict #111   dcb326665724a2b682bc4e03609d3fdc7712e0fc
+  BB-UX01 delta #106         ecf568ea2cfc0a8db45ca0b63ba8f2089613d71f  (qa/ux01/DIRECTOR_DESIGN_DELTA.md)
+  Shared UX #109 merged in   b668ae8d (merge b5a7e671)          #109 head now 78a8c23f5b37da8a78acb6ddaccb7a363b3d776f (5 commits later)
+  Baseline merged in #86     d16969a004430fc753ccf3b46e1718fb75f12ea0 (merge c96250b1)
+  Latest promoted baseline   07efc78e0d7be1c0dbd6c9ae888a927cd960dd91 = phase03/integration tip (Calendar W03-A + R01)
+  PR #86 GitHub state        mergeable_state "dirty" (conflicts with 07efc78e); PR base sha recorded d16969a
+
+Engine/source immutability (git diff 1a29f4cc..fd131600)
+  engines/director/src, engines/director/gpu, src/packages : no change
+  include/bbf                                              : bbf_storage_revision.h only (arrives with baseline d16969a, storage, not director)
+  engines/director                                         : studio/candidate A1 doc, studio/tests ds_studio_ui.c, ds_targets.cmake, tools/ds_compare.py
+
+Run 48678341040 phase05-director-studio, push, head fd131600, attempt 1, conclusion success; jobs: engine / shared baseline refuses director_view@1 / combined Studio+GPU - all success
+Run 48678349622 phase03-build, pull_request #86, head fd131600, attempt 1, success; jobs debug-asserts / release / stubs - all success (base at trigger time d16969a)
+
+Artifacts of 48678341040 - downloaded by QA, zip sha256 == GitHub digest == HANDOFF
+  16471707592 director-combined-engineering-win64  ee191d27b5a8d57e90f55ec8d683334a2b04a247a2a15170b2ef865f4f158cc2
+  16471695059 director-combined-packages-0.8.1     46ef47387131993b6c51a1874877a69aa7ee970a6343dcff6ff7c14028b9611d
+  16471252542 director-combined-evidence-win64     65144fcfad817a321184b873af17b7c3f625a77d640564883837e152804ca2af
+  16469604068 director-studio-evidence-engine      aa5c9f91a318d4accec19cf4a2af791515d2dea439772bd4b8f1e984cc149abd
+  16471206321 director-studio-evidence-baseline    efc17b8677d80ecc9d739228424526e9a3de3bbd6399a4e67f1baf4cf68956b0
+  16470872007 director-combined-testkit            a1eceb97fbfef9c77772313c3ea2068fb08bc51821e04a26f01f35091cab35c0 (digest only)
+  16470184689 director-combined-kit                5be60863e38413d5d8ebbcc950ceb96b4a1e033dc400d59397d72aa2e9129c50 (digest only)
+
+Package bytes (inside 16471695059 and engineering-win64/engineering/director/) == QA02 exact_bytes_sha256.txt
+  bb.director-0.8.1.zip                    0554be4d5e70803d5c246f1a5ecf12be47fd984870c9161649a89c7772ce2d28
+  bb.director-0.8.1.manifest.json          e96dc1e2c55f0b652fc0cfdde276fe76627ce446958611aa84b1d5fc638367ba
+  bb.director-0.8.1.manifest.json.sig      7b4a9df5718ae1ccea7480a5fed9a96adf7b8ed319663df72493338343e79a73
+  bb_director.dll (in 0.8.1 zip)           ede56937fb51cbeb9af752171bb0a522fd2323100c97294d9089b7bdbd73f687
+  bb.director.gpu.r3d-0.7.0.zip            12d4c0a49ff901261af81dd147184a7d7acba899aedb1c57682bf24b51a6e10b
+  bb.assets.interior-1.0.1.zip             37ef1d9c0dfdf04ff25a0de96f523f3b9dba14e864dc00550f2cc40a7473f12c
+  bb.materials.core-1.0.1.zip              8f97d808b2f63b9c68c9900f95ec55cd9fa855cc238b8889badfa7a9a5543e4f
+
+Suite lines read from evidence-win64 (16471252542)
+  ds_studio_ui 175/0 (U130-U140, U150-U155 present) ; ds_studio_ui gpu (Mesa) 29/0 (U160-U165) ; ds_lifecycle 39/0 ; dir_host_gpu Mesa 21/0
+  Win32 DS-WIN captures present for EN/FA x Light/Dark at 1600x1000 and 1280x720 (+1920x1080 collapsed, shot 9:16 EN 1280 / FA 1600)
+
+Trial merges (QA local, not pushed, not compiled - no toolchain in the QA sandbox)
+  fd131600 x 07efc78e : CONFLICT src/ui/CMakeLists.txt, src/ui/bb_shell.c (additive: include + route dispatch + source list); i18n en/fa auto-merged, valid JSON, 0 duplicate keys
+                        QA union resolution a205210c (tree cc457386), diff in trial_union_07efc78e.diff
+  a205210c x #109 78a8c23f : CONFLICT assets/i18n/en.json, assets/i18n/fa.json, src/ui/bb_shell.c (3 hunks: include, sidebar motion = editor rail, self-test before/scroll hooks)

@@ -1,0 +1,268 @@
+name: phase04-discovery-i01
+# PH04-DISC-I01 Discovery Workspace and Research Foundation (B-UI + C-STORAGE candidate; engineering only).
+# Targeted CI for the Discovery slice on the exact head of phase04/discovery-i01 (or a dispatched SHA):
+#  - linux-native: Linux x64 gcc, warnings as errors, EVERY non-heavy CTest suite (full applicable regression) plus the
+#    headless Discovery captures (DISC-01/02/03 x EN/FA x dark/light x 1600x1000 / 1280x800 / 1280x720);
+#  - linux-sanitizers: Linux x64 gcc Debug + asserts + fault injection, ASan + UBSan fatal, no suppressions: every
+#    storage suite (schema 9 -> 10 migration, crash inside step 10, rollback, restart) and the Discovery / Content /
+#    Router / i18n UI suites;
+#  - windows-x64 release + debug-asserts: same pinned MSYS2 UCRT64 toolchain lock as phase03-build.yml, EVERY non-heavy
+#    CTest suite, including test_ui_discovery_window (REAL Win32 window: captures + UIA Invoke interaction), the shipped
+#    exe smoke + native self-test;
+#  - SEPARATE artifacts: an unsigned portable engineering build (exe + BUILD_CONFIG + licences + SHA256SUMS, nothing
+#    else) and evidence artifacts (logs, junit, screenshots, UIA TSVs, manifests, SHA256SUMS). They never share a ZIP.
+# No release, signing, secrets, server, provider, network research, engine or deployment. Live research stays G01.
+on:
+  push:
+    branches: [phase04/discovery-i01]
+    paths:
+      - "CMakeLists.txt"
+      - "cmake/**"
+      - "include/**"
+      - "src/**"
+      - "tests/**"
+      - "assets/i18n/**"
+      - ".github/workflows/phase04-discovery-i01.yml"
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "exact branch or full SHA"
+        required: false
+        default: ""
+
+concurrency:
+  group: phase04-discovery-i01-${{ inputs.ref || github.sha }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  PYTHONIOENCODING: utf-8
+
+jobs:
+  linux-native:
+    name: DISC Linux x64 gcc native (full regression)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          fetch-depth: 1
+      - name: Toolchain
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends ninja-build >/dev/null
+          mkdir -p evidence
+          { echo "source_sha=$(git rev-parse HEAD) run=${{ github.run_id }} attempt=${{ github.run_attempt }}"; gcc --version | head -1
+            cmake --version | head -1; echo "ninja $(ninja --version)"; } | tee evidence/toolchain.txt
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: deps-cache
+          key: bb-deps-linux-${{ hashFiles('cmake/BBDepsLock.cmake') }}
+      - name: Configure + build (RelWithDebInfo, warnings as errors)
+        run: |
+          set -o pipefail
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBB_WERROR=ON -DBB_FETCH_DEPS=ON \
+            -DBB_DEPS_DIR="$PWD/deps-cache" -DBB_SOURCE_SHA=$(git rev-parse HEAD) 2>&1 | tee evidence/configure.log
+          cmake --build build -j4 2>&1 | tee evidence/build.log
+      - name: CTest, every non-heavy suite
+        run: |
+          set +e
+          ctest --test-dir build --output-on-failure -V -LE heavy --timeout 900 --output-junit "$PWD/evidence/ctest-junit.xml" 2>&1 | tee evidence/ctest.log
+          rc=${PIPESTATUS[0]}
+          set -e
+          grep -E "tests passed|tests failed|\*\*\*Failed|\*\*\*Timeout|\*\*\*Exception|PASS test_|FAIL test_|RS-D|DT-1" evidence/ctest.log | sed 's/^[0-9]*: //' | tee evidence/summary.txt || true
+          grep -E "\*\*\*Skipped|\*\*\*Not Run" evidence/ctest.log | tee evidence/ctest-skipped.txt || true
+          for t in test_storage_research test_ui_discovery test_ui_content test_ui_router test_ui_i18n; do
+            grep -q "name=\"$t\"" evidence/ctest-junit.xml || { echo "::error::suite $t did not run"; rc=1; }
+          done
+          ls evidence/ui/DISC_*.png 2>/dev/null | wc -l | sed 's/^/headless_disc_png=/' | tee -a evidence/summary.txt
+          exit $rc
+      - name: Evidence hashes
+        if: always()
+        run: cd evidence && find . -type f ! -name SHA256SUMS.txt -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS.txt; wc -l SHA256SUMS.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: blueberry-disc-i01-evidence-linux-native-${{ github.run_attempt }}
+          path: evidence/
+          if-no-files-found: error
+          retention-days: 30
+
+  linux-sanitizers:
+    name: DISC Linux x64 gcc ASan+UBSan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          fetch-depth: 1
+      - name: Toolchain
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends ninja-build >/dev/null
+          mkdir -p evidence
+          { echo "source_sha=$(git rev-parse HEAD) run=${{ github.run_id }} attempt=${{ github.run_attempt }}"; gcc --version | head -1
+            cmake --version | head -1; echo "ninja $(ninja --version)"; } | tee evidence/toolchain.txt
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: deps-cache
+          key: bb-deps-linux-${{ hashFiles('cmake/BBDepsLock.cmake') }}
+      - name: Configure + build (Debug, asserts, fault injection, ASan+UBSan, warnings as errors)
+        run: |
+          set -o pipefail
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBB_WERROR=ON -DBB_FETCH_DEPS=ON -DBB_ASSERTS=ON -DBB_FAULT_INJECTION=ON \
+            -DBB_DEPS_DIR="$PWD/deps-cache" -DBB_SOURCE_SHA=$(git rev-parse HEAD) \
+            -DCMAKE_C_FLAGS="-fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer" \
+            -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined" -DCMAKE_SHARED_LINKER_FLAGS="-fsanitize=address,undefined" 2>&1 | tee evidence/configure.log
+          cmake --build build -j4 2>&1 | tee evidence/build.log
+      - name: Storage + Discovery UI suites under ASan+UBSan (sanitizers fatal, no suppressions)
+        env:
+          ASAN_OPTIONS: detect_leaks=1:abort_on_error=1:strict_string_checks=1
+          UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
+        run: |
+          set +e
+          ctest --test-dir build --output-on-failure -V -L storage -LE heavy --timeout 900 \
+            --output-junit "$PWD/evidence/ctest-storage-asan-junit.xml" 2>&1 | tee evidence/ctest-storage-asan.log
+          rc1=${PIPESTATUS[0]}
+          ctest --test-dir build --output-on-failure -V -R '^test_ui_(discovery|content|content_bounds|router|i18n)$' --timeout 900 \
+            --output-junit "$PWD/evidence/ctest-ui-asan-junit.xml" 2>&1 | tee evidence/ctest-ui-asan.log
+          rc2=${PIPESTATUS[0]}
+          set -e
+          rc=$(( rc1 != 0 || rc2 != 0 ))
+          cat evidence/ctest-storage-asan.log evidence/ctest-ui-asan.log | grep -E "tests passed|\*\*\*Failed|\*\*\*Exception|\*\*\*Timeout|PASS test_|FAIL test_|RS-D|ERROR: AddressSanitizer|runtime error" | sed 's/^[0-9]*: //' | tee evidence/summary.txt || true
+          grep -q 'name="test_storage_research"' evidence/ctest-storage-asan-junit.xml || { echo "::error::test_storage_research did not run"; rc=1; }
+          for t in test_ui_discovery test_ui_content test_ui_router test_ui_i18n; do
+            grep -q "name=\"$t\"" evidence/ctest-ui-asan-junit.xml || { echo "::error::suite $t did not run"; rc=1; }
+          done
+          if cat evidence/ctest-*-asan.log | grep -qE "ERROR: AddressSanitizer|ERROR: LeakSanitizer|runtime error:"; then echo "::error::sanitizer report"; rc=1; fi
+          exit $rc
+      - name: Evidence hashes
+        if: always()
+        run: cd evidence && find . -type f ! -name SHA256SUMS.txt -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS.txt; wc -l SHA256SUMS.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: blueberry-disc-i01-evidence-linux-asan-${{ github.run_attempt }}
+          path: evidence/
+          if-no-files-found: error
+          retention-days: 30
+
+  windows-x64:
+    name: DISC Windows x64 ${{ matrix.config }}
+    runs-on: windows-2025
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - config: release
+            build_type: Release
+            extra: "-DBB_FETCH_DEPS=ON -DBB_ASSERTS=OFF -DBB_FAULT_INJECTION=OFF"
+            publish_build: true
+          - config: debug-asserts
+            build_type: Debug
+            extra: "-DBB_FETCH_DEPS=ON -DBB_ASSERTS=ON -DBB_FAULT_INJECTION=ON"
+            publish_build: false
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - name: Git line endings
+        shell: pwsh
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          fetch-depth: 1
+      - name: Source SHA
+        shell: pwsh
+        run: |
+          $sha = (git rev-parse HEAD).Trim()
+          if ($sha.Length -ne 40) { throw "bad SHA $sha" }
+          "BB_SHA=$sha" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c   # v2.34.0
+        with:
+          msystem: UCRT64
+          release: true
+          update: false
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: msys2-pkg-cache
+          key: msys2-ucrt64-${{ hashFiles('tools/ci/msys2-ucrt64.lock') }}
+      - name: Locked toolchain
+        run: |
+          mkdir -p evidence
+          bash tools/ci/msys2_install_locked.sh tools/ci/msys2-ucrt64.lock msys2-pkg-cache 2>&1 | tail -5 | tee evidence/toolchain_install.txt
+          { echo "source_sha=$BB_SHA config=${{ matrix.config }} run=${{ github.run_id }} attempt=${{ github.run_attempt }}"
+            echo "lock_sha256=$(sha256sum tools/ci/msys2-ucrt64.lock | cut -d' ' -f1)"
+            gcc --version | head -1; cmake --version | head -1; echo "ninja $(ninja --version)"; } | tee evidence/toolchain.txt
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: deps-cache
+          key: bb-deps-${{ hashFiles('cmake/BBDepsLock.cmake') }}
+      - name: Configure + build (warnings as errors)
+        run: |
+          set -o pipefail
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=${{ matrix.build_type }} -DBB_WERROR=ON ${{ matrix.extra }} \
+            -DBB_DEPS_DIR="$PWD/deps-cache" -DBB_SOURCE_SHA=$BB_SHA -DCMAKE_EXE_LINKER_FLAGS="-static" 2>&1 | tee evidence/configure.log
+          cmake --build build -j4 2>&1 | tee evidence/build.log
+          cp build/stage/Blueberry/BUILD_CONFIG.txt evidence/build_config.txt
+      - name: CTest, every non-heavy suite (Discovery window + UIA interaction included)
+        run: |
+          set +e
+          ctest --test-dir build --output-on-failure -V -LE heavy --timeout 1800 --output-junit "$PWD/evidence/ctest-junit.xml" 2>&1 | tee evidence/ctest.log
+          rc=${PIPESTATUS[0]}
+          set -e
+          grep -E "tests passed|tests failed|\*\*\*Failed|\*\*\*Timeout|\*\*\*Exception|PASS test_|FAIL test_|RS-D|DT-1|DW-U|ui_discovery_window|ui selftest uia: DISC|ui selftest:" evidence/ctest.log | sed 's/^[0-9]*: //' | tee evidence/summary.txt || true
+          grep -E "\*\*\*Skipped|\*\*\*Not Run" evidence/ctest.log | tee evidence/ctest-skipped.txt || true
+          n=$(grep -c '<testcase' evidence/ctest-junit.xml || true); echo "testcases=$n" | tee -a evidence/summary.txt
+          for t in test_storage_research test_ui_discovery test_ui_discovery_window test_ui_content test_ui_content_window test_ui_calendar_window test_ui_router test_ui_i18n; do
+            grep -q "name=\"$t\"" evidence/ctest-junit.xml || { echo "::error::suite $t did not run"; rc=1; }
+          done
+          ls evidence/ui-window-disc/*.png 2>/dev/null | wc -l | sed 's/^/ui_window_disc_png=/' | tee -a evidence/summary.txt
+          grep -h "invoke=" evidence/ctest.log | sed 's/^[0-9]*: //' | tee evidence/uia_invokes.txt || true
+          ls evidence/ui/DISC_*.png 2>/dev/null | wc -l | sed 's/^/headless_disc_png=/' | tee -a evidence/summary.txt
+          exit $rc
+      - name: Smoke + native self-test (shipped shell, no workspace)
+        if: always()
+        run: |
+          ./build/stage/Blueberry/blueberry.exe --version | tee evidence/smoke_version.txt
+          grep -q "source=$BB_SHA" evidence/smoke_version.txt
+          set +e; BB_UI_SELFTEST=1 ./build/stage/Blueberry/blueberry.exe > evidence/smoke_gui.txt 2>&1; rc=$?; set -e
+          echo "gui_exit=$rc" | tee -a evidence/smoke_gui.txt
+          grep -E "ui selftest:" evidence/smoke_gui.txt | tail -1
+          test $rc = 0
+      - name: Runnable portable engineering build (separate artifact; exe only, never with evidence)
+        if: matrix.publish_build
+        run: |
+          N=blueberry-disc-i01-win64-${BB_SHA:0:12}
+          mkdir -p "disc-build/$N"
+          cp build/stage/Blueberry/blueberry.exe build/stage/Blueberry/BUILD_CONFIG.txt "disc-build/$N/"
+          cp -r build/stage/Blueberry/licenses "disc-build/$N/licenses"
+          { echo "Blueberry PH04-DISC-I01 ENGINEERING BUILD - NOT A RELEASE, unsigned, portable, no workspace data."
+            echo "Discovery research is local and user-provided only; live research sources are unavailable (gate G01)."
+            echo "source $BB_SHA"; cat evidence/smoke_version.txt; } > "disc-build/$N/ENGINEERING_BUILD.txt"
+          (cd "disc-build/$N" && find . -type f ! -name SHA256SUMS.txt -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS.txt)
+          sha256sum "disc-build/$N/blueberry.exe" | tee evidence/runnable_exe.sha256
+          (cd "disc-build/$N" && cat SHA256SUMS.txt) > evidence/runnable_build_SHA256SUMS.txt
+          echo "DISC_BUILD_NAME=$N" >> $GITHUB_ENV
+      - name: Evidence hashes
+        if: always()
+        run: |
+          cd evidence && find . -type f ! -name SHA256SUMS.txt -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS.txt; wc -l SHA256SUMS.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: blueberry-disc-i01-evidence-win64-${{ matrix.config }}-${{ github.run_attempt }}
+          path: evidence/
+          if-no-files-found: error
+          retention-days: 30
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: matrix.publish_build
+        with:
+          name: ${{ env.DISC_BUILD_NAME }}
+          path: disc-build/${{ env.DISC_BUILD_NAME }}/
+          if-no-files-found: error
+          retention-days: 30

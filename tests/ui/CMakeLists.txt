@@ -142,6 +142,18 @@ if(BB_UI_NATIVE)
         BB_UI_WINDOW_EVIDENCE="${BB_UI_WINDOW_EVIDENCE_W03A}")
       target_link_libraries(test_ui_calendar_window PRIVATE cui::cui bb_dep_cjson)
       set_tests_properties(test_ui_calendar_window PROPERTIES TIMEOUT 900)
+      # PH04-DISC-I01 Discovery DISC-01..03 on the REAL Win32 window: EN/FA x dark/light at 1600x1000, 1280x800, 1280x720
+      # (+ collapsed sidebar) and UIA interaction (Invoke of Prepare brief / Apply to brief / Archive / Reopen (FA) /
+      # Mark verified) with the durable results read back from storage (engineering evidence, not G-OWNER)
+      set(BB_UI_WINDOW_EVIDENCE_DISC ${CMAKE_BINARY_DIR}/ui-window-disc)
+      if(EXISTS ${CMAKE_SOURCE_DIR}/evidence)
+        set(BB_UI_WINDOW_EVIDENCE_DISC ${CMAKE_SOURCE_DIR}/evidence/ui-window-disc)
+      endif()
+      bb_add_test(test_ui_discovery_window ui test_ui_discovery_window.c)
+      target_compile_definitions(test_ui_discovery_window PRIVATE BB_TEST_WORK_DIR="${CMAKE_BINARY_DIR}/test-work"
+        BB_UI_WINDOW_EVIDENCE="${BB_UI_WINDOW_EVIDENCE_DISC}")
+      target_link_libraries(test_ui_discovery_window PRIVATE cui::cui bb_dep_cjson)
+      set_tests_properties(test_ui_discovery_window PROPERTIES TIMEOUT 1500)
       # PH03-W03-A-R01 CAL-06 on the REAL Win32 window: populated PLAN-02 before / after switching the calendar
       # preference, every look, Month / Week / List, process restarts over the real settings file
       bb_add_test(test_ui_calendar_pref_window ui test_ui_calendar_pref_window.c)

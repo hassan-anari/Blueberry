@@ -969,7 +969,15 @@ static int st_dock(int i) { return selftest_shots ? 0 : selftest_builtin_list[i]
 #define SELFTEST_SETTLE 45     /* frames per state: gliding highlights and fades settle */
 typedef struct selftest_cap { char dir[400]; FILE *manifest; int shot, frame, saved, walking, walk_frames, uia_run, uia_pass; ULONGLONG walk_t0; } selftest_cap;
 int bb_uia_walk_start(void *hwnd, const char *tsv_path);   /* bb_uia_selftest_win32.c */
+int bb_uia_walk_start_invoke(void *hwnd, const char *tsv_path, const char *name);
 int bb_uia_walk_poll(char *summary, size_t cap);
+static const bb_selftest_invoke *selftest_inv;   /* PH04-DISC-I01: UIA Invoke after a caller's shot */
+static int selftest_ninv;
+static const char *st_invoke(int shot) {
+    int i;
+    for (i = 0; selftest_shots && i < selftest_ninv; i++) if (selftest_inv[i].shot == shot) return selftest_inv[i].name;
+    return NULL;
+}
 
 /* One window subclass for every mode.
  * - WM_SETTINGCHANGE / WM_THEMECHANGED / WM_SYSCOLORCHANGE: Windows broadcasts these when the app theme or the
@@ -1135,7 +1143,7 @@ static int selftest_after(bb_shell *sh, cui_app *app, selftest_cap *c) {
     if (c->shot >= SELFTEST_SHOTS) return 1;
     s = st_shot(c->shot);
     if (c->walking) {   /* the UIA client thread is reading the window; keep drawing frames for it */
-        char sum[256];
+        char sum[768];
         int r = bb_uia_walk_poll(sum, sizeof sum);
         if (r < 0) {   /* the walk may take a while on a large tree: wait for it (2 minutes at most), never overlap two */
             if (!c->walk_t0) c->walk_t0 = GetTickCount64();
@@ -1181,7 +1189,7 @@ static int selftest_after(bb_shell *sh, cui_app *app, selftest_cap *c) {
         if (st_dock(c->shot)) snprintf(dk, sizeof dk, "_OV-01_%dx%d", s->w, s->h);
         snprintf(tsv, sizeof tsv, "%s/uia_%s_%s-%s%s%s.tsv", c->dir, s->label ? s->label : s->route, s->fa ? "fa" : "en", s->light ? "light" : "dark",
                  s->jobs ? "_OV-03" : "", dk);
-        if (bb_uia_walk_start(cui_app_native_window(app), tsv)) { c->walking = 1; c->walk_frames = 0; return 0; }
+        if (bb_uia_walk_start_invoke(cui_app_native_window(app), tsv, st_invoke(c->shot))) { c->walking = 1; c->walk_frames = 0; return 0; }
         c->uia_run++;
         fprintf(stdout, "ui selftest uia: %s could not start the client thread FAIL\n", s->route);
     }
@@ -1195,9 +1203,17 @@ static int selftest_after(bb_shell *sh, cui_app *app, selftest_cap *c) {
 void bb_shell_selftest_shots(const bb_selftest_shot *shots, int n) {
 #if defined(BB_UI_WIN32)
     if (shots && n > 0) { selftest_shots = shots; selftest_nshots = n; }
-    else { selftest_shots = NULL; selftest_nshots = 0; g_st_prepare = NULL; g_st_user = NULL; }
+    else { selftest_shots = NULL; selftest_nshots = 0; g_st_prepare = NULL; g_st_user = NULL; selftest_inv = NULL; selftest_ninv = 0; }
 #else
     (void)shots; (void)n;
+#endif
+}
+void bb_shell_selftest_invokes(const bb_selftest_invoke *list, int n) {
+#if defined(BB_UI_WIN32)
+    selftest_inv = n > 0 ? list : NULL;
+    selftest_ninv = n > 0 ? n : 0;
+#else
+    (void)list; (void)n;
 #endif
 }
 void bb_shell_selftest_set_prepare(void (*prepare)(bb_shell *, int, void *), void *user) {

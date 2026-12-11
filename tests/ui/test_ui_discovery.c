@@ -15,7 +15,7 @@
  *  DT-09 planning handoff: prepare -> apply to the content item's brief (exact base), existing text kept, stale brief
  *        refused, http links and deleted citations not added
  *  DT-10 restart recovery: close the store, reopen a new handle, the pages show the same records
- *  DT-11 captures: DISC-01 / 02 / 03 EN/FA x dark/light at 1600x1000, EN/FA dark at 1280x720 (real storage) */
+ *  DT-11 captures: DISC-01 / 02 / 03 EN/FA x dark/light at 1600x1000, 1280x800 and 1280x720 (real storage) */
 #include "bb_ui_testkit.h"
 #include "bb_content.h"
 #include "bb_discovery.h"
@@ -494,18 +494,31 @@ int main(void) {
             snprintf(nm, sizeof nm, "DISC-03_reference_%s_1600x1000", look);
             CHECK(snap(sh, nm) == 0);
         }
-    CHECK(bb_shell_resize(sh, 1280, 720, 1.0f) == 0);
-    for (fa = 0; fa < 2; fa++) {
-        char nm[120];
-        set_look(&st, fa, 0);
-        go(sh, &st, "discovery");
-        tk_frames(sh, 4);
-        snprintf(nm, sizeof nm, "DISC-01_research_%s-dark_1280x720", fa ? "fa" : "en");
-        CHECK(snap(sh, nm) == 0);
-        go(sh, &st, "discovery/saved");
-        tk_frames(sh, 4);
-        snprintf(nm, sizeof nm, "DISC-02_library_%s-dark_1280x720", fa ? "fa" : "en");
-        CHECK(snap(sh, nm) == 0);
+    {   /* the other supported window sizes: 1280x800 (design-system minimum frame) and 1280x720, every look, every page */
+        static const int sz[2][2] = { { 1280, 800 }, { 1280, 720 } };
+        int k;
+        for (k = 0; k < 2; k++) {
+            CHECK(bb_shell_resize(sh, sz[k][0], sz[k][1], 1.0f) == 0);
+            for (fa = 0; fa < 2; fa++)
+                for (light = 0; light < 2; light++) {
+                    char nm[120];
+                    const char *look = fa ? (light ? "fa-light" : "fa-dark") : (light ? "en-light" : "en-dark");
+                    set_look(&st, fa, light);
+                    go(sh, &st, "discovery");
+                    tk_frames(sh, 4);
+                    snprintf(nm, sizeof nm, "DISC-01_research_%s_%dx%d", look, sz[k][0], sz[k][1]);
+                    CHECK(snap(sh, nm) == 0);
+                    go(sh, &st, "discovery/saved");
+                    tk_frames(sh, 4);
+                    snprintf(nm, sizeof nm, "DISC-02_library_%s_%dx%d", look, sz[k][0], sz[k][1]);
+                    CHECK(snap(sh, nm) == 0);
+                    snprintf(path, sizeof path, "discovery/ref/%s", r_bazaar);
+                    go(sh, &st, path);
+                    tk_frames(sh, 4);
+                    snprintf(nm, sizeof nm, "DISC-03_reference_%s_%dx%d", look, sz[k][0], sz[k][1]);
+                    CHECK(snap(sh, nm) == 0);
+                }
+        }
     }
     CHECK(bb_tr_missing_count() == 0);
     printf("DT-11 done (requests run %u)\n", bb_disc_t_requests_run());

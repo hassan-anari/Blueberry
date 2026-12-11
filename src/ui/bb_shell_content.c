@@ -1677,11 +1677,16 @@ static void restore_dialog(bb_shell *sh, const bb_content_service *s) {
 
 /* production modules: each entry opens the module on THIS content id when the module exists in the build; in this
  * baseline Director Studio, Subtitle Studio and the Media Library are not part of the build, so each says so */
-static void module_entries(bb_shell *sh) {
+static void module_entries(bb_shell *sh, const bb_cnt_view *v) {
+    cui_ctx *ui = sh->ui;
     disabled_action(sh, "cnt.open_director", "cnt.module_not_in_build", CUI_ICON_PLAY);
     disabled_action(sh, "cnt.open_subtitles", "cnt.module_not_in_build", CUI_ICON_TYPE);
     disabled_action(sh, "cnt.open_media", "cnt.module_not_in_build", CUI_ICON_IMAGE);
-    disabled_action(sh, "cnt.open_publish", "cnt.publish_phase", CUI_ICON_SEND);
+    /* PH07-PUB-I01: the Post Composer (SOC-03) opens on this exact content id and the revision shown here */
+    if (cui_button(ui, bb_t(sh, "cnt.open_publish"), .variant = CUI_BUTTON_OUTLINE, .size = CUI_SIZE_SM, .icon = CUI_ICON_SEND,
+                   .disabled = v->item.deleted))
+        bb_publish_request(sh, v->item.id, v->item.rev);
+    bb_a11y(sh, 0, CUI_A11Y_BUTTON, bb_t(sh, "cnt.open_publish"), "", v->item.deleted ? CUI_A11Y_DISABLED : 0u);
 }
 
 static void brief_panel(bb_shell *sh, const bb_content_service *s) {
@@ -1913,7 +1918,7 @@ void bb_view_content(bb_shell *sh) {
         if (!v->item.deleted && bb_stage_of(v->item.stage) != BB_STAGE_UNKNOWN) {
             stage_menu(sh, s, &v->item, v->d_appr.effective ? BB_APPR_EFFECTIVE : BB_APPR_NONE, 1);
         }
-        module_entries(sh);
+        module_entries(sh, v);
         disabled_action(sh, "cnt.video_editor", "cnt.v2", CUI_ICON_VIDEO);
     }
     bb_panel_end(sh);

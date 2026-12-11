@@ -43,7 +43,7 @@ if(BB_STG_SQLITE_TARGET)
   message(STATUS "bb_storage: real SQLite WAL store (${BB_STG_SQLITE_TARGET}), contract v1.3.0 (storage ext + bbf_pkgreg + installed-version membership)")
 else()
   add_library(bb_storage STATIC bbf_storage_seed_stub.c bbf_storage_ext_stub.c bbf_storage_sync_stub.c bbf_pkgreg_stub.c
-    bbf_storage_revision_stub.c bbf_content_policy_stub.c)   # N-1..N-13 stubs (native 1.6.0 candidate, stub parity)
+    bbf_storage_revision_stub.c bbf_content_policy_stub.c bb_stg_pub_stub.c)   # N-1..N-13 stubs (native 1.6.0 candidate, stub parity) + PH07-PUB-INT01 private publication helper stubs
   target_link_libraries(bb_storage PUBLIC bbf_core)
   bb_target_defaults(bb_storage)
   set(BB_STORAGE_REAL OFF PARENT_SCOPE)

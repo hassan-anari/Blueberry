@@ -1,0 +1,169 @@
+name: phase07-pub-i01
+# PH07-PUB-I01 local Publishing workspace (SOC-02) + Post Composer (SOC-03). Supplements the authoritative phase03-build.yml
+# (full native suite, release / debug-asserts / stubs, head-exact on this branch) with what it does not produce here:
+#  - the publishing acceptance suite (test_ui_publish: exact identity, persistence, stale revisions, authority / stage
+#    refusals, unavailable assets, restart recovery, manual fallback) and its neighbours (content, router, i18n);
+#  - the populated SOC-02 / SOC-03 on the REAL Win32 window (test_ui_publish_window: screenshots + UIA walks, EN/FA x
+#    dark/light, 1600x1000 / 1366x768 / 1280x720; engineering evidence, NOT the owner GUI gate G-OWNER);
+#  - SEPARATE artifacts: the runnable Windows x64 portable engineering build (exe + licences + notes + SHA256SUMS only)
+#    and the evidence (logs, junit, screenshots, UIA walks, manifests, hashes). They never share an archive.
+# PH07-PUB-I02 adds test_pub_boundary (sync exclusion of local-only publication records, atomic attach with injected
+# failures / crashes / disk full, one live draft per content, per-paragraph preview direction, bounded tile names).
+# PH07-PUB-INT01 (forward-integrated on phase03/integration) extends it: admitted asset registration unchanged + explicit
+# publication ownership marker, structural reference boundaries, hash outside the write lock, bounded recovery of pre-I02
+# rows, uncapped duplicate resolution (40 drafts), hashtag units; and window captures of the duplicate resolution and of
+# a Persian-first hashtag line (21 captures).
+# Same pinned MSYS2 installer, locked toolchain (tools/ci/msys2-ucrt64.lock) and dependency lock as phase03-build.yml.
+# No release, signing, secrets, server, providers, Instagram, network publishing or deployment.
+on:
+  workflow_dispatch:
+  push:
+    branches: [phase07/pub-i01-publishing-composer]
+    paths:
+      - "src/**"
+      - "include/**"
+      - "tests/ui/**"
+      - "tests/storage/stg_test_util.*"
+      - "assets/i18n/**"
+      - "CMakeLists.txt"
+      - "cmake/**"
+      - ".github/workflows/phase07-pub-i01.yml"
+
+concurrency:
+  group: phase07-pub-i01-${{ github.sha }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  PYTHONIOENCODING: utf-8
+
+jobs:
+  windows-x64:
+    name: PUB-I01 Windows x64 ${{ matrix.config }}
+    runs-on: windows-2025
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - config: release
+            build_type: Release
+            extra: "-DBB_FETCH_DEPS=ON -DBB_ASSERTS=OFF -DBB_FAULT_INJECTION=OFF"
+            publish_build: true
+          - config: debug-asserts
+            build_type: Debug
+            extra: "-DBB_FETCH_DEPS=ON -DBB_ASSERTS=ON -DBB_FAULT_INJECTION=ON"
+            publish_build: false
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - name: Git line endings
+        shell: pwsh
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          fetch-depth: 1
+      - name: Source SHA
+        shell: pwsh
+        run: |
+          $sha = (git rev-parse HEAD).Trim()
+          if ($sha.Length -ne 40) { throw "bad SHA $sha" }
+          "BB_SHA=$sha" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c   # v2.34.0
+        with:
+          msystem: UCRT64
+          release: true
+          update: false
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: msys2-pkg-cache
+          key: msys2-ucrt64-${{ hashFiles('tools/ci/msys2-ucrt64.lock') }}
+      - name: Locked toolchain
+        run: |
+          mkdir -p evidence
+          bash tools/ci/msys2_install_locked.sh tools/ci/msys2-ucrt64.lock msys2-pkg-cache 2>&1 | tail -5 | tee evidence/toolchain_install.txt
+          { echo "source_sha=$BB_SHA config=${{ matrix.config }} run=${{ github.run_id }} attempt=${{ github.run_attempt }}"
+            echo "lock_sha256=$(sha256sum tools/ci/msys2-ucrt64.lock | cut -d' ' -f1)"
+            gcc --version | head -1; cmake --version | head -1; echo "ninja $(ninja --version)"; } | tee evidence/toolchain.txt
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: deps-cache
+          key: bb-deps-${{ hashFiles('cmake/BBDepsLock.cmake') }}
+      - name: Configure + build (warnings as errors)
+        run: |
+          set -o pipefail
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=${{ matrix.build_type }} -DBB_WERROR=ON ${{ matrix.extra }} \
+            -DBB_DEPS_DIR="$PWD/deps-cache" -DBB_SOURCE_SHA=$BB_SHA -DCMAKE_EXE_LINKER_FLAGS="-static" 2>&1 | tee evidence/configure.log
+          cmake --build build -j4 2>&1 | tee evidence/build.log
+          cp build/stage/Blueberry/BUILD_CONFIG.txt evidence/build_config.txt
+      - name: PUB-I01/I02 suites (publish, publish boundary, publish window, content, content bounds, router, i18n)
+        run: |
+          set +e
+          ctest --test-dir build --output-on-failure -V -R "^(test_ui_publish|test_pub_boundary|test_ui_publish_window|test_ui_content|test_ui_content_bounds|test_ui_router|test_ui_i18n)$" \
+            --output-junit "$PWD/evidence/ctest-pub-junit.xml" 2>&1 | tee evidence/ctest-pub.log
+          rc=${PIPESTATUS[0]}
+          set -e
+          grep -E "PASS test_|FAIL test_|ui selftest|ui_publish|pub_boundary|PUB-T[0-9]+|PB-[A-Z0-9]+|INT01-[A-Z]|crash at|FI after|FI before|disk full:|process race|tests passed" evidence/ctest-pub.log | sed 's/^[0-9]*: //' | tee evidence/pub_summary.txt
+          n=$(grep -c '<testcase' evidence/ctest-pub-junit.xml || true); echo "pub_testcases=$n" | tee -a evidence/pub_summary.txt
+          test "$n" = 7 || { echo "::error::expected 7 PUB-I01/I02 suites, got $n"; exit 1; }
+          np=$(ls evidence/ui-window-pub/*.png 2>/dev/null | wc -l); echo "ui_window_pub_png=$np" | tee -a evidence/pub_summary.txt
+          nu=$(ls evidence/ui-window-pub/uia_*.tsv 2>/dev/null | wc -l); echo "ui_window_pub_uia=$nu" | tee -a evidence/pub_summary.txt
+          nh=$(ls evidence/ui/PUB_*.png 2>/dev/null | wc -l); echo "ui_headless_pub_png=$nh" | tee -a evidence/pub_summary.txt
+          for m in "PUB-T01 done" "PUB-T02 done" "PUB-T03 done" "PUB-T04 done" "PUB-T05 done" "PUB-T06 done" "PUB-T07 done" "PUB-T07b done" "PUB-T08 done" "PUB-T09 done" "PUB-T10 done" "PUB-T11 done" "PUB-T12 done" "PUB-T13 done" "PB-B1 01-03 done" "PB-B1 04 done" "PB-B1 05-06 done" "PB-B2 refusals + duplicates done" "PB-B2 orphan disposition done" "PB-B2 crash + disk full done" "PB-M1 race done" "PB-M1 resolution done" "PB-F01 done" "PB-F02 done" "INT01-A admitted registrations + ownership done" "INT01-A2 admitted content-id row never adopted done" "INT01-C hash outside the lock done" "INT01-C recovery disposition done"; do
+            grep -q "$m" evidence/ctest-pub.log || { echo "::error::marker '$m' missing"; rc=1; }
+          done
+          test "$np" -ge 21 || { echo "::error::expected >= 21 window captures, got $np"; rc=1; }
+          for c in PUB-SOC-03_duplicate-resolution PUB-SOC-03_hashtags-fa-first; do
+            ls evidence/ui-window-pub/*"$c"*.png >/dev/null 2>&1 || { echo "::error::capture $c missing"; rc=1; }
+          done
+          exit $rc
+      - name: Smoke + native self-test (shipped shell, no workspace)
+        if: always()
+        run: |
+          ./build/stage/Blueberry/blueberry.exe --version | tee evidence/smoke_version.txt
+          grep -q "source=$BB_SHA" evidence/smoke_version.txt
+          set +e; BB_UI_SELFTEST=1 ./build/stage/Blueberry/blueberry.exe > evidence/smoke_gui.txt 2>&1; rc=$?; set -e
+          echo "gui_exit=$rc" | tee -a evidence/smoke_gui.txt
+          grep -E "ui selftest:" evidence/smoke_gui.txt | tail -1
+          test $rc = 0
+      - name: Runnable portable engineering build (separate artifact; never with evidence)
+        if: matrix.publish_build
+        run: |
+          N=blueberry-pub-i01-win64-${BB_SHA:0:12}
+          mkdir -p "pub-build/$N"
+          cp build/stage/Blueberry/blueberry.exe build/stage/Blueberry/BUILD_CONFIG.txt "pub-build/$N/"
+          cp -r build/stage/Blueberry/licenses "pub-build/$N/licenses"
+          {
+            echo "Blueberry PH07-PUB-I01 ENGINEERING BUILD - NOT A RELEASE. Unsigned, Windows x64 portable, no workspace data."
+            echo "source $BB_SHA"
+            cat evidence/smoke_version.txt
+            echo ""
+            echo "Run blueberry.exe. Open or create a workspace, open a content item and choose Publish (or the Publishing"
+            echo "sidebar entry for local drafts). Instagram is the only V1 target; account connection, upload, scheduling,"
+            echo "first comment and Stories are NOT available in this build and are shown as gated. The manual fallback copies"
+            echo "the saved caption and opens the verified media folder; nothing is published or marked published by Blueberry."
+          } > "pub-build/$N/ENGINEERING_BUILD.txt"
+          (cd "pub-build/$N" && find . -type f ! -name SHA256SUMS.txt -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS.txt)
+          sha256sum "pub-build/$N/blueberry.exe" | tee evidence/runnable_exe.sha256
+          echo "PUB_BUILD_NAME=$N" >> $GITHUB_ENV
+      - name: Evidence hashes
+        if: always()
+        run: |
+          cd evidence && find . -type f ! -name SHA256SUMS.txt -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS.txt; wc -l SHA256SUMS.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: blueberry-pub-i01-evidence-${{ matrix.config }}-${{ github.run_attempt }}
+          path: evidence/
+          if-no-files-found: error
+          retention-days: 30
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: matrix.publish_build
+        with:
+          name: ${{ env.PUB_BUILD_NAME }}
+          path: pub-build/${{ env.PUB_BUILD_NAME }}/
+          if-no-files-found: error
+          retention-days: 30

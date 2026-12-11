@@ -132,6 +132,37 @@ static float aspect_h(int aspect, float w) {
     }
 }
 
+static int cp_back(const char *t, int k) { while (k > 0 && ((unsigned char)t[k] & 0xC0) == 0x80) k--; return k; }
+void bb_fit_text(cui_ctx *ui, cui_font font, float size, const char *text, float maxw, char *out, size_t cap) {
+    int n = text ? (int)strlen(text) : 0, tail = n, lo, hi, best = 0;
+    const char *dot;
+    if (!cap) return;
+    out[0] = 0;
+    if (!text) return;
+    if (n < (int)cap && cui_measure_text(ui, font, size, text, n).width <= maxw) { memcpy(out, text, (size_t)n + 1); return; }
+    dot = strrchr(text, '.');
+    if (dot && dot != text && n - (int)(dot - text) <= 8) tail = (int)(dot - text);   /* keep ".mp4" visible */
+    /* largest head (code point boundary) with head + "…" + text[tail..] within maxw and cap */
+    lo = 0; hi = tail;
+    while (lo <= hi) {
+        int mid = cp_back(text, (lo + hi) / 2), len;
+        char buf[1100];
+        len = mid + 3 + (n - tail);
+        if (len + 1 > (int)sizeof buf || len + 1 > (int)cap) { hi = mid - 1; continue; }
+        memcpy(buf, text, (size_t)mid);
+        memcpy(buf + mid, "\xE2\x80\xA6", 3);
+        memcpy(buf + mid + 3, text + tail, (size_t)(n - tail));
+        if (cui_measure_text(ui, font, size, buf, len).width <= maxw) { best = mid; lo = mid + 1; }
+        else { if (mid == 0) break; hi = mid - 1; }
+    }
+    best = cp_back(text, best);
+    if (best + 3 + (n - tail) + 1 > (int)cap) tail = n;   /* the extension alone does not fit cap: drop it */
+    memcpy(out, text, (size_t)best);
+    memcpy(out + best, "\xE2\x80\xA6", 3);
+    memcpy(out + best + 3, text + tail, (size_t)(n - tail));
+    out[best + 3 + (n - tail)] = 0;
+}
+
 bool bb_thumb_tile(bb_shell *sh, const char *id, const bb_thumb *t) {
     cui_ctx *ui = sh->ui;
     float w = t->width > 0 ? t->width : 220.0f, fw = w - 16.0f, fh = aspect_h(t->aspect, fw);
@@ -158,9 +189,17 @@ bool bb_thumb_tile(bb_shell *sh, const char *id, const bb_thumb *t) {
             }
         }
     }
-    bb_fmt_user_name(t->title ? t->title : "", title, sizeof title);
-    cui_text(ui, title, .font = sh->f_medium, .size = 13, .color = bb_c(sh, BB_ROLE_TEXT), .width = CUI_PX(fw),
-             .direction = CUI_DIRECTION_AUTO);
+    if (t->title_fit) {   /* PUB-F02: bounded inside the tile; the accessible name below keeps the full title */
+        char fit[600];
+        bb_fit_text(ui, sh->f_medium, 13, t->title ? t->title : "", fw, fit, sizeof fit);
+        bb_fmt_user_name(fit, title, sizeof title);
+        cui_text(ui, title, .font = sh->f_medium, .size = 13, .color = bb_c(sh, BB_ROLE_TEXT), .width = CUI_PX(fw), .nowrap = true,
+                 .direction = CUI_DIRECTION_AUTO);
+    } else {
+        bb_fmt_user_name(t->title ? t->title : "", title, sizeof title);
+        cui_text(ui, title, .font = sh->f_medium, .size = 13, .color = bb_c(sh, BB_ROLE_TEXT), .width = CUI_PX(fw),
+                 .direction = CUI_DIRECTION_AUTO);
+    }
     if (t->subtitle && *t->subtitle)
         cui_text(ui, t->subtitle, .size = 12, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY), .width = CUI_PX(fw), .nowrap = true);
     if (t->badge) cui_badge(ui, t->badge, .tone = tone_of(t->badge_tone), .size = CUI_SIZE_SM, .dot = true);

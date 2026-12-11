@@ -14,8 +14,9 @@
  *  W01-T09 close / reopen persistence (new store handle)
  *  W01-T10 offline edit on a LINKED workspace: outbox op + "Sync pending"; storage-level exact ACK (push_begin +
  *          push_result accepted, driven by this test, NO server) -> "Synced up to revision"
- *  W01-T11 unavailable actions are disabled with their reason (Director, Subtitles, Publish, Share for review, stage
- *          change, Video Editor V2, compare/restore, stage settings, pillar/assignee/due filters)
+ *  W01-T11 unavailable actions are disabled with their reason (Director, Subtitles, Share for review, stage
+ *          change, Video Editor V2, compare/restore, stage settings, pillar/assignee/due filters); Publish is enabled
+ *          since PH07-PUB-I01 (opens SOC-03 on the exact content id)
  *  W01-T12 filters (stage, format, text, archived)
  *  W01-T13 keyboard focus reaches the board controls; EN/FA x dark/light, 1600x1000 and 1280x720 snapshots */
 #include "bb_ui_testkit.h"
@@ -502,8 +503,9 @@ int main(void) {
     /* ---- W01-T11 unavailable actions: disabled, with their reason */
     {
         /* PH03-W04-I01: stage change, approval and compare are real controls now (test_ui_plan_w04); modules that are
-         * not part of this build stay disabled with their reason */
-        static const char *const keys[] = { "cnt.open_director", "cnt.open_subtitles", "cnt.open_media", "cnt.open_publish",
+         * not part of this build stay disabled with their reason. PH07-PUB-I01: "Publish" opens the Post Composer (SOC-03)
+         * and is enabled */
+        static const char *const keys[] = { "cnt.open_director", "cnt.open_subtitles", "cnt.open_media",
                                             "cnt.video_editor", "cnt.register_external", "cnt.export_bundle" };
         for (i = 0; i < (int)(sizeof keys / sizeof keys[0]); i++) {
             unsigned s8 = state_of(sh, bb_t(sh, keys[i]));
@@ -511,6 +513,10 @@ int main(void) {
             if (s8 == 0xFFFFFFFFu || !(s8 & CUI_A11Y_DISABLED)) printf("not disabled: %s\n", keys[i]);
         }
         CHECK(state_of(sh, bb_t(sh, "cnt.change_stage")) != 0xFFFFFFFFu && !(state_of(sh, bb_t(sh, "cnt.change_stage")) & CUI_A11Y_DISABLED));
+        {
+            unsigned sp = state_of(sh, bb_t(sh, "cnt.open_publish"));
+            CHECK(sp != 0xFFFFFFFFu && !(sp & CUI_A11Y_DISABLED));
+        }
         CHECK(tree_has(sh, bb_t(sh, "cnt.checklist_why")));
         go(sh, &st, "work/board");
         CHECK(state_of(sh, bb_t(sh, "cnt.stage_settings")) & CUI_A11Y_DISABLED);

@@ -7,6 +7,7 @@
  * exact-revision ack, per-entity head-of-line blocking, scope on every statement. */
 #include "bb_stg_internal.h"
 #include "bb_stg_sync_internal.h"
+#include "bb_stg_policy.h"
 #include <string.h>
 
 static int valid_token(const char *s, size_t max) {
@@ -144,7 +145,7 @@ static int mark_op_synced(bbf_store *s, const char *op_id, bbf_error *err) {
 
 int bbf_outbox_claim(bbf_store *s, const bbf_scope *sc, int64_t now_ms, bbf_outbox_op *out, bbf_error *err) {
     sqlite3_stmt *st;
-    char sql[1400];
+    char sql[2400];
     int rc, found = 0;
     if (!out || out->abi != 1 || out->size < sizeof(bbf_outbox_op)) return bbf_err(err, BBF_E_ARG, "storage", "invalid bbf_outbox_op");
     rc = bb_stg_check_scope(s, sc, err);
@@ -164,7 +165,9 @@ int bbf_outbox_claim(bbf_store *s, const bbf_scope *sc, int64_t now_ms, bbf_outb
         "        OR (p.state='blocked' AND %s)"
         "        OR (p.state='conflict' AND (NOT EXISTS (SELECT 1 FROM conflict c WHERE c.op_id=p.op_id)"
         "                                    OR EXISTS (SELECT 1 FROM conflict c WHERE c.op_id=p.op_id AND c.resolved_ms IS NULL)))))"
-        " ORDER BY o.seq LIMIT 1", s->schema >= BB_STG_SCHEMA_SYNC ? "p.resolution IS NOT 'obsolete'" : "1");
+        "%s ORDER BY o.seq LIMIT 1", s->schema >= BB_STG_SCHEMA_SYNC ? "p.resolution IS NOT 'obsolete'" : "1",
+        /* PH07-PUB-I02 QA-B1: ops of local-only publication entities are held (bb_stg_policy.h) */
+        s->schema >= BB_STG_SCHEMA_SYNC ? " AND NOT " BB_STG_LOCAL_ONLY_SQL("o.entity", "o.entity_id", "o.workspace_id") : "");
     st = bb_stg_prep(s->db, sql, "ssI", sc->workspace_id, sc->brand_id, now_ms);
     if (st && sqlite3_step(st) == SQLITE_ROW) {
         found = 1;

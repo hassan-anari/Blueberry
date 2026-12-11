@@ -130,6 +130,32 @@ if(BB_UI_NATIVE)
     target_compile_definitions(test_ui_calendar_lifetime PRIVATE BB_TEST_WORK_DIR="${CMAKE_BINARY_DIR}/test-work")
     target_link_libraries(test_ui_calendar_lifetime PRIVATE cui::cui bb_dep_cjson)
     set_tests_properties(test_ui_calendar_lifetime PROPERTIES TIMEOUT 600)
+    # PH07-PUB-I01 SOC-02 local Publishing workspace + SOC-03 Post Composer on the REAL C storage (no provider, no network):
+    # exact identity, media verification, caption limits, formats, persistence, stale revisions, authority / stage
+    # refusals, unavailable assets, restart recovery, manual fallback, EN/FA x dark/light snapshots
+    bb_add_test(test_ui_publish ui test_ui_publish.c)
+    target_compile_definitions(test_ui_publish PRIVATE BB_TEST_WORK_DIR="${CMAKE_BINARY_DIR}/test-work" BB_UI_EVIDENCE="${BB_UI_EVIDENCE}")
+    target_link_libraries(test_ui_publish PRIVATE cui::cui bb_dep_cjson)
+    set_tests_properties(test_ui_publish PROPERTIES TIMEOUT 600)
+    # PH07-PUB-I02 final boundary closure: sync exclusion of local-only publication records (link, reconnect, restart,
+    # push), atomic attach (refusals, duplicates, orphan adoption, injected failures, crashes, disk full), one live draft
+    # per content (two handles, two processes, explicit resolution), per-paragraph preview direction, bounded tile names.
+    # Links the storage test hooks as objects (raw counts, fault VFS, pre-I02 writer fixture) exactly as tests/storage.
+    if(BB_STORAGE_REAL)
+      bb_add_test(test_pub_boundary ui test_pub_boundary.c ${CMAKE_SOURCE_DIR}/tests/storage/stg_test_util.c)
+      target_include_directories(test_pub_boundary PRIVATE ${CMAKE_SOURCE_DIR}/src/storage ${CMAKE_SOURCE_DIR}/tests/storage)
+      target_link_libraries(test_pub_boundary PRIVATE bb_storage_testhooks ${BB_STORAGE_SQLITE_TARGET} cui::cui bb_dep_cjson)
+      if(BB_FAULT_INJECTION)
+        target_compile_definitions(test_pub_boundary PRIVATE BBF_FAULT_INJECTION=1)
+      endif()
+      if(WIN32)
+        target_link_libraries(test_pub_boundary PRIVATE shell32)
+      else()
+        find_package(Threads REQUIRED)
+        target_link_libraries(test_pub_boundary PRIVATE Threads::Threads)
+      endif()
+      set_tests_properties(test_pub_boundary PROPERTIES TIMEOUT 600)
+    endif()
     if(WIN32)
       # populated PLAN-01 / PLAN-04 on the REAL Win32 window (engineering evidence: screenshots + UIA, not G-OWNER)
       set(BB_UI_WINDOW_EVIDENCE ${CMAKE_BINARY_DIR}/ui-window-w01)
@@ -151,6 +177,19 @@ if(BB_UI_NATIVE)
         BB_UI_WINDOW_EVIDENCE="${BB_UI_WINDOW_EVIDENCE_W04}")
       target_link_libraries(test_ui_plan_w04_window PRIVATE cui::cui bb_dep_cjson)
       set_tests_properties(test_ui_plan_w04_window PROPERTIES TIMEOUT 900)
+      # PH07-PUB-I01 populated SOC-02 / SOC-03 on the REAL Win32 window (engineering evidence: screenshots + UIA, not G-OWNER)
+      set(BB_UI_WINDOW_EVIDENCE_PUB ${CMAKE_BINARY_DIR}/ui-window-pub)
+      if(EXISTS ${CMAKE_SOURCE_DIR}/evidence)
+        set(BB_UI_WINDOW_EVIDENCE_PUB ${CMAKE_SOURCE_DIR}/evidence/ui-window-pub)
+      endif()
+      bb_add_test(test_ui_publish_window ui test_ui_publish_window.c)
+      target_compile_definitions(test_ui_publish_window PRIVATE BB_TEST_WORK_DIR="${CMAKE_BINARY_DIR}/test-work"
+        BB_UI_WINDOW_EVIDENCE="${BB_UI_WINDOW_EVIDENCE_PUB}")
+      # PH07-PUB-INT01: the duplicate-resolution capture needs pre-I02 duplicate drafts, written through the labelled
+      # storage test hook (bb_stg_test_legacy_stage_writes), exactly as test_pub_boundary does
+      target_include_directories(test_ui_publish_window PRIVATE ${CMAKE_SOURCE_DIR}/src/storage)
+      target_link_libraries(test_ui_publish_window PRIVATE bb_storage_testhooks ${BB_STORAGE_SQLITE_TARGET} cui::cui bb_dep_cjson bb_dep_miniz)
+      set_tests_properties(test_ui_publish_window PROPERTIES TIMEOUT 900)
       # PH03-W03-A populated PLAN-02 on the REAL Win32 window (engineering evidence: screenshots + UIA, not G-OWNER)
       set(BB_UI_WINDOW_EVIDENCE_W03A ${CMAKE_BINARY_DIR}/ui-window-w03a)
       if(EXISTS ${CMAKE_SOURCE_DIR}/evidence)

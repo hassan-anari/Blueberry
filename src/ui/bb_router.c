@@ -20,7 +20,11 @@ static const char *const k_available[] = { "HOME-01", "SET-01", "SET-02", "SET-0
                                            /* PH03-W05-I01: Brand profile & strategy and the manual onboarding on the
                                             * admitted brand / brand_profile entities (bb_shell_brand.c) */
                                            "BRAND-01", "AUTH-04",
-                                           "AGENT-01" /* Phase 04 (L-AGENT-UI): states its own availability (OV-07) */ };
+                                           "AGENT-01" /* Phase 04 (L-AGENT-UI): states its own availability (OV-07) */,
+                                           /* PH07-PUB-I01: local Publishing workspace (local drafts) and Post Composer on
+                                            * the canonical content model (bb_shell_publish.c); live provider actions are
+                                            * stated as gated on the pages */
+                                           "SOC-02", "SOC-03" };
 
 int bb_router_route_needs_param(int index) {
     const char *p = bb_router_pattern(index);

@@ -1,0 +1,15 @@
+PH05-DS-QA04 identities (QA download + sha256 = GitHub digest)
+run 48695911203 phase05-director-studio dispatch head dc6ec514c2644dd23ec7da515b21e207e7875a2f 4/4 success
+16479236551 director-combined-packages-0.8.1     3acf4def49fd7ce6e3ebb4f9590ea80727b9796bda598580074f31a4d77cbe4f
+16480700389 director-combined-engineering-win64  fd2445b6e10eaf2c90a6dd03f879623dd179dcf359bb3c934066715f8853ff3f
+16480755247 director-combined-evidence-win64     0140a36429547480ea72559d67d98c3f3d53a38299f5dfe5e3e102fe0363839c
+16479749524 director-studio-evidence-linux-sanitizers c3bfad58a279dad1556b4a65c6cefd5b74e8bd001fcd5ed0d344720aa63d7a9e
+bb.director-0.8.1.zip 0554be4d5e70803d5c246f1a5ecf12be47fd984870c9161649a89c7772ce2d28 (packages + runnable)
+bb.director-0.8.1.manifest.json e96dc1e2c55f0b652fc0cfdde276fe76627ce446958611aa84b1d5fc638367ba
+bb.director-0.8.1.manifest.json.sig 7b4a9df5718ae1ccea7480a5fed9a96adf7b8ed319663df72493338343e79a73
+bb_director.dll ede56937fb51cbeb9af752171bb0a522fd2323100c97294d9089b7bdbd73f687
+bb.director.gpu.r3d-0.7.0.zip 12d4c0a49ff901261af81dd147184a7d7acba899aedb1c57682bf24b51a6e10b (manifest f6de234c..., sig 7902e4b8...)
+engine files @ dc6ec514 (= fd131600, = #115 0.8.2 inputs): dir_view.h d5cfeb78..., dir_engine.c a2d1d399..., dir_view.c bb8c944a...
+#115 director_0_8_2_engine.patch sha256 8f23caf45219be50eee6a22e443907e255c88856adba4e711c79e17dcb46d5db
+merge-tree dc6ec514 x #115 0f2baeff: textually clean; cap_find APPROVED before ENG_CANDIDATES (QA04-F2)
+PR #86 mergeable_state clean, base d41a7017 = phase03/integration tip

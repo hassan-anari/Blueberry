@@ -1,0 +1,42 @@
+CASE U110.fault_hooks_present_only_in_fault_injection_build PASS test build compiled with BB_FAULT_INJECTION
+CASE U111.backend_actually_used_reported              PASS engine reports 1 backend 1 status 0 runtime installed 1
+CASE U112.gpu_choice_truthful_backend_and_real_pixels PASS set_gpu -> 0 want 1 backend 1 status -24 reason 'GPU precheck refused: OpenGL 1.1 < 3.3 (GDI Generic)' canvas 687x660 px (asked 687x660) frame 687x660 mad 0.96 sd 35.9 colours 94 empty 0.00
+CASE U113.back_to_cpu                                 PASS backend 1
+CASE U114.hidden_unsaved_session_kept                 PASS closes 0 state 6 leases 2
+CASE U115.partial_pin_acquisition_rolled_back         PASS save -11 stored -1 live pins 0 pending 0
+CASE U116.failed_pin_cleanup_observable               PASS save -11 pending 1 failures 1 live pins 1
+CASE U117.failed_pin_cleanup_recovered                PASS pending 0 retries 1 live pins 0
+CASE U118.save_after_recovery                         PASS save 0 live pins 2
+CASE U119.hidden_clean_session_closed_engine_unloaded PASS closes 1 unloads 1 loaded 0 leases 0 state 4
+CASE U120.shown_again_resumed_with_real_pixels        PASS resumes 1 state 6 canvas 687x660 px (asked 687x660) frame 687x660 mad 0.96 sd 35.9 colours 94 empty 0.00
+CASE U072.frame_without_ui_context_not_displayed      PASS displayed 41 -> 41 undisplayed 0 -> 1 vp 0x0 frames 42/42
+CASE U073.context_attached_requests_and_displays_frame PASS canvas 687x660 px (asked 687x660) frame 687x660 mad 0.95 sd 35.8 colours 102 empty 0.00
+CASE U074.context_replaced_textures_reset_new_frame   PASS attaches 1 -> 2 canvas 741x380 px (asked 741x380) frame 741x380 mad 0.00 sd 29.8 colours 94 empty 0.00
+CASE U075.resize_follows_drawable_canvas              PASS canvas 687x660 px (asked 687x660) frame 687x660 mad 0.00 sd 36.0 colours 109 empty 0.00
+CASE U076.context_restored_frame_redisplayed          PASS canvas 687x660 px (asked 687x660) frame 687x660 mad 0.95 sd 35.8 colours 102 empty 0.00
+CASE U077.pick_on_displayed_frame_of_restored_context PASS sofa at frame 275,330
+CASE U078.frames_released_exactly_once                PASS received 47 released 47 displayed 46 undisplayed 1
+CASE U079.window_harness_frame_before_context_not_displayed PASS undisplayed 1 -> 2 vp 0x0
+CASE U080.real_window_created                         PASS 
+CASE U083.window_viewport_pixels_match_frame          PASS w1 DS-WIN_studio_en-dark_1600x1000.png canvas 687x660 px (asked 687x660) frame 687x660 mad 0.95 sd 35.8 colours 102 empty 0.00
+CASE U083.window_viewport_pixels_match_frame          PASS w1 DS-WIN_studio_en-light_1600x1000.png canvas 687x660 px (asked 687x660) frame 687x660 mad 0.95 sd 35.8 colours 102 empty 0.00
+CASE U083.window_viewport_pixels_match_frame          PASS w1 DS-WIN_studio_fa-dark_1600x1000.png canvas 687x660 px (asked 687x660) frame 687x660 mad 0.00 sd 36.0 colours 109 empty 0.00
+CASE U083.window_viewport_pixels_match_frame          PASS w1 DS-WIN_studio_fa-light_1600x1000.png canvas 687x660 px (asked 687x660) frame 687x660 mad 0.00 sd 36.0 colours 109 empty 0.00
+CASE U083.window_viewport_pixels_match_frame          PASS w1 DS-WIN_studio_en-dark_1280x720.png canvas 741x380 px (asked 741x380) frame 741x380 mad 0.00 sd 29.8 colours 94 empty 0.00
+CASE U083.window_viewport_pixels_match_frame          PASS w1 DS-WIN_studio_en-light_1280x720.png canvas 741x380 px (asked 741x380) frame 741x380 mad 0.00 sd 29.8 colours 94 empty 0.00
+CASE U083.window_viewport_pixels_match_frame          PASS w1 DS-WIN_studio_fa-dark_1280x720.png canvas 741x380 px (asked 741x380) frame 741x380 mad 0.00 sd 29.8 colours 94 empty 0.00
+CASE U083.window_viewport_pixels_match_frame          PASS w1 DS-WIN_studio_fa-light_1280x720.png canvas 741x380 px (asked 741x380) frame 741x380 mad 0.00 sd 29.8 colours 94 empty 0.00
+CASE U083.window_viewport_pixels_match_frame          PASS w1 DS-WIN_studio_fa-light_1920x1080_collapsed.png canvas 1191x740 px (asked 1191x740) frame 1191x740 mad 0.00 sd 31.4 colours 104 empty 0.00
+CASE U083.window_viewport_pixels_match_frame          PASS w1 DS-WIN_camera-close_en-dark_1600x1000.png canvas 687x660 px (asked 687x660) frame 687x660 mad 0.60 sd 42.0 colours 82 empty 0.00
+CASE U083.window_viewport_pixels_match_frame          PASS w1 DS-WIN_orbit_en-dark_1600x1000.png canvas 687x660 px (asked 687x660) frame 687x660 mad 0.95 sd 35.8 colours 102 empty 0.00
+CASE U083.window_viewport_pixels_match_frame          PASS w1 DS-WIN_picked_en-dark_1600x1000.png canvas 687x660 px (asked 687x660) frame 687x660 mad 0.95 sd 35.8 colours 102 empty 0.00
+CASE U083.window_viewport_pixels_match_frame          PASS w1 DS-WIN_resized-after-pick_fa-light_1280x720.png canvas 741x380 px (asked 741x380) frame 741x380 mad 0.00 sd 29.8 colours 94 empty 0.00
+CASE U081.real_window_selftest                        PASS rc BBF_OK  frames 58/58 displayed 56 dir D:/a/Blueberry/Blueberry/evidence/studio/window
+CASE U084.window_every_capture_has_real_scene_pixels  PASS checked 13 failed 0
+CASE U085.window_camera_orbit_pick                    PASS camera 1 orbit 1 pick 1 (sofa)
+CASE U083.window_viewport_pixels_match_frame          PASS w2 DS-WIN2_reopened_en-dark_1600x1000.png canvas 687x660 px (asked 687x660) frame 687x660 mad 0.95 sd 35.8 colours 102 empty 0.00
+CASE U083.window_viewport_pixels_match_frame          PASS w2 DS-WIN2_reopened_fa-light_1280x720.png canvas 741x380 px (asked 741x380) frame 741x380 mad 0.00 sd 29.8 colours 94 empty 0.00
+CASE U083.window_viewport_pixels_match_frame          PASS w2 DS-WIN2_reopened_en-light_1280x720.png canvas 741x380 px (asked 741x380) frame 741x380 mad 0.00 sd 29.8 colours 94 empty 0.00
+CASE U083.window_viewport_pixels_match_frame          PASS w2 DS-WIN2_reopened_fa-dark_1600x1000.png canvas 687x660 px (asked 687x660) frame 687x660 mad 0.00 sd 36.0 colours 109 empty 0.00
+CASE U086.second_window_reopen_real_scene_pixels      PASS rc BBF_OK checked 4 failed 0 reopened 1
+CASE U082.window_teardown_released_everything         PASS asset leases 0, GPU runtime lease 0 (engine generation; released at unload U090), frames 63/63

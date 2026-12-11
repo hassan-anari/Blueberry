@@ -1,0 +1,71 @@
+diff --git a/src/ui/CMakeLists.txt b/src/ui/CMakeLists.txt
+index 08d16ab7..c11fdf7b 100644
+--- a/src/ui/CMakeLists.txt
++++ b/src/ui/CMakeLists.txt
+@@ -162,7 +162,7 @@ file(WRITE ${BB_STAGE}/licenses/LICENSE-stb-PublicDomain-or-MIT.txt
+ configure_file(${BB_UI_ICON_DIR}/hugeicons-glyphs.tsv ${BB_STAGE}/licenses/Hugeicons-4.4.0-icon-map.tsv COPYONLY)
+ configure_file(${BB_UI_ICON_DIR}/HUGEICONS.lock ${BB_STAGE}/licenses/HUGEICONS.lock.txt COPYONLY)
+ 
+-add_library(bb_ui STATIC bbf_ui.c bb_shell.c bb_shell_views.c bb_shell_settings.c bb_shell_showcase.c bb_shell_jobs.c bb_shell_paths.c bb_shell_skeleton.c bb_ui_kit.c bb_shell_packages.c bb_shell_chrome.c bb_shell_workspace.c bb_workspace.c bb_services.c bb_shell_content.c bb_content.c bb_uia_selftest_win32.c
++add_library(bb_ui STATIC bbf_ui.c bb_shell.c bb_shell_views.c bb_shell_settings.c bb_shell_showcase.c bb_shell_jobs.c bb_shell_paths.c bb_shell_skeleton.c bb_ui_kit.c bb_shell_packages.c bb_shell_chrome.c bb_shell_workspace.c bb_workspace.c bb_services.c bb_shell_content.c bb_content.c bb_shell_calendar.c bb_calendar.c bb_uia_selftest_win32.c
+   ${BB_UI_GEN_DIR}/bb_fonts.gen.c ${BB_UI_GEN_DIR}/bb_icon_glyphs.gen.c)
+ # cJSON (accepted shared dependency, already linked and licensed for C/D) reads the services' JSON documents
+ target_link_libraries(bb_ui PUBLIC bb_ui_core bbf_core PRIVATE cui::cui bb_dep_cjson)
+diff --git a/src/ui/bb_shell.c b/src/ui/bb_shell.c
+index 7b1ca852..92190d94 100644
+--- a/src/ui/bb_shell.c
++++ b/src/ui/bb_shell.c
+@@ -11,6 +11,7 @@
+ #ifdef BB_ENG_DIRECTOR_STUDIO
+ #include "bb_director.h"
+ #endif
++#include "bb_shell_calendar.h"   /* PH03-W03-A PLAN-02 */
+ #include <cui/cui_render.h>
+ #if defined(BB_UI_WIN32)
+ #include <cui/cui_app.h>
+@@ -433,6 +434,7 @@ static void topbar(bb_shell *sh) {
+             if (ct[0]) title = ct;
+             if (cs[0]) sub = cs;
+         }
++        if (avail && bb_calendar_header(sh, loc->index, cs, sizeof cs) && cs[0]) sub = cs;   /* PH03-W03-A */
+     }
+     cui_row(ui, .height = CUI_PX(74), .width = CUI_FILL, .pad_x = 22, .gap = 10, .align = CUI_ALIGN_CENTER, .id = "topbar") {
+         bb_back_control(sh);
+@@ -449,6 +451,7 @@ static void topbar(bb_shell *sh) {
+             cui_gap(ui, 6);
+         }
+         if (loc->index < BB_SCREEN_COUNT && sh->st->router.state[loc->index] == BBF_ROUTE_AVAILABLE) bb_content_header_actions(sh, loc->index);
++        if (loc->index < BB_SCREEN_COUNT && sh->st->router.state[loc->index] == BBF_ROUTE_AVAILABLE) bb_calendar_header_actions(sh, loc->index);
+         cui_row(ui, .gap = 4, .align = CUI_ALIGN_CENTER, .id = "topbar-actions") {
+             if (bb_icon_btn(sh, "hdr-search", CUI_ICON_SEARCH, bb_t(sh, "shell.search_short"), "Ctrl K", false, sh->search_open))
+                 sh->search_open = true;
+@@ -485,13 +488,20 @@ static void tab_rail(bb_shell *sh) {
+         if (tabs[i] == loc->index) sel = i;
+     }
+     if (sel < 0) sel = 0;
+-    cui_row(sh->ui, .pad_x = 26, .pad_bottom = 8) {
++    /* sub-nav row: module tabs at the start; PH03-W03-A-R02 (QA #102 D-03) adds the page's end slot, so a page's own
++     * controls sit end-aligned in this row (prototype shell `subnav`) instead of a second toolbar row. One dispatch per
++     * page that uses it; the row itself is unchanged for every other page (shared shell hook, see BB-UX01 P3). */
++    cui_row(sh->ui, .pad_x = 26, .pad_bottom = 8, .width = CUI_FILL, .gap = 8, .align = CUI_ALIGN_CENTER, .id = "subnav") {
+         int before = sel;
+         cui_segmented(sh->ui, "module-tabs", items, n, &sel, .size = CUI_SIZE_MD);
+         if (sel != before) {
+             bbf_error e;
+             bb_router_navigate_id(&sh->st->router, bb_router_id(tabs[sel]), NULL, 0, &e);
+         }
++        if (sh->st->router.state[loc->index] == BBF_ROUTE_AVAILABLE && loc->index == bb_router_find_id("PLAN-02")) {
++            cui_spacer(sh->ui);
++            bb_calendar_subnav(sh, loc->index);
++        }
+     }
+ }
+ 
+@@ -562,6 +572,7 @@ static void content(bb_shell *sh) {
+ #ifdef BB_ENG_DIRECTOR_STUDIO
+             else if (sh->st->router.state[i] == BBF_ROUTE_AVAILABLE && !strcmp(bb_router_id(i), "DIR-03")) bb_view_director(sh);
+ #endif
++            else if (sh->st->router.state[i] == BBF_ROUTE_AVAILABLE && !strcmp(bb_router_id(i), "PLAN-02")) bb_view_calendar(sh);
+             else if (sh->st->router.state[i] == BBF_ROUTE_AVAILABLE && !strcmp(bb_router_id(i), "AUTH-01")) bb_view_account(sh);
+             else if (sh->st->router.state[i] == BBF_ROUTE_AVAILABLE && !strcmp(bb_router_id(i), "AUTH-02")) bb_view_recovery(sh);
+             else if (sh->st->router.state[i] == BBF_ROUTE_AVAILABLE && !strncmp(bb_router_id(i), "SET-0", 5)) bb_view_settings(sh);

@@ -1,0 +1,74 @@
+name: product-i01-probe
+# BB-PRODUCT-I01 diagnostic only (own probe branch, never merged): GUI self-test crash bisect for the integrated
+# configuration - the PR #125 head 538d4db2 vs the I01 head, Debug build under gdb for a backtrace.
+on:
+  push:
+    branches: [bb-product-i01-probe]
+permissions:
+  contents: read
+jobs:
+  windows-x64:
+    name: Windows x64 - integrated configuration (engineering build, navigation suite, smoke)
+    runs-on: windows-2025
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - name: Git line endings
+        shell: pwsh
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          fetch-depth: 0
+      - name: Source SHA
+        shell: pwsh
+        run: |
+          $sha = (git rev-parse HEAD).Trim()
+          if ($sha.Length -ne 40) { throw "bad SHA $sha" }
+          "BB_SHA=$sha" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c   # v2.34.0 (same pin as phase03-build)
+        with:
+          msystem: UCRT64
+          release: true
+          update: false
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: msys2-pkg-cache
+          key: msys2-ucrt64-${{ hashFiles('tools/ci/msys2-ucrt64.lock') }}
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: deps-cache
+          key: bb-deps-${{ hashFiles('cmake/BBDepsLock.cmake') }}
+      - name: Locked toolchain
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          bash tools/ci/msys2_install_locked.sh tools/ci/msys2-ucrt64.lock msys2-pkg-cache 2>&1 | tail -3 | tee evidence/toolchain_install.txt
+          { echo "source_sha=$BB_SHA"; echo "runner=windows-2025 msystem=$MSYSTEM"; gcc --version | head -1; cmake --version | head -1; echo "ninja $(ninja --version)"; } | tee evidence/toolchain.txt
+      - name: gdb
+        run: pacman -S --noconfirm --needed mingw-w64-ucrt-x86_64-gdb > /dev/null 2>&1 || true; gdb --version | head -1 || true
+      - name: I01 head (Debug, integrated) self-test under gdb
+        continue-on-error: true
+        run: |
+          set -uo pipefail
+          git log -1 --format=%H
+          cmake -S . -B dbg -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBB_WERROR=OFF -DBB_FETCH_DEPS=ON -DBB_BUILD_TESTS=OFF \
+            -DBB_DEPS_DIR="$PWD/deps-cache" -DBB_ENG_DIRECTOR_STUDIO=ON -DBB_ENG_MEDIA_WORKFLOW=ON -DBB_ENG_SUBTITLE_STUDIO=ON > cfg.txt 2>&1
+          cmake --build dbg -j4 --target blueberry > b.txt 2>&1 || tail -30 b.txt
+          mkdir -p evidence
+          BB_UI_SELFTEST=1 gdb -batch -ex run -ex bt -ex "info registers rip" --args dbg/stage/Blueberry/blueberry.exe 2>&1 | tail -60
+      - name: Base 538d4db2 (PR 125 head, Release, integrated) self-test
+        continue-on-error: true
+        run: |
+          set -uo pipefail
+          git worktree add ../base 538d4db202f93c8bc3ba7990f64b0f8cc9cbdac3
+          cd ../base
+          cmake -S . -B rel -G Ninja -DCMAKE_BUILD_TYPE=Release -DBB_WERROR=OFF -DBB_FETCH_DEPS=ON -DBB_BUILD_TESTS=OFF \
+            -DBB_DEPS_DIR="$GITHUB_WORKSPACE/deps-cache" -DBB_ENG_DIRECTOR_STUDIO=ON -DBB_ENG_MEDIA_WORKFLOW=ON -DBB_ENG_SUBTITLE_STUDIO=ON -DCMAKE_EXE_LINKER_FLAGS="-static" > cfg.txt 2>&1
+          cmake --build rel -j4 --target blueberry > b.txt 2>&1 || tail -30 b.txt
+          mkdir -p evidence
+          set +e; BB_UI_SELFTEST=1 rel/stage/Blueberry/blueberry.exe > st.txt 2>&1; rc=$?; set -e
+          cat st.txt; echo "base_gui_exit=$rc"
+          rm -rf evidence; set +e; BB_UI_SELFTEST=1 rel/stage/Blueberry/blueberry.exe > st2.txt 2>&1; rc=$?
+          cat st2.txt; echo "base_gui_exit_noevidence=$rc"

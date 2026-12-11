@@ -1,6 +1,6 @@
 # PH03-W06-I01 — PLAN-03 Plan Builder product slice: HANDOFF
 
-Status: **IN PROGRESS** — source complete through the Windows window test; CI not yet run on this branch.
+Status: **READY-FOR-PLAN-BUILDER-ACCEPTANCE** — final executable head `933c606953ac79dba854b298c108f9dc379806b8`, all CI green on it. Full record: [I01_RECORD.md](I01_RECORD.md).
 
 | | |
 |---|---|
@@ -21,8 +21,9 @@ Status: **IN PROGRESS** — source complete through the Windows window test; CI 
 | cp3 | `a7cbc33e` | a11y fix: id-0 notes after non-widget text attached to the last widget (week headings, reason lines, proposed summary, blocked rows) — overwrote "Apply plan" at 1280×720; `test_ui_plan_w06` 157/157 local |
 | cp4 | `a3611e7f`, `96316c43` | BATCH_ADMISSION_PROPOSAL.md (docs-only) |
 | cp5 | `83930571` | opt-in UIA invoke-by-name (`bb_uia_walk_start_invoke`, `bb_shell_selftest_invokes`, route-NULL shots); `tests/ui/test_ui_plan_w06_window.c` |
-
-| cp6 | (this commit) | CI: new `phase03-w06-plan.yml` (W06 suites, Windows x64 portable deliverable + separate evidence); branch added to the push lists of phase03-build, phase03-cr002-linux, phase03-win-e2e (jobs unchanged) |
+| cp6 | `7871616c` | CI: new `phase03-w06-plan.yml` (W06 suites, Windows x64 portable deliverable + separate evidence); branch added to the push lists of phase03-build, phase03-cr002-linux, phase03-win-e2e (jobs unchanged) |
+| cp7 | `933c6069` | gcc `-Wformat-truncation` fix in `test_ui_plan_w06.c` — **final executable head** |
+| docs | (after `933c6069`) | I01_RECORD.md + this HANDOFF (docs-only) |
 
 ## Local results (Linux, zig cc; not CI)
 - `test_storage_batch` 87/87 (BA-05 k = 0, 1, 3, 5, 6 of n = 6: storage unchanged each time).
@@ -30,13 +31,23 @@ Status: **IN PROGRESS** — source complete through the Windows window test; CI 
 - Windows sources (`bb_uia_selftest_win32.c`, `bb_shell.c` with `BB_UI_WIN32`, `test_ui_plan_w06_window.c`) pass
   `-fsyntax-only -Wall -Wextra -Wpedantic` for x86_64-windows-gnu; never executed locally (no Windows host).
 
-## Pending
-1. CI workflow for W06 (Windows x64 portable deliverable + separate evidence artifacts), push, run, fix gcc/MinGW findings.
-2. Final CI on the exact executable head: W06 workflow, phase03-build, phase03-cr002-linux, phase03-win-e2e, contracts-v1.
-3. I01_RECORD.md + final HANDOFF + PR description (docs-only commits after the CI head).
+## CI on the final head `933c6069` (details, job URLs and artifact SHA-256 in I01_RECORD.md §3–§4)
+- phase03-w06-plan [48771328333](https://github.com/hassan-anari/Blueberry/actions/runs/48771328333): release + debug-asserts success (8/8 W06 suites; window test 23/23, UIA invokes OK).
+- phase03-build [48771328434](https://github.com/hassan-anari/Blueberry/actions/runs/48771328434): release 154/154, debug-asserts 154/154, stubs 67/67.
+- phase03-cr002-linux [48771328457](https://github.com/hassan-anari/Blueberry/actions/runs/48771328457): gcc native 154/154; ASan+UBSan success (pre-existing DLL-13 G-4 diagnostic).
+- phase03-win-e2e [48771328769](https://github.com/hassan-anari/Blueberry/actions/runs/48771328769), contracts-v1 [48771328462](https://github.com/hassan-anari/Blueberry/actions/runs/48771328462) / [48771342158](https://github.com/hassan-anari/Blueberry/actions/runs/48771342158), server-ci [48771342378](https://github.com/hassan-anari/Blueberry/actions/runs/48771342378): success.
+- Deliverable: [blueberry-w06-win64-933c606953ac](https://github.com/hassan-anari/Blueberry/actions/runs/48771328333/artifacts/16516167889) `86009037e704a1e0832467c59f5398458a5f3f365be1284b834b3cd68717b405` (exe `0e046feb…7ce4f`). Evidence: [blueberry-w06-evidence-release-1](https://github.com/hassan-anari/Blueberry/actions/runs/48771328333/artifacts/16516058221) `1f5fa8ac…994d2`, [blueberry-w06-evidence-debug-asserts-1](https://github.com/hassan-anari/Blueberry/actions/runs/48771328333/artifacts/16517486957) `7886fa1a…96d3`.
+
+## Remaining obligations (finite)
+1. Owner admission decision on N-14..N-16 and S-W06-1 (BATCH_ADMISSION_PROPOSAL.md D-B1..D-B5).
+2. W-5 linked plan approval (unavailable, OD-PL-04).
+3. G-OWNER physical test of PLAN-03.
+4. Existing O-1..O-7 and schema 9 / m0009 release decisions.
 
 ## Exact next action
-Watch the CI runs on the cp6 head (`tools: watch.sh SHA`); fix gcc/MinGW findings; re-run on the final head.
+Owner review of PR #119 (Draft) and decisions D-B1..D-B5; then, on explicit merge approval, integrate into
+`integration/w04-planning-int01` and re-run the shared gates on the combined head. No further engineering work is
+pending on this branch.
 
 ## Commands
 ```

@@ -19,6 +19,9 @@
 #include "bb_shell_priv.h"
 #include "bb_ui_kit.h"
 #include "bb_services.h"
+#ifdef BB_ENG_SUBTITLE_STUDIO
+#include "bb_subtitle.h"
+#endif
 #include "bbf/bbf_net.h"
 #include <cJSON.h>
 #include <stdio.h>
@@ -171,6 +174,12 @@ int bb_ops_quiesce(int timeout_ms) {
         o->out = NULL;
         memset(&o->p, 0, sizeof o->p);   /* idle: the view starts again on the new handles */
     }
+#ifdef BB_ENG_SUBTITLE_STUDIO
+    {   /* PH06-SS-I01: no Studio engine job runs while handles are replaced */
+        int left = (int)((until - bbf_now()) * 1000.0);
+        if (bb_ss_quiesce(left > 0 ? left : 0) != BBF_OK) busy = 1;
+    }
+#endif
     bbf_free(g_pins.report);
     memset(&g_pins, 0, sizeof g_pins);
     g_pins.dirty = 1;

@@ -8,6 +8,9 @@
  * (apps/foundation_lab.c @ e078bf7): only the CUI frame/headless-render pattern (sw renderer + viewport); no Lab
  * composition is reused as product UI. */
 #include "bb_shell_priv.h"
+#ifdef BB_ENG_SUBTITLE_STUDIO
+#include "bb_subtitle.h"
+#endif
 #include "bb_shell_calendar.h"   /* PH03-W03-A PLAN-02 */
 #include "bb_ui_kit.h"
 #include <cui/cui_render.h>
@@ -468,6 +471,9 @@ static void topbar(bb_shell *sh) {
             }
         } else bb_page_title(sh, title, sub);
         cui_spacer(ui);
+#ifdef BB_ENG_SUBTITLE_STUDIO
+        if (loc->index < BB_SCREEN_COUNT && sh->st->router.state[loc->index] == BBF_ROUTE_AVAILABLE && !strncmp(bb_router_id(loc->index), "SUB-0", 5)) bb_ss_header_actions(sh);   /* PH06-SS-I01 / I03 */
+#endif
         if (loc->index == bb_router_find_id("AGENT-01")) bb_agent_topbar_actions(sh);   /* Phase 04 (L-AGENT-UI) */
         if (loc->index == bb_router_find_id("HOME-01")) {
             if (cui_button(ui, bb_t(sh, "shell.ask_agent"), .variant = CUI_BUTTON_GHOST, .icon = CUI_ICON_SPARKLES, .shortcut = "Ctrl J"))
@@ -513,6 +519,9 @@ static void tab_rail(bb_shell *sh) {
     if (loc->index >= BB_SCREEN_COUNT) return;
     if (!strcmp(bb_gen_screens[loc->index].module, "Settings")) return;   /* settings use the vertical rail (SET-01) */
     if (!strcmp(bb_router_id(loc->index), "PLAN-04")) return;   /* PH03-W01 D-2: a detail page has no planning tab bar */
+#ifdef BB_ENG_SUBTITLE_STUDIO
+    if (!strncmp(bb_router_id(loc->index), "SUB-0", 5) && sh->st->router.state[loc->index] == BBF_ROUTE_AVAILABLE) return;   /* the Studio draws its own tab row (SUB-01..04 design) */
+#endif
     n = bb_router_tabs(loc->index, tabs, 16);
     if (n < 2) return;
     for (i = 0; i < n; i++) {
@@ -639,6 +648,9 @@ static void content(bb_shell *sh) {
             else if (sh->st->router.state[i] == BBF_ROUTE_AVAILABLE && !strcmp(bb_router_id(i), "PLAN-04")) bb_view_content(sh);
 #ifdef BB_ENG_MEDIA_WORKFLOW
             else if (sh->st->router.state[i] == BBF_ROUTE_AVAILABLE && !strncmp(bb_router_id(i), "MEDIA-0", 7)) bb_view_media(sh);   /* PH06-MA-I01 */
+#endif
+#ifdef BB_ENG_SUBTITLE_STUDIO
+            else if (sh->st->router.state[i] == BBF_ROUTE_AVAILABLE && !strncmp(bb_router_id(i), "SUB-0", 5)) bb_view_subtitles(sh);   /* PH06-SS-I01 */
 #endif
             else if (sh->st->router.state[i] == BBF_ROUTE_AVAILABLE && !strcmp(bb_router_id(i), "PLAN-02")) bb_view_calendar(sh);
             else if (sh->st->router.state[i] == BBF_ROUTE_AVAILABLE && !strcmp(bb_router_id(i), "AUTH-01")) bb_view_account(sh);
@@ -1170,6 +1182,10 @@ static int selftest_after(bb_shell *sh, cui_app *app, selftest_cap *c) {
      * the traversal (run 48672926040: "forward 0, backward 0, INCOMPLETE" every frame until the step's timeout) */
     if (s->label && !strncmp(s->label, "MA-", 3) && bb_media_selftest_holding()) { if (!c->frame) c->frame = 1; return 0; }
 #endif
+#ifdef BB_ENG_SUBTITLE_STUDIO
+    /* PH06-SS-I01: a Studio frame is captured only after the engine answered (bounded: 60 s per shot) */
+    if (c->frame >= SELFTEST_SETTLE - 2 && bb_ss_pending() && c->frame < SELFTEST_SETTLE + 3600) { c->frame++; Sleep(16); return 0; }
+#endif
     /* BB-UX02: re-apply the capture scroll once the new page has laid out (a scroll set on the navigation frame is
      * clamped to the previous page's height) */
     if (c->frame == 8) cui_scroll_to(sh->ui, "content", selftest_scroll(s->label));
@@ -1349,6 +1365,10 @@ void bb_shell_destroy(bb_shell *sh) {
     if (!sh) return;
 #ifdef BB_ENG_MEDIA_WORKFLOW
     bb_media_view_quiesce(sh, 10000);   /* PH06-MA-I01: per-job cancel of every media job, bounded; nothing outlives the shell */
+#endif
+#ifdef BB_ENG_SUBTITLE_STUDIO
+    bb_ss_quiesce(5000);        /* PH06-SS-I01: no Studio job outlives the shell */
+    bb_ss_forget_textures();    /* the preview texture belongs to the CUI context destroyed below */
 #endif
     bb_ops_cancel_all();
     bb_shell_agent_free(sh);   /* Phase 04: cancels the Agent's requests and streams (disconnect is not cancel) */

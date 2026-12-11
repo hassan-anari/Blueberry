@@ -254,6 +254,12 @@ int bb_media_selftest_jc_end(void);
  * margin for its ring; CUI does not follow the focus. Pointer focus, other pages and open dialogs/drawers are left alone. */
 void bb_media_content_after(bb_shell *sh);
 #endif
+#ifdef BB_ENG_SUBTITLE_STUDIO
+int bb_ss_header_actions(bb_shell *sh);      /* PH06-SS-I03: Studio header actions in the foundation top bar */
+void bb_view_subtitles(bb_shell *sh);       /* PH06-SS-I01 SUB-01/02/04 Subtitle Studio (engineering configuration only) */
+int bb_ss_view_tab(void);
+void bb_ss_view_set_tab(int tab);
+#endif
 /* open PLAN-04 on an exact content id; rev > 0 = the revision the opener displayed (a mismatch is reported) */
 void bb_content_request(bb_shell *sh, const char *id, long long rev);
 /* tests */

@@ -58,6 +58,12 @@ void bb_router_init(bb_router *r, int locale) {
     r->state[bb_router_find_id("MEDIA-01")] = BBF_ROUTE_AVAILABLE;
     r->state[bb_router_find_id("MEDIA-02")] = BBF_ROUTE_AVAILABLE;
 #endif
+#ifdef BB_ENG_SUBTITLE_STUDIO
+    /* PH06-SS-I01 engineering configuration only: SUB-01 projects, SUB-02 studio, SUB-04 export */
+    r->state[bb_router_find_id("SUB-01")] = BBF_ROUTE_AVAILABLE;
+    r->state[bb_router_find_id("SUB-02")] = BBF_ROUTE_AVAILABLE;
+    r->state[bb_router_find_id("SUB-04")] = BBF_ROUTE_AVAILABLE;
+#endif
     /* start at Overview: local-first, no sign-in gate (no live auth provider in Phase 02) */
     bb_router_match("home", &r->hist[0]);
     r->count = 1;

@@ -20,7 +20,9 @@ Status: **IN PROGRESS** — source complete through the Windows window test; CI 
 | cp2 | `d9722fea` | PLAN-03 model `bb_plan.{h,c}`, page `bb_shell_plan.{h,c}`, route, 107 `pb.*` EN/FA strings, `test_ui_plan_w06` 155/157 local |
 | cp3 | `a7cbc33e` | a11y fix: id-0 notes after non-widget text attached to the last widget (week headings, reason lines, proposed summary, blocked rows) — overwrote "Apply plan" at 1280×720; `test_ui_plan_w06` 157/157 local |
 | cp4 | `a3611e7f`, `96316c43` | BATCH_ADMISSION_PROPOSAL.md (docs-only) |
-| cp5 | (this commit) | opt-in UIA invoke-by-name (`bb_uia_walk_start_invoke`, `bb_shell_selftest_invokes`, route-NULL shots); `tests/ui/test_ui_plan_w06_window.c` |
+| cp5 | `83930571` | opt-in UIA invoke-by-name (`bb_uia_walk_start_invoke`, `bb_shell_selftest_invokes`, route-NULL shots); `tests/ui/test_ui_plan_w06_window.c` |
+
+| cp6 | (this commit) | CI: new `phase03-w06-plan.yml` (W06 suites, Windows x64 portable deliverable + separate evidence); branch added to the push lists of phase03-build, phase03-cr002-linux, phase03-win-e2e (jobs unchanged) |
 
 ## Local results (Linux, zig cc; not CI)
 - `test_storage_batch` 87/87 (BA-05 k = 0, 1, 3, 5, 6 of n = 6: storage unchanged each time).
@@ -34,7 +36,7 @@ Status: **IN PROGRESS** — source complete through the Windows window test; CI 
 3. I01_RECORD.md + final HANDOFF + PR description (docs-only commits after the CI head).
 
 ## Exact next action
-Add `.github/workflows/phase03-w06-plan.yml` (or extend `phase03-w01-content.yml`), push, dispatch, watch.
+Watch the CI runs on the cp6 head (`tools: watch.sh SHA`); fix gcc/MinGW findings; re-run on the final head.
 
 ## Commands
 ```

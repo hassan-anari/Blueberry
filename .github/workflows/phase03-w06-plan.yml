@@ -1,0 +1,153 @@
+name: phase03-w06-plan
+# PH03-W06-I01 PLAN-03 Plan Builder (W06 workstream only; modelled on phase03-w01-content.yml, which stays unchanged).
+# Supplements the authoritative phase03-build.yml with what it does not produce for W06:
+#  - PLAN-03 on the REAL Win32 window with real storage (test_ui_plan_w06_window: "Apply plan" and the created item's
+#    link INVOKED through UI Automation, storage checked directly, screenshots + UIA walks; engineering evidence, NOT the
+#    owner GUI gate G-OWNER), the N-14..N-16 candidate suite (k-of-n injection) and the headless PLAN-03 suite;
+#  - SEPARATE artifacts: a runnable engineering build (exe + licences + SHA256SUMS, nothing else) and an evidence
+#    artifact (logs, junit, screenshots, manifests, hashes). They never share a ZIP.
+# Same pinned MSYS2 installer, locked toolchain (tools/ci/msys2-ucrt64.lock) and dependency lock as phase03-build.yml.
+# No release, signing, secrets, server, providers, engines or deployment.
+on:
+  workflow_dispatch:
+  push:
+    branches: [phase03/plan-builder-w06]
+    paths:
+      - "src/ui/**"
+      - "src/storage/**"
+      - "include/bbf/**"
+      - "tests/ui/**"
+      - "tests/storage/**"
+      - "assets/i18n/**"
+      - ".github/workflows/phase03-w06-plan.yml"
+
+concurrency:
+  group: phase03-w06-plan-${{ github.sha }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  PYTHONIOENCODING: utf-8
+
+jobs:
+  windows-x64:
+    name: W06 Windows x64 ${{ matrix.config }}
+    runs-on: windows-2025
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - config: release
+            build_type: Release
+            extra: "-DBB_FETCH_DEPS=ON -DBB_ASSERTS=OFF -DBB_FAULT_INJECTION=OFF"
+            publish_build: true
+          - config: debug-asserts
+            build_type: Debug
+            extra: "-DBB_FETCH_DEPS=ON -DBB_ASSERTS=ON -DBB_FAULT_INJECTION=ON"
+            publish_build: false
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - name: Git line endings
+        shell: pwsh
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          fetch-depth: 1
+      - name: Source SHA
+        shell: pwsh
+        run: |
+          $sha = (git rev-parse HEAD).Trim()
+          if ($sha.Length -ne 40) { throw "bad SHA $sha" }
+          "BB_SHA=$sha" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c   # v2.34.0
+        with:
+          msystem: UCRT64
+          release: true
+          update: false
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: msys2-pkg-cache
+          key: msys2-ucrt64-${{ hashFiles('tools/ci/msys2-ucrt64.lock') }}
+      - name: Locked toolchain
+        run: |
+          mkdir -p evidence
+          bash tools/ci/msys2_install_locked.sh tools/ci/msys2-ucrt64.lock msys2-pkg-cache 2>&1 | tail -5 | tee evidence/toolchain_install.txt
+          { echo "source_sha=$BB_SHA config=${{ matrix.config }} run=${{ github.run_id }} attempt=${{ github.run_attempt }}"
+            echo "lock_sha256=$(sha256sum tools/ci/msys2-ucrt64.lock | cut -d' ' -f1)"
+            gcc --version | head -1; cmake --version | head -1; echo "ninja $(ninja --version)"; } | tee evidence/toolchain.txt
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: deps-cache
+          key: bb-deps-${{ hashFiles('cmake/BBDepsLock.cmake') }}
+      - name: Configure + build (warnings as errors)
+        run: |
+          set -o pipefail
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=${{ matrix.build_type }} -DBB_WERROR=ON ${{ matrix.extra }} \
+            -DBB_DEPS_DIR="$PWD/deps-cache" -DBB_SOURCE_SHA=$BB_SHA -DCMAKE_EXE_LINKER_FLAGS="-static" 2>&1 | tee evidence/configure.log
+          cmake --build build -j4 2>&1 | tee evidence/build.log
+          cp build/stage/Blueberry/BUILD_CONFIG.txt evidence/build_config.txt
+      - name: W06 suites (N-14..N-16 candidate, PLAN-03 headless + real Win32 window with UIA invoke, W04 regression, router, i18n)
+        run: |
+          set +e
+          ctest --test-dir build --output-on-failure -V -R "^(test_storage_batch|test_ui_plan_w06|test_ui_plan_w06_window|test_ui_plan_w04|test_ui_plan_w04_window|test_storage_policy_api|test_ui_router|test_ui_i18n)$" \
+            --output-junit "$PWD/evidence/ctest-w06-junit.xml" 2>&1 | tee evidence/ctest-w06.log
+          rc=${PIPESTATUS[0]}
+          set -e
+          grep -E "PASS test_|FAIL test_|ui selftest|ui_plan_w0|W06-|EVIDENCE BA-|tests passed" evidence/ctest-w06.log | sed 's/^[0-9]*: //' | tee evidence/w06_summary.txt
+          n=$(grep -c '<testcase' evidence/ctest-w06-junit.xml || true); echo "w06_testcases=$n" | tee -a evidence/w06_summary.txt
+          test "$n" = 8 || { echo "::error::expected 8 W06 suites, got $n"; exit 1; }
+          ls evidence/ui-window-w06/*.png | wc -l | sed 's/^/ui_window_w06_png=/' | tee -a evidence/w06_summary.txt
+          ls evidence/ui/W06_*.png 2>/dev/null | wc -l | sed 's/^/ui_headless_w06_png=/' | tee -a evidence/w06_summary.txt
+          grep -h "^# invoke" evidence/ui-window-w06/uia_*.tsv | tee -a evidence/w06_summary.txt || true
+          exit $rc
+      - name: Smoke + native self-test (shipped shell, no workspace)
+        if: always()
+        run: |
+          ./build/stage/Blueberry/blueberry.exe --version | tee evidence/smoke_version.txt
+          grep -q "source=$BB_SHA" evidence/smoke_version.txt
+          set +e; BB_UI_SELFTEST=1 ./build/stage/Blueberry/blueberry.exe > evidence/smoke_gui.txt 2>&1; rc=$?; set -e
+          echo "gui_exit=$rc" | tee -a evidence/smoke_gui.txt
+          grep -E "ui selftest:" evidence/smoke_gui.txt | tail -1
+          test $rc = 0
+      - name: Evidence hashes
+        if: always()
+        run: |
+          cd evidence && find . -type f ! -name SHA256SUMS.txt -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS.txt; wc -l SHA256SUMS.txt
+      - name: Runnable engineering build (separate artifact; exe only, never with evidence)
+        if: matrix.publish_build
+        run: |
+          N=blueberry-w06-win64-${BB_SHA:0:12}
+          mkdir -p "w06-build/$N"
+          cp build/stage/Blueberry/blueberry.exe build/stage/Blueberry/BUILD_CONFIG.txt "w06-build/$N/"
+          cp -r build/stage/Blueberry/licenses "w06-build/$N/licenses"
+          test -f THIRD_PARTY_NOTICES.md && cp THIRD_PARTY_NOTICES.md "w06-build/$N/"
+          { echo "Blueberry PH03-W06-I01 ENGINEERING BUILD - NOT A RELEASE, unsigned, no workspace data."; echo "source $BB_SHA"; cat evidence/smoke_version.txt
+            echo
+            echo "Usage (Windows 10/11 x64, portable, no installer): unzip anywhere and run blueberry.exe."
+            echo "PLAN-03 Plan Builder: Work > Plan. Choose a horizon (week / 30 days / custom), publishing days and blocked"
+            echo "dates, review the proposed changes, then press Apply plan once: every selected item is created as Planned"
+            echo "in one step (all or nothing). Created items open in Content Detail. Plan approval works on local"
+            echo "(never-linked) workspaces only; linked approval is unavailable in this build (OD-PL-04)."
+            echo "Engineering candidate interfaces N-14..N-16 are NOT admitted to the native contract (1.5.0 unchanged)."; } > "w06-build/$N/README_ENGINEERING_BUILD.txt"
+          (cd "w06-build/$N" && find . -type f ! -name SHA256SUMS.txt -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS.txt)
+          sha256sum "w06-build/$N/blueberry.exe" | tee evidence/runnable_exe.sha256
+          echo "W06_BUILD_NAME=$N" >> $GITHUB_ENV
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: blueberry-w06-evidence-${{ matrix.config }}-${{ github.run_attempt }}
+          path: evidence/
+          if-no-files-found: error
+          retention-days: 30
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: matrix.publish_build
+        with:
+          name: ${{ env.W06_BUILD_NAME }}
+          path: w06-build/${{ env.W06_BUILD_NAME }}/
+          if-no-files-found: error
+          retention-days: 30

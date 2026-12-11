@@ -208,8 +208,8 @@ def cmd_licenses(a):
         if not os.path.isdir(d):
             continue
         for f in sorted(os.listdir(d)):
-            if re.match(r"(NOTICE|LICENSE|COPYING|.*\.lock\.json$|engine_manifest\.json$)", f, re.I):
-                p = os.path.join(d, f)
+            p = os.path.join(d, f)
+            if os.path.isfile(p) and (re.match(r"(NOTICE|LICENSE|COPYING|.*\.lock\.json$|engine_manifest\.json$)", f, re.I) or dirpath.endswith("/licenses")):
                 ent = {"file": f"{dirpath}/{f}", "sha256": sha256_file(p)}
                 if f == "engine_manifest.json":
                     em = json.load(open(p))
@@ -361,8 +361,10 @@ def cmd_sha256(a):
         if os.path.isdir(p):
             for rel in walk_files(p):
                 print(f"{sha256_file(os.path.join(p, rel))}  {p.rstrip('/')}/{rel}")
-        else:
+        elif os.path.isfile(p):
             print(f"{sha256_file(p)}  {p}")
+        else:
+            print(f"MISSING  {p}")
 
 
 def main():

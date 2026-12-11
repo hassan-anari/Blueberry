@@ -897,6 +897,10 @@ static int selftest_nshots = (int)(sizeof selftest_shots_default / sizeof selfte
 #define SELFTEST_SETTLE 45     /* frames per state: gliding highlights and fades settle */
 typedef struct selftest_cap { char dir[400]; FILE *manifest; int shot, frame, saved, walking, walk_frames, uia_run, uia_pass; ULONGLONG walk_t0; } selftest_cap;
 int bb_uia_walk_start(void *hwnd, const char *tsv_path);   /* bb_uia_selftest_win32.c */
+int bb_uia_walk_start_invoke(void *hwnd, const char *tsv_path, const char *invoke_name);
+static const char *const *selftest_invoke;   /* PH03-W06-I01 opt-in, parallel to selftest_shots; NULL = off */
+static int selftest_ninvoke;
+static const char *shot_invoke(int k) { return selftest_invoke && k >= 0 && k < selftest_ninvoke ? selftest_invoke[k] : NULL; }
 int bb_uia_walk_poll(char *summary, size_t cap);
 
 /* One window subclass for every mode.
@@ -1042,7 +1046,8 @@ static void selftest_step(bb_shell *sh, cui_app *app, selftest_cap *c, int frame
     if (!c->dir[0] || c->shot >= SELFTEST_SHOTS || c->frame != 0) return;
     s = &selftest_shots[c->shot];
     cui_app_set_size(app, s->w, s->h);
-    if (strchr(s->route, '/')) bb_router_navigate_path(&sh->st->router, s->route, &e);
+    if (!s->route) { /* keep the current page: the result of the previous shot's invoked action */ }
+    else if (strchr(s->route, '/')) bb_router_navigate_path(&sh->st->router, s->route, &e);
     else bb_router_navigate_id(&sh->st->router, s->route, NULL, 0, &e);
     bb_theme_cancel(&sh->st->theme);
     bb_theme_set_mode(&sh->st->theme, s->light ? BBF_THEME_LIGHT : BBF_THEME_DARK);
@@ -1105,9 +1110,12 @@ static int selftest_after(bb_shell *sh, cui_app *app, selftest_cap *c) {
         char tsv[520];
         snprintf(tsv, sizeof tsv, "%s/uia_%s_%s-%s%s.tsv", c->dir, s->label ? s->label : s->route, s->fa ? "fa" : "en", s->light ? "light" : "dark",
                  s->jobs ? "_OV-03" : "");
-        if (bb_uia_walk_start(cui_app_native_window(app), tsv)) { c->walking = 1; c->walk_frames = 0; return 0; }
+        if (shot_invoke(c->shot) ? bb_uia_walk_start_invoke(cui_app_native_window(app), tsv, shot_invoke(c->shot))
+                                 : bb_uia_walk_start(cui_app_native_window(app), tsv)) {
+            c->walking = 1; c->walk_frames = 0; return 0;
+        }
         c->uia_run++;
-        fprintf(stdout, "ui selftest uia: %s could not start the client thread FAIL\n", s->route);
+        fprintf(stdout, "ui selftest uia: %s could not start the client thread FAIL\n", s->label ? s->label : s->route ? s->route : "(current)");
     }
     bb_overlay_set(sh, BB_OV_NONE, 0);
     c->shot++;
@@ -1115,6 +1123,15 @@ static int selftest_after(bb_shell *sh, cui_app *app, selftest_cap *c) {
     return c->shot >= SELFTEST_SHOTS;
 }
 #endif
+
+void bb_shell_selftest_invokes(const char *const *invoke, int n) {
+#if defined(BB_UI_WIN32)
+    selftest_invoke = invoke && n > 0 ? invoke : NULL;
+    selftest_ninvoke = invoke && n > 0 ? n : 0;
+#else
+    (void)invoke; (void)n;
+#endif
+}
 
 void bb_shell_selftest_shots(const bb_selftest_shot *shots, int n) {
 #if defined(BB_UI_WIN32)

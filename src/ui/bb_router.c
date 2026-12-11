@@ -16,7 +16,9 @@ static const char *const k_available[] = { "HOME-01", "SET-01", "SET-02", "SET-0
                                             * (bb_shell_content.c); unavailable services are stated on the page */
                                            "PLAN-01", "PLAN-04",
                                            /* PH03-W03-A: Calendar on the canonical calendar_entry model (bb_shell_calendar.c) */
-                                           "PLAN-02" };
+                                           "PLAN-02",
+                                           /* PH03-W06-I01: Plan Builder on the canonical plan + content_item model (bb_shell_plan.c) */
+                                           "PLAN-03" };
 
 const char *bb_router_id(int i) {
     if (i >= 0 && i < BB_SCREEN_COUNT) return bb_gen_screens[i].id;

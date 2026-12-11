@@ -34,11 +34,11 @@ int main(void) {
     }
     /* honest availability: Overview, General & appearance, Packages & resources and Updates & diagnostics (pages that
      * state when their service is unavailable), search, job center, resource install and the internal showcase */
-    CHECK_EQ_INT(avail, 14);   /* Phase 03: + AUTH-01, AUTH-02, AUTH-03; PH03-W01: + PLAN-01, PLAN-04; PH03-W03-A: + PLAN-02 */
+    CHECK_EQ_INT(avail, 15);   /* Phase 03: + AUTH-01, AUTH-02, AUTH-03; PH03-W01: + PLAN-01, PLAN-04; PH03-W03-A: + PLAN-02; PH03-W06-I01: + PLAN-03 */
     CHECK_EQ_INT(r.state[bb_router_find_id("PLAN-01")], BBF_ROUTE_AVAILABLE);
     CHECK_EQ_INT(r.state[bb_router_find_id("PLAN-04")], BBF_ROUTE_AVAILABLE);
     CHECK_EQ_INT(r.state[bb_router_find_id("PLAN-02")], BBF_ROUTE_AVAILABLE);   /* PH03-W03-A Calendar */
-    CHECK_EQ_INT(r.state[bb_router_find_id("PLAN-03")], BBF_ROUTE_NOT_IMPLEMENTED);   /* Plan Builder: follow-up work */
+    CHECK_EQ_INT(r.state[bb_router_find_id("PLAN-03")], BBF_ROUTE_AVAILABLE);   /* PH03-W06-I01 Plan Builder */
     CHECK_EQ_INT(r.state[bb_router_find_id("SET-02")], BBF_ROUTE_AVAILABLE);
     CHECK_EQ_INT(r.state[bb_router_find_id("SET-05")], BBF_ROUTE_AVAILABLE);
     CHECK_EQ_INT(r.state[bb_router_find_id("OV-05")], BBF_ROUTE_AVAILABLE);

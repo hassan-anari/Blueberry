@@ -9,6 +9,7 @@
  * composition is reused as product UI. */
 #include "bb_shell_priv.h"
 #include "bb_shell_calendar.h"   /* PH03-W03-A PLAN-02 */
+#include "bb_shell_plan.h"       /* PH03-W06-I01 PLAN-03 */
 #include "bb_ui_kit.h"
 #include <cui/cui_render.h>
 #if defined(BB_UI_WIN32)
@@ -444,6 +445,7 @@ static void topbar(bb_shell *sh) {
             if (cs[0]) sub = cs;
         }
         if (avail && bb_calendar_header(sh, loc->index, cs, sizeof cs) && cs[0]) sub = cs;   /* PH03-W03-A */
+        if (avail && bb_plan_header(sh, loc->index, cs, sizeof cs) && cs[0]) sub = cs;       /* PH03-W06-I01 */
     }
     cui_row(ui, .height = CUI_PX(74), .width = CUI_FILL, .pad_x = 22, .gap = 10, .align = CUI_ALIGN_CENTER, .id = "topbar") {
         bb_back_control(sh);
@@ -592,6 +594,7 @@ static void content(bb_shell *sh) {
             else if (sh->st->router.state[i] == BBF_ROUTE_AVAILABLE && !strcmp(bb_router_id(i), "PLAN-01")) bb_view_board(sh);
             else if (sh->st->router.state[i] == BBF_ROUTE_AVAILABLE && !strcmp(bb_router_id(i), "PLAN-04")) bb_view_content(sh);
             else if (sh->st->router.state[i] == BBF_ROUTE_AVAILABLE && !strcmp(bb_router_id(i), "PLAN-02")) bb_view_calendar(sh);
+            else if (sh->st->router.state[i] == BBF_ROUTE_AVAILABLE && !strcmp(bb_router_id(i), "PLAN-03")) bb_view_plan(sh);
             else if (sh->st->router.state[i] == BBF_ROUTE_AVAILABLE && !strcmp(bb_router_id(i), "AUTH-01")) bb_view_account(sh);
             else if (sh->st->router.state[i] == BBF_ROUTE_AVAILABLE && !strcmp(bb_router_id(i), "AUTH-02")) bb_view_recovery(sh);
             else if (sh->st->router.state[i] == BBF_ROUTE_AVAILABLE && !strncmp(bb_router_id(i), "SET-0", 5)) bb_view_settings(sh);

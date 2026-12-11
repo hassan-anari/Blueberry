@@ -1,0 +1,533 @@
+/* PH03-W06-I01 — PLAN-03 Plan Builder on the REAL C storage (headless shell, no fixture service, no mocks). The page's
+ * own paths are used: pointer clicks on the real controls ("Apply plan", "Save plan", "Approve plan", the created-id
+ * link) and the bb_plan_t_* hooks that call exactly what those controls call. Other-writer changes are labelled storage
+ * calls. Every "nothing written" claim is checked on storage directly. Output: PNG evidence in $BB_UI_EVIDENCE
+ * (W06_*.png), EN/FA x Dark/Light at 1600x1000 and 1280x720.
+ *  P01 the page opens on a never-linked workspace: system time zone (OD-PL-01), defaults, horizons week / 30 days /
+ *      custom (validated: end < start, > 92 days), typed blocked dates (OD-PL-03) validated and skipped by the slots
+ *  P02 preview diff vs the board: new / conflict (title already on the board, empty title) with reasons; counts match an
+ *      independent count of publishing days minus blocked days
+ *  P03 save the plan (plan entity, exact base) -> approve exactly that revision (OD-PL-02, unlinked)
+ *  P04 ONE "Apply plan" (pointer click): every selected row created as planned (draft r1 + planned r2), the plan record
+ *      gets the items, the approval is reused and becomes stale on the new revision; created ids listed; the link opens
+ *      PLAN-04 on the exact UUID
+ *  P05 re-preview: applied slots are Unchanged (never replaced); the duplicate-title conflict, when selected, adds a
+ *      separate item and leaves the existing one untouched
+ *  P06 stale preconditions: another writer changes an item the preview shows -> nothing written, preview re-read with
+ *      the reason (stale_base); a stored item on a newly blocked date is a Conflict, kept
+ *  P07 time zone unavailable -> nothing written (no guessed UTC)
+ *  P08 linked workspace: unknown authority -> read only, apply refused by storage (permission_unknown), nothing written;
+ *      verified editor -> applies; plan approval unavailable (OD-PL-04)
+ *  P09 FA/EN x Dark/Light screenshots, 1600x1000 and 1280x720 */
+#include "bb_ui_testkit.h"
+#include "bb_content.h"
+#include "bb_plan.h"
+#include "bb_calendar.h"
+#include "bb_shell_plan.h"
+#include "bb_services.h"
+#include "bbf_check.h"
+#include "bbf/bbf_platform.h"
+#include "bbf/bbf_storage.h"
+#include "bbf/bbf_storage_sync.h"
+#include "bbf/bbf_content_policy.h"
+#include "bbf/bbf_content_batch.h"
+#include <cJSON.h>
+#include <stdio.h>
+#include <stdlib.h>
+#if defined(_WIN32)
+#include <direct.h>
+#define MKDIR(p) _mkdir(p)
+#else
+#include <sys/stat.h>
+#define MKDIR(p) mkdir(p, 0755)
+#endif
+#ifndef BB_TEST_WORK_DIR
+#define BB_TEST_WORK_DIR "."
+#endif
+#ifndef BB_UI_EVIDENCE
+#define BB_UI_EVIDENCE "."
+#endif
+#define ACC "1e2f3a4b-5c6d-4e1f-9a2b-3c4d5e6f7a8b"
+#define TEN "2f3a4b5c-6d7e-4f2a-8b3c-4d5e6f7a8b9c"
+#define DEV "0d1e2f3a-4b5c-4d0e-8f1a-2b3c4d5e6f7a"
+
+static int snap(bb_shell *sh, const char *name) {
+    char path[512];
+    snprintf(path, sizeof path, "%s/W06_%s.png", BB_UI_EVIDENCE, name);
+    return bb_shell_write_png(sh, path);
+}
+static void go(bb_shell *sh, bb_ui_state *st, const char *path) {
+    bbf_error e;
+    bb_router_navigate_path(&st->router, path, &e);
+    tk_frames(sh, 6);
+}
+static int tree_has(bb_shell *sh, const char *needle) {
+    const cui_a11y_tree *t = cui_a11y_tree_get(tk_ui(sh));
+    int i;
+    for (i = 0; t && i < t->count; i++) {
+        if (t->nodes[i].rect.w <= 0) continue;
+        if (t->nodes[i].name && strstr(t->nodes[i].name, needle)) return 1;
+        if (t->nodes[i].value && strstr(t->nodes[i].value, needle)) return 1;
+    }
+    return 0;
+}
+static unsigned state_of(bb_shell *sh, const char *name) {
+    const cui_a11y_tree *t = cui_a11y_tree_get(tk_ui(sh));
+    int i = tk_find(sh, name, NULL);
+    return i >= 0 ? t->nodes[i].state : 0xFFFFFFFFu;
+}
+static void set_look(bb_ui_state *st, int fa, int light) {
+    bb_theme_cancel(&st->theme);
+    bb_theme_set_mode(&st->theme, light ? BBF_THEME_LIGHT : BBF_THEME_DARK);
+    bb_ui_state_apply_theme(st, NULL);
+    bb_ui_state_set_locale(st, fa ? BBF_LOCALE_FA : BBF_LOCALE_EN);
+}
+static void bump(bbf_ui_context *ctx) { ctx->generation++; }
+
+/* storage facts, read directly */
+static int count_kind(bbf_store *s, const bbf_scope *sc, const char *kind) {
+    bbf_error e;
+    char *j = bbf_entity_list_json(s, sc, kind, 0, &e);
+    cJSON *a = j ? cJSON_Parse(j) : NULL;
+    int n = a ? cJSON_GetArraySize(a) : -1;
+    cJSON_Delete(a);
+    bbf_free(j);
+    return n;
+}
+static long long head(bbf_store *s, const bbf_scope *sc, const char *kind, const char *id, char sha[65], char *stage, char *title) {
+    bbf_error e;
+    char *j = bbf_entity_get_json(s, sc, kind, id, &e);
+    cJSON *o = j ? cJSON_Parse(j) : NULL, *d = o ? cJSON_GetObjectItem(o, "data") : NULL;
+    long long rev = -1;
+    if (o) {
+        cJSON *r = cJSON_GetObjectItem(o, "rev"), *h = cJSON_GetObjectItem(o, "sha256"), *st = cJSON_GetObjectItem(d, "stage"), *t = cJSON_GetObjectItem(d, "title");
+        rev = cJSON_IsNumber(r) ? (long long)r->valuedouble : -1;
+        if (sha) bbf_strlcpy(sha, cJSON_IsString(h) ? h->valuestring : "", 65);
+        if (stage) bbf_strlcpy(stage, cJSON_IsString(st) ? st->valuestring : "", 32);
+        if (title) bbf_strlcpy(title, cJSON_IsString(t) ? t->valuestring : "", 200);
+    }
+    cJSON_Delete(o);
+    bbf_free(j);
+    return rev;
+}
+/* the only plan of the scope: id, rev and its items count */
+static long long the_plan(bbf_store *s, const bbf_scope *sc, char id[37], int *nitems, char *zone) {
+    bbf_error e;
+    char *j = bbf_entity_list_json(s, sc, "plan", 0, &e);
+    cJSON *a = j ? cJSON_Parse(j) : NULL, *p = cJSON_GetArrayItem(a, 0);
+    long long rev = -1;
+    id[0] = 0;
+    if (nitems) *nitems = -1;
+    if (p) {
+        cJSON *d = cJSON_GetObjectItem(p, "data");
+        bbf_strlcpy(id, cJSON_GetObjectItem(p, "id")->valuestring, 37);
+        rev = (long long)cJSON_GetObjectItem(p, "rev")->valuedouble;
+        if (nitems) *nitems = cJSON_GetArraySize(cJSON_GetObjectItem(d, "items"));
+        if (zone) bbf_strlcpy(zone, cJSON_GetObjectItem(cJSON_GetObjectItem(d, "horizon"), "time_zone")->valuestring, 72);
+    }
+    cJSON_Delete(a);
+    bbf_free(j);
+    return rev;
+}
+static int create_item(bbf_store *s, const bbf_scope *sc, const char *title, char id[37]) {   /* labelled other writer */
+    bbf_error e;
+    bbf_rev_ref r;
+    char op[37], d[400];
+    snprintf(d, sizeof d, "{\"title\":\"%s\",\"stage\":\"draft\",\"format\":\"carousel\"}", title);
+    BBF_STRUCT_INIT_HEADER(r, bbf_rev_ref, 1);
+    return bbf_entity_create(s, sc, "content_item", NULL, d, id, &r, op, &e);
+}
+static int other_title(bbf_store *s, const bbf_scope *sc, const char *id, const char *title) {   /* labelled other writer */
+    char sha[65], stage[32], data[600], op[37];
+    bbf_rev_ref ref;
+    bbf_error e;
+    long long rev = head(s, sc, "content_item", id, sha, stage, NULL);
+    snprintf(data, sizeof data, "{\"title\":\"%s\",\"stage\":\"%s\",\"format\":\"reel\"}", title, stage);
+    BBF_STRUCT_INIT_HEADER(ref, bbf_rev_ref, 1);
+    return bbf_entity_update(s, sc, "content_item", id, rev, sha, data, &ref, op, &e);
+}
+/* independent count: publishing days (mask, bit 0 = Monday) in [a, b] not inside any blocked range */
+static int expect_slots(int a, int b, unsigned mask, const int *bs, const int *be, int nb, int *skipped) {
+    int d, n = 0, k;
+    *skipped = 0;
+    for (d = a; d <= b; d++) {
+        int blocked = 0;
+        if (!(mask & (1u << bb_weekday(d)))) continue;
+        for (k = 0; k < nb; k++) if (d >= bs[k] && d <= be[k]) blocked = 1;
+        if (blocked) (*skipped)++; else n++;
+    }
+    return n;
+}
+static int day(const char *s) { int d = 0; bb_cal_date_parse(s, &d); return d; }
+/* the composition root's read-only workspace operations, so the shell shows the open workspace and brand by name */
+#include "bbf/bbf_ui.h"
+typedef struct ws_user { const bbf_store_config *cfg; bbf_store *ws; } ws_user;
+static char *ws_list(void *user, bbf_error *err) { return bbf_store_list_workspaces_json(((ws_user *)user)->cfg, err); }
+static char *ws_brands(void *user, bbf_error *err) { return bbf_brand_list_json(((ws_user *)user)->ws, err); }
+static void ws_ops(bbf_ui_context *ctx, const bbf_store_config *cfg, bbf_store *ws) {
+    static bbf_ui_workspace_ops o;
+    static ws_user u;
+    memset(&o, 0, sizeof o);
+    BBF_STRUCT_INIT_HEADER(o, bbf_ui_workspace_ops, 1);
+    u.cfg = cfg;
+    u.ws = ws;
+    o.user = &u;
+    o.list_json = ws_list;
+    o.brands_json = ws_brands;
+    ctx->workspace_ops = &o;
+}
+
+int main(void) {
+    bbf_error e;
+    bb_ui_state st;
+    bb_shell *sh;
+    bbf_ui_services svc;
+    bbf_ui_context ctx;
+    bbf_paths p;
+    bbf_store_config sc;
+    bbf_store *wa, *wl;
+    bbf_scope s1, sl;
+    char root[600], wsa[37], wsl[37], a1[37], l1[37], tea[37], gear[37], plan[37], zone[72], why[32], id0[37], sha[65], stage[32], title[200];
+    int nn, nu, nc, ns, nsk, n_items, n_plan_items, fa, light, k, i;
+    const unsigned MASK = (1u << 0) | (1u << 2) | (1u << 3) | (1u << 5);   /* Mon Wed Thu Sat */
+    long long prev;
+
+    setvbuf(stdout, NULL, _IONBF, 0);
+    MKDIR(BB_UI_EVIDENCE);
+    bbf_platform_init(NULL);
+    snprintf(root, sizeof root, "%s/ui-plan-w06-%lld", BB_TEST_WORK_DIR, (long long)bbf_unix_ms());
+    CHECK(bbf_mkdirs(root) == BBF_OK);
+    CHECK(bbf_paths_init(&p, root, &e) == BBF_OK);
+    BBF_STRUCT_INIT_HEADER(sc, bbf_store_config, 1);
+    sc.user_root = bbf_root(&p, BBF_ROOT_USER);
+    sc.backups_root = bbf_root(&p, BBF_ROOT_BACKUPS);
+    sc.temp_root = bbf_root(&p, BBF_ROOT_TEMP);
+    BBF_STRUCT_INIT_HEADER(ctx, bbf_ui_context, 1);
+    ctx.generation = 1;
+    BBF_STRUCT_INIT_HEADER(svc, bbf_ui_services, 1);
+    svc.context = &ctx;
+    bb_ui_state_init(&st, &svc, BBF_LOCALE_EN);
+    st.reduce_motion = 1;
+    st.reduce_motion_follow_os = 0;
+    sh = bb_shell_create_headless(&st, 1600, 1000, 1.0f, &e);
+    CHECK(sh != NULL);
+    if (!sh) return CHECK_DONE("test_ui_plan_w06");
+    cui_a11y_enable(tk_ui(sh), true);
+    bb_services_bind(&ctx);
+
+    /* ---- OD-PL-01: the system zone, never a guess */
+    {
+        int rc = bb_plan_system_zone(zone, why);
+        printf("EVIDENCE W06-TZ system zone rc=%s zone=%s why=%s\n", bbf_status_name(rc), zone, why);
+        CHECK(rc == BBF_OK ? bb_plan_zone_valid(zone) : (zone[0] == 0 && why[0] != 0));
+        CHECK(bb_plan_zone_valid("Asia/Tehran") && bb_plan_zone_valid("UTC") && bb_plan_zone_valid("America/Argentina/Buenos_Aires"));
+        CHECK(!bb_plan_zone_valid("EST5EDT") && !bb_plan_zone_valid("Etc/Unknown") && !bb_plan_zone_valid("") && !bb_plan_zone_valid("asia/tehran") &&
+              !bb_plan_zone_valid("Asia/") && !bb_plan_zone_valid("+03:30"));
+        if (rc != BBF_OK) bb_plan_set_zone_override("Asia/Tehran");   /* labelled: a host without a resolvable zone */
+    }
+
+    CHECK_EQ_INT(bbf_store_create_workspace(&sc, "Kooch Travel Studio", wsa, &e), BBF_OK);
+    wa = bbf_store_open(&sc, wsa, &e);
+    CHECK(wa != NULL);
+    if (!wa) return CHECK_DONE("test_ui_plan_w06");
+    CHECK_EQ_INT(bbf_brand_create(wa, "Kooch Travel", "fa", a1, &e), BBF_OK);
+    CHECK_EQ_INT(bbf_scope_for(wa, a1, &s1, &e), BBF_OK);
+    ctx.workspace = wa;
+    ctx.scope = s1;
+    ws_ops(&ctx, &sc, wa);
+    bump(&ctx);
+    /* the board already holds two items (labelled other writer) */
+    CHECK_EQ_INT(create_item(wa, &s1, "Saffron tea ritual", tea), BBF_OK);
+    CHECK_EQ_INT(create_item(wa, &s1, "Gear check in 60 seconds", gear), BBF_OK);
+    bb_plan_t_reset();
+    go(sh, &st, "home");
+    go(sh, &st, "work/plan");
+
+    /* ---- P01 page, defaults, horizons, blocked dates */
+    CHECK(tree_has(sh, bb_t(sh, "pb.proposed")) && tree_has(sh, bb_t(sh, "pb.apply")));
+    CHECK(bb_plan_t_writable());
+    CHECK(!(state_of(sh, bb_t(sh, "pb.apply")) & CUI_A11Y_DISABLED));   /* defaults: 30 days from today, Mon/Wed/Thu/Sat */
+    CHECK(state_of(sh, bb_t(sh, "pb.approve")) & CUI_A11Y_DISABLED);   /* nothing saved yet */
+    bb_plan_t_horizon(BB_HZ_WEEK, "2026-12-09", NULL);
+    tk_frames(sh, 2);
+    bb_plan_t_counts(&nn, &nu, &nc, &ns, &nsk);
+    CHECK(nn == 4 && nu == 0 && nc == 0 && ns == 4);                    /* Wed 9, Thu 10, Sat 12, Mon 14 */
+    bb_plan_t_horizon(BB_HZ_CUSTOM, "2026-12-09", "2026-12-01");
+    tk_frames(sh, 2);
+    CHECK(tree_has(sh, bb_t(sh, "pb.pv.range")));
+    CHECK(state_of(sh, bb_t(sh, "pb.apply")) & CUI_A11Y_DISABLED);
+    CHECK(bb_plan_t_apply(sh) == BBF_E_ARG && count_kind(wa, &s1, "content_item") == 2);
+    bb_plan_t_horizon(BB_HZ_CUSTOM, "2026-12-09", "2027-03-20");          /* 102 days */
+    tk_frames(sh, 2);
+    CHECK(tree_has(sh, bb_t(sh, "pb.pv.too_long")));
+    CHECK(bb_plan_t_apply(sh) == BBF_E_ARG && count_kind(wa, &s1, "content_item") == 2);
+    bb_plan_t_horizon(BB_HZ_30, "2026-12-09", NULL);                       /* 9 Dec 2026 - 7 Jan 2027 */
+    bb_plan_t_days(MASK);
+    CHECK_EQ_INT(bb_plan_t_add_blocked(sh, "2026-12-28", "2026-12-30", BB_BLK_CREW, "Reza"), BB_PV_OK);
+    CHECK_EQ_INT(bb_plan_t_add_blocked(sh, "2026-12-21", NULL, BB_BLK_HOLIDAY, "\xD8\xB4\xD8\xA8 \xDB\x8C\xD9\x84\xD8\xAF\xD8\xA7"), BB_PV_OK);
+    CHECK_EQ_INT(bb_plan_t_add_blocked(sh, "2026-12-30", "2026-12-28", BB_BLK_OTHER, NULL), BB_PV_RANGE);
+    CHECK_EQ_INT(bb_plan_t_add_blocked(sh, "2026-12-31", NULL, BB_BLK_COUNT, NULL), BB_PV_KIND);
+    CHECK_EQ_INT(bb_plan_t_add_blocked(sh, "not a date", NULL, BB_BLK_OTHER, NULL), BB_PV_RANGE);
+    CHECK_EQ_INT(bb_plan_t_add_blocked(sh, "\xDB\xB2\xDB\xB0\xDB\xB2\xDB\xB7-01-01", NULL, BB_BLK_DAY_OFF, NULL), BB_PV_OK);   /* Persian digits */
+    CHECK_EQ_INT(bb_plan_t_remove_blocked(2), BBF_OK);                     /* the 2027-01-01 day off again */
+    {
+        char longnote[1000];
+        memset(longnote, 'x', 300);
+        longnote[300] = 0;
+        CHECK_EQ_INT(bb_plan_t_add_blocked(sh, "2027-01-02", NULL, BB_BLK_OTHER, longnote), BB_PV_NOTE);
+    }
+    tk_frames(sh, 3);
+    CHECK(tree_has(sh, bb_t(sh, "pb.blk.crew_unavailable")) && tree_has(sh, "Reza"));
+    printf("W06-P01 done\n");
+
+    /* ---- P02 preview diff */
+    {
+        int bs[2], be[2], want, wsk;
+        bs[0] = day("2026-12-28"); be[0] = day("2026-12-30"); bs[1] = be[1] = day("2026-12-21");
+        want = expect_slots(day("2026-12-09"), day("2027-01-07"), MASK, bs, be, 2, &wsk);
+        CHECK_EQ_INT(bb_plan_t_set_title("2026-12-12", "Saffron tea ritual"), BBF_OK);     /* a title already on the board */
+        CHECK_EQ_INT(bb_plan_t_set_title("2026-12-14", ""), BBF_OK);                       /* emptied */
+        CHECK_EQ_INT(bb_plan_t_set_title("2026-12-10", "Forest Walk"), BBF_OK);
+        CHECK_EQ_INT(bb_plan_t_set_title("2026-12-17", "\xDB\x8C\xD9\x84\xD8\xAF\xD8\xA7: \xD9\x85\xDB\x8C\xD8\xB2 \xDA\x86\xD8\xA7\xDB\x8C"), BBF_OK);
+        tk_frames(sh, 3);
+        bb_plan_t_counts(&nn, &nu, &nc, &ns, &nsk);
+        printf("EVIDENCE W06-P02 preview new=%d unchanged=%d conflicts=%d selected=%d skipped=%d (independent: slots=%d skipped=%d)\n", nn, nu, nc, ns,
+               nsk, want, wsk);
+        CHECK(nn + nc == want && nu == 0 && nc == 2 && ns == want - 2 && nsk == wsk && wsk == 3);   /* Mon 21, Mon 28, Wed 30 */
+        {
+            int kind, reason;
+            CHECK(bb_plan_t_row("2026-12-12", &kind, &reason) == 0 && kind == BB_ROW_CONFLICT && reason == BB_RC_TITLE_DUP);
+            CHECK(bb_plan_t_row("2026-12-14", &kind, &reason) == 0 && kind == BB_ROW_CONFLICT && reason == BB_RC_TITLE_INVALID);
+            CHECK(bb_plan_t_row("2026-12-10", &kind, &reason) == 0 && kind == BB_ROW_NEW);
+            CHECK(bb_plan_t_row("2026-12-21", &kind, &reason) != 0);   /* blocked (holiday): no slot */
+            CHECK(bb_plan_t_row("2026-12-28", &kind, &reason) != 0);   /* blocked (crew): no slot */
+        }
+        CHECK(tree_has(sh, bb_t(sh, "pb.badge.conflict")) && tree_has(sh, "Forest Walk"));
+        n_items = want - 2;
+    }
+    snap(sh, "PLAN-03_preview_en-dark_1600x1000");
+    printf("W06-P02 done\n");
+
+    /* ---- P03 save + exact local approval */
+    CHECK(tk_click(sh, bb_t(sh, "pb.save")));
+    tk_frames(sh, 3);
+    prev = the_plan(wa, &s1, plan, &n_plan_items, zone);
+    CHECK(prev == 1 && n_plan_items == 0 && bb_plan_zone_valid(zone));
+    printf("EVIDENCE W06-P03 plan saved %s rev %lld zone %s\n", plan, prev, zone);
+    CHECK(!bb_plan_t_dirty());
+    CHECK(!(state_of(sh, bb_t(sh, "pb.approve")) & CUI_A11Y_DISABLED));
+    CHECK(tk_click(sh, bb_t(sh, "pb.approve")));
+    tk_frames(sh, 3);
+    CHECK(bb_plan_t_approval_effective());
+    CHECK(tree_has(sh, bb_t(sh, "pb.apply_reuses")));
+    CHECK(count_kind(wa, &s1, "approval") == 1);
+    printf("W06-P03 done\n");
+
+    /* ---- P04 ONE Apply plan (pointer) */
+    {
+        int before = count_kind(wa, &s1, "content_item");
+        CHECK(tk_click(sh, bb_t(sh, "pb.apply")));
+        tk_frames(sh, 4);
+        printf("EVIDENCE W06-P04 %s\n", bb_plan_t_message());
+        CHECK_EQ_INT(count_kind(wa, &s1, "content_item"), before + n_items);
+        CHECK(the_plan(wa, &s1, plan, &n_plan_items, NULL) == 2 && n_plan_items == n_items);
+        for (i = 0; i < n_items; i++) {
+            CHECK_EQ_INT(bb_plan_t_created(i, id0), BBF_OK);
+            CHECK(bb_uuid_valid(id0));
+            CHECK(head(wa, &s1, "content_item", id0, NULL, stage, NULL) == 2 && !strcmp(stage, "planned"));
+        }
+        CHECK(bb_plan_t_created(n_items, id0) != BBF_OK);
+        CHECK(!bb_plan_t_approval_effective());   /* the applied plan revision is new: the r1 approval is stale, kept */
+        CHECK(tree_has(sh, bb_t(sh, "pb.created")) && tree_has(sh, "Forest Walk"));
+        snap(sh, "PLAN-03_applied_en-dark_1600x1000");
+        /* the created-id link opens PLAN-04 on the exact UUID */
+        CHECK_EQ_INT(bb_plan_t_created(0, id0), BBF_OK);
+        CHECK(tree_has(sh, id0));
+        {
+            char nm[300], t0[200];
+            head(wa, &s1, "content_item", id0, NULL, NULL, t0);
+            snprintf(nm, sizeof nm, "%s", bb_t(sh, "pb.open_item"));
+            {   /* "Open %s" with the title */
+                char *ps = strstr(nm, "%s");
+                char full[400];
+                if (ps) { *ps = 0; snprintf(full, sizeof full, "%s%s%s", nm, t0, ps + 2); } else snprintf(full, sizeof full, "%s", nm);
+                CHECK(tk_click(sh, full));
+            }
+            tk_frames(sh, 6);
+            {
+                const bb_location *loc = bb_router_current(&st.router);
+                CHECK(!strcmp(bb_router_id(loc->index), "PLAN-04") && loc->nparams == 1 && !strcmp(loc->val[0], id0));
+                CHECK(tree_has(sh, t0));
+            }
+        }
+        go(sh, &st, "work/plan");
+    }
+    printf("W06-P04 done\n");
+
+    /* ---- P05 re-preview: unchanged, never replaced; the duplicate added only by explicit selection */
+    tk_frames(sh, 3);
+    bb_plan_t_counts(&nn, &nu, &nc, &ns, &nsk);
+    printf("EVIDENCE W06-P05 re-preview new=%d unchanged=%d conflicts=%d selected=%d\n", nn, nu, nc, ns);
+    CHECK(nu == n_items && ns == 0);
+    CHECK(state_of(sh, bb_t(sh, "pb.apply")) & CUI_A11Y_DISABLED);
+    {
+        long long tea_rev = head(wa, &s1, "content_item", tea, sha, NULL, NULL);
+        int kind, reason, before = count_kind(wa, &s1, "content_item");
+        CHECK(bb_plan_t_row("2026-12-12", &kind, &reason) == 0 && kind == BB_ROW_CONFLICT && reason == BB_RC_TITLE_DUP);
+        CHECK_EQ_INT(bb_plan_t_select("2026-12-12", 1), BBF_OK);
+        CHECK_EQ_INT(bb_plan_t_apply(sh), BBF_OK);
+        CHECK_EQ_INT(count_kind(wa, &s1, "content_item"), before + 1);
+        CHECK(head(wa, &s1, "content_item", tea, NULL, NULL, NULL) == tea_rev);   /* the existing item is untouched */
+    }
+    printf("W06-P05 done\n");
+
+    /* ---- P06 stale preconditions + a stored item on a newly blocked date */
+    {
+        int before = count_kind(wa, &s1, "content_item"), kind, reason, pi_before;
+        long long prev_rev = the_plan(wa, &s1, plan, &pi_before, NULL);
+        CHECK_EQ_INT(bb_plan_t_created(0, id0), BBF_OK);   /* "Forest Walk" slot of the dup run? the first created id of the last run */
+        bb_plan_t_horizon(BB_HZ_CUSTOM, "2026-12-09", "2027-01-20");      /* extend: new slots after 7 Jan */
+        CHECK_EQ_INT(bb_plan_t_add_blocked(sh, "2026-12-10", NULL, BB_BLK_EQUIPMENT, "drone"), BB_PV_OK);
+        tk_frames(sh, 3);
+        CHECK(bb_plan_t_row("2026-12-10", &kind, &reason) == 0 && kind == BB_ROW_CONFLICT && reason == BB_RC_BLOCKED);
+        bb_plan_t_counts(&nn, &nu, &nc, &ns, &nsk);
+        CHECK(ns > 0);
+        {   /* another writer changes an item the preview shows (no frame: the page still shows the old head) */
+            char fw[37];
+            int found = 0;
+            char *j = bbf_entity_list_json(wa, &s1, "content_item", 0, &e);
+            cJSON *a = cJSON_Parse(j), *it;
+            cJSON_ArrayForEach(it, a) {
+                const char *t = cJSON_GetObjectItem(cJSON_GetObjectItem(it, "data"), "title")->valuestring;
+                if (!strcmp(t, "Forest Walk")) { bbf_strlcpy(fw, cJSON_GetObjectItem(it, "id")->valuestring, sizeof fw); found = 1; }
+            }
+            cJSON_Delete(a);
+            bbf_free(j);
+            CHECK(found);
+            if (found) CHECK_EQ_INT(other_title(wa, &s1, fw, "Forest Walk (v2)"), BBF_OK);
+            before = count_kind(wa, &s1, "content_item");
+            CHECK(bb_plan_t_apply(sh) == BBF_E_CONFLICT);
+            CHECK(!strcmp(bb_plan_t_refusal(), "stale_base"));
+            CHECK_EQ_INT(count_kind(wa, &s1, "content_item"), before);              /* nothing written */
+            CHECK(the_plan(wa, &s1, plan, &n_plan_items, NULL) == prev_rev && n_plan_items == pi_before);
+            printf("EVIDENCE W06-P06 stale refused: %s\n", bb_plan_t_message());
+            tk_frames(sh, 3);
+            CHECK(tree_has(sh, "Forest Walk (v2)"));                               /* the preview was re-read */
+            CHECK(tree_has(sh, bb_t(sh, "pb.why.stale_base")));
+            snap(sh, "PLAN-03_stale-refused_en-dark_1600x1000");
+            CHECK_EQ_INT(bb_plan_t_apply(sh), BBF_OK);                             /* recovery: on the live state */
+            CHECK(count_kind(wa, &s1, "content_item") > before);
+            CHECK(head(wa, &s1, "content_item", fw, NULL, NULL, title) > 0 && !strcmp(title, "Forest Walk (v2)"));   /* kept, not replaced */
+        }
+    }
+    printf("W06-P06 done\n");
+
+    /* ---- P07 time zone unavailable: nothing written */
+    {
+        int before = count_kind(wa, &s1, "content_item"), pi;
+        long long pr = the_plan(wa, &s1, plan, &pi, NULL);
+        bb_plan_t_horizon(BB_HZ_CUSTOM, "2026-12-09", "2027-01-31");
+        bb_plan_set_zone_override("EST5EDT");   /* labelled: a zone that is not a validated IANA id */
+        go(sh, &st, "home");
+        go(sh, &st, "work/plan");
+        CHECK(tree_has(sh, bb_t(sh, "pb.zone_unavailable")));
+        CHECK(state_of(sh, bb_t(sh, "pb.apply")) & CUI_A11Y_DISABLED);
+        CHECK(bb_plan_t_apply(sh) == BBF_E_UNAVAILABLE && !strcmp(bb_plan_t_refusal(), "time_zone_unavailable"));
+        CHECK(count_kind(wa, &s1, "content_item") == before && the_plan(wa, &s1, plan, &pi, NULL) == pr);
+        bb_plan_set_zone_override(NULL);
+        {
+            int rc = bb_plan_system_zone(zone, why);
+            if (rc != BBF_OK) bb_plan_set_zone_override("Asia/Tehran");
+        }
+    }
+    printf("W06-P07 done\n");
+
+    /* ---- P09 looks: FA/EN x Dark/Light, 1600x1000 and 1280x720 (populated, real storage) */
+    go(sh, &st, "home");
+    go(sh, &st, "work/plan");
+    for (fa = 0; fa < 2; fa++)
+        for (light = 0; light < 2; light++) {
+            char n[96];
+            set_look(&st, fa, light);
+            tk_frames(sh, 4);
+            snprintf(n, sizeof n, "PLAN-03_populated_%s-%s_1600x1000", fa ? "fa" : "en", light ? "light" : "dark");
+            CHECK_EQ_INT(snap(sh, n), BBF_OK);
+            if (fa) CHECK(tree_has(sh, bb_t(sh, "pb.apply")) && bb_text_has_rtl(bb_t(sh, "pb.apply")));
+        }
+    bb_shell_resize(sh, 1280, 720, 1.0f);
+    for (k = 0; k < 2; k++) {
+        char n[96];
+        set_look(&st, k, k);
+        tk_frames(sh, 4);
+        snprintf(n, sizeof n, "PLAN-03_populated_%s-%s_1280x720", k ? "fa" : "en", k ? "light" : "dark");
+        CHECK_EQ_INT(snap(sh, n), BBF_OK);
+        if (!tree_has(sh, bb_t(sh, "pb.apply"))) {
+            const cui_a11y_tree *t = cui_a11y_tree_get(tk_ui(sh));
+            int q;
+            for (q = 0; t && q < t->count; q++)
+                if (t->nodes[q].name && t->nodes[q].role == CUI_A11Y_BUTTON) printf("DBG node %s w=%.0f\n", t->nodes[q].name, t->nodes[q].rect.w);
+            printf("DBG count=%d\n", t ? t->count : -1);
+        }
+        CHECK(tree_has(sh, bb_t(sh, "pb.apply")));
+    }
+    bb_shell_resize(sh, 1600, 1000, 1.0f);
+    set_look(&st, 0, 0);
+    tk_frames(sh, 3);
+    printf("W06-P09 done\n");
+
+    /* ---- P08 linked workspace */
+    CHECK_EQ_INT(bbf_store_create_workspace(&sc, "Shared Studio", wsl, &e), BBF_OK);
+    wl = bbf_store_open(&sc, wsl, &e);
+    CHECK(wl != NULL);
+    if (!wl) return CHECK_DONE("test_ui_plan_w06");
+    CHECK_EQ_INT(bbf_brand_create(wl, "Shared Brand", "en", l1, &e), BBF_OK);
+    CHECK_EQ_INT(bbf_scope_for(wl, l1, &sl, &e), BBF_OK);
+    CHECK_EQ_INT(bbf_sync_link(wl, ACC, TEN, DEV, &e), BBF_OK);
+    ctx.workspace = wl;
+    ctx.scope = sl;
+    ws_ops(&ctx, &sc, wl);
+    bump(&ctx);
+    go(sh, &st, "home");
+    go(sh, &st, "work/plan");
+    bb_plan_t_horizon(BB_HZ_WEEK, "2026-12-09", NULL);
+    bb_plan_t_days(MASK);
+    tk_frames(sh, 3);
+    CHECK(!bb_plan_t_writable());
+    CHECK(tree_has(sh, bb_t(sh, "cnt.auth.awaiting_membership")));
+    CHECK(state_of(sh, bb_t(sh, "pb.apply")) & CUI_A11Y_DISABLED);
+    CHECK(bb_plan_t_apply(sh) == BBF_E_FORBIDDEN && !strcmp(bb_plan_t_refusal(), "permission_unknown"));   /* storage refuses */
+    CHECK(count_kind(wl, &sl, "content_item") == 0 && count_kind(wl, &sl, "plan") == 0);
+    snap(sh, "PLAN-03_linked-awaiting_en-dark_1600x1000");
+    CHECK_EQ_INT(bbf_store_set_authority(wl, "editor", 1, ACC, 0, &e), BBF_OK);   /* the composition root's verified /me */
+    go(sh, &st, "home");
+    go(sh, &st, "work/plan");
+    bb_plan_t_horizon(BB_HZ_WEEK, "2026-12-09", NULL);
+    bb_plan_t_days(MASK);
+    tk_frames(sh, 3);
+    CHECK(bb_plan_t_writable());
+    CHECK_EQ_INT(bb_plan_t_apply(sh), BBF_OK);
+    CHECK(count_kind(wl, &sl, "content_item") == 4 && count_kind(wl, &sl, "plan") == 1);
+    tk_frames(sh, 3);
+    CHECK(tree_has(sh, bb_t(sh, "pb.appr.linked")));
+    CHECK(state_of(sh, bb_t(sh, "pb.approve")) & CUI_A11Y_DISABLED);
+    CHECK_EQ_INT(bbf_store_set_authority(wl, "admin", 1, ACC, 0, &e), BBF_OK);   /* a role that may approve: still unavailable */
+    go(sh, &st, "home");
+    go(sh, &st, "work/plan");
+    CHECK(tree_has(sh, bb_t(sh, "pb.appr.linked")));
+    CHECK(state_of(sh, bb_t(sh, "pb.approve")) & CUI_A11Y_DISABLED);
+    CHECK(bb_plan_t_approve(sh) == BBF_E_UNSUPPORTED && !strcmp(bb_plan_t_refusal(), "linked_approval_unavailable"));
+    CHECK(count_kind(wl, &sl, "approval") == 0);
+    snap(sh, "PLAN-03_linked_en-dark_1600x1000");
+    bbf_store_close(wl);
+    printf("W06-P08 done\n");
+
+    ctx.workspace = NULL;
+    bump(&ctx);
+    tk_frames(sh, 2);
+    bb_shell_destroy(sh);
+    bbf_store_close(wa);
+    bb_plan_set_zone_override(NULL);
+    printf("ui_plan_w06=checked real_storage=1 fixture=0 server=none\n");
+    (void)gear;
+    return CHECK_DONE("test_ui_plan_w06");
+}

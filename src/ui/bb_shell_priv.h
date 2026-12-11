@@ -246,6 +246,7 @@ const char *bb_content_save_message(void);      /* the brief panel's last save m
 /* PH03-W04-I01 tests: the same paths the controls take */
 int bb_content_board_act(bb_shell *sh, const char *act, const char *id, const char *to_stage);   /* move|approve|revoke on the board's row */
 const char *bb_content_note(void);
+void bb_content_board_layout(int *scroll, float *colw);   /* PH03-W04-R01: shared bb_board_* layout of the last board frame */
 const char *bb_content_last_created(void);      /* exact id the last page create returned ("" none) - Issue #90 */
 unsigned bb_content_moves(void);
 unsigned bb_content_move_refusals(void);

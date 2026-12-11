@@ -73,6 +73,55 @@ static unsigned state_of(bb_shell *sh, const char *name) {
     int i = tk_find(sh, name, NULL);
     return i >= 0 ? t->nodes[i].state : 0xFFFFFFFFu;
 }
+/* PH03-W04-R01 D-1: the restore note is the localized template with LRI-isolated revision labels, and is clean UTF-8:
+ * valid sequences, no double-encoded bytes (C3 A2 C2 .. = "\u00e2" + C1 control), no C1 control characters at all */
+static void expect_restored(char *out, size_t cap, const char *tpl, long long from, long long to) {
+    char a[32], b[32];
+    size_t n = 0;
+    int k = 0;
+    snprintf(a, sizeof a, "\xE2\x81\xA6r%lld\xE2\x81\xA9", from);
+    snprintf(b, sizeof b, "\xE2\x81\xA6r%lld\xE2\x81\xA9", to);
+    while (*tpl && n + 1 < cap) {
+        if (tpl[0] == '%' && tpl[1] == 's' && k < 2) {
+            const char *x = k++ ? b : a;
+            while (*x && n + 1 < cap) out[n++] = *x++;
+            tpl += 2;
+        } else out[n++] = *tpl++;
+    }
+    out[n] = 0;
+}
+static int utf8_clean(const char *s) {
+    const unsigned char *p = (const unsigned char *)s;
+    while (*p) {
+        int n = *p < 0x80 ? 0 : (*p & 0xE0) == 0xC0 ? 1 : (*p & 0xF0) == 0xE0 ? 2 : (*p & 0xF8) == 0xF0 ? 3 : -1, i;
+        if (n < 0) return 0;
+        if (p[0] == 0xC3 && p[1] == 0xA2) return 0;                 /* U+00E2: the first byte of a re-encoded E2 */
+        if (p[0] == 0xC2 && p[1] >= 0x80 && p[1] <= 0x9F) return 0; /* C1 controls: the tail of a re-encoded sequence */
+        for (i = 1; i <= n; i++) if ((p[i] & 0xC0) != 0x80) return 0;
+        p += n + 1;
+    }
+    return 1;
+}
+static int visible_rect(bb_shell *sh, const char *name, int h) {
+    cui_rect r;
+    if (tk_find(sh, name, &r) < 0) return 0;
+    return r.w > 0 && r.y >= 0 && r.y + r.h <= (float)h;
+}
+static int names_contain(bb_shell *sh, const char *needle) {
+    const cui_a11y_tree *t = cui_a11y_tree_get(tk_ui(sh));
+    int i;
+    for (i = 0; t && i < t->count; i++)
+        if (t->nodes[i].rect.w > 0 && t->nodes[i].name && strstr(t->nodes[i].name, needle)) return 1;
+    return 0;
+}
+static int find_named_value(bb_shell *sh, const char *name, const char *value, cui_rect *r) {
+    const cui_a11y_tree *t = cui_a11y_tree_get(tk_ui(sh));
+    int i;
+    for (i = 0; t && i < t->count; i++)
+        if (t->nodes[i].rect.w > 0 && t->nodes[i].name && t->nodes[i].value && !strcmp(t->nodes[i].name, name) &&
+            !strcmp(t->nodes[i].value, value)) { *r = t->nodes[i].rect; return i; }
+    return -1;
+}
 static void set_look(bb_ui_state *st, int fa, int light) {
     bb_theme_cancel(&st->theme);
     bb_theme_set_mode(&st->theme, light ? BBF_THEME_LIGHT : BBF_THEME_DARK);
@@ -328,6 +377,18 @@ int main(void) {
     CHECK(bb_content_undo_available());
     tk_frames(sh, 3);
     CHECK(tree_has(sh, bb_t(sh, "cnt.prov_restore")));
+    {   /* PH03-W04-R01 D-1 (EN): exact localized sentence, clean UTF-8, drawn on the restored page */
+        char want[300];
+        expect_restored(want, sizeof want, bb_t(sh, "cnt.restored_fmt"), 2, nrev);
+        CHECK(!strcmp(bb_content_note(), want));
+        CHECK(utf8_clean(bb_content_note()));
+        CHECK(strstr(bb_content_note(), "Restored ") == bb_content_note());
+        CHECK(tree_has(sh, want));
+        /* F-2: the one Undo control is next to the note, on screen at 1600 x 1000 (not after the revision list) */
+        CHECK(visible_rect(sh, bb_t(sh, "cnt.undo_restore"), 1000));
+        CHECK(tk_find_ex(sh, bb_t(sh, "cnt.undo_restore"), 1, 0, NULL) < 0);
+        printf("W04R-D1 en note=\"%s\"\n", bb_content_note());
+    }
     snap(sh, "PLAN-04_restored_en-dark_1600x1000");
     CHECK_EQ_INT(bb_content_undo_now(sh), BBF_OK);
     CHECK(head(wa, &s1, desert, NULL, NULL, title) == nrev + 1 && !strcmp(title, "Desert Road at dusk: the long way"));
@@ -347,6 +408,32 @@ int main(void) {
     CHECK(bb_content_restore_rev(sh, 2, 1) != BBF_OK);
     CHECK_EQ_INT(head(wa, &s1, desert, NULL, NULL, NULL), rev);
     CHECK(strstr(bb_content_note(), bb_t(sh, "cnt.why.stale_base")) != NULL || strstr(bb_content_note(), bb_t(sh, "cnt.why.stale_revision")) != NULL);
+    {   /* PH03-W04-R01 D-1 (FA): the page re-read the head after the refusal; the retry restores and the note is the FA
+         * sentence (not the EN one, no mojibake), on the real restored page; then undo (the head returns exactly) */
+        char want[300], before[200];
+        long long frev;
+        set_look(&st, 1, 0);
+        tk_frames(sh, 4);
+        head(wa, &s1, desert, NULL, NULL, before);
+        CHECK_EQ_INT(bb_content_restore_rev(sh, 2, 1), BBF_OK);
+        frev = head(wa, &s1, desert, NULL, NULL, title);
+        CHECK(frev == rev + 1 && !strcmp(title, "Desert Road at dusk"));
+        expect_restored(want, sizeof want, bb_t(sh, "cnt.restored_fmt"), 2, frev);
+        CHECK(!strcmp(bb_content_note(), want));
+        CHECK(utf8_clean(bb_content_note()));
+        CHECK(strcmp(bb_t(sh, "cnt.restored_fmt"), bb_tr(BBF_LOCALE_EN, "cnt.restored_fmt")) != 0);   /* really the FA string */
+        CHECK(strstr(bb_content_note(), "Restored") == NULL);
+        tk_frames(sh, 3);
+        CHECK(tree_has(sh, want));
+        CHECK(visible_rect(sh, bb_t(sh, "cnt.undo_restore"), 1000));
+        printf("W04R-D1 fa note=\"%s\"\n", bb_content_note());
+        snap(sh, "PLAN-04_restored_fa-dark_1600x1000");
+        CHECK_EQ_INT(bb_content_undo_now(sh), BBF_OK);
+        CHECK(head(wa, &s1, desert, NULL, NULL, title) == frev + 1 && !strcmp(title, before));
+        CHECK(utf8_clean(bb_content_note()));
+        set_look(&st, 0, 0);
+        tk_frames(sh, 3);
+    }
     go_content(sh, &st, promo);
     CHECK(tree_has(sh, bb_t(sh, "cnt.approval_effective")));
     for (fa = 0; fa < 2; fa++)
@@ -359,6 +446,70 @@ int main(void) {
         }
     set_look(&st, 0, 0);
     printf("W04-P06 done\n");
+
+    /* ---- P09 (PH03-W04-R01) shared presentation adoption: bb_board_* columns, card footer containment, local
+     * timestamps, display names, PLAN-04 page title / context */
+    go(sh, &st, "home");
+    go(sh, &st, "work/board");
+    {
+        int sc = -1, fa9;
+        float cw = 0.0f;
+        cui_rect card_r, foot_r;
+        bb_content_board_layout(&sc, &cw);
+        CHECK(cw >= 240.0f && cw <= 320.0f);   /* the shared 240..320 px rule; scroll only when the columns cannot fit */
+        printf("W04R-B board 1600x1000 scroll=%d colw=%.0f\n", sc, (double)cw);
+        /* F-1: the stage menu of a card is inside its card frame (the frame is one a11y-less box: check by geometry) */
+        {
+            const cui_a11y_tree *t = cui_a11y_tree_get(tk_ui(sh));
+            int ci = tk_find_ex(sh, bb_t(sh, "cnt.open"), 0, 1, &card_r);
+            const char *ct = ci >= 0 ? t->nodes[ci].name + strlen(bb_t(sh, "cnt.open")) + 1 : "";
+            CHECK(ci >= 0);
+            CHECK(find_named_value(sh, bb_t(sh, "cnt.move_menu"), ct, &foot_r) >= 0);
+            printf("W04R-F1 title=\"%s\"\n", ct);
+            /* the menu sits directly under the open control, within the card's width (the shared frame wraps both) */
+            CHECK(foot_r.x >= card_r.x - 1.0f && foot_r.x + foot_r.w <= card_r.x + card_r.w + 1.0f);
+            CHECK(foot_r.y >= card_r.y + card_r.h - 1.0f && foot_r.y < card_r.y + card_r.h + 12.0f);
+        }
+        printf("W04R-F1 card=(%.0f,%.0f %.0fx%.0f) menu=(%.0f,%.0f %.0fx%.0f)\n", (double)card_r.x, (double)card_r.y, (double)card_r.w,
+               (double)card_r.h, (double)foot_r.x, (double)foot_r.y, (double)foot_r.w, (double)foot_r.h);
+        /* S-03 / S-02: no "UTC" timestamps, no workspace / brand id on the page */
+        {
+            char wid[9], bid[9];
+            bbf_strlcpy(wid, wsa, sizeof wid);
+            bbf_strlcpy(bid, a1, sizeof bid);
+            CHECK(!names_contain(sh, " UTC"));
+            CHECK(!names_contain(sh, wid) && !names_contain(sh, bid));
+        }
+        for (fa9 = 0; fa9 < 2; fa9++) {
+            char n[96];
+            set_look(&st, fa9, 0);
+            tk_frames(sh, 4);
+            CHECK(!names_contain(sh, " UTC"));
+            snprintf(n, sizeof n, "PLAN-01_r01_%s-dark_1600x1000", fa9 ? "fa" : "en");
+            snap(sh, n);
+        }
+        set_look(&st, 0, 0);
+        /* responsive overflow: 1280 x 720 keeps 240 px columns and scrolls horizontally only because they do not fit */
+        CHECK_EQ_INT(bb_shell_resize(sh, 1280, 720, 1.0f), BBF_OK);
+        tk_frames(sh, 6);
+        bb_content_board_layout(&sc, &cw);
+        CHECK(cw >= 240.0f && cw <= 320.0f);
+        printf("W04R-B board 1280x720 scroll=%d colw=%.0f\n", sc, (double)cw);
+        snap(sh, "PLAN-01_r01_en-dark_1280x720");
+        CHECK_EQ_INT(bb_shell_resize(sh, 1600, 1000, 1.0f), BBF_OK);
+        tk_frames(sh, 6);
+        /* PLAN-04-3: the detail page title is the page's own; the item title is the hero heading, not repeated as a
+         * "Content board / <title>" page title */
+        go_content(sh, &st, desert);
+        {
+            char t[400] = "", sub[300] = "";
+            CHECK_EQ_INT(bb_content_header(sh, bb_router_find_id("PLAN-04"), t, sizeof t, sub, sizeof sub), 0);
+            CHECK(t[0] == 0);
+            CHECK(!names_contain(sh, " UTC"));
+            snap(sh, "PLAN-04_r01_en-dark_1600x1000");
+        }
+    }
+    printf("W04-P09 done\n");
 
     /* ---- P07 linked workspace: authority-driven read-only, linked approval / restore / undo unavailable */
     CHECK_EQ_INT(bbf_store_create_workspace(&sc, "Shared Studio", wsl, &e), BBF_OK);

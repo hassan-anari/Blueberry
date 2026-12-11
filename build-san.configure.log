@@ -1,0 +1,8 @@
+-- The C compiler identification is GNU 14.4.0
+-- Detecting C compiler ABI info
+-- Detecting C compiler ABI info - done
+-- Check for working C compiler: /tmp/cf/bin/gcc - skipped
+-- Detecting C compile features
+-- Detecting C compile features - done
+-- Found Python3: /usr/local/bin/python3.12 (found version "3.12.16") found components: Interpreter
+-- Found Git: /usr/bin/git (found version "2.47.3")

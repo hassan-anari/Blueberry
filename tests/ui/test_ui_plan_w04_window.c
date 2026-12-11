@@ -185,11 +185,13 @@ int main(void) {
             { NULL, 1, 1, 1600, 1000, 0, 0, 0, "W04-PLAN-04_approved" },
             { NULL, 0, 0, 1600, 1000, 0, 0, 1, "W04-PLAN-04_restored" },
             { NULL, 0, 1, 1280, 720, 0, 0, 0, "W04-PLAN-04_restored" },
+            { NULL, 0, 1, 1600, 1000, 0, 0, 0, "W04-PLAN-04_restored" },   /* PH03-W04-R01: FA restored page */
+            { "PLAN-01", 0, 1, 1280, 720, 0, 0, 0, "W04-PLAN-01_board" },   /* PH03-W04-R01: FA overflow at 1280 */
         };
         char dir[600];
         int k;
         for (k = 5; k <= 8; k++) shots[k].route = r_approved;
-        shots[9].route = shots[10].route = r_restored;
+        shots[9].route = shots[10].route = shots[11].route = r_restored;
         snprintf(dir, sizeof dir, "%s", BB_UI_WINDOW_EVIDENCE);
         _mkdir(dir);
         _putenv_s("BB_UI_SELFTEST", "1");

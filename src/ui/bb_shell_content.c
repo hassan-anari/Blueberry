@@ -25,6 +25,7 @@
 #include "bb_content_policy.h"
 #include "bb_services.h"
 #include "bb_workspace.h"
+#include "bb_ui_kit.h"   /* BB-UX02 shared board / page-context primitives */
 #include <stdio.h>
 #include <string.h>
 #include <stdarg.h>
@@ -40,6 +41,29 @@ static void bb_fmt(char *out, size_t cap, const char *fmt, ...) {
     va_start(ap, fmt);
     (void)vsnprintf(out, cap, fmt, ap);
     va_end(ap);
+}
+
+/* PH03-W04-R01 D-1: a localized template ("... %s ... %s ...") filled with up to two arguments. The template comes
+ * from the i18n table (UTF-8, never a C literal with non-ASCII bytes) and is never handed to printf. */
+static void bb_tpl2(char *out, size_t cap, const char *tpl, const char *a, const char *b) {
+    size_t n = 0;
+    int k = 0;
+    if (!out || !cap) return;
+    while (tpl && *tpl && n + 1 < cap) {
+        if (tpl[0] == '%' && tpl[1] == 's' && k < 2) {
+            const char *x = k++ ? b : a;
+            while (x && *x && n + 1 < cap) out[n++] = *x++;
+            tpl += 2;
+        } else out[n++] = *tpl++;
+    }
+    if (n + 1 >= cap) while (n > 0 && ((unsigned char)out[n - 1] & 0xC0) == 0x80) n--;   /* never end on a cut sequence */
+    if (n + 1 >= cap && n > 0 && ((unsigned char)out[n - 1] & 0xC0) == 0xC0) n--;
+    out[n] = 0;
+}
+/* a revision label ("r8", "b3") inside localized text: Latin digits like the revision list, LTR-isolated (LRI .. PDI)
+ * so it keeps its order in an RTL sentence */
+static void rev_label(char *out, size_t cap, int brief, long long rev) {
+    bb_fmt(out, cap, "\xE2\x81\xA6%s%lld\xE2\x81\xA9", brief ? "b" : "r", rev);
 }
 
 typedef struct bb_cnt_view {
@@ -84,6 +108,8 @@ typedef struct bb_cnt_view {
     char rs_kind[16], rs_id[37], rs_src_sha[65], rs_base_sha[65];
     long long rs_src_rev, rs_base_rev;
     int rs_ndiff;
+    int board_scroll;                /* PH03-W04-R01: the board needed its horizontal scroll this frame (tests) */
+    float board_colw;                /* ... and the column width the shared layout gave it */
     int undo_valid;                  /* the last restore/undo of this page can be undone (compare-and-apply) */
     char undo_kind[16], undo_id[37], undo_applied_sha[65], undo_prev_sha[65];
     long long undo_applied_rev, undo_prev_rev;
@@ -121,9 +147,9 @@ typedef struct bb_cnt_view {
 enum { BB_APPR_NONE = 0, BB_APPR_EFFECTIVE, BB_APPR_CLAIMED, BB_APPR_STALE, BB_APPR_LINKED };
 
 /* thumbnail textures of image assets (device-local files), keyed by asset id; dropped with the scope */
-typedef struct bb_thumb { char asset_id[37]; cui_texture tex; int w, h, failed; } bb_thumb;
+typedef struct bb_cnt_thumb { char asset_id[37]; cui_texture tex; int w, h, failed; } bb_cnt_thumb;
 #define BB_THUMBS 96
-static bb_thumb g_thumb[BB_THUMBS];
+static bb_cnt_thumb g_thumb[BB_THUMBS];
 static int g_nthumb;
 static void thumbs_clear(bb_shell *sh) {
     int i;
@@ -376,7 +402,7 @@ static cui_texture thumb_of(bb_shell *sh, const bb_media_row *m, int *w, int *h)
     if (g_nthumb >= BB_THUMBS) return 0;
     g_cv_sh = sh;
     {
-        bb_thumb *t = &g_thumb[g_nthumb++];
+        bb_cnt_thumb *t = &g_thumb[g_nthumb++];
         memset(t, 0, sizeof *t);
         bbf_strlcpy(t->asset_id, m->asset_id, sizeof t->asset_id);
         t->tex = cui_image_load(sh->ui, m->path, &t->w, &t->h);
@@ -717,9 +743,13 @@ static void card(bb_shell *sh, const bb_content_service *s, const bb_cnt_row *r,
     float inner = w - 20.0f;
     snprintf(cid, sizeof cid, "cnt-card-%d", i);
     cui_push_id(ui, r->id);
-    cui_column_begin(ui, &(cui_box){ .width = CUI_FILL, .gap = 2 });   /* the card and its action row stay together */
-    clicked = cui_card_begin(ui, &(cui_card_opts){ .id = cid, .width = CUI_FILL, .pad = 10, .gap = 6, .hoverable = true,
-                                                    .selected = r->pending_ops > 0 || attention });
+    /* PH03-W04-R01 F-1: ONE bordered card surface holds the open control AND its footer (timestamp + stage menu), so the
+     * menu reads as part of its card. The open control stays a separate focusable element from the menu (a control
+     * nested inside the focusable card would not be reachable on its own); the surface is the shared frame. */
+    cui_column_begin(ui, &(cui_box){ .id = "cnt-card-frame", .width = CUI_FILL, .gap = 0, .clip = true, .bg = CUI_COLOR_SURFACE_MUTED,
+                                     .border = 1, .border_color = r->pending_ops > 0 || attention ? CUI_COLOR_ACCENT : CUI_COLOR_BORDER,
+                                     .radius = cui_theme_get(ui)->radius_surface });
+    clicked = cui_card_begin(ui, &(cui_card_opts){ .id = cid, .width = CUI_FILL, .pad = 10, .gap = 6, .hoverable = true, .muted = true });
     if (m) {   /* media tile: the asset's own picture when its local file is readable; a video/other asset is a labelled tile */
         int tw = 0, th = 0;
         cui_texture tex = thumb_of(sh, m, &tw, &th);
@@ -774,14 +804,12 @@ static void card(bb_shell *sh, const bb_content_service *s, const bb_cnt_row *r,
     /* stage movement: a keyboard-reachable menu of canonical targets, OUTSIDE the card control (a focusable card is one
      * accessible button; a control nested in it would not be reachable on its own) */
     if (st != BB_STAGE_UNKNOWN) {
-        cui_row(ui, .gap = 4, .align = CUI_ALIGN_CENTER, .width = CUI_FILL, .pad_x = 6) {
-            char an[4];
-            char when[48];
-            when_text(r->updated_at, when, sizeof when);
-            cui_text(ui, when, .size = 11, .color = bb_c(sh, BB_ROLE_TEXT_MUTED));
+        cui_row(ui, .id = "cnt-card-foot", .gap = 4, .align = CUI_ALIGN_CENTER, .width = CUI_FILL, .pad_x = 10, .pad_top = 0, .pad_bottom = 6) {
+            char when[64];
+            when_text(r->updated_at, when, sizeof when);   /* BB-UX02 S-03: local, relative, UI digits */
+            cui_text(ui, when, .size = 11, .color = bb_c(sh, BB_ROLE_TEXT_MUTED), .nowrap = true);
             cui_spacer(ui);
             stage_menu(sh, s, r, appr, 0);
-            (void)an;
         }
     }
     cui_box_end(ui);
@@ -809,23 +837,25 @@ int bb_content_header(bb_shell *sh, int screen, char *title, size_t tcap, char *
         (void)title; (void)tcap;
         return 1;
     }
-    if (screen == bb_router_find_id("PLAN-04") && v->d_loaded && v->d_rc == BBF_OK) {
-        /* D-1: breadcrumb "Content board / <title>"; the header line is one line, the hero card shows the full title */
-        char shown[200];
-        size_t n = strlen(v->item.title), k;
-        if (bb_utf8_cps(v->item.title) > 60) {
-            long c = 0;
-            for (k = 0; k < n && c < 60; k++) if (((unsigned char)v->item.title[k] & 0xC0) != 0x80) c++;
-            while (k < n && ((unsigned char)v->item.title[k] & 0xC0) == 0x80) k++;
-            if (k > sizeof shown - 4) k = sizeof shown - 4;
-            while (k > 0 && ((unsigned char)v->item.title[k] & 0xC0) == 0x80) k--;
-            memcpy(shown, v->item.title, k);
-            memcpy(shown + k, "\xE2\x80\xA6", 4);
-        } else bbf_strlcpy(shown, v->item.title, sizeof shown);
-        snprintf(title, tcap, "%s / %s", bb_t(sh, "screen.PLAN-01"), shown);
-        return 1;
-    }
+    /* PH03-W04-R01 PLAN-04-3: the detail page keeps its own page title ("Content detail"); the item's title is shown
+     * once as the hero heading, and the top bar carries a page-context crumb (BB-UX02 S-06, bb_shell_context) instead of
+     * repeating the title as "Content board / <title>" */
     return 0;
+}
+
+/* the item's title shortened for a one-line crumb (60 code points + ellipsis) */
+static void short_title(const char *t, char *shown, size_t cap) {
+    size_t n = strlen(t), k;
+    if (cap < 8) { if (cap) shown[0] = 0; return; }
+    if (bb_utf8_cps(t) > 60) {
+        long c = 0;
+        for (k = 0; k < n && c < 60; k++) if (((unsigned char)t[k] & 0xC0) != 0x80) c++;
+        while (k < n && ((unsigned char)t[k] & 0xC0) == 0x80) k++;
+        if (k > cap - 4) k = cap - 4;
+        while (k > 0 && ((unsigned char)t[k] & 0xC0) == 0x80) k--;
+        memcpy(shown, t, k);
+        memcpy(shown + k, "\xE2\x80\xA6", 4);
+    } else bbf_strlcpy(shown, t, cap);
 }
 
 void bb_content_header_actions(bb_shell *sh, int screen) {
@@ -936,22 +966,24 @@ void bb_view_board(bb_shell *sh) {
         cui_empty_state(ui, bb_t(sh, "cnt.empty"), .icon = CUI_ICON_FOLDER_OPEN, .description = bb_t(sh, "cnt.empty_body"));
     else if (!visible)
         cui_empty_state(ui, bb_t(sh, "cnt.no_match"), .icon = CUI_ICON_FILTER, .description = bb_t(sh, "cnt.no_match_body"));
-    /* columns: 210 px minimum; the board scrolls horizontally when they do not fit (PLAN-01 minimum size); D-7: the
-     * edges fade where more columns are off screen */
-    cui_scroll(ui, .id = "cnt-board", .width = CUI_FILL, .height = CUI_PX(sh->height > 400 ? (float)sh->height - 230.0f : 300.0f),
-               .horizontal = true, .fade_edges = true) {
-        int ncols = 0;
+    /* PH03-W04-R01 (BB-UX02 S-07, PLAN-01-2): the shared board primitives. Columns flex between 240 and 320 px and fill
+     * the canvas; a horizontal scroll appears only when the visible columns cannot fit; columns size to their content
+     * (the page scrolls vertically), so no fixed-height viewport clips the last cards. */
+    {
+        int ncols = 0, ci = 0;
         float colw;
+        bb_board_layout bl;
         for (col = 0; col < BB_COL_COUNT; col++) {
             if (col == BB_COL_ARCHIVED && !v->show_archived) continue;
             if ((col == BB_COL_PUBLISHED || col == BB_COL_UNKNOWN) && !counts[col]) continue;
             ncols++;
         }
-        /* UX01 PLAN-01-2: columns share the page width (no clipped last column); below 200 px each the board scrolls */
-        colw = ncols ? (page_width(sh) - 12.0f * (float)(ncols - 1) - 4.0f) / (float)ncols : 226.0f;
-        if (colw < 200.0f) colw = 200.0f;
-        if (colw > 340.0f) colw = 340.0f;
-        cui_row(ui, .gap = 12, .align = CUI_ALIGN_START, .id = "cnt-columns") {
+        bl = bb_board_measure(page_width(sh), ncols, 12.0f);
+        colw = bl.column_w;
+        v->board_scroll = bl.scroll;
+        v->board_colw = colw;
+        bb_board_begin(sh, "cnt-board", &bl, 12.0f);
+        {
             for (col = 0; col < BB_COL_COUNT; col++) {
                 char id[24];
                 int shown = 0, limit;
@@ -960,7 +992,8 @@ void bb_view_board(bb_shell *sh) {
                 if (v->col_pages[col] < 1) v->col_pages[col] = 1;
                 limit = v->col_pages[col] * BB_CNT_PAGE;
                 snprintf(id, sizeof id, "cnt-col-%d", col);
-                cui_column(ui, .id = id, .width = CUI_PX(colw), .min_width = 200, .pad = 10, .gap = 8, .radius = 12, .border = 1,
+                bb_board_column_begin(sh, ci++, &bl);
+                cui_column(ui, .id = id, .width = CUI_FILL, .pad = 10, .gap = 8, .radius = 12, .border = 1,
                            .border_color = bb_c(sh, BB_ROLE_BORDER), .bg = bb_c(sh, BB_ROLE_SURFACE)) {
                     cui_row(ui, .gap = 6, .align = CUI_ALIGN_CENTER, .width = CUI_FILL) {
                         char n[16];
@@ -1003,8 +1036,10 @@ void bb_view_board(bb_shell *sh) {
                         cui_pop_id(ui);
                     }
                 }
+                bb_board_column_end(sh);
             }
         }
+        bb_board_end(sh);
     }
     board_pending(sh, s);
 }
@@ -1121,7 +1156,12 @@ static void restore_confirm(bb_shell *sh, const bb_content_service *s) {
     v->cmp_rev = 0;
     content_reload(sh, s);
     v->undo_valid = 1;
-    bb_fmt(msg, sizeof msg, "%s r%lld â r%lld", bb_t(sh, "cnt.restored_msg"), v->rs_src_rev, nr);
+    {   /* D-1: one localized sentence ("Restored r2 as new revision r8") from the i18n table, no hand-built arrow */
+        char la[32], lb[32];
+        rev_label(la, sizeof la, v->rs_kind[0] == 'b', v->rs_src_rev);
+        rev_label(lb, sizeof lb, v->rs_kind[0] == 'b', nr);
+        bb_tpl2(msg, sizeof msg, bb_t(sh, "cnt.restored_fmt"), la, lb);
+    }
     detail_note(BB_ROLE_SUCCESS, msg);
 }
 /* compare-and-apply undo of the restore this page made: refused when anything changed since (never overwrites) */
@@ -1138,7 +1178,11 @@ static void undo_last(bb_shell *sh, const bb_content_service *s) {
     if (rc != BBF_OK) { detail_refused(sh, s, rc, &e, "undo"); return; }
     v->undos++;
     content_reload(sh, s);
-    bb_fmt(msg, sizeof msg, "%s r%lld", bb_t(sh, "cnt.undone_msg"), nr);
+    {
+        char lb[32];
+        rev_label(lb, sizeof lb, v->undo_kind[0] == 'b', nr);
+        bb_tpl2(msg, sizeof msg, bb_t(sh, "cnt.undone_fmt"), lb, NULL);
+    }
     detail_note(BB_ROLE_SUCCESS, msg);
 }
 
@@ -1348,7 +1392,7 @@ static void hist_list(bb_shell *sh, const bb_hist_row *h, int n, int total, int 
             cui_text(ui, a, .font = CUI_FONT_MONO, .size = 12.5f, .color = bb_c(sh, BB_ROLE_TEXT), .width = CUI_PX(44),
                      .direction = CUI_DIRECTION_LTR);
             cui_column(ui, .gap = 2, .width = CUI_FILL) {
-                char ok[48], gk[48], w[48];
+                char ok[48], gk[48], w[64];
                 snprintf(ok, sizeof ok, "cnt.op.%.15s", h[i].op);
                 snprintf(gk, sizeof gk, "cnt.origin.%.15s", h[i].origin);
                 snprintf(b, sizeof b, "%.60s \xC2\xB7 %.60s", h[i].op[0] && strcmp(bb_t(sh, ok), ok) ? bb_t(sh, ok) : h[i].op,
@@ -1359,13 +1403,13 @@ static void hist_list(bb_shell *sh, const bb_hist_row *h, int n, int total, int 
                     cui_text(ui, b, .size = 12, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY));
                 }
                 when_text(h[i].created_at, w, sizeof w);
-                cui_text(ui, w, .size = 11.5f, .color = bb_c(sh, BB_ROLE_TEXT_MUTED), .direction = CUI_DIRECTION_LTR);
+                cui_text(ui, w, .size = 11.5f, .color = bb_c(sh, BB_ROLE_TEXT_MUTED));   /* localized (BB-UX02 S-03), page direction */
             }
             if (h[i].on_head) cui_badge(ui, bb_t(sh, "cnt.current_rev"), .tone = CUI_TONE_SUCCESS, .size = CUI_SIZE_SM);
             if (h[i].deleted) cui_badge(ui, bb_t(sh, "cnt.deleted"), .tone = CUI_TONE_DANGER, .size = CUI_SIZE_SM);
         }
         {   /* one accessible item per revision: what happened, when, current; its exact identity as the value */
-            char ok[48], gk[48], w[48], nm[700], ch[240];
+            char ok[48], gk[48], w[64], nm[700], ch[240];
             snprintf(ok, sizeof ok, "cnt.op.%.15s", h[i].op);
             snprintf(gk, sizeof gk, "cnt.origin.%.15s", h[i].origin);
             when_text(h[i].created_at, w, sizeof w);
@@ -1439,7 +1483,7 @@ static void approval_panel(bb_shell *sh, const bb_content_service *s) {
         else bb_status_line(sh, "info", BB_ROLE_TEXT_MUTED, bb_t(sh, "cnt.approval_not_review"));
         for (i = a->n - 1; i >= 0; i--) {   /* newest first; each approval names the revision it is bound to */
             const bb_approval_row *r = &a->a[i];
-            char rid[48], when[48], b[64];
+            char rid[48], when[64], b[160];
             bb_fmt(rid, sizeof rid, "cnt-appr-%d", i);
             when_text(r->granted_at, when, sizeof when);
             cui_row(ui, .gap = 8, .width = CUI_FILL, .align = CUI_ALIGN_CENTER, .id = rid) {
@@ -1508,9 +1552,47 @@ static void revisions_panel(bb_shell *sh, const bb_content_service *s) {
     rx_head(v, &hr, &hs);
     if (v->rx_rc != BBF_OK) bb_status_line(sh, "circle-x", BB_ROLE_ERROR, bb_t(sh, "cnt.history_failed"));
     else if (!v->nrx) cui_text(ui, bb_t(sh, "cnt.history_none"), .size = 13, .color = bb_c(sh, BB_ROLE_TEXT_MUTED));
+    /* PH03-W04-R01 F-2: the comparison sits at the top of the panel, right under the tabs, so it is on screen when a
+     * Compare is pressed however long the history is (it used to follow the whole list) */
+    if (v->cmp_rev) {   /* the comparison: chosen revision vs the head, field by field (both exact: rev AND sha256) */
+        char h[200];
+        bb_fmt(h, sizeof h, "%s %s%lld \xE2\x86\x94 %s%lld", bb_t(sh, "cnt.comparing"), v->rx_tab ? "b" : "r", v->cmp_rev,
+                 v->rx_tab ? "b" : "r", v->cmp_head_rev);
+        cui_box(ui, .id = "cnt-compare", .width = CUI_FILL, .dir = CUI_COLUMN, .gap = 6, .pad = 10, .radius = 8, .bg = bb_c(sh, BB_ROLE_ELEVATED)) {
+            cui_row(ui, .gap = 8, .width = CUI_FILL, .align = CUI_ALIGN_CENTER) {
+                cui_text(ui, h, .font = sh->f_medium, .size = 13, .color = bb_c(sh, BB_ROLE_TEXT));
+                cui_spacer(ui);
+                if (cui_icon_button(ui, CUI_ICON_X, .size = CUI_SIZE_SM, .variant = CUI_BUTTON_GHOST, .tooltip = bb_t(sh, "common.close"))) v->cmp_rev = 0;
+            }
+            if (v->cmp_rc != BBF_OK) bb_status_line(sh, "circle-x", BB_ROLE_ERROR, bb_t(sh, "cnt.compare_failed"));
+            else if (!v->diff_total) cui_text(ui, bb_t(sh, "cnt.compare_same"), .size = 12.5f, .color = bb_c(sh, BB_ROLE_TEXT_MUTED));
+            for (i = 0; i < v->ndiff; i++) {
+                const bb_diff_row *d = &v->diff[i];
+                char fk[80], ln[1200];
+                const char *fl;
+                bb_fmt(fk, sizeof fk, "cnt.field.%.60s", d->key);
+                fl = strcmp(bb_t(sh, fk), fk) ? bb_t(sh, fk) : d->key;
+                cui_text(ui, fl, .font = sh->f_medium, .size = 12, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY));
+                bb_fmt(ln, sizeof ln, "\xE2\x88\x92 %s", d->only_b ? bb_t(sh, "cnt.compare_absent") : d->a);
+                cui_text(ui, disp_wrap(sh, ln, CUI_FONT_BODY, 12.5f, v->colw - 60.0f), .size = 12.5f, .color = bb_c(sh, BB_ROLE_ERROR),
+                         .width = CUI_PX(v->colw - 56.0f));
+                bb_fmt(ln, sizeof ln, "+ %s", d->only_a ? bb_t(sh, "cnt.compare_absent") : d->b);
+                cui_text(ui, disp_wrap(sh, ln, CUI_FONT_BODY, 12.5f, v->colw - 60.0f), .size = 12.5f, .color = bb_c(sh, BB_ROLE_SUCCESS),
+                         .width = CUI_PX(v->colw - 56.0f));
+            }
+            if (v->diff_total > v->ndiff) {
+                char l[96];
+                count_line(l, sizeof l, v->diff_total - v->ndiff, bb_t(sh, "cnt.compare_more"));
+                cui_text(ui, l, .size = 12, .color = bb_c(sh, BB_ROLE_TEXT_MUTED));
+            }
+        }
+        bb_fmt(h, sizeof h, "%s%lld %.12s \xE2\x86\x94 %s%lld %.12s", v->rx_tab ? "b" : "r", v->cmp_rev, v->cmp_sha, v->rx_tab ? "b" : "r",
+                 v->cmp_head_rev, v->cmp_head_sha);
+        bb_a11y(sh, cui_make_id(ui, "cnt-compare"), CUI_A11Y_TEXT, bb_t(sh, "cnt.comparing"), h, 0u);
+    }
     for (i = v->nrx - 1; i >= 0; i--) {
         const bb_rev_row *r = &v->rx[i];
-        char rid[48], a[32], b[300], w[48];
+        char rid[48], a[32], b[300], w[64];
         int restorable = !r->on_head && !r->purged && !r->deleted;
         bb_fmt(rid, sizeof rid, "cnt-rx-%d-%lld", v->rx_tab, r->rev);
         bb_fmt(a, sizeof a, "%s%lld", v->rx_tab ? "b" : "r", r->rev);
@@ -1525,7 +1607,7 @@ static void revisions_panel(bb_shell *sh, const bb_content_service *s) {
                 else bb_fmt(b, sizeof b, "%s", r->op[0] && strcmp(bb_t(sh, ok), ok) ? bb_t(sh, ok) : r->op);
                 cui_text(ui, b, .size = 13, .color = bb_c(sh, BB_ROLE_TEXT));
                 when_text(r->created_at, w, sizeof w);
-                cui_text(ui, w, .size = 11.5f, .color = bb_c(sh, BB_ROLE_TEXT_MUTED), .direction = CUI_DIRECTION_LTR);
+                cui_text(ui, w, .size = 11.5f, .color = bb_c(sh, BB_ROLE_TEXT_MUTED));   /* localized (BB-UX02 S-03), page direction */
             }
             if (r->on_head) cui_badge(ui, bb_t(sh, "cnt.current_rev"), .tone = CUI_TONE_SUCCESS, .size = CUI_SIZE_SM);
             if (r->purged) cui_badge(ui, bb_t(sh, "cnt.purged"), .tone = CUI_TONE_NEUTRAL, .size = CUI_SIZE_SM);
@@ -1568,46 +1650,6 @@ static void revisions_panel(bb_shell *sh, const bb_content_service *s) {
         char l[96];
         count_line(l, sizeof l, v->rx_total - v->nrx, bb_t(sh, "cnt.history_older"));
         cui_text(ui, l, .size = 12.5f, .color = bb_c(sh, BB_ROLE_TEXT_MUTED));
-    }
-    if (v->cmp_rev) {   /* the comparison: chosen revision vs the head, field by field (both exact: rev AND sha256) */
-        char h[200];
-        bb_fmt(h, sizeof h, "%s %s%lld \xE2\x86\x94 %s%lld", bb_t(sh, "cnt.comparing"), v->rx_tab ? "b" : "r", v->cmp_rev,
-                 v->rx_tab ? "b" : "r", v->cmp_head_rev);
-        cui_box(ui, .id = "cnt-compare", .width = CUI_FILL, .dir = CUI_COLUMN, .gap = 6, .pad = 10, .radius = 8, .bg = bb_c(sh, BB_ROLE_ELEVATED)) {
-            cui_row(ui, .gap = 8, .width = CUI_FILL, .align = CUI_ALIGN_CENTER) {
-                cui_text(ui, h, .font = sh->f_medium, .size = 13, .color = bb_c(sh, BB_ROLE_TEXT));
-                cui_spacer(ui);
-                if (cui_icon_button(ui, CUI_ICON_X, .size = CUI_SIZE_SM, .variant = CUI_BUTTON_GHOST, .tooltip = bb_t(sh, "common.close"))) v->cmp_rev = 0;
-            }
-            if (v->cmp_rc != BBF_OK) bb_status_line(sh, "circle-x", BB_ROLE_ERROR, bb_t(sh, "cnt.compare_failed"));
-            else if (!v->diff_total) cui_text(ui, bb_t(sh, "cnt.compare_same"), .size = 12.5f, .color = bb_c(sh, BB_ROLE_TEXT_MUTED));
-            for (i = 0; i < v->ndiff; i++) {
-                const bb_diff_row *d = &v->diff[i];
-                char fk[80], ln[1200];
-                const char *fl;
-                bb_fmt(fk, sizeof fk, "cnt.field.%.60s", d->key);
-                fl = strcmp(bb_t(sh, fk), fk) ? bb_t(sh, fk) : d->key;
-                cui_text(ui, fl, .font = sh->f_medium, .size = 12, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY));
-                bb_fmt(ln, sizeof ln, "\xE2\x88\x92 %s", d->only_b ? bb_t(sh, "cnt.compare_absent") : d->a);
-                cui_text(ui, disp_wrap(sh, ln, CUI_FONT_BODY, 12.5f, v->colw - 60.0f), .size = 12.5f, .color = bb_c(sh, BB_ROLE_ERROR),
-                         .width = CUI_PX(v->colw - 56.0f));
-                bb_fmt(ln, sizeof ln, "+ %s", d->only_a ? bb_t(sh, "cnt.compare_absent") : d->b);
-                cui_text(ui, disp_wrap(sh, ln, CUI_FONT_BODY, 12.5f, v->colw - 60.0f), .size = 12.5f, .color = bb_c(sh, BB_ROLE_SUCCESS),
-                         .width = CUI_PX(v->colw - 56.0f));
-            }
-            if (v->diff_total > v->ndiff) {
-                char l[96];
-                count_line(l, sizeof l, v->diff_total - v->ndiff, bb_t(sh, "cnt.compare_more"));
-                cui_text(ui, l, .size = 12, .color = bb_c(sh, BB_ROLE_TEXT_MUTED));
-            }
-        }
-        bb_fmt(h, sizeof h, "%s%lld %.12s \xE2\x86\x94 %s%lld %.12s", v->rx_tab ? "b" : "r", v->cmp_rev, v->cmp_sha, v->rx_tab ? "b" : "r",
-                 v->cmp_head_rev, v->cmp_head_sha);
-        bb_a11y(sh, cui_make_id(ui, "cnt-compare"), CUI_A11Y_TEXT, bb_t(sh, "cnt.comparing"), h, 0u);
-    }
-    if (v->undo_valid) {
-        if (cui_button(ui, bb_t(sh, "cnt.undo_restore"), .variant = CUI_BUTTON_OUTLINE, .size = CUI_SIZE_SM, .icon = CUI_ICON_UNDO_2)) undo_last(sh, s);
-        bb_a11y(sh, 0, CUI_A11Y_BUTTON, bb_t(sh, "cnt.undo_restore"), "", 0u);
     }
     if (restore_why) bb_status_line(sh, "lock", BB_ROLE_TEXT_MUTED, bb_t(sh, restore_why));
     (void)hs; (void)hr;
@@ -1807,8 +1849,16 @@ void bb_view_content(bb_shell *sh) {
         }
     }
     bb_a11y(sh, cui_make_id(ui, "cnt-title"), CUI_A11Y_HEADING, v->item.title, "", 0u);   /* the full title (F-02) */
+    {   /* PLAN-04-3 / BB-UX02 S-06: "Content board > <title>" as the top bar's context (the board crumb navigates back) */
+        char shown[200];
+        bb_crumb cr[2];
+        short_title(v->item.title, shown, sizeof shown);
+        cr[0].label = bb_t(sh, "screen.PLAN-01"); cr[0].route = "PLAN-01"; cr[0].param = NULL;
+        cr[1].label = shown; cr[1].route = NULL; cr[1].param = NULL;
+        bb_shell_context(sh, cr, 2);
+    }
     cui_row(ui, .gap = 8, .width = CUI_FILL, .align = CUI_ALIGN_CENTER, .wrap = true) {
-        char w[48];
+        char w[64];
         if (!(bb_stage_of(v->item.stage) == BB_STAGE_APPROVED && v->d_appr.effective))
             cui_badge(ui, stage_label(sh, v->item.stage), .tone = CUI_TONE_INFO, .size = CUI_SIZE_SM, .dot = true);
         appr_badge(sh, v->d_appr.effective ? BB_APPR_EFFECTIVE : v->d_appr.claims_without ? BB_APPR_CLAIMED :
@@ -1845,7 +1895,20 @@ void bb_view_content(bb_shell *sh) {
     } else bb_status_line(sh, "hard-drive", BB_ROLE_TEXT_MUTED, bb_t(sh, "cnt.item_local"));
     stage_stepper(sh, bb_stage_of(v->item.stage));
     authz_notice(sh);
-    if (v->b_note[0]) bb_status_line(sh, v->b_note_role == BB_ROLE_ERROR ? "circle-x" : "circle-check", v->b_note_role, v->b_note);
+    /* PH03-W04-R01 F-2: the restore's Undo sits on the same line as its success note (near the stepper), not after the
+     * revision list; one Undo control on the page */
+    if (v->b_note[0] || v->undo_valid) {
+        cui_row(ui, .gap = 10, .width = CUI_FILL, .align = CUI_ALIGN_CENTER, .id = "cnt-note") {
+            cui_column(ui, .width = CUI_FILL) {
+                if (v->b_note[0]) bb_status_line(sh, v->b_note_role == BB_ROLE_ERROR ? "circle-x" : "circle-check", v->b_note_role, v->b_note);
+            }
+            if (v->undo_valid) {
+                if (cui_button(ui, bb_t(sh, "cnt.undo_restore"), .variant = CUI_BUTTON_OUTLINE, .size = CUI_SIZE_SM, .icon = CUI_ICON_UNDO_2))
+                    undo_last(sh, bb_content_svc());
+                bb_a11y(sh, 0, CUI_A11Y_BUTTON, bb_t(sh, "cnt.undo_restore"), "", 0u);
+            }
+        }
+    }
     cui_row(ui, .gap = 8, .wrap = true, .id = "cnt-actions", .align = CUI_ALIGN_CENTER) {
         if (!v->item.deleted && bb_stage_of(v->item.stage) != BB_STAGE_UNKNOWN) {
             stage_menu(sh, s, &v->item, v->d_appr.effective ? BB_APPR_EFFECTIVE : BB_APPR_NONE, 1);
@@ -1932,6 +1995,7 @@ int bb_content_board_act(bb_shell *sh, const char *act, const char *id, const ch
     return BBF_E_NOT_FOUND;
 }
 const char *bb_content_note(void) { return CV()->b_note; }
+void bb_content_board_layout(int *scroll, float *colw) { if (scroll) *scroll = CV()->board_scroll; if (colw) *colw = CV()->board_colw; }
 const char *bb_content_last_created(void) { return CV()->last_created; }
 unsigned bb_content_moves(void) { return CV()->moves; }
 unsigned bb_content_move_refusals(void) { return CV()->move_refusals; }

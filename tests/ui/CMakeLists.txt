@@ -115,6 +115,13 @@ if(BB_UI_NATIVE)
     target_compile_definitions(test_ui_calendar_lifetime PRIVATE BB_TEST_WORK_DIR="${CMAKE_BINARY_DIR}/test-work")
     target_link_libraries(test_ui_calendar_lifetime PRIVATE cui::cui bb_dep_cjson)
     set_tests_properties(test_ui_calendar_lifetime PROPERTIES TIMEOUT 600)
+    # PH08-ANL-I01 local Analytics workspace (ANL-01/02/03) on the REAL C storage (no provider, no network): deterministic
+    # calculations, zero denominators, missing metrics, date boundaries, exact content identity, persistence, revision
+    # conflicts, workspace isolation, restart recovery, findings; EN/FA x dark/light snapshots
+    bb_add_test(test_ui_analytics ui test_ui_analytics.c)
+    target_compile_definitions(test_ui_analytics PRIVATE BB_TEST_WORK_DIR="${CMAKE_BINARY_DIR}/test-work" BB_UI_EVIDENCE="${BB_UI_EVIDENCE}")
+    target_link_libraries(test_ui_analytics PRIVATE cui::cui bb_dep_cjson)
+    set_tests_properties(test_ui_analytics PROPERTIES TIMEOUT 600)
     if(WIN32)
       # populated PLAN-01 / PLAN-04 on the REAL Win32 window (engineering evidence: screenshots + UIA, not G-OWNER)
       set(BB_UI_WINDOW_EVIDENCE ${CMAKE_BINARY_DIR}/ui-window-w01)
@@ -126,6 +133,17 @@ if(BB_UI_NATIVE)
         BB_UI_WINDOW_EVIDENCE="${BB_UI_WINDOW_EVIDENCE}")
       target_link_libraries(test_ui_content_window PRIVATE cui::cui bb_dep_cjson)
       set_tests_properties(test_ui_content_window PROPERTIES TIMEOUT 900)
+      # PH08-ANL-I01 populated ANL-01 / ANL-02 / ANL-03 on the REAL Win32 window (engineering evidence: screenshots + UIA,
+      # not G-OWNER); synthetic, labelled metric fixtures only
+      set(BB_UI_WINDOW_EVIDENCE_ANL ${CMAKE_BINARY_DIR}/ui-window-anl)
+      if(EXISTS ${CMAKE_SOURCE_DIR}/evidence)
+        set(BB_UI_WINDOW_EVIDENCE_ANL ${CMAKE_SOURCE_DIR}/evidence/ui-window-anl)
+      endif()
+      bb_add_test(test_ui_analytics_window ui test_ui_analytics_window.c)
+      target_compile_definitions(test_ui_analytics_window PRIVATE BB_TEST_WORK_DIR="${CMAKE_BINARY_DIR}/test-work"
+        BB_UI_WINDOW_EVIDENCE="${BB_UI_WINDOW_EVIDENCE_ANL}")
+      target_link_libraries(test_ui_analytics_window PRIVATE cui::cui bb_dep_cjson)
+      set_tests_properties(test_ui_analytics_window PROPERTIES TIMEOUT 900)
       # PH03-W03-A populated PLAN-02 on the REAL Win32 window (engineering evidence: screenshots + UIA, not G-OWNER)
       set(BB_UI_WINDOW_EVIDENCE_W03A ${CMAKE_BINARY_DIR}/ui-window-w03a)
       if(EXISTS ${CMAKE_SOURCE_DIR}/evidence)

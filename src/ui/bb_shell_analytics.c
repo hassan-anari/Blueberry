@@ -52,6 +52,7 @@ typedef struct anl_view {
     bb_anl_finding finds[ANL_FIND_MAX];
     int nfind;
     int range, custom;
+    int route;                       /* the analytics page drawn last: entering another one re-reads storage */
     long long from, to, today;
     int metric;
     /* ANL-02 */
@@ -272,13 +273,18 @@ static int ensure(bb_shell *sh, const bb_content_service *s) {
     anl_view *v = AV();
     if (!s->available) { unavailable(sh, s); return 0; }
     scope_check(s);
-    if (!v->loaded || v->frame + 1 < sh->frame_count) load(sh, s);
+    {
+        int r = bb_router_current(&sh->st->router)->index;
+        if (!v->loaded || v->frame + 1 < sh->frame_count || v->route != r) load(sh, s);
+        v->route = r;
+    }
     v->frame = sh->frame_count;
     if (s->fixture) cui_badge(sh->ui, s->fixture, .tone = CUI_TONE_WARNING, .icon = CUI_ICON_INFO);
     if (v->rc != BBF_OK) {
         bb_panel_begin_id(sh, "anl-failed", bb_t(sh, "anl.read_failed_title"), "circle-alert");
         bb_status_line(sh, "circle-x", BB_ROLE_ERROR, bb_t(sh, "anl.read_failed"));
         if (cui_button(sh->ui, bb_t(sh, "common.retry"), .variant = CUI_BUTTON_OUTLINE, .size = CUI_SIZE_SM)) load(sh, s);
+        bb_a11y(sh, 0, CUI_A11Y_BUTTON, bb_t(sh, "common.retry"), "", 0u);
         bb_panel_end(sh);
         return 0;
     }
@@ -310,19 +316,18 @@ static void source_line(bb_shell *sh) {
 }
 static void range_bar(bb_shell *sh, anl_view *v) {
     cui_ctx *ui = sh->ui;
-    const char *items[ANL_RANGE_COUNT];
+    const char *items[ANL_RANGE_COUNT + 1];
     char a[64], b[64], line[200];
-    int before = v->range;
+    int n = ANL_RANGE_COUNT;
     items[0] = bb_t(sh, "anl.range.7");
     items[1] = bb_t(sh, "anl.range.30");
     items[2] = bb_t(sh, "anl.range.90");
     items[3] = bb_t(sh, "anl.range.all");
+    if (v->custom) items[n++] = bb_t(sh, "anl.range.custom");   /* an explicit range is shown as itself, never as a preset */
     cui_row(ui, .gap = 10, .wrap = true, .align = CUI_ALIGN_CENTER, .width = CUI_FILL, .id = "anl-range") {
-        int sel = v->custom ? -1 : v->range;
-        if (sel < 0) sel = ANL_RANGE_30;
-        cui_segmented(ui, "anl-range-seg", items, ANL_RANGE_COUNT, &sel, .size = CUI_SIZE_SM);
-        if (sel != before && !v->custom) { v->range = sel; range_dates(v); select_entries(v); }
-        else if (v->custom && sel != ANL_RANGE_30) { v->custom = 0; v->range = sel; range_dates(v); select_entries(v); }
+        int sel = v->custom ? ANL_RANGE_COUNT : v->range, before = sel;
+        cui_segmented(ui, "anl-range-seg", items, n, &sel, .size = CUI_SIZE_SM);
+        if (sel != before && sel < ANL_RANGE_COUNT) { v->custom = 0; v->range = sel; range_dates(v); select_entries(v); }
         day(sh, v->from, a, sizeof a);
         day(sh, v->to, b, sizeof b);
         if (v->range == ANL_RANGE_ALL && !v->custom) snprintf(line, sizeof line, "%s", bb_t(sh, "anl.range_all_line"));
@@ -507,7 +512,7 @@ static void quality_panel(bb_shell *sh, anl_view *v) {
     bb_panel_end(sh);
 }
 static void finding_text(bb_shell *sh, anl_view *v, const bb_anl_finding *f, char *title, size_t tcap, char *body, size_t bcap) {
-    char k[64], a[64], b[64], c[64];
+    char k[64], a[64], b[64];
     const bb_anl_entry *x = f->entry >= 0 ? &v->ents[f->entry] : NULL;
     snprintf(k, sizeof k, "anl.f.%s", bb_anl_finding_name(f->kind));
     snprintf(title, tcap, "%s", x ? x->title : bb_t(sh, "anl.f.scope"));
@@ -523,9 +528,10 @@ static void finding_text(bb_shell *sh, anl_view *v, const bb_anl_finding *f, cha
         fill3(bb_t(sh, k), a, b, NULL, body, bcap);
         break;
     case BB_ANL_F_RATE_UNAVAILABLE: {
-        char val[48];
-        calc_text(sh, &f->rate, 0, val, sizeof val, c, sizeof c);
-        fill3(bb_t(sh, k), c, NULL, NULL, body, bcap);
+        char why[200];
+        if (f->rate.state == BB_ANL_R_ZERO_DEN) fill3(bb_t(sh, "anl.reason_zero"), metric_label(sh, f->rate.den_metric), NULL, NULL, why, sizeof why);
+        else fill3(bb_t(sh, "anl.reason_missing"), metric_label(sh, f->rate.missing >= 0 ? f->rate.missing : f->rate.den_metric), NULL, NULL, why, sizeof why);
+        fill3(bb_t(sh, k), why, NULL, NULL, body, bcap);
         break;
     }
     case BB_ANL_F_IDENTITY_DRIFT: case BB_ANL_F_NO_RECORD:
@@ -956,10 +962,13 @@ static void editor_panel(bb_shell *sh, const bb_content_service *s, anl_view *v,
         bb_a11y(sh, 0, CUI_A11Y_BUTTON, bb_t(sh, v->mode == ED_NEW ? "anl.save_new" : "anl.save_revision"), lk ? bb_t(sh, lk) : "",
                 (ro || !dirty(v)) ? CUI_A11Y_DISABLED : 0u);
         if (!ro && dirty(v) && cui_shortcut(ui, CUI_MOD_PRIMARY, CUI_KEY_S)) save(sh, s);
-        if (dirty(v) && cui_button(ui, bb_t(sh, "anl.discard_edit"), .variant = CUI_BUTTON_GHOST, .size = CUI_SIZE_SM)) {
-            v->ed = v->base;
-            v->stale = 0;
-            v->msg[0] = 0;
+        if (dirty(v)) {
+            if (cui_button(ui, bb_t(sh, "anl.discard_edit"), .variant = CUI_BUTTON_GHOST, .size = CUI_SIZE_SM)) {
+                v->ed = v->base;
+                v->stale = 0;
+                v->msg[0] = 0;
+            }
+            bb_a11y(sh, 0, CUI_A11Y_BUTTON, bb_t(sh, "anl.discard_edit"), "", 0u);
         }
         if (dirty(v)) cui_badge(ui, bb_t(sh, "anl.unsaved"), .tone = CUI_TONE_WARNING, .size = CUI_SIZE_SM);
     }
@@ -1036,25 +1045,34 @@ static void banners(bb_shell *sh, const bb_content_service *s, anl_view *v) {
         bb_a11y(sh, cui_make_id(ui, "anl-ro"), CUI_A11Y_STATUS, bb_t(sh, "anl.read_only"), bb_t(sh, b), 0u);
     }
     if (v->stale) {
-        cui_row(ui, .gap = 8, .width = CUI_FILL, .align = CUI_ALIGN_CENTER, .id = "anl-stale") {
-            bb_status_line(sh, "triangle-alert", BB_ROLE_WARNING, bb_t(sh, "anl.stale"));
-            cui_spacer(ui);
+        cui_row(ui, .gap = 8, .width = CUI_FILL, .align = CUI_ALIGN_CENTER) {
+            cui_box(ui, .id = "anl-stale", .width = CUI_FILL) { bb_status_line(sh, "triangle-alert", BB_ROLE_WARNING, bb_t(sh, "anl.stale")); }
+            bb_a11y(sh, cui_make_id(ui, "anl-stale"), CUI_A11Y_STATUS, bb_t(sh, "anl.stale"), "", 0u);
             if (cui_button(ui, bb_t(sh, "anl.reload"), .variant = CUI_BUTTON_OUTLINE, .size = CUI_SIZE_SM, .icon = CUI_ICON_REFRESH_CW)) {
+                char keep[37];
+                bbf_strlcpy(keep, v->edit_id, sizeof keep);
                 v->mode = ED_NONE;
                 v->stale = 0;
+                v->msg[0] = 0;
                 c_load(sh, s, v->cid, 0);
+                if (find_rec(v, keep) >= 0) start_revise(s, v, find_rec(v, keep));   /* the same observation at its new head */
             }
+            bb_a11y(sh, 0, CUI_A11Y_BUTTON, bb_t(sh, "anl.reload"), "", 0u);
         }
-        bb_a11y(sh, cui_make_id(ui, "anl-stale"), CUI_A11Y_STATUS, bb_t(sh, "anl.stale"), "", 0u);
     }
     if (v->as_offer) {
-        cui_row(ui, .gap = 8, .width = CUI_FILL, .align = CUI_ALIGN_CENTER, .wrap = true, .id = "anl-recover") {
-            bb_status_line(sh, "history", BB_ROLE_INFO, bb_t(sh, v->as.stale ? "anl.recover_stale" : "anl.recover"));
-            cui_spacer(ui);
-            if (!v->as.stale && cui_button(ui, bb_t(sh, "anl.restore"), .variant = CUI_BUTTON_OUTLINE, .size = CUI_SIZE_SM)) restore_autosave(v);
+        cui_row(ui, .gap = 8, .width = CUI_FILL, .align = CUI_ALIGN_CENTER, .wrap = true) {
+            cui_box(ui, .id = "anl-recover", .width = CUI_FILL) {
+                bb_status_line(sh, "history", BB_ROLE_INFO, bb_t(sh, v->as.stale ? "anl.recover_stale" : "anl.recover"));
+            }
+            bb_a11y(sh, cui_make_id(ui, "anl-recover"), CUI_A11Y_STATUS, bb_t(sh, v->as.stale ? "anl.recover_stale" : "anl.recover"), "", 0u);
+            if (!v->as.stale) {
+                if (cui_button(ui, bb_t(sh, "anl.restore"), .variant = CUI_BUTTON_OUTLINE, .size = CUI_SIZE_SM)) restore_autosave(v);
+                bb_a11y(sh, 0, CUI_A11Y_BUTTON, bb_t(sh, "anl.restore"), "", 0u);
+            }
             if (cui_button(ui, bb_t(sh, "anl.discard"), .variant = CUI_BUTTON_GHOST, .size = CUI_SIZE_SM)) discard_autosave(sh, s);
+            bb_a11y(sh, 0, CUI_A11Y_BUTTON, bb_t(sh, "anl.discard"), "", 0u);
         }
-        bb_a11y(sh, cui_make_id(ui, "anl-recover"), CUI_A11Y_STATUS, bb_t(sh, "anl.recover"), "", 0u);
     }
     if (v->msg[0]) {
         cui_box(ui, .id = "anl-msg", .width = CUI_FILL) {
@@ -1118,7 +1136,8 @@ void bb_view_content_insights(bb_shell *sh) {
         }
         return;
     }
-    if (!v->c_loaded || strcmp(v->cid, id) || v->c_frame + 1 < sh->frame_count) c_load(sh, s, id, 1);
+    if (!v->c_loaded || strcmp(v->cid, id) || v->c_frame + 1 < sh->frame_count || v->route != loc->index) c_load(sh, s, id, 1);
+    v->route = loc->index;
     v->c_frame = sh->frame_count;
     v->frame = sh->frame_count;
     if (s->fixture) cui_badge(ui, s->fixture, .tone = CUI_TONE_WARNING, .icon = CUI_ICON_INFO);
@@ -1130,6 +1149,7 @@ void bb_view_content_insights(bb_shell *sh) {
             bbf_error e;
             bb_router_navigate_id(&sh->st->router, "ANL-01", NULL, 0, &e);
         }
+        bb_a11y(sh, 0, CUI_A11Y_BUTTON, bb_t(sh, "anl.to_overview"), "", 0u);
         bb_panel_end(sh);
         return;
     }
@@ -1147,8 +1167,11 @@ void bb_view_content_insights(bb_shell *sh) {
                 cui_badge(ui, bb_stage_of(v->item.stage) != BB_STAGE_UNKNOWN ? bb_t(sh, k) : v->item.stage, .tone = CUI_TONE_INFO, .size = CUI_SIZE_SM, .dot = true);
                 cui_badge(ui, fmt_label(sh, v->item.format), .tone = CUI_TONE_NEUTRAL, .size = CUI_SIZE_SM);
                 num(sh, v->item.rev, a, sizeof a);
-                fill3(bb_t(sh, "anl.identity_line"), a, v->item.sha256, NULL, line, sizeof line);
-                line[sizeof line - 1] = 0;
+                {
+                    char dg[20];
+                    snprintf(dg, sizeof dg, "%.12s\xE2\x80\xA6", v->item.sha256);
+                    fill3(bb_t(sh, "anl.identity_line"), a, dg, NULL, line, sizeof line);
+                }
                 cui_text(ui, line, .size = 12.5f, .color = bb_c(sh, BB_ROLE_TEXT_MUTED));
             }
             snprintf(val, sizeof val, "%.36s \xC2\xB7 r%lld \xC2\xB7 %.12s", v->item.id, v->item.rev, v->item.sha256);

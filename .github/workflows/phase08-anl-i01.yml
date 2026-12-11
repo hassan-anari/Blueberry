@@ -1,0 +1,164 @@
+name: phase08-anl-i01
+# PH08-ANL-I01 local Analytics workspace (ANL-01 overview, ANL-02 content insights, ANL-03 review). Supplements the
+# authoritative phase03-build.yml (full native suite, release / debug-asserts / stubs, head-exact on this branch) with what
+# it does not produce here:
+#  - the analytics acceptance suite (test_ui_analytics: deterministic calculations, zero denominators, missing metrics,
+#    date boundaries, exact content identity, persistence, revision conflicts, workspace isolation, restart recovery,
+#    findings) and its neighbours (content, router, i18n);
+#  - the populated ANL-01/02/03 on the REAL Win32 window (test_ui_analytics_window: screenshots + UIA walks, EN/FA x
+#    dark/light, 1600x1000 / 1366x768 / 1280x720; engineering evidence, NOT the owner GUI gate G-OWNER);
+#  - SEPARATE artifacts: the runnable Windows x64 portable engineering build (exe + licences + notes + SHA256SUMS only)
+#    and the evidence (logs, junit, screenshots, UIA walks, manifests, hashes). They never share an archive.
+# Same pinned MSYS2 installer, locked toolchain (tools/ci/msys2-ucrt64.lock) and dependency lock as phase03-build.yml.
+# No release, signing, secrets, server, providers, Instagram, Insights retrieval, network or deployment.
+on:
+  workflow_dispatch:
+  push:
+    branches: [phase08/anl-i01-analytics-workspace]
+    paths:
+      - "src/**"
+      - "include/**"
+      - "tests/ui/**"
+      - "assets/i18n/**"
+      - "CMakeLists.txt"
+      - "cmake/**"
+      - ".github/workflows/phase08-anl-i01.yml"
+
+concurrency:
+  group: phase08-anl-i01-${{ github.sha }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  PYTHONIOENCODING: utf-8
+
+jobs:
+  windows-x64:
+    name: ANL-I01 Windows x64 ${{ matrix.config }}
+    runs-on: windows-2025
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - config: release
+            build_type: Release
+            extra: "-DBB_FETCH_DEPS=ON -DBB_ASSERTS=OFF -DBB_FAULT_INJECTION=OFF"
+            publish_build: true
+          - config: debug-asserts
+            build_type: Debug
+            extra: "-DBB_FETCH_DEPS=ON -DBB_ASSERTS=ON -DBB_FAULT_INJECTION=ON"
+            publish_build: false
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - name: Git line endings
+        shell: pwsh
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          fetch-depth: 1
+      - name: Source SHA
+        shell: pwsh
+        run: |
+          $sha = (git rev-parse HEAD).Trim()
+          if ($sha.Length -ne 40) { throw "bad SHA $sha" }
+          "BB_SHA=$sha" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c   # v2.34.0
+        with:
+          msystem: UCRT64
+          release: true
+          update: false
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: msys2-pkg-cache
+          key: msys2-ucrt64-${{ hashFiles('tools/ci/msys2-ucrt64.lock') }}
+      - name: Locked toolchain
+        run: |
+          mkdir -p evidence
+          bash tools/ci/msys2_install_locked.sh tools/ci/msys2-ucrt64.lock msys2-pkg-cache 2>&1 | tail -5 | tee evidence/toolchain_install.txt
+          { echo "source_sha=$BB_SHA config=${{ matrix.config }} run=${{ github.run_id }} attempt=${{ github.run_attempt }}"
+            echo "lock_sha256=$(sha256sum tools/ci/msys2-ucrt64.lock | cut -d' ' -f1)"
+            gcc --version | head -1; cmake --version | head -1; echo "ninja $(ninja --version)"; } | tee evidence/toolchain.txt
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: deps-cache
+          key: bb-deps-${{ hashFiles('cmake/BBDepsLock.cmake') }}
+      - name: Configure + build (warnings as errors)
+        run: |
+          set -o pipefail
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=${{ matrix.build_type }} -DBB_WERROR=ON ${{ matrix.extra }} \
+            -DBB_DEPS_DIR="$PWD/deps-cache" -DBB_SOURCE_SHA=$BB_SHA -DCMAKE_EXE_LINKER_FLAGS="-static" 2>&1 | tee evidence/configure.log
+          cmake --build build -j4 2>&1 | tee evidence/build.log
+          cp build/stage/Blueberry/BUILD_CONFIG.txt evidence/build_config.txt
+      - name: ANL-I01 suites (analytics, analytics window, content, content bounds, router, i18n)
+        run: |
+          set +e
+          ctest --test-dir build --output-on-failure -V -R "^(test_ui_analytics|test_ui_analytics_window|test_ui_content|test_ui_content_bounds|test_ui_router|test_ui_i18n)$" \
+            --output-junit "$PWD/evidence/ctest-anl-junit.xml" 2>&1 | tee evidence/ctest-anl.log
+          rc=${PIPESTATUS[0]}
+          set -e
+          grep -E "PASS test_ui|FAIL test_ui|ui selftest|ui_analytics|ANL-T[0-9]+|tests passed" evidence/ctest-anl.log | sed 's/^[0-9]*: //' | tee evidence/anl_summary.txt
+          n=$(grep -c '<testcase' evidence/ctest-anl-junit.xml || true); echo "anl_testcases=$n" | tee -a evidence/anl_summary.txt
+          test "$n" = 6 || { echo "::error::expected 6 ANL-I01 suites, got $n"; exit 1; }
+          np=$(ls evidence/ui-window-anl/*.png 2>/dev/null | wc -l); echo "ui_window_anl_png=$np" | tee -a evidence/anl_summary.txt
+          nu=$(ls evidence/ui-window-anl/uia_*.tsv 2>/dev/null | wc -l); echo "ui_window_anl_uia=$nu" | tee -a evidence/anl_summary.txt
+          nh=$(ls evidence/ui/ANL_*.png 2>/dev/null | wc -l); echo "ui_headless_anl_png=$nh" | tee -a evidence/anl_summary.txt
+          for m in "ANL-T01 done" "ANL-T02 done" "ANL-T03 done" "ANL-T04 done" "ANL-T05 done" "ANL-T06 done" "ANL-T07 done" "ANL-T08 done" "ANL-T09 done" "ANL-T10 done" "ANL-T11 done"; do
+            grep -q "$m" evidence/ctest-anl.log || { echo "::error::marker '$m' missing"; rc=1; }
+          done
+          test "$np" -ge 19 || { echo "::error::expected >= 19 window captures, got $np"; rc=1; }
+          test "$nh" -ge 24 || { echo "::error::expected >= 24 headless captures, got $nh"; rc=1; }
+          exit $rc
+      - name: Smoke + native self-test (shipped shell, no workspace)
+        if: always()
+        run: |
+          ./build/stage/Blueberry/blueberry.exe --version | tee evidence/smoke_version.txt
+          grep -q "source=$BB_SHA" evidence/smoke_version.txt
+          set +e; BB_UI_SELFTEST=1 ./build/stage/Blueberry/blueberry.exe > evidence/smoke_gui.txt 2>&1; rc=$?; set -e
+          echo "gui_exit=$rc" | tee -a evidence/smoke_gui.txt
+          grep -E "ui selftest:" evidence/smoke_gui.txt | tail -1
+          test $rc = 0
+      - name: Runnable portable engineering build (separate artifact; never with evidence)
+        if: matrix.publish_build
+        run: |
+          N=blueberry-anl-i01-win64-${BB_SHA:0:12}
+          mkdir -p "anl-build/$N"
+          cp build/stage/Blueberry/blueberry.exe build/stage/Blueberry/BUILD_CONFIG.txt "anl-build/$N/"
+          cp -r build/stage/Blueberry/licenses "anl-build/$N/licenses"
+          {
+            echo "Blueberry PH08-ANL-I01 ENGINEERING BUILD - NOT A RELEASE. Unsigned, Windows x64 portable, no workspace data."
+            echo "source $BB_SHA"
+            cat evidence/smoke_version.txt
+            echo ""
+            echo "Run blueberry.exe. Open or create a LOCAL workspace and a content item, then choose Analytics in the sidebar."
+            echo "Content insights records the values you read yourself (period, observation date, provenance, confirmation);"
+            echo "empty fields mean not provided and are never counted as 0. Overview and Review show totals, rates with their"
+            echo "numerator and denominator, comparisons with sample size and structured findings (Copy findings)."
+            echo "Live Instagram Insights, account connection, retention, outcome attribution, AI review and plan proposals are"
+            echo "NOT available in this build and are shown as gated. Linked workspaces show records read only."
+          } > "anl-build/$N/ENGINEERING_BUILD.txt"
+          (cd "anl-build/$N" && find . -type f ! -name SHA256SUMS.txt -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS.txt)
+          sha256sum "anl-build/$N/blueberry.exe" | tee evidence/runnable_exe.sha256
+          echo "ANL_BUILD_NAME=$N" >> $GITHUB_ENV
+      - name: Evidence hashes
+        if: always()
+        run: |
+          cd evidence && find . -type f ! -name SHA256SUMS.txt -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS.txt; wc -l SHA256SUMS.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: blueberry-anl-i01-evidence-${{ matrix.config }}-${{ github.run_attempt }}
+          path: evidence/
+          if-no-files-found: error
+          retention-days: 30
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: matrix.publish_build
+        with:
+          name: ${{ env.ANL_BUILD_NAME }}
+          path: anl-build/${{ env.ANL_BUILD_NAME }}/
+          if-no-files-found: error
+          retention-days: 30

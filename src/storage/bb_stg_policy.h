@@ -57,6 +57,29 @@ int bb_content_approve(bbf_store *s, const bbf_scope *sc, const char *content_id
 char *bb_content_approval_state_json(bbf_store *s, const bbf_scope *sc, const char *content_id, bbf_error *err);
 char *bb_brief_duplicates_json(bbf_store *s, const bbf_scope *sc, bbf_error *err);
 
+/* PH07-PUB-I02 publication local-only boundary (QA-B1/B2/M1; proposals PUB-CR-01/02, NOT admitted).
+ * A LOCAL-ONLY entity is one whose body no admitted contract describes yet, so it must never reach the outbox:
+ *   - a `document` any revision of which carries data.schema == BB_STG_PUB_DRAFT_SCHEMA (a local publication draft);
+ *   - an `asset` whose id has a device-local asset registry row in the same workspace (the PUB-CR-02 identical-id
+ *     binding written by the composer's attach; admitted assets never have one: registry ids are storage-generated).
+ * The classification is stable: the schema cannot be changed into or out of the draft schema, registry rows are never
+ * deleted. Enforced at the canonical layer: bb_sync_link never queues them, the push / Phase 02 claim predicates never
+ * send an op of theirs (ops a pre-I02 build queued stay held, visible, never discarded), and while a workspace is linked
+ * (or paused) every local write of them is refused ("publication_local_only"). A synchronisable write (or link) whose
+ * data references a local-only id is refused ("publication_local_dependency"): nothing synchronised dangles. */
+#define BB_STG_PUB_DRAFT_SCHEMA "blueberry.publication_draft.v1"
+#define BB_STG_LOCAL_ONLY_SQL(K, I, W) \
+    "((" K "='document' AND EXISTS (SELECT 1 FROM entity_revision lo_r WHERE lo_r.kind='document' AND lo_r.id=" I \
+    " AND json_extract(lo_r.data,'$.schema')='" BB_STG_PUB_DRAFT_SCHEMA "')) OR (" K "='asset' AND EXISTS (SELECT 1 FROM asset lo_a" \
+    " WHERE lo_a.id=" I " AND lo_a.workspace_id=" W ")))"
+/* 1 when (kind, id) is local-only by its stored history / registry row, or (document) data_json carries the schema */
+int bb_stg_local_only(bbf_store *s, const char *kind, const char *id, const char *data_json);
+/* link guard: BBF_OK, or BBF_E_STATE "publication_local_dependency: ..." when a never-synchronised live entity's revision
+ * data references a local-only id */
+int bb_stg_local_dependency_check(bbf_store *s, bbf_error *err);
+/* [{"kind","id","content_id"|null,"deleted":bool,"held_ops":N}, ...] local-only entities of the scope (diagnostics/tests) */
+char *bb_stg_local_only_json(bbf_store *s, const bbf_scope *sc, bbf_error *err);
+
 /* internal hooks */
 struct bb_stg_head;
 int bb_stg_policy_write(bbf_store *s, const bbf_scope *sc, const char *kind, const char *id, const char *op, const char *origin,

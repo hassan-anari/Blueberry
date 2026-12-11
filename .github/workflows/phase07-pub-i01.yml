@@ -7,6 +7,8 @@ name: phase07-pub-i01
 #    dark/light, 1600x1000 / 1366x768 / 1280x720; engineering evidence, NOT the owner GUI gate G-OWNER);
 #  - SEPARATE artifacts: the runnable Windows x64 portable engineering build (exe + licences + notes + SHA256SUMS only)
 #    and the evidence (logs, junit, screenshots, UIA walks, manifests, hashes). They never share an archive.
+# PH07-PUB-I02 adds test_pub_boundary (sync exclusion of local-only publication records, atomic attach with injected
+# failures / crashes / disk full, one live draft per content, per-paragraph preview direction, bounded tile names).
 # Same pinned MSYS2 installer, locked toolchain (tools/ci/msys2-ucrt64.lock) and dependency lock as phase03-build.yml.
 # No release, signing, secrets, server, providers, Instagram, network publishing or deployment.
 on:
@@ -17,6 +19,7 @@ on:
       - "src/**"
       - "include/**"
       - "tests/ui/**"
+      - "tests/storage/stg_test_util.*"
       - "assets/i18n/**"
       - "CMakeLists.txt"
       - "cmake/**"
@@ -92,20 +95,20 @@ jobs:
             -DBB_DEPS_DIR="$PWD/deps-cache" -DBB_SOURCE_SHA=$BB_SHA -DCMAKE_EXE_LINKER_FLAGS="-static" 2>&1 | tee evidence/configure.log
           cmake --build build -j4 2>&1 | tee evidence/build.log
           cp build/stage/Blueberry/BUILD_CONFIG.txt evidence/build_config.txt
-      - name: PUB-I01 suites (publish, publish window, content, content bounds, router, i18n)
+      - name: PUB-I01/I02 suites (publish, publish boundary, publish window, content, content bounds, router, i18n)
         run: |
           set +e
-          ctest --test-dir build --output-on-failure -V -R "^(test_ui_publish|test_ui_publish_window|test_ui_content|test_ui_content_bounds|test_ui_router|test_ui_i18n)$" \
+          ctest --test-dir build --output-on-failure -V -R "^(test_ui_publish|test_pub_boundary|test_ui_publish_window|test_ui_content|test_ui_content_bounds|test_ui_router|test_ui_i18n)$" \
             --output-junit "$PWD/evidence/ctest-pub-junit.xml" 2>&1 | tee evidence/ctest-pub.log
           rc=${PIPESTATUS[0]}
           set -e
-          grep -E "PASS test_ui|FAIL test_ui|ui selftest|ui_publish|PUB-T[0-9]+|tests passed" evidence/ctest-pub.log | sed 's/^[0-9]*: //' | tee evidence/pub_summary.txt
+          grep -E "PASS test_|FAIL test_|ui selftest|ui_publish|pub_boundary|PUB-T[0-9]+|PB-[A-Z0-9]+|crash at|FI after|FI before|disk full:|process race|tests passed" evidence/ctest-pub.log | sed 's/^[0-9]*: //' | tee evidence/pub_summary.txt
           n=$(grep -c '<testcase' evidence/ctest-pub-junit.xml || true); echo "pub_testcases=$n" | tee -a evidence/pub_summary.txt
-          test "$n" = 6 || { echo "::error::expected 6 PUB-I01 suites, got $n"; exit 1; }
+          test "$n" = 7 || { echo "::error::expected 7 PUB-I01/I02 suites, got $n"; exit 1; }
           np=$(ls evidence/ui-window-pub/*.png 2>/dev/null | wc -l); echo "ui_window_pub_png=$np" | tee -a evidence/pub_summary.txt
           nu=$(ls evidence/ui-window-pub/uia_*.tsv 2>/dev/null | wc -l); echo "ui_window_pub_uia=$nu" | tee -a evidence/pub_summary.txt
           nh=$(ls evidence/ui/PUB_*.png 2>/dev/null | wc -l); echo "ui_headless_pub_png=$nh" | tee -a evidence/pub_summary.txt
-          for m in "PUB-T01 done" "PUB-T02 done" "PUB-T03 done" "PUB-T04 done" "PUB-T05 done" "PUB-T06 done" "PUB-T07 done" "PUB-T07b done" "PUB-T08 done" "PUB-T09 done" "PUB-T10 done" "PUB-T11 done" "PUB-T12 done" "PUB-T13 done"; do
+          for m in "PUB-T01 done" "PUB-T02 done" "PUB-T03 done" "PUB-T04 done" "PUB-T05 done" "PUB-T06 done" "PUB-T07 done" "PUB-T07b done" "PUB-T08 done" "PUB-T09 done" "PUB-T10 done" "PUB-T11 done" "PUB-T12 done" "PUB-T13 done" "PB-B1 01-03 done" "PB-B1 04 done" "PB-B1 05-06 done" "PB-B2 refusals + duplicates done" "PB-B2 orphan adoption done" "PB-B2 crash + disk full done" "PB-M1 race done" "PB-M1 resolution done" "PB-F01 done" "PB-F02 done"; do
             grep -q "$m" evidence/ctest-pub.log || { echo "::error::marker '$m' missing"; rc=1; }
           done
           test "$np" -ge 16 || { echo "::error::expected >= 16 window captures, got $np"; rc=1; }

@@ -35,7 +35,7 @@ jobs:
   linux:
     name: Model tests on real storage + shared regression (Linux, engineering configuration ON and OFF)
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
       - name: Build (BB_ENG_MEDIA_WORKFLOW=ON, -Werror) and run ma_core_test + ui/storage/packages suites
@@ -58,6 +58,17 @@ jobs:
           ! grep -E "bb_media_(core|run)" build-off/build.ninja
           ! grep -q engineering_media_workflow build-off/stage/Blueberry/BUILD_CONFIG.txt
           ctest --test-dir build-off --output-on-failure -LE heavy -j4 2>&1 | tee ev/ctest_off.txt
+      - name: "PH06-MS-INT02 MS-O1: one product tree in the Subtitle-only and the Media + Subtitle configurations (Media-only and default above)"
+        run: |
+          set -eo pipefail
+          # the engineering configurations are TEST trust by construction: the production-trust suites run in the default configuration
+          X="^(test_pkg_production|test_pkg_f04_artifacts|test_pkg_production_cr002|qa_packages|qa_pkg_isolation)$"
+          for c in "sub:-DBB_ENG_SUBTITLE_STUDIO=ON" "both:-DBB_ENG_MEDIA_WORKFLOW=ON -DBB_ENG_SUBTITLE_STUDIO=ON"; do
+            n=${c%%:*}; f=${c#*:}
+            cmake -S . -B build-$n -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBB_FETCH_DEPS=ON -DBB_BUILD_TESTS=ON -DBB_WERROR=ON $f > ev/configure_$n.txt
+            cmake --build build-$n -j4 2>&1 | tee ev/build_$n.txt | tail -3
+            ctest --test-dir build-$n --output-on-failure -LE heavy -j4 -E "$X" 2>&1 | tee ev/ctest_$n.txt
+          done
       - name: "PH06-MA-I03: shared transcript conformance (Media suite + fixtures current + producer checkpoint vs the reference model)"
         run: |
           set -eo pipefail

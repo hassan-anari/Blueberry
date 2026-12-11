@@ -315,8 +315,8 @@ void bb_view_settings(bb_shell *sh) {
             cui_gap(ui, 8);
             cui_text(ui, bb_identity_name(sh->st->locale), .size = 12, .color = bb_c(sh, BB_ROLE_TEXT_MUTED));
             cui_text(ui, bbf_build()->core_version, .size = 12, .color = bb_c(sh, BB_ROLE_TEXT_MUTED), .direction = CUI_DIRECTION_LTR);
-            cui_text(ui, bb_identity_publisher(sh->st->locale), .size = 12, .color = bb_c(sh, BB_ROLE_TEXT_MUTED));
-            cui_text(ui, bb_identity_about(sh->st->locale), .size = 12, .color = bb_c(sh, BB_ROLE_TEXT_MUTED));
+            /* BB-UX02 S-01 (SET-05 footer): product name and version only; the publisher placeholder and the
+             * engineering-build note live in Updates & diagnostics > Details, still disclosed, not on every page */
         }
         cui_column(ui, .width = CUI_FILL, .gap = 16) {
             const char *id = bb_router_id(loc->index);

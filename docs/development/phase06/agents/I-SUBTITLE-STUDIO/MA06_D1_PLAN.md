@@ -1,4 +1,54 @@
-# PH06-SS-I03 D — combined MA-06 D1 run (prepared, consumer side)
+# PH06-SS-I04 — combined MA-06 D1 run on the ADMITTED transcript contract (consumer checkpoint)
+
+Owner of the run: Media (PR #101 / #118, `phase06-ma-i01.yml`, job "MA-06 producer -> consumer handoff"). PR #93 does not
+push to the Media branches and keeps no consumer patch there. Not executed here.
+
+## Final compatible Subtitle checkpoint
+
+| Side | Identity |
+|---|---|
+| Consumer (Studio, PR #93) | **`c711c85f8411a8ba29bded39f216017c6fab715d`** (`STUDIO_HEAD`); forward-integrated onto the promoted `phase03/integration` `d64b27b4` |
+| Shared contract | ADMITTED PR #115 executable `e76354bfa2bb93b651224072f1a025902db294aa` (owner decision #79 7618496309); fixtures vendored verbatim, git blobs in `tests/subtitle_studio/fixtures/transcript_pr115/GIT_BLOBS` |
+| Producer (Media) | the Media checkpoint that (a) adopts the admitted contract (#118 adoption items 8–10: `commitment` written in the parts' transaction, R0c/R12d/R13/R14, P1–P3, fixtures re-vendored) and (b) is forward-integrated onto `d64b27b4`. Media #118 head `b906f16e` does neither yet |
+| Studio packages | unchanged: `bb.subtitle` 1.1.0 / `bb.tpl.core` 1.0.0 / `font.base` 1.0.0 (preservation artifact 16431312166) |
+
+Change in the producer's workflow: `STUDIO_HEAD: c711c85f8411a8ba29bded39f216017c6fab715d` in the `ma06-kit` job and the MA-06 step. Nothing else.
+
+## Consumer entry points (final)
+
+* `bb_ss_import_transcript(content_id, transcript_doc_id)`: a Media **whole-source** single document (`source.range_us`
+  null, Media's output for a whole-source transcription that fits one document). Commitment `{whole_source, null, 1}`
+  is the truth for that shape; R0a..R14 are verified before anything is written.
+* `bb_ss_import_ref(transcript_ref_json)`: Media's own `transcript_ref` **verbatim** (commitment included) — required for
+  a requested range and for every multi-part set. One part: the project references it (commitment copied JCS-identical).
+  More than one part: verified R0a..R14, then refused `long_gated`, nothing written (editing gated).
+* A ranged single document handed off by id is refused `ss.reason.ref_required` (whole source vs requested range is the
+  producer's statement, never guessed).
+
+## What the combined run must show (and the Studio's own executed equivalent on `c711c85f8411a8ba29bded39f216017c6fab715d`)
+
+| Combined requirement | MA-06 check | Studio evidence (`ss_studio_ui`, real storage) |
+|---|---|---|
+| Complete source identity | H04a–d, H04e (project references the Media document, no copy), H04f | U150–U153, U156, U181, U182 |
+| No duplicate imports | H05b, H05c | U158, U167, U187, U187b; foreign copy refused R14 (U159a) |
+| Exact timing | H04a (absolute start/end equal) | U151, U186 (requested range at 5.0 s, edit +12 345 µs exact, source unchanged) |
+| Override preservation | H05, H05a | U154, U155, U157, U186, U187 |
+| Refusal of incomplete references | H06a/H06b (gated, nothing written), H06c (Media ref still verifies) **plus** — new for the admitted contract — Media's ref truncated with its commitment kept (expect `incomplete_set` R13a) and re-committed (expect `unreferenced_part` R14), both through `bb_ss_import_ref`, nothing written | U162, U164, U176/U176b, U177/U177b, U178, U179 |
+
+The last row's two new probes belong in Media's `ma_ss_handoff` (Media-owned); the Studio entry is `bb_ss_import_ref`.
+
+## Measured blocker (2026-12-11, `tools/ci/ma06_merge.py` on Media `b906f16e` + Studio `c711c85f`)
+
+`ma06_merge.py` resolves the i18n catalogs, `bb_router.c`, `bb_shell_jobs.c`, `bb_shell_priv.h`, `test_ui_content_bounds.c`
+and `test_ui_router.c`, and stops at "unexpected conflict block" in `src/ui/bb_shell.c`: three blocks where Media's
+`#ifdef BB_ENG_MEDIA_WORKFLOW` header / header-actions / selftest lines meet the promoted foundation's Calendar W03-A
+and selftest lines that PR #93 carries. Cause: Media is not forward-integrated onto the promoted foundation (`d41a7017`,
+now `d64b27b4`). Media-owned, as in I03. Until Media adopts the commitment, its references fail R0c in the Studio
+(correctly, nothing written).
+
+---
+
+# (historical) PH06-SS-I03 D — combined MA-06 D1 run (prepared, consumer side)
 
 Owner of the run: Media (PR #101, `phase06-ma-i01.yml`, job "MA-06 producer -> consumer handoff"). PR #93 does not push to
 PR #101 and keeps no consumer patch there. This file is the consumer's preparation: the exact pins, the expected outcome

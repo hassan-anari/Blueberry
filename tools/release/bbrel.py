@@ -351,6 +351,27 @@ def cmd_tamper(a):
     print(json.dumps(plan, indent=2))
 
 
+def cmd_broken(a):
+    """A consistent (correctly hashed) bundle whose entry cannot start: blueberry.exe replaced by the launcher binary,
+    which refuses the app's arguments. Integrity passes; only the post-install health probe can catch it."""
+    src, out = os.path.abspath(a.bundle), os.path.abspath(a.out)
+    if os.path.exists(out):
+        shutil.rmtree(out)
+    shutil.copytree(src, out)
+    exe = ".exe" if os.path.exists(os.path.join(out, "payload", "blueberry.exe")) else ""
+    shutil.copyfile(os.path.join(out, "payload", "blueberry-launcher" + exe), os.path.join(out, "payload", "blueberry" + exe))
+    mp = os.path.join(out, "release-manifest.json")
+    m = json.load(open(mp))
+    for f in m["files"]:
+        p = os.path.join(out, "payload", f["path"])
+        f["sha256"], f["bytes"] = sha256_file(p), os.path.getsize(p)
+    m["payload"]["unpacked_bytes"] = sum(f["bytes"] for f in m["files"])
+    m["fixture"] = "BROKEN-ENTRY negative fixture (PH09-REL-I01 tests only)"
+    with open(mp, "w", newline="\n") as fh:
+        fh.write(manifest_dumps(m))
+    print(out)
+
+
 def cmd_zip(a):
     det_zip(a.dir, a.zip, prefix=(a.prefix.rstrip("/") + "/") if a.prefix else "")
     print(sha256_file(a.zip), a.zip)
@@ -379,6 +400,7 @@ def main():
     f = sp.add_parser("fixture"); f.add_argument("--bundle", action="append", required=True); f.add_argument("--payload-zip", action="append", required=True)
     f.add_argument("--out", required=True); f.set_defaults(fn=cmd_fixture)
     t = sp.add_parser("tamper"); t.add_argument("bundle"); t.add_argument("--out", required=True); t.set_defaults(fn=cmd_tamper)
+    br = sp.add_parser("broken"); br.add_argument("bundle"); br.add_argument("--out", required=True); br.set_defaults(fn=cmd_broken)
     z = sp.add_parser("zip"); z.add_argument("dir"); z.add_argument("zip"); z.add_argument("--prefix", default=""); z.set_defaults(fn=cmd_zip)
     s = sp.add_parser("sha256"); s.add_argument("paths", nargs="+"); s.set_defaults(fn=cmd_sha256)
     a = ap.parse_args()

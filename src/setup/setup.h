@@ -41,7 +41,8 @@ int st_list(const char *dir, st_walk_fn fn, void *user, bbf_error *err);    /* t
 int st_copy_file(const char *src, const char *dst, bbf_error *err);         /* atomic write of dst */
 int st_files_equal(const char *a, const char *b);                           /* 1 when both exist with identical bytes */
 int st_rename_dir(const char *src, const char *dst);                        /* never replaces dst */
-int st_dir_empty(const char *dir);                                          /* 1 when it exists and has no entries */
+int st_dir_empty(const char *dir);
+int st_tree_in_use(const char *dir);   /* 1 when any .exe below dir is running/open without sharing (Windows) */                                          /* 1 when it exists and has no entries */
 int st_self_path(char *out, size_t cap);                                    /* this executable's full path */
 int st_temp_dir(char *out, size_t cap);
 

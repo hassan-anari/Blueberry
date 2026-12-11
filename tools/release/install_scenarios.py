@@ -55,12 +55,18 @@ class Env:
         # output through a file, not a pipe: a detached child (uninstall's self-relaunch) must not keep this call
         # waiting on an inherited pipe while its parent stays unreaped
         of = os.path.join(self.base, "last-output.txt")
-        with open(of, "wb") as fo:
-            p = subprocess.run([exe] + list(args), env=e, stdout=fo, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, timeout=timeout)
-        out = open(of, "rb").read().decode("utf-8", "replace")
+        try:
+            with open(of, "wb") as fo:
+                p = subprocess.run([exe] + list(args), env=e, stdout=fo, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, timeout=timeout)
+            out = open(of, "rb").read().decode("utf-8", "replace")
+            code = p.returncode
+        except (FileNotFoundError, OSError) as x:
+            out, code = f"cannot start {exe}: {x}\n", 127
+        except subprocess.TimeoutExpired:
+            out, code = f"timeout after {timeout}s\n", 124
         with open(os.path.join(self.base, "commands.log"), "a", encoding="utf-8") as f:
-            f.write(f"$ {os.path.basename(exe)} {' '.join(args)}{' [BBF_CRASH_AT=' + crash + ']' if crash else ''}\n{out}exit={p.returncode}\n\n")
-        return p.returncode, out
+            f.write(f"$ {os.path.basename(exe)} {' '.join(args)}{' [BBF_CRASH_AT=' + crash + ']' if crash else ''}\n{out}exit={code}\n\n")
+        return code, out
 
     def setup(self, bundle, *args, **kw):
         return self.run(os.path.join(bundle, "blueberry-setup" + EXE), *args, **kw)
@@ -226,6 +232,7 @@ def main():
 
     # ------------------------------------------------------------ S4 interruption at every install stage (fresh + upgrade)
     points = ["setup.verified", "setup.copy.partial", "setup.staged", "setup.switched", "setup.activated", "setup.launcher", "setup.registered"]
+    upg_points = points[:4] + ["setup.pending"] + points[4:]
     before_activation = {"setup.verified", "setup.copy.partial", "setup.staged", "setup.switched"}
     for pt in points:
         e = Env(work, "intr-fresh-" + pt.replace(".", "-"))
@@ -245,7 +252,7 @@ def main():
         leftovers = [d for d in os.listdir(os.path.join(e.prefix, "versions")) if not d[0].isdigit() or d.endswith((".staging", ".damaged"))]
         check(f"S4.fresh.rerun_completes.{pt}", rc2 == 0 and rc3 == 0 and f"release={vn}" in out3 and not leftovers,
               f"rerun exit={rc2} launch exit={rc3} leftovers={leftovers}")
-    for pt in points:
+    for pt in upg_points:
         e = Env(work, "intr-upg-" + pt.replace(".", "-"))
         e.setup(bn, "install")
         fx = seed_user_data(e)
@@ -255,31 +262,38 @@ def main():
             rc_l, out_l = e.launcher("--version")
             ok = rc == 77 and a1.get("current") == vn and not a1.get("pending") and rc_l == 0 and f"release={vn}" in out_l
             detail = f"exit={rc} current={a1.get('current')} pending={a1.get('pending')!r}; previous version starts: {out_l.strip()[-60:]}"
-        else:
+        elif pt == "setup.pending":
             ok = rc == 77 and a1.get("current") == vn and a1.get("pending") == vn1
-            detail = f"exit={rc} current={a1.get('current')} pending={a1.get('pending')} (trial or automatic return to {vn})"
+            detail = f"exit={rc} current={a1.get('current')} pending={a1.get('pending')} (trial: confirmed by a healthy start, else the launcher returns to {vn})"
+        else:
+            ok = rc == 77 and a1.get("current") == vn1 and a1.get("previous") == vn
+            detail = f"exit={rc} current={a1.get('current')} previous={a1.get('previous')} (health-probed and confirmed before the interruption)"
         check(f"S4.upgrade.interrupt.{pt}", ok, detail)
         if pt == "setup.staged":
             rc_r, out_r = e.installed_setup("recover")
             check("S4.recover.discards_staging", rc_r == 0 and not os.path.exists(os.path.join(e.prefix, "versions", vn1 + ".staging")), out_r.strip().splitlines()[-1] if out_r.strip() else "")
         rc2, out2 = e.setup(bn1, "install")
         a2 = e.activation() or {}
-        check(f"S4.upgrade.rerun_completes.{pt}", rc2 == 0 and a2.get("current") == vn and a2.get("pending") == vn1 and fixture_hashes(e) == fx,
-              f"rerun exit={rc2} current={a2.get('current')} pending={a2.get('pending')} fixture_data_intact={fixture_hashes(e) == fx}")
+        rc3, out3 = e.launcher("--version")
+        check(f"S4.upgrade.rerun_completes.{pt}", rc2 == 0 and a2.get("current") == vn1 and a2.get("previous") == vn and not a2.get("pending")
+              and f"release={vn1}" in out3 and fixture_hashes(e) == fx,
+              f"rerun exit={rc2} current={a2.get('current')} previous={a2.get('previous')} launch={out3.strip()[-30:]} fixture_data_intact={fixture_hashes(e) == fx}")
 
-    # ------------------------------------------------------------ S5 failed trial -> automatic rollback by the launcher
-    f = Env(work, "failed-trial")
+    # ------------------------------------------------------------ S5a post-install health probe failure -> rolled back
+    f = Env(work, "failed-health")
     f.setup(bn, "install")
-    f.setup(bn1, "install")
-    outs = []
-    for i in range(3):   # max_attempts=2: two unconfirmed trial starts, the third selection rolls back
-        rc, out = f.launcher("--version")
-        outs.append(out.strip()[-40:])
+    fxf = seed_user_data(f)
+    broken = os.path.join(work, "broken-n1")
+    subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "bbrel.py"), "broken", bn1, "--out", broken],
+                   check=True, capture_output=True)
+    rc, out = f.setup(broken, "install")
     a3 = f.activation() or {}
-    check("S5.unconfirmed_trial_rolls_back", a3.get("current") == vn and not a3.get("pending") and vn1 in a3.get("failed", []) and f"release={vn}" in outs[-1],
-          f"current={a3.get('current')} failed={a3.get('failed')} last_event={a3.get('last_event')} starts={outs}")
+    rc_l, out_l = f.launcher("--version")
+    check("S5a.health_probe_failure_rolls_back", rc == 5 and a3.get("current") == vn and not a3.get("pending") and vn1 in a3.get("failed", [])
+          and f"release={vn}" in out_l and fixture_hashes(f) == fxf,
+          f"exit={rc} current={a3.get('current')} failed={a3.get('failed')} last_event={a3.get('last_event')} launch={out_l.strip()[-30:]}")
     rc, out = f.setup(bn1, "install")
-    check("S5.failed_version_not_retried", rc == 5, f"exit={rc}")
+    check("S5a.failed_version_not_retried", rc == 5, f"exit={rc} (a version that failed is never retried automatically)")
 
     # ------------------------------------------------------------ S6 damaged installation -> repair / recover
     d = Env(work, "damaged")
@@ -295,7 +309,8 @@ def main():
     os.remove(os.path.join(d.prefix, "versions", vn1, "blueberry" + EXE))
     rc, out = d.installed_setup("recover")
     a4 = d.activation() or {}
-    check("S6.recover_rolls_back_damaged_pending", rc == 0 and a4.get("current") == vn and not a4.get("pending"), out.strip().splitlines()[-1] if out.strip() else "")
+    check("S6.recover_damaged_current_to_previous", rc == 0 and a4.get("current") == vn and a4.get("rolled_back_from") == vn1,
+          out.strip().splitlines()[-1] if out.strip() else "")
     os.remove(os.path.join(d.prefix, "blueberry-launcher" + EXE))
     rc, out = d.installed_setup("recover")
     rc_l, out_l = d.launcher("--version")
@@ -304,38 +319,33 @@ def main():
     # ------------------------------------------------------------ S7 supported upgrade N -> N+1 with user data (main)
     rc, out = m.setup(bn1, "install")
     a5 = m.activation() or {}
-    check("S7.upgrade.pending_trial", rc == 0 and a5.get("current") == vn and a5.get("pending") == vn1, f"exit={rc} {json.dumps(a5)}")
+    check("S7.upgrade.health_probed_and_confirmed", rc == 0 and a5.get("current") == vn1 and a5.get("previous") == vn and not a5.get("pending")
+          and a5.get("last_event") == "confirmed", f"exit={rc} {json.dumps(a5)}")
+    rc, out = m.launcher("--version")
+    check("S7.upgrade.launch_new_version", rc == 0 and f"release={vn1}" in out, out.strip())
     if gui:
-        ok, secs, how = gui_session(m, lambda: (m.activation() or {}).get("current") == vn1, timeout=90)
+        ok, secs, how = gui_session(m, lambda: True, timeout=5, settle=12)
         a6 = m.activation() or {}
-        check("S7.upgrade.trial_confirmed_by_app_health", ok and a6.get("previous") == vn and a6.get("last_event") == "confirmed",
-              f"{secs:.1f}s {how} {json.dumps(a6)}")
-        rc, out = m.launcher("--version")
-        check("S7.upgrade.launch_new_version", rc == 0 and f"release={vn1}" in out, out.strip())
+        check("S7.gui.new_version_runs_and_stays_current", a6.get("current") == vn1 and how in ("closed", "forced"), f"{how} {json.dumps(a6)}")
     else:
-        not_run("S7.upgrade.trial_confirmed_by_app_health", "needs the native UI (--gui on Windows); the launcher/trial mechanics are covered by S5")
-        not_run("S7.upgrade.launch_new_version", "depends on S7 trial confirmation")
+        not_run("S7.gui.new_version_runs_and_stays_current", "needs --gui on Windows")
     missing, changed = data_kept(data_before, m, "upgrade")
     check("S7.user_data_preserved", not missing and fixture_hashes(m) == fx_before,
           f"missing={missing} fixture_identical={fixture_hashes(m) == fx_before} app_updated_files={changed}")
-    if WIN and gui:
+    if WIN:
         check("S7.registry.version", reg_version() == vn1, f"DisplayVersion={reg_version()}")
 
     # ------------------------------------------------------------ S8 explicit rollback to last-known-good
-    if gui:
-        rc, out = m.installed_setup("rollback")
-        a7 = m.activation() or {}
-        rc_l, out_l = m.launcher("--version")
-        check("S8.rollback.to_previous", rc == 0 and a7.get("current") == vn and a7.get("rolled_back_from") == vn1 and f"release={vn}" in out_l,
-              f"exit={rc} {json.dumps(a7)} launch: {out_l.strip()[-50:]}")
-        check("S8.rollback.user_data_preserved", fixture_hashes(m) == fx_before, "fixture identical")
-        rc, out = m.installed_setup("rollback")
-        check("S8.rollback.no_further_previous", rc == 5, f"exit={rc} (only one retained known-good level)")
-    else:
-        # rollback needs a confirmed upgrade (previous set): use the failed-trial env's record instead -> refusal check
-        rc, out = f.installed_setup("rollback")
-        check("S8.rollback.refused_without_previous", rc == 5, f"exit={rc}")
-        not_run("S8.rollback.to_previous", "needs a confirmed upgrade (GUI trial, Windows)")
+    rc, out = m.installed_setup("rollback")
+    a7 = m.activation() or {}
+    rc_l, out_l = m.launcher("--version")
+    check("S8.rollback.to_previous", rc == 0 and a7.get("current") == vn and a7.get("rolled_back_from") == vn1 and f"release={vn}" in out_l,
+          f"exit={rc} {json.dumps(a7)} launch: {out_l.strip()[-50:]}")
+    check("S8.rollback.user_data_preserved", fixture_hashes(m) == fx_before, "fixture identical")
+    if WIN:
+        check("S8.rollback.registry_version", reg_version() == vn, f"DisplayVersion={reg_version()}")
+    rc, out = m.installed_setup("rollback")
+    check("S8.rollback.only_one_level", rc == 5, f"exit={rc} (previous is now the rolled-back-from version only via reinstall)")
 
     # ------------------------------------------------------------ S9 uninstall refused while running (Windows GUI)
     if gui:
@@ -369,6 +379,8 @@ def main():
     rc_l, out_l = m.launcher("--version")
     check("S11.reinstall_after_uninstall", rc == 0 and "mode=fresh" in out and rc_l == 0 and f"release={vn1}" in out_l and fixture_hashes(m) == fx_before,
           f"exit={rc} launch={out_l.strip()[-40:]}")
+    if os.path.isdir(os.path.join(m.data, "logs")):
+        shutil.copytree(os.path.join(m.data, "logs"), os.path.join(m.base, "app-logs"), dirs_exist_ok=True)
     rc, out = m.setup(bn1, "uninstall", "--remove-user-data")
     check("S12.uninstall_remove_user_data", rc == 0 and not os.path.exists(m.prefix) and not os.path.exists(m.data), f"exit={rc}")
     if WIN:
@@ -399,6 +411,19 @@ def main():
             not_run("S13.inapp.trial_confirmed_by_app_health", "needs --gui on Windows")
         check("S13.inapp.user_data_preserved", fixture_hashes(u) == fxu, "fixture identical")
         u.setup(bn1, "uninstall", "--remove-user-data")
+        # S5b: an in-app update whose trial never reports healthy -> the launcher rolls back automatically
+        t = Env(work, "unconfirmed-trial")
+        t.setup(bn, "install")
+        fxt = seed_user_data(t)
+        fxcopy2 = os.path.join(t.base, "fixture")
+        shutil.copytree(a.fixture, fxcopy2)
+        rc, out = t.run(os.path.abspath(a.inapp_test), fxcopy2, t.prefix, vn, vn1, os.path.join(t.data, "user", "ph09-fixture-workspace"),
+                        os.path.join(t.base, "updater-work"), timeout=600)
+        starts = [t.launcher("--version")[1].strip()[-30:] for _ in range(3)]   # headless starts never confirm a trial
+        a10 = t.activation() or {}
+        check("S5b.unconfirmed_trial_rolls_back_automatically", rc == 0 and a10.get("current") == vn and vn1 in a10.get("failed", [])
+              and a10.get("last_event") == "rolled_back" and f"release={vn}" in starts[-1] and fixture_hashes(t) == fxt,
+              f"driver exit={rc} current={a10.get('current')} failed={a10.get('failed')} starts={starts}")
     else:
         not_run("S13.inapp.update_manager_stages_real_build", "no --inapp-test/--fixture")
 

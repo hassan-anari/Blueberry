@@ -155,6 +155,8 @@ jobs:
           $rc = $LASTEXITCODE
           Get-ChildItem -Recurse -Filter commands.log "$env:RUNNER_TEMP\ph09-scen" | ForEach-Object {
             $d = Join-Path evidence ("scenario-" + $_.Directory.Name + ".log"); Copy-Item $_.FullName $d }
+          Get-ChildItem -Recurse -Directory -Filter app-logs "$env:RUNNER_TEMP\ph09-scen" | ForEach-Object {
+            Copy-Item -Recurse $_.FullName (Join-Path evidence ("app-logs-" + $_.Parent.Name)) }
           exit $rc
       - name: Hashes, sizes, provenance (deliverable stays separate)
         if: always()

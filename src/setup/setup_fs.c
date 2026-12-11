@@ -172,3 +172,38 @@ int st_temp_dir(char *out, size_t cap) {
     return BBF_OK;
 #endif
 }
+
+/* Windows keeps a running image open: an exclusive (no-sharing) open of the .exe then fails with a sharing violation.
+ * Renaming the directory or the file would succeed, so this is the fence uninstall relies on. */
+static int in_use_one(void *user, const char *rel, int is_dir, bbf_error *err) {
+    const char *root = (const char *)((void **)user)[0];
+    int *hit = (int *)((void **)user)[1];
+    size_t n = strlen(rel);
+    (void)err;
+    if (is_dir || n < 4) return BBF_OK;
+#if defined(_WIN32)
+    if (_stricmp(rel + n - 4, ".exe") == 0) {
+        char full[ST_PATH];
+        wchar_t *w;
+        HANDLE h;
+        if (bbf_path_join(full, sizeof full, root, rel) != BBF_OK || !(w = widen(full))) return BBF_OK;
+        h = CreateFileW(w, GENERIC_READ, 0, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+        free(w);
+        if (h == INVALID_HANDLE_VALUE) { if (GetLastError() == ERROR_SHARING_VIOLATION) { *hit = 1; return BBF_E_BUSY; } }
+        else CloseHandle(h);
+    }
+#else
+    (void)root; (void)hit;
+#endif
+    return BBF_OK;
+}
+int st_tree_in_use(const char *dir) {
+    int hit = 0;
+    void *ctx[2];
+    bbf_error e;
+    memset(&e, 0, sizeof e);
+    ctx[0] = (void *)dir;
+    ctx[1] = &hit;
+    walk_rec(dir, "", in_use_one, ctx, 0, &e);
+    return hit;
+}

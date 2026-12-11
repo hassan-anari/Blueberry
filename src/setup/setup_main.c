@@ -25,7 +25,7 @@
  * start, otherwise rolled back by the launcher) -> launcher -> receipt -> registration. Every step is idempotent and an
  * interruption at any point leaves the previous version runnable; a rerun (or "recover") completes or discards it.
  * Interruption tests use the existing crash hook (BBF_CRASH_AT=<point>, exit 77): setup.verified, setup.copy.partial,
- * setup.staged, setup.switched, setup.activated, setup.launcher, setup.registered, uninstall.fenced,
+ * setup.staged, setup.switched, setup.pending (upgrade), setup.activated, setup.launcher, setup.registered, uninstall.fenced,
  * uninstall.unregistered.
  * Exit codes: 0 ok, 2 usage, 3 verification failed, 4 I/O or malformed state, 5 refused by policy, 6 partial (rerun). */
 #include "setup.h"
@@ -179,6 +179,32 @@ static int write_receipt(const char *prefix, const st_manifest *m, const char *d
     return BBF_OK;
 }
 
+/* Post-install health probe (installer upgrades). An upgrade is made pending through Core activation and then started
+ * exactly as the launcher would: bbf_activation_select counts the trial attempt durably, the new entry runs headless
+ * ("--version" and the read-only "--status" startup probe, each bounded to 60 s) and the result is reported to Core:
+ * bbf_activation_confirm (new current, old version retained as previous for rollback) or bbf_activation_fail (rolled
+ * back, recorded as failed, never retried automatically). In-app updates keep their own trial path (bbf_update: the
+ * running app's first-idle health check); this probe exists because an installer upgrade has no update-manager state
+ * for the app to confirm. */
+static int health_probe(const char *prefix, const char *ver, char *why, size_t cap) {
+    char sel[64], entry[ST_PATH];
+    const char *a1[4], *a2[4];
+    int trial = 0, code = -1, rc;
+    bbf_error e;
+    memset(&e, 0, sizeof e);
+    if ((rc = bbf_activation_select(prefix, sel, sizeof sel, &trial, &e)) != BBF_OK) { snprintf(why, cap, "select: %s", e.message); return rc; }
+    if (!trial || !bbf_version_identical(sel, ver)) { snprintf(why, cap, "launcher selected %s%s, not the trial of %s", sel, trial ? " (trial)" : "", ver); return BBF_E_STATE; }
+    if ((rc = bbf_activation_entry_path(prefix, ver, entry, sizeof entry, &e)) != BBF_OK) { snprintf(why, cap, "entry: %s", e.message); return rc; }
+    a1[0] = "--bb-version"; a1[1] = ver; a1[2] = "--bb-trial"; a1[3] = "--version";
+    rc = bbf_process_spawn(entry, a1, 4, 60000, &code, &e);
+    if (rc != BBF_OK || code != 0) { snprintf(why, cap, "--version: %s exit %d", rc != BBF_OK ? e.message : "ok", code); return rc != BBF_OK ? rc : BBF_E_MODULE; }
+    a2[0] = "--bb-version"; a2[1] = ver; a2[2] = "--bb-trial"; a2[3] = "--status";
+    code = -1;
+    rc = bbf_process_spawn(entry, a2, 4, 60000, &code, &e);
+    if (rc != BBF_OK || code != 0) { snprintf(why, cap, "--status: %s exit %d", rc != BBF_OK ? e.message : "ok", code); return rc != BBF_OK ? rc : BBF_E_MODULE; }
+    return BBF_OK;
+}
+
 typedef struct opts { const char *source, *prefix; int remove_user_data; unsigned long wait_pid; } opts;
 
 /* ------------------------------------------------------------------ install / upgrade */
@@ -303,6 +329,18 @@ static int cmd_install(const opts *o) {
     else if (!strcmp(mode, "upgrade")) rc = bbf_activation_set_pending(prefix, m.version, 0, &e);
     else rc = BBF_OK;
     if (rc != BBF_OK) { say("activation refused: %s", e.message); rc = exit_for(rc); goto done_code; }
+    if (!strcmp(mode, "upgrade") || !strcmp(mode, "resume-pending")) {
+        char why[600] = "activation confirm failed";
+        bbf_crash_point("setup.pending");
+        if (health_probe(prefix, m.version, why, sizeof why) == BBF_OK && bbf_activation_confirm(prefix, m.version, &e) == BBF_OK) {
+            say("health probe of %s passed: it is now current; %s is retained for rollback", m.version, act.current);
+        } else {
+            bbf_activation_fail(prefix, m.version, "post-install health probe failed", NULL);
+            say("health probe of %s FAILED (%s): rolled back, %s stays current; %s is recorded as failed", m.version, why, act.current, m.version);
+            rc = ST_EXIT_REFUSED;
+            goto done_code;
+        }
+    }
     bbf_crash_point("setup.activated");
 
     /* 6. launcher + setup copy at the prefix (atomic replace; identical files untouched) */
@@ -328,7 +366,6 @@ static int cmd_install(const opts *o) {
     bbf_crash_point("setup.registered");
     BBF_STRUCT_INIT_HEADER(act, bbf_activation, 1);
     bbf_activation_read(prefix, &act, NULL);
-    if (act.pending[0]) say("%s is installed as a pending trial: the next start runs it and it becomes current after a healthy start; otherwise the launcher returns to %s", act.pending, act.current);
     say("start: \"%s%c%s\"", prefix, bbf_platform_tag()[0] == 'w' ? '\\' : '/', LAUNCHER);
     snprintf(detail, sizeof detail, "version=%s mode=%s current=%s pending=%s previous=%s", m.version, mode, act.current,
              act.pending[0] ? act.pending : "-", act.previous[0] ? act.previous : "-");
@@ -381,6 +418,11 @@ static int cmd_uninstall(const opts *o) {
         /* fence: renaming versions/ fails while any installed blueberry.exe runs (Windows keeps running images open) */
         pj(vers, sizeof vers, prefix, "versions");
         pj(removing, sizeof removing, prefix, "versions.removing");
+        if (st_tree_in_use(prefix)) {
+            bbf_file_unlock(lk);
+            say("Blueberry is running from %s: close it and run uninstall again; nothing was removed", prefix);
+            return result("uninstall", ST_EXIT_REFUSED, "stage=in_use");
+        }
         if (bbf_exists(vers)) {
             if (bbf_exists(removing)) bbf_rmtree(removing);
             if ((rc = st_rename_dir(vers, removing)) != BBF_OK) {

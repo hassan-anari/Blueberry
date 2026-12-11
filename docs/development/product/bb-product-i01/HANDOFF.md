@@ -68,6 +68,21 @@ integrated build, navigation/Planning suites, smoke, separate engineering-build 
 `phase03/integration` runs phase03-build, phase03-e2e, phase03-win-e2e and qa-phase03-backend-validation. Run ids and
 outcomes are recorded on PR #127.
 
+### 5.1 Findings on the first gated head `d7ffd5a6`
+
+- 15 of 18 runs green (phase03-build, -e2e, -win-e2e, qa-phase03-backend-validation, contracts-v1, server-ci,
+  phase03-w01-content, -w03a-calendar, -w05-brand, phase04-agent-ui, -win-agent-e2e, qa-phase04-agent-backend-validation,
+  phase06-ma-i01; Linux job of product-i01-integrated, four configurations).
+- **Integrated Windows GUI self-test segfault — pre-existing, fixed here.** `bb_shell_run` indexed `selftest_shots[]`
+  (NULL with the built-in shot list) in the Media self-test hook. Reproduced on the unmodified #125 head `538d4db2` in the
+  integrated configuration (probe run 48845508936, own diagnostic branch `bb-product-i01-probe`, gdb backtrace
+  `bb_shell.c:1367`). One-line fix: `st_shot(cap.shot)` (§2, `bb_shell.c`).
+- **phase06-subtitle-studio Linux sanitizer job — pre-existing, not I01.** The same three cases (U185b, U186, U187) fail
+  identically on #125's own head `3933bb15` (run 48832753661, a workflow-only commit over `538d4db2`); the Windows x64
+  Subtitle Studio acceptance job is green on `d7ffd5a6`. Owner: #125 / PH06-MS-INT02.
+- #125 advanced from `538d4db2` to `3933bb15` (trigger-only change to `phase03-w05-brand.yml`, the same kind of
+  change I01 makes); the forward integration in §1 step 2 resolves that one-line union.
+
 ## 6. Open, unchanged
 
 Long-transcript editing (gated), production activation / signing / release / main, PLAN-03, W-5 linked approval,
@@ -81,4 +96,7 @@ G-OWNER physical GUI test, live-engine product walk of the integrated build.
 | 0 | `4421fa89` | plan |
 | 1 | `3c97d3ea` | exact content context across the modules (unverified) |
 | 2 | `f6d0d5f3` | navigation suite, configuration-aware expectations, CI workflow (unverified) |
-| 3 | this commit | records; CI runs on it |
+| 3 | `ce2ca615` | records |
+| 4 | `e2e6e112` | product-i01-integrated on every push |
+| 5 | `d7ffd5a6` | w05-brand trigger on this branch; first gated head (§5.1) |
+| 6 | this commit | self-test fix + records; final gated head (run ids on PR #127) |

@@ -1364,7 +1364,9 @@ int bb_shell_run(bb_shell *sh, bbf_error *err) {
 #ifdef BB_ENG_MEDIA_WORKFLOW
         /* PH06-MA-I02-CONT: cui_app_frame() ended the previous frame and began this one; a key must be applied here,
          * before the shell builds, or cui_end_frame clears it (CONT-A injected after win_frame, i.e. inside the frame) */
-        if (selftest && cap.dir[0] && cap.shot < SELFTEST_SHOTS && selftest_shots[cap.shot].label && !strncmp(selftest_shots[cap.shot].label, "MA-", 3))
+        /* BB-PRODUCT-I01: st_shot(), not selftest_shots[]: with the built-in shot list selftest_shots is NULL and the
+         * direct index crashed the self-test (reproduced on 538d4db2 in the integrated configuration, run 48845508936) */
+        if (selftest && cap.dir[0] && cap.shot < SELFTEST_SHOTS && st_shot(cap.shot)->label && !strncmp(st_shot(cap.shot)->label, "MA-", 3))
             bb_media_selftest_before_build(sh);
 #endif
         win_frame(cui_app_ui(app), sh);

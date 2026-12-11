@@ -12,6 +12,7 @@
  * resolution. Nothing is written and no op is queued when it refuses (the caller's transaction rolls back). */
 #include "bb_stg_sync_internal.h"
 #include "bb_stg_policy.h"
+#include "bb_stg_anl.h"
 #include "bbf/bbf_platform.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -405,6 +406,12 @@ int bb_stg_policy_write(bbf_store *s, const bbf_scope *sc, const char *kind, con
         }
         bbf_free(old); bbf_free(neu);
         return rc;
+    }
+    {   /* PH08-ANL-I02: Analytics module classification and record policy (bb_stg_anl.h); a classified document is an
+         * observation, not a deliverable, so the child deliverable rule below does not apply to it */
+        int anl = 0;
+        if ((rc = bb_stg_anl_policy_write(s, sc, kind, id, op, h, data_json, &anl, err)) != BBF_OK) return rc;
+        if (anl) return BBF_OK;
     }
     if (!strcmp(kind, "approval") && !strcmp(op, "create") && bb_stg_sync_active(s))
         /* R01 B-3: an approval entity created on a linked store would be pushed as a client assertion of approval (QA O-2) */

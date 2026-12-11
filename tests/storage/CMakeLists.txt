@@ -52,6 +52,8 @@ bb_storage_test(qa_int02_storage_boundary_copy)   # PH03-INT02: targeted copy of
 # PH03-W02-I01: Content Domain R-01/R-02 exact revision read, restore, undo, m0009 provenance (+ shared restore vectors)
 bb_storage_test(test_storage_revision)
 target_compile_definitions(test_storage_revision PRIVATE BB_STG_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures")
+bb_storage_test(test_storage_anl)         # PH08-ANL-I02: Analytics local-only classification, emission checkpoint, record policy
+target_compile_definitions(test_storage_anl PRIVATE BB_ANL_EXAMPLES="${CMAKE_SOURCE_DIR}/docs/development/phase08/anl-i02/examples")
 bb_storage_test(test_storage_stage)       # PH03-W02-I02: stage policy vectors, atomic approval, local authority, brief uniqueness
 target_compile_definitions(test_storage_stage PRIVATE BB_STG_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures" BB_REPO_ROOT="${CMAKE_SOURCE_DIR}")
 bb_storage_test(test_storage_i02r01)      # PH03-W02-I02-R01: QA02 B-1..B-3 regressions (QP-01..QP-03), resolution vectors

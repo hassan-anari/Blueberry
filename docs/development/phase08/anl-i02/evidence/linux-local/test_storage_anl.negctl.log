@@ -1,0 +1,96 @@
+FAIL tests/storage/test_storage_anl.c:131 put_rec(s, &sc, c1, bad[i], NULL, tmp, &e) == BBF_E_ARG (0 != -1)
+  error '' lacks 'analytics_provenance'
+FAIL tests/storage/test_storage_anl.c:132 has_reason(&e, "analytics_provenance")
+FAIL tests/storage/test_storage_anl.c:131 put_rec(s, &sc, c1, bad[i], NULL, tmp, &e) == BBF_E_ARG (0 != -1)
+  error '' lacks 'analytics_provenance'
+FAIL tests/storage/test_storage_anl.c:132 has_reason(&e, "analytics_provenance")
+FAIL tests/storage/test_storage_anl.c:131 put_rec(s, &sc, c1, bad[i], NULL, tmp, &e) == BBF_E_ARG (0 != -1)
+  error '' lacks 'analytics_provenance'
+FAIL tests/storage/test_storage_anl.c:132 has_reason(&e, "analytics_provenance")
+FAIL tests/storage/test_storage_anl.c:131 put_rec(s, &sc, c1, bad[i], NULL, tmp, &e) == BBF_E_ARG (0 != -1)
+  error '' lacks 'analytics_provenance'
+FAIL tests/storage/test_storage_anl.c:132 has_reason(&e, "analytics_provenance")
+FAIL tests/storage/test_storage_anl.c:131 put_rec(s, &sc, c1, bad[i], NULL, tmp, &e) == BBF_E_ARG (0 != -1)
+  error '' lacks 'analytics_provenance'
+FAIL tests/storage/test_storage_anl.c:132 has_reason(&e, "analytics_provenance")
+FAIL tests/storage/test_storage_anl.c:131 put_rec(s, &sc, c1, bad[i], NULL, tmp, &e) == BBF_E_ARG (0 != -1)
+  error '' lacks 'analytics_provenance'
+FAIL tests/storage/test_storage_anl.c:132 has_reason(&e, "analytics_provenance")
+FAIL tests/storage/test_storage_anl.c:134 stg_sql_int(s, "SELECT count(*) FROM entity_revision") == n0
+AS-05 done
+FAIL tests/storage/test_storage_anl.c:145 put_rec(s, &sc, c1, NULL, bad[i], tmp, &e) == BBF_E_ARG (0 != -1)
+  error '' lacks 'analytics_metrics'
+FAIL tests/storage/test_storage_anl.c:146 has_reason(&e, "analytics_metrics")
+FAIL tests/storage/test_storage_anl.c:145 put_rec(s, &sc, c1, NULL, bad[i], tmp, &e) == BBF_E_ARG (0 != -1)
+  error '' lacks 'analytics_metrics'
+FAIL tests/storage/test_storage_anl.c:146 has_reason(&e, "analytics_metrics")
+FAIL tests/storage/test_storage_anl.c:145 put_rec(s, &sc, c1, NULL, bad[i], tmp, &e) == BBF_E_ARG (0 != -1)
+  error '' lacks 'analytics_metrics'
+FAIL tests/storage/test_storage_anl.c:146 has_reason(&e, "analytics_metrics")
+FAIL tests/storage/test_storage_anl.c:145 put_rec(s, &sc, c1, NULL, bad[i], tmp, &e) == BBF_E_ARG (0 != -1)
+  error '' lacks 'analytics_metrics'
+FAIL tests/storage/test_storage_anl.c:146 has_reason(&e, "analytics_metrics")
+FAIL tests/storage/test_storage_anl.c:145 put_rec(s, &sc, c1, NULL, bad[i], tmp, &e) == BBF_E_ARG (0 != -1)
+  error '' lacks 'analytics_metrics'
+FAIL tests/storage/test_storage_anl.c:146 has_reason(&e, "analytics_metrics")
+FAIL tests/storage/test_storage_anl.c:145 put_rec(s, &sc, c1, NULL, bad[i], tmp, &e) == BBF_E_ARG (0 != -1)
+  error '' lacks 'analytics_metrics'
+FAIL tests/storage/test_storage_anl.c:146 has_reason(&e, "analytics_metrics")
+AS-07 done
+FAIL tests/storage/test_storage_anl.c:163 bbf_entity_create(s, &sc, "document", NULL, d, tmp, &r, op, &e) == BBF_E_ARG (0 != -1)
+  error '' lacks 'analytics_identity'
+FAIL tests/storage/test_storage_anl.c:164 has_reason(&e, "analytics_identity")
+FAIL tests/storage/test_storage_anl.c:166 bbf_entity_create(s, &sc, "document", NULL, d, tmp, &r, op, &e) == BBF_E_ARG (0 != -1)
+FAIL tests/storage/test_storage_anl.c:174 bbf_entity_create(s, &sc, "document", NULL, d, tmp, &r, op, &e) == BBF_E_ARG (0 != -1)
+FAIL tests/storage/test_storage_anl.c:178 bbf_entity_create(s, &sc, "document", NULL, d, tmp, &r, op, &e) != BBF_OK == 1 (0 != 1)
+FAIL tests/storage/test_storage_anl.c:193 bbf_entity_update(s, &sc, "document", rec, rev, sha, d2, &r, op, &e) == BBF_E_ARG (0 != -1)
+  error '' lacks 'analytics_identity_immutable'
+FAIL tests/storage/test_storage_anl.c:194 has_reason(&e, "analytics_identity_immutable")
+FAIL tests/storage/test_storage_anl.c:206 bbf_entity_update(s, &sc, "document", rec, rev, sha, d2, &r, op, &e) == BBF_E_ARG (-14 != -1)
+FAIL tests/storage/test_storage_anl.c:209 bbf_entity_update(s, &sc, "document", rec, rev, sha, d2, &r, op, &e) == BBF_E_ARG (-14 != -1)
+  error 'stale_base: base rev 1, head rev 2' lacks 'analytics_schema_immutable'
+FAIL tests/storage/test_storage_anl.c:210 has_reason(&e, "analytics_schema_immutable")
+FAIL tests/storage/test_storage_anl.c:213 bbf_entity_update(s, &sc, "document", rec, rev, sha, d2, &r, op, &e) == BBF_OK (-14 != 0)
+FAIL tests/storage/test_storage_anl.c:222 bbf_entity_update(s, &sc, "document", note, rev, sha, d2, &r, op, &e) == BBF_E_ARG (0 != -1)
+  error 'stale_base: base rev 1, head rev 2' lacks 'analytics_schema_immutable'
+FAIL tests/storage/test_storage_anl.c:223 has_reason(&e, "analytics_schema_immutable")
+FAIL tests/storage/test_storage_anl.c:229 bb_stg_anl_local_only(s, "document", note, NULL) == 0
+AS-06 done
+FAIL tests/storage/test_storage_anl.c:248 put_rec(s8, &sc8, c8, NULL, NULL, tmp, &e) == BBF_OK (-11 != 0)
+FAIL tests/storage/test_storage_anl.c:253 bbf_entity_delete(s8, &sc8, "document", tmp, rev, sha, op, &e) == BBF_OK (-1 != 0)
+AS-08 done
+FAIL tests/storage/test_storage_anl.c:266 bbf_sync_link(s, ACC, TEN, DEV, &e) == BBF_E_STATE (0 != -11)
+  error '' lacks 'local_only'
+FAIL tests/storage/test_storage_anl.c:267 has_reason(&e, BB_STG_ANL_REASON)
+  link_state linked want local
+FAIL tests/storage/test_storage_anl.c:268 link_is(s, "local")
+FAIL tests/storage/test_storage_anl.c:269 stg_sql_int(s, "SELECT count(*) FROM pending_operation") == n0
+AS-01a done
+  link_state linked want local
+FAIL tests/storage/test_storage_anl.c:277 link_is(s, "local")
+AS-03 done
+FAIL tests/storage/test_storage_anl.c:282 bbf_entity_delete(s, &sc, "document", rec, rev, sha, op, &e) == BBF_OK (-15 != 0)
+FAIL tests/storage/test_storage_anl.c:284 bbf_entity_delete(s, &sc, "document", fnd, rev, sha, op, &e) == BBF_OK (-15 != 0)
+FAIL tests/storage/test_storage_anl.c:285 bbf_sync_link(s, ACC, TEN, DEV, &e) == BBF_OK (-11 != 0)
+FAIL tests/storage/test_storage_anl.c:287 ops_of(s, rec) == 0 && ops_of(s, fnd) == 0
+FAIL tests/storage/test_storage_anl.c:289 revs_of(s, rec) >= 3
+FAIL tests/storage/test_storage_anl.c:294 body && strstr(body, note) && !strstr(body, rec) && !strstr(body, fnd) && !strstr(body, BB_STG_ANL_RECORD_SCHEMA)
+AS-01 done
+FAIL tests/storage/test_storage_anl.c:305 put_rec(s, &sc, c1, NULL, NULL, tmp, &e) == BBF_E_UNSUPPORTED (0 != -20)
+  error '' lacks 'local_only'
+FAIL tests/storage/test_storage_anl.c:306 has_reason(&e, BB_STG_ANL_REASON)
+FAIL tests/storage/test_storage_anl.c:308 bbf_entity_create(s, &sc, "document", NULL, d, tmp, &r, op, &e) == BBF_E_UNSUPPORTED (0 != -20)
+FAIL tests/storage/test_storage_anl.c:312 put_rec(s, &sc, c1, NULL, NULL, tmp, &e) == BBF_E_UNSUPPORTED (0 != -20)
+FAIL tests/storage/test_storage_anl.c:313 n0 == stg_sql_int(s, "SELECT count(*) FROM entity_revision") * 1000 + stg_sql_int(s, "SELECT count(*) FROM pending_operation")
+AS-02 done
+FAIL tests/storage/test_storage_anl.c:332 body == NULL
+  error '' lacks 'local_only'
+FAIL tests/storage/test_storage_anl.c:333 has_reason(&e, BB_STG_ANL_REASON)
+FAIL tests/storage/test_storage_anl.c:338 bbf_outbox_claim(s, &sc, bbf_unix_ms(), &o, &e) == BBF_E_STATE (-3 != -11)
+FAIL tests/storage/test_storage_anl.c:340 bbf_sync_resume(s, ACC, &e) == BBF_E_STATE (0 != -11)
+  error 'nothing to send' lacks 'local_only'
+FAIL tests/storage/test_storage_anl.c:341 has_reason(&e, BB_STG_ANL_REASON)
+  link_state linked want paused
+FAIL tests/storage/test_storage_anl.c:342 link_is(s, "paused")
+AS-04 done
+FAIL test_storage_anl: 41 passed, 63 failed

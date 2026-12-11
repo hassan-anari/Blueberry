@@ -767,12 +767,12 @@ int main(void) {
         CHECK(r7_server(x, id, st, body, sizeof body) && !strcmp(st, "succeeded") && (has(body, "\"navigated\":true") || has(body, "\"navigated\": true")));
         printf("  succeeded: %s\n", body);
 
-        /* refused: ANL-03 stays truthfully unavailable -> refused(route_not_available), reported, never navigated.
-         * PH04-AB-INT02 (IP-3): if a later integration implements ANL-03, pick another unavailable route. */
-        if (x->router.state[bb_router_find_id("ANL-03")] != BBF_ROUTE_NOT_IMPLEMENTED)
-            fprintf(stderr, "ANL-03 is no longer NOT_IMPLEMENTED: pick another unavailable route for R7\n");
-        CHECK(x->router.state[bb_router_find_id("ANL-03")] == BBF_ROUTE_NOT_IMPLEMENTED);
-        CHECK(r7_request(x, "ANL-03", id, 1));
+        /* refused: AUTO-01 stays truthfully unavailable -> refused(route_not_available), reported, never navigated.
+         * PH04-AB-INT02 (IP-3): PH08-ANL-I01 implements ANL-03, so the refusal fixture moved to AUTO-01. */
+        if (x->router.state[bb_router_find_id("AUTO-01")] != BBF_ROUTE_NOT_IMPLEMENTED)
+            fprintf(stderr, "AUTO-01 is no longer NOT_IMPLEMENTED: pick another unavailable route for R7\n");
+        CHECK(x->router.state[bb_router_find_id("AUTO-01")] == BBF_ROUTE_NOT_IMPLEMENTED);
+        CHECK(r7_request(x, "AUTO-01", id, 1));
         CHECK(r7_until(x, id, BB_BRC_UNAVAILABLE, 0, 1, 30, &cd) && !strcmp(cd.reason, "route_not_available"));
         CHECK(r7_server(x, id, st, body, sizeof body) && !strcmp(st, "refused") && has(body, "route_not_available"));
         CHECK(x->navigations == 1);

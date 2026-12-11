@@ -7,7 +7,7 @@
  *     "Test fixture" badge stays on screen); the fixture only answers the M1 endpoints (ack / outcome / read);
  *   - the approval rule (ui.navigate requires confirmation: nothing runs before Open).
  * States exercised: waiting (no workspace open), awaiting confirmation, cancelled (Don't open), unavailable
- * (ANL-03 not implemented in this build: refused route_not_available; PH04-AB-INT02 IP-3), expired (expired before it ran), refused (an
+ * (AUTO-01 not implemented in this build; ANL-03 until PH08-ANL-I01: refused route_not_available; PH04-AB-INT02 IP-3), expired (expired before it ran), refused (an
  * action bound to another account: never recorded), effect_unknown (a navigation interrupted mid-dispatch: the
  * DISPATCHING ledger row written through the bridge API exactly as a crash would leave it, then a restart of the
  * shell; recovery by the controller, never re-run), succeeded (Open -> the REAL router navigates to HOME-01; the
@@ -120,7 +120,7 @@ static void deliver(const char *action_id, const char *account, const char *rout
     bb_agent *m = bb_shell_agent_model(g_sh);
     char js[4096];
     CHECK(make_request(js, sizeof js, action_id, account, route, expires));
-    if (!strcmp(route, "ANL-03") || !strcmp(route, "PLAN-04"))
+    if (!strcmp(route, "AUTO-01") || !strcmp(route, "PLAN-04"))
         fx_set_local_action(g_s, js, "Open the publishing calendar",
                             "\xD8\xA8\xD8\xA7\xD8\xB2 \xDA\xA9\xD8\xB1\xD8\xAF\xD9\x86 \xD8\xAA\xD9\x82\xD9\x88\xDB\x8C\xD9\x85 \xD8\xA7\xD9\x86\xD8\xAA\xD8\xB4\xD8\xA7\xD8\xB1");
     else fx_set_local_action(g_s, js, "Open the Overview", "\xD8\xA8\xD8\xA7\xD8\xB2 \xDA\xA9\xD8\xB1\xD8\xAF\xD9\x86 \xD9\x86\xD9\x85\xD8\xA7\xDB\x8C \xDA\xA9\xD9\x84\xDB\x8C");
@@ -249,12 +249,12 @@ int main(void) {
     CHECK(node("Open") < 0);
     both_looks("cancelled");
 
-    /* ---- unavailable: ANL-03 is not implemented in this build -> refused (route_not_available), reported.
-     * PH04-AB-INT02 (IP-3): if a later integration implements ANL-03, pick another unavailable route (no silent drift). */
-    if (g_st.router.state[bb_router_find_id("ANL-03")] != BBF_ROUTE_NOT_IMPLEMENTED)
-        fprintf(stderr, "ANL-03 is no longer NOT_IMPLEMENTED: pick another unavailable route for this state\n");
-    CHECK(g_st.router.state[bb_router_find_id("ANL-03")] == BBF_ROUTE_NOT_IMPLEMENTED);
-    deliver("a0000002-0000-4000-8000-000000000000", ACC, "ANL-03", FUTURE, "Open the review dashboard");
+    /* ---- unavailable: AUTO-01 is not implemented in this build -> refused (route_not_available), reported.
+     * PH04-AB-INT02 (IP-3): PH08-ANL-I01 implements ANL-03, so this state moved to AUTO-01 (no silent drift). */
+    if (g_st.router.state[bb_router_find_id("AUTO-01")] != BBF_ROUTE_NOT_IMPLEMENTED)
+        fprintf(stderr, "AUTO-01 is no longer NOT_IMPLEMENTED: pick another unavailable route for this state\n");
+    CHECK(g_st.router.state[bb_router_find_id("AUTO-01")] == BBF_ROUTE_NOT_IMPLEMENTED);
+    deliver("a0000002-0000-4000-8000-000000000000", ACC, "AUTO-01", FUTURE, "Open the automation rules");
     frames(10);
     CHECK(card("a0000002-0000-4000-8000-000000000000", &cd) && cd.ui == BB_BRC_UNAVAILABLE && !strcmp(cd.reason, "route_not_available"));
     CHECK(node("Open") < 0);

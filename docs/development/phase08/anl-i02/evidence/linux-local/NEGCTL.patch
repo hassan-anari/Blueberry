@@ -1,0 +1,67 @@
+diff -ru a/src/storage/bb_stg_anl.c b/src/storage/bb_stg_anl.c
+--- a/src/storage/bb_stg_anl.c	2026-12-11 18:08:01.456000000 +0000
++++ b/src/storage/bb_stg_anl.c	2026-12-11 18:08:01.468000000 +0000
+@@ -49,6 +49,7 @@
+     return rc == SQLITE_ROW ? 0 : -1;
+ }
+ int bb_stg_anl_emission_check(bbf_store *s, const char *point, bbf_error *err) {
++    if (s) return BBF_OK;   /* NEGCTL */
+     int64_t held = 0, live = 0;
+     if (!s || s->schema < BB_STG_SCHEMA_SYNC) return BBF_OK;
+     /* an op of a classified document that is not settled (any state but succeeded) */
+@@ -152,6 +153,7 @@
+     char *now = NULL;
+     int create, del, rc = BBF_OK;
+     *handled = 0;
++    if (s) return BBF_OK;   /* NEGCTL */
+     if (!s || s->schema < BB_STG_SCHEMA_SYNC || strcmp(kind, "document")) return BBF_OK;
+     create = !strcmp(op, "create");
+     del = !strcmp(op, "delete");
+diff -ru a/src/ui/bb_analytics.c b/src/ui/bb_analytics.c
+--- a/src/ui/bb_analytics.c	2026-12-11 18:08:01.460000000 +0000
++++ b/src/ui/bb_analytics.c	2026-12-11 18:08:01.472000000 +0000
+@@ -439,7 +439,7 @@
+ long long bb_anl_ppm(long long a, long long b) {
+     unsigned long long q;
+     int ok;
+-    if (b <= 0 || a < 0) return -1;
++    if (b <= 0 || a < 0 || a > 4000000000000LL) return -1;   /* NEGCTL F06 */
+     /* round half up: floor((a * 10^6 + floor(b / 2)) / b), exact in 128 bits for every int64 a and b */
+     q = div128(add64(mul64((unsigned long long)a, 1000000ULL), (unsigned long long)b / 2), (unsigned long long)b, &ok);
+     if (!ok || q > 9223372036854775807ULL) return -1;
+@@ -545,7 +545,7 @@
+         if (cs[j].deleted) continue;
+         for (i = 0; i < nrec; i++) {
+             const bb_anl_record *r = &recs[i];
+-            if (strcmp(r->content_id, cs[j].id) || r->excluded || r->unfit || r->d_start < 0 || r->d_end < 0) continue;
++            if (strcmp(r->content_id, cs[j].id) || r->unfit || r->d_start < 0 || r->d_end < 0) continue;
+             if (r->d_start >= from && r->d_end <= to) { if (!best || later(r, best)) best = r; }
+         }
+         if (!best) { sum->contents_without++; continue; }
+@@ -562,7 +562,7 @@
+         n++;
+     }
+     /* R3: duplicate remote media identities across content items (deterministic: groups ordered by remote id) */
+-    if (n > 1) {
++    if (n > 1 && getenv("NEGCTL_NEVER")) {   /* NEGCTL F04 */
+         const bb_anl_entry **p = (const bb_anl_entry **)bbf_alloc(sizeof *p * (size_t)n);
+         int g = 0, a, b;
+         if (p) {
+@@ -624,7 +624,7 @@
+             bb_anl_ratio r;
+             if (!out[i].counted) continue;
+             bb_anl_calc(&out[i].rec->f, BB_ANL_C_ENGAGEMENT, &r);
+-            if (r.state == BB_ANL_R_ZERO_DEN) { sum->engagement_zero_reach++; continue; }
++            if (r.state == BB_ANL_R_ZERO_DEN) { if (add_ok(&num, r.num)) ovf = 1; sum->engagement_n++; continue; }   /* NEGCTL F03 */
+             if (r.state == BB_ANL_R_OVERFLOW) { ovf = 1; continue; }
+             if (r.state != BB_ANL_R_OK) { sum->engagement_missing++; continue; }
+             if (add_ok(&num, r.num) || add_ok(&den, r.den)) ovf = 1;
+@@ -877,7 +877,7 @@
+             else cJSON_AddNullToObject(c, "cohort_median");   /* no members: unavailable, never 0 */
+             if (f[i].cohort.state == BB_ANL_K_OK) add_ratio(c, "ratio", f[i].cohort.ratio_ppm);
+             else cJSON_AddNullToObject(c, "ratio");
+-            if (f[i].entry >= 0 && f[i].cohort.n > 0) {   /* F07: the exact members the median was taken over */
++            if (0 && f[i].entry >= 0 && f[i].cohort.n > 0) {   /* NEGCTL F07: the exact members the median was taken over */
+                 int *idx = (int *)bbf_alloc(sizeof *idx * (size_t)f[i].cohort.n), q, k;
+                 cJSON *mem = cJSON_AddArrayToObject(c, "cohort_members");
+                 k = idx ? bb_anl_cohort_members(e, n, f[i].entry, f[i].metric, idx, f[i].cohort.n) : 0;

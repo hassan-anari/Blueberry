@@ -18,7 +18,7 @@
  *   C6 local action   ui.navigate HOME-01 requested by the run: awaiting confirmation (nothing ran); Open (UI) -> the
  *                     real router navigates; outcome succeeded accepted by the server
  *   C7 decline        Don't open (UI): cancelled, reported, no navigation
- *   C8 refusal        ui.navigate ANL-03 (not implemented): unavailable (route_not_available), never offered;
+ *   C8 refusal        ui.navigate AUTO-01 (not implemented; ANL-03 until PH08-ANL-I01): unavailable (route_not_available), never offered;
  *                     PH04-AB-INT02 IP-4: PLAN-04 without an id refused invalid_args; PLAN-01 navigates, succeeded
  *   C9 crash/recovery an awaiting action is moved to DISPATCHING through the bridge ledger API (the state a process
  *                     dies in mid-dispatch), then the shell AND the composition are torn down and started again
@@ -626,12 +626,12 @@ int main(void) {
     snap("C7_local-action-declined_en-dark_1600x1000");
 
     /* ================= C8 refusal */
-    STEP("C8 ui.navigate ANL-03 (not implemented): unavailable, Open never offered, reported");
-    /* PH04-AB-INT02 (IP-3): if a later integration implements ANL-03, pick another unavailable route */
-    if (g_st.router.state[bb_router_find_id("ANL-03")] != BBF_ROUTE_NOT_IMPLEMENTED)
-        fprintf(stderr, "ANL-03 is no longer NOT_IMPLEMENTED: pick another unavailable route for C8\n");
-    CHECK(g_st.router.state[bb_router_find_id("ANL-03")] == BBF_ROUTE_NOT_IMPLEMENTED);
-    CHECK(send_ui("Open the review dashboard.\n#mock:tool=ui.navigate {\"route_id\": \"ANL-03\", \"params\": {}}"));
+    STEP("C8 ui.navigate AUTO-01 (not implemented): unavailable, Open never offered, reported");
+    /* PH04-AB-INT02 (IP-3): PH08-ANL-I01 implements ANL-03, so the refusal uses AUTO-01 (Automation, a later phase) */
+    if (g_st.router.state[bb_router_find_id("AUTO-01")] != BBF_ROUTE_NOT_IMPLEMENTED)
+        fprintf(stderr, "AUTO-01 is no longer NOT_IMPLEMENTED: pick another unavailable route for C8\n");
+    CHECK(g_st.router.state[bb_router_find_id("AUTO-01")] == BBF_ROUTE_NOT_IMPLEMENTED);
+    CHECK(send_ui("Open the automation rules.\n#mock:tool=ui.navigate {\"route_id\": \"AUTO-01\", \"params\": {}}"));
     CHECK(new_action(seen, nseen, la_plan, RUN_MS));
     snprintf(seen[nseen++], 37, "%s", la_plan);
     CHECK(card_until(la_plan, BB_BRC_UNAVAILABLE, 1, 30000, &cd) && !strcmp(cd.reason, "route_not_available"));

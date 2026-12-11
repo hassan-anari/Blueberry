@@ -30,7 +30,9 @@ on:
     # PH03-CR002-I01: its implementation branch targets phase03/integration-candidate, so it is covered on push
     # PH03-W02-I01: head-exact Windows runs of the candidate SHA (a pull_request run builds the merge ref, and
     # workflow_dispatch is unavailable while this workflow is not on the default branch)
-    branches: [phase03/integration, phase03/cr002-implementation, phase03/integration-candidate, phase03/content-domain-r01-r02, phase03/content-domain-int01, phase03/plan-board-detail-w04, integration/brand-profile-int01]
+    # PH08-ANL-I01: head-exact native coverage of the analytics workspace branch (its PR run builds the merge ref; final
+    # source commits touch this file and phase08-anl-i01.yml together so both run on the exact head)
+    branches: [phase03/integration, phase03/cr002-implementation, phase03/integration-candidate, phase03/content-domain-r01-r02, phase03/content-domain-int01, phase03/plan-board-detail-w04, integration/brand-profile-int01, phase08/anl-i01-analytics-workspace]
     paths:
       - "CMakeLists.txt"
       - "CMakePresets.json"
@@ -39,6 +41,7 @@ on:
       - "src/**"
       - "tests/**"
       - "tools/ci/**"
+      - "assets/i18n/**"   # PH08-ANL-I01: the catalogs are compiled into the executable (bb_ui_gen)
       - ".github/workflows/phase03-build.yml"
   pull_request:
     branches: [phase03/integration, main]
@@ -50,6 +53,7 @@ on:
       - "src/**"
       - "tests/**"
       - "tools/ci/**"
+      - "assets/i18n/**"   # PH08-ANL-I01: the catalogs are compiled into the executable (bb_ui_gen)
       - ".github/workflows/phase03-build.yml"
 
 concurrency:

@@ -26,6 +26,29 @@
 #include <string.h>
 #include <time.h>
 
+/* PH03-W05-INT02 Shared UX adoption (bb_present.h, BB-UX02): a stored calendar date ("YYYY-MM-DD", the editor's format)
+ * shown as a localized date in the user's calendar and digits (D-B1 / D-B2); not a valid date -> the stored text as is.
+ * The date is a calendar day, not an instant: formatted at noon UTC with offset 0, so no zone can move it. */
+void bb_brand_date_text(bb_shell *sh, const char *ymd, char *out, size_t cap) {
+    char iso[32];
+    long long t = 0;
+    snprintf(iso, sizeof iso, "%.10sT12:00:00Z", ymd ? ymd : "");
+    if (!ymd || !bb_br_date_valid(ymd) || bb_parse_iso(iso, &t)) { snprintf(out, cap, "%s", ymd ? ymd : ""); return; }
+    bb_fmt_datetime(sh->st->locale, sh->st->digits, sh->st->calendar_jalali ? BB_CAL_JALALI : BB_CAL_GREGORIAN, t, t, 0,
+                    BB_DT_DATE_ONLY, out, cap);
+}
+/* the brand's display name (S-02): the stored name, else the localized "Untitled brand"; never the id */
+static void br_name(bb_shell *sh, const char *name, char *out, size_t cap) {
+    bb_display_name(sh->st->locale, BB_NAME_BRAND, name, out, cap);
+}
+/* "<label>: <user text>" with the user text in an FSI..PDI isolate (S-04 / D-B3): a mixed-script value keeps its own
+ * order inside an EN or FA line; bytes are kept */
+void bb_brand_labelled_text(const char *label, const char *sep, const char *user, char *out, size_t cap) {
+    char iso[BB_BR_TEXT_BUF + 16];
+    bb_fmt_user_name(user, iso, sizeof iso);
+    snprintf(out, cap, "%s%s%s", label, sep, iso);
+}
+
 #define BR_HIST_MAX 32
 enum { TAB_OVERVIEW = 0 };   /* tab t > 0 shows section t - 1 */
 
@@ -484,11 +507,15 @@ static void view_goals(bb_shell *sh, const bb_brand_profile *p, int max) {
                 if (g->kpi[0]) cui_text(ui, g->kpi, .size = 12.5f, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY), .width = CUI_FILL, .direction = CUI_DIRECTION_AUTO);
                 if (g->target[0] || g->due[0]) cui_row(ui, .gap = 6, .width = CUI_FILL, .align = CUI_ALIGN_CENTER) {
                     if (g->target[0]) {
-                        snprintf(l, sizeof l, "%s %s", bb_t(sh, "brand.target"), g->target);
+                        bb_brand_labelled_text(bb_t(sh, "brand.target"), " ", g->target, l, sizeof l);
                         cui_text(ui, l, .size = 12, .color = bb_c(sh, BB_ROLE_TEXT_MUTED));
                     }
                     if (g->target[0] && g->due[0]) cui_text(ui, "\xC2\xB7", .size = 12, .color = bb_c(sh, BB_ROLE_TEXT_MUTED));
-                    if (g->due[0]) cui_text(ui, g->due, .size = 12, .color = bb_c(sh, BB_ROLE_TEXT_MUTED), .direction = CUI_DIRECTION_LTR);
+                    if (g->due[0]) {
+                        char d[64];
+                        bb_brand_date_text(sh, g->due, d, sizeof d);   /* D-B2: localized display date */
+                        cui_text(ui, d, .size = 12, .color = bb_c(sh, BB_ROLE_TEXT_MUTED));
+                    }
                 }
             }
         }
@@ -508,7 +535,7 @@ static void view_personas(bb_shell *sh, const bb_brand_profile *p, int max) {
                 cui_text(ui, q->name, .font = sh->f_medium, .size = 14, .color = bb_c(sh, BB_ROLE_TEXT), .width = CUI_FILL, .direction = CUI_DIRECTION_AUTO);
                 if (q->description[0]) cui_text(ui, q->description, .size = 12.5f, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY), .width = CUI_FILL, .direction = CUI_DIRECTION_AUTO);
                 if (q->objection[0]) {
-                    snprintf(obj, sizeof obj, "%s: %s", bb_t(sh, "brand.f.audience.objection"), q->objection);
+                    bb_brand_labelled_text(bb_t(sh, "brand.f.audience.objection"), ": ", q->objection, obj, sizeof obj);
                     cui_text(ui, obj, .size = 12, .color = bb_c(sh, BB_ROLE_TEXT_MUTED), .width = CUI_FILL);
                 }
             }
@@ -557,10 +584,10 @@ static void view_products(bb_shell *sh, const bb_brand_profile *p, int max) {
             }
             if (bb_brand_price_expired(q, td)) cui_badge(ui, bb_t(sh, "brand.price_expired"), .tone = CUI_TONE_DANGER, .size = CUI_SIZE_SM);
             else if (q->valid_until[0]) {
-                char b[64];
-                snprintf(b, sizeof b, "%s", bb_t(sh, "brand.valid_until"));
+                char b[128], d[64];
+                bb_brand_date_text(sh, q->valid_until, d, sizeof d);   /* D-B1 / D-B2: one localized price-validity badge */
+                snprintf(b, sizeof b, "%s %s", bb_t(sh, "brand.valid_until"), d);
                 cui_badge(ui, b, .tone = CUI_TONE_WARNING, .size = CUI_SIZE_SM);
-                cui_text(ui, q->valid_until, .size = 12, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY), .direction = CUI_DIRECTION_LTR);
             }
         }
         bb_a11y(sh, cui_make_id(ui, rid), CUI_A11Y_LIST_ITEM, q->name, bb_brand_price_expired(q, td) ? bb_t(sh, "brand.price_expired") : q->price, 0u);
@@ -591,7 +618,7 @@ static void view_voice(bb_shell *sh, const bb_brand_profile *p) {
     if (p->sample[0]) cui_text(ui, p->sample, .size = 13.5f, .color = bb_c(sh, BB_ROLE_TEXT), .width = CUI_FILL, .direction = CUI_DIRECTION_AUTO);
     if (p->prohibited[0]) {
         char l[BB_BR_TEXT_BUF + 64];
-        snprintf(l, sizeof l, "%s: %s", bb_t(sh, "brand.f.voice.prohibited"), p->prohibited);
+        bb_brand_labelled_text(bb_t(sh, "brand.f.voice.prohibited"), ": ", p->prohibited, l, sizeof l);
         bb_status_line(sh, "circle-x", BB_ROLE_TEXT_MUTED, l);
     }
 }
@@ -649,7 +676,11 @@ static void view_profile(bb_shell *sh, const bb_brand_profile *p) {
     bb_br_view *v = BV();
     char loc[64];
     snprintf(loc, sizeof loc, "%s", !strcmp(v->info.locale, "fa") ? bb_t(sh, "brand.locale.fa") : bb_t(sh, "brand.locale.en"));
-    label_value(sh, bb_t(sh, "brand.name"), v->info.name);
+    {
+        char nm[BB_BR_NAME_BUF + 64];
+        br_name(sh, v->info.name, nm, sizeof nm);
+        label_value(sh, bb_t(sh, "brand.name"), nm);
+    }
     label_value(sh, bb_t(sh, "brand.locale"), loc);
     label_value(sh, bb_t(sh, "brand.f.profile.summary"), p->summary);
     label_value(sh, bb_t(sh, "brand.f.profile.tagline"), p->tagline);
@@ -909,7 +940,7 @@ int bb_brand_header(bb_shell *sh, int screen, char *title, size_t tcap, char *su
     bb_br_view *v = BV();
     if (screen != bb_router_find_id("BRAND-01") || !s->available) return 0;
     if (!ensure(sh, s)) return 0;
-    if (v->info.ok && v->info.name[0]) snprintf(title, tcap, "%s", v->info.name);
+    if (v->info.ok) br_name(sh, v->info.name, title, tcap);   /* S-02: stored name or "Untitled brand", never the id */
     if (v->cur.present) snprintf(sub, scap, "%s \xC2\xB7 %s r%lld%s", bb_t(sh, "brand.sub"), bb_t(sh, "cnt.revision"), v->cur.rev,
                                  v->cur.pending_ops > 0 ? bb_t(sh, "brand.sub_pending") : "");
     else snprintf(sub, scap, "%s \xC2\xB7 %s", bb_t(sh, "brand.sub"), bb_t(sh, "brand.not_saved"));
@@ -1045,7 +1076,11 @@ void bb_view_onboarding(bb_shell *sh) {
         cui_column(ui, .width = narrow ? CUI_FILL : CUI_PX(360), .gap = 16, .id = "ob-side") {
             char l[96];
             bb_panel_begin_id(sh, "ob-so-far", bb_t(sh, "ob.so_far"), NULL);
-            label_value(sh, bb_t(sh, "brand.name"), v->info.name);
+            {
+                char nm[BB_BR_NAME_BUF + 64];
+                br_name(sh, v->info.name, nm, sizeof nm);
+                label_value(sh, bb_t(sh, "brand.name"), nm);
+            }
             label_value(sh, bb_t(sh, "brand.locale"), !strcmp(v->info.locale, "fa") ? bb_t(sh, "brand.locale.fa") : bb_t(sh, "brand.locale.en"));
             label_value(sh, bb_t(sh, "brand.f.profile.summary"), v->cur.summary);
             snprintf(l, sizeof l, "%d \xC2\xB7 %d \xC2\xB7 %d", v->cur.ngoals, v->cur.npersonas, v->cur.npillars);

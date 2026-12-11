@@ -269,6 +269,10 @@ struct bb_brand_profile *bb_brand_draft(void);
 const struct bb_brand_profile *bb_brand_current(void);
 int bb_brand_save_now(bb_shell *sh);
 void bb_brand_reload(void);
+/* PH03-W05-INT02 presentation seams (bb_present.h): a stored "YYYY-MM-DD" as a localized date in the user's calendar and
+ * digits (the stored text as is when it is not a valid date); "<label><sep><user text>" with the user text isolated */
+void bb_brand_date_text(bb_shell *sh, const char *ymd, char *out, size_t cap);
+void bb_brand_labelled_text(const char *label, const char *sep, const char *user, char *out, size_t cap);
 void bb_brand_reset_view(void);
 /* Windows engineering evidence (tests only): replace the BB_UI_SELFTEST route list for this process. route is a screen
  * id ("PLAN-01") or a route path ("work/content/<uuid>"); label (may be NULL) names the screenshot. NULL restores. */

@@ -23,6 +23,11 @@
  *           colors 7) as well as IDENTITY: nothing produced, issue names the section; a mask holding one unfit and one
  *           valid section is refused whole; rebuilding an unrelated valid section succeeds and keeps every unfit member,
  *           unknown top-level / item members and every other stored member byte-for-byte
+ *  W05R-B07 PH03-W05-INT02 Shared UX adoption (bb_present.h) on the real-storage page: goal due / product valid-until
+ *           shown as localized dates (EN Gregorian, FA Jalali with Persian digits) and never as the stored ISO text; one
+ *           price-validity badge (D-B1); target / objection / prohibited user text in FSI..PDI isolates with every byte
+ *           kept; the brand name through bb_display_name; a later section save still writes one exact-base revision and
+ *           the stored ISO dates / items stay byte-for-byte
  *  snapshots: W05R_* (headless, labelled) */
 #include "bb_ui_testkit.h"
 #include "bb_brand.h"
@@ -588,6 +593,79 @@ int main(void) {
     printf("W05R-B05 voice saved r%lld; goals / pillars / constraints byte-for-byte\n", r1);
     CHECK(bb_brand_current()->unfit[BB_BR_GOALS] && bb_brand_current()->unfit_why[BB_BR_GOALS] == BB_BR_UNFIT_IDENTITY);
     printf("W05R-B05 done\n");
+
+    /* ---- W05R-B07 Shared UX adoption: localized dates, one validity badge, isolated mixed-direction user text */
+    {
+        static char d2[65536], d3[65536];
+        char sha2[65], sha3[65], want[256], iso[96], fsi[160];
+        long long r2, r3;
+        const char *doc = "{\"summary\":\"Dates\","
+                          "\"goals\":[{\"id\":\"" G1 "\",\"title\":\"Reach\",\"target\":\"\xD9\x87\xD8\xAF\xD9\x81 1.2k / mo\",\"due\":\"2026-12-11\"}],"
+                          "\"audience\":[{\"id\":\"" G2 "\",\"name\":\"Buyers\",\"objection\":\"\xD9\x82\xDB\x8C\xD9\x85\xD8\xAA price 2x\"}],"
+                          "\"products\":[{\"id\":\"" G3 "\",\"kind\":\"offer\",\"name\":\"Winter\",\"price\":\"9\",\"valid_until\":\"2099-01-31\",\"x_p\":1}],"
+                          "\"voice\":{\"tone\":\"calm\",\"prohibited\":\"\xD8\xAA\xD8\xAE\xD9\x81\xDB\x8C\xD9\x81 50% off\"}}";
+        BBF_STRUCT_INIT_HEADER(ref, bbf_rev_ref, 1);
+        memset(&e, 0, sizeof e);   /* labelled setup: another client replaces the document (exact base r1) */
+        CHECK_EQ_INT(bbf_entity_update(ws, &s1, "brand_profile", b1, r1, sha1, doc, &ref, op, &e), BBF_OK);
+        r2 = head(ws, &s1, sha2, d2, sizeof d2);
+        CHECK(r2 == r1 + 1);
+        bb_brand_reload();
+        bb_ui_state_set_locale(&st, BBF_LOCALE_EN);
+        st.calendar_jalali = 0;
+        bb_brand_set_tab(0);
+        tk_frames(sh, 5);
+        CHECK(bb_brand_current() && bb_brand_current()->rev == r2 && !bb_brand_current()->unfit[BB_BR_GOALS]);
+        /* the page's own formatting seams (plain text runs are not in the a11y tree; the snapshots show the render) */
+        bb_brand_date_text(sh, "2026-12-11", iso, sizeof iso);
+        CHECK(!strcmp(iso, "11 December 2026"));                    /* D-B2: goal due */
+        bb_brand_date_text(sh, "2099-01-31", iso, sizeof iso);
+        snprintf(want, sizeof want, "%s %s", bb_t(sh, "brand.valid_until"), iso);
+        CHECK(!strcmp(want, "Valid until 31 January 2099"));      /* D-B1: the one badge's text */
+        bb_brand_date_text(sh, "2026-02-30", iso, sizeof iso);
+        CHECK(!strcmp(iso, "2026-02-30"));                          /* not a date: shown as stored, never reinterpreted */
+        bb_brand_date_text(sh, "", iso, sizeof iso);
+        CHECK(iso[0] == 0);
+        bb_brand_labelled_text("target", " ", "\xD9\x87\xD8\xAF\xD9\x81 1.2k / mo", fsi, sizeof fsi);
+        CHECK(!strcmp(fsi, "target \xE2\x81\xA8\xD9\x87\xD8\xAF\xD9\x81 1.2k / mo\xE2\x81\xA9"));   /* FSI..PDI, bytes kept */
+        bb_brand_labelled_text("Objection", ": ", "\xD9\x82\xDB\x8C\xD9\x85\xD8\xAA price 2x", fsi, sizeof fsi);
+        CHECK(strstr(fsi, "\xE2\x81\xA8\xD9\x82\xDB\x8C\xD9\x85\xD8\xAA price 2x\xE2\x81\xA9") != NULL);
+        bb_display_name(BBF_LOCALE_EN, BB_NAME_BRAND, "Bounds Brand", want, sizeof want);
+        CHECK(!strcmp(want, "Bounds Brand"));
+        bb_display_name(BBF_LOCALE_EN, BB_NAME_BRAND, "", want, sizeof want);
+        CHECK(want[0] && !bb_looks_like_id(want));                 /* an unnamed brand: "Untitled brand", never an id */
+        CHECK(tree_has(sh, "Reach"));                               /* the dated goal renders */
+        snap(sh, "BRAND-01_overview-dates_en-dark_1600x1000");
+        bb_brand_set_tab(1 + BB_BR_OFFERS);
+        tk_frames(sh, 4);
+        CHECK(tree_has(sh, "Winter"));                              /* the dated offer renders */
+        snap(sh, "BRAND-01_offers-validity_en-dark_1600x1000");
+        bb_ui_state_set_locale(&st, BBF_LOCALE_FA);
+        st.calendar_jalali = 1;
+        tk_frames(sh, 5);
+        bb_brand_date_text(sh, "2026-12-11", iso, sizeof iso);
+        CHECK(strstr(iso, "\xD8\xA2\xD8\xB0\xD8\xB1") && !strstr(iso, "2026") && !strstr(iso, "12"));   /* Azar 1405, Persian digits */
+        snap(sh, "BRAND-01_offers-validity_fa-dark_1600x1000");
+        bb_brand_set_tab(0);
+        tk_frames(sh, 4);
+        snap(sh, "BRAND-01_overview-dates_fa-dark_1600x1000");
+        printf("W05R-B07 EN \"11 December 2026\" / FA \"%s\"; one validity badge; user text isolated\n", iso);
+        /* presentation only: a voice save is one exact-base revision and every dated item stays byte-for-byte */
+        bb_ui_state_set_locale(&st, BBF_LOCALE_EN);
+        st.calendar_jalali = 0;
+        bb_brand_set_tab(1 + BB_BR_VOICE);
+        tk_frames(sh, 3);
+        bb_brand_edit_now(BB_BR_VOICE);
+        CHECK_EQ_INT(bb_brand_editing(), BB_BR_VOICE);
+        strcpy(bb_brand_draft()->tone, "bright");
+        tk_frames(sh, 2);
+        CHECK_EQ_INT(bb_brand_save_now(sh), BBF_OK);
+        r3 = head(ws, &s1, sha3, d3, sizeof d3);
+        CHECK(r3 == r2 + 1);
+        CHECK(same_member(d2, d3, "goals") && same_member(d2, d3, "audience") && same_member(d2, d3, "products"));
+        CHECK(strstr(d3, "\"due\":\"2026-12-11\"") && strstr(d3, "\"valid_until\":\"2099-01-31\"") && strstr(d3, "\"x_p\":1"));
+        printf("W05R-B07 voice saved r%lld; dated items byte-for-byte\n", r3);
+    }
+    printf("W05R-B07 done\n");
 
     bb_services_bind(NULL);
     bb_shell_destroy(sh);

@@ -54,6 +54,9 @@ env:
   BLUEBERRY_S3_ENDPOINT: http://127.0.0.1:18333
   BLUEBERRY_S3_PUBLIC_ORIGIN: http://127.0.0.1:18333
   BLUEBERRY_MAIL_DELIVERY: capture
+  # PH04-AB-INT02: the combined Windows E2E runs the Agent R7 step (test_e2e_backend uncertain acknowledgement + expiry),
+  # which needs the short test-only navigation TTL its own workflows set (phase03-e2e, phase04-m1-r01)
+  BLUEBERRY_AGENT_LOCAL_TTL_NAVIGATE_S: "45"
   NO_PROXY: 127.0.0.1,localhost
 
 jobs:
@@ -182,7 +185,7 @@ jobs:
           & .\build\tests\e2e\test_e2e_ui.exe *> out\e2e_ui.log; $ru = $LASTEXITCODE
           Get-Content out\e2e_backend.log -Tail 25; Get-Content out\e2e_ui.log -Tail 25
           Write-Output "rc backend=$rb ui=$ru"
-          $pb = (Select-String -Path out\e2e_backend.log -Pattern "^e2e_backend=checked steps=17 failures=0" -Quiet) -and (Select-String -Path out\e2e_backend.log -Pattern "^PASS test_e2e_backend" -Quiet)
+          $pb = (Select-String -Path out\e2e_backend.log -Pattern "^e2e_backend=checked steps=20 failures=0" -Quiet) -and (Select-String -Path out\e2e_backend.log -Pattern "^PASS test_e2e_backend" -Quiet)
           $pu = (Select-String -Path out\e2e_ui.log -Pattern "^e2e_ui=checked steps=12 failures=0" -Quiet) -and (Select-String -Path out\e2e_ui.log -Pattern "^PASS test_e2e_ui" -Quiet)
           if (-not ($pb -and $pu)) { Tail out\api.err; Tail out\worker.err; Tail out\relay.err; exit 1 }
       - name: Upload evidence

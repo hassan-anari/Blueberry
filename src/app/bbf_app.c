@@ -26,6 +26,7 @@
 #include "bbf/bbf_update.h"
 #include "bbf_app_recovery.h"
 #include "bbf_app_online.h"
+#include "../ui/agent/bb_agent_host.h"
 #include "bbf/bbf_storage_sync.h"
 #include <stdarg.h>
 #include <stdio.h>
@@ -72,6 +73,7 @@ struct bbf_app {
     bbf_ui_account_ops acops;
     bbf_ui_recovery_ops rcops;
     bb_online *online;
+    bb_agent_host agent_host;  /* PH04-AB-M1 R4: published to the Agent view (composition-internal, no public ABI) */
     char exports_dir[1100];
     char report[4096];
     size_t rlen;
@@ -552,6 +554,8 @@ void bbf_app_shutdown(bbf_app *a) {
      * UI waits for its operations and before an undrained pool is joined; nothing can re-authorise afterwards except an
      * explicit grant, and nothing on the shutdown path asks for one. */
     bbf_net_revoke_all("shutdown");
+    bb_online_set_wakeup(a->online, NULL, NULL);   /* the UI's window may already be gone: no wake during teardown */
+    if (bb_agent_host_get() == &a->agent_host) bb_agent_host_publish(NULL);   /* withdrawn before its client is freed */
     bb_online_free(a->online);   /* its Job Center trackers end (cancelled) before the pool drains; grants released */
     a->online = NULL;
     bbf_ui_free(a->ui);   /* cancels and waits for its own operations */
@@ -937,6 +941,14 @@ static int rc_resume(void *user, const char *confirmation, int action, char **re
     return rc_exec((bbf_app *)user, confirmation, action, report, err);
 }
 
+/* PH04-AB-M1 R4: Agent host over bb_online (IR-L-01/02). Main thread; the wake fn may run on any thread. */
+static int ag_identity(void *user, char account_id[37], char device_id[37]) {
+    return bb_online_device(((bbf_app *)user)->online, account_id, device_id);
+}
+static int ag_account_state(void *user) { return bb_online_state(((bbf_app *)user)->online); }
+static int ag_pump(void *user) { return bb_online_pump(((bbf_app *)user)->online); }
+static int ag_set_wakeup(void *user, void (*fn)(void *u), void *u) { return bb_online_set_wakeup(((bbf_app *)user)->online, fn, u); }
+
 /* online host callbacks */
 static bbf_store *host_ws(void *app, bbf_scope *scope) {
     bbf_app *a = (bbf_app *)app;
@@ -987,6 +999,16 @@ static void install_ops(bbf_app *a) {
     a->acops.export_start = ac_export_start;
     a->acops.status_json = ac_status;
     a->ctx.account_ops = a->online ? &a->acops : NULL;
+    if (a->online) {   /* offline-first: publishing opens no connection; the transport refuses until the user signs in */
+        memset(&a->agent_host, 0, sizeof a->agent_host);
+        a->agent_host.user = a;
+        a->agent_host.transport = bb_online_agent_transport(a->online);
+        a->agent_host.identity = ag_identity;
+        a->agent_host.account_state = ag_account_state;
+        a->agent_host.pump = ag_pump;
+        a->agent_host.set_wakeup = ag_set_wakeup;
+        bb_agent_host_publish(&a->agent_host);
+    }
 
     BBF_STRUCT_INIT_HEADER(a->rcops, bbf_ui_recovery_ops, 1);
     a->rcops.user = a;

@@ -1,0 +1,6 @@
+residual unnamed controls inside rendered Markdown: 0
+FAIL /workspace/work/r02/tests/ui/agent/test_ui_agent.c:547 !find_text(sh, "These files will leave this device")
+FAIL /workspace/work/r02/tests/ui/agent/test_ui_agent.c:559 !strcmp(bb_agent_draft(m), "Use this moodboard\nR03 A typed secret")
+test_ui_agent: 51 screenshots
+FAIL test_ui_agent: 121 passed, 2 failed
+rc=1

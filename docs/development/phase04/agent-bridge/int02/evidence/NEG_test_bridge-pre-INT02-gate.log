@@ -1,0 +1,7 @@
+/workspace/work/int02/tests/ui/agent/test_bridge.c:278: CHECK failed: !strcmp(bb_br_gate(&r, &c), "route_not_available")
+/workspace/work/int02/tests/ui/agent/test_bridge.c:646: CHECK failed: bb_br_confirm(&s, &r, &c, &e) == BBF_E_FORBIDDEN
+/workspace/work/int02/tests/ui/agent/test_bridge.c:647: CHECK failed: bb_br_ledger_get(&s, id, &rec) == BBF_OK && rec.state == BB_BRL_REFUSED && !strcmp(rec.error, "invalid_args")
+ledger_unreadable_row=checked
+number_domain=checked vectors=66 admitted=45 refused=21
+ledger_numeric_fields=checked
+test_bridge: 682 checks, 3 failed

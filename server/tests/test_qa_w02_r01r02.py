@@ -293,15 +293,19 @@ def test_qs07_upgrade_interruption_recovery_and_older_build_refusal(database, tm
                 raise RuntimeError("QA injected interruption inside 0007")
             return real_execute(sql, *a, **k)
 
+        # PH04-AB-INT02 (IP-5): 0006 also leads to the Agent line (ag01..ag06) and the merge mg01, so the injected
+        # interruption targets the 0007 step alone (upgrade to "0007"), then the merged head is reached separately
         monkeypatch.setattr(alembic_op, "execute", failing_execute)
         with pytest.raises(RuntimeError):
-            command.upgrade(cfg, "head")
+            command.upgrade(cfg, "0007")
         monkeypatch.setattr(alembic_op, "execute", real_execute)
         assert calls["n"] == 2
         assert _version(url) == ("0006", False)                     # nothing of 0007 committed
         # recovery: the next upgrade completes
-        command.upgrade(cfg, "head")
+        command.upgrade(cfg, "0007")
         assert _version(url) == ("0007", True)
+        command.upgrade(cfg, "head")
+        assert _version(url) == ("mg01", True)
         eng = create_engine(url, future=True)
         with eng.begin() as c:
             after = c.execute(text("SELECT (SELECT count(*) FROM entity_revisions), (SELECT count(*) FROM entity_heads)")).first()
@@ -310,17 +314,18 @@ def test_qs07_upgrade_interruption_recovery_and_older_build_refusal(database, tm
         eng.dispose()
         # idempotent re-run at head
         command.upgrade(cfg, "head")
-        assert _version(url) == ("0007", True)
+        assert _version(url) == ("mg01", True)
         # forward-only: downgrade refused, nothing changed
-        with pytest.raises(NotImplementedError):
-            command.downgrade(cfg, "0006")
-        assert _version(url) == ("0007", True)
-        # older build: migration scripts without 0007 refuse the 0007 database (no silent "repair")
+        for target in ("0007", "ag06", "0006"):
+            with pytest.raises(NotImplementedError):
+                command.downgrade(cfg, target)
+            assert _version(url) == ("mg01", True)
+        # older build: migration scripts without 0007 (and so without the merge) refuse the database (no silent "repair")
         old = tmp_path / "migrations_0006"
-        shutil.copytree(SERVER_DIR / "migrations", old, ignore=shutil.ignore_patterns("0007_*", "__pycache__"))
+        shutil.copytree(SERVER_DIR / "migrations", old, ignore=shutil.ignore_patterns("0007_*", "mg01_*", "__pycache__"))
         with pytest.raises(CommandError):
             command.upgrade(_cfg(url, old), "head")
-        assert _version(url) == ("0007", True)
+        assert _version(url) == ("mg01", True)
     finally:
         adm = create_engine(_admin_url(), isolation_level="AUTOCOMMIT", future=True)
         with adm.connect() as c:

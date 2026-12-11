@@ -1,0 +1,28 @@
+/workspace/work/Blueberry/tests/ui/agent/test_bridge.c:499: CHECK failed: d01_receive(&s, id, &existing, &e) == BBF_E_FORMAT && existing == 0
+/workspace/work/Blueberry/tests/ui/agent/test_bridge.c:501: CHECK failed: now && !strcmp(now, v)
+/workspace/work/Blueberry/tests/ui/agent/test_bridge.c:503: CHECK failed: bb_br_ledger_get(&s, id, &rec) != BBF_OK
+/workspace/work/Blueberry/tests/ui/agent/test_bridge.c:505: CHECK failed: bb_br_ledger_set(&s, id, BB_BRL_PENDING, "", &e) != BBF_OK
+/workspace/work/Blueberry/tests/ui/agent/test_bridge.c:506: CHECK failed: bb_br_ledger_set(&s, id, BB_BRL_DISPATCHING, "", &e) != BBF_OK
+/workspace/work/Blueberry/tests/ui/agent/test_bridge.c:507: CHECK failed: bb_br_ledger_reconcile(&s, probe_committed, NULL) == 0
+/workspace/work/Blueberry/tests/ui/agent/test_bridge.c:509: CHECK failed: now && !strcmp(now, v)
+/workspace/work/Blueberry/tests/ui/agent/test_bridge.c:499: CHECK failed: d01_receive(&s, id, &existing, &e) == BBF_E_FORMAT && existing == 0
+/workspace/work/Blueberry/tests/ui/agent/test_bridge.c:501: CHECK failed: now && !strcmp(now, v)
+/workspace/work/Blueberry/tests/ui/agent/test_bridge.c:503: CHECK failed: bb_br_ledger_get(&s, id, &rec) != BBF_OK
+/workspace/work/Blueberry/tests/ui/agent/test_bridge.c:505: CHECK failed: bb_br_ledger_set(&s, id, BB_BRL_PENDING, "", &e) != BBF_OK
+/workspace/work/Blueberry/tests/ui/agent/test_bridge.c:506: CHECK failed: bb_br_ledger_set(&s, id, BB_BRL_DISPATCHING, "", &e) != BBF_OK
+/workspace/work/Blueberry/tests/ui/agent/test_bridge.c:507: CHECK failed: bb_br_ledger_reconcile(&s, probe_committed, NULL) == 0
+/workspace/work/Blueberry/tests/ui/agent/test_bridge.c:509: CHECK failed: now && !strcmp(now, v)
+/workspace/work/Blueberry/tests/ui/agent/test_bridge.c:499: CHECK failed: d01_receive(&s, id, &existing, &e) == BBF_E_FORMAT && existing == 0
+/workspace/work/Blueberry/tests/ui/agent/test_bridge.c:501: CHECK failed: now && !strcmp(now, v)
+/workspace/work/Blueberry/tests/ui/agent/test_bridge.c:503: CHECK failed: bb_br_ledger_get(&s, id, &rec) != BBF_OK
+/workspace/work/Blueberry/tests/ui/agent/test_bridge.c:505: CHECK failed: bb_br_ledger_set(&s, id, BB_BRL_PENDING, "", &e) != BBF_OK
+/workspace/work/Blueberry/tests/ui/agent/test_bridge.c:506: CHECK failed: bb_br_ledger_set(&s, id, BB_BRL_DISPATCHING, "", &e) != BBF_OK
+/workspace/work/Blueberry/tests/ui/agent/test_bridge.c:507: CHECK failed: bb_br_ledger_reconcile(&s, probe_committed, NULL) == 0
+/workspace/work/Blueberry/tests/ui/agent/test_bridge.c:509: CHECK failed: now && !strcmp(now, v)
+/workspace/work/Blueberry/tests/ui/agent/test_bridge.c:528: CHECK failed: d01_receive(&s, id, &existing, &e) == BBF_E_BUSY
+/workspace/work/Blueberry/tests/ui/agent/test_bridge.c:530: CHECK failed: d01_has_id(&s, id)
+/workspace/work/Blueberry/tests/ui/agent/test_bridge.c:540: CHECK failed: d01_has_id(&s, id)
+ledger_unreadable_row=checked
+number_domain=checked vectors=66 admitted=45 refused=21
+ledger_numeric_fields=checked
+test_bridge: 671 checks, 24 failed

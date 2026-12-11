@@ -1,0 +1,35 @@
+diff --git a/include/cui/cui.h b/include/cui/cui.h
+index 37826f9..ce57c2d 100644
+--- a/include/cui/cui.h
++++ b/include/cui/cui.h
+@@ -2637,6 +2637,8 @@ typedef struct cui_composer_opts {
+     const float *levels;       /* the microphone's levels while recording (0..1, newest last), drawn as a scrolling voice waveform */
+     int level_count;           /* number of `levels` */
+     float record_seconds;      /* how long the take is so far, shown beside the recording dot */
++    bool send_disabled;        /* BB-CUI-007: the text stays editable but send is unavailable (drawn disabled, Enter and
++                                * the button do not return CUI_COMPOSER_SEND); stop while busy is unaffected */
+ } cui_composer_opts;
+ CUI_API int cui_chat_composer_ex(cui_ctx *ui, const char *id, char *buf, size_t cap, const cui_composer_opts *opts);
+ 
+diff --git a/src/cui_ai.c b/src/cui_ai.c
+index 30f9194..2be7f09 100644
+--- a/src/cui_ai.c
++++ b/src/cui_ai.c
+@@ -944,7 +944,7 @@ static void cui__composer_editor(cui_ctx *ui, const cui__cmp_ids *ids, cui__cmp_
+         if (cui__icon_button_id(ui, ids->mic, CUI_ICON_MIC, &mo)) *result |= CUI_COMPOSER_RECORD;
+         ui->nodes[ui->last_node].radius = CUI_CORNERS(ui->theme.radius_surface - 10);
+     }
+-    bool can = o->busy || !empty;
++    bool can = o->busy || (!empty && !o->send_disabled);
+     if (cui__composer_send(ui, st, ids->sid, can, o->busy)) *result |= o->busy ? CUI_COMPOSER_STOP : CUI_COMPOSER_SEND;
+     cui__close(ui);
+ }
+@@ -1006,7 +1006,7 @@ int cui_chat_composer_ex(cui_ctx *ui, const char *id_str, char *buf, size_t cap,
+     /* Enter sends; Shift+Enter is a new line */
+     if (ui->focus == ids.fid && cui_key_pressed(ui, CUI_KEY_ENTER) && !(ui->mods & (CUI_MOD_SHIFT | CUI_MOD_CTRL | CUI_MOD_SUPER))) {
+         ui->kpressed[CUI_KEY_ENTER] = 0;
+-        if (!empty && !o->busy) result |= CUI_COMPOSER_SEND;
++        if (!empty && !o->busy && !o->send_disabled) result |= CUI_COMPOSER_SEND;
+     }
+     cui__tween(ui, &st->focus, ui->focus == ids.fid ? 1.0f : 0.0f, CUI__T_FOCUS);
+     int box = cui__node_new(ui, ids.id);

@@ -54,6 +54,9 @@ env:
   BLUEBERRY_S3_ENDPOINT: http://127.0.0.1:18333
   BLUEBERRY_S3_PUBLIC_ORIGIN: http://127.0.0.1:18333
   BLUEBERRY_MAIL_DELIVERY: capture
+  # PH04-AB-INT02: the combined Windows E2E runs the Agent R7 step (test_e2e_backend uncertain acknowledgement + expiry),
+  # which needs the short test-only navigation TTL its own workflows set (phase03-e2e, phase04-m1-r01)
+  BLUEBERRY_AGENT_LOCAL_TTL_NAVIGATE_S: "45"
   NO_PROXY: 127.0.0.1,localhost
 
 jobs:

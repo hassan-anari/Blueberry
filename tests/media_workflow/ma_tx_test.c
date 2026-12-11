@@ -508,7 +508,7 @@ static int pins_in(bbf_store *s, const bbf_scope *sc, const char *cid, const cha
     cJSON_Delete(a);
     return n;
 }
-/* the stored set verifies (R0..R12 + identity) and its transcript_ref text; sha = compose digest */
+/* the stored set verifies (R0a..R14 + identity) and its transcript_ref text; sha = compose digest */
 static int set_ok(bbf_store *s, const bbf_scope *sc, const bb_ma_job *j, char sha[65], char **ref) {
     bbf_error e;
     char *t;

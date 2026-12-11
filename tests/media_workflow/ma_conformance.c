@@ -1,21 +1,24 @@
 /* PH06-MA-I03 C: Media-owned shared transcript conformance suite (TRANSCRIPT_REF.md §7, native-1.6.0 HANDOFF §3 Media 6).
  *
- * Consumes contracts/v1/fixtures/transcript/ (verbatim from PR #115 ae315eb9) through MEDIA's own code (src/ui/
+ * Consumes contracts/v1/fixtures/transcript/ (verbatim from PR #115 e76354bf, provisional: not admitted) through MEDIA's own code (src/ui/
  * bb_media_tref.c: bb_ma_jcs_*, bb_ma_data_digests, bb_ma_tref_verify, bb_ma_rev_read_store) and Media's producer
  * (bb_ma_transcript_store, the record's transcript_ref):
  *   MC-01 jcs.json: every vector's JCS text byte for byte and its SHA-256; never the non-canonical digest, and the I02
  *         basis (SHA-256 of cJSON_PrintUnformatted) is shown to differ where member order or number spelling differ
  *   MC-02 store.json: every row's storage-revision digest SHA-256(JCS(data)) and source-body digest SHA-256(JCS(body))
  *         equal "computed"; the two differ for every row
- *   MC-03 cases.json over the fixture rows: every case's status AND reason (rule order R0..R12); accepted cases give the
- *         compose transcript_sha256, word/segment counts and range; ok_three_parts' reassembly equals expect.reassembled
- *         byte for byte under JCS
- *   MC-04 the same 25 cases over a REAL workspace store holding the fixture rows (storage's own create/update digests
- *         must equal the fixture digests; the tampered row is a stored row whose payload no longer hashes)
+ *   MC-03 cases.json (63 cases, final candidate e76354bf) over the fixture rows restricted to each case's store_view:
+ *         status AND reason AND the deciding rule (normative precedence R0a..R14); accepted cases give the compose
+ *         transcript_sha256, counts, range, the P1-P3 report (confidence with null unknown, set-wide timing provenance,
+ *         complete-set provenance) and ok_three_parts' reassembly byte for byte under JCS
+ *   MC-04 the same 63 cases over REAL workspaces, one per distinct store_view (storage's own create/update digests must
+ *         equal the fixture digests; the tampered row and the oversize part_size row are raw stored rows; R14 enumerates
+ *         the real store through bbf_entity_list_json)
  *   MC-05 Media's producer, single document and multi-part: the record's transcript_ref validates against the shared
  *         schema (embedded subtitle_project.v1.json) and verifies; missing, reordered, duplicated, tampered (body digest,
- *         stored row, stale revision digest, swapped digests), mutated, cross-content (project and part) and
- *         cross-transcript references made from it are refused with the contract reason
+ *         stored row, stale revision digest, swapped digests), mutated, cross-content (project and part),
+ *         cross-transcript, truncated (final part dropped: incomplete_set; prefix re-committed: unreferenced_part) and
+ *         commitment-less references made from it are refused with the contract reason
  *   MC-06 producer checkpoint (stable input for the combined MA-06 D1 test): a deterministic generator, fixed ids, the
  *         stored transcript_ref and digests are compared with tests/media_workflow/fixtures/producer_checkpoint/
  *         (--write regenerates them; --dump DIR writes the stored rows as store.json for the Python reference model)
@@ -62,8 +65,17 @@ static char *raw_dup(const bj_val *v) {
 }
 static const char *status_name(int rc) { return bbf_status_name(rc); }
 
-/* ------------------------------------------------------------------ fixture store reader (store.json rows) */
-typedef struct fx_store { const bj_val *rows; } fx_store;
+/* ------------------------------------------------------------------ fixture store reader (store.json rows, case store_view) */
+typedef struct fx_store { const bj_val *rows, *view; } fx_store;
+static int in_view(const bj_val *view, const char *doc, int64_t rev) {
+    const bj_val *x;
+    if (!view) return 1;
+    for (x = view->child; x; x = x->next) {
+        int64_t r = 0;
+        if (eq(bj_str(x->child), doc) && x->child && bj_int(x->child->next, &r) && r == rev) return 1;
+    }
+    return 0;
+}
 static int fx_read(void *ctx, const char *doc, int64_t rev, char **out, char sha[65], bbf_error *err) {
     const fx_store *f = (const fx_store *)ctx;
     const bj_val *r;
@@ -71,7 +83,7 @@ static int fx_read(void *ctx, const char *doc, int64_t rev, char **out, char sha
     sha[0] = 0;
     for (r = f->rows->child; r; r = r->next) {
         int64_t rv = 0;
-        if (!eq(bj_str(bj_get(r, "document_id")), doc) || !bj_int(bj_get(r, "rev"), &rv) || rv != rev) continue;
+        if (!eq(bj_str(bj_get(r, "document_id")), doc) || !bj_int(bj_get(r, "rev"), &rv) || rv != rev || !in_view(f->view, doc, rv)) continue;
         bbf_strlcpy(sha, bj_str(bj_get(r, "sha256")), 65);
         {   const bj_val *d = bj_get(r, "data");
             char *t = (char *)bbf_alloc(d->rawlen + 1);
@@ -81,6 +93,26 @@ static int fx_read(void *ctx, const char *doc, int64_t rev, char **out, char sha
         return BBF_OK;
     }
     return bbf_err(err, BBF_E_NOT_FOUND, "test", "no row");
+}
+/* R14 over the fixture rows the case's store_view lets the reader see */
+static int fx_list(void *ctx, const char *cid, const char *tid, char ***out_ids, int *out_n, bbf_error *err) {
+    const fx_store *f = (const fx_store *)ctx;
+    const bj_val *r;
+    char **ids = NULL;
+    int n = 0;
+    (void)err;
+    for (r = f->rows->child; r; r = r->next) {
+        int64_t rv = 0;
+        const bj_val *d = bj_get(r, "data"), *b = bj_get(d, "body");
+        const char *doc = bj_str(bj_get(r, "document_id"));
+        if (!bj_int(bj_get(r, "rev"), &rv) || rv != 1 || !in_view(f->view, doc, rv)) continue;
+        if (!eq(bj_str(bj_get(d, "doc_kind")), "transcript") || !eq(bj_str(bj_get(d, "schema")), "blueberry.transcript.v1") ||
+            !eq(bj_str(bj_get(d, "content_id")), cid) || !b || b->type != BJ_OBJ || !eq(bj_str(bj_get(b, "transcript_id")), tid)) continue;
+        ids = (char **)realloc(ids, (size_t)(n + 1) * sizeof *ids);
+        ids[n++] = bbf_strdup(doc);
+    }
+    *out_ids = ids; *out_n = n;
+    return BBF_OK;
 }
 
 /* ------------------------------------------------------------------ MC-01 / MC-02 */
@@ -135,60 +167,119 @@ static int mc02(const bj_val *rows) {
 }
 
 /* ------------------------------------------------------------------ MC-03 / MC-04: every case */
-static int run_cases(const bj_val *cases, bb_ma_rev_read_fn rd, void *ctx, const char *label, int *total) {
+/* the accepted case's P1-P3 report from Media's reassembled text: {confidence:{unknown,low,threshold}, provenance:{...}}
+ * (TRANSCRIPT_REF.md §4a), compared with expect under JCS */
+static int report_ok(const char *reassembled, const char *ref_json, const bj_val *ex) {
+    cJSON *w = cJSON_Parse(reassembled), *r = cJSON_Parse(ref_json), *o = cJSON_CreateObject(), *c, *p, *x, *cm, *src, *eng;
+    double thr;
+    int unk = 0, low = 0, good;
+    char *mine, *mj, *want, *wj;
+    bbf_error e;
+    memset(&e, 0, sizeof e);
+    thr = cJSON_GetNumberValue(cJSON_GetObjectItemCaseSensitive(w, "low_confidence_threshold"));
+    cJSON_ArrayForEach(x, cJSON_GetObjectItemCaseSensitive(w, "words")) {
+        cJSON *cf = cJSON_GetObjectItemCaseSensitive(x, "confidence");
+        if (cJSON_IsNull(cf)) unk++;
+        else if (cJSON_IsNumber(cf) && cf->valuedouble < thr) low++;
+    }
+    c = cJSON_AddObjectToObject(o, "confidence");
+    cJSON_AddNumberToObject(c, "unknown", unk);
+    cJSON_AddNumberToObject(c, "low", low);
+    cJSON_AddItemToObject(c, "threshold", cJSON_Duplicate(cJSON_GetObjectItemCaseSensitive(w, "low_confidence_threshold"), 1));
+    p = cJSON_AddObjectToObject(o, "provenance");
+    eng = cJSON_GetObjectItemCaseSensitive(w, "engine");
+    src = cJSON_GetObjectItemCaseSensitive(w, "source");
+    cm = cJSON_GetObjectItemCaseSensitive(r, "commitment");
+    cJSON_AddItemToObject(p, "engine", cJSON_Duplicate(eng, 1));
+    cJSON_AddItemToObject(p, "word_timing", cJSON_Duplicate(cJSON_GetObjectItemCaseSensitive(eng, "word_timing"), 1));
+    cJSON_AddItemToObject(p, "asset_id", cJSON_Duplicate(cJSON_GetObjectItemCaseSensitive(src, "asset_id"), 1));
+    cJSON_AddItemToObject(p, "asset_sha256", cJSON_Duplicate(cJSON_GetObjectItemCaseSensitive(src, "asset_sha256"), 1));
+    cJSON_AddItemToObject(p, "audio_stream", cJSON_Duplicate(cJSON_GetObjectItemCaseSensitive(src, "audio_stream"), 1));
+    cJSON_AddItemToObject(p, "language", cJSON_Duplicate(cJSON_GetObjectItemCaseSensitive(w, "language"), 1));
+    cJSON_AddItemToObject(p, "created_at", cJSON_Duplicate(cJSON_GetObjectItemCaseSensitive(w, "created_at"), 1));
+    cJSON_AddItemToObject(p, "scope", cJSON_Duplicate(cJSON_GetObjectItemCaseSensitive(cm, "scope"), 1));
+    cJSON_AddItemToObject(p, "extent_us", cJSON_Duplicate(cJSON_GetObjectItemCaseSensitive(cm, "extent_us"), 1));
+    cJSON_AddItemToObject(p, "part_count", cJSON_Duplicate(cJSON_GetObjectItemCaseSensitive(cm, "part_count"), 1));
+    mine = cJSON_PrintUnformatted(o);
+    {   /* expect's two members, as one object */
+        size_t n = 64 + (bj_get(ex, "confidence") ? bj_get(ex, "confidence")->rawlen : 0) + (bj_get(ex, "provenance") ? bj_get(ex, "provenance")->rawlen : 0);
+        want = (char *)malloc(n);
+        if (want && bj_get(ex, "confidence") && bj_get(ex, "provenance"))
+            snprintf(want, n, "{\"confidence\":%.*s,\"provenance\":%.*s}", (int)bj_get(ex, "confidence")->rawlen, bj_get(ex, "confidence")->raw,
+                     (int)bj_get(ex, "provenance")->rawlen, bj_get(ex, "provenance")->raw);
+        else if (want) want[0] = 0;
+    }
+    mj = mine ? bb_ma_jcs_text(mine, &e) : NULL;
+    wj = want && want[0] ? bb_ma_jcs_text(want, &e) : NULL;
+    good = mj && wj && !strcmp(mj, wj);
+    if (!good) printf("  report differs:\n    media  %s\n    expect %s\n", mj ? mj : "(null)", wj ? wj : "(null)");
+    bbf_free(mj); bbf_free(wj); free(want);
+    if (mine) cJSON_free(mine);
+    cJSON_Delete(o); cJSON_Delete(w); cJSON_Delete(r);
+    return good;
+}
+/* one case through Media's verifier with the reader/enumerator the caller set up for its store_view */
+static int one_case(const bj_val *x, bb_ma_rev_read_fn rd, bb_ma_set_list_fn ls, void *ctx, const char *label) {
+    const bj_val *ex = bj_get(x, "expect");
+    char *ref = raw_dup(bj_get(x, "transcript_ref"));
+    const char *want_st = bj_str(bj_get(ex, "status")), *want_rs = bj_str(bj_get(ex, "reason")), *want_rule = bj_str(bj_get(ex, "rule"));
+    bb_ma_tref_result res;
+    bbf_error e;
+    int rc, good;
+    memset(&e, 0, sizeof e);
+    rc = bb_ma_tref_verify(ref, bj_str(bj_get(x, "project_content_id")), rd, ls, ctx, 1, &res, &e);
+    good = eq(status_name(rc), want_st) && (rc == BBF_OK ? res.reason[0] == 0 && res.rule[0] == 0 : eq(res.reason, want_rs) && eq(res.rule, want_rule));
+    if (rc == BBF_OK && good) {
+        int64_t w = -1, sg = -1;
+        const bj_val *rg = bj_get(ex, "range_us");
+        bj_int(bj_get(ex, "words"), &w);
+        bj_int(bj_get(ex, "segments"), &sg);
+        good = eq(res.transcript_sha256, bj_str(bj_get(ex, "transcript_sha256"))) && res.words == w && res.segments == sg;
+        if (rg && rg->type == BJ_OBJ) {
+            int64_t a = -2, b = -2;
+            bj_int(bj_get(rg, "start_us"), &a); bj_int(bj_get(rg, "end_us"), &b);
+            good = good && !res.range_null && res.start_us == a && res.end_us == b;
+        } else good = good && res.range_null;
+        if (bj_get(ex, "reassembled")) {   /* byte for byte under JCS */
+            char *want = raw_dup(bj_get(ex, "reassembled")), *wj = bb_ma_jcs_text(want, &e);
+            good = good && wj && res.reassembled && !strcmp(wj, res.reassembled);
+            if (!(wj && res.reassembled && !strcmp(wj, res.reassembled))) printf("%s %s: reassembled differs\n", label, bj_str(bj_get(x, "name")));
+            bbf_free(wj); free(want);
+        }
+        good = good && res.reassembled && report_ok(res.reassembled, ref, ex);   /* P1-P3 */
+    }
+    printf("%s %-46s want %s/%s/%s got %s/%s/%s %s\n", label, bj_str(bj_get(x, "name")), want_st, want_rs ? want_rs : "-", want_rule ? want_rule : "-",
+           status_name(rc), res.reason[0] ? res.reason : "-", res.rule[0] ? res.rule : "-", good ? "OK" : "MISMATCH");
+    CHECK(good);
+    bb_ma_tref_result_free(&res);
+    free(ref);
+    return good;
+}
+static int run_cases_fx(const bj_val *cases, const bj_val *rows, int *total) {
     const bj_val *x;
     int ok = 0, n = 0;
+    fx_store f;
     for (x = cases->child; x; x = x->next) {
-        const bj_val *ex = bj_get(x, "expect");
-        char *ref = raw_dup(bj_get(x, "transcript_ref"));
-        const char *want_st = bj_str(bj_get(ex, "status")), *want_rs = bj_str(bj_get(ex, "reason"));
-        bb_ma_tref_result res;
-        bbf_error e;
-        int rc, good;
-        memset(&e, 0, sizeof e);
-        rc = bb_ma_tref_verify(ref, bj_str(bj_get(x, "project_content_id")), rd, ctx, 1, &res, &e);
-        good = eq(status_name(rc), want_st) && (rc == BBF_OK ? res.reason[0] == 0 : eq(res.reason, want_rs));
-        if (rc == BBF_OK && good) {
-            int64_t w = -1, sg = -1;
-            const bj_val *rg = bj_get(ex, "range_us");
-            bj_int(bj_get(ex, "words"), &w);
-            bj_int(bj_get(ex, "segments"), &sg);
-            good = eq(res.transcript_sha256, bj_str(bj_get(ex, "transcript_sha256"))) && res.words == w && res.segments == sg;
-            if (rg && rg->type == BJ_OBJ) {
-                int64_t a = -2, b = -2;
-                bj_int(bj_get(rg, "start_us"), &a); bj_int(bj_get(rg, "end_us"), &b);
-                good = good && !res.range_null && res.start_us == a && res.end_us == b;
-            } else good = good && res.range_null;
-            if (bj_get(ex, "reassembled")) {   /* byte for byte under JCS */
-                char *want = raw_dup(bj_get(ex, "reassembled")), *wj = bb_ma_jcs_text(want, &e);
-                good = good && wj && res.reassembled && !strcmp(wj, res.reassembled);
-                if (!(wj && res.reassembled && !strcmp(wj, res.reassembled))) printf("%s %s: reassembled differs\n", label, bj_str(bj_get(x, "name")));
-                bbf_free(wj); free(want);
-            }
-        }
-        printf("%s %-46s want %s/%s got %s/%s %s\n", label, bj_str(bj_get(x, "name")), want_st, want_rs ? want_rs : "-", status_name(rc),
-               res.reason[0] ? res.reason : "-", good ? "OK" : "MISMATCH");
-        CHECK(good);
-        ok += good;
+        f.rows = rows; f.view = bj_get(x, "store_view");
+        ok += one_case(x, fx_read, fx_list, &f, "MC-03");
         n++;
-        bb_ma_tref_result_free(&res);
-        free(ref);
     }
-    if (total) *total = n;
+    *total = n;
     return ok;
 }
 
 /* ------------------------------------------------------------------ a real workspace */
 typedef struct env { stg_env se; char ws[37], brand[37]; bbf_store *s; bbf_scope sc; } env;
-static int env_open(env *v, const char *name) {
+static int env_open_in(env *v, const stg_env *shared, const char *name) {
     bbf_error e;
     memset(&e, 0, sizeof e);
-    stg_env_init(&v->se, name);
+    if (shared) v->se = *shared; else stg_env_init(&v->se, name);
     if (bbf_store_create_workspace(&v->se.cfg, "Media conformance \xd8\xaa\xd8\xb3\xd8\xaa", v->ws, &e)) { printf("create: %s\n", e.message); return 0; }
     if (!(v->s = bbf_store_open(&v->se.cfg, v->ws, &e))) { printf("open: %s\n", e.message); return 0; }
     if (bbf_brand_create(v->s, "\xd8\xa8\xd8\xb1\xd9\x86\xd8\xaf", "fa", v->brand, &e) || bbf_scope_for(v->s, v->brand, &v->sc, &e)) { printf("brand: %s\n", e.message); return 0; }
     return 1;
 }
+static int env_open(env *v, const char *name) { return env_open_in(v, NULL, name); }
 /* a content item with a given id (the fixtures' C1 / C2; the producer checkpoint's fixed id) */
 static int content_with_id(env *v, const char *id, const char *title) {
     bbf_error e;
@@ -202,18 +293,25 @@ static int content_with_id(env *v, const char *id, const char *title) {
 }
 /* MC-04 store: the fixture rows written through storage's own API (its digests must equal the fixture's); the tampered
  * row (stored digest != SHA-256(JCS(data))) is a raw stored row, as corruption or a foreign writer would leave it */
-static int load_rows(env *v, const bj_val *rows) {
+static int load_rows(env *v, const bj_val *rows, const bj_val *view, int quiet) {
     const bj_val *r;
     int n = 0, agree = 0;
     for (r = rows->child; r; r = r->next) {
         const char *id = bj_str(bj_get(r, "document_id")), *sha = bj_str(bj_get(r, "sha256"));
-        char *data = raw_dup(bj_get(r, "data")), out[37], op[37];
+        char *data, out[37], op[37], rs[65], bs[65];
         int64_t rev = 0;
         bbf_rev_ref rf;
         bbf_error e;
-        int tampered = !eq(sha, bj_str(bj_get(bj_get(r, "computed"), "revision_sha256")));
-        memset(&e, 0, sizeof e);
+        size_t jl = 0;
+        int tampered;
         bj_int(bj_get(r, "rev"), &rev);
+        if (!in_view(view, id, rev)) continue;
+        data = raw_dup(bj_get(r, "data"));
+        /* raw rows: a stored digest that no longer hashes (tamper), and data storage itself would refuse as oversize
+         * (R10 part_size: what a foreign writer or an earlier limit could leave) */
+        tampered = !eq(sha, bj_str(bj_get(bj_get(r, "computed"), "revision_sha256")));
+        if (bb_ma_data_digests(data, rs, bs, &jl, NULL) == BBF_OK && jl > BB_MA_DOC_MAX_BYTES) tampered = 1;
+        memset(&e, 0, sizeof e);
         BBF_STRUCT_INIT_HEADER(rf, bbf_rev_ref, 1);
         if (tampered) {
             char *sql = (char *)malloc(strlen(data) * 2 + 2000), *q = sql, *p;
@@ -245,8 +343,42 @@ static int load_rows(env *v, const bj_val *rows) {
         }
         free(data);
     }
-    printf("MC-04 store: %d fixture rows stored, storage's own revision digest equals the fixture for %d written rows\n", n, agree);
+    if (!quiet) printf("MC-04 store: %d fixture rows stored, storage's own revision digest equals the fixture for %d written rows\n", n, agree);
     return n;
+}
+
+/* MC-04: each case against a REAL workspace holding exactly its store_view (one workspace per distinct view) */
+#define MAX_VIEWS 40
+static int run_cases_store(const bj_val *cases, const bj_val *rows, const stg_env *shared, int *total, int *nviews) {
+    static env ws[MAX_VIEWS];
+    static char *key[MAX_VIEWS];
+    const bj_val *x;
+    int ok = 0, n = 0, nv = 0, i;
+    for (x = cases->child; x; x = x->next) {
+        const bj_val *view = bj_get(x, "store_view");
+        char *k = raw_dup(view);
+        bb_ma_store_ctx c;
+        for (i = 0; i < nv && strcmp(key[i], k); i++) {}
+        if (i == nv) {
+            char nm[40];
+            CHECK(nv < MAX_VIEWS);
+            if (nv >= MAX_VIEWS) { free(k); break; }
+            snprintf(nm, sizeof nm, "view %d", nv);
+            if (!env_open_in(&ws[nv], shared, nm) || !content_with_id(&ws[nv], "6f1c2a90-3b4d-4e5f-8a6b-7c8d9e0f1a01", "C1") ||
+                !content_with_id(&ws[nv], "6f1c2a90-3b4d-4e5f-8a6b-7c8d9e0f1a02", "C2")) { CHECK(0); free(k); break; }
+            {   int m = 0; const bj_val *q;
+                for (q = view ? view->child : NULL; q; q = q->next) m++;
+                CHECK(load_rows(&ws[nv], rows, view, 1) == m); }
+            key[nv++] = k;
+        } else free(k);
+        c.s = ws[i].s; c.sc = &ws[i].sc;
+        ok += one_case(x, bb_ma_rev_read_store, bb_ma_set_list_store, &c, "MC-04");
+        n++;
+    }
+    for (i = 0; i < nv; i++) { bbf_store_close(ws[i].s); free(key[i]); }
+    *total = n;
+    *nviews = nv;
+    return ok;
 }
 
 /* ------------------------------------------------------------------ MC-05: Media's producer + negative references */
@@ -315,7 +447,7 @@ static int verify_ref(env *v, const char *ref, const char *project, const char *
     int rc, good;
     memset(&e, 0, sizeof e);
     c.s = v->s; c.sc = &v->sc;
-    rc = bb_ma_tref_verify(ref, project, bb_ma_rev_read_store, &c, 0, &res, &e);
+    rc = bb_ma_tref_verify(ref, project, bb_ma_rev_read_store, bb_ma_set_list_store, &c, 0, &res, &e);
     good = want_reason ? rc != BBF_OK && eq(res.reason, want_reason) : rc == BBF_OK;
     if (!good) printf("MC-05 want %s got %s/%s (%s)\n", want_reason ? want_reason : "accepted", status_name(rc), res.reason, e.message);
     bb_ma_tref_result_free(&res);
@@ -393,6 +525,27 @@ static int mc05(env *v) {
             cJSON_DeleteItemFromArray(cJSON_GetObjectItemCaseSensitive(o, "parts"), 1);
             p = cJSON_PrintUnformatted(o);
             CHECK(p && verify_ref(v, p, cid, "range_gap")); if (p) cJSON_free(p); cJSON_Delete(o); n++; }
+        /* final contract completeness (R13/R14): the final part dropped with the producer's commitment kept, and the
+         * same prefix with a rewritten commitment, are both refused; the commitment is carried verbatim */
+        {   cJSON *o = cJSON_Parse(ref), *pa = cJSON_GetObjectItemCaseSensitive(o, "parts"), *cm = cJSON_GetObjectItemCaseSensitive(o, "commitment");
+            char *p;
+            int last = cJSON_GetArraySize(pa) - 1;
+            CHECK(cJSON_IsObject(cm) && (int)cJSON_GetNumberValue(cJSON_GetObjectItemCaseSensitive(cm, "part_count")) == many.nparts &&
+                  !strcmp(cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(cm, "scope")), "requested_range"));
+            cJSON_DeleteItemFromArray(pa, last);
+            p = cJSON_PrintUnformatted(o);
+            CHECK(p && verify_ref(v, p, cid, "incomplete_set")); if (p) cJSON_free(p); n++;
+            {   cJSON *ex = cJSON_GetObjectItemCaseSensitive(cm, "extent_us");
+                cJSON_ReplaceItemInObjectCaseSensitive(cm, "part_count", cJSON_CreateNumber(last));
+                cJSON_ReplaceItemInObjectCaseSensitive(ex, "end_us", cJSON_CreateNumber((double)many.part[last - 1].end_us)); }
+            p = cJSON_PrintUnformatted(o);
+            CHECK(p && verify_ref(v, p, cid, "unreferenced_part")); if (p) cJSON_free(p); n++;
+            cJSON_Delete(o); }
+        /* a ref from before the commitment existed (I03 at edc26286) is refused, never upgraded */
+        {   cJSON *o = cJSON_Parse(ref); char *p;
+            cJSON_DeleteItemFromObjectCaseSensitive(o, "commitment");
+            p = cJSON_PrintUnformatted(o);
+            CHECK(p && verify_ref(v, p, cid, "commitment")); if (p) cJSON_free(p); cJSON_Delete(o); n++; }
         x = parts_reordered(&many, 0); CHECK(x && verify_ref(v, x, cid, "part_order")); bbf_free(x); n++;
         x = parts_reordered(&many, 1); CHECK(x && verify_ref(v, x, cid, "duplicate_part")); bbf_free(x); n++;
         /* tampered body digest */
@@ -571,7 +724,6 @@ int main(int argc, char **argv) {
     bj_doc *sd = NULL, *cd = NULL;
     int nj, nr, ok1, n1 = 0, ok2 = 0, n2 = 0, np = 0, write = 0, i;
     const char *dump = NULL, *cp = "not-run";
-    fx_store fx;
     setvbuf(stdout, NULL, _IONBF, 0);
     bbf_platform_init(NULL);
     for (i = 1; i < argc; i++) {
@@ -587,16 +739,15 @@ int main(int argc, char **argv) {
     if (!sd || !cd) return CHECK_DONE("ma_conformance");
     nj = mc01();
     nr = mc02(bj_get(bj_root(sd), "rows"));
-    fx.rows = bj_get(bj_root(sd), "rows");
-    ok1 = run_cases(bj_get(bj_root(cd), "cases"), fx_read, &fx, "MC-03", &n1);
-    CHECK(n1 == 25 && ok1 == n1);
+    ok1 = run_cases_fx(bj_get(bj_root(cd), "cases"), bj_get(bj_root(sd), "rows"), &n1);
+    CHECK(n1 == 63 && ok1 == n1);
     if (env_open(&v, "ma conformance store")) {
-        bb_ma_store_ctx c;
+        int nv = 0;
         CHECK(content_with_id(&v, "6f1c2a90-3b4d-4e5f-8a6b-7c8d9e0f1a01", "C1") && content_with_id(&v, "6f1c2a90-3b4d-4e5f-8a6b-7c8d9e0f1a02", "C2"));
-        CHECK(load_rows(&v, bj_get(bj_root(sd), "rows")) == 14);
-        c.s = v.s; c.sc = &v.sc;
-        ok2 = run_cases(bj_get(bj_root(cd), "cases"), bb_ma_rev_read_store, &c, "MC-04", &n2);
-        CHECK(n2 == 25 && ok2 == n2);
+        CHECK(load_rows(&v, bj_get(bj_root(sd), "rows"), NULL, 0) == 29);   /* every row once: storage's digests == the fixture's */
+        ok2 = run_cases_store(bj_get(bj_root(cd), "cases"), bj_get(bj_root(sd), "rows"), &v.se, &n2, &nv);
+        printf("MC-04 %d cases over %d real workspaces (one per store_view)\n", n2, nv);
+        CHECK(n2 == 63 && ok2 == n2);
         np = mc05(&v);
         bbf_store_close(v.s);
     } else CHECK(0);

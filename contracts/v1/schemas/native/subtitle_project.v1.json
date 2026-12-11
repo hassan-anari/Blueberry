@@ -4,7 +4,7 @@
  "x-contract": {
   "name": "blueberry.subtitle_project",
   "version": "1.0.0",
-  "status": "admission candidate (BB-PRODUCT-ADMISSION02, CD-2); not admitted until recorded on Issue #79"
+  "status": "final admission candidate (BB-PRODUCT-ADMISSION02 CD-2, B-1 closure BB-PRODUCT-ADMISSION03); direction approved on Issue #79, formal admission conditional on independent review"
  },
  "description": "Body of a domain.v1 document with doc_kind \"subtitle_doc\" and schema \"blueberry.subtitle_project.v1\". The project REFERENCES its source transcript (transcript_ref) and never embeds or copies it; user word edits and per-word style overrides are stored here, separate from the immutable transcript documents. Normative verification and reassembly: docs/development/phase03/contracts/transcript-1.0/TRANSCRIPT_REF.md; shared conformance fixtures: contracts/v1/fixtures/transcript/. The project document itself is bounded by the existing entity.snapshot_max_bytes (no limit change); an oversize project is refused by storage with nothing written.",
  "$defs": {
@@ -74,6 +74,43 @@
     "end_us"
    ]
   },
+  "CompletenessCommitment": {
+   "type": "object",
+   "properties": {
+    "scope": {
+     "type": "string",
+     "enum": [
+      "whole_source",
+      "requested_range"
+     ],
+     "description": "whole_source: the producer transcribed the whole source; requested_range: the producer transcribed exactly the range the user requested. A subrange is always its own producer transcript (own transcript_id); a consumer never derives one by dropping parts"
+    },
+    "extent_us": {
+     "oneOf": [
+      {
+       "$ref": "#/$defs/RangeUs"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "description": "the intended transcript extent: parts[0].range_us.start_us .. parts[last].range_us.end_us exactly; null only for one whole-source part whose range_us is null; a whole-source extent starts at 0 (TRANSCRIPT_REF.md R0c, R13)"
+    },
+    "part_count": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 64,
+     "description": "the number of parts in the complete set the producer stored atomically (R13a)"
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "scope",
+    "extent_us",
+    "part_count"
+   ],
+   "description": "Completeness commitment written once by the transcript producer (Media), in the same storage transaction as the part documents, and carried verbatim (JCS-identical) by every holder of the ref. Readers check it against the referenced parts (R13) and the stored part set of (content_id, transcript_id) against the referenced set (R14), so a truncated reference is refused at any later time, not only at creation."
+  },
   "TranscriptRef": {
    "type": "object",
    "properties": {
@@ -86,6 +123,9 @@
     },
     "digest_basis": {
      "$ref": "#/$defs/DigestBasis"
+    },
+    "commitment": {
+     "$ref": "#/$defs/CompletenessCommitment"
     },
     "parts": {
      "type": "array",
@@ -102,6 +142,7 @@
     "transcript_id",
     "content_id",
     "digest_basis",
+    "commitment",
     "parts"
    ]
   },

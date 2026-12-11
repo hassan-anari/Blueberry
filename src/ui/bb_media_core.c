@@ -191,6 +191,12 @@ static cJSON *tref_obj(const bb_ma_job *j) {
     cJSON_AddStringToObject(r, "transcript_id", j->transcript_id);
     cJSON_AddStringToObject(r, "content_id", j->content_id);
     cJSON_AddStringToObject(r, "digest_basis", BB_MA_DIGEST_BASIS);
+    if (j->commit_v) {   /* final contract: carried verbatim; never constructed for a record that lacks it */
+        cJSON *c = cJSON_AddObjectToObject(r, "commitment");
+        cJSON_AddStringToObject(c, "scope", j->commit_whole ? "whole_source" : "requested_range");
+        add_range(c, "extent_us", j->commit_ext_null ? -1 : j->commit_start_us, j->commit_end_us);
+        cJSON_AddNumberToObject(c, "part_count", j->commit_count);
+    }
     a = cJSON_AddArrayToObject(r, "parts");
     for (i = 0; i < j->nparts; i++) {
         const bb_ma_tpart *t = &j->part[i];
@@ -305,7 +311,18 @@ int bb_ma_job_from_json(const char *json, bb_ma_job *j) {
         const cJSON *tr = cJSON_GetObjectItemCaseSensitive(o, "transcript_ref");
         if (tr) {   /* I03 record: the contract transcript_ref (validated in shape; content is verified when read) */
             const cJSON *pa = cJSON_GetObjectItemCaseSensitive(tr, "parts"), *cn = cJSON_GetObjectItemCaseSensitive(o, "transcript_part_counts");
+            const cJSON *cm = cJSON_GetObjectItemCaseSensitive(tr, "commitment");
             j->ref_v = 1;
+            if (cm) {   /* shape only; the verifier (R0c, R13) decides */
+                const cJSON *ex = cJSON_GetObjectItemCaseSensitive(cm, "extent_us");
+                j->commit_v = 1;
+                j->commit_whole = !strcmp(jstr(cm, "scope"), "whole_source");
+                j->commit_count = (int)jnum(cm, "part_count");
+                j->commit_ext_null = !cJSON_IsObject(ex);
+                if (cJSON_IsObject(ex)) { j->commit_start_us = jnum(ex, "start_us"); j->commit_end_us = jnum(ex, "end_us"); }
+                if (!cJSON_IsObject(cm) || (strcmp(jstr(cm, "scope"), "whole_source") && strcmp(jstr(cm, "scope"), "requested_range")) ||
+                    !(cJSON_IsNull(ex) || cJSON_IsObject(ex)) || !cJSON_IsNumber(cJSON_GetObjectItemCaseSensitive(cm, "part_count"))) ok = 0;
+            }
             if (!cJSON_IsObject(tr) || strcmp(jstr(tr, "digest_basis"), BB_MA_DIGEST_BASIS) || strcmp(jstr(tr, "transcript_id"), j->transcript_id) ||
                 strcmp(jstr(tr, "content_id"), j->content_id) || !cJSON_IsArray(pa) || cJSON_GetArraySize(pa) < 1 || cJSON_GetArraySize(pa) > BB_MA_MAX_PARTS)
                 ok = 0;
@@ -367,7 +384,7 @@ int bb_ma_job_init(bb_ma_job *j, const bb_ma_job *prev) {
         j->stage[0] = j->result[0] = j->message[0] = j->transcript_doc_id[0] = j->transcript_id[0] = j->transcript_sha256[0] = 0;
         j->nparts = j->transcript_words = j->ref_v = 0;
         memset(j->part, 0, sizeof j->part);
-        j->parts_state = BB_MA_PARTS_NONE; j->parts_set_id[0] = j->parts_set_sha256[0] = 0;
+        j->parts_state = BB_MA_PARTS_NONE; j->commit_v = 0; j->parts_set_id[0] = j->parts_set_sha256[0] = 0;
         j->range_start_us = j->range_end_us = -1;
         j->started_ms = j->finished_ms = 0;
         j->host_job_id = 0;
@@ -755,7 +772,7 @@ int bb_ma_transcript_store(struct bbf_store *s, const struct bbf_scope *sc, bb_m
     if (j->transcript_doc_id[0] || j->nparts) return bbf_err(err, BBF_E_STATE, "media", "job already stored transcript %s", j->transcript_doc_id);
     saved = *j;   /* restored on every refusal: the caller's record is unchanged when nothing was stored */
     memset(j->part, 0, sizeof j->part);
-    j->parts_state = BB_MA_PARTS_NONE; j->parts_set_id[0] = j->parts_set_sha256[0] = 0; j->transcript_sha256[0] = 0;
+    j->parts_state = BB_MA_PARTS_NONE; j->commit_v = 0; j->parts_set_id[0] = j->parts_set_sha256[0] = 0; j->transcript_sha256[0] = 0;
     body = cJSON_Parse(tjson);
     segs = cJSON_GetObjectItemCaseSensitive(body, "segments");
     words = cJSON_GetObjectItemCaseSensitive(body, "words");
@@ -825,6 +842,14 @@ int bb_ma_transcript_store(struct bbf_store *s, const struct bbf_scope *sc, bb_m
     }
     j->nparts = nparts;
     j->ref_v = 1;
+    /* the completeness commitment (TRANSCRIPT_REF.md §2): intended extent = parts[0].start .. parts[last].end, null only
+     * for one whole-source part with a null range; scope whole_source unless the engine transcribed a requested range */
+    j->commit_v = 1;
+    j->commit_count = nparts;
+    j->commit_whole = j->range_start_us < 0;
+    j->commit_ext_null = nparts == 1 && j->part[0].range_null;
+    j->commit_start_us = j->commit_ext_null ? 0 : j->part[0].start_us;
+    j->commit_end_us = j->commit_ext_null ? 0 : j->part[nparts - 1].end_us;
     for (k = 0; k < nparts && rc == BBF_OK; k++) rc = part_doc_id(k, j->part[k].doc_id);
     cpy(j->transcript_doc_id, sizeof j->transcript_doc_id, j->part[0].doc_id);
     j->state = BB_MA_JOB_SUCCEEDED;                    /* the record that names the parts is the succeeded record */
@@ -1020,7 +1045,7 @@ char *bb_ma_transcript_load_ex(struct bbf_store *s, const struct bbf_scope *sc, 
     }
     if (!(ref = bb_ma_transcript_ref_json(j, err))) return NULL;
     c.s = s; c.sc = sc;
-    rc = bb_ma_tref_verify(ref, j->content_id, bb_ma_rev_read_store, &c, 1, &res, err);
+    rc = bb_ma_tref_verify(ref, j->content_id, bb_ma_rev_read_store, bb_ma_set_list_store, &c, 1, &res, err);
     bbf_free(ref);
     if (rc != BBF_OK) { bb_ma_tref_result_free(&res); return NULL; }
     for (k = 0; k < j->nparts; k++) { words += j->part[k].words; segments += j->part[k].segments; }

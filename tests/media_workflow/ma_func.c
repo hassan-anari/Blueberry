@@ -452,7 +452,7 @@ static int do_run(const opts *o, const char *self) {
                 memset(&e, 0, sizeof e);
                 bb_ma_job_get(c.s, lj.job_id, &back, &e);
                 whole = bb_ma_transcript_load(c.s, &c.sc, &back, &e);
-                {   /* I03: the record's transcript_ref (sha256-jcs-rfc8785) verified over the exact stored revisions (R0..R12)
+                {   /* I03: the record's transcript_ref (sha256-jcs-rfc8785) verified over the exact stored revisions (R0a..R14)
                      * and reassembled (TRANSCRIPT_REF.md 4); compose digest = SHA-256(JCS(reassembled)), never stored */
                     cJSON *wx = whole ? cJSON_Parse(whole) : NULL;
                     char sha[65] = "", sha2[65] = "", w[256] = "", *ref, rp[1300], hp[1300];
@@ -464,7 +464,7 @@ static int do_run(const opts *o, const char *self) {
                     rep("F09b", whole && again && !strcmp(again, whole) && back.ref_v == 1 && ref && sha[0] && !strcmp(sha, sha2) &&
                                     cJSON_GetArraySize(cJSON_GetObjectItemCaseSensitive(wx, "words")) == back.transcript_words &&
                                     bb_ma_transcript_check(whole, &back, w, sizeof w) == BBF_OK,
-                        "after reopen: transcript_ref with %d parts (rev 1, revision + body digests, sha256-jcs-rfc8785) verified R0..R12 over the exact stored "
+                        "after reopen: transcript_ref with %d parts (rev 1, revision + body digests, sha256-jcs-rfc8785) verified R0a..R14 over the exact stored "
                         "revisions and reassembled: %d words, compose transcript_sha256 %s (recomputed %s), job check %s %s", back.nparts,
                         cJSON_GetArraySize(cJSON_GetObjectItemCaseSensitive(wx, "words")), sha, sha2, w[0] ? "failed:" : "ok", w);
                     if (ref) {   /* evidence: the 60-minute transcript_ref (copied by the workflow) */

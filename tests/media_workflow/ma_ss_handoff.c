@@ -27,7 +27,7 @@
  *   H06b the long transcript handoff file: long-transcript Studio editing stays gated (D-SS-01 / CD-2 not
  *        admitted) - no project created                                                                     (C, CF-3)
  *   H06c whatever the consumer does with the long transcript, the Media transcript_ref still verifies       (P)
- *        (I03: R0..R12 over the exact stored revisions, sha256-jcs-rfc8785; the part set was written atomically)
+ *        (I03: R0a..R14 over the exact stored revisions, sha256-jcs-rfc8785; the part set was written atomically)
  * usage: ma_ss_handoff ROOT KIT FX PINS DIST... ; writes ROOT/ma_ss.json (+ ROOT/ma_ss_findings.json) */
 #include "bb_ui_testkit.h"
 #include "bb_subtitle.h"
@@ -356,7 +356,7 @@ int main(int argc, char **argv) {
                  "(gated = long-transcript Studio editing refused until the shared representation is admitted)", bbf_status_name(rc), bbf_status_name(ist),
                  bbf_status_name(d->import_status), d->import_err, nwopen, nproj0, d->nproj, docs0, ndocs(ws, &scope), cont0, ncontent(ws, &scope));
             /* H06c the producer's parts set is intact whatever the consumer did */
-            {   /* I03: the transcript_ref (sha256-jcs-rfc8785) verifies R0..R12 over the exact stored revisions */
+            {   /* I03: the transcript_ref (sha256-jcs-rfc8785) verifies R0a..R14 over the exact stored revisions */
                 char sha[65] = "", *t = bb_ma_transcript_load_ex(ws, &scope, &lj, sha, &e), *ref = bb_ma_transcript_ref_json(&lj, NULL);
                 cJSON *o = t ? cJSON_Parse(t) : NULL;
                 int n = cJSON_GetArraySize(cJSON_GetObjectItemCaseSensitive(o, "words"));

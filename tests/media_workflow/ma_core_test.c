@@ -12,7 +12,7 @@
  *   M08 refusal presentation: distinct state per refusal, every key present in EN and FA
  *   M09 (I02 F2, I03) long transcripts as range parts: every part within entity.snapshot_max_bytes, contiguous, written in
  *       ONE transaction with the record; the record's transcript_ref (sha256-jcs-rfc8785, rev 1, revision + body digests)
- *       validates against the shared schema and verifies R0..R12; reassembly equals the engine output (range_us per
+ *       validates against the shared schema and verifies R0a..R14; reassembly equals the engine output (range_us per
  *       TRANSCRIPT_REF.md 4); an update by someone else never changes the exact rev 1 the ref names; single document
  *   M10 (I03) a storage fault mid-set leaves nothing; records written before I03 (cJSON digests, parts_set_sha256) are
  *       read exactly as written and never converted or cleaned up (TRANSCRIPT_REF.md 8) */
@@ -562,7 +562,7 @@ static void m09(env *v) {
         if (r2) { char *q = strstr(r2, back.part[1].doc_id); q = q ? strstr(q, "\"rev\":1") : NULL; if (q) q[6] = '2'; }
         c.s = v->s; c.sc = &v->sc;
         memset(&e, 0, sizeof e);
-        CHECK(r2 && bb_ma_tref_verify(r2, v->cid, bb_ma_rev_read_store, &c, 0, &res, &e) == BBF_E_VERIFY && !strcmp(res.reason, "transcript_mutated"));
+        CHECK(r2 && bb_ma_tref_verify(r2, v->cid, bb_ma_rev_read_store, bb_ma_set_list_store, &c, 0, &res, &e) == BBF_E_VERIFY && !strcmp(res.reason, "transcript_mutated"));
         bb_ma_tref_result_free(&res);
         bbf_free(r2);
         cJSON_free(nd);

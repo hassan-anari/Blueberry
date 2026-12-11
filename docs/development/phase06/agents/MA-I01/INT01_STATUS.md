@@ -23,6 +23,39 @@ work; no merge, admission, activation, package issuance or QA-gate edit.
   Under ASan+UBSan: ma_core_test 249/0, ma_conformance 178/0, ma_tx_test 85/0, no sanitizer report. CI on this branch
   is the authoritative run.
 
+## Step 2: consumer alignment with PR #115 `e76354bf` (provisional; NOT admitted)
+- Imported verbatim from `e76354bf` (byte-identical, no edits): `contracts/v1/fixtures/transcript/{cases,store,projects}.json`
+  (`jcs.json` unchanged), `contracts/v1/schemas/native/subtitle_project.v1.json`, `TRANSCRIPT_REF.md`,
+  `tools/contracts/{transcript_ref,gen_transcript_conformance}.py`. `gen_transcript_conformance.py --check`: current
+  (63 cases, 29 rows). No contract pin, QA pin, server-ci guard or `validate.py` file was touched.
+- Verifier (`bb_media_tref.c`): normative precedence R0a..R0d, R1, R2..R10 part-major, R11a..c pair by pair, R12a..d
+  part-major (R12d `word_segment`: own part only), R13a..d commitment, R14 stored set. R14 enumerates the real store
+  (`bb_ma_set_list_store`: `bbf_entity_list_json` document, deleted included; rev 1 read exactly). It returns the
+  deciding rule id. Reassembly `source.range_us` = `commitment.extent_us`.
+- Producer: writes `commitment {scope, extent_us, part_count}` once, in the same transaction as the parts. Scope is
+  `whole_source` unless the engine transcribed a requested range. The record carries it verbatim. An I03 record from
+  before the commitment (edc26286) is emitted without one and refused (R0c), never upgraded.
+- P1/P2/P3 now come from the contract: null confidence = unknown (never low); `engine.word_timing` reported as stored
+  (set-wide, R8); provenance only for a verified complete set. Media's timestamps and the 1.000 s ASR obligation are
+  unchanged.
+- ma_conformance: MC-03, the 63 cases over the fixture rows restricted to each `store_view`: status, reason AND rule
+  all match, plus for accepted cases the compose digest, counts, range, reassembly and P1-P3 report. MC-04 runs the same
+  63 over 26 real workspaces (one per `store_view`). MC-05 adds 3 producer cases: final part dropped (`incomplete_set`),
+  prefix re-committed (`unreferenced_part`), commitment-less (`commitment`).
+- Producer checkpoint regenerated: compose digest unchanged (`be765b99…`); only `transcript_ref` bytes changed (the
+  commitment). `check_checkpoint.py` against the e76354bf reference model: 0 failures.
+- Local (Linux gcc 14 Debug -Werror): ma_conformance 577/0 (cases 63/63, store_cases 63/63, producer 20, checkpoint
+  ok); ma_core_test 249/0; ma_tx_test 85/0 (`repins=8`, re-pin behaviour and TX-07 unchanged).
+- Step 1 CI run 48765164806 (479dec29): all four jobs success, Windows included (TX-07 85/0, ma_func F09a-c, ctest
+  146/146). No Windows regression.
+
+## Subtitle compatibility (MA-06 D1)
+#93 head `b7c8739a` (candidate `5981aa85`) verifies R0..R12 of the earlier candidate (`bb_ss_tref.c`). It has no
+commitment check, no R13/R14 and no 63-case run. No #93 checkpoint consumes the e76354bf contract yet. The combined
+D1 run against a final-contract-compatible Subtitle checkpoint is therefore blocked on Subtitle's own alignment (owned
+by Subtitle; Media does not patch it). The existing MA-06 handoff (pinned 44c3b108, no consumer patch) still runs as
+a regression gate.
+
 ## Unchanged by instruction
 - P1: null confidence stays unknown. The `low_confidence_threshold` wording waits on the final #115 contract.
 - P2: timestamps are preserved exactly; no relabel. The 22 words at 1.000 s stay a targeted ASR (H-ASR) obligation.

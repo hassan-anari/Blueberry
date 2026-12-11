@@ -120,6 +120,14 @@ typedef struct bb_ma_job {
                                                        * 0: engineering record before I03 (I01 single document / I02 parts) */
     int nparts;                                       /* 0 = I01 record (single document, no part list) */
     bb_ma_tpart part[BB_MA_MAX_PARTS];
+    /* ref_v 1, final contract (TRANSCRIPT_REF.md §2): the completeness commitment written once with the parts and carried
+     * verbatim in the transcript_ref. commit_v 0 = an I03 record written before the commitment existed: its ref is
+     * emitted without one and every reader refuses it (R0c), never upgraded silently. */
+    int commit_v;                                     /* 1: commitment recorded */
+    int commit_whole;                                 /* scope: 1 whole_source, 0 requested_range */
+    int commit_ext_null;                              /* extent_us null (one whole-source part with a null range) */
+    int64_t commit_start_us, commit_end_us;           /* extent_us */
+    int commit_count;                                 /* part_count */
     /* ref_v 0 only (read compatibility; never written by I03, never handed off): */
     char transcript_sha256[65];                       /* SHA-256 of the whole body as printed by cJSON */
     char parts_set_id[37], parts_set_sha256[65];      /* CONT-B proposal (producer-private, dropped by the contract) */
@@ -177,7 +185,7 @@ int bb_ma_transcript_store(struct bbf_store *s, const struct bbf_scope *sc, bb_m
 int bb_ma_transcript_export(struct bbf_store *s, const struct bbf_scope *sc, const char *doc_id, const char *path,
                             bbf_error *err);
 /* the job's whole transcript, verified and reassembled. ref_v 1: bb_ma_tref_verify of the record's transcript_ref over
- * the exact stored revisions (R0..R12, project content = the job's content item), then the job identity
+ * the exact stored revisions (R0a..R14, project content = the job's content item), then the job identity
  * (bb_ma_transcript_check); the result is the reassembled transcript as RFC 8785 canonical text, and its SHA-256 is the
  * compose transcript_sha256 (out_sha may be NULL). ref_v 0: the I01/I02 engineering reader, unchanged (cJSON digests).
  * Owned JSON (bbf_free) or NULL with BBF_E_VERIFY / BBF_E_FORMAT / BBF_E_STATE / BBF_E_NOT_FOUND / BBF_E_ARG in err. */
@@ -208,7 +216,7 @@ void bb_ma_test_pin_fault(int index, int crash);
 void bb_ma_test_doc_ids(const char *base);
 
 /* ------------------------------------------------------------------ transcript_ref reader / verifier (bb_media_tref.c)
- * Media's own implementation of TRANSCRIPT_REF.md R0..R12 and §4 reassembly over the core canonicaliser (bbf_jcs). */
+ * Media's own implementation of TRANSCRIPT_REF.md R0a..R14 (normative precedence) and §4 reassembly over the core canonicaliser (bbf_jcs). */
 /* exact stored revision reader: BBF_OK with the stored data (owned, bbf_free) and the stored row digest; BBF_E_NOT_FOUND
  * when (document_id, rev) is not stored or has no payload; BBF_E_VERIFY when the store reports that the stored payload no
  * longer hashes to its recorded digest (reason revision_tampered). */
@@ -216,8 +224,16 @@ typedef int (*bb_ma_rev_read_fn)(void *ctx, const char *document_id, int64_t rev
 typedef struct bb_ma_store_ctx { struct bbf_store *s; const struct bbf_scope *sc; } bb_ma_store_ctx;
 /* the workspace store: bbf_entity_history_json (row digest of the exact revision) + bbf_entity_revision_get_json */
 int bb_ma_rev_read_store(void *ctx, const char *document_id, int64_t rev, char **out_data, char out_sha256[65], bbf_error *err);
+/* R14 stored-set enumerator: BBF_OK with the ids (owned array of owned strings, bb_ma_set_list_free) of every stored
+ * revision-1 transcript document (doc_kind transcript, schema transcript.v1) whose data.content_id and body.transcript_id
+ * are the given ones, as the reader sees the store */
+typedef int (*bb_ma_set_list_fn)(void *ctx, const char *content_id, const char *transcript_id, char ***out_ids, int *out_n, bbf_error *err);
+void bb_ma_set_list_free(char **ids, int n);
+/* the workspace store: bbf_entity_list_json("document", include_deleted 1), rev 1 read exactly when the head is later */
+int bb_ma_set_list_store(void *ctx, const char *content_id, const char *transcript_id, char ***out_ids, int *out_n, bbf_error *err);
 typedef struct bb_ma_tref_result {
-    char reason[32];                 /* "" when accepted, else the contract reason (digest_basis, missing_part, ...) */
+    char reason[32];
+    char rule[8];                    /* the deciding check (R0a..R14), "" when accepted */                 /* "" when accepted, else the contract reason (digest_basis, missing_part, ...) */
     char transcript_sha256[65];      /* accepted: compose digest SHA-256(JCS(reassembled)) */
     int parts, segments, words;
     int range_null;                  /* reassembled source.range_us null */
@@ -227,8 +243,8 @@ typedef struct bb_ma_tref_result {
 /* verify ref_json in the normative order (the first failing rule decides status AND reason); project_content_id NULL
  * skips the R0 project check. Returns BBF_OK or the contract status (BBF_E_FORMAT / BBF_E_VERIFY / BBF_E_NOT_FOUND /
  * BBF_E_ARG); out->reason names the rule. Nothing is written. */
-int bb_ma_tref_verify(const char *ref_json, const char *project_content_id, bb_ma_rev_read_fn rd, void *ctx, int want_text,
-                      bb_ma_tref_result *out, bbf_error *err);
+int bb_ma_tref_verify(const char *ref_json, const char *project_content_id, bb_ma_rev_read_fn rd, bb_ma_set_list_fn ls, void *ctx,
+                      int want_text, bb_ma_tref_result *out, bbf_error *err);
 void bb_ma_tref_result_free(bb_ma_tref_result *r);
 /* producer digests of one document data text: revision = SHA-256(JCS(data)), body = SHA-256(JCS(data.body)), JCS length */
 int bb_ma_data_digests(const char *data_json, char rev_sha[65], char body_sha[65], size_t *jcs_len, bbf_error *err);

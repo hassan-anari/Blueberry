@@ -1,6 +1,6 @@
 /* Media's transcript_ref reader, verifier and reassembly (PH06-MA-I03, shared transcript contract candidate of PR #115).
  *
- * Normative input: docs/development/phase03/contracts/transcript-1.0/TRANSCRIPT_REF.md (rules R0..R12, §4 reassembly),
+ * Normative input: docs/development/phase03/contracts/transcript-1.0/TRANSCRIPT_REF.md (rules R0a..R14 in normative precedence, §4 reassembly),
  * reference model tools/contracts/transcript_ref.py, shared fixtures contracts/v1/fixtures/transcript/, schema
  * contracts/v1/schemas/native/subtitle_project.v1.json $defs/TranscriptRef (embedded unchanged in bbf_core; this file
  * declares no second schema). Every digest is SHA-256 of the RFC 8785 (JCS) text produced by the core canonicaliser
@@ -196,17 +196,68 @@ int bb_ma_rev_read_store(void *ctx, const char *document_id, int64_t rev, char *
     return *out_data ? BBF_OK : bbf_err(err, BBF_E_INTERNAL, "media", "oom");
 }
 
-/* ------------------------------------------------------------------ verification (normative order R0..R12) */
+void bb_ma_set_list_free(char **ids, int n) { int i; if (!ids) return; for (i = 0; i < n; i++) bbf_free(ids[i]); free(ids); }
+/* R14 over the real store: every document of the scope (deleted included). A head at rev 1 is that revision's data; any
+ * other head is read at its exact revision 1. Kept: doc_kind transcript, schema transcript.v1, data.content_id and
+ * body.transcript_id equal to the ref's. */
+int bb_ma_set_list_store(void *ctx, const char *content_id, const char *transcript_id, char ***out_ids, int *out_n, bbf_error *err) {
+    const bb_ma_store_ctx *c = (const bb_ma_store_ctx *)ctx;
+    bbf_error e;
+    char *lj, **ids = NULL;
+    bj_doc *ld;
+    const bj_val *h;
+    int n = 0, cap = 0, rc = BBF_OK;
+    *out_ids = NULL; *out_n = 0;
+    if (!c || !c->s || !c->sc) return bbf_err(err, BBF_E_ARG, "media", "set lister");
+    memset(&e, 0, sizeof e);
+    if (!(lj = bbf_entity_list_json(c->s, c->sc, "document", 1, &e))) return bbf_err(err, e.code ? e.code : BBF_E_DB, "media", "document list: %s", e.message);
+    if (!(ld = bj_parse(lj, strlen(lj), TREF_MAX_DEPTH, &e))) { bbf_free(lj); return bbf_err(err, BBF_E_DB, "media", "document list unreadable"); }
+    for (h = bj_root(ld)->child; h && rc == BBF_OK; h = h->next) {
+        const char *id = bj_str(bj_get(h, "id"));
+        const bj_val *data = bj_get(h, "data"), *body;
+        int64_t hr = 0;
+        char *t = NULL, sha[65];
+        bj_doc *td = NULL;
+        if (!id) continue;
+        if (!bj_int(bj_get(h, "rev"), &hr) || hr != 1) {
+            memset(&e, 0, sizeof e);
+            if (bb_ma_rev_read_store(ctx, id, 1, &t, sha, &e) != BBF_OK || !t) { bbf_free(t); continue; }   /* no readable rev 1 */
+            if (!(td = bj_parse(t, strlen(t), TREF_MAX_DEPTH, &e))) { bbf_free(t); continue; }
+            data = bj_root(td);
+        }
+        body = bj_get(data, "body");
+        if (streq(bj_str(bj_get(data, "doc_kind")), "transcript") && streq(bj_str(bj_get(data, "schema")), "blueberry.transcript.v1") &&
+            streq(bj_str(bj_get(data, "content_id")), content_id) && body && body->type == BJ_OBJ && streq(bj_str(bj_get(body, "transcript_id")), transcript_id)) {
+            if (n == cap) {
+                char **q = (char **)realloc(ids, (size_t)(cap = cap ? cap * 2 : 16) * sizeof *ids);
+                if (!q) rc = bbf_err(err, BBF_E_INTERNAL, "media", "oom");
+                else ids = q;
+            }
+            if (rc == BBF_OK && !(ids[n++] = bbf_strdup(id))) rc = bbf_err(err, BBF_E_INTERNAL, "media", "oom");
+        }
+        if (td) bj_free(td);
+        bbf_free(t);
+    }
+    bj_free(ld);
+    bbf_free(lj);
+    if (rc != BBF_OK) { bb_ma_set_list_free(ids, n); return rc; }
+    *out_ids = ids; *out_n = n;
+    return BBF_OK;
+}
+
+/* ------------------------------------------------------------------ verification (normative order R0a..R14) */
 static const char *const SAME[] = { "transcript_id", "content_id", "language", "direction", "engine", "low_confidence_threshold", "created_at" };
 static const char *const SAME_SOURCE[] = { "asset_id", "asset_sha256", "audio_stream" };
 
-static int refuse(bb_ma_tref_result *out, bbf_error *err, int status, const char *reason, const char *fmt, int i) {
+static int refuse_r(bb_ma_tref_result *out, bbf_error *err, int status, const char *rule, const char *reason, const char *fmt, int i) {
     bbf_strlcpy(out->reason, reason, sizeof out->reason);
+    bbf_strlcpy(out->rule, rule ? rule : "", sizeof out->rule);
     if (i >= 0) bbf_err(err, status, "media", "transcript_ref refused (%s): %s %d", reason, fmt, i);
     else bbf_err(err, status, "media", "transcript_ref refused (%s): %s", reason, fmt);
     return status;
 }
 
+#define refuse(o, e, st, rule, rs, f, i) refuse_r(o, e, st, rule, rs, f, i)
 void bb_ma_tref_result_free(bb_ma_tref_result *r) { if (r) { bbf_free(r->reassembled); r->reassembled = NULL; } }
 
 static void emit_range(sbuf *b, const bj_val *r0, const bj_val *rn) {
@@ -263,8 +314,47 @@ static char *reassemble_text(const bj_val *const *bodies, int n, const bj_val *r
     return b.p;
 }
 
-int bb_ma_tref_verify(const char *ref_json, const char *project_content_id, bb_ma_rev_read_fn rd, void *ctx, int want_text,
-                      bb_ma_tref_result *out, bbf_error *err) {
+/* R0c: commitment is exactly {scope, extent_us, part_count}; scope known; part_count integer 1..64; extent null or
+ * {start_us, end_us} integers 0 <= start < end; a whole_source extent starts at 0 */
+static int range_ok(const bj_val *r, int64_t *a, int64_t *b) {
+    const bj_val *m;
+    int n = 0, hs = 0, he = 0;
+    if (!r || r->type != BJ_OBJ) return 0;
+    for (m = r->child; m; m = m->next) {
+        n++;
+        if (streq(m->key, "start_us")) hs++;
+        else if (streq(m->key, "end_us")) he++;
+    }
+    if (n != 2 || hs != 1 || he != 1) return 0;
+    if (!bj_int(bj_get(r, "start_us"), a) || !bj_int(bj_get(r, "end_us"), b)) return 0;
+    return 0 <= *a && *a < *b;
+}
+static int commitment_ok(const bj_val *c, int *whole, int64_t *pc, int *ext_null, int64_t *es, int64_t *ee) {
+    const bj_val *m, *sc, *ex;
+    int n = 0, k1 = 0, k2 = 0, k3 = 0;
+    if (!c || c->type != BJ_OBJ) return 0;
+    for (m = c->child; m; m = m->next) {
+        n++;
+        if (streq(m->key, "scope")) k1++;
+        else if (streq(m->key, "extent_us")) k2++;
+        else if (streq(m->key, "part_count")) k3++;
+    }
+    if (n != 3 || k1 != 1 || k2 != 1 || k3 != 1) return 0;
+    sc = bj_get(c, "scope");
+    if (!bj_str(sc) || (!streq(bj_str(sc), "whole_source") && !streq(bj_str(sc), "requested_range"))) return 0;
+    *whole = streq(bj_str(sc), "whole_source");
+    if (!bj_int(bj_get(c, "part_count"), pc) || *pc < 1 || *pc > BB_MA_MAX_PARTS) return 0;
+    ex = bj_get(c, "extent_us");
+    *ext_null = ex->type == BJ_NULL;
+    if (*ext_null) return 1;
+    if (!range_ok(ex, es, ee)) return 0;
+    return !*whole || *es == 0;
+}
+
+int bb_ma_tref_verify(const char *ref_json, const char *project_content_id, bb_ma_rev_read_fn rd, bb_ma_set_list_fn ls, void *ctx,
+                      int want_text, bb_ma_tref_result *out, bbf_error *err) {
+    int c_whole = 0, c_ext_null = 0;
+    int64_t c_count = 0, c_es = 0, c_ee = 0;
     bj_doc *rdoc = NULL, *pdoc[BB_MA_MAX_PARTS];
     char *ptext[BB_MA_MAX_PARTS];
     const bj_val *ref, *parts, *p, *bodies[BB_MA_MAX_PARTS], *pref[BB_MA_MAX_PARTS];
@@ -277,23 +367,25 @@ int bb_ma_tref_verify(const char *ref_json, const char *project_content_id, bb_m
     memset(&seen_s, 0, sizeof seen_s);
     memset(&seen_w, 0, sizeof seen_w);
     out->start_us = out->end_us = -1;
-    if (!ref_json || !rd) return refuse(out, err, BBF_E_ARG, "argument", "NULL", -1);
-    if (!(rdoc = bj_parse(ref_json, strlen(ref_json), TREF_MAX_DEPTH, err))) return refuse(out, err, BBF_E_FORMAT, "malformed", "not JSON", -1);
+    if (!ref_json || !rd || !ls) return refuse(out, err, BBF_E_ARG, "", "argument", "NULL", -1);
+    if (!(rdoc = bj_parse(ref_json, strlen(ref_json), TREF_MAX_DEPTH, err))) return refuse(out, err, BBF_E_FORMAT, "", "malformed", "not JSON", -1);
     ref = bj_root(rdoc);
     parts = bj_get(ref, "parts");
     ref_cid = bj_str(bj_get(ref, "content_id"));
     ref_tid = bj_str(bj_get(ref, "transcript_id"));
     /* R0 */
-    if (!streq(bj_str(bj_get(ref, "digest_basis")), BB_MA_DIGEST_BASIS)) { rc = refuse(out, err, BBF_E_FORMAT, "digest_basis", "digest_basis is not sha256-jcs-rfc8785", -1); goto done; }
+    if (!streq(bj_str(bj_get(ref, "digest_basis")), BB_MA_DIGEST_BASIS)) { rc = refuse(out, err, BBF_E_FORMAT, "R0a", "digest_basis", "digest_basis is not sha256-jcs-rfc8785", -1); goto done; }
     if (bj_is(parts, BJ_ARR)) for (p = parts->child; p; p = p->next) n++;
-    if (!bj_is(parts, BJ_ARR) || n < 1 || n > BB_MA_MAX_PARTS) { rc = refuse(out, err, BBF_E_FORMAT, "part_count", "parts must hold 1..64 references", -1); goto done; }
-    if (project_content_id && !streq(ref_cid, project_content_id)) { rc = refuse(out, err, BBF_E_VERIFY, "cross_content", "transcript_ref.content_id != project content_id", -1); goto done; }
+    if (!bj_is(parts, BJ_ARR) || n < 1 || n > BB_MA_MAX_PARTS) { rc = refuse(out, err, BBF_E_FORMAT, "R0b", "part_count", "parts must hold 1..64 references", -1); goto done; }
+    if (!commitment_ok(bj_get(ref, "commitment"), &c_whole, &c_count, &c_ext_null, &c_es, &c_ee)) {
+        rc = refuse(out, err, BBF_E_FORMAT, "R0c", "commitment", "commitment is not {scope, extent_us, part_count} as the contract defines", -1); goto done; }
+    if (project_content_id && !streq(ref_cid, project_content_id)) { rc = refuse(out, err, BBF_E_VERIFY, "R0d", "cross_content", "transcript_ref.content_id != project content_id", -1); goto done; }
     for (i = 0, p = parts->child; p; p = p->next, i++) pref[i] = p;
     /* R1 */
     for (i = 0; i < n; i++)
         for (k = 0; k < i; k++) {
             const char *a = bj_str(bj_get(pref[i], "document_id")), *b = bj_str(bj_get(pref[k], "document_id"));
-            if (streq(a ? a : "", b ? b : "")) { rc = refuse(out, err, BBF_E_VERIFY, "duplicate_part", "document referenced twice: part", i); goto done; }
+            if (streq(a ? a : "", b ? b : "")) { rc = refuse(out, err, BBF_E_VERIFY, "R1", "duplicate_part", "document referenced twice: part", i); goto done; }
         }
     for (i = 0; i < n; i++) {
         const bj_val *pp = pref[i], *data, *body, *src, *b0src;
@@ -302,51 +394,51 @@ int bb_ma_tref_verify(const char *ref_json, const char *project_content_id, bb_m
         bbf_error e;
         size_t clen;
         /* R2 */
-        if (!num_is_one(bj_get(pp, "rev"))) { rc = refuse(out, err, BBF_E_VERIFY, "transcript_mutated", "rev != 1 in part", i); goto done; }
+        if (!num_is_one(bj_get(pp, "rev"))) { rc = refuse(out, err, BBF_E_VERIFY, "R2", "transcript_mutated", "rev != 1 in part", i); goto done; }
         /* R3 */
         memset(&e, 0, sizeof e);
         rc = rd(ctx, docid ? docid : "", 1, &ptext[i], stored, &e);
-        if (rc == BBF_E_NOT_FOUND) { rc = refuse(out, err, BBF_E_NOT_FOUND, "missing_part", "exact stored revision absent: part", i); goto done; }
-        if (rc == BBF_E_VERIFY) { rc = refuse(out, err, BBF_E_VERIFY, "revision_tampered", "stored row digest != SHA-256(JCS(data)): part", i); goto done; }
+        if (rc == BBF_E_NOT_FOUND) { rc = refuse(out, err, BBF_E_NOT_FOUND, "R3", "missing_part", "exact stored revision absent: part", i); goto done; }
+        if (rc == BBF_E_VERIFY) { rc = refuse(out, err, BBF_E_VERIFY, "R4", "revision_tampered", "stored row digest != SHA-256(JCS(data)): part", i); goto done; }
         if (rc != BBF_OK || !ptext[i]) { bbf_strlcpy(out->reason, "read_error", sizeof out->reason); rc = bbf_err(err, rc ? rc : BBF_E_DB, "media", "transcript part %d unreadable: %s", i, e.message); goto done; }
-        if (!(pdoc[i] = bj_parse(ptext[i], strlen(ptext[i]), TREF_MAX_DEPTH, &e))) { rc = refuse(out, err, BBF_E_VERIFY, "revision_tampered", "stored data is not JSON: part", i); goto done; }
+        if (!(pdoc[i] = bj_parse(ptext[i], strlen(ptext[i]), TREF_MAX_DEPTH, &e))) { rc = refuse(out, err, BBF_E_VERIFY, "R4", "revision_tampered", "stored data is not JSON: part", i); goto done; }
         data = bj_root(pdoc[i]);
         /* R4 */
-        if (!(ctext = bbf_jcs_text(data))) { rc = refuse(out, err, BBF_E_VERIFY, "revision_tampered", "stored data has no canonical form: part", i); goto done; }
+        if (!(ctext = bbf_jcs_text(data))) { rc = refuse(out, err, BBF_E_VERIFY, "R4", "revision_tampered", "stored data has no canonical form: part", i); goto done; }
         clen = strlen(ctext);
         bbf_sha256_hex(ctext, clen, actual);
         bbf_free(ctext);
-        if (strcmp(stored, actual)) { rc = refuse(out, err, BBF_E_VERIFY, "revision_tampered", "stored row digest != SHA-256(JCS(data)): part", i); goto done; }
-        if (!streq(bj_str(bj_get(pp, "revision_sha256")), actual)) { rc = refuse(out, err, BBF_E_VERIFY, "revision_digest", "revision_sha256 != stored revision digest: part", i); goto done; }
+        if (strcmp(stored, actual)) { rc = refuse(out, err, BBF_E_VERIFY, "R4", "revision_tampered", "stored row digest != SHA-256(JCS(data)): part", i); goto done; }
+        if (!streq(bj_str(bj_get(pp, "revision_sha256")), actual)) { rc = refuse(out, err, BBF_E_VERIFY, "R4", "revision_digest", "revision_sha256 != stored revision digest: part", i); goto done; }
         /* R5 */
         if (!streq(bj_str(bj_get(data, "doc_kind")), "transcript") || !streq(bj_str(bj_get(data, "schema")), "blueberry.transcript.v1")) {
-            rc = refuse(out, err, BBF_E_VERIFY, "not_a_transcript", "doc_kind/schema: part", i); goto done; }
+            rc = refuse(out, err, BBF_E_VERIFY, "R5", "not_a_transcript", "doc_kind/schema: part", i); goto done; }
         /* R6 (Python: data.get("body") or {}) */
         body = bj_get(data, "body");
         {   int falsy = !body || body->type == BJ_NULL || body->type == BJ_FALSE || ((body->type == BJ_OBJ || body->type == BJ_ARR) && !body->child) ||
                         (body->type == BJ_STR && body->n == 0) || (body->type == BJ_NUM && strtod(body->raw, NULL) == 0.0);
             if (!falsy) { if (bbf_jcs_sha256(body, bsha) != BBF_OK) bsha[0] = 0; }
             else bbf_sha256_hex("{}", 2, bsha); }
-        if (!streq(bj_str(bj_get(pp, "body_sha256")), bsha)) { rc = refuse(out, err, BBF_E_VERIFY, "body_digest", "body_sha256 != SHA-256(JCS(body)): part", i); goto done; }
-        if (!body || body->type != BJ_OBJ) { rc = refuse(out, err, BBF_E_VERIFY, "not_a_transcript", "no transcript body: part", i); goto done; }
+        if (!streq(bj_str(bj_get(pp, "body_sha256")), bsha)) { rc = refuse(out, err, BBF_E_VERIFY, "R6", "body_digest", "body_sha256 != SHA-256(JCS(body)): part", i); goto done; }
+        if (!body || body->type != BJ_OBJ) { rc = refuse(out, err, BBF_E_VERIFY, "R5", "not_a_transcript", "no transcript body: part", i); goto done; }
         /* R7 */
         if (!streq(bj_str(bj_get(data, "content_id")), ref_cid) || !streq(bj_str(bj_get(body, "content_id")), ref_cid)) {
-            rc = refuse(out, err, BBF_E_VERIFY, "cross_content", "content_id differs: part", i); goto done; }
+            rc = refuse(out, err, BBF_E_VERIFY, "R7", "cross_content", "content_id differs: part", i); goto done; }
         /* R8 */
-        if (!streq(bj_str(bj_get(body, "transcript_id")), ref_tid)) { rc = refuse(out, err, BBF_E_VERIFY, "cross_transcript", "transcript_id differs: part", i); goto done; }
+        if (!streq(bj_str(bj_get(body, "transcript_id")), ref_tid)) { rc = refuse(out, err, BBF_E_VERIFY, "R8", "cross_transcript", "transcript_id differs: part", i); goto done; }
         src = bj_get(body, "source");
         if (i > 0) {
             b0src = bj_get(bodies[0], "source");
             for (k = 0; k < (int)(sizeof SAME / sizeof SAME[0]); k++)
-                if (!canon_eq(bj_get(body, SAME[k]), bj_get(bodies[0], SAME[k]))) { rc = refuse(out, err, BBF_E_VERIFY, "cross_transcript", "header differs from part 0: part", i); goto done; }
+                if (!canon_eq(bj_get(body, SAME[k]), bj_get(bodies[0], SAME[k]))) { rc = refuse(out, err, BBF_E_VERIFY, "R8", "cross_transcript", "header differs from part 0: part", i); goto done; }
             for (k = 0; k < (int)(sizeof SAME_SOURCE / sizeof SAME_SOURCE[0]); k++)
-                if (!canon_eq(bj_get(src, SAME_SOURCE[k]), bj_get(b0src, SAME_SOURCE[k]))) { rc = refuse(out, err, BBF_E_VERIFY, "cross_transcript", "source differs from part 0: part", i); goto done; }
+                if (!canon_eq(bj_get(src, SAME_SOURCE[k]), bj_get(b0src, SAME_SOURCE[k]))) { rc = refuse(out, err, BBF_E_VERIFY, "R8", "cross_transcript", "source differs from part 0: part", i); goto done; }
         }
         /* R9 */
-        if (!canon_eq(bj_get(pp, "range_us"), bj_get(src, "range_us"))) { rc = refuse(out, err, BBF_E_VERIFY, "range_mismatch", "ref range_us != body source.range_us: part", i); goto done; }
-        if ((!bj_get(pp, "range_us") || bj_is(bj_get(pp, "range_us"), BJ_NULL)) && n != 1) { rc = refuse(out, err, BBF_E_VERIFY, "range_mismatch", "null range in a multi-part set: part", i); goto done; }
+        if (!canon_eq(bj_get(pp, "range_us"), bj_get(src, "range_us"))) { rc = refuse(out, err, BBF_E_VERIFY, "R9", "range_mismatch", "ref range_us != body source.range_us: part", i); goto done; }
+        if ((!bj_get(pp, "range_us") || bj_is(bj_get(pp, "range_us"), BJ_NULL)) && n != 1) { rc = refuse(out, err, BBF_E_VERIFY, "R9", "range_mismatch", "null range in a multi-part set: part", i); goto done; }
         /* R10 */
-        if (clen > BB_MA_DOC_MAX_BYTES) { rc = refuse(out, err, BBF_E_ARG, "part_size", "canonical data exceeds entity.snapshot_max_bytes: part", i); goto done; }
+        if (clen > BB_MA_DOC_MAX_BYTES) { rc = refuse(out, err, BBF_E_ARG, "R10", "part_size", "canonical data exceeds entity.snapshot_max_bytes: part", i); goto done; }
         bodies[i] = body;
     }
     /* R11 */
@@ -354,9 +446,9 @@ int bb_ma_tref_verify(const char *ref_json, const char *project_content_id, bb_m
         const bj_val *a = bj_get(pref[i - 1], "range_us"), *b = bj_get(pref[i], "range_us");
         int64_t as = 0, ae = 0, bs = 0;
         num_i64(bj_get(a, "start_us"), &as); num_i64(bj_get(a, "end_us"), &ae); num_i64(bj_get(b, "start_us"), &bs);
-        if (bs < as) { rc = refuse(out, err, BBF_E_VERIFY, "part_order", "range starts before the previous part: part", i); goto done; }
-        if (bs > ae) { rc = refuse(out, err, BBF_E_VERIFY, "range_gap", "gap after the previous part: part", i); goto done; }
-        if (bs < ae) { rc = refuse(out, err, BBF_E_VERIFY, "range_overlap", "overlaps the previous part: part", i); goto done; }
+        if (bs < as) { rc = refuse(out, err, BBF_E_VERIFY, "R11a", "part_order", "range starts before the previous part: part", i); goto done; }
+        if (bs > ae) { rc = refuse(out, err, BBF_E_VERIFY, "R11b", "range_gap", "gap after the previous part: part", i); goto done; }
+        if (bs < ae) { rc = refuse(out, err, BBF_E_VERIFY, "R11c", "range_overlap", "overlaps the previous part: part", i); goto done; }
     }
     /* R12 */
     {
@@ -372,9 +464,9 @@ int bb_ma_tref_verify(const char *ref_json, const char *project_content_id, bb_m
                 int64_t ss = 0, se = 0;
                 num_i64(bj_get(x, "start_us"), &ss); num_i64(bj_get(x, "end_us"), &se);
                 if (!id) id = "";
-                if (r && r->type == BJ_OBJ && !(rs <= ss && se <= re)) { rc = refuse(out, err, BBF_E_VERIFY, "segment_split", "segment outside its part's range: part", i); break; }
-                if (sset_has(&seen_s, id) || ss < last_s) { rc = refuse(out, err, BBF_E_VERIFY, "segment_order", "segment id repeated or out of order: part", i); break; }
-                if (!sset_add(&seen_s, id) || !sset_add(&local, id)) { rc = refuse(out, err, BBF_E_INTERNAL, "oom", "out of memory", -1); break; }
+                if (r && r->type == BJ_OBJ && !(rs <= ss && se <= re)) { rc = refuse(out, err, BBF_E_VERIFY, "R12a", "segment_split", "segment outside its part's range: part", i); break; }
+                if (sset_has(&seen_s, id) || ss < last_s) { rc = refuse(out, err, BBF_E_VERIFY, "R12b", "segment_order", "segment id repeated or out of order: part", i); break; }
+                if (!sset_add(&seen_s, id) || !sset_add(&local, id)) { rc = refuse(out, err, BBF_E_INTERNAL, "", "oom", "out of memory", -1); break; }
                 last_s = ss;
                 out->segments++;
             }
@@ -384,9 +476,9 @@ int bb_ma_tref_verify(const char *ref_json, const char *project_content_id, bb_m
                     int64_t ws = 0;
                     num_i64(bj_get(x, "start_us"), &ws);
                     if (!id) id = "";
-                    if (sset_has(&seen_w, id) || ws < last_w) { rc = refuse(out, err, BBF_E_VERIFY, "word_order", "word id repeated or out of order: part", i); break; }
-                    if (!sid || !sset_has(&local, sid)) { rc = refuse(out, err, BBF_E_VERIFY, "segment_split", "word outside its part's segments: part", i); break; }
-                    if (!sset_add(&seen_w, id)) { rc = refuse(out, err, BBF_E_INTERNAL, "oom", "out of memory", -1); break; }
+                    if (sset_has(&seen_w, id) || ws < last_w) { rc = refuse(out, err, BBF_E_VERIFY, "R12c", "word_order", "word id repeated or out of order: part", i); break; }
+                    if (!sid || !sset_has(&local, sid)) { rc = refuse(out, err, BBF_E_VERIFY, "R12d", "word_segment", "word names no segment of its own part: part", i); break; }
+                    if (!sset_add(&seen_w, id)) { rc = refuse(out, err, BBF_E_INTERNAL, "", "oom", "out of memory", -1); break; }
                     last_w = ws;
                     out->words++;
                 }
@@ -394,9 +486,44 @@ int bb_ma_tref_verify(const char *ref_json, const char *project_content_id, bb_m
         }
         if (rc != BBF_OK) goto done;
     }
-    /* accepted: §4 reassembly, compose digest */
+    /* R13 completeness commitment against the referenced parts */
     {
         const bj_val *r0 = bj_get(pref[0], "range_us"), *rn = bj_get(pref[n - 1], "range_us");
+        int first_null = !r0 || r0->type == BJ_NULL;
+        int64_t fs = 0, le = 0;
+        if (c_count > n) { rc = refuse(out, err, BBF_E_VERIFY, "R13a", "incomplete_set", "commitment names more parts than the ref holds", -1); goto done; }
+        if (c_count < n) { rc = refuse(out, err, BBF_E_VERIFY, "R13a", "extent_mismatch", "commitment names fewer parts than the ref holds", -1); goto done; }
+        if (c_ext_null || first_null) {
+            if (!(c_ext_null && first_null && n == 1 && c_whole)) {
+                rc = refuse(out, err, BBF_E_VERIFY, "R13b", "extent_mismatch", "null extent only for one whole-source part with a null range", -1); goto done; }
+        } else {
+            num_i64(bj_get(r0, "start_us"), &fs);
+            num_i64(bj_get(rn, "end_us"), &le);
+            if (fs > c_es) { rc = refuse(out, err, BBF_E_VERIFY, "R13c", "incomplete_set", "parts start after the committed extent", -1); goto done; }
+            if (fs < c_es) { rc = refuse(out, err, BBF_E_VERIFY, "R13c", "extent_mismatch", "parts start before the committed extent", -1); goto done; }
+            if (le < c_ee) { rc = refuse(out, err, BBF_E_VERIFY, "R13d", "incomplete_set", "parts end before the committed extent", -1); goto done; }
+            if (le > c_ee) { rc = refuse(out, err, BBF_E_VERIFY, "R13d", "extent_mismatch", "parts end after the committed extent", -1); goto done; }
+        }
+    }
+    /* R14 the stored part set of (content_id, transcript_id) is exactly the referenced set */
+    {
+        char **ids = NULL;
+        int nid = 0, extra = 0, a, b;
+        bbf_error e;
+        memset(&e, 0, sizeof e);
+        rc = ls(ctx, ref_cid ? ref_cid : "", ref_tid ? ref_tid : "", &ids, &nid, &e);
+        if (rc != BBF_OK) { bbf_strlcpy(out->reason, "read_error", sizeof out->reason); rc = bbf_err(err, rc, "media", "stored transcript set unreadable: %s", e.message); goto done; }
+        for (a = 0; a < nid; a++) {
+            int found = 0;
+            for (b = 0; b < n && !found; b++) found = streq(ids[a], bj_str(bj_get(pref[b], "document_id")));
+            extra += !found;
+        }
+        bb_ma_set_list_free(ids, nid);
+        if (extra) { rc = refuse(out, err, BBF_E_VERIFY, "R14", "unreferenced_part", "stored part(s) of this transcript are not referenced, count", extra); goto done; }
+    }
+    /* accepted: §4 reassembly (source.range_us = commitment.extent_us), compose digest */
+    {
+        const bj_val *r0 = c_ext_null ? NULL : bj_get(bj_get(ref, "commitment"), "extent_us"), *rn = r0;
         char *txt = reassemble_text(bodies, n, r0, rn), *canon;
         bj_doc *wd;
         bbf_error e;

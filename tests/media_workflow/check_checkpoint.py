@@ -3,7 +3,7 @@
 verbatim from PR #115 ae315eb9). Input: the directory `ma_conformance --dump DIR` writes (the stored rows of the checkpoint
 transcript as store.json rows, the transcript_ref, the compose digest Media computed, the engine-shaped input, Media's
 reassembled RFC 8785 text). Checks: the reference verify() accepts Media's transcript_ref over Media's stored rows (rules
-R0..R12), reassemble() hashes to Media's transcript_sha256 and equals Media's reassembled text byte for byte under JCS,
+R0a..R14), reassemble() hashes to Media's transcript_sha256 and equals Media's reassembled text byte for byte under JCS,
 the words/segments equal the input's, every stored row digest is SHA-256(JCS(data)), and the ref equals the checked-in
 tests/media_workflow/fixtures/producer_checkpoint/transcript_ref.json byte for byte.
 Usage: python tests/media_workflow/check_checkpoint.py DUMP_DIR   (needs tools/contracts/requirements.txt)"""

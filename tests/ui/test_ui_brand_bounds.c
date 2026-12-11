@@ -18,6 +18,11 @@
  *  W05R-B05 page on real storage: id-less goal with an unknown member + pillar weight 1e300 + budget -1e300 stored by
  *           another client: both sections read-only with their explanation (EN and FA), editing them refused,
  *           another section saves one revision and the stored goals / pillars / constraints stay byte-for-byte
+ *  W05R-B06 QA-O4 (PH03-W05-INT01): bb_brand_build refuses to rebuild ANY masked section the parse classified unfit,
+ *           NUMBER (weight 1e300, budget 1e30, hours -1e300) and VALUE (goals "x", voice [1], budget [], summary 7,
+ *           colors 7) as well as IDENTITY: nothing produced, issue names the section; a mask holding one unfit and one
+ *           valid section is refused whole; rebuilding an unrelated valid section succeeds and keeps every unfit member,
+ *           unknown top-level / item members and every other stored member byte-for-byte
  *  snapshots: W05R_* (headless, labelled) */
 #include "bb_ui_testkit.h"
 #include "bb_brand.h"
@@ -319,6 +324,132 @@ static void b04(void) {
     printf("W05R-B04 done\n");
 }
 
+static int skipped(const char *skip, const char *k) {
+    size_t n = strlen(k);
+    const char *p = skip;
+    while ((p = strstr(p, k)) != NULL) {
+        if ((p == skip || p[-1] == '|') && (p[n] == 0 || p[n] == '|')) return 1;
+        p += n;
+    }
+    return 0;
+}
+/* QA-O4: every top-level member of a except skip is byte-for-byte in b, and b has no member a lacks besides skip */
+static int same_except(const char *a, const char *b, const char *skip) {   /* skip: "k" or "k1|k2" */
+    cJSON *x = cJSON_Parse(a), *y = cJSON_Parse(b), *it;
+    int ok = x && y;
+    if (ok) cJSON_ArrayForEach(it, x) if (!skipped(skip, it->string) && !same_member(a, b, it->string)) ok = 0;
+    if (ok) cJSON_ArrayForEach(it, y) if (!skipped(skip, it->string) && !cJSON_GetObjectItemCaseSensitive(x, it->string)) ok = 0;
+    cJSON_Delete(x);
+    cJSON_Delete(y);
+    return ok;
+}
+static void b06(void) {
+    static const struct { int sec; int why; int issue_why; const char *doc; const char *label; } C[] = {
+        { BB_BR_PILLARS, BB_BR_UNFIT_NUMBER, BB_BR_BAD_NUMBER,
+          "{\"pillars\":[{\"id\":\"" G1 "\",\"name\":\"A\",\"weight\":1e300}]}", "pillar weight 1e300" },
+        { BB_BR_PILLARS, BB_BR_UNFIT_NUMBER, BB_BR_BAD_NUMBER,
+          "{\"pillars\":[{\"id\":\"" G1 "\",\"name\":\"A\",\"weight\":50.5}]}", "pillar weight 50.5" },
+        { BB_BR_CONSTRAINTS, BB_BR_UNFIT_NUMBER, BB_BR_BAD_NUMBER,
+          "{\"constraints\":{\"budget\":{\"amount\":1e30,\"currency\":\"USD\"},\"x_c\":1}}", "budget amount 1e30" },
+        { BB_BR_CONSTRAINTS, BB_BR_UNFIT_NUMBER, BB_BR_BAD_NUMBER,
+          "{\"constraints\":{\"filming_hours_max\":-1e300}}", "filming hours -1e300" },
+        { BB_BR_GOALS, BB_BR_UNFIT_VALUE, BB_TEXT_INVALID, "{\"goals\":\"x\"}", "goals \"x\"" },
+        { BB_BR_VOICE, BB_BR_UNFIT_VALUE, BB_TEXT_INVALID, "{\"voice\":[1]}", "voice [1]" },
+        { BB_BR_CONSTRAINTS, BB_BR_UNFIT_VALUE, BB_TEXT_INVALID, "{\"constraints\":{\"budget\":[]}}", "budget []" },
+        { BB_BR_PROFILE, BB_BR_UNFIT_VALUE, BB_TEXT_INVALID, "{\"summary\":7}", "summary 7" },
+        { BB_BR_VISUAL, BB_BR_UNFIT_VALUE, BB_TEXT_INVALID, "{\"visual_kit\":{\"colors\":7}}", "visual colors 7" },
+        { BB_BR_GOALS, BB_BR_UNFIT_IDENTITY, BB_BR_BAD_IDENTITY, "{\"goals\":[{\"title\":\"No id\"}]}", "goal without id" },
+    };
+    size_t k;
+    for (k = 0; k < sizeof C / sizeof C[0]; k++) {
+        bb_brand_profile *p = (bb_brand_profile *)calloc(1, sizeof *p);
+        bb_br_issue is;
+        bbf_error e;
+        char *out;
+        CHECK_EQ_INT(parse_data(C[k].doc, p), 0);
+        CHECK_EQ_INT(p->unfit[C[k].sec], 1);
+        CHECK_EQ_INT(p->unfit_why[C[k].sec], C[k].why);
+        memset(&e, 0, sizeof e);
+        memset(&is, 0, sizeof is);
+        out = bb_brand_build(C[k].doc, p, 1u << C[k].sec, &is, &e);   /* the editor's own (fit) values never matter */
+        CHECK(out == NULL && e.code == BBF_E_ARG && is.section == C[k].sec && is.why == C[k].issue_why);
+        printf("W05R-B06 %-26s -> %s unfit why=%d: build %s (issue why=%d)\n", C[k].label, bb_br_section_key(C[k].sec),
+               C[k].why, out ? "PRODUCED A DOCUMENT" : "refused", is.why);
+        bbf_free(out);
+        bb_brand_free(p);
+        free(p);
+    }
+    {   /* one document holding every kind of unfit section plus unknown members; profile (valid) is the unrelated edit */
+        const char *base =
+            "{\"x_top\":{\"keep\":[1,2]},\"summary\":\"Old\",\"extensions\":{\"identity\":{\"tagline\":\"t\"},\"other\":{\"z\":1}},"
+            "\"goals\":\"x\",\"voice\":[1],"
+            "\"pillars\":[{\"id\":\"" G1 "\",\"name\":\"A\",\"weight\":1e300}],"
+            "\"constraints\":{\"budget\":{\"amount\":1e30},\"filming_hours_max\":-1e300,\"x_c\":true},"
+            "\"products\":[{\"id\":\"" G2 "\",\"kind\":\"offer\",\"name\":\"P\",\"x_p\":\"kept\"}],"
+            "\"audience\":[{\"id\":\"" G3 "\",\"name\":\"N\",\"x_a\":{\"deep\":null}}]}";
+        const int unfit[] = { BB_BR_GOALS, BB_BR_VOICE, BB_BR_PILLARS, BB_BR_CONSTRAINTS };
+        bb_brand_profile *p = (bb_brand_profile *)calloc(1, sizeof *p);
+        bb_br_issue is;
+        bbf_error e;
+        char *out, *out2;
+        size_t u;
+        CHECK_EQ_INT(parse_data(base, p), 0);
+        for (u = 0; u < sizeof unfit / sizeof unfit[0]; u++) CHECK_EQ_INT(p->unfit[unfit[u]], 1);
+        CHECK(!p->unfit[BB_BR_PROFILE] && !p->unfit[BB_BR_OFFERS] && !p->unfit[BB_BR_AUDIENCE] && !p->unfit[BB_BR_VISUAL]);
+        memset(&e, 0, sizeof e);
+        for (u = 0; u < sizeof unfit / sizeof unfit[0]; u++) {   /* unfit + valid in one mask: refused whole */
+            out = bb_brand_build(base, p, (1u << unfit[u]) | (1u << BB_BR_PROFILE), &is, &e);
+            CHECK(out == NULL && e.code == BBF_E_ARG && is.section == unfit[u]);
+            bbf_free(out);
+        }
+        out = bb_brand_build(base, p, BB_BR_ALL_SECTIONS, &is, &e);
+        CHECK(out == NULL && e.code == BBF_E_ARG);
+        bbf_free(out);
+        printf("W05R-B06 mixed masks (unfit + profile) and all sections: refused, nothing produced\n");
+        /* unrelated valid sections still save; every other stored member byte-for-byte */
+        strcpy(p->summary, "New summary");
+        out = bb_brand_build(base, p, 1u << BB_BR_PROFILE, &is, &e);
+        CHECK(out != NULL);
+        /* the profile section owns summary + extensions.identity; extensions is rebuilt on its stored copy, so its other
+         * members are compared by value (member order inside extensions is not part of the document's meaning) */
+        CHECK(out && same_except(base, out, "summary|extensions") && strstr(out, "\"summary\":\"New summary\""));
+        {
+            cJSON *x = cJSON_Parse(base), *y = cJSON_Parse(out ? out : "{}");
+            CHECK(cJSON_Compare(cJSON_GetObjectItemCaseSensitive(x, "extensions"), cJSON_GetObjectItemCaseSensitive(y, "extensions"), 1));
+            cJSON_Delete(x);
+            cJSON_Delete(y);
+        }
+        CHECK(out && strstr(out, "\"x_top\":{\"keep\":[1,2]}") && strstr(out, "\"other\":{\"z\":1}") && strstr(out, "1e+300"));
+        strcpy(p->products[0].name, "P2");
+        out2 = bb_brand_build(base, p, 1u << BB_BR_OFFERS, &is, &e);
+        CHECK(out2 != NULL);
+        CHECK(out2 && same_except(base, out2, "products") && strstr(out2, "\"x_p\":\"kept\"") && strstr(out2, "\"name\":\"P2\"")
+              && strstr(out2, "\"id\":\"" G2 "\""));
+        bbf_free(out2);
+        strcpy(p->personas[0].name, "N2");
+        out2 = bb_brand_build(base, p, (1u << BB_BR_AUDIENCE) | (1u << BB_BR_VISUAL), &is, &e);
+        CHECK(out2 != NULL);
+        CHECK(out2 && same_member(base, out2, "goals") && same_member(base, out2, "voice") && same_member(base, out2, "pillars")
+              && same_member(base, out2, "constraints") && same_member(base, out2, "x_top") && strstr(out2, "\"x_a\":{\"deep\":null}"));
+        bbf_free(out2);
+        /* the rebuilt document still parses with the same sections unfit (nothing was silently repaired) */
+        {
+            bb_brand_profile *q = (bb_brand_profile *)calloc(1, sizeof *q);
+            CHECK_EQ_INT(parse_data(out ? out : "{}", q), 0);
+            for (u = 0; u < sizeof unfit / sizeof unfit[0]; u++) CHECK_EQ_INT(q->unfit[unfit[u]], 1);
+            CHECK_EQ_INT(q->unfit_why[BB_BR_PILLARS], BB_BR_UNFIT_NUMBER);
+            CHECK_EQ_INT(q->unfit_why[BB_BR_GOALS], BB_BR_UNFIT_VALUE);
+            bb_brand_free(q);
+            free(q);
+        }
+        bbf_free(out);
+        printf("W05R-B06 profile / offers / audience+visual rebuilt; unfit and unknown members byte-for-byte\n");
+        bb_brand_free(p);
+        free(p);
+    }
+    printf("W05R-B06 done\n");
+}
+
 static long long head(bbf_store *s, const bbf_scope *sc, char sha[65], char *data, size_t cap) {
     bbf_error e;
     char *j;
@@ -362,6 +493,7 @@ int main(void) {
     b02();
     b03();
     b04();
+    b06();
 
     /* ---- W05R-B05 the page on real storage */
     snprintf(root, sizeof root, "%s/ui-brand-bounds-%lld", BB_TEST_WORK_DIR, (long long)bbf_unix_ms());

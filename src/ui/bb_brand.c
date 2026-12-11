@@ -483,6 +483,28 @@ static int base_identity_bad(const cJSON *base, unsigned mask, bb_br_issue *issu
     }
     return 0;
 }
+/* QA-O4: a masked section whose STORED members this editor classifies as unfit (IDENTITY, NUMBER or VALUE: the same
+ * classification bb_brand_parse shows read-only) is never rebuilt, so no invalid member can be silently dropped or
+ * rewritten by a direct model caller. Other sections are unaffected. 1 refused (issue: section, -1, "stored", why). */
+static int base_unfit(const cJSON *base, unsigned mask, bb_br_issue *issue, bbf_error *err) {
+    bb_brand_profile *q;
+    int s, rc = 0;
+    if (!base) return 0;
+    q = (bb_brand_profile *)zalloc(sizeof *q);
+    if (!q) { bbf_err(err, BBF_E_INTERNAL, "ui", "no memory"); return -1; }
+    parse_data(base, q);
+    for (s = 0; s < BB_BR_SECTIONS; s++) {
+        if (!(mask & (1u << s)) || !q->unfit[s]) continue;
+        set_issue(issue, s, -1, "stored",
+                  q->unfit_why[s] == BB_BR_UNFIT_IDENTITY ? BB_BR_BAD_IDENTITY
+                  : q->unfit_why[s] == BB_BR_UNFIT_NUMBER ? BB_BR_BAD_NUMBER : BB_TEXT_INVALID, 0);
+        bbf_err(err, BBF_E_ARG, "ui", "a stored section does not fit this editor");
+        rc = 1;
+        break;
+    }
+    bbf_free(q);
+    return rc;
+}
 static void replace(cJSON *d, const char *k, cJSON *v) {
     cJSON_DeleteItemFromObjectCaseSensitive(d, k);
     if (v) cJSON_AddItemToObject(d, k, v);
@@ -500,6 +522,7 @@ char *bb_brand_build(const char *base_json, const bb_brand_profile *in, unsigned
         bbf_err(err, BBF_E_ARG, "ui", "a stored item has no valid identity");
         return NULL;
     }
+    if (base_unfit(base, mask, issue, err)) { cJSON_Delete(base); return NULL; }   /* QA-O4 */
     p = (bb_brand_profile *)zalloc(sizeof *p);
     if (!p) { cJSON_Delete(base); bbf_err(err, BBF_E_INTERNAL, "ui", "no memory"); return NULL; }
     memcpy(p, in, sizeof *p);   /* ids may be minted on this copy */

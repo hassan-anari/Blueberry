@@ -100,7 +100,8 @@ void bb_brand_copy(bb_brand_profile *dst, const bb_brand_profile *src);   /* dee
 /* validate the sections in mask; 0 ok, else fills *issue (first problem) and returns its why */
 int bb_brand_validate(const bb_brand_profile *p, unsigned mask, bb_br_issue *issue);
 /* new data document: base (may be NULL = new profile) with ONLY the sections in mask rebuilt from p (validated first);
- * every other member kept. owned, NULL on refusal (err BBF_E_ARG, *issue set) or failure */
+ * every other member kept. A masked section whose stored members are unfit for this editor (any BB_BR_UNFIT_* reason)
+ * is refused, never rebuilt (QA-O4). owned, NULL on refusal (err BBF_E_ARG, *issue set) or failure */
 char *bb_brand_build(const char *base_data_json, const bb_brand_profile *p, unsigned mask, bb_br_issue *issue, bbf_error *err);
 
 /* pillars: the stated allocation (sum of weights; empty = 0) and whether it needs the "not 100 %" warning */

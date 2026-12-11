@@ -1130,28 +1130,10 @@ int main(int argc, char **argv) {
                  same_footprint(f0, f1) && pj0 && pj1 && !strcmp(pj0, pj1) && ov >= 1 && d->w[3].ov_highlight && d->nedits == 1,
                  "import %s reopened %d project %s/%s footprint %d overrides %d", bbf_status_name(st), d->import_reopened, d->doc_id, hproj, same_footprint(f0, f1), ov);
             bbf_free(pj0); bbf_free(pj1); }
-        /* IB-1/IB-3 refusals, each with nothing written: a different transcript under the same transcript_id on the same
-         * content item (ambiguous source); a tampered Media document (stored digest no longer matches); a mutated one */
+        /* IB-1/IB-3 refusals, each with nothing written: a tampered Media document (stored digest no longer matches) and
+         * its exact restoration; then (I04: last, since it is permanent) a different transcript under the same
+         * transcript_id on the same content item (ambiguous source; R14 for the existing project) */
         {   cJSON *alt = cJSON_Duplicate(tr0, 1); char adoc[37], q[700]; int rs;
-            cJSON_ReplaceItemInObject(cJSON_GetArrayItem(cJSON_GetObjectItem(alt, "words"), 0), "text", cJSON_CreateString("alt"));
-            CHECK(store_transcript(ws, &scope, hcid, "Interview (other take)", alt, adoc));
-            bb_ss_close(); settle(30);
-            footprint(ws, f0);
-            st = bb_ss_import_transcript(hcid, hdoc); settle(60);
-            footprint(ws, f1);
-            STEP("U159.ambiguous_source_refused_nothing_written", st == BBF_E_CONFLICT && !strcmp(d->import_reason_key, "ss.reason.source_ambiguous") && d->state != BB_SS_READY && same_footprint(f0, f1),
-                 "import %s %s footprint %d", bbf_status_name(st), d->import_reason_key, same_footprint(f0, f1));
-            /* I04 (R14): a second stored document under the same (content_id, transcript_id) is a part the reference does
-             * not name, so the existing project is refused (unreferenced_part) for as long as it exists - nothing opened */
-            footprint(ws, f0);
-            rs = bb_ss_open(hproj); settle(60);
-            footprint(ws, f1);
-            STEP("U159a.foreign_copy_under_the_transcript_id_refuses_the_project_R14", rs == BBF_E_VERIFY && !strcmp(d->ref_reason, "unreferenced_part") && !strcmp(d->ref_rule, "R14") &&
-                 d->state != BB_SS_READY && !strcmp(d->open_reason_key, "ss.reason.source_incomplete") && same_footprint(f0, f1), "open %s %s %s", bbf_status_name(rs), d->ref_reason, d->ref_rule);
-            snprintf(q, sizeof q, "DELETE FROM entity_revision WHERE kind='document' AND id='%s'", adoc); sql_exec(ws, q);   /* the test removes its own fixture */
-            snprintf(q, sizeof q, "DELETE FROM entity_head WHERE kind='document' AND id='%s'", adoc); sql_exec(ws, q);
-            rs = bb_ss_open(hproj); settle(60);
-            STEP("U159e.existing_project_opens_by_its_exact_reference_once_the_set_is_its_own", rs == BBF_OK && d->state == BB_SS_READY && d->nedits == 1, "open %s %s", bbf_status_name(rs), d->ref_reason);
             bb_ss_close(); settle(30);
             snprintf(q, sizeof q, "UPDATE entity_head SET data=json_set(data,'$.body.words[2].text','tampered') WHERE kind='document' AND id='%s'", hdoc);
             sql_exec(ws, q);
@@ -1171,6 +1153,24 @@ int main(int argc, char **argv) {
                 sql_exec(ws, qq); free(qq); cJSON_free(src); cJSON_Delete(m0); }
             rs = bb_ss_open(hproj); settle(60);
             STEP("U159d.restored_document_opens_again", rs == BBF_OK && d->state == BB_SS_READY, "open %s %s", bbf_status_name(rs), d->ref_reason);
+            bb_ss_close(); settle(30);
+            cJSON_ReplaceItemInObject(cJSON_GetArrayItem(cJSON_GetObjectItem(alt, "words"), 0), "text", cJSON_CreateString("alt"));
+            CHECK(store_transcript(ws, &scope, hcid, "Interview (other take)", alt, adoc));
+            bb_ss_close(); settle(30);
+            footprint(ws, f0);
+            st = bb_ss_import_transcript(hcid, hdoc); settle(60);
+            footprint(ws, f1);
+            STEP("U159.ambiguous_source_refused_nothing_written", st == BBF_E_CONFLICT && !strcmp(d->import_reason_key, "ss.reason.source_ambiguous") && d->state != BB_SS_READY && same_footprint(f0, f1),
+                 "import %s %s footprint %d", bbf_status_name(st), d->import_reason_key, same_footprint(f0, f1));
+            /* I04 (R14): a second stored document under the same (content_id, transcript_id) is a part the reference does
+             * not name, so the existing project is refused (unreferenced_part) from now on: storage never deletes a
+             * document (a revision is immutable evidence, an entity is only tombstoned and still counts), so the
+             * foreign copy makes every reference to that transcript fail - nothing opened, nothing written */
+            footprint(ws, f0);
+            rs = bb_ss_open(hproj); settle(60);
+            footprint(ws, f1);
+            STEP("U159a.foreign_copy_under_the_transcript_id_refuses_the_project_R14", rs == BBF_E_VERIFY && !strcmp(d->ref_reason, "unreferenced_part") && !strcmp(d->ref_rule, "R14") &&
+                 d->state != BB_SS_READY && !strcmp(d->open_reason_key, "ss.reason.source_incomplete") && same_footprint(f0, f1), "open %s %s %s", bbf_status_name(rs), d->ref_reason, d->ref_rule);
             bb_ss_close(); settle(30);
             cJSON_Delete(alt); }
         bbf_free(mdoc0);

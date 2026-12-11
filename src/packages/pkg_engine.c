@@ -8,7 +8,7 @@
  *   - schema "blueberry.engine_manifest.v1", no unknown keys; module_id == package id; version identical to the
  *     package version; module_abi == BBF_MODULE_ABI == the package manifest's module_abi; core_api equal to the
  *     package manifest's range (which must contain the running core API);
- *   - provides[]: only APPROVED capabilities (the five contract capabilities; the test-trust library additionally
+ *   - provides[]: only APPROVED capabilities (the five contract capabilities + director_view@1 in the 1.6.0 candidate; the test-trust library additionally
  *     knows the A-owned test module's capabilities, never the production library), table_abi equal to the approved
  *     table ABI, table_min_size EQUAL to the capability's minimum size on this target, features from the capability's
  *     vocabulary, operations a non-empty subset of the capability's operations (empty for media@1); the set of
@@ -47,6 +47,10 @@ static const cap_def APPROVED[] = {
       { "compose", "render_preview", "import_srt", "export_srt", "export_ass", "export_vtt" }, 1, 0, NULL },
     { "render@1", 1, 3, { "h264", "hevc", "hw_encode", "burn_subtitles", "cancel", "progress" }, { "export" }, 1, 0, NULL },
     { "director@1", 1, 3, { "preview", "shot_list", "gpu", "cancel", "progress", "preview_warnings" }, { "validate_scene", "render_preview", "export_shot_list" }, 1, 0, NULL },
+    /* native 1.6.0 ADMISSION CANDIDATE (BB-PRODUCT-ADMISSION02): director_view@1 struct table (no operations), base 8 + 7
+     * pointers, interop minor A1 8 + 8 pointers iff feature frame_info (ABI-06 as media@1). Replaces the PR #86
+     * engineering ENG_CANDIDATES row / BBF_ENG_DIRECTOR_VIEW switch, which that branch deletes when it rebases here. */
+    { "director_view@1", 1, 7, { "frame_info" }, { NULL }, 0, 8, "frame_info" },
 };
 #ifdef BBF_PKG_TEST_TRUST
 /* TEST-ONLY vocabulary: the A-owned test module (tests/fixtures/test_module) - never in the production library

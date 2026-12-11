@@ -453,7 +453,9 @@ def check_native(c, abi_path):
         # ---- per-operation contracts (C4)
         opdoc = load_json(SCHEMAS / "native" / "operations.v1.json")
         table = opdoc["x-operations"]
-        engine_caps = [k for k in table if k != "media@1"]
+        # struct tables (no EngineRequest/operations): media@1 and, in the native 1.6.0 candidate, director_view@1
+        struct_caps = [k for k in table if table[k]["table"] not in ("bbf_engine_v1", "bbf_asr_v1")]
+        engine_caps = [k for k in table if k not in struct_caps]
         by_op = {}
         for e in idx:
             if "op" in e:
@@ -482,7 +484,7 @@ def check_native(c, abi_path):
                 if cap not in table:
                     continue
                 ck.ok(set(pr["features"]) <= set(table[cap]["features"]), f"{name}: features outside {cap} vocabulary")
-                ck.ok(set(pr["operations"]) <= set(table[cap]["operations"]) and (cap == "media@1" or pr["operations"]),
+                ck.ok(set(pr["operations"]) <= set(table[cap]["operations"]) and (cap in struct_caps or pr["operations"]),
                       f"{name}: operations must be a non-empty subset of {cap}")
             ck.ok(m["module_id"] != "bb.asr" or "media@1" not in m["requires"], f"{name}: ASR consumes host PCM and must not require media@1")
         if abi_path:
@@ -491,7 +493,7 @@ def check_native(c, abi_path):
             ck.ok(abi["sample_formats"] == enum_at(c, "native/media.v1.json#/$defs/SampleFormat"), "C sample formats != schema")
             ck.ok(abi["outbox_states"] == enum_at(c, "sync.v1.json#/$defs/OutboxState"), "bbf_storage.h BBF_OP_* != OutboxState")
             ck.ok(abi["uuid_buffer"] == 37, "UUID buffers are char[37]")
-            ck.ok(abi["contract_version"] == "1.5.0", "native contract is the coordinated Phase 03 revision (1.5.0 = 1.4.0 + PH03-CR-002 interop + OD-10, PH03-INT03)")
+            ck.ok(abi["contract_version"] == "1.6.0", "native contract is the 1.6.0 admission candidate (1.5.0 + N-1..N-13 + director_view@1/A1, BB-PRODUCT-ADMISSION02)")
             # G-2 / R-3 (PH03-INT03): authoritative 1.5.0 layouts, asserted at compile time by tools/contracts/native_abi_1_5.c
             # and re-checked here exactly (x64). Any difference is a contract change needing independent review.
             if abi.get("pointer_bits") == 64:
@@ -512,15 +514,22 @@ def check_native(c, abi_path):
             ck.ok((hp["sample_rate"]["const"], hp["channels"]["const"], hp["sample_format"]["const"]) ==
                   (abi["asr_pcm"]["sample_rate"], abi["asr_pcm"]["channels"], abi["asr_pcm"]["sample_format"]), "HostPcm schema != C PCM constants")
             ck.ok(abi["pointer_bits"] == 64, "manifest minimum sizes are for the x64 target (Win11 x64 primary)")
+            for cap in struct_caps:   # struct tables: no operations; the minor size symbol, when declared, is in the header
+                ck.ok(table[cap]["operations"] == {} or cap == "media@1", f"{cap}: struct table declares operations")
+                if "minor_size_symbol" in table[cap]:
+                    ck.ok(cap in abi.get("minor_sizes", {}), f"{cap}: minor size {table[cap]['minor_size_symbol']} not in the executed header")
+            ck.ok(abi.get("minor_sizes", {}).get("director_view@1") == abi["min_sizes"].get("director_view@1", 0) + 8,
+                  "director_view@1 A1 minor = base + one pointer (x64 64 -> 72)")
             provided = []
             for name, m in manifests.items():
                 for pr in m["provides"]:
                     if pr["id"] in abi["min_sizes"]:
-                        ck.ok(pr["table_min_size"] == abi["min_sizes"][pr["id"]],
-                              f"{name}: table_min_size {pr['table_min_size']} != {pr['id']} minimum {abi['min_sizes'][pr['id']]}")
+                        ok_sizes = {abi["min_sizes"][pr["id"]], abi.get("minor_sizes", {}).get(pr["id"])}
+                        ck.ok(pr["table_min_size"] in ok_sizes,
+                              f"{name}: table_min_size {pr['table_min_size']} not in {pr['id']} sizes {sorted(x for x in ok_sizes if x)}")
                         if name in valid_manifests:
                             provided.append(pr["id"])
-            ck.ok(sorted(provided) == sorted(abi["capabilities"]), f"fixture manifests provide {provided}, header declares {abi['capabilities']}")
+            ck.ok(sorted(set(provided)) == sorted(abi["capabilities"]), f"fixture manifests provide {provided}, header declares {abi['capabilities']}")
         else:
             print("        (C ABI table comparison NOT RUN: pass --native-abi from tools/contracts/native_abi_test)")
 
@@ -748,10 +757,11 @@ def check_qa_regression(c, abi_path):
                 ck.ok(re.search(rf'"{n}"\s*:\s*\{{', sch_text) is not None and f'"operation": "{n}"' in fx_text, f"Q4: {cap.lower()}.{n} mapping/fixture")
         if abi_path:
             mins = load_json(abi_path)["min_sizes"]
+            minors = load_json(abi_path).get("minor_sizes", {})   # native 1.6.0 candidate: the signed interop minor is exported too
             for f in sorted((CONTRACT / "fixtures" / "native").glob("manifest-*.json")):
                 for pr in load_json(f)["provides"]:
                     if pr["id"] in mins:
-                        ck.ok(pr["table_min_size"] == mins[pr["id"]], f"Q4: {f.name} table_min_size")
+                        ck.ok(pr["table_min_size"] in (mins[pr["id"]], minors.get(pr["id"])), f"Q4: {f.name} table_min_size")
         # Q5: the probe's trigger matrix, evaluated with GitHub filter semantics (no filter = everything; ** crosses '/').
         #     The original probe translates ** to a single path segment, so it cannot recognise an unfiltered trigger.
         wf = yaml.safe_load((ROOT / ".github" / "workflows" / "contracts-v1.yml").read_text())

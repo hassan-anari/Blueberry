@@ -11,6 +11,12 @@
  *  RS-A  authority: linked workspace without a confirmed role and a viewer role refuse every research write
  *  RS-R  restart recovery: crash between revision and head leaves nothing; schema 9 workspace upgrades to 10 with its
  *        data and a pre-migration backup; step 10 reversible only while empty
+ *  RS-D  (PH04-DISC-I01 resume) migration 9 -> 10 crash recovery and rollback on the public storage API: a process
+ *        killed inside the step-10 transaction (storage.migrate.v10.mid / .before_commit) leaves schema 9 intact and the
+ *        next open re-runs the step once; an EMPTY step 10 is downgraded to 9 (rollback plan reversible, data of steps
+ *        1..9 kept, research API refused at 9) and re-applied on the next open; with research data the plan is NOT
+ *        reversible, bbf_store_downgrade refuses (UNSUPPORTED, nothing changed) and rollback is the verified
+ *        pre-migration backup (bbf_store_restore), which returns the v9 data exactly and drops only research records
  *  RS-O  no outbox: research writes never queue a sync operation */
 #include "stg_test_util.h"
 #include "bbf_check.h"
@@ -453,9 +459,187 @@ static void test_migration(stg_env *v) {
     bbf_store_close(s);
 }
 
+/* ------------------------------------------------------------------ RS-D crash inside step 10, rollback */
+static int mig_child(const char *root) {   /* opens the v9 workspace named in mig.txt at the latest schema (BBF_CRASH_AT) */
+    stg_env w;
+    bbf_error e;
+    char *txt = NULL, p[BB_STG_PATH_MAX], ws[37];
+    size_t n;
+    bbf_store *s;
+    if (!root) return 9;
+    stg_env_reuse(&w, root);
+    bb_stg_join(p, sizeof p, w.root, "mig.txt");
+    if (bb_stg_read_file(p, &txt, &n, 200) || sscanf(txt, "%36s", ws) != 1) return 2;
+    bbf_free(txt);
+    s = bbf_store_open(&w.cfg, ws, &e);   /* dies at the crash point inside the step-10 transaction */
+    if (!s) return 3;
+    bbf_store_close(s);
+    return 0;
+}
+static bbf_store *open_at(stg_env *v, const char *ws, int target) {
+    bbf_error e;
+    bbf_store *s;
+    bb_stg_test_set_target_schema(target);
+    s = bbf_store_open(&v->cfg, ws, &e);
+    bb_stg_test_set_target_schema(0);
+    if (!s) printf("  open (target %d): %s\n", target, e.message);
+    return s;
+}
+static void test_migration_crash(stg_env *v) {
+    static const char *const points[] = { "storage.migrate.v10.mid", "storage.migrate.v10.before_commit" };
+    int i;
+    for (i = 0; i < 2; i++) {
+        bbf_error e;
+        char ws[37], b1[37], cid[37], p[BB_STG_PATH_MAX];
+        bbf_scope s1;
+        bbf_store *s;
+        bb_rev_ref cr;
+        bb_stg_test_set_target_schema(9);
+        s = fresh(v, "research migration crash", ws, b1, &s1);
+        bb_stg_test_set_target_schema(0);
+        if (!s) { CHECK(0); return; }
+        CHECK(bb_entity_create(s, &s1, "content_item", NULL, "{\"title\":\"kept across the crash\",\"stage\":\"draft\"}", cid, &cr, NULL, &e) == BBF_OK);
+        bbf_store_close(s);
+        bb_stg_join(p, sizeof p, v->root, "mig.txt");
+        CHECK(stg_write_text(p, ws) == 0);
+        CHECK_EQ_INT(stg_child(g_self, "migchild", v->root, points[i]), 77);
+        s = open_at(v, ws, 9);   /* the killed transaction left schema 9 exactly as it was */
+        CHECK(s != NULL);
+        if (!s) return;
+        CHECK(bbf_store_schema_version(s) == 9);
+        CHECK(stg_sql_int(s, "SELECT count(*) FROM sqlite_schema WHERE name IN ('research_revision','research_head')") == 0);
+        CHECK(stg_sql_int(s, "SELECT count(*) FROM schema_migration WHERE version=10") == 0);
+        CHECK(stg_sql_int(s, "SELECT count(*) FROM content_item WHERE title='kept across the crash'") == 1);
+        bbf_store_close(s);
+        s = bbf_store_open(&v->cfg, ws, &e);   /* the next open runs step 10 again, once */
+        CHECK(s != NULL);
+        if (!s) return;
+        stg_scope(s, b1, &s1);
+        CHECK(bbf_store_schema_version(s) == 10);
+        CHECK(stg_sql_int(s, "SELECT count(*) FROM schema_migration WHERE version=10 AND name='0010_research'") == 1);
+        CHECK(stg_sql_int(s, "SELECT count(*) FROM content_item WHERE title='kept across the crash'") == 1);
+        CHECK(stg_sql_int(s, "PRAGMA integrity_check") != -1);
+        {
+            char id[37];
+            CHECK(mk(s, &s1, "research_session", "{\"title\":\"after the crash\",\"status\":\"open\"}", id, NULL) == BBF_OK);
+        }
+        bbf_store_close(s);
+        printf("RS-D crash at %s: schema 9 intact, step 10 re-applied once\n", points[i]);
+    }
+}
+static void test_migration_rollback(stg_env *v) {
+    bbf_error e;
+    char ws[37], b1[37], cid[37], bk[BB_STG_PATH_MAX];
+    bbf_scope s1;
+    bbf_store *s;
+    bb_rev_ref cr;
+    char *plan;
+    /* (1) empty step 10: reversible, downgraded to 9, re-applied on the next open */
+    s = fresh(v, "research rollback empty", ws, b1, &s1);
+    if (!s) { CHECK(0); return; }
+    CHECK(bbf_store_schema_version(s) == 10);
+    CHECK(bb_entity_create(s, &s1, "content_item", NULL, "{\"title\":\"v9 data\",\"stage\":\"draft\"}", cid, &cr, NULL, &e) == BBF_OK);
+    bbf_store_close(s);
+    plan = bbf_store_rollback_plan_json(&v->cfg, ws, 9, &e);
+    CHECK(plan != NULL);
+    if (plan) {
+        printf("RS-D rollback plan (empty): %s\n", plan);
+        CHECK(stg_contains(plan, "\"current\":10") && stg_contains(plan, "\"target\":9"));
+        CHECK(stg_contains(plan, "\"version\":10,\"reversible\":true") || stg_contains(plan, "\"version\": 10, \"reversible\": true"));
+        bbf_free(plan);
+    }
+    CHECK_EQ_INT(bbf_store_downgrade(&v->cfg, ws, 9, &e), BBF_OK);
+    s = open_at(v, ws, 9);
+    CHECK(s != NULL);
+    if (!s) return;
+    stg_scope(s, b1, &s1);
+    CHECK(bbf_store_schema_version(s) == 9);
+    CHECK(stg_sql_int(s, "SELECT count(*) FROM sqlite_schema WHERE name IN ('research_revision','research_head')") == 0);
+    CHECK(stg_sql_int(s, "SELECT count(*) FROM content_item WHERE title='v9 data'") == 1);
+    {
+        char id[37];
+        bbf_rev_ref out = ref0();
+        CHECK(bbf_research_create(s, &s1, "research_session", "{\"title\":\"x\",\"status\":\"open\"}", id, &out, &e) == BBF_E_STATE);
+        CHECK(bbf_research_list_json(s, &s1, "research_session", 0, &e) == NULL && e.code == BBF_E_STATE);
+    }
+    bbf_store_close(s);
+    s = bbf_store_open(&v->cfg, ws, &e);
+    CHECK(s != NULL);
+    if (!s) return;
+    CHECK(bbf_store_schema_version(s) == 10);
+    CHECK(stg_sql_int(s, "SELECT count(*) FROM schema_migration WHERE version=10") == 1);
+    CHECK(stg_sql_int(s, "SELECT count(*) FROM content_item WHERE title='v9 data'") == 1);
+    bbf_store_close(s);
+    printf("RS-D empty step 10: downgraded to 9 and re-applied\n");
+
+    /* (2) step 10 with research data: not reversible, downgrade refused, the pre-migration backup is the rollback */
+    bb_stg_test_set_target_schema(9);
+    s = fresh(v, "research rollback data", ws, b1, &s1);
+    bb_stg_test_set_target_schema(0);
+    if (!s) { CHECK(0); return; }
+    CHECK(bb_entity_create(s, &s1, "content_item", NULL, "{\"title\":\"v9 only\",\"stage\":\"draft\"}", cid, &cr, NULL, &e) == BBF_OK);
+    bbf_store_close(s);
+    s = bbf_store_open(&v->cfg, ws, &e);   /* 9 -> 10 with the engine's pre-migration backup */
+    CHECK(s != NULL);
+    if (!s) return;
+    stg_scope(s, b1, &s1);
+    CHECK(bbf_store_schema_version(s) == 10);
+    {
+        char id[37];
+        CHECK(mk(s, &s1, "research_session", "{\"title\":\"research to lose on rollback\",\"status\":\"open\"}", id, NULL) == BBF_OK);
+    }
+    bbf_store_close(s);
+    bk[0] = 0;
+    plan = bbf_store_rollback_plan_json(&v->cfg, ws, 9, &e);
+    CHECK(plan != NULL);
+    if (plan) {
+        const char *b = strstr(plan, "\"backup\":\"");
+        printf("RS-D rollback plan (data): %s\n", plan);
+        CHECK(stg_contains(plan, "research_revision"));
+        CHECK(stg_contains(plan, "\"reversible\":false"));
+        if (b) {
+            size_t k = 0;   /* JSON string: Windows paths arrive with escaped backslashes */
+            b += 10;
+            while (*b && *b != '"' && k + 1 < sizeof bk) {
+                if (*b == '\\' && b[1]) b++;
+                bk[k++] = *b++;
+            }
+            bk[k] = 0;
+        }
+        CHECK(stg_contains(bk, "pre-migration-v9-to-v10"));
+        bbf_free(plan);
+    }
+    CHECK_EQ_INT(bbf_store_downgrade(&v->cfg, ws, 9, &e), BBF_E_UNSUPPORTED);
+    s = bbf_store_open(&v->cfg, ws, &e);   /* refused downgrade changed nothing */
+    CHECK(s != NULL);
+    if (!s) return;
+    CHECK(bbf_store_schema_version(s) == 10);
+    CHECK(stg_sql_int(s, "SELECT count(*) FROM research_head WHERE kind='research_session'") == 1);
+    bbf_store_close(s);
+    if (bk[0]) {
+        CHECK_EQ_INT(bbf_store_restore(&v->cfg, ws, bk, &e), BBF_OK);
+        s = open_at(v, ws, 9);
+        CHECK(s != NULL);
+        if (!s) return;
+        CHECK(bbf_store_schema_version(s) == 9);
+        CHECK(stg_sql_int(s, "SELECT count(*) FROM content_item WHERE title='v9 only'") == 1);
+        CHECK(stg_sql_int(s, "SELECT count(*) FROM sqlite_schema WHERE name='research_head'") == 0);
+        bbf_store_close(s);
+        s = bbf_store_open(&v->cfg, ws, &e);   /* the restored v9 workspace upgrades again, without the research rows */
+        CHECK(s != NULL);
+        if (!s) return;
+        CHECK(bbf_store_schema_version(s) == 10);
+        CHECK(stg_sql_int(s, "SELECT count(*) FROM research_head") == 0);
+        CHECK(stg_sql_int(s, "SELECT count(*) FROM content_item WHERE title='v9 only'") == 1);
+        bbf_store_close(s);
+        printf("RS-D step 10 with data: downgrade refused, pre-migration backup restored to 9, re-upgraded\n");
+    }
+}
+
 int main(int argc, char **argv) {
     stg_env v;
     g_self = stg_arg(argc, argv, 0) ? stg_arg(argc, argv, 0) : argv[0];
+    if (argc == 3 && stg_arg(argc, argv, 1) && !strcmp(stg_arg(argc, argv, 1), "migchild")) return mig_child(stg_arg(argc, argv, 2));
     if (argc == 3) return child(stg_arg(argc, argv, 2));
     test_keys();
     stg_env_init(&v, "research");
@@ -464,5 +648,7 @@ int main(int argc, char **argv) {
     test_authority(&v);
     test_restart(&v);
     test_migration(&v);
+    test_migration_crash(&v);
+    test_migration_rollback(&v);
     return CHECK_DONE("test_storage_research");
 }

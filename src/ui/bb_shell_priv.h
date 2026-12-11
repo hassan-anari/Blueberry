@@ -249,6 +249,38 @@ const char *bb_content_board_message(void);     /* the board's last create messa
 /* D-1 / D-5: page header of PLAN-01 (subtitle: counts + sync) and PLAN-04 (breadcrumb title); 1 = title/sub set */
 int bb_content_header(bb_shell *sh, int screen, char *title, size_t tcap, char *sub, size_t scap);
 void bb_content_header_actions(bb_shell *sh, int screen);   /* PLAN-01: Stage settings (unavailable), New content */
+/* PH08-ANL-I01 local Analytics workspace (bb_shell_analytics.c): ANL-01 overview, ANL-02 content insights on the exact
+ * content id, ANL-03 review (structured findings). Model: bb_analytics.h. */
+void bb_view_analytics(bb_shell *sh);           /* ANL-01 analytics */
+void bb_view_content_insights(bb_shell *sh);    /* ANL-02 analytics/content/:id */
+void bb_view_analytics_review(bb_shell *sh);    /* ANL-03 analytics/review */
+int bb_analytics_header(bb_shell *sh, int screen, char *title, size_t tcap);   /* "Analytics / <title>" */
+/* tests */
+struct bb_anl_summary;
+struct bb_anl_entry;
+struct bb_anl_finding;
+void bb_analytics_reset_view(void);
+void bb_analytics_set_range(long long from_day, long long to_day);   /* explicit inclusive range (days since epoch) */
+void bb_analytics_set_metric(int m);
+const struct bb_anl_summary *bb_analytics_summary(void);
+int bb_analytics_entries(const struct bb_anl_entry **out);
+int bb_analytics_findings(const struct bb_anl_finding **out);
+int bb_analytics_new_record(void);
+int bb_analytics_select_record(const char *id);
+/* field: metric index (BB_ANL_M_*), or -1 start, -2 end, -3 observed, -4 published, -5 remote id, -6 reference */
+void bb_analytics_set_text(int field, const char *text);
+void bb_analytics_set_verified(int on);
+int bb_analytics_save_now(bb_shell *sh);
+const char *bb_analytics_message(void);
+int bb_analytics_dirty(void);
+int bb_analytics_stale(void);
+int bb_analytics_recovery_offered(void);
+void bb_analytics_restore_now(void);
+const char *bb_analytics_record_id(void);
+long long bb_analytics_record_rev(void);
+int bb_analytics_copy_findings(bb_shell *sh);
+const char *bb_analytics_findings_text(void);
+unsigned bb_analytics_count(int which);   /* 0 saves 1 refusals 2 conflicts 3 autosaves 4 recovered 5 copies */
 /* Windows engineering evidence (tests only): replace the BB_UI_SELFTEST route list for this process. route is a screen
  * id ("PLAN-01") or a route path ("work/content/<uuid>"); label (may be NULL) names the screenshot. NULL restores. */
 typedef struct bb_selftest_shot { const char *route; int light, fa, w, h, collapsed, jobs, uia; const char *label; } bb_selftest_shot;

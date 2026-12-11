@@ -201,6 +201,7 @@ void bb_shell_agent_free(bb_shell *sh) {
     bb_agent_free(sh->ag->m);     /* ends the controller's requests first (outcome unknown to it; rows stay unreported) */
     bb_brc_free(sh->ag->brc);
     bb_guide_free(sh->ag->guide);
+    bb_ag_block_free(&sh->ag->save_block);   /* the save dialog's deep copy (bb_ag_block_copy) is owned by the view */
     free(sh->ag);
     sh->ag = NULL;
 }

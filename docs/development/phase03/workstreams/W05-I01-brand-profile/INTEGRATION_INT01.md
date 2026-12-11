@@ -1,7 +1,82 @@
 # PH03-W05-INT01 — Brand Profile final engineering integration
 
-**Delivery: READY-FOR-BRAND-PROMOTION** (on the current promoted baseline `07efc78e`; see "Shared UX" below).
+**Current delivery: READY-FOR-BRAND-FINAL-PROMOTION** (PH03-W05-INT02, below) on promoted baseline `d41a7017`,
+exact executable `7d484e2ca02069e4ecca9963144a0a8d2ec46512`. The INT01 sections after it are kept as history
+(INT01 delivered READY-FOR-BRAND-PROMOTION on `07efc78e` / `8ad153bf`).
 No merge into `phase03/integration`, no contract admission, no activation. No new independent Brand QA cycle.
+
+## PH03-W05-INT02 — final Shared UX adoption (2026-12-11)
+
+### Identity
+| Item | SHA |
+|---|---|
+| Promoted baseline | `d41a7017` (BB-UX02-INT01: Shared UX foundation #109 + Calendar W03-A on `48edf0f5`) |
+| Previous candidate | `8ad153bf` (INT01), records `095f5ac9` |
+| Baseline forward-merge | `f583710f` (merge of `d41a7017`) |
+| Adoption | `8ba8d145` |
+| Targeted CI trigger | `a394dfef` (phase03-w05-brand on `integration/brand-profile-int02-targeted`; + test_ui_present) |
+| Release-build fix | `7d484e2c` (bounded UTF-8-safe append; Windows release gcc -O3 `-Wformat-truncation` refused `snprintf` into the 1680-byte goal line on `a394dfef`, run 48747789807; reproduced and cleared locally) |
+| **Exact candidate (executable)** | **`7d484e2ca02069e4ecca9963144a0a8d2ec46512`**, draft PR #114 (`integration/brand-profile-int01`) |
+
+### Baseline forward-merge
+Three textual conflicts, resolved additively: `src/ui/CMakeLists.txt` (UX02 `bb_ui_kit.c` + Brand `bb_brand.c`,
+`bb_shell_brand.c`), `assets/i18n/en.json` and `fa.json` append zones (UX02 keys, then `brand.*` / `ob.*`). en/fa 1120 keys
+each, parity exact. Route inventory unchanged (15 ids + showcase; BRAND-02 / BRAND-04 / PLAN-03 NOT_IMPLEMENTED).
+
+### Adoption (presentation only; `src/ui/bb_shell_brand.c`)
+- Brand name via `bb_display_name(BB_NAME_BRAND)`: page header title, Profile tab, AUTH-04 "so far" panel (S-02: stored
+  name, else "Untitled brand"; never the id).
+- Goal due and product valid-until via `bb_fmt_datetime(..., BB_DT_DATE_ONLY)` in the user's calendar and digits (EN
+  "11 December 2026", FA Jalali "۲۰ آذر ۱۴۰۵"); a calendar day, formatted at 12:00 UTC with offset 0 so no zone moves it;
+  text that is not a valid date is shown as stored. **D-B2 resolved.**
+- One price-validity badge "Valid until <localized date>" replaces the badge plus the raw ISO date. **D-B1 resolved.**
+- Target, objection and prohibited lines: user text in an FSI..PDI isolate via `bb_fmt_user_name`, bytes kept (S-04; the
+  Brand side of D-B3).
+- Editors keep the stored ISO format; storage, schema, role policy, save path, identities and both layouts unchanged.
+- Seams `bb_brand_date_text` / `bb_brand_labelled_text` (bb_shell_priv.h) for the probe.
+
+### Probe W05R-B07 (`tests/ui/test_ui_brand_bounds.c`)
+Real storage: another client's document (exact base) with dated, mixed-direction items; EN Gregorian and FA Jalali dates,
+not-a-date passthrough, one badge text, FSI..PDI isolation byte-exact, display name (named / unnamed, never an id), dated
+items render; a later Voice save is exactly one exact-base revision and goals / audience / products (dates, unknown
+member `x_p`) stay byte-for-byte. Snapshots `W05R_BRAND-01_{overview-dates,offers-validity}_{en,fa}-dark_1600x1000`.
+
+### #115 compatibility (BB-PRODUCT-ADMISSION02, head `0f2baeff`, exec `ae315eb9`)
+Trial merge of #115 onto the candidate: clean, no conflicts (53 paths, none under `src/ui`, `tests/ui`, `assets/i18n`).
+On the trial tree: test_ui_brand 214, test_ui_brand_bounds 346, test_ui_router 366, test_storage_authority_writer_private
+pass. The candidate adds no storage / authority wrapper: per #115 HANDOFF §3 Brand needs no native change and may read
+`bbf_store_get_authority` from the admitted header once admitted; nothing duplicated. HANDOFF step 3 (#110 rebase on B1)
+reduces to a forward-merge of B1 if #115 is promoted first.
+
+### Verification
+Targeted CI on `7d484e2c` (phase03-w05-brand push run 48748867843, all success; contracts-v1 48748867952 and server-ci
+48748867841 also ran on that push, success):
+- Windows x64 release and debug-asserts, 9/9 suites each: brand 214, bounds 346, brand_window 29/29 (real Win32 window,
+  W05-T captures, UIA), content 155, router 366, i18n 3777, present 170, storage_sync 151, storage_d1 63.
+- Linux gcc ASan+UBSan 5/5 (brand 214, bounds 346, router 366, i18n 3777, present 170), no sanitizer report.
+
+Local (GCC 14.2, Debug, asserts, `-fsanitize=address,undefined,float-cast-overflow -fno-sanitize-recover=all`, LSan,
+TZ=Asia/Tehran, real SQLite): 16/16, no report — brand 214, bounds 346, router 366, i18n 3777, present 170, foundation 47,
+header 373, shell 101, content 155, content_bounds 1278, calendar 268, calendar_lifetime 60, calendar_pref 208,
+workspace 137, storage_sync 151, storage_d1 63.
+
+Full combined gates (phase03-build, phase03-e2e, phase03-win-e2e, phase03-w03a-calendar, contracts-v1, server-ci,
+qa-phase03-backend-validation on the PR) were **not** re-run on this intermediate head: they are reserved for the actual
+promotion candidate (this head, or its forward-merge onto B1 if #115 is promoted first). This records commit is
+`[skip ci]`.
+
+### Artifacts (run 48748867843; separate, unsigned engineering)
+- Runnable `blueberry-w05-win64-7d484e2ca020`, artifact 16503290649, digest `sha256:4286b651258552e04e5459644a94bedbde57866c591ec0960f2dfd5fd4b64dc5`.
+- Evidence release 16502393714 (`sha256:cf02d7a5…f8d8`), debug-asserts 16501493805 (`sha256:9397cd56…e9e6`), linux-sanitizers 16501817741 (`sha256:21531377…6be`).
+
+### Obligations
+#112: D-B1, D-B2 closed by this adoption. QA-O1 → G-1, QA-O2 → P-1, QA-O3 (foundation), D-A1..D-A3 (onboarding design,
+not reopened) remain open, non-blocking. D-B3 / D-B4 stay with #109 S-02 / S-04 (Brand side adopted here). P-1 and
+G-1..G-7 remain subject to admission / owner decisions. No merge, promotion, admission or activation.
+
+**READY-FOR-BRAND-FINAL-PROMOTION**
+
+# INT01 record (history)
 
 ## Identity
 | Item | SHA |

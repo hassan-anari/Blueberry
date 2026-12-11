@@ -186,7 +186,7 @@ file(WRITE ${BB_STAGE}/licenses/LICENSE-stb-PublicDomain-or-MIT.txt
 configure_file(${BB_UI_ICON_DIR}/hugeicons-glyphs.tsv ${BB_STAGE}/licenses/Hugeicons-4.4.0-icon-map.tsv COPYONLY)
 configure_file(${BB_UI_ICON_DIR}/HUGEICONS.lock ${BB_STAGE}/licenses/HUGEICONS.lock.txt COPYONLY)
 
-add_library(bb_ui STATIC bbf_ui.c bb_shell.c bb_shell_views.c bb_shell_settings.c bb_shell_showcase.c bb_shell_jobs.c bb_shell_paths.c bb_shell_skeleton.c bb_ui_kit.c bb_shell_packages.c bb_shell_chrome.c bb_shell_workspace.c bb_workspace.c bb_services.c bb_shell_content.c bb_content.c bb_shell_calendar.c bb_calendar.c bb_shell_publish.c bb_publish.c bb_uia_selftest_win32.c
+add_library(bb_ui STATIC bbf_ui.c bb_shell.c bb_shell_views.c bb_shell_settings.c bb_shell_showcase.c bb_shell_jobs.c bb_shell_paths.c bb_shell_skeleton.c bb_ui_kit.c bb_shell_packages.c bb_shell_chrome.c bb_shell_workspace.c bb_workspace.c bb_services.c bb_shell_content.c bb_content.c bb_content_policy.c bb_shell_calendar.c bb_calendar.c bb_brand.c bb_shell_brand.c bb_shell_publish.c bb_publish.c bb_uia_selftest_win32.c
   bb_shell_agent.c
   ${BB_UI_GEN_DIR}/bb_fonts.gen.c ${BB_UI_GEN_DIR}/bb_icon_glyphs.gen.c)
 # cJSON (accepted shared dependency, already linked and licensed for C/D) reads the services' JSON documents

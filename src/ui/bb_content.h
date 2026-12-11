@@ -57,6 +57,8 @@ typedef struct bb_cnt_row {
     int deleted;
     char updated_at[32];
     char brand_id[37];
+    char tag[160];                   /* first tag (display copy), "" when none (PH03-W04-I01 card metadata) */
+    int ntags;
     int title_ok;                    /* the stored title is valid UTF-8 within the limit (else shown, never edited) */
     /* sync outcome of this entity from the outbox (bbf_outbox_list_json), filled by bb_sync_entities */
     int refused;                     /* ops refused by the server (state failed, not superseded) for an unsynced revision */

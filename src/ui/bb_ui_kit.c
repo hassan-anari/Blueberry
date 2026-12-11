@@ -458,7 +458,10 @@ void bb_board_begin(bb_shell *sh, const char *id, const bb_board_layout *l, floa
     cui_push_id(ui, id);
     board_scroll[board_depth < 4 ? board_depth : 3] = l->scroll;
     board_depth++;
-    if (l->scroll) cui_scroll_begin(ui, &(cui_scroll_opts){ .id = "board", .width = CUI_FILL, .height = CUI_FIT, .horizontal = true });
+    /* PH03-W04-R01 (proposed to BB-UX02): the edges fade where columns are off screen, so the overflow is visible
+     * (PLAN-01 D-7, accepted in W01); the only change to the shared primitive */
+    if (l->scroll) cui_scroll_begin(ui, &(cui_scroll_opts){ .id = "board", .width = CUI_FILL, .height = CUI_FIT, .horizontal = true,
+                                                            .fade_edges = true });
     cui_row_begin(ui, &(cui_box){ .width = CUI_PX(l->content_w), .gap = gap, .align = CUI_ALIGN_START });
 }
 void bb_board_column_begin(bb_shell *sh, int index, const bb_board_layout *l) {

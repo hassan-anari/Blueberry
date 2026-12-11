@@ -72,6 +72,12 @@ def cmd_bundle(a):
     if a.source_sha and info.get("source_sha") != a.source_sha:
         sys.exit(f"--build-info source_sha {info.get('source_sha')} != {a.source_sha}")
     exe = ".exe" if a.platform.startswith("windows") else ""
+    # PH09-REL-I02 (N6): channel and trust come from the build, never assumed. Every Phase 09 bundle is channel
+    # "engineering"; a build whose product carries a test-trust library is an engineering-unified TEST-TRUST bundle and
+    # is labelled so in its file name, manifest and INSTALL.txt. Nothing here is ever "stable" or "production".
+    trust = info.get("trust", "engineering-unsigned")
+    if info.get("dist_channel", "engineering") != "engineering" or trust not in ("engineering-unsigned", "engineering-test-trust"):
+        sys.exit(f"refusing to bundle channel={info.get('dist_channel')} trust={trust}: Phase 09 produces engineering bundles only")
     name = f"Blueberry-{a.version}-{a.platform}"
     out = os.path.abspath(a.out)
     bdir = os.path.join(out, name)
@@ -94,19 +100,22 @@ def cmd_bundle(a):
     zpath = os.path.join(out, zname)
     det_zip(pay, zpath)
     m = {
-        "schema": 1, "product": "blueberry-core", "version": a.version, "platform": a.platform, "channel": "stable",
+        "schema": 1, "product": "blueberry-core", "version": a.version, "platform": a.platform, "channel": "engineering",
         "core_api": int(info["core_api"]), "entry": "blueberry" + exe, "data_migration": False, "registry_format": 3,
         "payload": {"name": zname, "sha256": sha256_file(zpath), "bytes": os.path.getsize(zpath), "unpacked_bytes": unpacked},
         "files": files,
         "build_id": info["build_id"], "source_sha": info["source_sha"], "core_version": info["core_version"],
         "contract_version": info["contract_version"], "module_abi": int(info["module_abi"]),
-        "signing": "unsigned-engineering", "release": False,
+        "signing": "unsigned-engineering", "trust": trust, "release": False, "production": False,
+        "label": ("ENGINEERING-UNIFIED TEST-TRUST BUILD - not production, not a stable release" if trust == "engineering-test-trust"
+                  else "ENGINEERING BUILD - unsigned, not production, not a stable release"),
     }
     with open(os.path.join(bdir, "release-manifest.json"), "w", newline="\n") as f:
         f.write(manifest_dumps(m))
     with open(os.path.join(bdir, "INSTALL.txt"), "w", newline="\r\n") as f:
-        f.write(INSTALL_TXT.format(version=a.version, platform=a.platform, build=info["build_id"], source=info["source_sha"]))
-    dzip = os.path.join(out, f"{name}-eng-setup.zip")
+        f.write(INSTALL_TXT.format(version=a.version, platform=a.platform, build=info["build_id"], source=info["source_sha"],
+                                   label=m["label"], trust=trust))
+    dzip = os.path.join(out, f"{name}-{'eng-testtrust' if trust == 'engineering-test-trust' else 'eng'}-setup.zip")
     det_zip(bdir, dzip, prefix=name + "/")
     print(json.dumps({"bundle_dir": bdir, "deliverable_zip": dzip, "deliverable_sha256": sha256_file(dzip),
                       "update_payload_zip": zpath, "update_payload_sha256": m["payload"]["sha256"],
@@ -114,7 +123,8 @@ def cmd_bundle(a):
 
 
 INSTALL_TXT = """Blueberry {version} ({platform}) - ENGINEERING BUILD, NOT A RELEASE, UNSIGNED
-build {build}, source {source}
+{label}
+channel engineering, trust {trust}, build {build}, source {source}
 
 Install (per user, no administrator rights):
   blueberry-setup.exe install
@@ -285,8 +295,8 @@ def cmd_fixture(a):
             sys.exit("payload zip does not match its manifest")
         # GitHub REST "list releases" item shape (subset the updater reads); URLs are the loopback fixture host
         releases.append({
-            "tag_name": f"v{ver}", "name": f"Blueberry {ver} (engineering fixture)", "draft": False, "prerelease": False,
-            "body": f"CONTROLLED ENGINEERING FIXTURE - not published. build {m.get('build_id')} source {m.get('source_sha')}",
+            "tag_name": f"v{ver}", "name": f"Blueberry {ver} (ENGINEERING TEST-TRUST FIXTURE - not a production or stable release)", "draft": False, "prerelease": False,
+            "body": f"CONTROLLED ENGINEERING TEST-TRUST FIXTURE - not published, not production, not stable; channel {m.get('channel')}. build {m.get('build_id')} source {m.get('source_sha')}",
             "assets": [
                 {"name": mname, "browser_download_url": f"{FX_URL}/v{ver}/{mname}", "size": os.path.getsize(os.path.join(vdir, mname))},
                 {"name": mname + ".sig", "browser_download_url": f"{FX_URL}/v{ver}/{mname}.sig", "size": 0},
@@ -346,6 +356,8 @@ def cmd_tamper(a):
     variant("manifest-duplicate-key", lambda d: open(os.path.join(d, "release-manifest.json"), "w").write(
         open(os.path.join(src, "release-manifest.json")).read().replace('"schema": 1,', '"schema": 1, "schema": 1,', 1)), 3)
     variant("manifest-prerelease-channel", lambda d: edit_manifest(d, lambda m: m.update(channel="beta")), 3)
+    # PH09-REL-I02 trust boundary: an engineering setup never accepts a bundle that claims the stable channel
+    variant("manifest-stable-channel", lambda d: edit_manifest(d, lambda m: m.update(channel="stable")), 3)
     variant("manifest-wrong-platform", lambda d: edit_manifest(d, lambda m: m.update(platform="macos-arm64")), 5)
     json.dump(plan, open(os.path.join(out, "plan.json"), "w"), indent=2)
     print(json.dumps(plan, indent=2))

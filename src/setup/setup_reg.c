@@ -84,3 +84,33 @@ int st_reg_delete(void) {
     return BBF_OK;
 #endif
 }
+
+/* PH09-REL-I02 (B2): the entry is only ever removed by the installation it describes */
+int st_reg_read_location(char *out, size_t cap) {
+#if defined(_WIN32)
+    wchar_t w[1100];
+    DWORD n = sizeof w, type = 0;
+    LONG r = RegGetValueW(HKEY_CURRENT_USER, ST_UNINST, L"InstallLocation", RRF_RT_REG_SZ, &type, w, &n);
+    if (r != ERROR_SUCCESS) { if (cap) out[0] = 0; return BBF_E_NOT_FOUND; }
+    return WideCharToMultiByte(CP_UTF8, 0, w, -1, out, (int)cap, NULL, NULL) > 0 ? BBF_OK : BBF_E_FORMAT;
+#else
+    if (cap) out[0] = 0;
+    return BBF_E_NOT_FOUND;
+#endif
+}
+
+int st_reg_delete_if_location(const char *prefix) {
+#if defined(_WIN32)
+    char loc[ST_PATH];
+    HKEY k;
+    LONG r = RegOpenKeyExW(HKEY_CURRENT_USER, ST_UNINST, 0, KEY_QUERY_VALUE, &k);
+    if (r == ERROR_FILE_NOT_FOUND) return BBF_OK;   /* nothing registered */
+    if (r != ERROR_SUCCESS) return BBF_E_IO;
+    RegCloseKey(k);
+    if (st_reg_read_location(loc, sizeof loc) != BBF_OK || !loc[0] || !st_same_path(loc, prefix)) return BBF_E_CONFLICT;
+    return st_reg_delete();
+#else
+    (void)prefix;
+    return BBF_OK;
+#endif
+}

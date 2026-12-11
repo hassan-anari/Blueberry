@@ -121,6 +121,61 @@ def reg_version():
     return ""
 
 
+def reg_location():
+    if not WIN:
+        return None
+    p = subprocess.run(["reg", "query", r"HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\Blueberry", "/v", "InstallLocation"],
+                       capture_output=True, text=True)
+    if p.returncode != 0:
+        return ""
+    for line in p.stdout.splitlines():
+        if "InstallLocation" in line:
+            return line.split("REG_SZ", 1)[-1].strip()
+    return ""
+
+
+class InstallLock:
+    """Holds <prefix>/install.lock exclusively the way bbf_file_lock does (byte 0, length 1): stands in for an in-app
+    update manager that is staging a version (PH09-REL-I02 N1)."""
+    def __init__(self, prefix):
+        self.path = os.path.join(prefix, "install.lock")
+        self.f = None
+
+    def __enter__(self):
+        os.makedirs(os.path.dirname(self.path), exist_ok=True)
+        self.f = open(self.path, "a+b")
+        if WIN:
+            import msvcrt
+            self.f.seek(0)
+            msvcrt.locking(self.f.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(self.f.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return self
+
+    def __exit__(self, *exc):
+        if WIN:
+            import msvcrt
+            self.f.seek(0)
+            msvcrt.locking(self.f.fileno(), msvcrt.LK_UNLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(self.f.fileno(), fcntl.LOCK_UN)
+        self.f.close()
+
+
+def make_link(target, link):
+    """directory link inside an installation (junction on Windows, symlink elsewhere); False when not possible"""
+    try:
+        if WIN:
+            r = subprocess.run(["cmd", "/c", "mklink", "/J", link, target], capture_output=True, text=True)
+            return r.returncode == 0
+        os.symlink(target, link, target_is_directory=True)
+        return True
+    except OSError:
+        return False
+
+
 def gui_session(env, until, timeout=90, settle=3):
     """Windows: start the native UI through the launcher (as a user would), wait for until(), then close it."""
     lp = os.path.join(env.prefix, "blueberry-launcher" + EXE)
@@ -426,6 +481,166 @@ def main():
               f"driver exit={rc} current={a10.get('current')} failed={a10.get('failed')} starts={[x[-40:] for x in starts]}")
     else:
         not_run("S13.inapp.update_manager_stages_real_build", "no --inapp-test/--fixture")
+
+    # ------------------------------------------------------------ S14 in-app update <-> setup recovery (PH09-REL-I02, B1)
+    if a.inapp_test and a.fixture:
+        r = Env(work, "inapp-recovery")
+        r.setup(bn, "install")
+        fxr = seed_user_data(r)
+        bk = os.path.join(r.data, "backups", "upd-1700000000000")
+        os.makedirs(bk, exist_ok=True)
+        open(os.path.join(bk, "ws-fixture.db"), "wb").write(b"workspace backup copy (application-owned)")
+        fxc = os.path.join(r.base, "fixture")
+        shutil.copytree(a.fixture, fxc)
+        rc, out = r.run(os.path.abspath(a.inapp_test), fxc, r.prefix, vn, vn1, os.path.join(r.data, "user", "ph09-fixture-workspace"),
+                        os.path.join(r.base, "updater-work"), timeout=600)
+        if not WIN:
+            # local POSIX supplement only: the update manager's ZIP extraction does not carry the POSIX exec bit (Windows,
+            # the supported platform, has none); restore it so the staged build can start. File bytes are unchanged.
+            for x in ("blueberry", "blueberry-launcher"):
+                px = os.path.join(r.prefix, "versions", vn1, x)
+                if os.path.exists(px):
+                    os.chmod(px, 0o755)
+        a1 = r.activation() or {}
+        check("S14.inapp.staged_pending", rc == 0 and a1.get("pending") == vn1, f"driver exit={rc} pending={a1.get('pending')}")
+        st = r.status()
+        v1 = next((v for v in st.get("versions", []) if v.get("version") == vn1), {})
+        check("S14.status.pending_inapp_version_verified", v1.get("verified") is True and v1.get("origin") == "update", json.dumps(v1))
+        rc, out = r.installed_setup("recover")
+        a2 = r.activation() or {}
+        check("S14.recover.keeps_valid_pending_update", rc == 0 and a2.get("pending") == vn1 and a2.get("current") == vn and vn1 not in a2.get("failed", []),
+              f"exit={rc} {json.dumps(a2)}")
+        if gui:
+            ok, secs, how = gui_session(r, lambda: (r.activation() or {}).get("current") == vn1, timeout=90)
+            how_c = f"app health check ({secs:.1f}s, {how})"
+        else:
+            # without a GUI the pending in-app version is completed by setup's own health probe (resume-pending)
+            rc, out = r.setup(bn1, "install")
+            ok = rc == 0 and "installed by the in-app updater" in out
+            how_c = f"setup resume-pending exit={rc}"
+        a3 = r.activation() or {}
+        check("S14.inapp.confirmed", ok and a3.get("current") == vn1 and a3.get("previous") == vn and not a3.get("pending"), f"{how_c} {json.dumps(a3)}")
+        st = r.status()
+        byv = {v.get("version"): v for v in st.get("versions", [])}
+        check("S14.status.unified_verification", byv.get(vn1, {}).get("verified") is True and byv.get(vn1, {}).get("origin") == "update"
+              and byv.get(vn, {}).get("verified") is True and byv.get(vn, {}).get("origin") == "setup", json.dumps(st.get("versions")))
+        rc, out = r.installed_setup("recover")
+        a4 = r.activation() or {}
+        check("S14.recover.never_rolls_back_valid_inapp_update", rc == 0 and a4.get("current") == vn1 and not a4.get("rolled_back_from"),
+              (out.strip().splitlines() or [""])[-1])
+        rc, out = r.setup(bn1, "install")
+        check("S14.reinstall_same_reuses_inapp_version", rc == 0 and "installed by the in-app updater" in out and "repairing" not in out, f"exit={rc}")
+        rc_l, out_l = r.launcher("--version")
+        check("S14.launch.inapp_version", rc_l == 0 and f"release={vn1}" in out_l, out_l.strip()[-60:])
+        with open(os.path.join(r.prefix, "versions", vn1, "BUILD_CONFIG.txt"), "a") as fh:
+            fh.write("corruption\n")
+        st = r.status()
+        v1 = next((v for v in st.get("versions", []) if v.get("version") == vn1), {})
+        check("S14.status.detects_damaged_inapp_version", v1.get("verified") is False and v1.get("state") == "damaged", json.dumps(v1))
+        rc, out = r.installed_setup("recover")
+        a5 = r.activation() or {}
+        rc_l, out_l = r.launcher("--version")
+        check("S14.recover.rolls_back_damaged_inapp_version", rc == 0 and a5.get("current") == vn and a5.get("rolled_back_from") == vn1
+              and f"release={vn}" in out_l and fixture_hashes(r) == fxr, f"exit={rc} {json.dumps(a5)}")
+        rc, out = r.setup(bn1, "install")
+        a6 = r.activation() or {}
+        st = r.status()
+        v1 = next((v for v in st.get("versions", []) if v.get("version") == vn1), {})
+        check("S14.reinstall_repairs_after_recovery", rc == 0 and a6.get("current") == vn1 and v1.get("verified") is True, f"exit={rc} {json.dumps(v1)}")
+        upd_files = sorted(f for f in os.listdir(r.prefix) if f == "update-state.json" or f.startswith("packages-db-before-"))
+        # unrelated files must survive uninstall, in the install folder and in the data root
+        open(os.path.join(r.prefix, "unrelated-note.txt"), "w").write("not installed by setup")
+        open(os.path.join(r.data, "unrelated-other-app.txt"), "w").write("not Blueberry data")
+        other_loc = reg_location() if WIN else None
+        rc, out = r.setup(bn1, "uninstall", "--remove-user-data")
+        left_prefix = sorted(os.listdir(r.prefix)) if os.path.isdir(r.prefix) else []
+        left_data = sorted(os.listdir(r.data)) if os.path.isdir(r.data) else []
+        check("S14.uninstall.removes_app_owned_files_and_backups", rc == 0 and left_prefix == ["unrelated-note.txt"] and left_data == ["unrelated-other-app.txt"]
+              and not os.path.exists(os.path.join(r.data, "backups")),
+              f"exit={rc} update-manager files before={upd_files} prefix_left={left_prefix} data_left={left_data}")
+        if WIN:
+            check("S14.registry.entry_follows_its_installation", reg_location() == other_loc,
+                  f"InstallLocation before={other_loc!r} after={reg_location()!r} (removed only when it names the uninstalled prefix)")
+    else:
+        not_run("S14.inapp.staged_pending", "no --inapp-test/--fixture")
+
+    # ------------------------------------------------------------ S15 negative containment / data / concurrency / trust
+    # uninstall refuses a folder without this installation's identity
+    n = Env(work, "neg-identity")
+    n.setup(bn, "install")
+    decoy = os.path.join(n.lad, "Decoy")
+    os.makedirs(os.path.join(decoy, "versions", vn), exist_ok=True)
+    open(os.path.join(decoy, "versions", vn, "precious.txt"), "w").write("unrelated")
+    open(os.path.join(decoy, "activation.json"), "w").write("{}")
+    rc, out = n.setup(bn, "uninstall", "--prefix", decoy)
+    check("S15.uninstall.no_receipt_refused", rc == 5 and "stage=identity" in out and os.path.exists(os.path.join(decoy, "versions", vn, "precious.txt")), f"exit={rc}")
+    shutil.copy(os.path.join(n.prefix, "install.json"), os.path.join(decoy, "install.json"))
+    rc, out = n.setup(bn, "uninstall", "--prefix", decoy)
+    check("S15.uninstall.foreign_receipt_refused", rc == 5 and "stage=identity" in out and os.path.exists(os.path.join(decoy, "versions", vn, "precious.txt")),
+          f"exit={rc} (receipt copied from {n.prefix})")
+    # a link inside the program files is never followed and stops the uninstall before anything is removed
+    outside = os.path.join(n.lad, "OutsideTarget")
+    os.makedirs(outside, exist_ok=True)
+    open(os.path.join(outside, "keep.txt"), "w").write("outside the installation")
+    if make_link(outside, os.path.join(n.prefix, "versions", "linked")):
+        rc, out = n.setup(bn, "uninstall")
+        check("S15.uninstall.link_containment_refused", rc == 5 and "stage=containment" in out and os.path.exists(os.path.join(outside, "keep.txt"))
+              and os.path.isdir(os.path.join(n.prefix, "versions", vn)), f"exit={rc}")
+        try:
+            os.rmdir(os.path.join(n.prefix, "versions", "linked")) if WIN else os.unlink(os.path.join(n.prefix, "versions", "linked"))
+        except OSError:
+            pass
+    else:
+        not_run("S15.uninstall.link_containment_refused", "cannot create a directory link here")
+    # wrong-prefix data removal: the receipt records another data root -> nothing removed
+    fxn = seed_user_data(n)
+    rp = os.path.join(n.prefix, "install.json")
+    rec_text = open(rp, "rb").read()
+    rec = json.load(open(rp))
+    rec["user_data_root"] = os.path.join(n.lad, "SomeoneElse", "Blueberry")
+    json.dump(rec, open(rp, "w"))
+    rc, out = n.setup(bn, "uninstall", "--remove-user-data")
+    check("S15.data.wrong_root_refused", rc == 5 and "stage=data_fence" in out and fixture_hashes(n) == fxn and os.path.isdir(os.path.join(n.prefix, "versions", vn)),
+          f"exit={rc} data_intact={fixture_hashes(n) == fxn}")
+    open(rp, "wb").write(rec_text)
+    # interrupted concurrent update: an in-app update holds the installation lock with a live staging directory
+    stg = os.path.join(n.prefix, "versions", vn1 + ".staging")
+    os.makedirs(stg, exist_ok=True)
+    open(os.path.join(stg, "partial.bin"), "wb").write(b"\0" * 1024)
+    junk = os.path.join(n.prefix, "versions", "not-a-version.staging")
+    os.makedirs(junk, exist_ok=True)
+    with InstallLock(n.prefix):
+        rc1, o1 = n.installed_setup("recover")
+        rc2, o2 = n.setup(bn1, "install")
+        rc3, o3 = n.setup(bn, "uninstall")
+        t0 = time.time()
+        rc4, o4 = n.run(os.path.join(n.prefix, "blueberry-launcher" + EXE), "--wait-child", "--", "--version", timeout=90)
+        waited = time.time() - t0
+        a7 = n.activation() or {}
+        check("S15.concurrent.setup_refuses_while_update_holds_installation",
+              rc1 == 5 and rc2 == 5 and rc3 == 5 and "stage=lock" in o1 and "stage=lock" in o2 and "stage=lock" in o3 and os.path.isdir(stg) and a7.get("current") == vn and not a7.get("pending")
+              and os.path.isdir(os.path.join(n.prefix, "versions", vn)),
+              f"recover={rc1} install={rc2} uninstall={rc3} staging_kept={os.path.isdir(stg)} current={a7.get('current')}")
+        check("S15.concurrent.launcher_waits_and_starts_nothing", rc4 == 5 and waited >= 25, f"launcher exit={rc4} after {waited:.1f}s")
+    rc, out = n.installed_setup("recover")
+    check("S15.concurrent.interrupted_update_staging_discarded_after_release", rc == 0 and not os.path.exists(stg) and os.path.isdir(junk)
+          and (n.activation() or {}).get("current") == vn, f"exit={rc} staging_removed={not os.path.exists(stg)} unrelated_staging_kept={os.path.isdir(junk)}")
+    rc_l, out_l = n.launcher("--version")
+    check("S15.concurrent.launcher_starts_after_release", rc_l == 0 and f"release={vn}" in out_l, out_l.strip()[-60:])
+    # trust boundary: engineering labels, never stable/production
+    mf = json.load(open(os.path.join(bn, "release-manifest.json")))
+    rc, out = n.launcher("--build-info")
+    try:
+        bi = json.loads(out.strip().splitlines()[-1])
+    except Exception:
+        bi = {}
+    rc_v, out_v = n.setup(bn, "--version")
+    check("S15.trust.engineering_labels", mf.get("channel") == "engineering" and mf.get("production") is False and bi.get("dist_channel") == "engineering"
+          and bi.get("trust") in ("engineering-unsigned", "engineering-test-trust") and "channel=engineering" in out_v and "stable" not in (mf.get("label", "").replace("not a stable", "")),
+          f"manifest channel={mf.get('channel')} trust={mf.get('trust')} build-info trust={bi.get('trust')} setup: {out_v.strip()}")
+    shutil.rmtree(junk, ignore_errors=True)
+    rc, out = n.setup(bn, "uninstall", "--remove-user-data")
+    check("S15.uninstall.after_negatives_completes", rc == 0 and not os.path.exists(n.prefix), f"exit={rc}")
 
     res = {"versions": {"n": vn, "n1": vn1}, "gui": gui, "platform": sys.platform, "checks": CHECKS,
            "summary": {k: sum(1 for c in CHECKS if c["result"] == k) for k in ("PASS", "FAIL", "NOT RUN")}}

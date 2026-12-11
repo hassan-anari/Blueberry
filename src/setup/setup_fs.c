@@ -9,8 +9,10 @@
 #endif
 #include <windows.h>
 #include <tlhelp32.h>
+#include <wctype.h>
 #else
 #define _POSIX_C_SOURCE 200809L
+#define _XOPEN_SOURCE 700
 #include <dirent.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -174,22 +176,27 @@ int st_temp_dir(char *out, size_t cap) {
 #endif
 }
 
-/* In-use fence for uninstall. Two independent Windows checks, either one is enough to refuse:
+/* In-use fence for uninstall (PH09-REL-I01, made fail-closed in PH09-REL-I02 / N2). Two independent Windows checks,
+ * either one is enough to refuse:
  *  1. process scan: any process (other than this one) whose image path lies below the install prefix
  *     (CreateToolhelp32Snapshot + QueryFullProcessImageNameW, compared case-insensitively on long paths);
  *  2. image-section probe: an .exe/.dll below the prefix that cannot be opened for write access while sharing
  *     everything is mapped as a running image (ERROR_SHARING_VIOLATION / ERROR_USER_MAPPED_FILE).
  * Windows 10+ does not keep an open file handle on a running image, so an exclusive read open succeeds and renaming
- * the parent directory succeeds too; neither is a valid fence (CI run 48814758840, S9). */
+ * the parent directory succeeds too; neither is a valid fence (CI run 48814758840, S9).
+ * Fail-closed (N2): a probe that cannot decide reports "in use" with its reason: the snapshot or the prefix cannot be
+ * resolved, the tree cannot be listed completely (link, unreadable directory), an image file cannot be opened for any
+ * reason other than "not found", or a process named like a Blueberry binary cannot be queried. A refusal is always
+ * recoverable (close the app, retry); a wrong "not in use" could remove a running installation. */
 #if defined(_WIN32)
 static int ends_with_ci(const char *s, size_t n, const char *suf) {
     size_t m = strlen(suf);
     return n >= m && _stricmp(s + n - m, suf) == 0;
 }
 #endif
+typedef struct iu_ctx { const char *root; int hit; char *why; size_t cap; } iu_ctx;
 static int in_use_one(void *user, const char *rel, int is_dir, bbf_error *err) {
-    const char *root = (const char *)((void **)user)[0];
-    int *hit = (int *)((void **)user)[1];
+    iu_ctx *c = (iu_ctx *)user;
     size_t n = strlen(rel);
     (void)err;
     if (is_dir || n < 4) return BBF_OK;
@@ -198,17 +205,25 @@ static int in_use_one(void *user, const char *rel, int is_dir, bbf_error *err) {
         char full[ST_PATH];
         wchar_t *w;
         HANDLE h;
-        if (bbf_path_join(full, sizeof full, root, rel) != BBF_OK || !(w = widen(full))) return BBF_OK;
+        if (bbf_path_join(full, sizeof full, c->root, rel) != BBF_OK || !(w = widen(full))) {
+            c->hit = 1; snprintf(c->why, c->cap, "cannot probe %s (path)", rel); return BBF_E_BUSY;
+        }
         h = CreateFileW(w, FILE_WRITE_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING,
                         FILE_ATTRIBUTE_NORMAL, NULL);
         free(w);
         if (h == INVALID_HANDLE_VALUE) {
             DWORD le = GetLastError();
-            if (le == ERROR_SHARING_VIOLATION || le == ERROR_USER_MAPPED_FILE || le == ERROR_LOCK_VIOLATION) { *hit = 1; return BBF_E_BUSY; }
-        } else CloseHandle(h);
+            if (le == ERROR_FILE_NOT_FOUND || le == ERROR_PATH_NOT_FOUND) return BBF_OK;   /* vanished: not running */
+            c->hit = 1;
+            snprintf(c->why, c->cap, "%s %s (Windows error %lu)", rel,
+                     (le == ERROR_SHARING_VIOLATION || le == ERROR_USER_MAPPED_FILE || le == ERROR_LOCK_VIOLATION) ? "is mapped as a running image" : "cannot be probed",
+                     (unsigned long)le);
+            return BBF_E_BUSY;
+        }
+        CloseHandle(h);
     }
 #else
-    (void)root; (void)hit;
+    (void)c;
 #endif
     return BBF_OK;
 }
@@ -225,50 +240,138 @@ static int canon_dir_w(const wchar_t *in, wchar_t *out, DWORD cap) {
     if (out[m - 1] != L'\\') { out[m] = L'\\'; out[m + 1] = 0; }
     return 1;
 }
-static int process_running_below(const char *dir) {
-    wchar_t *wd = widen(dir), pre[ST_PATH];
+static int product_image_name(const wchar_t *exe) {
+    return !_wcsicmp(exe, L"blueberry.exe") || !_wcsicmp(exe, L"blueberry-launcher.exe");
+}
+/* dir NULL: any Blueberry process anywhere. Returns 1 (hit or undecidable) with why, else 0. */
+static int process_scan(const char *dir, char *why, size_t cap) {
+    wchar_t pre[ST_PATH];
     HANDLE snap;
     PROCESSENTRY32W pe;
     DWORD self = GetCurrentProcessId();
-    size_t pl;
+    size_t pl = 0;
     int hit = 0;
-    if (!wd) return 0;
-    if (!canon_dir_w(wd, pre, ST_PATH)) { free(wd); return 0; }
-    free(wd);
-    pl = wcslen(pre);
-    snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
-    if (snap == INVALID_HANDLE_VALUE) return 0;
-    pe.dwSize = sizeof pe;
-    if (Process32FirstW(snap, &pe)) {
-        do {
-            HANDLE ph;
-            wchar_t img[ST_PATH], limg[ST_PATH];
-            DWORD cap = ST_PATH, ln;
-            if (pe.th32ProcessID == self || pe.th32ProcessID == 0) continue;
-            ph = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pe.th32ProcessID);
-            if (!ph) continue;
-            if (QueryFullProcessImageNameW(ph, 0, img, &cap)) {
-                ln = GetLongPathNameW(img, limg, ST_PATH);
-                if (ln == 0 || ln >= ST_PATH) { wcscpy(limg, img); ln = cap; }
-                if ((size_t)ln > pl && CompareStringOrdinal(limg, (int)pl, pre, (int)pl, TRUE) == CSTR_EQUAL) hit = 1;
-            }
-            CloseHandle(ph);
-        } while (!hit && Process32NextW(snap, &pe));
+    if (dir) {
+        wchar_t *wd = widen(dir);
+        if (!wd || !canon_dir_w(wd, pre, ST_PATH)) { free(wd); snprintf(why, cap, "cannot resolve %s for the process scan", dir); return 1; }
+        free(wd);
+        pl = wcslen(pre);
     }
+    snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    if (snap == INVALID_HANDLE_VALUE) { snprintf(why, cap, "process snapshot unavailable (%lu)", (unsigned long)GetLastError()); return 1; }
+    pe.dwSize = sizeof pe;
+    if (!Process32FirstW(snap, &pe)) { CloseHandle(snap); snprintf(why, cap, "process enumeration failed"); return 1; }
+    do {
+        HANDLE ph;
+        wchar_t img[ST_PATH], limg[ST_PATH];
+        DWORD cap2 = ST_PATH, ln;
+        if (pe.th32ProcessID == self || pe.th32ProcessID == 0) continue;
+        if (!dir) {
+            if (product_image_name(pe.szExeFile)) { hit = 1; snprintf(why, cap, "a Blueberry process (pid %lu) is running", (unsigned long)pe.th32ProcessID); }
+            continue;
+        }
+        ph = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pe.th32ProcessID);
+        if (!ph) {
+            /* protected/other-user processes cannot be queried: only a Blueberry-named one is undecidable */
+            if (product_image_name(pe.szExeFile)) { hit = 1; snprintf(why, cap, "Blueberry process %lu cannot be queried", (unsigned long)pe.th32ProcessID); }
+            continue;
+        }
+        if (QueryFullProcessImageNameW(ph, 0, img, &cap2)) {
+            ln = GetLongPathNameW(img, limg, ST_PATH);
+            if (ln == 0 || ln >= ST_PATH) { wcscpy(limg, img); ln = cap2; }
+            if ((size_t)ln > pl && CompareStringOrdinal(limg, (int)pl, pre, (int)pl, TRUE) == CSTR_EQUAL) {
+                hit = 1; snprintf(why, cap, "process %lu runs from the install folder", (unsigned long)pe.th32ProcessID);
+            }
+        } else if (product_image_name(pe.szExeFile)) {
+            hit = 1; snprintf(why, cap, "Blueberry process %lu image path unavailable", (unsigned long)pe.th32ProcessID);
+        }
+        CloseHandle(ph);
+    } while (!hit && Process32NextW(snap, &pe));
     CloseHandle(snap);
     return hit;
 }
 #endif
-int st_tree_in_use(const char *dir) {
-    int hit = 0;
-    void *ctx[2];
+int st_tree_in_use(const char *dir, char *why, size_t cap) {
+    iu_ctx c;
     bbf_error e;
+    int rc;
+    char dummy[8];
+    if (!why) { why = dummy; cap = sizeof dummy; }
+    why[0] = 0;
     memset(&e, 0, sizeof e);
-    ctx[0] = (void *)dir;
-    ctx[1] = &hit;
 #if defined(_WIN32)
-    if (process_running_below(dir)) return 1;
+    if (process_scan(dir, why, cap)) return 1;
 #endif
-    walk_rec(dir, "", in_use_one, ctx, 0, &e);
-    return hit;
+    c.root = dir; c.hit = 0; c.why = why; c.cap = cap;
+    rc = walk_rec(dir, "", in_use_one, &c, 0, &e);
+    if (c.hit) return 1;
+    if (rc != BBF_OK) { snprintf(why, cap, "install folder cannot be probed completely: %s", e.message); return 1; }
+    return 0;
+}
+
+int st_any_product_running(char *why, size_t cap) {
+    if (why && cap) why[0] = 0;
+#if defined(_WIN32)
+    return process_scan(NULL, why, cap);
+#else
+    (void)why; (void)cap;
+    return 0;   /* POSIX: local contract checks only (Windows is the supported platform) */
+#endif
+}
+
+/* ------------------------------------------------------------------ canonical path comparison (B2/B3 containment) */
+static void canon(const char *in, char *out, size_t cap) {
+#if defined(_WIN32)
+    wchar_t *w = widen(in), full[ST_PATH], lng[ST_PATH];
+    DWORD n, m;
+    out[0] = 0;
+    if (!w) return;
+    n = GetFullPathNameW(w, ST_PATH, full, NULL);
+    free(w);
+    if (n == 0 || n >= ST_PATH) return;
+    m = GetLongPathNameW(full, lng, ST_PATH);
+    if (m == 0 || m >= ST_PATH) wcscpy(lng, full);
+    m = (DWORD)wcslen(lng);
+    while (m > 3 && (lng[m - 1] == L'\\' || lng[m - 1] == L'/')) lng[--m] = 0;
+    for (n = 0; n < m; n++) if (lng[n] == L'/') lng[n] = L'\\';
+    for (n = 0; n < m; n++) lng[n] = (wchar_t)towupper(lng[n]);   /* C runtime only (no USER32 import) */
+    if (narrow(lng, out, cap) != BBF_OK) out[0] = 0;
+#else
+    char tmp[ST_PATH], rest[ST_PATH] = "", *cut;
+    size_t m;
+    bbf_strlcpy(tmp, in, sizeof tmp);
+    out[0] = 0;
+    for (;;) {   /* realpath of the longest existing ancestor, then the non-existing remainder */
+        char r[4096];
+        if (realpath(tmp, r)) {
+            snprintf(out, cap, "%s%s%s", r, rest[0] ? "/" : "", rest);
+            break;
+        }
+        cut = strrchr(tmp, '/');
+        if (!cut || cut == tmp) { snprintf(out, cap, "%s", in); break; }
+        {
+            char nr[ST_PATH];
+            snprintf(nr, sizeof nr, "%s%s%s", cut + 1, rest[0] ? "/" : "", rest);
+            bbf_strlcpy(rest, nr, sizeof rest);
+        }
+        *cut = 0;
+    }
+    m = strlen(out);
+    while (m > 1 && out[m - 1] == '/') out[--m] = 0;
+#endif
+}
+int st_same_path(const char *a, const char *b) {
+    char x[ST_PATH * 2], y[ST_PATH * 2];
+    canon(a, x, sizeof x);
+    canon(b, y, sizeof y);
+    return x[0] && y[0] && !strcmp(x, y);
+}
+int st_path_below(const char *child, const char *parent) {
+    char x[ST_PATH * 2], y[ST_PATH * 2];
+    size_t n;
+    canon(child, x, sizeof x);
+    canon(parent, y, sizeof y);
+    n = strlen(y);
+    if (!x[0] || !n || strlen(x) <= n || strncmp(x, y, n)) return 0;
+    return x[n] == '/' || x[n] == '\\' || y[n - 1] == '/' || y[n - 1] == '\\';
 }

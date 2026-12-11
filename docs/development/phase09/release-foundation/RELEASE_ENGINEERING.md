@@ -117,3 +117,38 @@ from different paths → byte comparison of the bundle tree and deliverable ZIP;
 DLL import gate; licence inventory; N+1 fixture build; tamper variants; `install_scenarios.py --gui` (S1–S13) on the
 clean runner profile; artifacts: deliverable (ZIP only), evidence, release fixture — three separate artifacts.
 The existing `phase03-build` / `phase03-win-e2e` PR runs remain the regression suites for the changed CMake/main.c.
+
+## 10. PH09-REL-I02 — final release-safety closure
+
+Continuation of PR #124 on the same branch. Frozen inputs: executable `780ff3a7`, records `07f1d2ae`, integrated
+baseline `phase03/integration` @ `3c5b00ea` (Native 1.6.0 + Director, PH05-DS-INT03), forward-integrated by merge
+`9ae59d65` (one CMakeLists.txt conflict, resolved additively). The QA findings were taken as the brief states them
+(B1–B3, N1–N6); no separate QA record was found on GitHub, so each item below maps the brief's wording to the change.
+
+### 10.1 Safety corrections (B1–B3)
+| Item | Change |
+|---|---|
+| B1 unified verification | `src/setup/setup_verify.c` `st_version_verify` is the only verifier for installed versions. Origin `setup`: the exact verified bundle manifest bytes in `manifests/<v>.json` + exact inventory. Origin `update`: `versions/<v>/update-manifest.json` + `.sig` persisted by bbf_update (signature document well formed, manifest names this version/platform) + exact inventory with only those two files as tolerated extras. `status` reports `state` (intact / damaged / unverifiable), `origin`, `channel`. `recover` rolls back only a **damaged** current version, never an intact in-app update and never on an undecidable result (unverifiable = no change, exit 3). `install` of the same build reuses an intact in-app-installed version (identical signed inventory) instead of "repairing" it. Setup carries no trust roots and never re-decides authenticity; the update manager verified the signature before staging and re-verifies on every use. |
+| B2 identity + containment | `uninstall` requires the receipt `install.json` (product `blueberry-core`) recording **this** prefix (canonical path comparison), a local, non-link, non-root prefix that does not overlap the user data root, no link/reparse point anywhere in `versions/` (stage `containment`), the in-use fence, and the installation lock; otherwise exit 5 and nothing is removed. The receipt and lock are removed last, so an interrupted uninstall stays identifiable. |
+| B2 registry | the HKCU entry is deleted only when its `InstallLocation` is the uninstalled prefix (`st_reg_delete_if_location`); install/rollback/recover write it only when absent or pointing at the same prefix. |
+| B3 data fence | `--remove-user-data` first checks (before anything is removed): the resolved data root is named exactly `Blueberry`/`blueberry` directly below `%LOCALAPPDATA%`/`$XDG_DATA_HOME`, is not a link, does not overlap the prefix, equals the receipt's `user_data_root`, and no Blueberry process runs anywhere (fail-closed). Any failure: exit 5 `stage=data_fence`, nothing removed. |
+| B3 deletion boundary | **Program files**: `versions/`, `versions.removing/`, `manifests/`, `blueberry-launcher[.exe]`, `blueberry-setup[.exe]`, `install.json`, `install.lock`, `activation.json`, `activation.lock`, `update-state.json`, the update manager's **`packages-db-before-<v>.bak` registry backup copies**, `*.setup-new` temporaries, legacy `setup.lock`, and `bbf_write_file_atomic` temporaries (`<owned>.<hex>-<hex>.tmp`) of those files. **User data** (only with `--remove-user-data`): `user/`, `packages/`, `shared/`, `cache/`, `temp/` (incl. `update-dl/`), `logs/`, **`backups/` (every workspace backup copy `upd-*`)**, `app/`, `exports/`. Anything else is reported and **kept**; a folder is removed only when nothing unrelated is left. |
+
+### 10.2 Concurrency and trust (N1–N6)
+| Item | Change |
+|---|---|
+| N1 coordination | `<prefix>/install.lock` (bbf_file_lock) is the one coordination lock: setup holds it exclusively for install/upgrade, uninstall, rollback and recover; the launcher holds it **shared** while it selects and starts a version (waits ≤ 30 s, exit 5 when busy; released once a detached child is started); bbf_update holds it exclusively while it extracts/stages, makes a version pending, recovers last-known-good, prunes versions, or discards an interrupted staging at start (never waits: `BBF_E_BUSY`, nothing changed). |
+| N2 fail-closed probes | `st_tree_in_use` reports in use when it cannot decide (snapshot/enumeration failure, unresolvable prefix, incomplete listing or link, an image open error other than not-found, a Blueberry-named process that cannot be queried); `st_any_product_running` fences data removal. |
+| N3 staging | setup discards only `<canonical version>.staging|.damaged` directories, never links, and only under the installation lock (so never a live in-app staging); other names are left alone. |
+| N4 health probe | the installer's post-upgrade probe runs under the exclusive lock (no launcher can start the trial concurrently, no in-app apply can change `pending`) and refuses before counting an attempt when anything already runs from the new version's directory. |
+| N5 exact bytes | setup reads the bundle manifest once, verifies those bytes and persists exactly them (read back and compared); bbf_update writes the manifest and signature it has just re-verified with `write_exact` (read back and compared) and fails the staging otherwise (previously write errors were ignored). |
+| N6 channel/trust | manifests carry `channel` `engineering` (setup and bundles), `trust`, `production:false`, `label`. Engineering setup accepts only `engineering`; a `stable` setup would refuse everything (no production signature). bbf_update production library accepts only `stable`; the test-trust library additionally accepts `engineering`. Tamper variant `manifest-stable-channel` proves the boundary. |
+
+### 10.3 Integrated distribution
+- Build identity: `cmake/BBBuildIdentity.cmake` hashes the complete recipe (source, release version, contract 1.6.0, build type, every configuration switch incl. tests/WERROR/UI/storage/packages/Director Studio/API origin, linker and C flags, trust mode, channel, dependency lock, toolchain lock, compiler, target). CI asserts A = B (same recipe, other path), A ≠ T (test build), N ≠ N+1.
+- `BUILD_CONFIG.txt`, `--version`, `--build-info`, `blueberry-setup --version` and the receipt report `contract`, `channel`, `trust`.
+- Engineering-unified test-trust builds (`BB_ENG_DIRECTOR_STUDIO=ON`) are labelled `engineering-test-trust`, bundled as `*-eng-testtrust-setup.zip`, and labelled in the manifest and INSTALL.txt; nothing is called stable or production.
+- `distribution-inventory.v1.json`: integrated baseline, trust section, Director 0.8.2 / packs 1.0.1 / GPU runtime 0.7.0 **accepted identities (reuse only; 0.8.2 is never re-issued)**. Director, GPU, ASR, Semantic, media and model packages stay optional; the core-only gate is unchanged.
+
+### 10.4 Verification added
+S14 (in-app update ↔ setup recovery, 12 checks) and S15 (identity, foreign receipt, link containment, wrong data root, concurrent update holding the installation, launcher wait, interrupted-update staging, trust labels, cleanup) in `install_scenarios.py`; `manifest-stable-channel` tamper variant (S3). All earlier scenarios are unchanged.

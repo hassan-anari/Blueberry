@@ -18,6 +18,12 @@
 #ifndef BB_BUILD_ID
 #define BB_BUILD_ID "unknown"
 #endif
+#ifndef BB_DIST_CHANNEL
+#define BB_DIST_CHANNEL "engineering"
+#endif
+#ifndef BB_TRUST_MODE
+#define BB_TRUST_MODE "engineering-unsigned"
+#endif
 
 int main(int argc, char **argv) {
     bbf_app_config cfg;
@@ -33,18 +39,18 @@ int main(int argc, char **argv) {
     mode = i < argc ? argv[i] : "";
     if (!strcmp(mode, "--version")) {
         const bbf_build_info *b = bbf_build();
-        printf("blueberry %s contract=%s core_api=%u module_abi=%u platform=%s channel=%s source=%s release=%s build=%s\n",
+        printf("blueberry %s contract=%s core_api=%u module_abi=%u platform=%s channel=%s source=%s release=%s build=%s trust=%s\n",
                b->core_version, b->contract_version, (unsigned)b->core_api, (unsigned)b->module_abi, b->platform, b->channel,
-               b->source_sha, BB_RELEASE_VERSION, BB_BUILD_ID);
+               b->source_sha, BB_RELEASE_VERSION, BB_BUILD_ID, BB_TRUST_MODE);
         return 0;
     }
     if (!strcmp(mode, "--build-info")) {   /* PH09-REL-I01: machine-readable identity (SET-05 About / support) */
         const bbf_build_info *b = bbf_build();
         printf("{\"product\":\"blueberry-core\",\"release_version\":\"%s\",\"launched_version\":\"%s\",\"build_id\":\"%s\","
                "\"source_sha\":\"%s\",\"core_version\":\"%s\",\"contract_version\":\"%s\",\"core_api\":%u,\"module_abi\":%u,"
-               "\"platform\":\"%s\",\"channel\":\"%s\",\"signed\":false,\"release\":false}\n",
+               "\"platform\":\"%s\",\"channel\":\"%s\",\"dist_channel\":\"%s\",\"trust\":\"%s\",\"signed\":false,\"release\":false}\n",
                BB_RELEASE_VERSION, launch_version && bbf_version_package_valid(launch_version) ? launch_version : "", BB_BUILD_ID, b->source_sha, b->core_version,
-               b->contract_version, (unsigned)b->core_api, (unsigned)b->module_abi, b->platform, b->channel);
+               b->contract_version, (unsigned)b->core_api, (unsigned)b->module_abi, b->platform, b->channel, BB_DIST_CHANNEL, BB_TRUST_MODE);
         return 0;
     }
     if (!strcmp(mode, "--diagnose-packages")) {

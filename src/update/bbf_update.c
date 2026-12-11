@@ -12,6 +12,7 @@
  * streaming extraction and inventory check. */
 #include "bbf_update_internal.h"
 #include "bbf/bbf_activation.h"
+#include "bbf/bbf_file.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -83,6 +84,31 @@ static void mark_bad(bbf_update *u, const char *ver) {
 }
 static void vdir(bbf_update *u, const char *ver, char *out, size_t cap) { if (bbf_path_join(out, cap, u->versions, ver) != BBF_OK) out[0] = 0; }
 
+/* PH09-REL-I02 (N1): <app_root>/install.lock is the installation's coordination lock, shared with blueberry-setup
+ * (exclusive for every installer mutation) and the launcher (shared while it selects and starts a version). The update
+ * manager holds it exclusively while it creates, discards or prunes a version directory and while it changes the
+ * activation record, so setup never sweeps a live staging and no launcher starts a half-applied update. Never waits:
+ * a busy installation is BBF_E_BUSY ("try again"), nothing changed. */
+static int inst_lock(bbf_update *u, bbf_file_lock **lk, bbf_error *err) {
+    char p[PKG_PATH_MAX];
+    int rc;
+    *lk = NULL;
+    if (bbf_path_join(p, sizeof p, u->root, "install.lock") != BBF_OK) return bbf_err(err, BBF_E_ARG, "update", "path too long");
+    if (bbf_path_is_link(p) == 1) return bbf_err(err, BBF_E_FORBIDDEN, "update", "install.lock is a link: refused");
+    rc = bbf_file_lock_acquire(p, 0, lk, NULL);
+    if (rc == BBF_E_BUSY) return bbf_err(err, BBF_E_BUSY, "update", "the installation is being changed by setup or a starting launcher; try again");
+    if (rc != BBF_OK) return bbf_err(err, rc, "update", "installation lock unavailable (%s)", bbf_status_name(rc));
+    return BBF_OK;
+}
+/* N5: the persisted metadata is exactly the verified bytes, proven by reading it back */
+static int write_exact(const char *path, const char *data, size_t n, bbf_error *err) {
+    char *back = NULL;
+    size_t bn = 0;
+    int ok = bbf_write_file_atomic(path, data, n) == BBF_OK && bbf_read_file(path, &back, &bn) == BBF_OK && bn == n && !memcmp(back, data, n);
+    bbf_free(back);
+    return ok ? BBF_OK : bbf_err(err, BBF_E_IO, "update", "cannot persist the verified update manifest exactly");
+}
+
 bbf_update *bbf_update_open(const bbf_update_config *cfg, const bbf_update_hooks *hooks, bbf_pkgmgr *pm, bbf_error *err) {
     bbf_update *u;
     char *d = NULL;
@@ -136,7 +162,13 @@ bbf_update *bbf_update_open(const bbf_update_config *cfg, const bbf_update_hooks
             char vd[PKG_PATH_MAX], t[PKG_PATH_MAX + 16];
             vdir(u, ver->valuestring, vd, sizeof vd);
             snprintf(t, sizeof t, "%s.staging", vd);
-            if (vd[0] && bbf_exists(t)) { bbf_rmtree(t); sset(u, "last_error", "interrupted staging discarded at start"); save(u, NULL); }
+            if (vd[0] && bbf_exists(t)) {
+                bbf_file_lock *lk = NULL;
+                if (inst_lock(u, &lk, NULL) == BBF_OK) {   /* busy: setup owns the folder now; retried at the next start */
+                    bbf_rmtree(t); sset(u, "last_error", "interrupted staging discarded at start"); save(u, NULL);
+                    bbf_file_unlock(lk);
+                }
+            }
         }
     }
     sync_activation(u);              /* trial detection / launcher rollback -> restore plan */
@@ -204,7 +236,12 @@ static int parse_update_manifest(bbf_update *u, const char *d, size_t n, const c
         }
         bbf_strlcpy(m->version, ver, sizeof m->version);
         if (strcmp(plat, u->platform)) { rc = bbf_err(err, BBF_E_INCOMPATIBLE, "update", "update is for %s, this is %s", plat[0] ? plat : "?", u->platform); goto out; }
-        if (strcmp(chan, "stable")) { rc = bbf_err(err, BBF_E_UNSUPPORTED, "update", "only the stable channel is accepted"); goto out; }
+        /* PH09-REL-I02 (N6): production accepts only "stable" (signed by a production root, none exist yet); the
+         * test-trust library additionally accepts "engineering" manifests (engineering bundles signed with a fixture
+         * key), so a test-trust update is never presented as a stable release and production never takes one */
+        if (strcmp(chan, "stable") && !(pkg_trust_is_test_build() && !strcmp(chan, "engineering"))) {
+            rc = bbf_err(err, BBF_E_UNSUPPORTED, "update", "channel \"%s\" is not accepted by this %s build", chan, pkg_trust_is_test_build() ? "test-trust" : "production"); goto out;
+        }
         if (!entry[0] || !bbf_path_component_safe(entry)) { rc = bbf_err(err, BBF_E_FORMAT, "update", "entry missing/unsafe"); goto out; }
         /* the launcher starts exactly versions/<v>/BBF_ACTIVATION_ENTRY (bbf_activation.h) */
         if (strcmp(entry, BBF_ACTIVATION_ENTRY)) { rc = bbf_err(err, BBF_E_FORMAT, "update", "entry must be %s for this platform's launcher", BBF_ACTIVATION_ENTRY); goto out; }
@@ -381,6 +418,7 @@ static int upd_u_download_and_stage(bbf_update *u, const bbf_progress *pr, bbf_e
     uint64_t freeb = 0, nb = 0;
     uint32_t nf = 0;
     int rc;
+    bbf_file_lock *ilk = NULL;
     bbf_extract_limits lim;
     if (!u) return bbf_err(err, BBF_E_ARG, "update", "NULL handle");
     if (state(u) != BBF_UPD_AVAILABLE) return bbf_err(err, BBF_E_STATE, "update", "nothing to download (state %s)", bbf_update_state_name(state(u)));
@@ -416,6 +454,7 @@ static int upd_u_download_and_stage(bbf_update *u, const bbf_progress *pr, bbf_e
         return fail(u, err);
     }
     pkg_progress(pr, 0.5, "extract");
+    if ((rc = inst_lock(u, &ilk, err)) != BBF_OK) { pkg_manifest_free(&m.inv); return rc; }
     snprintf(tmpd, sizeof tmpd, "%s.staging", dst);
     bbf_rmtree(tmpd);
     lim.max_total_bytes = m.unpacked ? m.unpacked : 1;
@@ -429,16 +468,20 @@ static int upd_u_download_and_stage(bbf_update *u, const bbf_progress *pr, bbf_e
     if (rc == BBF_OK) {
         char mp[PKG_PATH_MAX];
         const cJSON *a = cJSON_GetObjectItemCaseSensitive(u->st, "available");
+        const char *mtxt = cJSON_GetObjectItemCaseSensitive(a, "manifest")->valuestring, *stxt = cJSON_GetObjectItemCaseSensitive(a, "manifest_sig")->valuestring;
+        /* N5: the bytes written are the bytes load_available just re-verified (signature + parse), re-read to prove it */
         bbf_path_join(mp, sizeof mp, tmpd, "update-manifest.json");
-        bbf_write_file_atomic(mp, cJSON_GetObjectItemCaseSensitive(a, "manifest")->valuestring, strlen(cJSON_GetObjectItemCaseSensitive(a, "manifest")->valuestring));
-        bbf_path_join(mp, sizeof mp, tmpd, "update-manifest.json.sig");
-        bbf_write_file_atomic(mp, cJSON_GetObjectItemCaseSensitive(a, "manifest_sig")->valuestring, strlen(cJSON_GetObjectItemCaseSensitive(a, "manifest_sig")->valuestring));
-        bbf_crash_point("upd.stage.extracted");
-        if (bbf_exists(dst)) bbf_rmtree(dst);         /* never the running/current/previous version (checked above) */
-        rc = bbf_rename(tmpd, dst);
-        if (rc != BBF_OK) rc = bbf_err(err, rc, "update", "staging rename failed");
+        rc = write_exact(mp, mtxt, strlen(mtxt), err);
+        if (rc == BBF_OK) { bbf_path_join(mp, sizeof mp, tmpd, "update-manifest.json.sig"); rc = write_exact(mp, stxt, strlen(stxt), err); }
+        if (rc == BBF_OK) {
+            bbf_crash_point("upd.stage.extracted");
+            if (bbf_exists(dst)) bbf_rmtree(dst);         /* never the running/current/previous version (checked above) */
+            rc = bbf_rename(tmpd, dst);
+            if (rc != BBF_OK) rc = bbf_err(err, rc, "update", "staging rename failed");
+        }
     }
-    if (rc != BBF_OK) { bbf_rmtree(tmpd); pkg_manifest_free(&m.inv); if (rc == BBF_CANCELLED) return rc; return fail(u, err); }
+    if (rc != BBF_OK) { bbf_rmtree(tmpd); bbf_file_unlock(ilk); pkg_manifest_free(&m.inv); if (rc == BBF_CANCELLED) return rc; return fail(u, err); }
+    bbf_file_unlock(ilk);
     sset(u, "staged", m.version);
     {   /* every version directory D created is recorded, so retention never needs to enumerate or guess */
         cJSON *vl = cJSON_GetObjectItemCaseSensitive(u->st, "version_dirs"), *x;
@@ -618,7 +661,13 @@ static int upd_u_apply(bbf_update *u, bbf_error *err) {
     }
     pkg_manifest_free(&m.inv);
     if ((rc = save(u, err)) != BBF_OK) return rc;          /* backups recorded BEFORE the version becomes pending */
-    if ((rc = bbf_activation_set_pending(u->root, sget(u, "staged"), u->max_attempts, err)) != BBF_OK) return fail(u, err);
+    {
+        bbf_file_lock *ilk = NULL;
+        if ((rc = inst_lock(u, &ilk, err)) != BBF_OK) return rc;   /* busy: stays staged, nothing pending */
+        rc = bbf_activation_set_pending(u->root, sget(u, "staged"), u->max_attempts, err);
+        bbf_file_unlock(ilk);
+        if (rc != BBF_OK) return fail(u, err);
+    }
     sset(u, "pending", sget(u, "staged"));
     set_state(u, BBF_UPD_PENDING_RESTART);
     return save(u, err);   /* the caller offers the restart (bbf_restart_via_launcher); the launcher starts the trial */
@@ -713,7 +762,13 @@ static int upd_u_recover_last_known_good(bbf_update *u, bbf_error *err) {
         }
     }
     if ((rc = save(u, err)) != BBF_OK) return rc;   /* plan durable before the activation changes */
-    if ((rc = bbf_activation_recover_previous(u->root, err)) != BBF_OK) return fail(u, err);
+    {
+        bbf_file_lock *ilk = NULL;
+        if ((rc = inst_lock(u, &ilk, err)) != BBF_OK) return rc;
+        rc = bbf_activation_recover_previous(u->root, err);
+        bbf_file_unlock(ilk);
+        if (rc != BBF_OK) return fail(u, err);
+    }
     set_state(u, BBF_UPD_ROLLED_BACK);
     sset(u, "last_error", "explicit last-known-good recovery (restart required)");
     sync_activation(u);
@@ -723,10 +778,12 @@ static int upd_u_recover_last_known_good(bbf_update *u, bbf_error *err) {
 
 int bbf_update__gc(bbf_update *u, int *removed, bbf_error *err) {
     cJSON *vl, *keep;
+    bbf_file_lock *ilk = NULL;
     int i, n, rm = 0;
     if (removed) *removed = 0;
     if (!u) return bbf_err(err, BBF_E_ARG, "update", "NULL handle");
     if (!u->hooks.version_in_use) return bbf_err(err, BBF_E_UNAVAILABLE, "update", "no in-use query: old versions are kept (fail-closed, D-08)");
+    if (inst_lock(u, &ilk, err) != BBF_OK) return err ? err->code : BBF_E_BUSY;   /* pruning waits for a later run */
     vl = cJSON_GetObjectItemCaseSensitive(u->st, "version_dirs");
     keep = cJSON_CreateArray();
     n = cJSON_GetArraySize(vl);
@@ -740,6 +797,7 @@ int bbf_update__gc(bbf_update *u, int *removed, bbf_error *err) {
         if (!k && d[0] && pkg_path_local(d, "old version", NULL) == BBF_OK && bbf_rmtree(d) == BBF_OK) { rm++; continue; }
         cJSON_AddItemToArray(keep, cJSON_CreateString(v));
     }
+    bbf_file_unlock(ilk);
     cJSON_ReplaceItemInObjectCaseSensitive(u->st, "version_dirs", keep);
     if (!vl) cJSON_AddItemToObject(u->st, "version_dirs", keep);
     if (removed) *removed = rm;

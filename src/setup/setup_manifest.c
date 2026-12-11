@@ -88,8 +88,11 @@ int st_manifest_parse(const char *buf, size_t n, st_manifest *m, bbf_error *err)
     bbf_strlcpy(m->version, sget(r, "version"), sizeof m->version);
     if (!sget(r, "platform")[0] || strlen(sget(r, "platform")) >= sizeof m->platform) BAD("platform missing");
     bbf_strlcpy(m->platform, sget(r, "platform"), sizeof m->platform);
-    if (strcmp(sget(r, "channel"), "stable")) BAD("only the stable channel is accepted");
-    bbf_strlcpy(m->channel, "stable", sizeof m->channel);
+    /* PH09-REL-I02 (N6): the channel is recorded, never assumed. Which channel a caller accepts is trust policy
+     * (setup_main.c st_channel_policy): an engineering setup accepts only "engineering" bundles; "stable" requires a
+     * production signature that no Phase 09 build can verify. Any other value is malformed. */
+    if (strcmp(sget(r, "channel"), "stable") && strcmp(sget(r, "channel"), "engineering")) BAD("channel must be engineering or stable");
+    bbf_strlcpy(m->channel, sget(r, "channel"), sizeof m->channel);
     if (strcmp(sget(r, "entry"), BBF_ACTIVATION_ENTRY)) BAD("entry must be %s for this platform's launcher", BBF_ACTIVATION_ENTRY);
     bbf_strlcpy(m->entry, BBF_ACTIVATION_ENTRY, sizeof m->entry);
     v = bj_get(r, "registry_format");
@@ -141,6 +144,31 @@ out:
     return rc;
 }
 
+int st_manifest_load_bytes(const char *path, st_manifest *m, char **bytes, size_t *nb, bbf_error *err) {
+    char *d = NULL;
+    size_t n = 0;
+    int rc;
+    memset(m, 0, sizeof *m);
+    *bytes = NULL;
+    *nb = 0;
+    if (bbf_read_file(path, &d, &n) != BBF_OK) return bbf_err(err, BBF_E_NOT_FOUND, "setup", "cannot read %s", path);
+    rc = st_manifest_parse(d, n, m, err);
+    if (rc != BBF_OK) { bbf_free(d); return rc; }
+    *bytes = d;
+    *nb = n;
+    return BBF_OK;
+}
+
+int st_inventory_equal(const st_manifest *a, const st_manifest *b) {
+    int i, j;
+    if (a->nfiles != b->nfiles || a->unpacked != b->unpacked) return 0;
+    for (i = 0; i < a->nfiles; i++) {
+        for (j = 0; j < b->nfiles; j++) if (!strcmp(a->files[i].path, b->files[j].path)) break;
+        if (j == b->nfiles || a->files[i].bytes != b->files[j].bytes || strcmp(a->files[i].sha, b->files[j].sha)) return 0;
+    }
+    return 1;
+}
+
 int st_manifest_load(const char *path, st_manifest *m, bbf_error *err) {
     char *d = NULL;
     size_t n = 0;
@@ -153,7 +181,7 @@ int st_manifest_load(const char *path, st_manifest *m, bbf_error *err) {
 }
 
 /* ------------------------------------------------------------------ exact inventory verification */
-typedef struct vctx { const char *root; const st_manifest *m; unsigned char *seen; } vctx;
+typedef struct vctx { const char *root; const st_manifest *m; unsigned char *seen; const char *const *extra; } vctx;
 
 static int find_file(const st_manifest *m, const char *rel) {
     int i;
@@ -168,6 +196,10 @@ static int verify_one(void *user, const char *rel, int is_dir, bbf_error *err) {
     int i;
     if (is_dir) return BBF_OK;
     i = find_file(c->m, rel);
+    if (i < 0 && c->extra) {
+        int k;
+        for (k = 0; c->extra[k]; k++) if (!strcmp(c->extra[k], rel)) return BBF_OK;   /* exact top-level name only */
+    }
     if (i < 0) return bbf_err(err, BBF_E_VERIFY, "setup", "unexpected file not in the manifest: %s", rel);
     if (bbf_path_join(full, sizeof full, c->root, rel) != BBF_OK) return bbf_err(err, BBF_E_ARG, "setup", "path too long");
     if (bbf_sha256_file(full, sha, &bytes) != BBF_OK) return bbf_err(err, BBF_E_IO, "setup", "cannot read %s", rel);
@@ -178,12 +210,15 @@ static int verify_one(void *user, const char *rel, int is_dir, bbf_error *err) {
     return BBF_OK;
 }
 
-int st_verify_tree(const char *dir, const st_manifest *m, bbf_error *err) {
+int st_verify_tree(const char *dir, const st_manifest *m, bbf_error *err) { return st_verify_tree_ex(dir, m, NULL, err); }
+
+int st_verify_tree_ex(const char *dir, const st_manifest *m, const char *const *extra, bbf_error *err) {
     vctx c;
     int rc, i;
     if (!bbf_exists(dir)) return bbf_err(err, BBF_E_NOT_FOUND, "setup", "payload directory missing: %s", dir);
     c.root = dir;
     c.m = m;
+    c.extra = extra;
     c.seen = (unsigned char *)bbf_alloc((size_t)m->nfiles + 1);
     if (!c.seen) return bbf_err(err, BBF_E_INTERNAL, "setup", "out of memory");
     memset(c.seen, 0, (size_t)m->nfiles + 1);

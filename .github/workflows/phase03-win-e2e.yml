@@ -23,7 +23,7 @@ on:
   # workflow_dispatch needs the file on the default branch; until it is merged the run is triggered by the PR, or by a
   # push to the auxiliary probe branch (bounded R5 iterations without re-running every PR workflow)
   push:
-    branches: [phase03/int02-win-e2e-probe, phase03/integration-candidate, phase03/content-domain-int01, phase08/anl-i01-analytics-workspace]   # INT03: head-exact combined runs; PH08-ANL-I01 head-exact
+    branches: [phase03/int02-win-e2e-probe, phase03/integration-candidate, phase03/content-domain-int01, integration/brand-profile-int01, phase08/anl-i01-analytics-workspace]   # INT03: head-exact combined runs; PH08-ANL-I01 head-exact
   pull_request:
     branches: [phase03/integration]
     paths:

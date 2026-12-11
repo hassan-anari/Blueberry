@@ -683,7 +683,10 @@ static void stage_refresh(void) {
     if (!j) { cpy(g.save_block_key, sizeof g.save_block_key, "ss.reason.tombstoned"); return; }
     o = cJSON_Parse(j); bbf_free(j);
     cpy(g.content_stage, sizeof g.content_stage, js(cJSON_GetObjectItemCaseSensitive(o, "data"), "stage"));
-    if (cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(o, "deleted"))) cpy(g.save_block_key, sizeof g.save_block_key, "ss.reason.tombstoned");
+    /* I03 C-1 (executed U172): the storage envelope marks a tombstone with "deleted_at" (a time), not a boolean "deleted";
+     * the I02 check read a member that never exists, so a deleted content item was never blocked here */
+    if (cJSON_IsString(cJSON_GetObjectItemCaseSensitive(o, "deleted_at")) || cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(o, "deleted")))
+        cpy(g.save_block_key, sizeof g.save_block_key, "ss.reason.tombstoned");
     cJSON_Delete(o);
     if (!strcmp(g.content_stage, "published")) cpy(g.save_block_key, sizeof g.save_block_key, "ss.reason.published_content_protected");
     else if (!strcmp(g.content_stage, "scheduled")) cpy(g.save_block_key, sizeof g.save_block_key, "ss.reason.publication_active");
@@ -704,7 +707,7 @@ static char *tref_get(void *u, const char *doc, long long rev) {
     j = bbf_entity_get_json(store(), &c->sc, "document", doc, &e);
     o = j ? cJSON_Parse(j) : NULL;
     bbf_free(j);
-    if (o && (cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(o, "deleted")) || !cJSON_IsObject(cJSON_GetObjectItemCaseSensitive(o, "data")))) { cJSON_Delete(o); return NULL; }
+    if (o && (cJSON_IsString(cJSON_GetObjectItemCaseSensitive(o, "deleted_at")) || !cJSON_IsObject(cJSON_GetObjectItemCaseSensitive(o, "data")))) { cJSON_Delete(o); return NULL; }   /* a tombstoned part is missing */
     if (o && jll(o, "rev") != rev) {
         const cJSON *p; bbf_rev_ref ref; char *t;
         cJSON_Delete(o); o = NULL;

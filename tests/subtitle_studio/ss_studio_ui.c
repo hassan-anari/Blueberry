@@ -1149,12 +1149,12 @@ int main(int argc, char **argv) {
             go(0); tk_frames(g_sh, 4);
             STEP("U159c.refused_open_reason_shown_localized", found("ss.open_refused") && found(d->open_reason_key), "%s", d->open_reason_key);
             snap("SS40_source-tampered_en-dark_1600x1000");
-            {   char *src = cJSON_PrintUnformatted(cJSON_GetObjectItem(cJSON_Parse(mdoc0), "data")); char *qq = (char *)malloc(strlen(src ? src : "") * 2 + 300); size_t qi = 0; const char *c;
+            {   cJSON *m0 = cJSON_Parse(mdoc0); char *src = cJSON_PrintUnformatted(cJSON_GetObjectItem(m0, "data")); char *qq = (char *)malloc(strlen(src ? src : "") * 2 + 300); size_t qi = 0; const char *c;
                 /* put the exact original bytes back (the test's own connection; the product never writes a transcript) */
                 qi += (size_t)sprintf(qq, "UPDATE entity_head SET data='");
                 for (c = src ? src : ""; *c; c++) { if (*c == '\'') qq[qi++] = '\''; qq[qi++] = *c; }
                 sprintf(qq + qi, "' WHERE kind='document' AND id='%s'", hdoc);
-                sql_exec(ws, qq); free(qq); cJSON_free(src); }
+                sql_exec(ws, qq); free(qq); cJSON_free(src); cJSON_Delete(m0); }
             rs = bb_ss_open(hproj); settle(60);
             STEP("U159d.restored_document_opens_again", rs == BBF_OK && d->state == BB_SS_READY, "open %s %s", bbf_status_name(rs), d->ref_reason);
             bb_ss_close(); settle(30);
@@ -1347,7 +1347,7 @@ int main(int argc, char **argv) {
     }
 #else
     /* ---- I03 C (C-1, linked workspace; headless run only: the link is permanent and would change the Win32 captures) */
-    {   char *p0, *p1; long long f0[5], f1[5]; int st;
+    {   char *p0, *p1; long long f0[5], f1[5], approvals0 = 0; int st;
         /* a LINKED workspace (last: the link is not undone): a viewer role is refused (forbidden), an unconfirmed role is
          * refused (permission_unknown), approved shared content cannot be demoted by the client (linked_approval_unavailable) */
         {   bbf_error e7; char a_cid[37], a_pid[37], v_cid[37], v_pid[37];
@@ -1377,11 +1377,15 @@ int main(int argc, char **argv) {
             CHECK(bb_ss_open(a_pid) == BBF_OK); settle(120);
             bb_ss_set_font_size(d->font_size_px + 2); settle(60);
             SLEEP_MS(700); go(1); tk_frames(g_sh, 3);
-            p0 = entity(ws, &scope, a_pid); footprint(ws, f0);
+            p0 = entity(ws, &scope, a_pid); footprint(ws, f0); approvals0 = sql_count(ws, "SELECT count(*) FROM entity_head WHERE kind='approval'");
             st = bb_ss_save(); settle(30); tk_frames(g_sh, 3);
             footprint(ws, f1); p1 = entity(ws, &scope, a_pid);
-            STEP("U175.linked_approved_content_save_refused_linked_approval_unavailable", st != BBF_OK && !strcmp(d->save_reason_key, "ss.reason.linked_approval_unavailable") && found("ss.reason.linked_approval_unavailable") &&
-                 p0 && p1 && !strcmp(p0, p1) && f1[1] == f0[1], "save %s reason %s (%s)", bbf_status_name(st), d->save_reason_key, d->err);
+            /* linked_approval_unavailable is the storage's answer to a client APPROVAL on a linked store (bb_stg_policy.c);
+             * the Studio never approves: its deliverable edit of approved shared content is a demotion, which the
+             * policy allows (approval_revoked_or_edited), and no approval entity is written by the client */
+            STEP("U175.linked_approved_content_edit_demotes_to_review_no_client_approval", st == BBF_OK && d->save_demoted && !strcmp(d->content_stage, "review") &&
+                 sql_count(ws, "SELECT count(*) FROM entity_head WHERE kind='approval'") == approvals0 && found("ss.stage.demoted"),
+                 "save %s demoted %d stage %s approvals %lld->%lld", bbf_status_name(st), d->save_demoted, d->content_stage, approvals0, sql_count(ws, "SELECT count(*) FROM entity_head WHERE kind='approval'"));
             snap("SS41_linked-approval_en-dark_1600x1000");
             bbf_free(p0); bbf_free(p1); }
         bb_ss_close(); settle(30); }

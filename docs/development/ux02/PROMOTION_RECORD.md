@@ -1,4 +1,8 @@
-# BB-UX02 — READY-FOR-SHARED-UX-FOUNDATION-PROMOTION
+# BB-UX02 — SHARED-UX-FOUNDATION-INTEGRATED
+
+> Integrated by BB-UX02-INT01 (section *Integration — BB-UX02-INT01* at the end). The self-verification record below is kept as history.
+
+## History: READY-FOR-SHARED-UX-FOUNDATION-PROMOTION
 
 Recorded 2026-12-11T03:25+03:30. Branch `ux/ux02-shared-foundation`, Draft PR #109 into `phase03/integration`.
 Self-verification by BB-UX02. Independent acceptance, merge and activation are separate and not performed here.
@@ -64,3 +68,73 @@ load in the sandbox), content, content_bounds, workspace, loading, motion, icons
 ## Verdict
 **READY-FOR-SHARED-UX-FOUNDATION-PROMOTION** — the shared foundation is complete for its finite scope. Remaining items
 are feature-owner adoption in their own branches and the owner decisions listed above.
+
+## Integration — BB-UX02-INT01 (G-1)
+
+Recorded Fri 2026-12-11 (UTC+03:30). Basis: FINAL-SHARED-UX-FOUNDATION-VERDICT (BB-UX02-QA01, PR #109) — foundation
+ACCEPTED, conditional only on G-1. No foundation implementation reopened; no feature redesign, contract admission,
+production activation or merge to `main`.
+
+### Identities
+| Item | SHA |
+|---|---|
+| Promoted baseline before (unchanged, re-checked with `git ls-remote` immediately before promotion) | `07efc78e0d7be1c0dbd6c9ae888a927cd960dd91` |
+| PR #109 executable / records head | `bfe92ae3` / `78a8c23f5b37da8a78acb6ddaccb7a363b3d776f` |
+| **Combined candidate = promoted `phase03/integration`** | **`48edf0f5ab469bc21d915116a863760da8808c48`** (parents `07efc78e`, `78a8c23f`; no history rewritten) |
+| Candidate branches | `integration/ux02-shared-ux-int01`, `phase03/integration-candidate` (both at `48edf0f5`) |
+
+Promotion: `phase03/integration` fast-forwarded `07efc78e → 48edf0f5` (`force: false`). This record is a docs-only
+`[skip ci]` commit on top, as with the W02-INT01 promotion record (`3e549f73`).
+
+### Conflict resolution (add-only, both sides kept)
+- `src/ui/CMakeLists.txt`: `bb_ui` sources keep Calendar `bb_shell_calendar.c bb_calendar.c` and add `bb_ui_kit.c`.
+- `src/ui/bb_shell.c`: keep `#include "bb_shell_calendar.h"` and add `#include "bb_ui_kit.h"`.
+- `assets/i18n/{en,fa}.json`, `bb_shell_settings.c`, `tests/ui/CMakeLists.txt`: auto-merged. Diff vs `07efc78e` touches no Calendar file.
+
+### Calendar preservation
+Calendar sub-nav/header hooks in the top bar are unchanged; page crumbs only replace the subtitle when a page sets
+`bb_shell_context` (Calendar does not); the editor rail applies only to DIR-03 / SUB-02. CI on the exact candidate:
+`phase03-w03a-calendar` 48685959194 success — `test_ui_calendar` 268/0, `test_ui_calendar_pref` 208/0,
+`test_ui_calendar_lifetime` 60/0 (CAL-L01…L06) under AddressSanitizer (artifact `blueberry-w03a-calendar-asan-1` 16473398794);
+W03-A window captures 68 (CAL06 before/after, Jalali/Gregorian × month/week/list, restart) with UIA walks PASS.
+Existing sanitizer classifications unchanged (no new suppression, no reclassification).
+
+### Required gates — exact head `48edf0f5` (event push / workflow_dispatch on `phase03/integration-candidate`)
+| Workflow | Run | Result |
+|---|---|---|
+| phase03-build | 48685959281 | success — Windows release / debug-asserts / stubs, 155/155 ctest (release) |
+| phase03-win-e2e | 48685959380 | success — `test_e2e_backend` 111/0 (17 steps), `test_e2e_ui` 81/0 |
+| phase03-e2e | 48685959279 | success |
+| qa-phase03-backend-validation | 48685958535 | success (workflow_dispatch, ref `phase03/integration-candidate` = `48edf0f5`) |
+| contracts-v1 | 48685959270 | success |
+| server-ci | 48685959405 | success |
+Additional on the same head: phase03-w03a-calendar 48685959194 success; phase03-cr002-linux 48685959355 (see final report).
+
+Windows self-test (release evidence): **screenshots 43/43, UIA walks 13/13** (HOME-01 EN/FA, SET-01 EN/FA, LIB-01, DIR-03,
+OV-03, SET-02, SET-05 FA, AUTH-03, AUTH-01, PLAN-01, PLAN-04 — all `named == focusable`, PASS), plus W01 10/10, W03-A 16/16
+and CAL06 window runs; 235 populated PNG captures (none < 20 KB) incl. UX02 crumbs / rail / kit / sheet / SET-05 footer / SET-02 title.
+
+Artifacts (kept separate):
+- Runnable: `blueberry-ph03-win64-48edf0f5ab46` 16474967060 — zip sha256 `e3bb63df2a9840da27c86f7a311889976c85295c6b98ee029dae57ee84aef9c5`,
+  `blueberry.exe` sha256 `5e56d51fee5dde6d17b49d613b6a0629ec769e40e3593a220d2732bb5a24f881`; `--version` reports source `48edf0f5ab469bc21d915116a863760da8808c48`.
+- Evidence: `blueberry-ph03-evidence-release-1` 16475086875, `blueberry-ph03-evidence-debug-asserts-1` 16474898003,
+  `blueberry-ph03-evidence-stubs-1` 16474570910, `phase03-win-e2e-evidence` 16474797103, `phase03-e2e-evidence` 16473444410,
+  Calendar `blueberry-w03a-evidence-release-1` 16473159468, `blueberry-w03a-calendar-asan-1` 16473398794.
+
+### Observations carried (non-blocking, not fixed in this promotion)
+| Id | Observation | Owner / when |
+|---|---|---|
+| O-1 | `bb_looks_like_id` misses all-letter hex ids (e.g. `deadbeefcafe`; digits ≥ 2 rule). Test helper only. | UX, tighten later |
+| O-2 | `bb_timeline_track` silently skips overlapping blocks ("caller splits tracks"). | Subtitle #93, Director #86 must split tracks |
+| O-3 | Crumb navigation fires inside the top bar mid-frame; harmless now. | Recheck when #86 / #93 adopt crumbs |
+| O-4 | Calendar keeps its own `CAL_MONTH_MIN_W/H` (values equal to `bb_layout_calendar_month_fits`); #87 handoff row partly obsolete. | Calendar may adopt later |
+| O-5 | PR #109 base_sha `3e549f73` and handoff base `ac7f57bf` were stale vs `07efc78e`. | Closed by this integration (new base `48edf0f5`) |
+| L-1 | **Capability-notice accessibility naming** (Director PH05-DS-QA03): `bb_capability_notice` ends with `bb_a11y(sh, 0, CUI_A11Y_TEXT, title, …)`; id 0 annotates the previously id'd component, so the notice title can rename the preceding control (renamed DIR-03 header Save). #86 works around it with an id'd anchor (`ds_notice`). Same pattern to check in `bb_region_unavailable`. | UX kit follow-up; consumers keep the anchor until fixed |
+| L-2 | **Portrait thumbnail limitation**: `bb_thumb_tile` clamps 9:16 frames to 1.2:1 (`fh = fw * 1.2f`), so it cannot show a 9:16 shot truthfully (DM2); #86 uses its own uncropped 9:16 card. Requested: uncropped 9:16 option with fixed tile height. | UX kit follow-up; Director / Subtitle adopt |
+| L-3 | S-07 rail overlap: this foundation's `sidebar_collapsed_now` (DIR-03) and #86's per-frame `editor_rail` — integration of #86 needs one mechanism (QA03-F2). | Director #86 at its own integration |
+
+### Preserved
+Feature adoption obligations in `SHARED_UI_HANDOFF.md` §2 remain open in owners' branches (#108, #86, #93, #101, #103, #110, #67;
+Markdown/chat bidi stays #67). UX-P01…UX-P09 remain owner proposals, not applied.
+
+**Verdict: SHARED-UX-FOUNDATION-INTEGRATED** at `phase03/integration` `48edf0f5ab469bc21d915116a863760da8808c48`.

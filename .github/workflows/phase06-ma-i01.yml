@@ -10,7 +10,8 @@ name: phase06-ma-i01
 
 on:
   push:
-    branches: [ph06-ma-i01-media-workflow]
+    # PH06-MA-I03: the dependent draft candidate branch (shared transcript contract adaptation) runs the same gates
+    branches: [ph06-ma-i01-media-workflow, ph06-ma-i03-transcript-contract]
   workflow_dispatch:
 
 concurrency:
@@ -55,10 +56,59 @@ jobs:
           ! grep -E "bb_media_(core|run)" build-off/build.ninja
           ! grep -q engineering_media_workflow build-off/stage/Blueberry/BUILD_CONFIG.txt
           ctest --test-dir build-off --output-on-failure -LE heavy -j4 2>&1 | tee ev/ctest_off.txt
+      - name: "PH06-MA-I03: shared transcript conformance (Media suite + fixtures current + producer checkpoint vs the reference model)"
+        run: |
+          set -eo pipefail
+          python3 -m venv .venv
+          .venv/bin/pip install -q --disable-pip-version-check --no-deps --require-hashes --only-binary=:all: -r tools/contracts/requirements.txt
+          .venv/bin/python tools/contracts/gen_transcript_conformance.py --check | tee ev/transcript_fixtures_check.txt
+          mkdir -p ev/i03 && (cd ev/i03 && ../../build/ma_conformance --dump checkpoint) 2>&1 | tee ev/ma_conformance.txt
+          grep -q "checkpoint=ok" ev/ma_conformance.txt
+          .venv/bin/python tests/media_workflow/check_checkpoint.py ev/i03/checkpoint 2>&1 | tee ev/checkpoint_reference.txt
+          (cd ev/i03 && ../../build/ma_tx_test) 2>&1 | tee ev/ma_tx_test.txt
+          rm -rf "ev/i03/stg "*   # scratch workspaces of the suites (the dump stays)
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
         if: always()
         with:
           name: ph06-ma-i01-linux-evidence
+          path: ev
+
+  linux-sanitizers:
+    name: "PH06-MA-I03: Media transcript producer/verifier under ASan+UBSan (Linux x64 gcc, Debug, asserts)"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+      - name: Build ma_core_test, ma_conformance, ma_tx_test with -fsanitize=address,undefined and run them (sanitizer reports fatal)
+        env:
+          ASAN_OPTIONS: detect_leaks=1:abort_on_error=1:strict_string_checks=1
+          UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
+        run: |
+          set -eo pipefail
+          sudo apt-get install -y -q ninja-build >/dev/null
+          mkdir -p ev
+          echo "source_sha=$(git rev-parse HEAD) run=${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" | tee ev/run.txt
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBB_FETCH_DEPS=ON -DBB_BUILD_TESTS=ON -DBB_WERROR=ON -DBB_ASSERTS=ON -DBB_ENG_MEDIA_WORKFLOW=ON \
+            -DCMAKE_C_FLAGS="-fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer" \
+            -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined" > ev/configure.txt
+          cmake --build build -j4 --target ma_core_test ma_conformance ma_tx_test 2>&1 | tee ev/build.txt
+          # run directly (no ctest per-test TIMEOUT under the sanitizer slowdown); each must exit 0 with its PASS line
+          mkdir -p ev/run && cd ev/run
+          set +e
+          for t in ma_core_test ma_conformance ma_tx_test; do
+            echo "=== $t" | tee -a ../sanitizers.txt
+            s0=$SECONDS; ../../build/$t >> ../sanitizers.txt 2>&1; r=$?
+            echo "=== $t exit $r, $((SECONDS - s0)) s" | tee -a ../sanitizers.txt
+          done
+          set -e
+          cd ../.. && rm -rf ev/run
+          tail -n 40 ev/sanitizers.txt
+          ! grep -E "ERROR: AddressSanitizer|runtime error:|ERROR: LeakSanitizer" ev/sanitizers.txt
+          test "$(grep -cE '^PASS (ma_core_test|ma_conformance|ma_tx_test):' ev/sanitizers.txt)" = 3
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: ph06-ma-i03-linux-sanitizers-evidence
           path: ev
 
   ma06-kit:
@@ -242,6 +292,14 @@ jobs:
         run: |
           set -eo pipefail
           ctest --test-dir build -R ma_core_test --output-on-failure -V 2>&1 | tee ev/ma_core_test.txt
+      - name: "PH06-MA-I03: ma_conformance (shared transcript fixtures + producer checkpoint) and ma_tx_test (atomic part set) on Windows"
+        if: always()
+        run: |
+          set -eo pipefail
+          mkdir -p ev/i03
+          (cd ev/i03 && ../../build/ma_conformance.exe) 2>&1 | tee ev/ma_conformance.txt
+          (cd ev/i03 && ../../build/ma_tx_test.exe) 2>&1 | tee ev/ma_tx_test.txt
+          rm -rf ev/i03
       - name: ma_func (real package manager + exact issued bytes + host jobs + engines + persisted records)
         if: always()
         run: |
@@ -252,6 +310,7 @@ jobs:
           e=${PIPESTATUS[0]}
           if [ -f la/Blueberry/handoff.path ]; then cp "$(cat la/Blueberry/handoff.path)" ev/handoff.transcript.json; fi
           if [ -f la/Blueberry/handoff_long.path ]; then cp "$(cat la/Blueberry/handoff_long.path)" ev/handoff_long.transcript.json; fi
+          if [ -f la/Blueberry/handoff_long_ref.path ]; then cp "$(cat la/Blueberry/handoff_long_ref.path)" ev/handoff_long.transcript_ref.json; fi
           rm -f "la/Blueberry/large import"*.bin   # 1 GiB test inputs of F10 (never uploaded)
           exit $e
       - name: "MA-08: populated REAL product windows (blueberry.exe, Win32 backend) on the data root ma_func made: EN/FA x Light/Dark x 1600x1000 + 1280x720, UIA walks"
@@ -319,7 +378,7 @@ jobs:
           ../combo-build/ma_ss_handoff.exe "$(cygpath -m "$PWD/ma06root")" "$(cygpath -m "$PWD/ma06kit")" "$(cygpath -m "$PWD/ghfx")" \
             integrations/media_asr/tests/pins.json "$(cygpath -m "$PWD/issued/media")" "$(cygpath -m "$PWD/asrdist")" 2>&1 | tee ev/ma06/ma_ss_handoff.txt
           r=${PIPESTATUS[0]}
-          cp ma06root/ma_ss.json ma06root/ma_ss_findings.txt ev/ma06/ 2>/dev/null
+          cp ma06root/ma_ss.json ma06root/ma_ss_findings.txt ma06root/handoff_long.transcript_ref.json ev/ma06/ 2>/dev/null
           echo "ma_ss_handoff_exit=$r" | tee -a ev/ma06/ma_ss_handoff.txt
           exit $r
       - name: Shared regression (ctest, heavy excluded)

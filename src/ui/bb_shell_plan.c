@@ -646,7 +646,7 @@ static void blocked_panel(bb_shell *sh) {
         cui_push_id(ui, idk);
         cui_row(ui, .width = CUI_FILL, .gap = 8, .align = CUI_ALIGN_CENTER) {
             cui_icon(ui, CUI_ICON_CALENDAR, 15, bb_c(sh, BB_ROLE_WARNING));
-            cui_column(ui, .width = CUI_FILL, .gap = 2) {
+            cui_column(ui, .width = CUI_FILL, .gap = 2, .id = "blkinfo") {
                 cui_text(ui, r, .size = 13, .color = bb_c(sh, BB_ROLE_TEXT));
                 cui_row(ui, .gap = 6, .align = CUI_ALIGN_CENTER) {
                     cui_badge(ui, blk_label(sh, b), .tone = CUI_TONE_WARNING, .size = CUI_SIZE_SM);
@@ -659,7 +659,7 @@ static void blocked_panel(bb_shell *sh) {
         {
             char val[300];
             pb_fmt(val, sizeof val, "%s %s", blk_label(sh, b), b->note);
-            bb_a11y(sh, 0, CUI_A11Y_TEXT, r, val, 0u);
+            bb_a11y(sh, cui_make_id(ui, "blkinfo"), CUI_A11Y_TEXT, r, val, 0u);
         }
         cui_pop_id(ui);
     }
@@ -745,11 +745,14 @@ static void row_view(bb_shell *sh, pb_view *v, int i, int writable) {
                                 .direction = CUI_DIRECTION_AUTO);
                 cui_badge(ui, badge, .tone = tone, .size = CUI_SIZE_SM, .icon = r->kind == BB_ROW_UNCHANGED ? CUI_ICON_LOCK : NULL);
             }
-            cui_text(ui, reason, .size = 12, .color = bb_c(sh, r->kind == BB_ROW_CONFLICT ? BB_ROLE_WARNING : BB_ROLE_TEXT_MUTED), .width = CUI_FILL);
+            cui_column(ui, .width = CUI_FILL, .id = "reason") {
+                cui_text(ui, reason, .size = 12, .color = bb_c(sh, r->kind == BB_ROW_CONFLICT ? BB_ROLE_WARNING : BB_ROLE_TEXT_MUTED), .width = CUI_FILL);
+            }
         }
         cui_text(ui, when, .size = 12.5f, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY), .nowrap = true);
     }
-    bb_a11y(sh, 0, CUI_A11Y_TEXT, reason, r->content_id[0] ? r->content_id : "", 0u);
+    /* by the reason line's own id: an id-0 note here landed on whatever widget came last (W06 1280 a11y defect) */
+    bb_a11y(sh, cui_make_id(ui, "reason"), CUI_A11Y_TEXT, reason, r->content_id[0] ? r->content_id : "", 0u);
     cui_pop_id(ui);
 }
 static void proposed_panel(bb_shell *sh, int writable) {
@@ -760,7 +763,7 @@ static void proposed_panel(bb_shell *sh, int writable) {
     counts(v, &nn, &nu, &nc, &ns);
     cui_column_begin(ui, &(cui_box){ .id = "pb-proposed", .bg = bb_c(sh, BB_ROLE_SURFACE), .border = 1, .border_color = bb_c(sh, BB_ROLE_BORDER),
                                      .radius = 12, .pad = 16, .gap = 6, .width = CUI_FILL });
-    cui_row(ui, .width = CUI_FILL, .gap = 8, .align = CUI_ALIGN_CENTER, .wrap = true) {
+    cui_row(ui, .width = CUI_FILL, .gap = 8, .align = CUI_ALIGN_CENTER, .wrap = true, .id = "pb-prop-head") {
         cui_text(ui, bb_t(sh, "pb.proposed"), .font = sh->f_semibold, .size = 16.5f, .color = bb_c(sh, BB_ROLE_TEXT));
         inum(sh, nn, a, sizeof a); tpl2(l, sizeof l, bb_t(sh, "pb.n_new"), a, NULL); cui_badge(ui, l, .tone = CUI_TONE_INFO, .size = CUI_SIZE_SM);
         inum(sh, nu, a, sizeof a); tpl2(l, sizeof l, bb_t(sh, "pb.n_unchanged"), a, NULL); cui_badge(ui, l, .tone = CUI_TONE_NEUTRAL, .size = CUI_SIZE_SM);
@@ -775,7 +778,7 @@ static void proposed_panel(bb_shell *sh, int writable) {
         char sum[300], b1[32], b2[32], b3[32];
         inum(sh, nn, b1, sizeof b1); inum(sh, nu, b2, sizeof b2); inum(sh, nc, b3, sizeof b3);
         pb_fmt(sum, sizeof sum, "%s %s, %s %s, %s %s", b1, bb_t(sh, "pb.badge.new"), b2, bb_t(sh, "pb.badge.unchanged"), b3, bb_t(sh, "pb.badge.conflict"));
-        bb_a11y(sh, 0, CUI_A11Y_TEXT, bb_t(sh, "pb.proposed"), sum, 0u);
+        bb_a11y(sh, cui_make_id(ui, "pb-prop-head"), CUI_A11Y_TEXT, bb_t(sh, "pb.proposed"), sum, 0u);
     }
     if (bb_plan_validate(&v->set) != BB_PV_OK)
         bb_status_line(sh, "circle-alert", BB_ROLE_ERROR, bb_t(sh, pv_key(bb_plan_validate(&v->set))));
@@ -783,7 +786,7 @@ static void proposed_panel(bb_shell *sh, int writable) {
     for (i = 0; i < v->nrows; i++) {
         int w = (v->rows[i].slot - v->set.start) / 7;
         if (w != week) {
-            char wn[32], r[160], h[220];
+            char wn[32], r[160], h[220], wid[24];
             int ws = v->set.start + w * 7, we = ws + 6 > v->set.end ? v->set.end : ws + 6;
             week = w;
             inum(sh, w + 1, wn, sizeof wn);
@@ -794,9 +797,12 @@ static void proposed_panel(bb_shell *sh, int writable) {
                 tpl2(r, sizeof r, bb_t(sh, "pb.range"), x, y);
             }
             tpl2(h, sizeof h, bb_t(sh, "pb.week_n"), wn, r);
+            pb_fmt(wid, sizeof wid, "pb-wk%d", w);
             cui_gap(ui, 4);
-            cui_text(ui, h, .font = sh->f_medium, .size = 13, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY));
-            bb_a11y(sh, 0, CUI_A11Y_HEADING, h, "", 0u);
+            cui_row(ui, .width = CUI_FILL, .id = wid) {
+                cui_text(ui, h, .font = sh->f_medium, .size = 13, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY));
+            }
+            bb_a11y(sh, cui_make_id(ui, wid), CUI_A11Y_HEADING, h, "", 0u);
         }
         row_view(sh, v, i, writable);
     }

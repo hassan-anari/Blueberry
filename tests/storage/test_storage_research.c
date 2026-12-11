@@ -24,6 +24,7 @@
 #include "bb_storage_sync.h"
 #include "bb_stg_policy.h"
 #include "bb_stg_json.h"
+#include "bbf/bbf_platform.h"   /* bbf_thread_start: two-handle race (C-1) */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -63,19 +64,44 @@ static int mk(bbf_store *s, const bbf_scope *sc, const char *kind, const char *d
 
 /* ------------------------------------------------------------------ RS-I key vectors (pure) */
 static void test_keys(void) {
+    /* PH04-DISC-INT01 C-2: only established equivalences merge (INTERFACE_DELTA.md §3) */
     static const char *const v[][2] = {
-        { "https://www.instagram.com/reel/ABC123/?igsh=xyz", "instagram.com/reel/ABC123" },
-        { "http://instagram.com/reel/ABC123", "instagram.com/reel/ABC123" },
-        { "HTTPS://WWW.Instagram.COM/reel/ABC123/#comments", "instagram.com/reel/ABC123" },
-        { "  https://m.example-news.ir:443/a/b/?utm_source=x&id=7&fbclid=q  ", "example-news.ir/a/b?id=7" },
-        { "https://example.com/", "example.com" },
-        { "https://example.com/p%c3%a9", "example.com/p%C3%A9" },
-        { "https://example.com:8080/x", "example.com:8080/x" },
-        { "https://example.com/\xd8\xb3\xd9\x81\xd8\xb1", "example.com/\xd8\xb3\xd9\x81\xd8\xb1" },   /* IRI path kept verbatim */
-        { "https://example.com/x?b=2&a=1", "example.com/x?b=2&a=1" },                              /* order kept */
+        /* named platform: https, www. / m., share tags, fragment, one trailing slash */
+        { "https://www.instagram.com/reel/ABC123/?igsh=xyz", "https://instagram.com/reel/ABC123" },
+        { "http://instagram.com/reel/ABC123", "https://instagram.com/reel/ABC123" },
+        { "HTTPS://WWW.Instagram.COM/reel/ABC123/#comments", "https://instagram.com/reel/ABC123" },
+        { "https://m.youtube.com/watch?v=Q1&si=abc", "https://youtube.com/watch?v=Q1" },
+        { "https://youtu.be/Q1?si=abc", "https://youtu.be/Q1" },
+        /* any host: RFC 3986 + universal campaign tags only */
+        { "  https://m.example-news.ir:443/a/b/?utm_source=x&id=7&fbclid=q  ", "https://m.example-news.ir/a/b/?id=7" },
+        { "https://example.com/", "https://example.com/" },
+        { "https://example.com", "https://example.com/" },
+        { "https://example.com/p%c3%a9", "https://example.com/p%C3%A9" },
+        { "https://example.com:8080/x", "https://example.com:8080/x" },
+        { "https://example.com/\xd8\xb3\xd9\x81\xd8\xb1", "https://example.com/\xd8\xb3\xd9\x81\xd8\xb1" },   /* IRI path kept verbatim */
+        { "https://example.com/x?b=2&a=1", "https://example.com/x?b=2&a=1" },                              /* order kept */
+        { "https://site.ir/#/post/1", "https://site.ir/#/post/1" },                                        /* hash route kept */
+        { "https://site.ir/page#:~:text=hello", "https://site.ir/page" },                                  /* text directive */
+        { "https://site.ir/page#", "https://site.ir/page" },
+        { "https://example.com/x?si=keep", "https://example.com/x?si=keep" },                              /* si only where established */
+        { "http://example.com:443/x", "http://example.com:443/x" },                                        /* other scheme's port kept */
+        { "http://example.com:80/x", "http://example.com/x" },
+        { "https://m.me/page", "https://m.me/page" },                                                      /* m. kept off-platform */
+        { "https://www.example.com/x", "https://www.example.com/x" },                                      /* www. kept off-platform */
+        { "https://[2001:DB8::1]:8443/x", "https://[2001:db8::1]:8443/x" },                                /* IPv6 literal */
+    };
+    /* pairs that must NOT share a key (C-2 false equivalences) */
+    static const char *const apart[][2] = {
+        { "https://site.ir/#/post/1", "https://site.ir/#/post/2" },
+        { "http://example.com/x", "https://example.com/x" },
+        { "http://h.ir:443/", "https://h.ir/" },
+        { "https://m.me/", "https://me/" },
+        { "https://example.com/a/", "https://example.com/a" },
+        { "https://example.com/x?si=1", "https://example.com/x?si=2" },
     };
     static const char *const bad[] = { "", "   ", "ftp://example.com/x", "javascript:alert(1)", "https://user:pw@example.com/x",
-                                       "https://exa mple.com", "https://", "https:///x", "example.com/x", "https://example.com:8a/x", NULL };
+                                       "https://exa mple.com", "https://", "https:///x", "example.com/x", "https://example.com:8a/x",
+                                       "https://[2001:db8::1", "https://[zz::1]/", "https://[]/", NULL };
     char k[BBF_RESEARCH_KEY_MAX];
     bbf_error e;
     size_t i;
@@ -86,6 +112,10 @@ static void test_keys(void) {
     }
     for (i = 0; bad[i]; i++) {
         CHECK(bbf_research_source_key(bad[i], k, &e) == BBF_E_ARG && k[0] == 0);
+    }
+    for (i = 0; i < sizeof apart / sizeof apart[0]; i++) {
+        char k2[BBF_RESEARCH_KEY_MAX];
+        CHECK(bbf_research_source_key(apart[i][0], k, &e) == BBF_OK && bbf_research_source_key(apart[i][1], k2, &e) == BBF_OK && strcmp(k, k2) != 0);
     }
     CHECK(bbf_research_source_key(NULL, k, &e) == BBF_E_ARG);
     {   /* longer than 2048 bytes */
@@ -253,7 +283,7 @@ static void test_core(stg_env *v) {
     CHECK(bbf_research_delete(s, &s1, "research_source", src, rsrc.rev, rsrc.sha256, &e) == BBF_OK);
     CHECK(bbf_research_update(s, &s1, "research_source", src, rsrc.rev + 1, BB_JCS_NULL_SHA256, SRC_A, &out, &e) == BBF_E_STATE);
     j = bbf_research_get_json(s, &s1, "research_source", src, &e);
-    CHECK(stg_contains(j, "\"deleted_at\":\"") && stg_contains(j, "\"data\":null") && stg_contains(j, "\"identity_key\":\"instagram.com/reel/ABC123\""));
+    CHECK(stg_contains(j, "\"deleted_at\":\"") && stg_contains(j, "\"data\":null") && stg_contains(j, "\"identity_key\":\"https://instagram.com/reel/ABC123\""));
     bbf_free(j);
     j = bbf_research_get_json(s, &s1, "research_finding", fnd, &e);
     CHECK(stg_contains(j, src));
@@ -637,6 +667,213 @@ static void test_migration_rollback(stg_env *v) {
     }
 }
 
+/* ------------------------------------------------------------------ C-1 concurrent duplicate-source creation
+ * Two threads, each with its OWN store handle (own SQLite connection, own workspace lock share), create the same
+ * source at the same moment. BEGIN IMMEDIATE serialises them across connections: exactly one OK, the other CONFLICT
+ * carrying the winner's id in out_id; one live source per key; repeated over fresh URLs to vary the interleaving. */
+typedef struct race_arm {
+    stg_env *v;
+    const char *ws, *brand;
+    char data[300];
+    volatile int *ready, *go;
+    int open_rc, rc;
+    char id[37];
+} race_arm;
+static void race_main(void *u) {
+    race_arm *a = (race_arm *)u;
+    bbf_error e;
+    bbf_scope sc;
+    bbf_rev_ref r = ref0();
+    bbf_store *s = bbf_store_open(&a->v->cfg, a->ws, &e);
+    a->id[0] = 0;
+    a->open_rc = (!s || bbf_scope_for(s, a->brand, &sc, &e)) ? 1 : 0;
+    (*a->ready)++;
+    while (!*a->go) { }
+    a->rc = a->open_rc ? -100 : bbf_research_create(s, &sc, "research_source", a->data, a->id, &r, &e);
+    if (s) bbf_store_close(s);
+}
+static void test_race(stg_env *v) {
+    char ws[37], b1[37];
+    bbf_scope s1;
+    int round, ok_rounds = 0;
+    bbf_store *s = fresh(v, "research race", ws, b1, &s1);
+    if (!s) { CHECK(0); return; }
+    for (round = 0; round < 12; round++) {
+        volatile int ready = 0, go = 0;
+        race_arm a[2];
+        bbf_thread *t[2];
+        int k, winner = -1, loser = -1;
+        memset(a, 0, sizeof a);
+        for (k = 0; k < 2; k++) {
+            a[k].v = v; a[k].ws = ws; a[k].brand = b1; a[k].ready = &ready; a[k].go = &go;
+            /* the same page in two spellings: both derive one key */
+            snprintf(a[k].data, sizeof a[k].data,
+                     "{\"url\":\"%s://instagram.com/reel/RACE%02d%s\",\"label\":\"arm %d\",\"basis\":\"user_provided\",\"media_type\":\"reel\",\"availability\":\"not_checked\",\"verification\":\"unverified\"}",
+                     k ? "http" : "https", round, k ? "/?igsh=x" : "", k);
+        }
+        t[0] = bbf_thread_start(race_main, &a[0]);
+        t[1] = bbf_thread_start(race_main, &a[1]);
+        CHECK(t[0] && t[1]);
+        if (!t[0] || !t[1]) { if (t[0]) { go = 1; bbf_thread_join(t[0]); } if (t[1]) { go = 1; bbf_thread_join(t[1]); } break; }
+        while (ready < 2) bbf_sleep_ms(1);
+        go = 1;
+        bbf_thread_join(t[0]);
+        bbf_thread_join(t[1]);
+        CHECK(a[0].open_rc == 0 && a[1].open_rc == 0);
+        for (k = 0; k < 2; k++) {
+            if (a[k].rc == BBF_OK) winner = k;
+            else if (a[k].rc == BBF_E_CONFLICT) loser = k;
+        }
+        CHECK(winner >= 0 && loser >= 0 && winner != loser);
+        if (winner >= 0 && loser >= 0 && winner != loser) {
+            CHECK(a[winner].id[0] && !strcmp(a[loser].id, a[winner].id));   /* the loser is told which source it duplicates */
+            {
+                char q[200];
+                snprintf(q, sizeof q, "SELECT count(*) FROM research_head WHERE kind='research_source' AND deleted_ms IS NULL AND identity_key='https://instagram.com/reel/RACE%02d'", round);
+                CHECK(stg_sql_int(s, q) == 1);
+            }
+            ok_rounds++;
+        } else printf("  race round %d: rc %d / %d\n", round, a[0].rc, a[1].rc);
+    }
+    CHECK(stg_sql_int(s, "SELECT count(*) FROM research_revision WHERE kind='research_source'") == ok_rounds);   /* no extra revision */
+    printf("RS-X race: %d/12 rounds exactly one OK and one CONFLICT with the winner's id; one live source per key\n", ok_rounds);
+    bbf_store_close(s);
+}
+
+/* ------------------------------------------------------------------ B-2 restore consequence, both directions
+ * Restoring the pre-migration backup returns the WHOLE workspace database to the instant of that backup: every write
+ * after the 9 -> 10 upgrade is reverted, research or not (a brief written by the Discovery handoff, a content edit, a
+ * new content item, research records). The replaced database is kept as a verified pre-restore snapshot; restoring
+ * that snapshot brings the post-upgrade state back exactly. */
+typedef struct bk_find { const char *prefix; char name[300]; int n; } bk_find;
+static void bk_cb(const char *name, int is_dir, void *u) {
+    bk_find *f = (bk_find *)u;
+    if (!is_dir && !strncmp(name, f->prefix, strlen(f->prefix))) {
+        f->n++;
+        if (strcmp(name, f->name) > 0) bbf_strlcpy(f->name, name, sizeof f->name);   /* newest by timestamp name */
+    }
+}
+static int newest_backup(stg_env *v, const char *ws, const char *prefix, char *out, size_t cap) {
+    char d[BB_STG_PATH_MAX];
+    bk_find f;
+    memset(&f, 0, sizeof f);
+    f.prefix = prefix;
+    bb_stg_join(d, sizeof d, v->backups, ws);
+    bb_stg_list_dir(d, bk_cb, &f);
+    if (!f.name[0] || bb_stg_join(out, cap, d, f.name)) { out[0] = 0; return 0; }
+    return f.n;
+}
+static void test_restore_consequence(stg_env *v) {
+    bbf_error e;
+    char ws[37], b1[37], c1[37], c2[37], br[37], sess[37], src[37], pre[BB_STG_PATH_MAX], snap[BB_STG_PATH_MAX], brief[600];
+    char *sha_brief = NULL, *sha_c1 = NULL;
+    bbf_scope s1;
+    bbf_store *s;
+    bb_rev_ref r1, r2, rb, rc2;
+    bb_stg_test_set_target_schema(9);
+    s = fresh(v, "research restore consequence", ws, b1, &s1);
+    bb_stg_test_set_target_schema(0);
+    if (!s) { CHECK(0); return; }
+    CHECK(bb_entity_create(s, &s1, "content_item", NULL, "{\"title\":\"before upgrade\",\"stage\":\"draft\"}", c1, &r1, NULL, &e) == BBF_OK);
+    bbf_store_close(s);
+    s = bbf_store_open(&v->cfg, ws, &e);   /* 9 -> 10: the engine writes and verifies pre-migration-v9-to-v10-*.db */
+    CHECK(s && bbf_store_schema_version(s) == 10);
+    if (!s) return;
+    stg_scope(s, b1, &s1);
+    /* post-upgrade writes, research and non-research */
+    CHECK(mk(s, &s1, "research_source", "{\"url\":\"https://instagram.com/reel/RESTORE1\",\"label\":\"kept or not\",\"basis\":\"user_provided\",\"media_type\":\"reel\",\"availability\":\"not_checked\",\"verification\":\"unverified\"}", src, NULL) == BBF_OK);
+    CHECK(mk(s, &s1, "research_session", "{\"title\":\"after upgrade\",\"status\":\"open\"}", sess, NULL) == BBF_OK);
+    snprintf(brief, sizeof brief, "{\"content_id\":\"%s\",\"topic\":\"forest silence\",\"hook\":\"Opens with no speech for 3 s.\","
+             "\"references\":[{\"label\":\"kept or not\",\"url\":\"https://instagram.com/reel/RESTORE1\"}]}", c1);
+    CHECK(bb_entity_create(s, &s1, "brief", NULL, brief, br, &rb, NULL, &e) == BBF_OK);   /* the shape the Discovery handoff writes */
+    CHECK(bb_entity_update(s, &s1, "content_item", c1, 1, r1.sha256, "{\"title\":\"edited after upgrade\",\"stage\":\"draft\"}", &r2, NULL, &e) == BBF_OK);
+    CHECK(bb_entity_create(s, &s1, "content_item", NULL, "{\"title\":\"created after upgrade\",\"stage\":\"draft\"}", c2, &rc2, NULL, &e) == BBF_OK);
+    sha_brief = stg_sql_text(s, "SELECT sha256 FROM entity_head WHERE kind='brief' AND deleted_ms IS NULL");
+    sha_c1 = stg_sql_text(s, "SELECT group_concat(rev||':'||sha256) FROM (SELECT * FROM entity_head WHERE kind='content_item' ORDER BY id)");
+    bbf_store_close(s);
+    CHECK(newest_backup(v, ws, "pre-migration-v9-to-v10", pre, sizeof pre) >= 1);
+    /* direction 1: pre-migration backup -> the whole workspace at the backup instant */
+    CHECK_EQ_INT(bbf_store_restore(&v->cfg, ws, pre, &e), BBF_OK);
+    s = open_at(v, ws, 9);
+    CHECK(s != NULL);
+    if (s) {
+        CHECK(bbf_store_schema_version(s) == 9);
+        CHECK(stg_sql_int(s, "SELECT count(*) FROM entity_head WHERE kind='brief'") == 0);                          /* handoff brief reverted */
+        CHECK(stg_sql_int(s, "SELECT count(*) FROM content_item WHERE title='before upgrade'") == 1);               /* edit reverted */
+        CHECK(stg_sql_int(s, "SELECT count(*) FROM content_item WHERE title='edited after upgrade'") == 0);
+        CHECK(stg_sql_int(s, "SELECT count(*) FROM content_item WHERE title='created after upgrade'") == 0);       /* creation reverted */
+        CHECK(stg_sql_int(s, "SELECT count(*) FROM sqlite_schema WHERE name IN ('research_head','research_revision')") == 0);
+        bbf_store_close(s);
+    }
+    CHECK(newest_backup(v, ws, "pre-restore-", snap, sizeof snap) == 1);   /* the replaced (post-upgrade) database */
+    /* direction 2: the pre-restore snapshot -> the post-upgrade state exactly, schema 10 */
+    CHECK_EQ_INT(bbf_store_restore(&v->cfg, ws, snap, &e), BBF_OK);
+    s = bbf_store_open(&v->cfg, ws, &e);
+    CHECK(s && bbf_store_schema_version(s) == 10);
+    if (s) {
+        char *b2 = stg_sql_text(s, "SELECT sha256 FROM entity_head WHERE kind='brief' AND deleted_ms IS NULL");
+        char *c2s = stg_sql_text(s, "SELECT group_concat(rev||':'||sha256) FROM (SELECT * FROM entity_head WHERE kind='content_item' ORDER BY id)");
+        CHECK(sha_brief && b2 && !strcmp(sha_brief, b2));
+        CHECK(sha_c1 && c2s && !strcmp(sha_c1, c2s));
+        CHECK(stg_sql_int(s, "SELECT count(*) FROM content_item WHERE title='edited after upgrade'") == 1);
+        CHECK(stg_sql_int(s, "SELECT count(*) FROM content_item WHERE title='created after upgrade'") == 1);
+        CHECK(stg_sql_int(s, "SELECT count(*) FROM research_head WHERE deleted_ms IS NULL") == 2);
+        CHECK(stg_sql_int(s, "SELECT count(*) FROM schema_migration WHERE version=10") == 1);
+        bbf_free(b2);
+        bbf_free(c2s);
+        bbf_store_close(s);
+    }
+    CHECK(newest_backup(v, ws, "pre-restore-", snap, sizeof snap) == 2);   /* the second restore kept the v9 state too */
+    printf("RS-X restore consequence: pre-migration restore reverted brief + content edit + new item + research; pre-restore snapshot restored them exactly\n");
+    bbf_free(sha_brief);
+    bbf_free(sha_c1);
+}
+
+/* ------------------------------------------------------------------ C-7 archived brand (BrandData.archived_at)
+ * Existing rule, unchanged: archived_at is a brand attribute, not an authority boundary. Storage authority
+ * (bb_stg_authz) and scope (bb_stg_check_scope) decide every write; nothing in storage reads archived_at, and no
+ * product rule in contract 1.5.0 makes an archived brand read-only. Discovery therefore behaves exactly like Content
+ * and Brand Profile on the same scope: reads and writes stay available while the brand data carries archived_at, and the
+ * brand's records stay bound to it. This asserts that parity so a future archive rule changes both together. */
+static void test_archived_brand(stg_env *v) {
+    bbf_error e;
+    char ws[37], b1[37], id[37], cid[37];
+    bbf_scope s1;
+    bb_rev_ref cr;
+    bbf_rev_ref br = ref0();
+    char *env, *sha;
+    long long rev;
+    bbf_store *s = fresh(v, "research archived brand", ws, b1, &s1);
+    if (!s) { CHECK(0); return; }
+    env = bbf_entity_get_json(s, &s1, "brand", b1, &e);
+    CHECK(env != NULL);
+    {
+        char q[200];
+        snprintf(q, sizeof q, "SELECT rev FROM entity_head WHERE kind='brand' AND id='%s'", b1);
+        rev = stg_sql_int(s, q);
+        snprintf(q, sizeof q, "SELECT sha256 FROM entity_head WHERE kind='brand' AND id='%s'", b1);
+        sha = stg_sql_text(s, q);
+    }
+    bbf_free(env);
+    CHECK(rev >= 1 && sha != NULL);
+    if (sha) {
+        int rc = bbf_entity_update(s, &s1, "brand", b1, rev, sha,
+                                   "{\"name\":\"Archived brand\",\"locale\":\"fa\",\"archived_at\":\"2026-12-11T12:00:00Z\"}", &br, NULL, &e);
+        CHECK_EQ_INT(rc, BBF_OK);
+        if (rc) printf("  archive brand: %s\n", e.message);
+    }
+    bbf_free(sha);
+    CHECK(mk(s, &s1, "research_session", "{\"title\":\"under an archived brand\",\"status\":\"open\"}", id, NULL) == BBF_OK);
+    CHECK(bb_entity_create(s, &s1, "content_item", NULL, "{\"title\":\"under an archived brand\",\"stage\":\"draft\"}", cid, &cr, NULL, &e) == BBF_OK);
+    {
+        char *l = bbf_research_list_json(s, &s1, "research_session", 0, &e);
+        CHECK(l && stg_contains(l, "under an archived brand"));
+        bbf_free(l);
+    }
+    printf("RS-AB archived brand: research and content writes behave alike (archived_at is not an authority rule)\n");
+    bbf_store_close(s);
+}
+
 int main(int argc, char **argv) {
     stg_env v;
     g_self = stg_arg(argc, argv, 0) ? stg_arg(argc, argv, 0) : argv[0];
@@ -651,5 +888,8 @@ int main(int argc, char **argv) {
     test_migration(&v);
     test_migration_crash(&v);
     test_migration_rollback(&v);
+    test_race(&v);
+    test_restore_consequence(&v);
+    test_archived_brand(&v);
     return CHECK_DONE("test_storage_research");
 }

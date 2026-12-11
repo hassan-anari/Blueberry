@@ -16,7 +16,10 @@
  * Unchanged: steps 1..9 (bytes and checksums), every existing table, trigger and row. Atomicity: ONE BEGIN IMMEDIATE
  * transaction like every step (additive, no table rebuild, foreign keys stay on); a crash leaves schema 9 unchanged and
  * the next open runs the step again. Reversible while empty (down drops both tables when research_revision has no row);
- * with data, rollback below 10 restores the verified pre-migration backup the engine writes before the step. */
+ * with data, rollback below 10 restores the verified pre-migration backup the engine writes before the step. That
+ * restore returns the WHOLE workspace database to the backup instant: every write after the upgrade is reverted (briefs,
+ * content, brand profile, calendar, research); the verified pre-restore snapshot bbf_store_restore keeps is the way
+ * back (INTERFACE_DELTA.md section 7). */
 #ifndef BB_STG_M0010_H
 #define BB_STG_M0010_H
 

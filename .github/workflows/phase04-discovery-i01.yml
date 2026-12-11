@@ -72,9 +72,9 @@ jobs:
           ctest --test-dir build --output-on-failure -V -LE heavy --timeout 900 --output-junit "$PWD/evidence/ctest-junit.xml" 2>&1 | tee evidence/ctest.log
           rc=${PIPESTATUS[0]}
           set -e
-          grep -E "tests passed|tests failed|\*\*\*Failed|\*\*\*Timeout|\*\*\*Exception|PASS test_|FAIL test_|RS-D|DT-1" evidence/ctest.log | sed 's/^[0-9]*: //' | tee evidence/summary.txt || true
+          grep -E "tests passed|tests failed|\*\*\*Failed|\*\*\*Timeout|\*\*\*Exception|PASS test_|FAIL test_|RS-D|RS-X|RS-AB|DT-1" evidence/ctest.log | sed 's/^[0-9]*: //' | tee evidence/summary.txt || true
           grep -E "\*\*\*Skipped|\*\*\*Not Run" evidence/ctest.log | tee evidence/ctest-skipped.txt || true
-          for t in test_storage_research test_ui_discovery test_ui_content test_ui_router test_ui_i18n; do
+          for t in test_storage_research test_storage_revision test_qa_w02_r01r02 test_storage_policy_api test_ui_discovery test_ui_content test_ui_router test_ui_i18n test_ui_brand test_ui_brand_bounds test_ui_plan_w04; do
             grep -q "name=\"$t\"" evidence/ctest-junit.xml || { echo "::error::suite $t did not run"; rc=1; }
           done
           ls evidence/ui/DISC_*.png 2>/dev/null | wc -l | sed 's/^/headless_disc_png=/' | tee -a evidence/summary.txt
@@ -126,14 +126,14 @@ jobs:
           ctest --test-dir build --output-on-failure -V -L storage -LE heavy --timeout 900 \
             --output-junit "$PWD/evidence/ctest-storage-asan-junit.xml" 2>&1 | tee evidence/ctest-storage-asan.log
           rc1=${PIPESTATUS[0]}
-          ctest --test-dir build --output-on-failure -V -R '^test_ui_(discovery|content|content_bounds|router|i18n)$' --timeout 900 \
+          ctest --test-dir build --output-on-failure -V -R '^test_ui_(discovery|content|content_bounds|router|i18n|brand|brand_bounds|plan_w04)$' --timeout 900 \
             --output-junit "$PWD/evidence/ctest-ui-asan-junit.xml" 2>&1 | tee evidence/ctest-ui-asan.log
           rc2=${PIPESTATUS[0]}
           set -e
           rc=$(( rc1 != 0 || rc2 != 0 ))
           cat evidence/ctest-storage-asan.log evidence/ctest-ui-asan.log | grep -E "tests passed|\*\*\*Failed|\*\*\*Exception|\*\*\*Timeout|PASS test_|FAIL test_|RS-D|ERROR: AddressSanitizer|runtime error" | sed 's/^[0-9]*: //' | tee evidence/summary.txt || true
           grep -q 'name="test_storage_research"' evidence/ctest-storage-asan-junit.xml || { echo "::error::test_storage_research did not run"; rc=1; }
-          for t in test_ui_discovery test_ui_content test_ui_router test_ui_i18n; do
+          for t in test_ui_discovery test_ui_content test_ui_router test_ui_i18n test_ui_brand test_ui_brand_bounds test_ui_plan_w04; do
             grep -q "name=\"$t\"" evidence/ctest-ui-asan-junit.xml || { echo "::error::suite $t did not run"; rc=1; }
           done
           if cat evidence/ctest-*-asan.log | grep -qE "ERROR: AddressSanitizer|ERROR: LeakSanitizer|runtime error:"; then echo "::error::sanitizer report"; rc=1; fi
@@ -218,7 +218,7 @@ jobs:
           grep -E "tests passed|tests failed|\*\*\*Failed|\*\*\*Timeout|\*\*\*Exception|PASS test_|FAIL test_|RS-D|DT-1|DW-U|ui_discovery_window|ui selftest uia: DISC|ui selftest:" evidence/ctest.log | sed 's/^[0-9]*: //' | tee evidence/summary.txt || true
           grep -E "\*\*\*Skipped|\*\*\*Not Run" evidence/ctest.log | tee evidence/ctest-skipped.txt || true
           n=$(grep -c '<testcase' evidence/ctest-junit.xml || true); echo "testcases=$n" | tee -a evidence/summary.txt
-          for t in test_storage_research test_ui_discovery test_ui_discovery_window test_ui_content test_ui_content_window test_ui_calendar_window test_ui_router test_ui_i18n; do
+          for t in test_storage_research test_storage_revision test_qa_w02_r01r02 test_storage_policy_api test_ui_discovery test_ui_discovery_window test_ui_content test_ui_content_window test_ui_calendar_window test_ui_router test_ui_i18n test_ui_brand test_ui_brand_bounds test_ui_brand_window test_ui_plan_w04 test_ui_plan_w04_window; do
             grep -q "name=\"$t\"" evidence/ctest-junit.xml || { echo "::error::suite $t did not run"; rc=1; }
           done
           ls evidence/ui-window-disc/*.png 2>/dev/null | wc -l | sed 's/^/ui_window_disc_png=/' | tee -a evidence/summary.txt

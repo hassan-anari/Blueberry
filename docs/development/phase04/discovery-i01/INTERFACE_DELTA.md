@@ -59,11 +59,31 @@ required), `status` (`draft`|`ready`), `source_ids` ([Uuid], ≤ 20, live source
 ## 3. Source identity
 
 One **live** source per (workspace, brand, canonical key) — a partial unique index on `research_head`. The key is
-computed by storage from `data.url` without any network access: scheme dropped (http and https are one page); host
-lower-cased, leading `www.` / `m.` removed, default port removed; userinfo refused; fragment removed; tracking
-parameters (`utm_*`, `igsh`, `igshid`, `fbclid`, `gclid`, `si`) removed, other parameters kept in order;
-percent-escapes upper-cased; trailing `/` of a non-root path removed. No guessing of media identity (`/reel/` and
+computed by storage from `data.url` without any network access. **PH04-DISC-INT01 (C-2): only established
+equivalences merge two spellings**; anything else keeps them apart, because keeping one page as two sources is the
+safe direction and merging two pages refuses the second one as a duplicate.
+
+| Rule | Applies to | Basis |
+|---|---|---|
+| scheme and host lower-cased; empty path = `/`; percent-escapes upper-cased | every host | RFC 3986 §6.2.2 |
+| the scheme's **own** default port removed (`https` :443, `http` :80); the other scheme's port is kept (`http://h:443/` ≠ `https://h/`) | every host | RFC 3986 §6.2.3 |
+| empty fragment `#` and a text-fragment directive `#:~:text=…` removed; **any other fragment kept** (`#/post/1` ≠ `#/post/2`) | every host | the directive is browser highlighting only |
+| `utm_*`, `fbclid`, `gclid` removed; every other parameter kept, in order | every host | campaign / click tags, never page identity |
+| scheme kept in the key (`http://x/` ≠ `https://x/`) | every host other than the named platforms | — |
+| scheme folded to https; a leading `www.` / `m.` removed; fragment removed; one trailing `/` removed | named platforms only: instagram.com, facebook.com, youtube.com, tiktok.com, x.com, twitter.com, threads.net, linkedin.com | HTTPS-only services that redirect http, `www.` and `m.` to one page; fragments there are in-page UI state (`#comments`) |
+| `igsh`, `igshid` removed | instagram.com | share tags |
+| `si` removed | youtube.com, youtu.be, open.spotify.com | share tags (kept on every other host) |
+| subdomains kept (`m.me` ≠ `me`, `www.example.com` ≠ `example.com`) | every host other than the named platforms | — |
+| bracketed IPv6 literal accepted and lower-cased; userinfo, spaces/controls/quotes/angle brackets/backslash, non-numeric port, no host refused | every host | — |
+
+The key carries its scheme (`https://instagram.com/reel/ABC123`). No guessing of media identity (`/reel/` and
 `/reels/` keep their own keys). Another brand may hold the same key; a tombstone frees it; ids are never reused.
+Vectors: RS-I `test_keys` (21 key vectors, 6 pairs that must stay apart, 13 refusals). Adding a platform or a
+parameter to these lists is an owner decision recorded here.
+
+**Concurrent creation (C-1).** Two handles (own SQLite connections) creating the same page at the same instant:
+`BEGIN IMMEDIATE` serialises them; exactly one is `BBF_OK`, the other `BBF_E_CONFLICT` with the winner's id in
+`out_id`; one live source and one revision per key (RS-X `test_race`, 12 rounds, two spellings of one page).
 
 ## 4. Isolation, authority, provenance
 
@@ -74,6 +94,14 @@ percent-escapes upper-cased; trailing `/` of a non-root path removed. No guessin
   RS-A). The UI writes only on an unlinked local workspace (the Calendar rule) until the coordinated authority lands.
 - Provenance: append-only `research_revision` (immutability triggers, parent-digest chain, `changed_fields`),
   `research_head` names exactly one stored revision, no resurrection, rows never deleted.
+- Archived brand (C-7, existing rule, no new rule): `BrandData.archived_at` is a brand attribute, not an authority
+  boundary. Storage validates its shape and nothing in storage or contract 1.5.0 reads it to refuse a read or write;
+  the product has no archive action for brands in this version. Discovery behaves exactly like Content and Brand
+  Profile on the same scope: records stay bound to the brand, reads and writes stay available, the scope check and
+  `bb_stg_authz` decide. RS-AB asserts that parity, so a future archive rule changes Content, Brand Profile and
+  Discovery together (owner decision, outside this slice).
+- Handoff wording (C-6, open): the preview says research is local; once linked-workspace authority lands, the brief it
+  writes is a synced entity and the preview must say so then.
 
 ## 5. Planning handoff (no new planning store)
 
@@ -83,19 +111,25 @@ audience / cta from the first ready finding of that intent, **only where the bri
 written only through the Content Workspace brief write `bb_brief_save` with the exact base rev + sha256 the preview
 was built against; a stale brief is `BBF_E_CONFLICT` and nothing is overwritten (DT-09; real-window DW-U).
 
-**Compatibility with the promoted Planning and Brand implementation (checked 2026-12-11).** `phase03/integration`
-is identical to this slice's base `d64b27b4` (compare: 0 ahead / 0 behind), so the promoted implementation is the
-base itself: Content Workspace briefs (`bb_brief_find` / `bb_brief_save`, W01/W02), Calendar W03-A, the `brand` entity
-and `bbf_scope` workspace + brand UUIDs. Discovery uses exactly those, unchanged. Brand Profile W05 (#110 / #114),
-Board/Detail W04 (#108) and Plan Builder W06 (#119) are open Draft PRs, **not promoted**; Discovery does not read the
-BRAND-01 profile and does not depend on them. Expected integration touch points with those drafts (text only, no
-behavioural conflict found): `assets/i18n/*.json`, `src/ui/bb_router.c`, `src/ui/bb_shell.c`,
-`src/ui/bb_shell_priv.h`, `tests/ui/CMakeLists.txt`, and for W04/W06 `src/ui/bb_content.{c,h}` (Discovery calls
-only `bb_brief_find`, `bb_brief_save`, `bb_content_list_json`, `bb_cnt_rows_all`). W06 introduces the opt-in UIA
-invoke (`bb_uia_walk_start_invoke`, `bb_shell_selftest_invokes`); this slice **adopts W06's implementation
-unchanged** (byte-identical `src/ui/bb_uia_selftest_win32.c`, the same shell wiring) instead of a second
-implementation, so the two merge without an API conflict. Re-check the brief API at final integration if W04/W06 are
-promoted first.
+**Compatibility with the promoted baseline (PH04-DISC-INT01, 2026-12-11).** The branch is forward-integrated with
+`phase03/integration` @ `33631e176d03702f22b77a5499a60167804af8bd` (BB-PLAN-BRAND-INT01: Board/Content Detail W04 +
+Brand Profile W05 promoted) by a merge commit; the five textual conflicts were resolved as the union:
+`src/storage/CMakeLists.txt` (real and stub source lists: `bbf_content_policy*.c` and `bb_stg_research.c` /
+`bbf_storage_research_stub.c`), `src/ui/CMakeLists.txt` (`bb_content_policy.c bb_brand.c bb_shell_brand.c` and
+`bb_shell_discovery.c bb_discovery.c`), `src/ui/bb_router.c` (available set `BRAND-01`, `AUTH-04` and `DISC-01..03`),
+`src/ui/bb_shell.c` (topbar header actions of Content, Calendar, Brand and Discovery in one block; dispatch
+`BRAND-01`, `AUTH-04`, then Discovery), `tests/ui/test_ui_router.c` (integrated list of **20** available routes).
+No other file needed a decision; EN/FA strings merged without duplicate keys.
+- Brief handoff: `bb_brief_find`, `bb_brief_save`, `bb_content_list_json` are unchanged on `33631e17`; `bb_cnt_row`
+  only gains `tag`/`ntags`, which Discovery does not read; the W04 content policy adds no migration and does not
+  gate brief writes. Verified on the integrated tree by DT-09 and the real-window DW-U run.
+- Brand Profile: Discovery binds to the `brand` entity and `bbf_scope` only and does not read BRAND-01; the W05
+  suites (`test_ui_brand`, `test_ui_brand_bounds`, storage brand/policy suites) pass on the integrated tree.
+- Archived brand (C-7): see §4.
+- UIA: `bb_uia_selftest_win32.c` on `33631e17` is the pre-W06 file; this branch carries the W06 implementation
+  (PR #119, adopted byte-identical with its shell wiring), so the integrated tree has exactly one invoke mechanism.
+  W06 is still unpromoted; when it lands, the file is identical and needs no resolution.
+- Agent (AGENT-01) and Calendar (PLAN-02) are unchanged and stay available.
 
 ## 6. G01 — unavailable provider operations
 
@@ -124,11 +158,23 @@ Step 10 (`src/storage/migrations/m0010_research.h`): additive only — `research
 indexes, the partial unique identity index and the immutability / chain / no-resurrection triggers. Steps 1..9 are
 unchanged (bytes and checksums verified on open). One `BEGIN IMMEDIATE` transaction; the engine writes and verifies a
 `pre-migration-v9-to-v10-<ms>.db` backup first. Down (`M0010_DOWN`) drops both tables and is allowed only when
-`research_revision` holds no row; with data the rollback is the verified pre-migration backup (`bbf_store_restore`),
-which by definition drops the research records written after the upgrade and keeps everything of steps 1..9.
+`research_revision` holds no row; with data the rollback is the verified pre-migration backup (`bbf_store_restore`).
+
+**Consequence of restoring the pre-migration backup (B-2, corrected).** `bbf_store_restore` replaces the **whole
+workspace database** with the backup file. Restoring `pre-migration-v9-to-v10-*.db` therefore returns the entire
+workspace to the instant before the 9 → 10 upgrade: **every write made after the upgrade is reverted**, not only
+research records — content items created or edited, briefs (including briefs written by the Discovery handoff),
+Brand Profile edits, calendar entries, settings and sync-outbox state. Authority recorded in the backup is not
+revived (it is reset on restore, PH03-W02-I02-R01 B-2).
+**Way back.** Before replacing anything, restore verifies the backup and writes a verified `pre-restore-<ms>.db`
+snapshot of the live database in the workspace's backup directory. Restoring that snapshot with
+`bbf_store_restore` brings the post-upgrade state back exactly (schema 10, every revision and digest unchanged);
+that restore in turn keeps its own `pre-restore` snapshot of the reverted state. Nothing in the recovery subsystem
+was changed for this; RS-X `test_restore_consequence` verifies both directions with a handoff-shaped brief, a content
+edit, a new content item and research records written after the upgrade.
 
 **Numbering.** Of the 34 open PRs on 2026-12-11 only #121 touches `src/storage/migrations/` or `bb_stg_migrate.c`;
-no other branch claims step 10. The number stays **provisional**: the coordinated contract change decides it. If
+no other branch claims step 10, and the promoted baseline `33631e17` still ends at step 9. The number stays **provisional**: the coordinated contract change decides it. If
 another step is admitted first, this step is renumbered (name, registry row, `BBF_STORAGE_SCHEMA_RESEARCH`, backup
 file name in tests) without changing its statements; a workspace already at a provisional 10 is an engineering
 workspace and is not a supported upgrade path.
@@ -143,6 +189,7 @@ workspace and is not a supported upgrade path.
 | step 10 with data: plan not reversible (reason names `research_revision`), `bbf_store_downgrade` `BBF_E_UNSUPPORTED` and nothing changed; `bbf_store_restore(pre-migration backup)` returns schema 9 with v9 data; re-upgrade yields empty research tables | RS-D `test_migration_rollback` (2) |
 | crash between revision and head of a research write leaves nothing; the write can be made again | RS-R `test_restart` |
 | restart: records survive close / reopen; pages show the same records on a new handle | RS-P, DT-10 |
+| restore consequence: after the upgrade a brief (handoff shape), a content edit, a new content item and research records are written; restoring the pre-migration backup reverts **all** of them (schema 9); restoring the `pre-restore` snapshot returns them with identical rev + sha256 (schema 10) | RS-X `test_restore_consequence` |
 
 ## 8. Not in this delta
 

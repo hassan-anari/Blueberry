@@ -96,6 +96,7 @@ static int session_add_source(bbf_store *s, const bbf_scope *sc, const char *sid
 
 int main(void) {
     bbf_error e;
+    int src_verified = 0, src_basis_user = 0;   /* C-4 */
     bb_ui_state st;
     bb_shell *sh;
     bbf_ui_services svc;
@@ -330,12 +331,18 @@ int main(void) {
         CHECK(rev == src_rev0 + 1);
         CHECK(data && strstr(data, "\"verification\":\"user_verified\"") && strstr(data, "\"basis\":\"user_provided\""));
         printf("DW-U reference: rev %lld %s\n", rev, data ? data : "");
+        {   /* C-4: the fields read back go into the evidence file itself */
+            int ver = data && strstr(data, "\"verification\":\"user_verified\"") != NULL;
+            int bas = data && strstr(data, "\"basis\":\"user_provided\"") != NULL;
+            src_verified = ver; src_basis_user = bas;
+        }
         bbf_free(data);
         snprintf(path, sizeof path, "%s/dw_result.txt", BB_UI_WINDOW_EVIDENCE);
         f = fopen(path, "wb");
         if (f) {
-            fprintf(f, "brief_refs_https=%d brief_refs_http=%d session_revisions=%d archived_at=%d last_open=%d source_rev=%lld\n", refs_https,
-                    refs_http, n, saw_archived, last_open, rev);
+            fprintf(f, "brief_refs_https=%d brief_refs_http=%d session_revisions=%d archived_at=%d last_open=%d source_rev=%lld"
+                       " source_verification=%s source_basis=%s\n", refs_https, refs_http, n, saw_archived, last_open, rev,
+                    src_verified ? "user_verified" : "other", src_basis_user ? "user_provided" : "other");
             fclose(f);
         }
     }

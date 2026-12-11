@@ -121,7 +121,26 @@ static void join(char *out, size_t cap, const char *a, const char *sep, const ch
     }
     out[n] = 0;
 }
-static void num(bb_shell *sh, long long v, char *out, size_t cap) { bb_fmt_number(sh->st->locale, sh->st->digits, v, out, cap); }
+/* O-4: with Persian digits the group separator is the Arabic thousands separator U+066C, never a Latin comma (the shared
+ * formatter is left unchanged; this view only rewrites its own output) */
+static void num(bb_shell *sh, long long v, char *out, size_t cap) {
+    char t[64];
+    size_t i, o = 0;
+    int persian = 0;
+    bb_fmt_number(sh->st->locale, sh->st->digits, v, t, sizeof t);
+    for (i = 0; t[i]; i++) if ((unsigned char)t[i] == 0xDB && (unsigned char)t[i + 1] >= 0xB0 && (unsigned char)t[i + 1] <= 0xB9) persian = 1;
+    if (!persian) { join(out, cap, t, NULL, NULL); return; }
+    for (i = 0; t[i] && o + 3 < cap; i++) {
+        if (t[i] == ',') { out[o++] = (char)0xD9; out[o++] = (char)0xAC; }
+        else out[o++] = t[i];
+    }
+    if (cap) out[o < cap ? o : cap - 1] = 0;
+}
+/* O-3: a handle or other Latin text in an RTL line is LTR-isolated (FA showed "@jangal.gard" as "jangal.gard@") */
+static void ltr(const char *in, char *out, size_t cap) {
+    if (!in || !in[0]) { join(out, cap, "\xE2\x80\x94", NULL, NULL); return; }
+    if (!bb_bidi_isolate_ltr(in, out, cap)) join(out, cap, in, NULL, NULL);
+}
 static void digits(bb_shell *sh, const char *in, char *out, size_t cap) { bb_digits(sh->st->locale, sh->st->digits, in, out, cap); }
 static void today(char out[11]) {   /* local calendar day, YYYY-MM-DD */
     struct tm t;
@@ -675,16 +694,27 @@ static const char *metric_key(int m) {
     static const char *const k[BB_RS_METRIC_COUNT] = { "disc.metric.views", "disc.metric.likes", "disc.metric.comments", "disc.metric.saves", "disc.metric.shares" };
     return k[m >= 0 && m < BB_RS_METRIC_COUNT ? m : 0];
 }
-/* "Views 182,400   Likes —" (never 0 for a value the user did not enter) */
-static void metric_line(bb_shell *sh, const bb_rs_source *x, char *out, size_t cap) {
-    char a[64], one[2][200];
+/* any metric the user entered (views, likes, comments, saves or shares) */
+static int any_metric(const bb_rs_source *x) {
     int k;
-    for (k = 0; k < 2; k++) {
+    for (k = 0; k < BB_RS_METRIC_COUNT; k++) if (x->metric[k] >= 0) return 1;
+    return 0;
+}
+/* "Views 182,400   Likes —" plus every other metric the user entered ("Saves 90"); never 0 for a value the user did
+ * not enter. C-3: a source with only comments / saves / shares shows those, not "not provided". */
+static void metric_line(bb_shell *sh, const bb_rs_source *x, char *out, size_t cap) {
+    char a[64], one[300], acc[1200];
+    int k;
+    acc[0] = 0;
+    for (k = 0; k < BB_RS_METRIC_COUNT; k++) {
+        if (k >= 2 && x->metric[k] < 0) continue;   /* views and likes always (— when not entered), the rest when entered */
         if (x->metric[k] >= 0) num(sh, x->metric[k], a, sizeof a);
         else join(a, sizeof a, "\xE2\x80\x94", NULL, NULL);
-        join(one[k], sizeof one[k], bb_t(sh, metric_key(k)), " ", a);
+        join(one, sizeof one, bb_t(sh, metric_key(k)), " ", a);
+        if (!acc[0]) join(acc, sizeof acc, one, NULL, NULL);
+        else { char t[1200]; join(t, sizeof t, acc, "   ", one); join(acc, sizeof acc, t, NULL, NULL); }
     }
-    join(out, cap, one[0], "   ", one[1]);
+    join(out, cap, acc, NULL, NULL);
 }
 /* "Brand Kooch Travel · Workspace Kooch Travel Studio · on this device only" */
 static void scope_line(bb_shell *sh, char *out, size_t cap) {
@@ -712,12 +742,13 @@ int bb_discovery_header(bb_shell *sh, int screen, char *title, size_t tcap, char
             char n1[32], n2[32], l[200];
             num(sh, v->nlive, n1, sizeof n1);
             num(sh, v->nss, n2, sizeof n2);
-            if (screen == bb_router_find_id("DISC-02")) join(l, sizeof l, n1, " ", bb_t(sh, "disc.sub_library"));
+            /* O-1: singular wording for exactly one (FA keeps the singular noun after any numeral) */
+            if (screen == bb_router_find_id("DISC-02")) join(l, sizeof l, n1, " ", bb_t(sh, v->nlive == 1 ? "disc.sub_library_one" : "disc.sub_library"));
             else {
                 char a[100];
-                join(a, sizeof a, n2, " ", bb_t(sh, "disc.sub_sessions"));
+                join(a, sizeof a, n2, " ", bb_t(sh, v->nss == 1 ? "disc.sub_session_one" : "disc.sub_sessions"));
                 join(l, sizeof l, a, " \xC2\xB7 ", n1);
-                join(a, sizeof a, l, " ", bb_t(sh, "disc.sub_refs"));
+                join(a, sizeof a, l, " ", bb_t(sh, v->nlive == 1 ? "disc.sub_ref_one" : "disc.sub_refs"));
                 join(l, sizeof l, a, NULL, NULL);
             }
             join(sub, scap, l, " \xC2\xB7 ", bb_t(sh, "disc.sub_local"));
@@ -797,12 +828,16 @@ static void ref_card(bb_shell *sh, const bb_rs_source *x, float w, const char *r
             if (x->verified) cui_badge(ui, bb_t(sh, "disc.verified"), .tone = CUI_TONE_SUCCESS, .size = CUI_SIZE_SM, .icon = CUI_ICON_BADGE_CHECK);
         }
         cui_text(ui, x->deleted ? bb_t(sh, "disc.removed_ref") : x->label, .font = sh->f_semibold, .size = 14, .color = bb_c(sh, BB_ROLE_TEXT), .width = CUI_FILL);
-        join(l, sizeof l, x->author[0] ? x->author : bb_t(sh, "disc.no_author"), " \xC2\xB7 ", bb_t(sh, "disc.added_by_you"));
+        {
+            char au[BB_RS_SHORT_BUF + 16];
+            if (x->author[0]) ltr(x->author, au, sizeof au);
+            join(l, sizeof l, x->author[0] ? au : bb_t(sh, "disc.no_author"), " \xC2\xB7 ", bb_t(sh, "disc.added_by_you"));
+        }
         cui_text(ui, l, .size = 12.5f, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY), .width = CUI_FILL, .nowrap = true);
         if (!x->deleted) {
             metric_line(sh, x, m, sizeof m);
             cui_text(ui, m, .size = 12.5f, .color = bb_c(sh, BB_ROLE_TEXT), .width = CUI_FILL, .nowrap = true);
-            if (x->metric[0] >= 0 || x->metric[1] >= 0) {
+            if (any_metric(x)) {
                 char d[40];
                 date_disp(sh, x->observed_on, d, sizeof d);
                 join(l, sizeof l, bb_t(sh, "disc.user_entered_on"), " ", d);
@@ -1216,7 +1251,7 @@ static void view_research(bb_shell *sh) {
             char l[200], c[32];
             for (i = 0; idx && i < v->nsrc; i++) if (!v->src[i].deleted && bb_rs_source_matches(&v->src[i], v->query)) idx[n++] = i;
             num(sh, n, c, sizeof c);
-            join(l, sizeof l, c, " ", bb_t(sh, "disc.results_local"));
+            join(l, sizeof l, c, " ", bb_t(sh, n == 1 ? "disc.results_local_one" : "disc.results_local"));
             cui_text(ui, l, .size = 13, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY));
             if (!n) cui_empty_state(ui, bb_t(sh, "disc.no_results"), .icon = CUI_ICON_SEARCH, .description = bb_t(sh, "disc.no_results_body"));
             else ref_grid(sh, "disc-results", idx, n, NULL, main_width(sh));
@@ -1410,7 +1445,11 @@ static void view_reference(bb_shell *sh, const char *id) {
     cui_column(ui, .width = wide ? CUI_PX(360) : CUI_FILL, .gap = 12, .id = "disc-ref-left") {
         bb_panel_begin_id(sh, "disc-provenance", bb_t(sh, "disc.provenance"), "info");
         cui_text(ui, x->deleted ? bb_t(sh, "disc.removed_ref") : x->label, .font = sh->f_semibold, .size = 15, .color = bb_c(sh, BB_ROLE_TEXT), .width = CUI_FILL);
-        bb_inspector_fact(sh, bb_t(sh, "disc.author"), x->author[0] ? x->author : "\xE2\x80\x94");
+        {
+            char au[BB_RS_SHORT_BUF + 16];
+            ltr(x->author, au, sizeof au);
+            bb_inspector_fact(sh, bb_t(sh, "disc.author"), au);
+        }
         bb_inspector_fact(sh, bb_t(sh, "disc.source_basis"), bb_t(sh, "disc.basis_user"));
         bb_inspector_fact(sh, bb_t(sh, "disc.media_type"), bb_t(sh, media_key(x->media)));
         when(sh, x->created_at, a, sizeof a);
@@ -1471,7 +1510,7 @@ static void view_reference(bb_shell *sh, const char *id) {
                 }
             }
         }
-        cui_text(ui, bb_t(sh, x->metric[0] >= 0 || x->metric[1] >= 0 ? "disc.metrics_user_basis" : "disc.metrics_not_provided"), .size = 12,
+        cui_text(ui, bb_t(sh, any_metric(x) ? "disc.metrics_user_basis" : "disc.metrics_not_provided"), .size = 12,
                  .color = bb_c(sh, BB_ROLE_TEXT_MUTED), .width = CUI_FILL);
         bb_capability_notice(sh, "disc-outlier", &(bb_notice){ .kind = BB_NOTICE_UNAVAILABLE, .compact = true, .title = bb_t(sh, "disc.outlier_unavailable") });
         bb_panel_end(sh);

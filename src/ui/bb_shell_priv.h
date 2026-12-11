@@ -235,6 +235,12 @@ void bb_media_selftest_prepare(bb_shell *sh, const char *label);   /* per shot: 
 void bb_media_selftest_before_build(bb_shell *sh);   /* CONT: after cui_begin_frame, before the shell builds the frame */
 int bb_media_selftest_holding(void);                   /* 1 while a keyboard traversal runs: the shot is not captured yet */
 void bb_media_selftest_captured(bb_shell *sh, const char *dir, const char *png_name, int frame_w, int frame_h);
+/* PH06-MA-I04 (self-test evidence only; no effect unless BB_MA_SELFTEST=1): geometry of non-text indicators and of the
+ * OV-03 drawer written beside each capture (ma_geom_<shot>.tsv), the drawer's accessibility ids (so the contrast harness
+ * measures the drawer's own nodes and skips page nodes it covers), and the "drawer scrolled to its end" shot state */
+void bb_media_selftest_geom(const char *kind, cui_rect r, const char *value);
+void bb_media_selftest_drawer_ids(cui_id panel, cui_id rows);
+int bb_media_selftest_jc_end(void);
 #endif
 /* open PLAN-04 on an exact content id; rev > 0 = the revision the opener displayed (a mismatch is reported) */
 void bb_content_request(bb_shell *sh, const char *id, long long rev);

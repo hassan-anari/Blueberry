@@ -1,5 +1,7 @@
 # PH08-ANL-I01 — handoff
 
+> Superseded for admission by **PH08-ANL-I02** (`../anl-i02/HANDOFF.md`, executable `cb8bfb7c`, READY-FOR-ANALYTICS-FINAL-ADMISSION). The foundation below is preserved.
+
 **Disposition: READY-FOR-ANALYTICS-FOUNDATION-ACCEPTANCE** (self-verified; the independent acceptance and any owner merge
 approval are still pending). Draft PR #123 into `phase03/integration`. No merge, baseline promotion, live provider
 activation, deployment or merge to main.

@@ -349,7 +349,7 @@ int main(void) {
             snprintf(nm, sizeof nm, "%s", bb_t(sh, "pb.open_item"));
             {   /* "Open %s" with the title */
                 char *ps = strstr(nm, "%s");
-                char full[400];
+                char full[800];   /* nm (300) + title (200) + rest: no truncation (gcc -Wformat-truncation) */
                 if (ps) { *ps = 0; snprintf(full, sizeof full, "%s%s%s", nm, t0, ps + 2); } else snprintf(full, sizeof full, "%s", nm);
                 CHECK(tk_click(sh, full));
             }

@@ -59,6 +59,13 @@ if(BB_UI_NATIVE)
   target_include_directories(test_ui_agent_bidi PRIVATE ${CMAKE_SOURCE_DIR}/tests/ui)
   target_compile_definitions(test_ui_agent_bidi PRIVATE BB_UI_EVIDENCE="${BB_UI_EVIDENCE_AGENT}")
   set_tests_properties(test_ui_agent_bidi PROPERTIES TIMEOUT 600)
+  # PH05-DS-INT02: ownership regression (fixture run.status event strings; the view's save_block on destroy). Fails
+  # under ASan+LSan (detect_leaks=1) when either release is missing.
+  bb_add_test(test_agent_lifetime ui test_agent_lifetime.c)
+  target_link_libraries(test_agent_lifetime PRIVATE bb_agent_fixture cui::cui)
+  target_include_directories(test_agent_lifetime PRIVATE ${CMAKE_SOURCE_DIR}/tests/ui)
+  target_compile_definitions(test_agent_lifetime PRIVATE BB_BIN_DIR="${CMAKE_BINARY_DIR}")
+  set_tests_properties(test_agent_lifetime PROPERTIES TIMEOUT 300)
 endif()
 
 # owner-review preview (Windows, native shell + labelled fixture). A test artifact: never staged as blueberry.exe.

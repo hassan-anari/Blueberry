@@ -17,6 +17,9 @@ static const char *const k_available[] = { "HOME-01", "SET-01", "SET-02", "SET-0
                                            "PLAN-01", "PLAN-04",
                                            /* PH03-W03-A: Calendar on the canonical calendar_entry model (bb_shell_calendar.c) */
                                            "PLAN-02",
+                                           /* PH03-W05-I01: Brand profile & strategy and the manual onboarding on the
+                                            * admitted brand / brand_profile entities (bb_shell_brand.c) */
+                                           "BRAND-01", "AUTH-04",
                                            /* PH04-DISC-I01: local Discovery research workspace (bb_shell_discovery.c); live sources
                                             * are stated unavailable on the page (gate G01) */
                                            "DISC-01", "DISC-02", "DISC-03",

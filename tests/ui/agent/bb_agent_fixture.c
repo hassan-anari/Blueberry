@@ -257,7 +257,13 @@ static void ev_append(fx_server *s, fx_run *r, const char *type, char *data /* o
     r->nev++;
     free(data);
 }
-static void ev_run_status(fx_server *s, fx_run *r, const char *type) { ev_append(s, r, type, dupf("{\"run\":%s}", run_json(r)), 0); }
+/* run_json() returns an owned string: dupf() copies it into the event data (owned by ev_append), so it is freed here */
+static void ev_run_status(fx_server *s, fx_run *r, const char *type) {
+    char *run = run_json(r);
+    if (!run) return;
+    ev_append(s, r, type, dupf("{\"run\":%s}", run), 0);
+    free(run);
+}
 
 /* ------------------------------------------------------------------ the MockProvider-like scripts */
 static const char *const RICH_MD[] = {

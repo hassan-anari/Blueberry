@@ -17,6 +17,9 @@ static const char *const k_available[] = { "HOME-01", "SET-01", "SET-02", "SET-0
                                            "PLAN-01", "PLAN-04",
                                            /* PH03-W03-A: Calendar on the canonical calendar_entry model (bb_shell_calendar.c) */
                                            "PLAN-02",
+                                           /* PH03-W05-I01: Brand profile & strategy and the manual onboarding on the
+                                            * admitted brand / brand_profile entities (bb_shell_brand.c) */
+                                           "BRAND-01", "AUTH-04",
                                            "AGENT-01" /* Phase 04 (L-AGENT-UI): states its own availability (OV-07) */ };
 
 int bb_router_route_needs_param(int index) {

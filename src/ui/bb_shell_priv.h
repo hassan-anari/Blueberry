@@ -277,10 +277,51 @@ void bb_content_board_filters(int stage_sel, int fmt_sel, int archived, const ch
 int bb_content_bad_field(void);                 /* field the last brief validation refused (-1 none) */
 void bb_content_board_pages(int col, int pages);   /* tests: pages of cards a column shows (as "Show more" sets) */
 const char *bb_content_save_message(void);      /* the brief panel's last save message as shown */
+/* PH03-W04-I01 tests: the same paths the controls take */
+int bb_content_board_act(bb_shell *sh, const char *act, const char *id, const char *to_stage);   /* move|approve|revoke on the board's row */
+const char *bb_content_note(void);
+void bb_content_board_layout(int *scroll, float *colw);   /* PH03-W04-R01: shared bb_board_* layout of the last board frame */
+const char *bb_content_last_created(void);      /* exact id the last page create returned ("" none) - Issue #90 */
+unsigned bb_content_moves(void);
+unsigned bb_content_move_refusals(void);
+void bb_content_rev_tab(int tab);               /* PLAN-04 revisions: 0 content item, 1 brief (re-read next frame) */
+int bb_content_compare_rev(bb_shell *sh, long long rev);   /* compare that revision of the selected tab with the head */
+int bb_content_compare_diffs(void);
+int bb_content_restore_rev(bb_shell *sh, long long rev, int confirm);   /* restore_begin (+ confirm) */
+int bb_content_undo_now(bb_shell *sh);
+int bb_content_undo_available(void);
+void bb_content_board_attention(int on);
 const char *bb_content_board_message(void);     /* the board's last create message as shown */
 /* D-1 / D-5: page header of PLAN-01 (subtitle: counts + sync) and PLAN-04 (breadcrumb title); 1 = title/sub set */
 int bb_content_header(bb_shell *sh, int screen, char *title, size_t tcap, char *sub, size_t scap);
 void bb_content_header_actions(bb_shell *sh, int screen);   /* PLAN-01: Stage settings (unavailable), New content */
+/* PH03-W05-I01 Brand Profile & Strategy (bb_shell_brand.c): BRAND-01 brand/profile, AUTH-04 manual onboarding */
+void bb_view_brand(bb_shell *sh);           /* BRAND-01 */
+void bb_view_onboarding(bb_shell *sh);      /* AUTH-04 */
+int bb_brand_header(bb_shell *sh, int screen, char *title, size_t tcap, char *sub, size_t scap);
+void bb_brand_header_actions(bb_shell *sh, int screen);
+/* tests */
+struct bb_brand_profile;
+unsigned bb_brand_saves(void);
+unsigned bb_brand_refusals(void);
+int bb_brand_editing(void);
+int bb_brand_read_only(void);
+int bb_brand_last_rc(void);
+const char *bb_brand_message(void);
+void bb_brand_set_tab(int tab);
+int bb_brand_step(void);
+void bb_brand_set_step(int step);
+void bb_brand_edit_now(int section);
+void bb_brand_cancel_edit(void);
+struct bb_brand_profile *bb_brand_draft(void);
+const struct bb_brand_profile *bb_brand_current(void);
+int bb_brand_save_now(bb_shell *sh);
+void bb_brand_reload(void);
+/* PH03-W05-INT02 presentation seams (bb_present.h): a stored "YYYY-MM-DD" as a localized date in the user's calendar and
+ * digits (the stored text as is when it is not a valid date); "<label><sep><user text>" with the user text isolated */
+void bb_brand_date_text(bb_shell *sh, const char *ymd, char *out, size_t cap);
+void bb_brand_labelled_text(const char *label, const char *sep, const char *user, char *out, size_t cap);
+void bb_brand_reset_view(void);
 /* Windows engineering evidence (tests only): replace the BB_UI_SELFTEST route list for this process. route is a screen
  * id ("PLAN-01") or a route path ("work/content/<uuid>"); label (may be NULL) names the screenshot. NULL restores. */
 typedef struct bb_selftest_shot { const char *route; int light, fa, w, h, collapsed, jobs, uia; const char *label; } bb_selftest_shot;

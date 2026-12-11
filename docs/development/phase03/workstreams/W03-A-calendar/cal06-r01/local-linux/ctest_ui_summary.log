@@ -1,0 +1,30 @@
+build_rc=0
+ 1/27 Test #42: test_ui_tokens ...................   Passed    0.01 sec
+ 2/27 Test #43: test_ui_theme ....................   Passed    0.01 sec
+ 3/27 Test #44: test_ui_router ...................   Passed    0.01 sec
+ 4/27 Test #45: test_ui_i18n .....................   Passed    0.29 sec
+ 5/27 Test #46: test_ui_contract .................   Passed    0.29 sec
+ 6/27 Test #47: test_ui_settings .................   Passed    0.02 sec
+ 7/27 Test #48: test_ui_paths ....................   Passed    0.82 sec
+ 8/27 Test #49: test_ui_settings_store ...........   Passed    0.83 sec
+ 9/27 Test #52: test_ui_textedit .................   Passed    1.01 sec
+10/27 Test #51: test_ui_a11y .....................   Passed    1.58 sec
+11/27 Test #53: test_ui_jobs .....................   Passed    2.23 sec
+12/27 Test #56: test_ui_icons ....................   Passed    0.21 sec
+13/27 Test #55: test_ui_icondir ..................   Passed    4.15 sec
+14/27 Test #50: test_ui_shell ....................   Passed   15.06 sec
+15/27 Test #58: test_ui_motion ...................   Passed   12.97 sec
+16/27 Test #59: test_ui_loading ..................   Passed    5.75 sec
+17/27 Test #57: test_ui_idle .....................   Passed   18.77 sec
+18/27 Test #61: test_ui_live_services ............   Passed    1.86 sec
+19/27 Test #60: test_ui_services .................   Passed    5.02 sec
+20/27 Test #62: test_ui_content ..................   Passed   10.05 sec
+21/27 Test #64: test_ui_calendar .................   Passed   12.78 sec
+22/27 Test #54: test_ui_overlay ..................   Passed   48.34 sec
+23/27 Test #66: test_ui_header ...................   Passed   19.55 sec
+24/27 Test #68: test_ui_sysdll ...................   Passed    0.16 sec
+25/27 Test #67: test_ui_workspace ................   Passed    8.48 sec
+26/27 Test #63: test_ui_content_bounds ...........   Passed   36.15 sec
+27/27 Test #65: test_ui_calendar_pref ............   Passed   29.07 sec
+100% tests passed out of 27
+ctest_rc=0

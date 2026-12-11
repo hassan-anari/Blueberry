@@ -126,6 +126,10 @@ struct bb_shell {
     cui_id back_id;                  /* the shared Back control drawn this frame */
     unsigned back_controls;          /* Back controls drawn in the current frame (UI-POLISH-06: exactly one) */
     unsigned back_controls_last;     /* ... in the previous complete frame (tests) */
+    /* BB-UX02 S-06: page context crumbs set by the page (bb_shell_context), drawn by the next frame's top bar */
+    struct { int route, n, fresh; char label[4][128]; char route_id[4][16]; char param[4][64]; } ctx;
+    /* BB-UX02 S-07: focused editors collapse the sidebar to a rail below 1600 px; the user's expand wins (session) */
+    int rail_auto, rail_override;
     /* Phase 03 workspace / brand / account (bb_shell_workspace.c) */
     struct bb_ws_view *ws;
 };

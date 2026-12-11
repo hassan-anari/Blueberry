@@ -1,14 +1,18 @@
 """PH03-E02 — contract compatibility of the P-1/P-2 delta.
 
 * The delta against the accepted baseline is exactly the 10 pinned files plus the two O-OD2 amendment files (exact
-  SHA-256, PH03-INT-QA02) plus the 10 CR-002 native interop files (exact SHA-256, PH03-INT03 / R-4) and nothing else
-  under contracts/.
+  SHA-256, PH03-INT-QA02) plus the 10 CR-002 native interop files (exact SHA-256, PH03-INT03 / R-4) plus the 10 files
+  of the accepted Agent 1.1.0 delta (exact SHA-256, PH04-AB-INT03 E-QA adaptation) and nothing else under contracts/.
 * Responses the CANDIDATE server emits for 1.1 shapes (account/workspace/brand jobs, the export intent's sibling
   getJob/listJobs, job.updated envelopes) are accepted by the BASELINE 1.0 reader profile, built from the baseline
   commit's own contract files in a separate process (BLUEBERRY_CONTRACT_DIR), so 1.0 readers keep working.
 * The 1.0 reader never sees an artificial brand: workspace jobs carry `scope: null`.
 * /capabilities advertises domain 1.1.0 (and the new retention limit value) while api_version and min_client_contract stay 1.0.0.
-* The 1.0 OpenAPI has no P-1 operation, so a 1.0 client cannot call it by accident (additive)."""
+* The 1.0 OpenAPI has no P-1 operation, so a 1.0 client cannot call it by accident (additive). The only other new
+  operations are the four accepted Agent 1.1.0 ones, each at its exact path and method; no 1.0 operation moved.
+* Negative controls: the same guard functions refuse an unadmitted file, an edited admitted file, a removed delta file,
+  an unadmitted or moved operation, a removed 1.0 operation, an OpenAPI info.version change and a non-additive Agent
+  schema change."""
 from __future__ import annotations
 
 import hashlib
@@ -67,6 +71,44 @@ CR002_NATIVE = {
     "contracts/v1/schemas/native/runtime.v1.json": "e37889948016a7f3e24ad66790c9d18c1e84e5277f0fbd6189da647a79ecbc70",
 }
 
+# PH04-AB-INT03 (E-QA adaptation of this validation copy; owner decision on PR #116, 2026-12-11): the accepted Agent 1.1.0
+# contract delta (PR #67 executable 5218271a, records 3055ea64; QA05 PR #92 9b0238d1 FINAL-AGENT-DELTA-VERDICT ACCEPTED;
+# docs/development/phase04/agent-bridge/contract/CONTRACT_CANDIDATE_AGENT_1_1_0.md C1/C2/CP-K6/CP-K8) joins the delta.
+# Admitted by name AND exact SHA-256 = the accepted inventory (CONTRACT_DELTA_AGENT_1_1_0.sha256 at 5218271a, all 10
+# lines byte-identical at the integration head); no pattern. Four of the paths were already in PINNED by name; their
+# Agent 1.1.0 content is now pinned by digest as well, which only tightens the guard. Any other file, or any later edit
+# of one of these, fails this guard.
+AGENT_1_1_0 = {
+    "contracts/v1/SPEC.md": "13496031f0165c17b715ccad6336c4c57928b2bda58b83b5561569cf7e257c2e",
+    "contracts/v1/examples/index.json": "7876b1f6be33cce6ec19a6dffe803e9c668ae04fbf9fbbc87fce95a29c0e836f",
+    "contracts/v1/examples/invalid/agent-local-action-outcome-no-digest.json":
+        "c2f8858b93bba12dc297fa16900aa6e840ddb739f5896c89248b6b59aa4d6dc1",
+    "contracts/v1/examples/invalid/agent-local-action-unknown-confirmation.json":
+        "af71fa5cc04c6f93224db709ef96a536dc5110fb29f14ef403724794e3209787",
+    "contracts/v1/examples/valid/agent-local-action-outcome.json":
+        "61618d3764d14e34cfde29d9d45cbf150580110edaa89a569b6c393d44839640",
+    "contracts/v1/examples/valid/agent-local-action.json":
+        "16b098962fe790d0e9fde342526ba9bbd645e114bc4df71f2f8c6d2affd98bf9",
+    "contracts/v1/examples/valid/agent-send-message-context.json":
+        "277ab4c85d92a2c43790f783b34b1aab564665becceb0f338ceab088ce4796c8",
+    "contracts/v1/openapi/blueberry-api.v1.yaml": "2580c6eed16d59ce3a7b4cc9948e521a4f5c23eace3605efd3fc361b48ed7c39",
+    "contracts/v1/policy/compat.v1.json": "78c64d6d6d848edb177ab515377cf7ec58fe855f69d300f47a7c4c70d6966a99",
+    "contracts/v1/schemas/agent.v1.json": "57303c8c935dbe4fb1a11a19b86ee62d1238e255296c781194596fd78b0a8ba3",
+}
+# The four additive Agent 1.1.0 operations, at their exact path and method (C2 + CP-K6).
+AGENT_1_1_0_OPS = {
+    "getLocalAction": ("/agent/local-actions/{action_id}", "get"),
+    "ackLocalAction": ("/agent/local-actions/{action_id}/ack", "post"),
+    "reportLocalActionOutcome": ("/agent/local-actions/{action_id}/outcome", "post"),
+    "revertProposal": ("/agent/proposals/{proposal_id}/revert", "post"),
+}
+# The twelve $defs the Agent 1.1.0 schema adds (C1 + C2); every baseline $def stays.
+AGENT_1_1_0_DEFS = {"RouteId", "CapabilityState", "CapabilityOp", "CapabilitySnapshot", "SurfaceContext", "DeviceBinding",
+                    "LocalActionState", "LocalActionRequest", "LocalActionAck", "LocalActionOutcomeState",
+                    "LocalActionOutcome", "LocalAction"}
+DIGESTS = {**O_OD2_AMENDMENT, **CR002_NATIVE, **AGENT_1_1_0}
+ADMITTED = PINNED | set(DIGESTS)
+
 pytestmark = pytest.mark.skipif(
     subprocess.run(["git", "-C", str(REPO_ROOT), "cat-file", "-e", BASELINE], capture_output=True).returncode != 0,
     reason="baseline commit not in the clone (CI checks out with fetch-depth 0)")
@@ -105,11 +147,52 @@ print(json.dumps(out))
     return json.loads(p.stdout)
 
 
+def _delta_violations(changed: set[str], content: dict[str, bytes]) -> list[str]:
+    """Pure guard: `changed` = paths changed under contracts/ vs BASELINE; `content` = bytes of each digest-pinned path."""
+    bad = [f"unadmitted: {p}" for p in sorted(changed - ADMITTED)]
+    bad += [f"no longer changed: {p}" for p in sorted(ADMITTED - changed)]
+    bad += [f"digest: {p}" for p, d in sorted(DIGESTS.items())
+            if p in changed and hashlib.sha256(content.get(p, b"")).hexdigest() != d]
+    return bad
+
+
+def _ops(d) -> dict:
+    return {op["operationId"]: (p, m) for p, it in d["paths"].items() for m, op in it.items()
+            if isinstance(op, dict) and "operationId" in op}
+
+
+def _ops_violations(old: dict, new: dict) -> list[str]:
+    o, n = _ops(old), _ops(new)
+    want = {"createAccountExportDownloadIntent": n.get("createAccountExportDownloadIntent"), **AGENT_1_1_0_OPS}
+    bad = [f"unadmitted op: {k}" for k in sorted(set(n) - set(o) - set(want))]
+    bad += [f"missing op: {k}" for k in sorted(set(want) - set(n))]
+    bad += [f"op moved: {k}" for k, v in AGENT_1_1_0_OPS.items() if k in n and n[k] != v]
+    bad += [f"1.0 op removed: {k}" for k in sorted(set(o) - set(n))]
+    bad += [f"1.0 op moved: {k}" for k in sorted(set(o) & set(n)) if n[k] != o[k]]
+    if not (old["info"]["version"] == new["info"]["version"] == "1.0.0"):
+        bad.append("info.version")
+    if len(n) != 64:
+        bad.append(f"operation count {len(n)}")
+    return bad
+
+
+def _agent_schema_violations(old: dict, new: dict) -> list[str]:
+    bad = []
+    if old.get("x-contract", {}).get("version") != "1.0.0" or new.get("x-contract", {}).get("version") != "1.1.0":
+        bad.append("agent x-contract.version")
+    if not set(old["$defs"]) <= set(new["$defs"]):
+        bad.append(f"baseline $defs removed: {sorted(set(old['$defs']) - set(new['$defs']))}")
+    if set(new["$defs"]) - set(old["$defs"]) != AGENT_1_1_0_DEFS:
+        bad.append(f"new $defs: {sorted(set(new['$defs']) - set(old['$defs']))}")
+    return bad
+
+
 def test_delta_is_exactly_the_pinned_files():
     changed = set(_git("diff", "--name-only", BASELINE, "HEAD", "--", "contracts/").split())
-    assert changed == PINNED | set(O_OD2_AMENDMENT) | set(CR002_NATIVE)
-    for path, digest in {**O_OD2_AMENDMENT, **CR002_NATIVE}.items():   # exact content, independent of the F-owned pin file
+    assert changed == PINNED | set(O_OD2_AMENDMENT) | set(CR002_NATIVE) | set(AGENT_1_1_0)
+    for path, digest in DIGESTS.items():   # exact content, independent of the F-owned pin files
         assert hashlib.sha256((REPO_ROOT / path).read_bytes()).hexdigest() == digest, path
+    assert _delta_violations(changed, {p: (REPO_ROOT / p).read_bytes() for p in DIGESTS}) == []
     # the delta guard itself passes on this tree
     subprocess.run([sys.executable, str(REPO_ROOT / "server" / "scripts" / "contract_delta.py"), BASELINE], check=True,
                    capture_output=True)
@@ -176,7 +259,79 @@ def test_new_operation_is_additive(baseline_dir):
     ops = lambda d: {op["operationId"]: (p, m) for p, it in d["paths"].items() for m, op in it.items()
                      if isinstance(op, dict) and "operationId" in op}
     o, n = ops(old), ops(new)
-    assert set(n) - set(o) == {"createAccountExportDownloadIntent"} and set(o) <= set(n)
+    # P-1 is still the only new non-Agent operation; the accepted Agent 1.1.0 delta adds exactly four (C2 + CP-K6)
+    assert set(n) - set(o) == {"createAccountExportDownloadIntent"} | set(AGENT_1_1_0_OPS) and set(o) <= set(n)
+    assert all(n[k] == v for k, v in AGENT_1_1_0_OPS.items())          # each at its exact path and method
     assert all(n[k] == o[k] for k in o)                                 # no path/method of a 1.0 op moved
     assert old["info"]["version"] == new["info"]["version"] == "1.0.0"
-    assert len(n) == 60
+    assert len(n) == 60 + len(AGENT_1_1_0_OPS)
+    assert _ops_violations(old, new) == []
+
+
+def test_agent_schema_is_additive_1_1_0(baseline_dir):
+    old = json.loads((baseline_dir / "schemas/agent.v1.json").read_text())
+    new = json.loads((REPO_ROOT / "contracts/v1/schemas/agent.v1.json").read_text())
+    assert _agent_schema_violations(old, new) == []
+
+
+# ---- negative controls (PH04-AB-INT03): unauthorized contract changes still fail the same guard functions
+def _live_delta():
+    changed = set(_git("diff", "--name-only", BASELINE, "HEAD", "--", "contracts/").split())
+    return changed, {p: (REPO_ROOT / p).read_bytes() for p in DIGESTS}
+
+
+@pytest.mark.parametrize("mutation", ["extra_file", "edit_agent_schema", "edit_agent_example", "edit_spec",
+                                      "edit_openapi", "edit_cr002", "edit_od2", "drop_agent_file"])
+def test_negative_control_unauthorized_file_change_fails(mutation):
+    changed, content = _live_delta()
+    target = {"edit_agent_schema": "contracts/v1/schemas/agent.v1.json",
+              "edit_agent_example": "contracts/v1/examples/valid/agent-local-action.json",
+              "edit_spec": "contracts/v1/SPEC.md", "edit_openapi": "contracts/v1/openapi/blueberry-api.v1.yaml",
+              "edit_cr002": "contracts/v1/schemas/native/runtime.v1.json",
+              "edit_od2": "contracts/v1/policy/state-machines.v1.json"}.get(mutation)
+    if mutation == "extra_file":
+        changed = changed | {"contracts/v1/schemas/agent-extra.v1.json"}
+    elif mutation == "drop_agent_file":
+        changed = changed - {"contracts/v1/examples/invalid/agent-local-action-unknown-confirmation.json"}
+    else:
+        content = dict(content, **{target: content[target] + b"\n"})
+    assert _delta_violations(changed, content), mutation
+
+
+@pytest.mark.parametrize("mutation", ["extra_op", "move_agent_op", "drop_agent_op", "drop_1_0_op", "move_1_0_op",
+                                      "bump_info_version"])
+def test_negative_control_unauthorized_operation_change_fails(mutation, baseline_dir):
+    import copy
+    old = yaml.safe_load((baseline_dir / "openapi/blueberry-api.v1.yaml").read_text())
+    new = copy.deepcopy(yaml.safe_load((REPO_ROOT / "contracts/v1/openapi/blueberry-api.v1.yaml").read_text()))
+    if mutation == "extra_op":
+        new["paths"]["/agent/local-actions/{action_id}/cancel"] = {"post": {"operationId": "cancelLocalAction"}}
+    elif mutation == "move_agent_op":
+        new["paths"]["/agent/proposals/{proposal_id}/undo"] = new["paths"].pop("/agent/proposals/{proposal_id}/revert")
+    elif mutation == "drop_agent_op":
+        new["paths"]["/agent/local-actions/{action_id}"].pop("get")
+    elif mutation == "drop_1_0_op":
+        first = next(iter(_ops(old).values()))
+        new["paths"][first[0]].pop(first[1])
+    elif mutation == "move_1_0_op":
+        k, (p, m) = next(iter(_ops(old).items()))
+        new["paths"].setdefault(p + "-moved", {})[m] = new["paths"][p].pop(m)
+    else:
+        new["info"]["version"] = "1.1.0"
+    assert _ops_violations(old, new), mutation
+
+
+@pytest.mark.parametrize("mutation", ["remove_baseline_def", "extra_def", "drop_new_def", "version"])
+def test_negative_control_non_additive_agent_schema_fails(mutation, baseline_dir):
+    import copy
+    old = json.loads((baseline_dir / "schemas/agent.v1.json").read_text())
+    new = copy.deepcopy(json.loads((REPO_ROOT / "contracts/v1/schemas/agent.v1.json").read_text()))
+    if mutation == "remove_baseline_def":
+        new["$defs"].pop(next(iter(old["$defs"])))
+    elif mutation == "extra_def":
+        new["$defs"]["UnreviewedDef"] = {"type": "object"}
+    elif mutation == "drop_new_def":
+        new["$defs"].pop("LocalActionAck")
+    else:
+        new["x-contract"]["version"] = "1.2.0"
+    assert _agent_schema_violations(old, new), mutation

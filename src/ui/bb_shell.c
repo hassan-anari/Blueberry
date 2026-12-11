@@ -16,6 +16,7 @@
 #include <windows.h>
 #endif
 #include <math.h>
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -992,6 +993,19 @@ static const selftest_builtin selftest_builtin_list[] = {   /* uia = 1: an in-pr
     { { "HOME-01", 1, 0, 1366, 768, 0, 0, 0, NULL }, 1 },  { { "HOME-01", 0, 1, 1366, 768, 0, 0, 1, NULL }, 1 },
     { { "HOME-01", 0, 0, 1440, 900, 0, 0, 0, NULL }, 1 },  { { "HOME-01", 1, 1, 1440, 900, 0, 0, 0, NULL }, 1 },
     { { "HOME-01", 1, 0, 1600, 1000, 0, 0, 0, NULL }, 1 }, { { "HOME-01", 0, 1, 1600, 1000, 0, 0, 0, NULL }, 1 },
+    /* BB-UX03: sidebar keyboard reveal (Tab posted to the window procedure as WM_KEYDOWN / WM_KEYUP until Packages, then
+     * Settings, has the focus; measured, captured with the focus ring, then a UIA client reads the row's bounds) at
+     * 1280 x 720 EN/FA x Light/Dark (expanded), the collapsed rail, the DIR-03 focused-editor rail and 1366 x 768;
+     * capability-notice naming read by the UIA client on SET-05 (1280 x 720) and LIB-01; the uncropped 9:16 specimen */
+    { { "HOME-01", 0, 0, 1280, 720, 0, 0, 1, "UX03-NAV-KEY" }, 0 },  { { "HOME-01", 1, 0, 1280, 720, 0, 0, 1, "UX03-NAV-KEY" }, 0 },
+    { { "HOME-01", 0, 1, 1280, 720, 0, 0, 1, "UX03-NAV-KEY" }, 0 },  { { "HOME-01", 1, 1, 1280, 720, 0, 0, 1, "UX03-NAV-KEY" }, 0 },
+    { { "HOME-01", 0, 0, 1280, 720, 1, 0, 1, "UX03-NAV-KEY-rail" }, 0 }, { { "HOME-01", 1, 1, 1280, 720, 1, 0, 1, "UX03-NAV-KEY-rail" }, 0 },
+    { { "DIR-03", 0, 0, 1280, 720, 0, 0, 1, "UX03-NAV-KEY-DIR03" }, 0 }, { { "DIR-03", 1, 1, 1280, 720, 0, 0, 1, "UX03-NAV-KEY-DIR03" }, 0 },
+    { { "HOME-01", 1, 0, 1366, 768, 0, 0, 0, "UX03-NAV-KEY" }, 0 },  { { "HOME-01", 0, 1, 1366, 768, 0, 0, 0, "UX03-NAV-KEY" }, 0 },
+    { { "SET-05", 0, 0, 1280, 720, 0, 0, 1, "UX03-NTC-SET-05" }, 0 }, { { "SET-05", 1, 0, 1280, 720, 0, 0, 1, "UX03-NTC-SET-05" }, 0 },
+    { { "SET-05", 0, 1, 1280, 720, 0, 0, 1, "UX03-NTC-SET-05" }, 0 }, { { "SET-05", 1, 1, 1280, 720, 0, 0, 1, "UX03-NTC-SET-05" }, 0 },
+    { { "LIB-01", 0, 0, 1600, 1000, 0, 0, 1, "UX03-NTC-LIB-01" }, 0 }, { { "LIB-01", 1, 1, 1600, 1000, 0, 0, 1, "UX03-NTC-LIB-01" }, 0 },
+    { { "LIB-01", 1, 0, 1600, 1000, 0, 0, 0, "UX03-THB" }, 0 },      { { "LIB-01", 0, 1, 1600, 1000, 0, 0, 0, "UX03-THB" }, 0 },
 };
 #define SELFTEST_BUILTIN_N ((int)(sizeof selftest_builtin_list / sizeof selftest_builtin_list[0]))
 static const selftest_shot *selftest_shots;   /* a caller's list (bb_shell_selftest_shots), NULL = the built-in list */
@@ -1002,8 +1016,13 @@ static const selftest_shot *st_shot(int i) { return selftest_shots ? &selftest_s
 static int st_dock(int i) { return selftest_shots ? 0 : selftest_builtin_list[i].dock; }
 #define SELFTEST_SHOTS (selftest_shots ? selftest_nshots : SELFTEST_BUILTIN_N)
 #define SELFTEST_SETTLE 45     /* frames per state: gliding highlights and fades settle */
-typedef struct selftest_cap { char dir[400]; FILE *manifest; int shot, frame, saved, walking, walk_frames, uia_run, uia_pass; ULONGLONG walk_t0; } selftest_cap;
+typedef struct selftest_cap {
+    char dir[400]; FILE *manifest; int shot, frame, saved, walking, walk_frames, uia_run, uia_pass; ULONGLONG walk_t0;
+    /* BB-UX03 checks: keyboard phase (kphase 0 start, 1 pressing Tab, 2 settling on a target, 3 done), results */
+    FILE *ux03; int kphase, kpress, kwait, kti, ux03_run, ux03_pass; long kvp[4]; char ext[520];
+} selftest_cap;
 int bb_uia_walk_start(void *hwnd, const char *tsv_path);   /* bb_uia_selftest_win32.c */
+int bb_uia_walk_start_ex(void *hwnd, const char *tsv_path, const char *ext_path);
 int bb_uia_walk_poll(char *summary, size_t cap);
 
 /* One window subclass for every mode.
@@ -1131,6 +1150,9 @@ static void selftest_open(selftest_cap *c) {
         snprintf(p, sizeof p, "%s/manifest.tsv", c->dir);
         c->manifest = fopen(p, "wb");
         if (c->manifest) fprintf(c->manifest, "# file\troute\ttheme\tlocale\trequested\tframe_px\tscale\tbackend\n");
+        snprintf(p, sizeof p, "%s/ux03_checks.tsv", c->dir);
+        c->ux03 = fopen(p, "wb");
+        if (c->ux03) fprintf(c->ux03, "# result\tcheck\tshot\tconfig\tdetail\n");
     }
 }
 
@@ -1139,7 +1161,120 @@ static float selftest_scroll(const char *label) {
     if (!label) return 0.0f;
     if (!strcmp(label, "LIB-01-kit")) return 1350.0f;
     if (!strcmp(label, "LIB-01-kit-compact")) return 5000.0f;   /* clamps to the end of the page */
+    if (!strcmp(label, "UX03-NTC-LIB-01") || !strcmp(label, "UX03-THB")) return 1350.0f;
     return 0.0f;
+}
+
+/* ------------------------------------------------------------------ BB-UX03 self-test checks (Windows evidence) */
+static int ux03_is(const selftest_shot *s, const char *prefix) { return s->label && !strncmp(s->label, prefix, strlen(prefix)); }
+#if defined(__GNUC__)
+__attribute__((format(printf, 5, 6)))
+#endif
+static void ux03_result(selftest_cap *c, const selftest_shot *s, int ok, const char *check, const char *fmt, ...);
+static void ux03_result(selftest_cap *c, const selftest_shot *s, int ok, const char *check, const char *fmt, ...) {
+    char d[600];
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(d, sizeof d, fmt, ap);
+    va_end(ap);
+    c->ux03_run++;
+    if (ok) c->ux03_pass++;
+    fprintf(stdout, "ui selftest ux03: %s %s %s-%s %dx%d %s %s\n", check, s->label, s->fa ? "fa" : "en", s->light ? "light" : "dark", s->w, s->h,
+            d, ok ? "PASS" : "FAIL");
+    if (c->ux03)
+        fprintf(c->ux03, "%s\t%s\t%s\t%s-%s_%dx%d\t%s\n", ok ? "PASS" : "FAIL", check, s->label, s->fa ? "fa" : "en", s->light ? "light" : "dark",
+                s->w, s->h, d);
+}
+/* reads the UIA bounds TSV (bb_uia_walk_start_ex): elements of control type ct (< 0 any) named `name`, focusable only
+ * when need_focusable; returns how many; the first one's rectangle (screen pixels) in rect */
+static int ux03_uia_find(const char *path, long ct, const char *name, int need_focusable, long rect[4]) {
+    FILE *f = fopen(path, "rb");
+    char line[1400];
+    int n = 0;
+    if (!f) return -1;
+    while (fgets(line, sizeof line, f)) {
+        long t, l, tp, r, b;
+        int idx, foc, tabs = 0;
+        char fw[40], *nm = line, *e;
+        if (line[0] == '#') continue;
+        if (sscanf(line, "%d\t%39[^\t]\t%ld\t%d\t%ld\t%ld\t%ld\t%ld", &idx, fw, &t, &foc, &l, &tp, &r, &b) != 8) continue;
+        while (*nm && tabs < 8) if (*nm++ == '\t') tabs++;
+        e = nm + strlen(nm);
+        while (e > nm && (e[-1] == '\n' || e[-1] == '\r')) *--e = 0;
+        if ((ct < 0 || t == ct) && !strcmp(nm, name) && (!need_focusable || foc)) {
+            if (!n && rect) { rect[0] = l; rect[1] = tp; rect[2] = r; rect[3] = b; }
+            n++;
+        }
+    }
+    fclose(f);
+    return n;
+}
+/* keyboard phase of a UX03-NAV-KEY shot: Tab (posted to the window) until Packages, then Settings, has the focus; each
+ * measured after the scroll settles. Returns 1 when finished. */
+static int ux03_keys(bb_shell *sh, cui_app *app, selftest_cap *c, const selftest_shot *s) {
+    cui_ctx *ui = cui_app_ui(app);
+    HWND w = (HWND)cui_app_native_window(app);
+    const char *tg = bb_t(sh, c->kti == 0 ? "nav.packages" : "nav.settings");
+    if (c->kphase == 0) { c->kphase = 1; c->kpress = 0; c->kwait = 0; c->kti = 0; return 0; }
+    if (c->kwait > 0) { c->kwait--; return 0; }
+    if (c->kphase == 2) {
+        cui_id f = cui_focused_id(ui);
+        cui_rect r = cui_get_rect(ui, f), v = cui_get_rect(ui, cui_make_id(ui, "sidebar-nav"));
+        int ok = f && cui_focus_visible(ui, f) && r.h > 0 && v.h > 0 && r.y >= v.y - 0.5f && r.y + r.h <= v.y + v.h + 0.5f &&
+                 r.y + r.h <= (float)sh->height + 0.5f;
+        ux03_result(c, s, ok, "nav-key", "focus=\"%s\" tabs=%d row_y=%.1f..%.1f viewport_y=%.1f..%.1f window_h=%d ring=%d", tg, c->kpress, r.y,
+                    r.y + r.h, v.y, v.y + v.h, sh->height, f && cui_focus_visible(ui, f));
+        if (c->kti == 1) {   /* the sidebar viewport in screen pixels, for the UIA client's reading of the row */
+            float sc = cui_dpi_scale(ui);
+            POINT a, b;
+            a.x = (LONG)(v.x * sc); a.y = (LONG)(v.y * sc);
+            b.x = (LONG)((v.x + v.w) * sc); b.y = (LONG)((v.y + v.h) * sc);
+            if (w) { ClientToScreen(w, &a); ClientToScreen(w, &b); }
+            c->kvp[0] = a.x; c->kvp[1] = a.y; c->kvp[2] = b.x; c->kvp[3] = b.y;
+            c->kphase = 3;
+            return 1;
+        }
+        c->kti = 1;
+        c->kphase = 1;
+        return 0;
+    }
+    if (!strcmp(bb_shell_focus_name(sh), tg)) { c->kphase = 2; c->kwait = 30; return 0; }
+    if (c->kpress >= 80 || !w) {
+        ux03_result(c, s, 0, "nav-key", "focus=\"%s\" not reached after %d tabs", tg, c->kpress);
+        c->kphase = 3;
+        return 1;
+    }
+    PostMessageW(w, WM_KEYDOWN, VK_TAB, (LPARAM)0x000F0001);
+    PostMessageW(w, WM_KEYUP, VK_TAB, (LPARAM)0xC00F0001u);
+    c->kpress++;
+    c->kwait = 3;
+    return 0;
+}
+/* after the UIA walk of a UX03 shot: what a real UIA client reads */
+static void ux03_uia_checks(bb_shell *sh, selftest_cap *c, const selftest_shot *s) {
+    long r[4] = { 0, 0, 0, 0 };
+    int n;
+    if (!c->ext[0]) return;
+    if (ux03_is(s, "UX03-NAV-KEY")) {
+        const char *se = bb_t(sh, "nav.settings");
+        n = ux03_uia_find(c->ext, 50007 /* UIA_ListItemControlTypeId */, se, 1, r);
+        ux03_result(c, s, n == 1 && r[3] > r[1] && r[1] >= c->kvp[1] - 1 && r[3] <= c->kvp[3] + 1, "uia-nav",
+                    "ListItem \"%s\" found=%d bounds_px=%ld,%ld..%ld,%ld sidebar_viewport_px=%ld,%ld..%ld,%ld", se, n, r[0], r[1], r[2], r[3],
+                    c->kvp[0], c->kvp[1], c->kvp[2], c->kvp[3]);
+    } else if (ux03_is(s, "UX03-NTC-SET-05")) {
+        const char *ex = bb_t(sh, "diag.export"), *t1 = bb_t(sh, "upd.notes_none"), *t2 = bb_t(sh, "upd.history_na");
+        int b = ux03_uia_find(c->ext, 50000 /* Button */, ex, 0, NULL), f1 = ux03_uia_find(c->ext, -1, t1, 1, NULL),
+            f2 = ux03_uia_find(c->ext, -1, t2, 1, NULL), x1 = ux03_uia_find(c->ext, 50020 /* Text */, t1, 0, NULL),
+            g = ux03_uia_find(c->ext, 50026 /* Group */, bb_t(sh, "upd.notes_title"), 0, NULL);
+        ux03_result(c, s, b == 1 && f1 == 0 && f2 == 0 && x1 == 1 && g == 1, "uia-notice",
+                    "Button \"%s\"=%d focusable_named_title=%d/%d Text \"%s\"=%d region Group=%d", ex, b, f1, f2, t1, x1, g);
+    } else if (ux03_is(s, "UX03-NTC-LIB-01")) {
+        const char *rt = bb_t(sh, "kit.retry"), *ti = bb_t(sh, "status.interrupted"), *tn = bb_t(sh, "status.not_implemented");
+        int b = ux03_uia_find(c->ext, 50000, rt, 0, NULL), g1 = ux03_uia_find(c->ext, 50026, ti, 0, NULL),
+            g2 = ux03_uia_find(c->ext, 50026, tn, 0, NULL), f1 = ux03_uia_find(c->ext, -1, ti, 1, NULL), f2 = ux03_uia_find(c->ext, -1, tn, 1, NULL);
+        ux03_result(c, s, b >= 1 && g1 == 1 && g2 == 1 && f1 == 0 && f2 == 0, "uia-notice",
+                    "Button \"%s\"=%d Group \"%s\"=%d Group \"%s\"=%d focusable_named_title=%d/%d", rt, b, ti, g1, tn, g2, f1, f2);
+    }
 }
 
 static void selftest_step(bb_shell *sh, cui_app *app, selftest_cap *c, int frames_run) {
@@ -1159,6 +1294,12 @@ static void selftest_step(bb_shell *sh, cui_app *app, selftest_cap *c, int frame
     bb_overlay_set(sh, s->jobs ? BB_OV_JOBS : BB_OV_NONE, 0);
     if (!selftest_shots) sh->dock_open = st_dock(c->shot) != 0;   /* built-in list only; a caller's list prepares its own */
     cui_scroll_to(sh->ui, "content", selftest_scroll(s->label));   /* every shot sets it: 0 returns to the top */
+    if (ux03_is(s, "UX03-NAV-KEY")) {   /* BB-UX03: from the top of the module list, nothing focused */
+        cui_scroll_to(sh->ui, "sidebar-nav", 0.0f);
+        cui_focus_id(sh->ui, 0);
+    }
+    c->kphase = 0;
+    c->ext[0] = 0;
     if (g_st_prepare) g_st_prepare(sh, c->shot, g_st_user);
 }
 
@@ -1183,6 +1324,7 @@ static int selftest_after(bb_shell *sh, cui_app *app, selftest_cap *c) {
         if (r == 1) c->uia_pass++;
         fprintf(stdout, "ui selftest uia: %s %s-%s%s %s\n", s->label ? s->label : s->route, s->fa ? "fa" : "en", s->light ? "light" : "dark",
                 s->jobs ? " OV-03" : "", sum);
+        ux03_uia_checks(sh, c, s);
         bb_overlay_set(sh, BB_OV_NONE, 0);
         c->shot++;
         c->frame = 0;
@@ -1192,6 +1334,7 @@ static int selftest_after(bb_shell *sh, cui_app *app, selftest_cap *c) {
      * clamped to the previous page's height) */
     if (c->frame == 8) cui_scroll_to(sh->ui, "content", selftest_scroll(s->label));
     if (++c->frame < SELFTEST_SETTLE) return 0;
+    if (ux03_is(s, "UX03-NAV-KEY") && c->kphase < 3 && !ux03_keys(sh, app, c, s)) return 0;   /* BB-UX03 keyboard phase */
     dd = cui_get_draw_data(cui_app_ui(app));
     if (dd && dd->width_px > 0 && dd->height_px > 0) {
         int w = dd->width_px, h = dd->height_px;
@@ -1216,7 +1359,9 @@ static int selftest_after(bb_shell *sh, cui_app *app, selftest_cap *c) {
         if (st_dock(c->shot)) snprintf(dk, sizeof dk, "_OV-01_%dx%d", s->w, s->h);
         snprintf(tsv, sizeof tsv, "%s/uia_%s_%s-%s%s%s.tsv", c->dir, s->label ? s->label : s->route, s->fa ? "fa" : "en", s->light ? "light" : "dark",
                  s->jobs ? "_OV-03" : "", dk);
-        if (bb_uia_walk_start(cui_app_native_window(app), tsv)) { c->walking = 1; c->walk_frames = 0; return 0; }
+        if (ux03_is(s, "UX03-")) snprintf(c->ext, sizeof c->ext, "%s/uia-bounds_%s_%s-%s_%dx%d.tsv", c->dir, s->label, s->fa ? "fa" : "en",
+                                          s->light ? "light" : "dark", s->w, s->h);
+        if (bb_uia_walk_start_ex(cui_app_native_window(app), tsv, c->ext[0] ? c->ext : NULL)) { c->walking = 1; c->walk_frames = 0; return 0; }
         c->uia_run++;
         fprintf(stdout, "ui selftest uia: %s could not start the client thread FAIL\n", s->route);
     }
@@ -1328,10 +1473,12 @@ int bb_shell_run(bb_shell *sh, bbf_error *err) {
     }
     if (selftest) {
         if (cap.manifest) fclose(cap.manifest);
+        if (cap.ux03) fclose(cap.ux03);
         fprintf(stdout, "ui selftest: %d frames, fonts %s, backend %s, screenshots %d/%d%s%s, uia walks %d/%d\n", frames_run,
                 sh->fonts_ok ? "ok" : "missing", cui_app_backend(app), cap.saved, cap.dir[0] ? SELFTEST_SHOTS : 0,
                 cap.dir[0] ? " in " : "", cap.dir, cap.uia_pass, cap.uia_run);
-        if (cap.dir[0] && (cap.saved != SELFTEST_SHOTS || cap.uia_pass != cap.uia_run)) {
+        if (cap.ux03_run) fprintf(stdout, "ui selftest ux03: %d/%d checks %s\n", cap.ux03_pass, cap.ux03_run, cap.ux03_pass == cap.ux03_run ? "PASS" : "FAIL");
+        if (cap.dir[0] && (cap.saved != SELFTEST_SHOTS || cap.uia_pass != cap.uia_run || cap.ux03_pass != cap.ux03_run)) {
             cui_app_destroy(app);
             sh->app = NULL;
             sh->ui = NULL;

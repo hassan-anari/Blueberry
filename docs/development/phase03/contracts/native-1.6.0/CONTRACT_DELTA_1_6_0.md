@@ -130,6 +130,13 @@ text, `BBF_STORAGE_REVISION_API`). Storage: `bbf_content_policy.c`, `bbf_content
 Packages: `pkg_engine.c` row. Contract: `operations.v1.json`, `domain.v1.json` (text), `subtitle_project.v1.json` (new,
 transcript candidate), `native/bbf_director_view_v1.h`, `native/bbf_storage_revision.h`, `native/bbf_content_policy.h`,
 engine-manifest fixtures `manifest-director-view-*.json`, `fixtures/transcript/*`. Tooling: `validate.py`,
-`contractlib.py`, `native_abi_test.c`, `native_abi_1_5.c`, `transcript_ref.py`, `gen_transcript_conformance.py`;
-regenerated `tests/interop/schema_parity.json`, `jcs_vectors.json`. Server-ci contract pin: `CONTRACT_DELTA_P1_P2.sha256`
-(candidate pin; dropped if the admission is refused). Tests: listed in `HANDOFF.md` §5.
+`contractlib.py`, `native_abi_test.c`, `native_abi_1_5.c`, `transcript_ref.py`, `transcript_ref_independent.py`
+(ADMISSION03), `gen_transcript_conformance.py`; regenerated `tests/interop/schema_parity.json`, `jcs_vectors.json`.
+Server-ci contract pin: `CONTRACT_DELTA_P1_P2.sha256`. Independent QA pin (owner decision item 4, exact identities and
+operations): `server/qa_validation/tests/test_qa_contract_compat.py` `NATIVE_1_6_0` (11), `TRANSCRIPT_1_0` (5),
+`NATIVE_OPERATIONS_1_6_0`; digests in `NATIVE_1_6_0_PINS.md`; Agent 1.1.0 union prepared in `AGENT_PIN_TRANSITION.md`.
+Tests: listed in `HANDOFF.md` §5.
+
+Status (ADMISSION03): native 1.6.0 (§1-§9, director_view@1 + A1) is owner-approved (Issue #79 comment 7616874958, items
+1-2) and unchanged here — no ABI, header, table, limit or storage change. The transcript files are the final normative
+candidate (`../transcript-1.0/TRANSCRIPT_REF.md`), approved in direction (item 3), formal admission pending review.

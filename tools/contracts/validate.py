@@ -692,9 +692,13 @@ def check_ci(c):
 
 
 def check_transcript(c):
-    """native 1.6.0 / transcript admission candidate (BB-PRODUCT-ADMISSION02 B): blueberry.subtitle_project.v1 and the
-    shared transcript_ref conformance fixtures (contracts/v1/fixtures/transcript, tools/contracts/transcript_ref.py)"""
+    """native 1.6.0 / transcript admission candidate (BB-PRODUCT-ADMISSION02 B, B-1 closure BB-PRODUCT-ADMISSION03):
+    blueberry.subtitle_project.v1 and the shared transcript_ref conformance fixtures (contracts/v1/fixtures/transcript).
+    The reference model (tools/contracts/transcript_ref.py) and the independent model
+    (tools/contracts/transcript_ref_independent.py, shares no code with it) must both reproduce status, reason AND rule
+    of every case, each against the store the case's store_view selects."""
     import transcript_ref as tref
+    import transcript_ref_independent as tind
     with Check("transcript") as ck:
         fx = CONTRACT / "fixtures" / "transcript"
         store = load_json(fx / "store.json")["rows"]
@@ -705,20 +709,35 @@ def check_transcript(c):
             if r["data"]["doc_kind"] == "transcript":
                 ck.ok(not list(tv.iter_errors(r["data"]["body"])), f"store {r['document_id']} rev {r['rev']}: body is not a valid Transcript")
             ck.ok(not list(c.ref_validator("domain.v1.json#/$defs/DocumentData").iter_errors(r["data"])), f"store {r['document_id']}: DocumentData")
+            ck.ok((r["sha256"] != tref.sha_jcs(r["data"])) == r["tampered"], f"store {r['document_id']} rev {r['rev']}: tampered flag")
+        ck.ok(sum(1 for r in store if r["tampered"]) >= 1, "store: at least one tampered row")
         rv = c.ref_validator("native/subtitle_project.v1.json#/$defs/TranscriptRef")
+        names, rules = set(), set()
         for k in cases["cases"]:
+            ck.ok(k["name"] not in names, f"{k['name']}: case names unique")
+            names.add(k["name"])
+            view = {tuple(x): sd[tuple(x)] for x in k["store_view"]}
             schema_ok = not list(rv.iter_errors(k["transcript_ref"]))
             want = k["expect"]
             if want["status"] == "BBF_OK":
                 ck.ok(schema_ok, f"{k['name']}: accepted ref must be schema-valid")
             try:
-                whole = tref.reassemble(k["transcript_ref"], tref.verify(k["transcript_ref"], sd, k["project_content_id"], cases["snapshot_max_bytes"]))
-                got = ("BBF_OK", None)
+                whole = tref.reassemble(k["transcript_ref"], tref.verify(k["transcript_ref"], view, k["project_content_id"], cases["snapshot_max_bytes"]))
+                got = ("BBF_OK", None, None)
                 ck.ok(want.get("transcript_sha256") == tref.sha_jcs(whole), f"{k['name']}: reassembled transcript digest")
                 ck.ok(not list(tv.iter_errors(whole)), f"{k['name']}: reassembled body is not a valid Transcript")
+                sm = tref.summary(k["transcript_ref"], whole)
+                ck.ok(want.get("confidence") == sm["confidence"] and want.get("provenance") == sm["provenance"], f"{k['name']}: confidence/provenance summary")
             except tref.Refused as e:
-                got = (e.status, e.reason)
-            ck.ok(got == (want["status"], want["reason"]), f"{k['name']}: reference {got} != fixture {want['status']} {want['reason']}")
+                got = (e.status, e.reason, e.rule)
+            rules.add(got[2])
+            ck.ok(got == (want["status"], want["reason"], want["rule"]), f"{k['name']}: reference {got} != fixture {want['status']} {want['reason']} {want['rule']}")
+            ind, _ = tind.outcome(k["transcript_ref"], view, k["project_content_id"], cases["snapshot_max_bytes"])
+            ck.ok(ind == got, f"{k['name']}: independent model {ind} != reference {got}")
+        every = {"R0a", "R0b", "R0c", "R0d", "R1", "R2", "R3", "R4", "R5", "R6", "R7", "R8", "R9", "R10", "R11a", "R11b", "R11c",
+                 "R12a", "R12b", "R12c", "R12d", "R13a", "R13b", "R13c", "R13d", "R14"}
+        ck.ok(every <= rules, f"every rule decides at least one case (missing {sorted(every - rules)})")
+        ok_view = {tuple(x): sd[tuple(x)] for x in next(k for k in cases["cases"] if k["name"] == "ok_three_parts")["store_view"]}
         pv = c.ref_validator("native/subtitle_project.v1.json#/$defs/SubtitleProject")
         for pj in load_json(fx / "projects.json")["projects"]:
             errs = list(pv.iter_errors(pj["body"]))
@@ -726,7 +745,7 @@ def check_transcript(c):
             if pj["valid"]:
                 b = pj["body"]
                 ok = b["transcript_ref"]["content_id"] == b["content_id"]
-                whole = tref.reassemble(b["transcript_ref"], tref.verify(b["transcript_ref"], sd, b["content_id"]))
+                whole = tref.reassemble(b["transcript_ref"], tref.verify(b["transcript_ref"], ok_view, b["content_id"]))
                 tref.check_edits(b["edits"], whole)
                 ck.ok(ok and all(o["word_id"] in {w["id"] for w in whole["words"]} for o in b["overrides"]), f"project {pj['name']}: references")
         whole3 = next(k for k in cases["cases"] if k["name"] == "ok_three_parts")["expect"]["reassembled"]
@@ -741,6 +760,7 @@ def check_transcript(c):
             from contractlib import canonical
             cv = canonical(json.loads(v["input"]))
             ck.ok(cv == v["jcs"] and hashlib.sha256(cv.encode("utf-8")).hexdigest() == v["sha256"], f"jcs {v['name']}")
+            ck.ok(tind.jcs(json.loads(v["input"])) == v["jcs"], f"jcs {v['name']}: independent canonicaliser")
             ck.ok(v["noncanonical_sha256"] in (None,) or v["noncanonical_sha256"] != v["sha256"], f"jcs {v['name']}: non-canonical digest equals")
 
 

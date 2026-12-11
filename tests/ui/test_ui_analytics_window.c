@@ -155,11 +155,28 @@ int main(void) {
         CHECK_EQ_INT(rec(g_wa, &g_sa, c5, "2026-11-10", "2026-11-17", "2026-11-18", NULL, m5), BBF_OK);
     }
 
-    /* ---- workspace B: a record written while local, then the workspace is linked (records read only, ANL-CR-01) */
+    /* ---- workspace B: linked (ANL-CR-01 not admitted). PH08-ANL-I02 F01: a workspace that holds a live performance record
+     * is never linked (storage refuses the link, local_only), so B links with its content only and ANL-02 shows the
+     * read-only reason with no record (records are never written there) */
     CHECK_EQ_INT(item(g_wb, &g_sb, "Shared brand teaser", "reel", lk), BBF_OK);
     {
         static const long long ml[6] = { 1200, 1500, 80, 4, 6, 12 };
+        bbf_error le;
+        memset(&le, 0, sizeof le);
         CHECK_EQ_INT(rec(g_wb, &g_sb, lk, "2026-12-01", "2026-12-05", "2026-12-06", "2026-12-01", ml), BBF_OK);
+        CHECK_EQ_INT(bbf_sync_link(g_wb, "0a0a0a0a-0000-4000-8000-0000000000a1", "0b0b0b0b-0000-4000-8000-0000000000b1",
+                                   "0d0d0d0d-0000-4000-8000-0000000000d1", &le), BBF_E_STATE);   /* refused: local_only */
+        CHECK(strstr(le.message, "local_only") != NULL);
+        {   /* the user removes the local record, then links */
+            char *j = bbf_entity_list_json(g_wb, &g_sb, "document", 0, &le), op[37];
+            cJSON *arr = j ? cJSON_Parse(j) : NULL, *e0 = cJSON_GetArrayItem(arr, 0);
+            const cJSON *id = cJSON_GetObjectItem(e0, "id"), *rv = cJSON_GetObjectItem(e0, "rev"), *sh = cJSON_GetObjectItem(e0, "sha256");
+            CHECK(cJSON_IsString(id) && cJSON_IsNumber(rv) && cJSON_IsString(sh));
+            if (cJSON_IsString(id) && cJSON_IsNumber(rv) && cJSON_IsString(sh))
+                CHECK_EQ_INT(bbf_entity_delete(g_wb, &g_sb, "document", id->valuestring, (int64_t)rv->valuedouble, sh->valuestring, op, &le), BBF_OK);
+            cJSON_Delete(arr);
+            bbf_free(j);
+        }
     }
     CHECK_EQ_INT(bbf_sync_link(g_wb, "0a0a0a0a-0000-4000-8000-0000000000a1", "0b0b0b0b-0000-4000-8000-0000000000b1",
                                "0d0d0d0d-0000-4000-8000-0000000000d1", &e), BBF_OK);

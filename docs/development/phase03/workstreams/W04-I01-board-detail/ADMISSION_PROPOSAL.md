@@ -28,7 +28,8 @@ runs in the Windows `stubs` leg).
 
 | Capability | Source | State |
 |---|---|---|
-| Content Domain N-1..N-13 | this candidate (+ W02-I01 header) | candidate, tests green on Linux; Windows legs on the Draft PR |
+| Content Domain N-1..N-6 | existing W02-I01 proposal `include/bbf/bbf_storage_revision.h` (unchanged by this branch) | proposal (W02-I01) |
+| Content Domain N-7..N-13 | this branch only: `include/bbf/bbf_content_policy.h` + stub + tests | candidate; Linux + Windows legs green on PR #108 |
 | `director_view@1` | PH05-DS-I01 `engines/director/studio/candidate/director_view_v1/ADMISSION.md` (#86) | proposal |
 | other pending native capabilities | their own workstreams | listed by the owner at admission |
 
@@ -49,3 +50,16 @@ admission head.
 
 PLAN-01 and PLAN-04 (this workstream) call only the candidate forms above, compiled into the engineering build. They are
 **engineering-only until coordinated admission**: no production activation, no release.
+
+## 5. Obligations recorded by PH03-W04-QA01 (carried, not decided here — PH03-W04-R01)
+
+| Id | Obligation | State at the R01 head |
+|---|---|---|
+| O-1 | `bbf_store_set_authority` (P-01) is public with "composition root only" as a comment; at admission keep it out of the consumer-facing header or gate it | open (admission) |
+| O-2 | PLAN-03 batch atomicity option (a) all-or-nothing vs (b) per-item (`PLAN03_HANDOFF.md`) | open (owner) |
+| O-3 | O-7 clock persistence and schema 9 / m0009 release decisions | open (owner / release) |
+| O-4 | Linux sanitizer CI on the admission head | `phase03-cr002-linux` dispatched on the R01 candidate (see R01_CLOSURE.md); rerun on the admission head |
+| O-5 | admission folds N-1..N-13 with `director_view@1` in one bump (§2) | open (admission) |
+| O-6 | PLAN-04 module entries switch to exact-UUID launch when #86 / #93 land (today: disabled, "not in this build") | open (after #86 / #93) |
+
+Linked approval stays unavailable (`linked_approval_unavailable`) until W-5. `BBF_CONTRACT_VERSION` stays 1.5.0.

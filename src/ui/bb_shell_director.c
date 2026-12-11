@@ -649,7 +649,7 @@ void bb_view_director(bb_shell *sh) {
     bp = bb_layout_breakpoint((float)sh->width);
     scene_header(sh, d);
     save_outcome(sh, d);
-    side = bp == BB_BP_WIDE ? 250.0f : 240.0f;   /* QA03-F6: object names fit at 1280 (the shared pane frees the width) */
+    side = bp == BB_BP_WIDE ? 250.0f : 264.0f;   /* QA03-F6: object names fit at 1280 (the shared pane frees the width) */
     insp = bp == BB_BP_WIDE ? 330.0f : 296.0f;
     /* page chrome above the editor row (top bar, tabs, scene header) is ~176 pt; under the viewport: the status line and
      * the shot strip (~200 pt). The row fits the window; the side columns scroll on their own. */

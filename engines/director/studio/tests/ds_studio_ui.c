@@ -955,7 +955,7 @@ int main(int argc, char **argv) {
         click("kit.inspector"); tk_frames(g_sh, 10);
         logf_("INFO U141 sheet closed again: %d\n", tk_find(g_sh, bb_t(g_sh, "ds.shot_camera"), NULL) < 0);
         /* QA03-F6: at 1280 x 720 (EN and FA) every object name fits its scene-tree row and every shot tile's field of view
-         * label fits its text column (measured with the font the page uses; the row's icon and padding take <= 56 pt) */
+         * label fits its text column (measured with the font the page uses; the row's padding, icon and gap take 52 pt) */
         {   int fa, bad = 0, n = 0;
             for (fa = 0; fa <= 1; fa++) {
                 const cui_a11y_tree *t; int i;
@@ -965,8 +965,8 @@ int main(int argc, char **argv) {
                     char key[120]; const char *nm; cui_text_metrics m; float roww = 0;
                     snprintf(key, sizeof key, "ds.asset.%s", d->obj[k].asset); nm = bb_t(g_sh, key);
                     for (i = 0; t && i < t->count; i++) if (t->nodes[i].role == CUI_A11Y_BUTTON && t->nodes[i].name && !strcmp(t->nodes[i].name, nm) && t->nodes[i].rect.w > roww) roww = t->nodes[i].rect.w;
-                    m = cui_measure_text(tk_ui(g_sh), g_sh->f_regular, 14.0f, nm, (int)strlen(nm)); n++;
-                    if (!(roww > 0 && m.width + 56.0f <= roww)) { bad++; logf_("INFO U142 %s name '%s' %.0f pt in a %.0f pt row\n", fa ? "fa" : "en", nm, m.width, roww); }
+                    m = cui_measure_text(tk_ui(g_sh), g_sh->f_medium, 14.0f, nm, (int)strlen(nm)); n++;   /* cui_list_item: medium body text */
+                    if (!(roww > 0 && m.width + 52.0f <= roww))   /* 12 + 12 padding, 16 icon, 12 gap */ { bad++; logf_("INFO U142 %s name '%s' %.0f pt in a %.0f pt row\n", fa ? "fa" : "en", nm, m.width, roww); }
                 }
                 for (k = 0; k < d->nshot; k++) {
                     char lbl[64]; cui_text_metrics m;

@@ -98,6 +98,12 @@ if(BB_UI_NATIVE)
     set_tests_properties(test_ui_content_bounds PROPERTIES TIMEOUT 600)
     # PH03-W03-A PLAN-02 Calendar on the REAL C storage through bbf_ui_context (no fixture): views, create / move /
     # delete with exact base, depends_on warnings, Jalali / Gregorian, isolation, persistence, linked read-only
+    # PH04-DISC-I01 Discovery research workspace (DISC-01..03) on the real storage (schema step 10): sessions, references,
+    # findings, source identity, isolation, exact-base conflicts, missing data, planning handoff, restart; EN/FA captures
+    bb_add_test(test_ui_discovery ui test_ui_discovery.c)
+    target_compile_definitions(test_ui_discovery PRIVATE BB_TEST_WORK_DIR="${CMAKE_BINARY_DIR}/test-work" BB_UI_EVIDENCE="${BB_UI_EVIDENCE}")
+    target_link_libraries(test_ui_discovery PRIVATE cui::cui bb_dep_cjson)
+    set_tests_properties(test_ui_discovery PROPERTIES TIMEOUT 600)
     bb_add_test(test_ui_calendar ui test_ui_calendar.c)
     target_compile_definitions(test_ui_calendar PRIVATE BB_TEST_WORK_DIR="${CMAKE_BINARY_DIR}/test-work" BB_UI_EVIDENCE="${BB_UI_EVIDENCE}")
     target_link_libraries(test_ui_calendar PRIVATE cui::cui bb_dep_cjson)

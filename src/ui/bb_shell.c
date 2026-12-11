@@ -9,6 +9,7 @@
  * composition is reused as product UI. */
 #include "bb_shell_priv.h"
 #include "bb_shell_calendar.h"   /* PH03-W03-A PLAN-02 */
+#include "bb_shell_discovery.h"  /* PH04-DISC-I01 DISC-01..03 */
 #include "bb_ui_kit.h"
 #include <cui/cui_render.h>
 #if defined(BB_UI_WIN32)
@@ -444,6 +445,10 @@ static void topbar(bb_shell *sh) {
             if (cs[0]) sub = cs;
         }
         if (avail && bb_calendar_header(sh, loc->index, cs, sizeof cs) && cs[0]) sub = cs;   /* PH03-W03-A */
+        if (avail && bb_discovery_header(sh, loc->index, ct, sizeof ct, cs, sizeof cs)) {   /* PH04-DISC-I01 */
+            if (ct[0]) title = ct;
+            sub = cs[0] ? cs : NULL;
+        }
     }
     cui_row(ui, .height = CUI_PX(74), .width = CUI_FILL, .pad_x = 22, .gap = 10, .align = CUI_ALIGN_CENTER, .id = "topbar") {
         bb_back_control(sh);
@@ -475,6 +480,7 @@ static void topbar(bb_shell *sh) {
         }
         if (loc->index < BB_SCREEN_COUNT && sh->st->router.state[loc->index] == BBF_ROUTE_AVAILABLE) bb_content_header_actions(sh, loc->index);
         if (loc->index < BB_SCREEN_COUNT && sh->st->router.state[loc->index] == BBF_ROUTE_AVAILABLE) bb_calendar_header_actions(sh, loc->index);
+        if (loc->index < BB_SCREEN_COUNT && sh->st->router.state[loc->index] == BBF_ROUTE_AVAILABLE) bb_discovery_header_actions(sh, loc->index);
         cui_row(ui, .gap = 4, .align = CUI_ALIGN_CENTER, .id = "topbar-actions") {
             if (bb_icon_btn(sh, "hdr-search", CUI_ICON_SEARCH, bb_t(sh, "shell.search_short"), "Ctrl K", false, sh->search_open))
                 sh->search_open = true;
@@ -503,6 +509,7 @@ static void tab_rail(bb_shell *sh) {
     if (loc->index >= BB_SCREEN_COUNT) return;
     if (!strcmp(bb_gen_screens[loc->index].module, "Settings")) return;   /* settings use the vertical rail (SET-01) */
     if (!strcmp(bb_router_id(loc->index), "PLAN-04")) return;   /* PH03-W01 D-2: a detail page has no planning tab bar */
+    if (!strcmp(bb_router_id(loc->index), "DISC-03")) return;   /* PH04-DISC-I01: the reference detail is a detail page */
     n = bb_router_tabs(loc->index, tabs, 16);
     if (n < 2) return;
     for (i = 0; i < n; i++) {
@@ -628,6 +635,7 @@ static void content(bb_shell *sh) {
             else if (sh->st->router.state[i] == BBF_ROUTE_AVAILABLE && !strcmp(bb_router_id(i), "PLAN-01")) bb_view_board(sh);
             else if (sh->st->router.state[i] == BBF_ROUTE_AVAILABLE && !strcmp(bb_router_id(i), "PLAN-04")) bb_view_content(sh);
             else if (sh->st->router.state[i] == BBF_ROUTE_AVAILABLE && !strcmp(bb_router_id(i), "PLAN-02")) bb_view_calendar(sh);
+            else if (sh->st->router.state[i] == BBF_ROUTE_AVAILABLE && bb_discovery_is_screen(i)) bb_view_discovery(sh, i);   /* PH04-DISC-I01 */
             else if (sh->st->router.state[i] == BBF_ROUTE_AVAILABLE && !strcmp(bb_router_id(i), "AUTH-01")) bb_view_account(sh);
             else if (sh->st->router.state[i] == BBF_ROUTE_AVAILABLE && !strcmp(bb_router_id(i), "AUTH-02")) bb_view_recovery(sh);
             else if (sh->st->router.state[i] == BBF_ROUTE_AVAILABLE && !strncmp(bb_router_id(i), "SET-0", 5)) bb_view_settings(sh);

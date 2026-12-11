@@ -17,6 +17,9 @@ static const char *const k_available[] = { "HOME-01", "SET-01", "SET-02", "SET-0
                                            "PLAN-01", "PLAN-04",
                                            /* PH03-W03-A: Calendar on the canonical calendar_entry model (bb_shell_calendar.c) */
                                            "PLAN-02",
+                                           /* PH04-DISC-I01: local Discovery research workspace (bb_shell_discovery.c); live sources
+                                            * are stated unavailable on the page (gate G01) */
+                                           "DISC-01", "DISC-02", "DISC-03",
                                            "AGENT-01" /* Phase 04 (L-AGENT-UI): states its own availability (OV-07) */ };
 
 int bb_router_route_needs_param(int index) {

@@ -125,10 +125,21 @@
  *       unavailable and never called). bbf_ui_context is unchanged (248 B; BBF_UI_CONTEXT_V1_SIZE 224).
  *       No existing struct layout prefix, prototype, status value, module ABI (1), core API (1), bbf_trust_gate.abi (1)
  *       or bbf_pkg_config.abi (1) changes. No standalone 1.4.1 step exists. Engine activation stays disabled; production
- *       trust roots stay empty; the interop mechanism is not a sandbox (Amendment C). */
-#define BBF_CONTRACT_VERSION "1.5.0"
+ *       trust roots stay empty; the interop mechanism is not a sandbox (Amendment C).
+ * 1.6.0 ADMISSION CANDIDATE (BB-PRODUCT-ADMISSION02, branch admission/native-1.6.0-candidate; NOT admitted until the
+ *       native-contract owner records it on Issue #79): additive only, ONE coordinated step containing
+ *       (a) Content Domain N-1..N-6 (include/bbf/bbf_storage_revision.h, PH03-W02-I01) and N-7..N-11, N-12
+ *       bbf_store_get_authority + bbf_store_authority_reclaim_local, N-13 (include/bbf/bbf_content_policy.h, PH03-W04-I01
+ *       wrappers); N-12 set_authority stays storage-private (composition root only); normative text NATIVE_ADMISSION.md
+ *       §2, §5 O-6, §6 O-7 option (a), §7 O-8/D-1 and O-9/D-2 carried verbatim by native-1.6.0/CONTRACT_DELTA_1_6_0.md;
+ *       (b) director_view@1 (bbf_interop.h section "native 1.6.0", CONTRACT_DELTA §9 IR-07) with interop minor A1
+ *       (frame_info, BBF_DIRECTOR_VIEW_V1_INFO_SIZE 72 iff feature frame_info, ABI-06); operations.v1.json 1.2.0.
+ *       BBF_STORAGE_SYNC_ABI (1), bbf_rev_ref, module ABI (1), core API (1), every earlier layout, prototype and status
+ *       value unchanged. No new local schema step (workspace schema 9 = m0009 is already on the baseline) and no server
+ *       migration. Engine activation stays disabled; production trust roots stay empty. */
+#define BBF_CONTRACT_VERSION "1.6.0"
 #define BBF_CONTRACT_VERSION_MAJOR 1
-#define BBF_CONTRACT_VERSION_MINOR 5
+#define BBF_CONTRACT_VERSION_MINOR 6
 #define BBF_CONTRACT_VERSION_PATCH 0
 
 /* Host-facing core API version (PR #9 value retained; bumped only on an incompatible host contract change). */

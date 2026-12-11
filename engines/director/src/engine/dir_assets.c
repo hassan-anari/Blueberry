@@ -35,6 +35,7 @@ struct dir_leases {
 
 static volatile int g_live;
 static pthread_mutex_t g_live_mu = PTHREAD_MUTEX_INITIALIZER;
+void dir_assets_unload(void) { pthread_mutex_destroy(&g_live_mu); { pthread_mutex_t z = PTHREAD_MUTEX_INITIALIZER; g_live_mu = z; } }   /* see bb3d_sys_unload */
 static void live_add(int d) { pthread_mutex_lock(&g_live_mu); g_live += d; pthread_mutex_unlock(&g_live_mu); }
 int dir_assets_live(void) { int n; pthread_mutex_lock(&g_live_mu); n = g_live; pthread_mutex_unlock(&g_live_mu); return n; }
 

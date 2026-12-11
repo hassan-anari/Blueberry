@@ -14,8 +14,8 @@ set(BB_STG_SOURCES
   bb_stg_fs.c bb_stg_db.c bb_stg_migrate.c bb_stg_workspace.c bb_stg_content.c bb_stg_outbox.c
   bb_stg_assets.c bb_stg_pins.c bb_stg_settings.c bb_stg_backup.c bb_stg_pkgreg.c
   bb_stg_json.c bb_stg_entity.c bb_stg_sync.c bbf_storage_sync.c bb_stg_revision.c bb_stg_policy.c
-  bbf_storage_revision.c   # bbf_storage_revision.c: PROPOSED public form (PH03-W02-I01 INTERFACE_DELTA.md), not contract 1.5.0
-  bbf_content_policy.c     # PH03-W04-I01 engineering candidate N-7..N-13 (include/bbf/bbf_content_policy.h), not admitted
+  bbf_storage_revision.c   # N-1..N-6 public form (PH03-W02-I01), native 1.6.0 admission candidate
+  bbf_content_policy.c     # N-7..N-13 public form (PH03-W04-I01 wrappers, set_authority storage-private), native 1.6.0 candidate
   bb_stg_research.c)       # PH04-DISC-I01: local research records, PROPOSED bbf_storage_research.h (schema step 10)
 
 set(BB_STG_SQLITE_TARGET "")
@@ -44,7 +44,7 @@ if(BB_STG_SQLITE_TARGET)
   message(STATUS "bb_storage: real SQLite WAL store (${BB_STG_SQLITE_TARGET}), contract v1.3.0 (storage ext + bbf_pkgreg + installed-version membership)")
 else()
   add_library(bb_storage STATIC bbf_storage_seed_stub.c bbf_storage_ext_stub.c bbf_storage_sync_stub.c bbf_pkgreg_stub.c
-    bbf_storage_revision_stub.c bbf_content_policy_stub.c   # PH03-W02-I01 proposal stubs + PH03-W04-I01 N-7..N-13 candidate stubs
+    bbf_storage_revision_stub.c bbf_content_policy_stub.c    # N-1..N-13 stubs (native 1.6.0 candidate, stub parity)
     bbf_storage_research_stub.c)  # PH04-DISC-I01 proposal stubs
   target_link_libraries(bb_storage PUBLIC bbf_core)
   bb_target_defaults(bb_storage)

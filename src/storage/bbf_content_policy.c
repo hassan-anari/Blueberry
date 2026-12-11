@@ -1,4 +1,4 @@
-/* ENGINEERING CANDIDATE public form (include/bbf/bbf_content_policy.h, PH03-W04-I01; not native contract 1.5.0) of the
+/* Native 1.6.0 CANDIDATE public form (include/bbf/bbf_content_policy.h; PH03-W04-I01 wrappers reused) of the
  * storage-private Content Domain policy API (src/storage/bb_stg_policy.c, N-7..N-13). Adds only the size/abi gates and
  * out-parameter clearing of the 1.5.0 conventions; no behaviour, authority or policy is added or changed here. */
 #include "bbf/bbf_content_policy.h"
@@ -73,10 +73,6 @@ int bbf_content_create_staged(bbf_store *s, const bbf_scope *sc, const char *dat
 
 char *bbf_content_approval_state_json(bbf_store *s, const bbf_scope *sc, const char *content_id, bbf_error *err) {
     return bb_content_approval_state_json(s, sc, content_id, err);
-}
-
-int bbf_store_set_authority(bbf_store *s, const char *role, int live, const char *account_id, int64_t as_of_ms, bbf_error *err) {
-    return bb_store_set_authority(s, role, live, account_id, as_of_ms, err);
 }
 
 char *bbf_store_get_authority(bbf_store *s, bbf_error *err) { return bb_store_authority_json(s, err); }

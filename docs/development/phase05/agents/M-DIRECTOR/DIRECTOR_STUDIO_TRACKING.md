@@ -22,3 +22,18 @@ adapter path (statically compiled engine over `bbf_pkg_lease_*`), **unverified o
 
 Not in this record (separate gates, unchanged): GPU backend selection in Studio only after F4 (NO-GO), TB-012 and F8/IR-11
 clear; production signing (TB-008); licensing G11 / TB-023; photo consent; N-12 production activation.
+
+## Implementation status — PH05-DS-I01 / I01-CONT (author evidence; exit criteria above unchanged)
+Statuses below are the implementing task's own; an item becomes DONE only with the owner decision / independent QA its
+exit criterion names. Evidence, SHAs and CI runs: `docs/development/phase05/agents/M-DIRECTOR-STUDIO/HANDOFF.md`.
+
+| ID | Implementation status | Remaining for DONE |
+|---|---|---|
+| DS-01 | Candidate implemented behind `BB_ENG_DIRECTOR_STUDIO` (default OFF); baseline refusal A000; proposal `engines/director/studio/candidate/director_view_v1/ADMISSION.md` | owner admission decision + contract text admitted + independent QA |
+| DS-02 | bb.director 0.7.1 (DIR_ADVERTISE_VIEW) produced once on Windows CI (run 48618151558, digests pinned in the workflow); 0.7.0 superseded (L005 handle leak); `provenance.task` = PH05-DS-I01; 0.6.0 untouched; packs 1.0.1 reused byte-for-byte | QA |
+| DS-03 | `ds_lifecycle` on the canonical 0.7.1 DLL through the real host, ASCII + Persian/mixed-Unicode roots, X002 | independent QA on the product path |
+| DS-04 | Studio viewport/frame ownership/picking/editing/NOT_FOUND vs VERIFY in the shipped shell, headless + real Win32 window | independent QA |
+| DS-05 | Engine requirement **S022 kept as written**: `destroy()` with an open session closes it and releases every lease — verified on the canonical installed DLL (engine-contract probe, adapter over the real package manager's leases). **Separate finding S022H** (not a redefinition): the real host never reaches that path — `bbf_host_unload` refuses (TIMEOUT, still loaded, session usable) while a Studio session is open; after close the unload succeeds, 0 leases, DLL unmapped. The app closes its session itself (`bb_ds_quiesce`) before workspace switch / shutdown | independent QA |
+| DS-06 | Document entity with exact (rev, sha256) base; stale base refused, nothing written; verified pins before the write, released again if the write fails; an engine-committed scene whose write failed is stored exactly once on retry (no revision gap); reopen byte-identical | independent QA |
+| DS-07 | GATED (unchanged): no Agent-proposed edit path exists in the Studio; UI says so | IR-10 consent/approval binding |
+| DS-08 | Session-only lighting, labelled in the UI (option A) | owner choice in `M-DIRECTOR-STUDIO/DS08_LIGHTING_DECISION.md` |

@@ -259,5 +259,52 @@ typedef struct bbf_host_services_v1 {
 #define BBF_RUNTIME_MANIFEST_SCHEMA "blueberry.runtime_manifest.v1"
 #define BBF_RUNTIME_MAX_LIBRARIES   64
 
+/* ================================================================================================ native 1.6.0: director_view@1
+ * ADMISSION CANDIDATE (BB-PRODUCT-ADMISSION02; source engines/director/studio/candidate/director_view_v1/ on PR #86, the
+ * CONTRACT_DELTA §9 IR-07 declarations, plus ADMISSION_AMENDMENT_A1.md). Admitted only when the native-contract owner
+ * records 1.6.0 on Issue #79. Additive: module ABI 1, core API 1, BBF_INTEROP_ABI 1 and every earlier size are unchanged.
+ * Frozen contract fixture: contracts/v1/native/bbf_director_view_v1.h (byte-identical block, test_interop_abi DV checks).
+ *
+ * Semantics (normative, docs/development/phase03/contracts/native-1.6.0/CONTRACT_DELTA_1_6_0.md §4):
+ *   - struct table, table_abi 1; no operations, no EngineRequest; provided only together with director@1 by one module;
+ *   - base: table_min_size = BBF_DIRECTOR_VIEW_V1_MIN_SIZE (8 + 7 pointers, x64 64), no feature;
+ *   - interop minor A1 (ABI-06, the media@1 64/72 + reader_cancel shape): table_min_size = BBF_DIRECTOR_VIEW_V1_INFO_SIZE
+ *     (x64 72) IFF features contains "frame_info"; a table whose size reaches frame_info while the SIGNED manifest
+ *     declares the base size is refused (BBF_E_INCOMPATIBLE, CONTRACT_DELTA §12.14) - no exemption for an issued package;
+ *   - open() leases the scene's pinned asset packs through the host's verified asset services: pinned version missing
+ *     -> BBF_E_NOT_FOUND, identity mismatch / tampered bytes -> BBF_E_VERIFY, host without services -> BBF_E_UNAVAILABLE,
+ *     invalid scene -> BBF_E_FORMAT; it runs on a host job (never the UI thread);
+ *   - one session is used by one thread at a time; an open session and every undelivered frame count as the module's
+ *     active work (unload / remove of a leased pack -> BBF_E_BUSY); destroy() closes sessions left open;
+ *   - render(): BBF_PIX_BGRA8_PREMUL only (else BBF_E_UNSUPPORTED); 16..8192 px; the frame is producer-owned and is
+ *     released exactly once by the consumer (retain is a no-op: single delivery);
+ *   - pick(x, y) refers to the LAST ORBIT frame this session rendered, in that frame's pixel coordinates;
+ *   - edit() is validated and session-local; commit({"scene_id","revision"}) is an exact-base check (stale ->
+ *     BBF_E_CONFLICT) and returns the new canonical scene (revision + 1, parent = base, provenance "user"); the HOST
+ *     persists it through the canonical document mutation path. set_light is session-only (DS-08 open);
+ *   - frame_info (A1 only; a reader checks BBF_TABLE_HAS / the signed feature first): JSON (free_mem) about the LAST
+ *     successful render() of the session {"backend":"cpu"|"gpu","requested":"cpu"|"gpu","status":<bbf status of the GPU
+ *     path, 0 when used or not asked>,"reason":"<engineering text>","budget_ms":<int>}; before the first successful
+ *     render() of the session BBF_E_STATE with *out_json NULL (QA02-F2). */
+#ifndef BBF_CAP_DIRECTOR_VIEW_V1
+#define BBF_CAP_DIRECTOR_VIEW_V1 "director_view@1"
+typedef struct bbf_director_session bbf_director_session;
+typedef struct bbf_director_view_v1 {
+    uint32_t abi, size;
+    int  (*open)(bbf_module_inst *m, const char *scene_json, bbf_director_session **out, char *err, size_t errcap);
+    int  (*render)(bbf_director_session *s, const char *view_json, int32_t w, int32_t h, int32_t pixel_format /* BGRA8_PREMUL */,
+                   const bbf_progress *progress, bbf_video_frame *out);           /* producer-owned frame, release once */
+    int  (*pick)(bbf_director_session *s, const char *view_json, int32_t x, int32_t y, char **out_json);
+    int  (*edit)(bbf_director_session *s, const char *edit_json, char **out_json);  /* validated, session-local */
+    int  (*commit)(bbf_director_session *s, const char *base_revision_ref_json, char **out_scene_json);  /* new revision, host persists */
+    void (*close)(bbf_director_session *s);
+    void (*free_mem)(void *p);
+    int  (*frame_info)(bbf_director_session *s, char **out_json);   /* interop minor A1: only when size >= BBF_DIRECTOR_VIEW_V1_INFO_SIZE */
+} bbf_director_view_v1;
+#endif
+#define BBF_DIRECTOR_VIEW_V1_MIN_SIZE  ((uint32_t)(8u + 7u * sizeof(void (*)(void))))   /* base: x64 64 */
+#define BBF_DIRECTOR_VIEW_V1_INFO_SIZE ((uint32_t)(8u + 8u * sizeof(void (*)(void))))   /* minor A1: x64 72 */
+#define BBF_DIRECTOR_VIEW_V1_FEATURE_FRAME_INFO "frame_info"
+
 BBF_EXTERN_C_END
 #endif

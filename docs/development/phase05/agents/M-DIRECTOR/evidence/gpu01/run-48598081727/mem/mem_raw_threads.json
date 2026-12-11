@@ -1,0 +1,8 @@
+{
+ "experiment": "raw_threads", "iterations_requested": 300, "iterations_recorded": 300, "ok_iterations": 300, "operation_failures": 0,
+ "software": 1, "opengl32_ever_mapped": 1, "exit_code": 0,
+ "setup": "ran",
+ "renderer": "Mesa | llvmpipe (LLVM 23.1.5, 256 bits) | GL 4.6",
+ "gl_dll": "C:\\Windows\\SYSTEM32\\OPENGL32.dll",
+ "first_failure": ""
+}

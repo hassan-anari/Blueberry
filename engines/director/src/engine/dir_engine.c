@@ -10,6 +10,8 @@
 #include "dir_engine.h"
 #include "dir_assets.h"
 #include "dir_view.h"
+#include "dir_gpu.h"
+#include "dir_gpu_rt.h"
 #include "dir_render.h"
 #include "../core/bb3d_json.h"
 #include "../core/bb3d_sys.h"
@@ -23,7 +25,7 @@
 #endif
 
 #ifndef DIR_ENGINE_VERSION
-#define DIR_ENGINE_VERSION "0.6.0"
+#define DIR_ENGINE_VERSION "0.7.0"
 #endif
 #ifndef DIR_BUILD_INFO
 #define DIR_BUILD_INFO "dev"
@@ -53,16 +55,36 @@ struct bbf_module_inst {
     volatile int cancel_all_flag;   /* set by cancel_all(), cleared when no call runs */
 };
 
-/* ------------------------------------------------------------------ manifest */
+/* ------------------------------------------------------------------ manifest
+ * PH05-DS-I01: with DIR_ADVERTISE_VIEW the signed manifest and the descriptor also declare director_view@1 (struct table:
+ * no operations; since 0.8.2 feature frame_info and table_min_size = 8 + 8 pointers, A1). Without it both are
+ * byte-identical to 0.6.0. */
+#ifdef DIR_ADVERTISE_VIEW
+/* bb.director 0.8.2 (native 1.6.0 admission, amendment A1, ABI-06): the 72-byte table is signed as such - table_min_size
+ * = 8 + 8 pointers together with feature frame_info. 0.8.1 (64, no feature, 72-byte table) is non-conformant under
+ * ABI-06 and stays an engineering identity; it is never re-emitted. */
+#define DIR_VIEW_PROVIDES ",{\"id\":\"director_view@1\",\"table_abi\":1,\"table_min_size\":" DIR_VIEW_INFO_SIZE_STR ",\"features\":[\"frame_info\"],\"operations\":[]}"
+#define DIR_PROVIDES_LIST "director@1,director_view@1"
+#else
+#define DIR_VIEW_PROVIDES ""
+#define DIR_PROVIDES_LIST BBF_CAP_DIRECTOR_V1
+#endif
+/* R-5 (QA01): the combined engine (director_view@1 with the optional GPU runtime route) says it may use the GPU */
+#ifdef DIR_ADVERTISE_VIEW
+#define DIR_USES_GPU "true"
+#else
+#define DIR_USES_GPU "false"
+#endif
 static const char *const OPS[] = BBF_DIRECTOR_OPS;
 static char *make_manifest(void) {
     dir_buf b; dir_buf_init(&b);
     dir_buf_printf(&b, "{\"schema\":\"blueberry.engine_manifest.v1\",\"module_id\":\"%s\",\"version\":\"%s\",\"module_abi\":1,"
                        "\"core_api\":{\"min\":%d,\"max\":%d},\"provides\":[{\"id\":\"%s\",\"table_abi\":%d,\"table_min_size\":%d,"
-                       "\"features\":[\"preview\",\"shot_list\",\"cancel\",\"progress\",\"preview_warnings\"],\"operations\":[\"%s\",\"%s\",\"%s\"]}],"
+                       "\"features\":[\"preview\",\"shot_list\",\"cancel\",\"progress\",\"preview_warnings\"],\"operations\":[\"%s\",\"%s\",\"%s\"]}"
+                       DIR_VIEW_PROVIDES "],"
                        "\"requires\":[],\"optional_packages\":[{\"package_id\":\"bb.materials.core\",\"purpose\":\"assets\"},"
-                       "{\"package_id\":\"bb.assets.interior\",\"purpose\":\"assets\"},{\"package_id\":\"bb.director.gpu.r3d\",\"purpose\":\"runtime\"}],"
-                       "\"threading\":{\"max_concurrent_jobs\":2,\"uses_gpu\":false},\"license\":\"MIT\",\"consumes\":[\"asset-pack\"]}",
+                       "{\"package_id\":\"bb.assets.interior\",\"purpose\":\"assets\"},{\"package_id\":\"" DIR_GPU_RUNTIME_ID "\",\"purpose\":\"runtime\",\"version\":\"" DIR_GPU_RUNTIME_VERSION "\"}],"
+                       "\"threading\":{\"max_concurrent_jobs\":2,\"uses_gpu\":" DIR_USES_GPU "},\"license\":\"MIT\",\"consumes\":[\"asset-pack\"]}",
                    DIR_MODULE_ID, DIR_ENGINE_VERSION, BBF_CORE_API_VERSION, BBF_CORE_API_VERSION, BBF_CAP_DIRECTOR_V1, BBF_INTEROP_ABI,
                    (int)BBF_ENGINE_V1_MIN_SIZE, OPS[0], OPS[1], OPS[2]);
     return dir_buf_take(&b);
@@ -432,6 +454,10 @@ static const bbf_engine_v1 DIRECTOR_TABLE = { BBF_INTEROP_ABI, (uint32_t)sizeof(
 
 /* ------------------------------------------------------------------ module descriptor */
 static int create(const bbf_host_api *host, const char *package_dir, bbf_module_inst **out, char *err, size_t el) {
+#if defined(DIR_TEST_HOOKS)
+    {   const char *dg = getenv("BB_DIR_GPU_DIAG");   /* test-hook build only (never produced): F4 diagnosis switches */
+        if (dg && strstr(dg, "reuse_precheck")) dir_gpu_diag_set(DIR_GPU_DIAG_REUSE_PRECHECK); }
+#endif
     bbf_module_inst *m; char root[600];
     if (!out) return BBF_E_ARG;
     *out = NULL;
@@ -471,29 +497,37 @@ static void destroy(bbf_module_inst *m) {
         if (m->host && m->host->log) m->host->log(2, DIR_MODULE_ID, "destroy() with open director_view sessions: closed (contract violation by the caller)");
         dir_view_close_all(m);
     }
+    dir_view_release_runtime(m);    /* PH05-DS-I02: the generation's GPU runtime lease (the host unmaps it on its reaper) */
     dir_catalog_free(m->cat); free(m);
 }
 static const void *query(bbf_module_inst *m, const char *cap) {
     (void)m;
     if (cap && !strcmp(cap, BBF_CAP_DIRECTOR_V1)) return &DIRECTOR_TABLE;
+#ifdef DIR_ADVERTISE_VIEW
+    /* PH05-DS-I02: the ONE director_view@1 engineering switch (replaces PH05-M-GPU01 DIR_ENGINEERING_VIEW); admission candidate (CONTRACT_DELTA §9, contracts/proposals/director_view_v1): only a build
+     * with -DDIR_ADVERTISE_VIEW=ON (bb.director >= 0.8.0 for the combined engine) hands out the Studio table; 0.6.0 is never rebuilt this way */
+    if (cap && !strcmp(cap, BBF_CAP_DIRECTOR_VIEW_V1)) return dir_view_v1();
+#endif
     return NULL;
 }
-static int active_work(bbf_module_inst *m) { return m ? m->running + g_outstanding_buffers + dir_view_open_sessions(m) + dir_view_live_frames() : 0; }
+/* PH05-M-GPU01: a GPU backend still referenced (open Studio GPU session, or an abandoned hung GPU thread that has not
+ * returned) keeps the module loaded: its runtime lease and this module's thread code must outlive the backend call */
+static int active_work(bbf_module_inst *m) { return m ? m->running + g_outstanding_buffers + dir_view_open_sessions(m) + dir_view_live_frames() + dir_gpu_backends_held() : 0; }
 static void cancel_all(bbf_module_inst *m) { if (m && m->running) m->cancel_all_flag = 1; }
 static void resources(bbf_module_inst *m, bbf_mod_resources *out) {
     if (!out) return;
     memset(out, 0, sizeof *out);
     out->abi = 1; out->size = (uint32_t)sizeof *out;
     if (!m) return;
-    out->worker_threads = 0;                 /* the engine never starts threads */
-    out->open_handles = m->running + g_outstanding_buffers + dir_view_open_sessions(m) + dir_view_live_frames();   /* running calls + result buffers + Studio sessions/frames */
+    out->worker_threads = dir_gpu_threads_alive();   /* only the optional GPU backend thread (Studio GPU sessions) */
+    out->open_handles = m->running + g_outstanding_buffers + dir_view_open_sessions(m) + dir_view_live_frames() + dir_gpu_backends_held();
     out->bytes_reserved = 0;                 /* frames and scenes live only for the duration of a call */
     out->rendering = 0;                      /* never renders continuously */
 }
 
 static const bbf_module_desc DESC = {
     BBF_MODULE_ABI, (uint32_t)sizeof(bbf_module_desc), DIR_MODULE_ID, DIR_ENGINE_VERSION, BBF_CORE_API_VERSION, BBF_CORE_API_VERSION,
-    BBF_CAP_DIRECTOR_V1, "", create, destroy, query, active_work, cancel_all, resources
+    DIR_PROVIDES_LIST, "", create, destroy, query, active_work, cancel_all, resources
 };
 
 BBF_MODULE_EXPORT const bbf_module_desc *bbf_module_entry(uint32_t host_abi) { return host_abi == BBF_MODULE_ABI ? &DESC : NULL; }
@@ -505,3 +539,5 @@ const dir_catalog *dir_engine_catalog(bbf_module_inst *m) { return m ? m->cat : 
 const char *dir_engine_build_info(void) { return DIR_BUILD_INFO; }
 int dir_engine_host_mode(bbf_module_inst *m) { return m ? m->mode : DIR_HOST_LEGACY; }
 const struct dir_asset_src *dir_engine_asset_src(bbf_module_inst *m) { return m && m->mode == DIR_HOST_SERVICES ? &m->src : NULL; }
+const bbf_host_api *dir_engine_host(bbf_module_inst *m) { return m ? m->host : NULL; }
+const char *dir_engine_manifest_json(void) { static char *s; if (!s) s = make_manifest(); return s ? s : ""; }

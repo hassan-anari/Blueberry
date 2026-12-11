@@ -24,4 +24,6 @@ enum { DIR_HOST_LEGACY = 0, DIR_HOST_NO_SERVICES = 1, DIR_HOST_SERVICES = 2 };
 int dir_engine_host_mode(bbf_module_inst *m);
 struct dir_asset_src;
 const struct dir_asset_src *dir_engine_asset_src(bbf_module_inst *m);   /* services + module_ctx of this generation */
+const bbf_host_api *dir_engine_host(bbf_module_inst *m);
+const char *dir_engine_manifest_json(void);   /* describe() output (tests) */
 #endif

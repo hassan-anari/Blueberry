@@ -13,7 +13,7 @@ name: phase03-w05-brand
 on:
   push:
     # PH03-W05-INT02: targeted Brand / bounds / real-window / sanitizer gate on the adoption head only (no full gate set)
-    branches: [phase03/brand-profile-w05, integration/brand-profile-int01, integration/brand-profile-int02-targeted]
+    branches: [phase03/brand-profile-w05, integration/brand-profile-int01, integration/brand-profile-int02-targeted, integration/plan-brand-int01]
     paths:
       - "src/**"
       - "include/**"

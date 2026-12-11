@@ -12,6 +12,7 @@
  *   - notifications: no notification service exists in Phase 02 -> honest empty state.
  * Accessibility: the summary line ("2 running, 1 queued") is the text a UIA live region announces (BB-CUI-003). */
 #include "bb_shell_priv.h"
+#include "bb_ui_kit.h"
 #ifdef BB_ENG_MEDIA_WORKFLOW
 #include "bb_media.h"
 #endif
@@ -160,7 +161,7 @@ static cui_id job_row(bb_shell *sh, const bbf_job_info *j, int ordinal) {
             snprintf(detail, sizeof detail, "%s \xc2\xb7 %s", bb_t(sh, "ma.deps.details"), bbf_status_name(j->result));
         } else
 #endif
-        snprintf(line, sizeof line, "%s (%s)", bb_t(sh, "jobs.failed"), bbf_status_name(j->result));
+        snprintf(line, sizeof line, "%s. %s", bb_t(sh, "jobs.failed"), bb_status_text(sh->st->locale, j->result));
     }
     cui_push_id_int(ui, (int)(j->id & 0x7FFFFFFF));
     row_id = cui_make_id(ui, "jc-row");
@@ -353,10 +354,10 @@ void bb_job_center(bb_shell *sh) {
                 cui_empty_state(ui, bb_t(sh, "notif.empty"), .icon = CUI_ICON_BELL, .description = bb_t(sh, "notif.unavailable"));
             } else if (sh->st->jobs_status != BBF_OK) {
                 cui_empty_state(ui, bb_t(sh, "home.jobs_unavailable"), .icon = CUI_ICON_LIST_CHECKS,
-                                .description = bbf_status_name(sh->st->jobs_status));
+                                .description = bb_status_sentence_s(sh, sh->st->jobs_status));
             } else if (sh->jobs_list_status != BBF_OK) {
                 cui_empty_state(ui, bb_t(sh, "jobs.list_failed"), .icon = CUI_ICON_LIST_CHECKS,
-                                .description = bbf_status_name(sh->jobs_list_status));
+                                .description = bb_status_sentence_s(sh, sh->jobs_list_status));
             } else {
                 char sum[128];
                 bb_jobs_summary(sh, sum, sizeof sum);

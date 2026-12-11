@@ -8,6 +8,8 @@
  * (apps/foundation_lab.c @ e078bf7): only the CUI frame/headless-render pattern (sw renderer + viewport); no Lab
  * composition is reused as product UI. */
 #include "bb_shell_priv.h"
+#include "bb_shell_calendar.h"   /* PH03-W03-A PLAN-02 */
+#include "bb_ui_kit.h"
 #include <cui/cui_render.h>
 #if defined(BB_UI_WIN32)
 #include <cui/cui_app.h>
@@ -341,6 +343,15 @@ static const char *nav_label(bb_shell *sh, const char *key) {
     return bb_t(sh, k);
 }
 
+/* BB-UX02 S-07: focused editors collapse the sidebar to the rail below 1600 px logical. The saved preference is never
+ * changed by this; expanding it from the rail in the editor wins for the rest of that visit (rail_override). */
+static int sidebar_collapsed_now(bb_shell *sh) {
+    const char *rid = bb_router_id(bb_router_current(&sh->st->router)->index);
+    sh->rail_auto = !sh->st->sidebar_collapsed && bb_route_is_focused_editor(rid) && bb_layout_editor_rail((float)sh->width);
+    if (!sh->rail_auto) sh->rail_override = 0;
+    return sh->st->sidebar_collapsed || (sh->rail_auto && !sh->rail_override);
+}
+
 static void sidebar(bb_shell *sh) {
     cui_ctx *ui = sh->ui;
     int collapsed, i;
@@ -361,7 +372,8 @@ static void sidebar(bb_shell *sh) {
             bool hit = cui_icon_button(ui, bb_dir_icon(sh, collapsed ? BB_SEM_SIDEBAR_EXPAND : BB_SEM_SIDEBAR_COLLAPSE), .size = CUI_SIZE_SM,
                                        .tooltip = bb_t(sh, collapsed ? "shell.expand" : "shell.collapse"));
             bb_a11y(sh, 0, CUI_A11Y_BUTTON, bb_t(sh, collapsed ? "shell.expand" : "shell.collapse"), "", 0);
-            if (hit) {
+            if (hit && sh->rail_auto) sh->rail_override = !sh->rail_override;   /* auto rail: session-only, pref untouched */
+            else if (hit) {
                 sh->st->sidebar_collapsed = !collapsed;
                 bb_ui_state_save_ui(sh->st, "ui.sidebar_collapsed");
             }
@@ -418,6 +430,11 @@ static void topbar(bb_shell *sh) {
     else snprintf(key, sizeof key, "screen.%s", bb_router_id(loc->index));
     title = bb_t(sh, key);
     if (loc->index < BB_SCREEN_COUNT && !strcmp(bb_gen_screens[loc->index].module, "Settings")) { title = bb_t(sh, "set.title"); sub = bb_t(sh, "set.sub"); }
+    /* BB-UX02 S-06: the page title matches the navigation label that opened it (nav "Packages" -> "Packages") */
+    if (!strcmp(bb_router_active_nav(&sh->st->router), "packages")) title = bb_t(sh, "nav.packages");
+    /* BB-UX02 S-06: crumbs the page set last frame (bb_shell_context); dropped when the page stops setting them */
+    if (!sh->ctx.fresh || sh->ctx.route != loc->index) sh->ctx.n = 0;
+    sh->ctx.fresh = 0;
     {   /* PH03-W01 D-1 / D-5: Content Board subtitle (counts + sync), Content Detail breadcrumb */
         static char ct[400], cs[300];
         int avail = loc->index < BB_SCREEN_COUNT && sh->st->router.state[loc->index] == BBF_ROUTE_AVAILABLE;
@@ -432,11 +449,26 @@ static void topbar(bb_shell *sh) {
             if (cs[0]) sub = cs;
         }
 #endif
+        if (avail && bb_calendar_header(sh, loc->index, cs, sizeof cs) && cs[0]) sub = cs;   /* PH03-W03-A */
     }
     cui_row(ui, .height = CUI_PX(74), .width = CUI_FILL, .pad_x = 22, .gap = 10, .align = CUI_ALIGN_CENTER, .id = "topbar") {
         bb_back_control(sh);
-        bb_page_title(sh, title, sub);
+        if (sh->ctx.n > 0) {
+            const char *labels[BB_CTX_MAX];
+            int i, hit;
+            for (i = 0; i < sh->ctx.n; i++) labels[i] = sh->ctx.label[i];
+            cui_column(ui, .gap = 2) {
+                cui_text(ui, title, .font = sh->f_semibold, .size = 26, .color = bb_c(sh, BB_ROLE_TEXT), .nowrap = true);
+                hit = bb_breadcrumb(sh, "page-ctx", labels, sh->ctx.n);
+            }
+            if (hit >= 0 && sh->ctx.route_id[hit][0]) {
+                bbf_error e;
+                const char *param = sh->ctx.param[hit];
+                bb_router_navigate_id(&sh->st->router, sh->ctx.route_id[hit], param[0] ? &param : NULL, param[0] ? 1 : 0, &e);
+            }
+        } else bb_page_title(sh, title, sub);
         cui_spacer(ui);
+        if (loc->index == bb_router_find_id("AGENT-01")) bb_agent_topbar_actions(sh);   /* Phase 04 (L-AGENT-UI) */
         if (loc->index == bb_router_find_id("HOME-01")) {
             if (cui_button(ui, bb_t(sh, "shell.ask_agent"), .variant = CUI_BUTTON_GHOST, .icon = CUI_ICON_SPARKLES, .shortcut = "Ctrl J"))
                 sh->dock_open = !sh->dock_open;
@@ -452,6 +484,7 @@ static void topbar(bb_shell *sh) {
         if (loc->index < BB_SCREEN_COUNT && sh->st->router.state[loc->index] == BBF_ROUTE_AVAILABLE && !strncmp(bb_router_id(loc->index), "MEDIA-0", 7))
             bb_media_header_actions(sh, loc->index);   /* PH06-MA-I02: Import (MEDIA-01); Relink, Transcribe, Open in Subtitle Studio (MEDIA-02) */
 #endif
+        if (loc->index < BB_SCREEN_COUNT && sh->st->router.state[loc->index] == BBF_ROUTE_AVAILABLE) bb_calendar_header_actions(sh, loc->index);
         cui_row(ui, .gap = 4, .align = CUI_ALIGN_CENTER, .id = "topbar-actions") {
             if (bb_icon_btn(sh, "hdr-search", CUI_ICON_SEARCH, bb_t(sh, "shell.search_short"), "Ctrl K", false, sh->search_open))
                 sh->search_open = true;
@@ -488,12 +521,19 @@ static void tab_rail(bb_shell *sh) {
         if (tabs[i] == loc->index) sel = i;
     }
     if (sel < 0) sel = 0;
-    cui_row(sh->ui, .pad_x = 26, .pad_bottom = 8) {
+    /* sub-nav row: module tabs at the start; PH03-W03-A-R02 (QA #102 D-03) adds the page's end slot, so a page's own
+     * controls sit end-aligned in this row (prototype shell `subnav`) instead of a second toolbar row. One dispatch per
+     * page that uses it; the row itself is unchanged for every other page (shared shell hook, see BB-UX01 P3). */
+    cui_row(sh->ui, .pad_x = 26, .pad_bottom = 8, .width = CUI_FILL, .gap = 8, .align = CUI_ALIGN_CENTER, .id = "subnav") {
         int before = sel;
         cui_segmented(sh->ui, "module-tabs", items, n, &sel, .size = CUI_SIZE_MD);
         if (sel != before) {
             bbf_error e;
             bb_router_navigate_id(&sh->st->router, bb_router_id(tabs[sel]), NULL, 0, &e);
+        }
+        if (sh->st->router.state[loc->index] == BBF_ROUTE_AVAILABLE && loc->index == bb_router_find_id("PLAN-02")) {
+            cui_spacer(sh->ui);
+            bb_calendar_subnav(sh, loc->index);
         }
     }
 }
@@ -525,17 +565,44 @@ static void overlays(bb_shell *sh) {
  * open/closed by its width with a fade (mo_dock). Its controls exist only while it is open or opening: a closing dock
  * is an empty surface, so Tab, UIA and the pointer never reach controls that are going away; closing it with its own
  * button returns focus to "Ask Agent". */
+/* PH04-L02 QA-L-05: below BB_DOCK_PUSH_MIN_W the pushed dock left the page too narrow for its content's minimum width,
+ * so the row overflowed and the dock's Close, composer and Send were laid out past the window edge at 1280 x 720 and
+ * 1366 x 768 (inherited from the accepted shell, bf29a61). There the open dock now OVERLAYS the content instead of
+ * pushing it (SCREEN_SPECIFICATIONS OV-01 "Overlays content below 1280 px instead of pushing it", applied where pushing
+ * does not fit; frozen OV-01 overlay geometry: below the 74 px top bar, 12 px from the trailing and bottom edges, radius
+ * 12, floating elevation; trailing edge mirrored in RTL). The page keeps its full width, so the Overview's contextual
+ * actions stay where they are (Ask Agent in the top bar is never covered). Wider windows keep the accepted push layout. */
+#define BB_DOCK_PUSH_MIN_W 1440
+
+static int dock_overlays(bb_shell *sh) { return sh->width < BB_DOCK_PUSH_MIN_W; }
+
+static void agent_dock_frame_click_guard(cui_ctx *ui) {
+    /* an overlay panel takes the pointer: a click on its empty surface must not reach the page under it. A plain box
+     * is not hit-opaque in CUI, an unpainted canvas is (not focusable, not in the accessibility tree). */
+    cui_canvas(ui, "agent-dock-guard", CUI_FILL, CUI_FILL, NULL, NULL, 0);
+}
+
 static void agent_dock(bb_shell *sh) {
     cui_ctx *ui = sh->ui;
     float d = sh->mo_dock.value;
+    int over = dock_overlays(sh);
     if (d <= 0.0f && !sh->dock_open) return;
-    cui_box(ui, .width = CUI_PX(1), .height = CUI_FILL, .bg = bb_c(sh, BB_ROLE_BORDER), .opacity = d > 0.001f ? d : 0.001f) {}
+    if (!over) cui_box(ui, .width = CUI_PX(1), .height = CUI_FILL, .bg = bb_c(sh, BB_ROLE_BORDER), .opacity = d > 0.001f ? d : 0.001f) {}
     if (!sh->dock_open) {   /* closing: the surface only */
-        cui_box(ui, .width = CUI_PX(340.0f * d), .height = CUI_FILL, .bg = bb_c(sh, BB_ROLE_SURFACE), .opacity = d > 0.001f ? d : 0.001f) {}
+        if (over) cui_box(ui, .width = CUI_PX(340.0f * d), .height = CUI_FILL, .radius = 12, .border = 1, .border_color = bb_c(sh, BB_ROLE_BORDER),
+                          .elevation = CUI_ELEVATION_FLOATING, .bg = bb_c(sh, BB_ROLE_SURFACE), .opacity = d > 0.001f ? d : 0.001f) {}
+        else cui_box(ui, .width = CUI_PX(340.0f * d), .height = CUI_FILL, .bg = bb_c(sh, BB_ROLE_SURFACE), .opacity = d > 0.001f ? d : 0.001f) {}
         return;
     }
-    cui_column(ui, .width = CUI_PX(340.0f * (d > 0.001f ? d : 0.001f)), .height = CUI_FILL, .pad = 16, .gap = 12, .clip = sh->mo_dock.active,
-               .opacity = d > 0.001f ? d : 0.001f, .bg = bb_c(sh, BB_ROLE_SURFACE), .id = "agent-dock") {
+    if (over) {
+        cui_box_begin(ui, &(cui_box){ .dir = CUI_STACK, .width = CUI_PX(340.0f * (d > 0.001f ? d : 0.001f)), .height = CUI_FILL, .radius = 12,
+                                      .border = 1, .border_color = bb_c(sh, BB_ROLE_BORDER), .elevation = CUI_ELEVATION_FLOATING,
+                                      .clip = true, .opacity = d > 0.001f ? d : 0.001f, .bg = bb_c(sh, BB_ROLE_SURFACE), .id = "agent-dock-overlay" });
+        agent_dock_frame_click_guard(ui);
+    }
+    cui_column(ui, .width = over ? CUI_FILL : CUI_PX(340.0f * (d > 0.001f ? d : 0.001f)), .height = CUI_FILL, .pad = 16, .gap = 12,
+               .clip = sh->mo_dock.active, .opacity = over ? 0.0f : (d > 0.001f ? d : 0.001f), .bg = over ? (cui_color){ 0 } : bb_c(sh, BB_ROLE_SURFACE),
+               .id = "agent-dock") {
         cui_row(ui, .gap = 8) {
             bb_icon(sh, "sparkles", 18, bb_c(sh, BB_ROLE_ACCENT));
             cui_text(ui, bb_t(sh, "agent.title"), .font = sh->f_semibold, .size = 16.5f, .color = bb_c(sh, BB_ROLE_TEXT));
@@ -545,15 +612,23 @@ static void agent_dock(bb_shell *sh) {
                 if (sh->dock_opener) cui_focus_id(ui, sh->dock_opener);
             }
         }
-        cui_badge(ui, bb_t(sh, "ph.title"), .tone = CUI_TONE_NEUTRAL);
-        cui_text(ui, bb_t(sh, "agent.unavailable"), .size = 13.5f, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY));
+        bb_agent_dock_body(sh);   /* Phase 04 (L-AGENT-UI): the Agent itself, sharing AGENT-01's conversation and draft */
     }
+    if (over) cui_box_end(ui);
 }
 
 static void content(bb_shell *sh) {
     const bb_location *loc = bb_router_current(&sh->st->router);
     int i = loc->index;
     float v = sh->mo_nav.value;   /* UI-POLISH-02: a new page fades in and rises 8 px; settled = exactly as before */
+    if (sh->st->router.state[i] == BBF_ROUTE_AVAILABLE && !strcmp(bb_router_id(i), "AGENT-01")) {
+        /* Phase 04 (L-AGENT-UI): the chat owns its scroll areas (rail, transcript) and an anchored composer */
+        cui_column(sh->ui, .width = CUI_FILL, .height = CUI_FILL, .pad_top = 4.0f + 8.0f * (1.0f - v),
+                   .opacity = v < 1.0f ? (v > 0.001f ? v : 0.001f) : 0.0f) {
+            bb_view_agent(sh);
+        }
+        return;
+    }
     cui_scroll(sh->ui, .id = "content", .width = CUI_FILL, .height = CUI_FILL) {
         cui_column(sh->ui, .pad_x = 26, .pad_top = 4.0f + 8.0f * (1.0f - v), .pad_bottom = 26, .gap = 16, .width = CUI_FILL,
                    .opacity = v < 1.0f ? (v > 0.001f ? v : 0.001f) : 0.0f) {
@@ -565,6 +640,7 @@ static void content(bb_shell *sh) {
 #ifdef BB_ENG_MEDIA_WORKFLOW
             else if (sh->st->router.state[i] == BBF_ROUTE_AVAILABLE && !strncmp(bb_router_id(i), "MEDIA-0", 7)) bb_view_media(sh);   /* PH06-MA-I01 */
 #endif
+            else if (sh->st->router.state[i] == BBF_ROUTE_AVAILABLE && !strcmp(bb_router_id(i), "PLAN-02")) bb_view_calendar(sh);
             else if (sh->st->router.state[i] == BBF_ROUTE_AVAILABLE && !strcmp(bb_router_id(i), "AUTH-01")) bb_view_account(sh);
             else if (sh->st->router.state[i] == BBF_ROUTE_AVAILABLE && !strcmp(bb_router_id(i), "AUTH-02")) bb_view_recovery(sh);
             else if (sh->st->router.state[i] == BBF_ROUTE_AVAILABLE && !strncmp(bb_router_id(i), "SET-0", 5)) bb_view_settings(sh);
@@ -602,7 +678,7 @@ static void motion_targets(bb_shell *sh) {
     }
     bb_motion_set(&sh->mo_nav, 1.0f, BB_MOTION_NAV, snap);
     bb_motion_set(&sh->mo_dock, sh->dock_open ? 1.0f : 0.0f, BB_MOTION_PANEL, snap);
-    bb_motion_set(&sh->mo_side, sh->st->sidebar_collapsed ? 1.0f : 0.0f, BB_MOTION_PANEL, snap);
+    bb_motion_set(&sh->mo_side, sidebar_collapsed_now(sh) ? 1.0f : 0.0f, BB_MOTION_PANEL, snap);
 }
 
 static void motion_step(bb_shell *sh) {
@@ -674,8 +750,12 @@ static void frame(bb_shell *sh) {
     sh->pending_wake = 0;
     sh->back_controls = 0;
     shortcuts(sh);
+    bb_shell_agent_tick(sh);      /* Phase 04: Agent scope and transport events (no-op without a bound transport) */
     loc = bb_router_current(&sh->st->router);
     bare = loc->index < BB_SCREEN_COUNT && bb_gen_screens[loc->index].shell != BB_SHELL_FULL;
+    /* two layers (PH04-L02 QA-L-05): the page row, and the OV-01 overlay layer used below BB_DOCK_PUSH_MIN_W */
+    cui_box_begin(ui, &(cui_box){ .dir = CUI_STACK, .width = CUI_FILL, .height = CUI_FILL, .bg = bb_c(sh, BB_ROLE_BACKGROUND),
+                                  .direction = bb_rtl(sh) ? CUI_DIRECTION_RTL : CUI_DIRECTION_LTR, .id = "root-layers" });
     cui_row_begin(ui, &(cui_box){ .width = CUI_FILL, .height = CUI_FILL, .bg = bb_c(sh, BB_ROLE_BACKGROUND),
                                   .direction = bb_rtl(sh) ? CUI_DIRECTION_RTL : CUI_DIRECTION_LTR, .id = "root" });
     if (!bare) sidebar(sh);
@@ -684,9 +764,17 @@ static void frame(bb_shell *sh) {
         tab_rail(sh);
         content(sh);
     }
-    agent_dock(sh);
+    if (!dock_overlays(sh)) agent_dock(sh);
+    cui_box_end(ui);
+    if (dock_overlays(sh) && (sh->dock_open || sh->mo_dock.value > 0.0f)) {
+        cui_column(ui, .width = CUI_FILL, .height = CUI_FILL, .pad_top = 74, .pad_bottom = 12, .pad_x = 12, .align = CUI_ALIGN_END,
+                   .id = "agent-dock-layer") {
+            agent_dock(sh);
+        }
+    }
     cui_box_end(ui);
     overlays(sh);
+    bb_agent_overlays(sh);        /* Phase 04 Agent dialogs: OV-04, OV-06, OV-09, link, save (only when opened) */
     bb_ov05(sh);                  /* OV-05 resource install (only when opened) */
     bb_ws_overlay(sh);            /* workspace / brand switch confirmation (only when asked) */
     bb_ops_poll(sh);              /* service jobs: completion, deadlines, end of network grants */
@@ -826,38 +914,63 @@ static int os_dark_now(void) {
  * Output: $BB_UI_SELFTEST_DIR, else ./evidence/ui-selftest when ./evidence exists (the CI evidence folder), else no
  * screenshots (frames only). Each file is listed in manifest.tsv with the size the window really had. This is visual
  * evidence of the native build, not an input, IME, Narrator or DPI test. */
+/* PH04-AB-INT02 (IP-1): one self-test list type, the shared W01 form bb_selftest_shot (route, look, jobs, uia, label;
+ * bb_shell_priv.h) used by every caller (Content, Calendar, the Agent preview). The built-in list alone also carries
+ * whether the OV-01 dock is open for the shot (PH04-L02 QA-L-05), outside the shared type so no caller changes. */
 typedef bb_selftest_shot selftest_shot;
-static const selftest_shot selftest_shots_default[] = {   /* uia = 1: an in-process UIA client walks the window after the capture */
-    { "HOME-01", 0, 0, 1600, 1000, 0, 0, 1, NULL }, { "HOME-01", 1, 0, 1600, 1000, 0, 0, 0, NULL },
-    { "HOME-01", 0, 1, 1600, 1000, 0, 0, 1, NULL }, { "HOME-01", 1, 1, 1600, 1000, 0, 0, 0, NULL },
-    { "SET-01", 0, 0, 1600, 1000, 0, 0, 1, NULL },  { "SET-01", 1, 0, 1600, 1000, 0, 0, 0, NULL },
-    { "SET-01", 0, 1, 1600, 1000, 0, 0, 1, NULL },  { "SET-01", 1, 1, 1600, 1000, 0, 0, 0, NULL },
-    { "LIB-01", 0, 0, 1600, 1000, 0, 0, 1, NULL },  { "LIB-01", 1, 1, 1600, 1000, 0, 0, 0, NULL },
-    { "DIR-03", 0, 0, 1600, 1000, 0, 0, 1, NULL },  { "DIR-03", 1, 1, 1600, 1000, 0, 0, 0, NULL },
-    { "HOME-01", 0, 0, 1600, 1000, 0, 1, 1, NULL }, { "HOME-01", 1, 1, 1600, 1000, 0, 1, 0, NULL },
-    { "HOME-01", 0, 0, 1280, 800, 1, 0, 0, NULL },  { "SET-01", 1, 1, 1280, 800, 1, 0, 0, NULL },
+typedef struct selftest_builtin { selftest_shot s; int dock; } selftest_builtin;
+static const selftest_builtin selftest_builtin_list[] = {   /* uia = 1: an in-process UIA client walks the window after the capture */
+    { { "HOME-01", 0, 0, 1600, 1000, 0, 0, 1, NULL }, 0 }, { { "HOME-01", 1, 0, 1600, 1000, 0, 0, 0, NULL }, 0 },
+    { { "HOME-01", 0, 1, 1600, 1000, 0, 0, 1, NULL }, 0 }, { { "HOME-01", 1, 1, 1600, 1000, 0, 0, 0, NULL }, 0 },
+    { { "SET-01", 0, 0, 1600, 1000, 0, 0, 1, NULL }, 0 },  { { "SET-01", 1, 0, 1600, 1000, 0, 0, 0, NULL }, 0 },
+    { { "SET-01", 0, 1, 1600, 1000, 0, 0, 1, NULL }, 0 },  { { "SET-01", 1, 1, 1600, 1000, 0, 0, 0, NULL }, 0 },
+    { { "LIB-01", 0, 0, 1600, 1000, 0, 0, 1, NULL }, 0 },  { { "LIB-01", 1, 1, 1600, 1000, 0, 0, 0, NULL }, 0 },
+    { { "DIR-03", 0, 0, 1600, 1000, 0, 0, 1, NULL }, 0 },  { { "DIR-03", 1, 1, 1600, 1000, 0, 0, 0, NULL }, 0 },
+    { { "HOME-01", 0, 0, 1600, 1000, 0, 1, 1, NULL }, 0 }, { { "HOME-01", 1, 1, 1600, 1000, 0, 1, 0, NULL }, 0 },
+    { { "HOME-01", 0, 0, 1280, 800, 1, 0, 0, NULL }, 0 },  { { "SET-01", 1, 1, 1280, 800, 1, 0, 0, NULL }, 0 },
     /* final UI pass: SET-02 / SET-05 as the product shows them in this build (services unavailable, stated) and the
      * Overview stacked below 1440 px with the sidebar expanded */
-    { "SET-02", 0, 0, 1600, 1000, 0, 0, 1, NULL },  { "SET-02", 1, 1, 1600, 1000, 0, 0, 0, NULL },
-    { "SET-05", 0, 1, 1600, 1000, 0, 0, 1, NULL },  { "SET-05", 1, 0, 1600, 1000, 0, 0, 0, NULL },
-    { "HOME-01", 1, 1, 1366, 768, 0, 0, 0, NULL },
+    { { "SET-02", 0, 0, 1600, 1000, 0, 0, 1, NULL }, 0 },  { { "SET-02", 1, 1, 1600, 1000, 0, 0, 0, NULL }, 0 },
+    { { "SET-05", 0, 1, 1600, 1000, 0, 0, 1, NULL }, 0 },  { { "SET-05", 1, 0, 1600, 1000, 0, 0, 0, NULL }, 0 },
+    { { "HOME-01", 1, 1, 1366, 768, 0, 0, 0, NULL }, 0 },
     /* Phase 03 (PH03-B01): shared header + Back + Overview header (UI-POLISH-05..07) at the 1280 x 720 minimum with the
      * sidebar expanded (scrolling module list, workspace identity), and the workspace / account pages as the product
      * shows them in this build (operations unavailable, stated; no test adapter is ever compiled into the product) */
-    { "HOME-01", 0, 0, 1280, 720, 0, 0, 0, NULL },  { "HOME-01", 1, 1, 1280, 720, 0, 0, 0, NULL },
-    { "AUTH-03", 0, 0, 1600, 1000, 0, 0, 1, NULL }, { "AUTH-03", 1, 0, 1600, 1000, 0, 0, 0, NULL },
-    { "AUTH-03", 0, 1, 1600, 1000, 0, 0, 0, NULL }, { "AUTH-03", 1, 1, 1600, 1000, 0, 0, 0, NULL },
-    { "AUTH-01", 0, 0, 1600, 1000, 0, 0, 1, NULL }, { "AUTH-01", 1, 1, 1600, 1000, 0, 0, 0, NULL },
-    { "AUTH-02", 1, 0, 1600, 1000, 0, 0, 0, NULL }, { "AUTH-02", 0, 1, 1280, 720, 0, 0, 0, NULL },
+    { { "HOME-01", 0, 0, 1280, 720, 0, 0, 0, NULL }, 0 },  { { "HOME-01", 1, 1, 1280, 720, 0, 0, 0, NULL }, 0 },
+    { { "AUTH-03", 0, 0, 1600, 1000, 0, 0, 1, NULL }, 0 }, { { "AUTH-03", 1, 0, 1600, 1000, 0, 0, 0, NULL }, 0 },
+    { { "AUTH-03", 0, 1, 1600, 1000, 0, 0, 0, NULL }, 0 }, { { "AUTH-03", 1, 1, 1600, 1000, 0, 0, 0, NULL }, 0 },
+    { { "AUTH-01", 0, 0, 1600, 1000, 0, 0, 1, NULL }, 0 }, { { "AUTH-01", 1, 1, 1600, 1000, 0, 0, 0, NULL }, 0 },
+    { { "AUTH-02", 1, 0, 1600, 1000, 0, 0, 0, NULL }, 0 }, { { "AUTH-02", 0, 1, 1280, 720, 0, 0, 0, NULL }, 0 },
     /* PH03-W01: Content Board / Content Detail as the product shows them with whatever the run has open (the CI
      * self-test opens no workspace: the honest "no workspace" state; PLAN-04 without an id: "not a content identity").
      * Populated real-storage pages are the headless test_ui_content snapshots (labelled headless). */
-    { "PLAN-01", 0, 0, 1600, 1000, 0, 0, 1, NULL }, { "PLAN-01", 1, 1, 1600, 1000, 0, 0, 0, NULL },
-    { "PLAN-01", 0, 1, 1280, 720, 0, 0, 0, NULL },  { "PLAN-04", 0, 0, 1600, 1000, 0, 0, 1, NULL },
+    { { "PLAN-01", 0, 0, 1600, 1000, 0, 0, 1, NULL }, 0 }, { { "PLAN-01", 1, 1, 1600, 1000, 0, 0, 0, NULL }, 0 },
+    { { "PLAN-01", 0, 1, 1280, 720, 0, 0, 0, NULL }, 0 },  { { "PLAN-04", 0, 0, 1600, 1000, 0, 0, 1, NULL }, 0 },
+    /* BB-UX02 wave 2: shared kit specimens scrolled into view (inspector column at 1600, edge strip below 1366), the
+     * focused-editor rail below 1600 px (saved preference: expanded), and the Settings footer (name + version) */
+    { { "LIB-01", 0, 0, 1600, 1000, 0, 0, 0, "LIB-01-kit" }, 0 }, { { "LIB-01", 1, 1, 1600, 1000, 0, 0, 0, "LIB-01-kit" }, 0 },
+    { { "LIB-01", 0, 0, 1280, 720, 0, 0, 0, "LIB-01-kit-compact" }, 0 }, { { "LIB-01", 1, 1, 1280, 720, 0, 0, 0, "LIB-01-kit-compact" }, 0 },
+    { { "DIR-03", 0, 0, 1280, 720, 0, 0, 0, "DIR-03-rail" }, 0 }, { { "DIR-03", 1, 1, 1366, 768, 0, 0, 0, "DIR-03-rail" }, 0 },
+    { { "SET-05", 0, 0, 1600, 1000, 0, 0, 0, "SET-05-footer" }, 0 }, { { "SET-02", 1, 1, 1600, 1000, 0, 0, 0, "SET-02-title" }, 0 },
+    /* Phase 04 (L-AGENT-UI): AGENT-01 as the product shows it in this build (Agent service not connected, stated;
+     * the labelled fixture exists only in the separate owner-review preview, never in blueberry.exe) */
+    { { "AGENT-01", 0, 0, 1600, 1000, 0, 0, 1, NULL }, 0 }, { { "AGENT-01", 1, 1, 1600, 1000, 0, 0, 1, NULL }, 0 },
+    { { "AGENT-01", 1, 0, 1280, 720, 0, 0, 0, NULL }, 0 },  { { "AGENT-01", 0, 1, 1280, 720, 0, 0, 0, NULL }, 0 },
+    /* PH04-L02 QA-L-05: the OV-01 dock open on the Overview as the product shows it (not connected) at the minimum and
+     * the push breakpoints: 1280 x 720 and 1366 x 768 overlay the page, 1440 x 900 and 1600 x 1000 push it */
+    { { "HOME-01", 0, 0, 1280, 720, 0, 0, 1, NULL }, 1 },  { { "HOME-01", 1, 1, 1280, 720, 0, 0, 0, NULL }, 1 },
+    { { "HOME-01", 1, 0, 1366, 768, 0, 0, 0, NULL }, 1 },  { { "HOME-01", 0, 1, 1366, 768, 0, 0, 1, NULL }, 1 },
+    { { "HOME-01", 0, 0, 1440, 900, 0, 0, 0, NULL }, 1 },  { { "HOME-01", 1, 1, 1440, 900, 0, 0, 0, NULL }, 1 },
+    { { "HOME-01", 1, 0, 1600, 1000, 0, 0, 0, NULL }, 1 }, { { "HOME-01", 0, 1, 1600, 1000, 0, 0, 0, NULL }, 1 },
 };
-static const selftest_shot *selftest_shots = selftest_shots_default;
-static int selftest_nshots = (int)(sizeof selftest_shots_default / sizeof selftest_shots_default[0]);
-#define SELFTEST_SHOTS selftest_nshots
+#define SELFTEST_BUILTIN_N ((int)(sizeof selftest_builtin_list / sizeof selftest_builtin_list[0]))
+static const selftest_shot *selftest_shots;   /* a caller's list (bb_shell_selftest_shots), NULL = the built-in list */
+static int selftest_nshots;
+static void (*g_st_prepare)(bb_shell *, int, void *);   /* bb_shell_selftest_set_prepare (Agent preview) */
+static void *g_st_user;
+static const selftest_shot *st_shot(int i) { return selftest_shots ? &selftest_shots[i] : &selftest_builtin_list[i].s; }
+static int st_dock(int i) { return selftest_shots ? 0 : selftest_builtin_list[i].dock; }
+#define SELFTEST_SHOTS (selftest_shots ? selftest_nshots : SELFTEST_BUILTIN_N)
 #define SELFTEST_SETTLE 45     /* frames per state: gliding highlights and fades settle */
 typedef struct selftest_cap { char dir[400]; FILE *manifest; int shot, frame, saved, walking, walk_frames, uia_run, uia_pass; ULONGLONG walk_t0; } selftest_cap;
 int bb_uia_walk_start(void *hwnd, const char *tsv_path);   /* bb_uia_selftest_win32.c */
@@ -991,12 +1104,20 @@ static void selftest_open(selftest_cap *c) {
     }
 }
 
+/* BB-UX02: content scroll offset for labelled captures that show a part of a long page (shot struct unchanged) */
+static float selftest_scroll(const char *label) {
+    if (!label) return 0.0f;
+    if (!strcmp(label, "LIB-01-kit")) return 1350.0f;
+    if (!strcmp(label, "LIB-01-kit-compact")) return 5000.0f;   /* clamps to the end of the page */
+    return 0.0f;
+}
+
 static void selftest_step(bb_shell *sh, cui_app *app, selftest_cap *c, int frames_run) {
     const selftest_shot *s;
     bbf_error e;
     (void)frames_run;
     if (!c->dir[0] || c->shot >= SELFTEST_SHOTS || c->frame != 0) return;
-    s = &selftest_shots[c->shot];
+    s = st_shot(c->shot);
     cui_app_set_size(app, s->w, s->h);
     if (strchr(s->route, '/')) bb_router_navigate_path(&sh->st->router, s->route, &e);
     else bb_router_navigate_id(&sh->st->router, s->route, NULL, 0, &e);
@@ -1006,6 +1127,9 @@ static void selftest_step(bb_shell *sh, cui_app *app, selftest_cap *c, int frame
     bb_ui_state_set_locale(sh->st, s->fa ? BBF_LOCALE_FA : BBF_LOCALE_EN);
     sh->st->sidebar_collapsed = s->collapsed;
     bb_overlay_set(sh, s->jobs ? BB_OV_JOBS : BB_OV_NONE, 0);
+    if (!selftest_shots) sh->dock_open = st_dock(c->shot) != 0;   /* built-in list only; a caller's list prepares its own */
+    cui_scroll_to(sh->ui, "content", selftest_scroll(s->label));   /* every shot sets it: 0 returns to the top */
+    if (g_st_prepare) g_st_prepare(sh, c->shot, g_st_user);
 #ifdef BB_ENG_MEDIA_WORKFLOW
     if (s->label && !strncmp(s->label, "MA-", 3)) bb_media_selftest_prepare(sh, s->label);   /* PH06-MA-I01 page state */
 #endif
@@ -1017,7 +1141,7 @@ static int selftest_after(bb_shell *sh, cui_app *app, selftest_cap *c) {
     const cui_draw_data *dd;
     if (!c->dir[0]) return ++c->frame >= 30;
     if (c->shot >= SELFTEST_SHOTS) return 1;
-    s = &selftest_shots[c->shot];
+    s = st_shot(c->shot);
     if (c->walking) {   /* the UIA client thread is reading the window; keep drawing frames for it */
         char sum[256];
         int r = bb_uia_walk_poll(sum, sizeof sum);
@@ -1043,14 +1167,17 @@ static int selftest_after(bb_shell *sh, cui_app *app, selftest_cap *c) {
      * the traversal (run 48672926040: "forward 0, backward 0, INCOMPLETE" every frame until the step's timeout) */
     if (s->label && !strncmp(s->label, "MA-", 3) && bb_media_selftest_holding()) { if (!c->frame) c->frame = 1; return 0; }
 #endif
+    /* BB-UX02: re-apply the capture scroll once the new page has laid out (a scroll set on the navigation frame is
+     * clamped to the previous page's height) */
+    if (c->frame == 8) cui_scroll_to(sh->ui, "content", selftest_scroll(s->label));
     if (++c->frame < SELFTEST_SETTLE) return 0;
     dd = cui_get_draw_data(cui_app_ui(app));
     if (dd && dd->width_px > 0 && dd->height_px > 0) {
         int w = dd->width_px, h = dd->height_px;
         unsigned char *px = (unsigned char *)malloc((size_t)w * (size_t)h * 4);
         char name[96], path[520];
-        snprintf(name, sizeof name, "%s_%s-%s_%dx%d%s%s.png", s->label ? s->label : s->route, s->fa ? "fa" : "en", s->light ? "light" : "dark",
-                 s->w, s->h, s->collapsed ? "_collapsed" : "", s->jobs ? "_OV-03" : "");
+        snprintf(name, sizeof name, "%s_%s-%s_%dx%d%s%s%s.png", s->label ? s->label : s->route, s->fa ? "fa" : "en", s->light ? "light" : "dark",
+                 s->w, s->h, s->collapsed ? "_collapsed" : "", s->jobs ? "_OV-03" : "", st_dock(c->shot) ? "_OV-01" : "");
         snprintf(path, sizeof path, "%s/%s", c->dir, name);
         if (px && cui_app_screenshot(app, px, w, h) && cui_write_png(path, px, w, h, w * 4)) {
             c->saved++;
@@ -1067,8 +1194,10 @@ static int selftest_after(bb_shell *sh, cui_app *app, selftest_cap *c) {
     }
     if (s->uia) {
         char tsv[520];
-        snprintf(tsv, sizeof tsv, "%s/uia_%s_%s-%s%s.tsv", c->dir, s->label ? s->label : s->route, s->fa ? "fa" : "en", s->light ? "light" : "dark",
-                 s->jobs ? "_OV-03" : "");
+        char dk[32] = "";
+        if (st_dock(c->shot)) snprintf(dk, sizeof dk, "_OV-01_%dx%d", s->w, s->h);
+        snprintf(tsv, sizeof tsv, "%s/uia_%s_%s-%s%s%s.tsv", c->dir, s->label ? s->label : s->route, s->fa ? "fa" : "en", s->light ? "light" : "dark",
+                 s->jobs ? "_OV-03" : "", dk);
         if (bb_uia_walk_start(cui_app_native_window(app), tsv)) { c->walking = 1; c->walk_frames = 0; return 0; }
         c->uia_run++;
         fprintf(stdout, "ui selftest uia: %s could not start the client thread FAIL\n", s->route);
@@ -1083,9 +1212,17 @@ static int selftest_after(bb_shell *sh, cui_app *app, selftest_cap *c) {
 void bb_shell_selftest_shots(const bb_selftest_shot *shots, int n) {
 #if defined(BB_UI_WIN32)
     if (shots && n > 0) { selftest_shots = shots; selftest_nshots = n; }
-    else { selftest_shots = selftest_shots_default; selftest_nshots = (int)(sizeof selftest_shots_default / sizeof selftest_shots_default[0]); }
+    else { selftest_shots = NULL; selftest_nshots = 0; g_st_prepare = NULL; g_st_user = NULL; }
 #else
     (void)shots; (void)n;
+#endif
+}
+void bb_shell_selftest_set_prepare(void (*prepare)(bb_shell *, int, void *), void *user) {
+#if defined(BB_UI_WIN32)
+    g_st_prepare = prepare;
+    g_st_user = user;
+#else
+    (void)prepare; (void)user;
 #endif
 }
 
@@ -1211,6 +1348,7 @@ void bb_shell_destroy(bb_shell *sh) {
     bb_media_view_quiesce(sh, 10000);   /* PH06-MA-I01: per-job cancel of every media job, bounded; nothing outlives the shell */
 #endif
     bb_ops_cancel_all();
+    bb_shell_agent_free(sh);   /* Phase 04: cancels the Agent's requests and streams (disconnect is not cancel) */
     if (sh->ui && !sh->app) cui_destroy(sh->ui);
     if (sh->sw) cui_sw_destroy((cui_sw_renderer *)sh->sw);
     bbf_free(sh->pixels);

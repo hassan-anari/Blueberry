@@ -26,6 +26,9 @@
 #include "bbf/bbf_storage_sync.h"
 #include "bbf/bbf_ui.h"
 #include "bbf_app_online.h"
+#include "../../src/ui/agent/bb_agent_host.h"
+#include "../../src/ui/agent/bb_bridge_ctl.h"
+#include "bb_ui_core.h"
 #include "../contract/bbf_check.h"
 #include <stdarg.h>
 #include <stdio.h>
@@ -138,6 +141,254 @@ static bbf_app *start_app(const char *root, const char *origin) {
     return bbf_app_init(&cfg, &e);
 }
 
+/* PH04-AB-M1 R4: one Agent request through the composition's published host; returns the owned body of its DONE event
+ * (copied before the next poll, which releases the lent one) and the status/http code; NULL on timeout */
+static char *agent_get(const bb_agent_host *h, const char *path, int *status, int *http, uint64_t *rid) {
+    bbf_api_request rq;
+    bbf_api_event ev[8];
+    bbf_error e;
+    uint64_t id = 0;
+    double until = bbf_now() + 20;
+    char *out = NULL;
+    *status = BBF_E_INTERNAL; *http = 0;
+    memset(&rq, 0, sizeof rq);
+    BBF_STRUCT_INIT_HEADER(rq, bbf_api_request, BBF_API_CLIENT_ABI);
+    rq.method = BBF_API_GET; rq.mode = BBF_API_MODE_JSON; rq.auth = BBF_API_AUTH_BEARER;
+    rq.path = path; rq.max_bytes = 1u << 20;
+    if (h->transport->submit(h->transport->ctx, &rq, &id, &e) != BBF_OK) { *status = e.code; return NULL; }
+    if (rid) *rid = id;
+    while (!out && bbf_now() < until) {
+        int n, i;
+        h->pump(h->user);
+        for (i = 0; i < 8; i++) BBF_STRUCT_INIT_HEADER(ev[i], bbf_api_event, BBF_API_CLIENT_ABI);
+        n = h->transport->poll(h->transport->ctx, ev, 8);
+        for (i = 0; i < n; i++) {
+            if (ev[i].request_id != id || ev[i].kind != BBF_API_EV_DONE) continue;
+            *status = ev[i].response.status;
+            *http = ev[i].response.http_status;
+            out = (char *)malloc(ev[i].response.body_len + 1);
+            if (out) { memcpy(out, ev[i].response.body ? ev[i].response.body : "", ev[i].response.body_len); out[ev[i].response.body_len] = 0; }
+        }
+        if (!out) bbf_sleep_ms(10);
+    }
+    return out;
+}
+
+/* ---------------------------------------------------------------- PH04-AB-M1 R7: operational local actions
+ * The Agent model (bb_agent) and the bridge controller (bb_brc) exactly as the shell runs them, over the composition's
+ * published host (the authorised bbf_api client), the open workspace's real store and the real router; the backend runs
+ * the deterministic MockProvider (no paid provider). One main-thread "frame" = host pump + model tick + controller
+ * tick, as bb_shell_agent_tick does every frame whatever route is shown. */
+typedef struct r7 {
+    const bb_agent_host *h;
+    bb_agent *m;
+    bb_brc *c;
+    bb_router router;
+    char ws[37], brand[37];
+    int navigations;
+} r7;
+static r7 g_r7;
+static int r7_identity(void *u, char a[37], char d[37]) { r7 *x = (r7 *)u; return x->h && x->h->identity(x->h->user, a, d); }
+static struct bbf_store *r7_store(void *u, char ws[37], char brand[37]) {
+    r7 *x = (r7 *)u;
+    if (!g_ctx || !g_ctx->workspace) { ws[0] = brand[0] = 0; return NULL; }
+    snprintf(ws, 37, "%s", g_ctx->scope.workspace_id);
+    snprintf(brand, 37, "%s", g_ctx->scope.brand_id);
+    (void)x;
+    return g_ctx->workspace;
+}
+static int r7_route(void *u, const char *route) {
+    r7 *x = (r7 *)u;
+    int i = bb_router_find_id(route);
+    if (!(i >= 0 && i < BB_SCREEN_COUNT && x->router.state[i] == BBF_ROUTE_AVAILABLE)) return 0;
+    return bb_router_route_needs_param(i) ? 2 : 1;   /* as the product (bb_shell_agent.c), PH04-AB-INT02 IP-4 */
+}
+static int r7_nav(void *u, const char *route, bbf_error *err) {
+    r7 *x = (r7 *)u;
+    int rc = bb_router_navigate_id(&x->router, route, NULL, 0, err);
+    if (rc == BBF_OK && strcmp(bb_router_id(bb_router_current(&x->router)->index), route) != 0) rc = BBF_E_STATE;
+    if (rc == BBF_OK) x->navigations++;
+    return rc;
+}
+static const char *r7_surface(void *u) { r7 *x = (r7 *)u; return bb_router_id(bb_router_current(&x->router)->index); }
+static bb_brc *r7_ctl(r7 *x) {
+    bb_brc_env env;
+    memset(&env, 0, sizeof env);
+    env.user = x;
+    env.identity = r7_identity;
+    env.store = r7_store;
+    env.route_available = r7_route;
+    env.navigate = r7_nav;
+    env.surface = r7_surface;
+    return bb_brc_new(&env);
+}
+static void r7_frame(r7 *x, int with_controller) {
+    if (x->h && x->h->pump) x->h->pump(x->h->user);
+    bb_agent_tick(x->m, bbf_now());
+    if (with_controller && x->c) bb_brc_tick(x->c, x->m);
+}
+/* the server record of an action, read through the same transport (a raw request of the model) */
+typedef struct r7_read { int done, http; char state[40], body[2048]; } r7_read;
+static void r7_read_cb(void *u, uint64_t tag, const bbf_api_response *rs) {
+    r7_read *rd = (r7_read *)u;
+    (void)tag;
+    rd->done = 1;
+    rd->http = rs ? rs->http_status : 0;
+    snprintf(rd->body, sizeof rd->body, "%.*s", rs && rs->body ? (int)rs->body_len : 0, rs && rs->body ? rs->body : "");
+    {
+        const char *p = strstr(rd->body, "\"state\":\"");   /* the record's own state is its first "state" member */
+        const char *q = strstr(rd->body, "\"state\": \"");
+        if (q && (!p || q < p)) p = q + 1;
+        if (p) { p = strchr(p + 7, '"') + 1; snprintf(rd->state, sizeof rd->state, "%.*s", (int)(strchr(p, '"') - p), p); }
+    }
+}
+static int r7_server(r7 *x, const char *id, char state[40], char *body, size_t cap) {
+    r7_read rd;
+    char path[128];
+    double until = bbf_now() + 20;
+    memset(&rd, 0, sizeof rd);
+    snprintf(path, sizeof path, "/agent/local-actions/%s", id);
+    if (bb_agent_raw(x->m, BBF_API_GET, path, NULL, NULL, r7_read_cb, &rd, 0) != BBF_OK) return 0;
+    while (!rd.done && bbf_now() < until) { r7_frame(x, 0); bbf_sleep_ms(10); }
+    snprintf(state, 40, "%s", rd.state);
+    if (body) snprintf(body, cap, "%s", rd.body);
+    return rd.done && rd.http == 200;
+}
+/* sends one user message and waits for the run's local_action block; returns its action id ("" none) */
+static int r7_request(r7 *x, const char *route, char id[37], int with_controller) {
+    char text[200];
+    double until;
+    int known[64], nk = 0, i, j;
+    char seen[64][37];
+    for (i = 0; i < bb_agent_msg_count(x->m); i++) {
+        const bb_ag_message *msg = bb_agent_msg(x->m, i);
+        for (j = 0; j < msg->nblocks && nk < 64; j++)
+            if (msg->blocks[j].kind == BB_AGK_LOCAL_ACTION) snprintf(seen[nk++], 37, "%s", msg->blocks[j].la_action_id);
+    }
+    (void)known;
+    id[0] = 0;
+    snprintf(text, sizeof text, "#mock:tool=ui.navigate {\"route_id\": \"%s\", \"params\": {}}", route);
+    until = bbf_now() + 30;
+    while (bb_agent_busy(x->m) && bbf_now() < until) { r7_frame(x, with_controller); bbf_sleep_ms(20); }
+    if (bb_agent_send(x->m, text, NULL) != BBF_OK) return 0;
+    until = bbf_now() + 90;
+    while (!id[0] && bbf_now() < until) {
+        r7_frame(x, with_controller);
+        for (i = 0; i < bb_agent_msg_count(x->m) && !id[0]; i++) {
+            const bb_ag_message *msg = bb_agent_msg(x->m, i);
+            for (j = 0; j < msg->nblocks; j++) {
+                const bb_ag_block *b = &msg->blocks[j];
+                int k, old = 0;
+                if (b->kind != BB_AGK_LOCAL_ACTION || b->state != BB_AGB_COMPLETE) continue;
+                for (k = 0; k < nk; k++) if (!strcmp(seen[k], b->la_action_id)) old = 1;
+                if (!old) { snprintf(id, 37, "%s", b->la_action_id); break; }
+            }
+        }
+        if (!id[0]) bbf_sleep_ms(20);
+    }
+    return id[0] != 0;
+}
+/* frames until the card satisfies the predicate (ui state and, when want_reported, accepted by the server) */
+static int r7_until(r7 *x, const char *id, int ui, int want_ack, int want_reported, double secs, bb_brc_card *cd) {
+    double until = bbf_now() + secs;
+    while (bbf_now() < until) {
+        r7_frame(x, 1);
+        if (bb_brc_card_get(x->c, id, cd) == BBF_OK && (int)cd->ui == ui && (!want_ack || cd->ack_reported) &&
+            (!want_reported || cd->reported))
+            return 1;
+        bbf_sleep_ms(20);
+    }
+    return 0;
+}
+
+
+/* a raw POST of the model (same transport); returns the HTTP status and copies the body */
+static int r7_post(r7 *x, const char *path, const char *body, char *out, size_t cap) {
+    r7_read rd;
+    char key[64];
+    uint64_t t;
+    double until = bbf_now() + 20;
+    memset(&rd, 0, sizeof rd);
+    bbf_random_bytes(&t, sizeof t);
+    snprintf(key, sizeof key, "e2e-r6-%llx", (unsigned long long)t);
+    if (bb_agent_raw(x->m, BBF_API_POST, path, body, key, r7_read_cb, &rd, 0) != BBF_OK) return 0;
+    while (!rd.done && bbf_now() < until) { r7_frame(x, 1); bbf_sleep_ms(10); }
+    if (out) snprintf(out, cap, "%s", rd.body);
+    return rd.http;
+}
+/* opens a proposal in the model (as OV-04 does), approves it quoting the exact digest shown, waits for the outcome */
+/* PH04-AB-M1-R01 R2 (QA-M1-F01): the first explicit sync after a server-side change (approval / revert). The live scope
+ * stream may already have started a round for the same revision (sync.changed -> stream_pull_due -> bb_online_sync_now
+ * in bb_online_tick); an explicit sync_now then answers BBF_E_BUSY "a sync round is already running" (documented
+ * behaviour, unchanged). The step stays strict: an explicit round must be accepted and reach idle, and the item must
+ * then hold the revision. BUSY is accepted for the first call ONLY while a round is verifiably running (state
+ * "syncing"); that round is waited for and the explicit round is requested again. Every attempt is printed (R6-DIAG)
+ * so the Windows evidence names the concrete cause of a failure (refused while running / round never idle). */
+static int r6_sync(const char *label) {
+    bbf_error e;
+    char *sj = sync_json(), *stj = bb_online_stream_json(g_on, NULL);
+    int rc, running, ok, waited = 0;
+    double t0 = bbf_now();
+    running = sj && strstr(sj, "\"state\":\"syncing\"") != NULL;
+    printf("  R6-DIAG %s before: running=%d sync=%s stream=%s\n", label, running, sj ? sj : "null", stj ? stj : "null");
+    bbf_free(sj);
+    bbf_free(stj);
+    memset(&e, 0, sizeof e);
+    rc = bb_online_sync_now(g_on, &e);
+    printf("  R6-DIAG %s sync_now#1 rc=%s (%s)\n", label, bbf_status_name(rc), e.message);
+    if (rc == BBF_E_BUSY) {
+        sj = sync_json();
+        running = sj && strstr(sj, "\"state\":\"syncing\"") != NULL;
+        bbf_free(sj);
+        if (!running) { printf("  R6-DIAG %s BUSY without a running round\n", label); return 0; }
+        waited = idle(60000);   /* the stream-triggered round for the same revision */
+        printf("  R6-DIAG %s cause=stream_round_running waited_idle=%d after %.2fs\n", label, waited, bbf_now() - t0);
+        if (!waited) return 0;
+        memset(&e, 0, sizeof e);
+        rc = bb_online_sync_now(g_on, &e);
+        printf("  R6-DIAG %s sync_now#2 rc=%s (%s)\n", label, bbf_status_name(rc), e.message);
+    }
+    ok = rc == BBF_OK && idle(60000);
+    sj = sync_json();
+    stj = bb_online_stream_json(g_on, NULL);
+    printf("  R6-DIAG %s result ok=%d after %.2fs sync=%s stream=%s\n", label, ok, bbf_now() - t0, sj ? sj : "null", stj ? stj : "null");
+    bbf_free(sj);
+    bbf_free(stj);
+    return ok;
+}
+static int r7_approve(r7 *x, const char *pid, const char *digest) {
+    double until = bbf_now() + 30;
+    const bb_ag_proposal *p = NULL;
+    if (bb_agent_proposal_open(x->m, pid, digest) != BBF_OK) return 0;
+    while (bbf_now() < until && (!(p = bb_agent_proposal(x->m)) || bb_agent_proposal_loading(x->m))) { r7_frame(x, 1); bbf_sleep_ms(10); }
+    if (!p || !p->digest_ok || p->state != BB_AGP_PENDING) return 0;   /* the locally recomputed digest must match */
+    if (bb_agent_proposal_decide(x->m, 1) != BBF_OK) return 0;
+    until = bbf_now() + 30;
+    while (bbf_now() < until) {
+        r7_frame(x, 1);
+        p = bb_agent_proposal(x->m);
+        if (p && !bb_agent_proposal_loading(x->m) && p->state != BB_AGP_PENDING) break;
+        bbf_sleep_ms(10);
+    }
+    p = bb_agent_proposal(x->m);
+    return p && p->state == BB_AGP_APPLIED;
+}
+static void r7_json_str(const char *json, const char *key, char *out, size_t cap) {
+    char pat[64];
+    const char *p;
+    out[0] = 0;
+    snprintf(pat, sizeof pat, "\"%s\":", key);
+    p = json ? strstr(json, pat) : NULL;
+    if (!p) return;
+    p = strchr(p + strlen(pat), '"');
+    if (!p) return;
+    p++;
+    snprintf(out, cap, "%.*s", (int)(strchr(p, '"') ? strchr(p, '"') - p : 0), p);
+}
+
+static volatile int g_wakes;
+static void count_wake(void *u) { (void)u; g_wakes++; }
+
 int main(void) {
     const char *origin = getenv("BB_E2E_ORIGIN");
     char root[1024], ws1[37], ws2[37], b1[37], b2[37], c1[37], c2[37], c3[37], op[37], email_a[96], email_b[96], acct_a[37], ten[37];
@@ -188,6 +439,33 @@ int main(void) {
     CHECK(bbf_net_authorized() == 0);
     bbf_app_shutdown(g_app);
 
+    if (getenv("BB_E2E_UNTRUSTED_ORIGIN") && *getenv("BB_E2E_UNTRUSTED_ORIGIN")) {
+        /* phase04-win-agent-e2e negative control: a server whose certificate this machine does not trust is refused by
+         * the real composition (WinHTTP chain validation); the sign-in never succeeds and nothing is authorised */
+        char root2[1100];
+        bbf_app *bad;
+        STEP("negative control: a server with an untrusted certificate is refused (no sign-in, no grant)");
+        snprintf(root2, sizeof root2, "%s-untrusted", root);
+        bad = start_app(root2, getenv("BB_E2E_UNTRUSTED_ORIGIN"));
+        CHECK(bad != NULL);
+        if (bad) {
+            const bbf_ui_context *bc = bbf_app__context(bad);
+            int s2 = 0;
+            double until = bbf_now() + 30;
+            CHECK(bc->account_ops->sign_in(bc->account_ops->user, "nobody@example.test", "correct horse battery staple", &e) == BBF_OK ||
+                  e.code != BBF_OK);
+            while (bbf_now() < until) {
+                bb_online_pump(bbf_app__online(bad));
+                s2 = bc->account_ops->state(bc->account_ops->user);
+                if (s2 == BBF_ACCT_ERROR || s2 == BBF_ACCT_SIGNED_OUT) break;
+                bbf_sleep_ms(50);
+            }
+            printf("  untrusted server: state %d, last error '%s'\n", s2, bb_online_last_error(bbf_app__online(bad)));
+            CHECK(s2 == BBF_ACCT_ERROR);   /* refused at the TLS layer: never signed in */
+            bbf_app_shutdown(bad);
+        }
+        bbf_rmtree(root2);
+    }
     /* ---------------------------------------------------------------- register, verify, sign in (AUTH-01/02) */
     g_app = start_app(root, origin);
     CHECK(g_app != NULL);
@@ -219,6 +497,36 @@ int main(void) {
     bbf_free(j);
     CHECK(bb_online_account(g_on, acct_a, ten) == 1 && strlen(acct_a) == 36 && strlen(ten) == 36);
     CHECK(bbf_net_authorized() == 1);
+
+    /* ---------------------------------------------------------------- PH04-AB-M1 R4: Agent transport (IR-L-01/02) */
+    STEP("M1 Agent transport: the composition's own client, request-id routing, owned bodies, UI wake, device identity");
+    {
+        const bb_agent_host *h = bb_agent_host_get();
+        char acc[37], dev[37], *body;
+        int st = 0, http = 0, sync_rc;
+        uint64_t rid = 0;
+        bbf_settings *ss = NULL;
+        CHECK(h && h->transport && !h->transport->fixture && h->pump && h->identity && h->set_wakeup);
+        if (h && h->transport) {
+            CHECK(h->identity(h->user, acc, dev) == 1 && !strcmp(acc, acct_a) && strlen(dev) == 36);
+            (void)ss;
+            CHECK(h->set_wakeup(h->user, count_wake, NULL) == BBF_OK);
+            g_wakes = 0;
+            /* a composition request (sync) in flight at the same time: neither side sees the other's events */
+            sync_rc = bb_online_sync_now(g_on, &e);
+            body = agent_get(h, "/agent/capabilities", &st, &http, &rid);
+            CHECK(body && st == BBF_OK && http == 200);
+            CHECK(has(body, "\"local_ops\"") && has(body, "ui.navigate"));   /* the 1.1.0 candidate capability */
+            free(body);
+            CHECK(g_wakes > 0);                                        /* event-driven: the client woke the UI loop */
+            CHECK(h->transport->cancel(h->transport->ctx, rid + 100000) == BBF_E_NOT_FOUND);   /* never another owner's id */
+            if (sync_rc == BBF_OK) CHECK(idle(30000));                 /* the composition's own work still completes */
+            body = agent_get(h, "/agent/local-actions/00000000-0000-4000-8000-000000000000", &st, &http, NULL);
+            CHECK(body && http == 404);                                /* no disclosure of other accounts' actions */
+            free(body);
+            h->set_wakeup(h->user, NULL, NULL);
+        }
+    }
 
     /* ---------------------------------------------------------------- workspace + brands, explicit link, push, exact ACK */
     STEP("workspace and two brands through the workspace ops; content in each brand");
@@ -421,6 +729,208 @@ int main(void) {
         bbf_free(j);
     }
 
+
+    /* ---------------------------------------------------------------- PH04-AB-M1 R7: operational local actions */
+    STEP("M1 local action end to end: request -> mock tool decision -> local_action -> ledger -> ack -> router -> outcome -> server receipt");
+    {
+        r7 *x = &g_r7;
+        bb_brc_card cd;
+        char id[37], st[40], body[2048], route_before[16];
+        double until;
+        memset(x, 0, sizeof *x);
+        x->h = bb_agent_host_get();
+        bb_router_init(&x->router, 0);
+        x->m = bb_agent_new();
+        CHECK(x->h && x->m);
+        bb_agent_set_transport(x->m, x->h->transport);
+        bb_agent_set_scope(x->m, g_ctx->scope.workspace_id, g_ctx->scope.brand_id);
+        x->c = r7_ctl(x);
+        bb_brc_attach(x->c, x->m);
+        until = bbf_now() + 30;
+        while (bb_agent_avail(x->m) != BB_AGA_READY && bbf_now() < until) { r7_frame(x, 1); bbf_sleep_ms(20); }
+        printf("  agent availability: %d\n", (int)bb_agent_avail(x->m));
+        CHECK(bb_agent_avail(x->m) == BB_AGA_READY);
+
+        /* success: HOME-01 is AVAILABLE; nothing runs before the user's confirmation */
+        bb_router_navigate_id(&x->router, "AGENT-01", NULL, 0, &e);
+        snprintf(route_before, sizeof route_before, "%s", bb_router_id(bb_router_current(&x->router)->index));
+        CHECK(r7_request(x, "HOME-01", id, 1));
+        printf("  local action (success path): %s\n", id);
+        CHECK(r7_until(x, id, BB_BRC_AWAITING, 1, 0, 30, &cd));                      /* recorded + acknowledged */
+        CHECK(r7_server(x, id, st, body, sizeof body) && !strcmp(st, "acknowledged"));
+        CHECK(has(body, "\"route_id\":\"HOME-01\"") || has(body, "\"route_id\": \"HOME-01\""));
+        CHECK(x->navigations == 0 && !strcmp(bb_router_id(bb_router_current(&x->router)->index), route_before));
+        CHECK(bb_brc_confirm(x->c, x->m, id, &e) == BBF_OK);
+        CHECK(x->navigations == 1 && !strcmp(bb_router_id(bb_router_current(&x->router)->index), "HOME-01"));   /* the real router */
+        /* the surface left AGENT-01: reporting continues from the same main-thread frame */
+        CHECK(r7_until(x, id, BB_BRC_SUCCEEDED, 1, 1, 30, &cd));
+        CHECK(r7_server(x, id, st, body, sizeof body) && !strcmp(st, "succeeded") && (has(body, "\"navigated\":true") || has(body, "\"navigated\": true")));
+        printf("  succeeded: %s\n", body);
+
+        /* refused: ANL-03 stays truthfully unavailable -> refused(route_not_available), reported, never navigated.
+         * PH04-AB-INT02 (IP-3): if a later integration implements ANL-03, pick another unavailable route. */
+        if (x->router.state[bb_router_find_id("ANL-03")] != BBF_ROUTE_NOT_IMPLEMENTED)
+            fprintf(stderr, "ANL-03 is no longer NOT_IMPLEMENTED: pick another unavailable route for R7\n");
+        CHECK(x->router.state[bb_router_find_id("ANL-03")] == BBF_ROUTE_NOT_IMPLEMENTED);
+        CHECK(r7_request(x, "ANL-03", id, 1));
+        CHECK(r7_until(x, id, BB_BRC_UNAVAILABLE, 0, 1, 30, &cd) && !strcmp(cd.reason, "route_not_available"));
+        CHECK(r7_server(x, id, st, body, sizeof body) && !strcmp(st, "refused") && has(body, "route_not_available"));
+        CHECK(x->navigations == 1);
+
+        /* duplicate delivery: a second controller over the same ledger (restart / reload) renders, never re-runs */
+        {
+            bb_brc *c2 = r7_ctl(x), *c1 = x->c;
+            x->c = c2;
+            r7_frame(x, 1);
+            CHECK(bb_brc_card_get(c2, id, &cd) == BBF_OK && cd.ui == BB_BRC_UNAVAILABLE && cd.reported);
+            CHECK(bb_brc_stats_get(c2)->duplicates >= 1 && bb_brc_stats_get(c2)->outcomes_sent == 0 && x->navigations == 1);
+            x->c = c1;
+            bb_brc_free(c2);
+        }
+
+        /* cancellation before dispatch -> cancelled, reported */
+        CHECK(r7_request(x, "SET-01", id, 1));
+        CHECK(r7_until(x, id, BB_BRC_AWAITING, 1, 0, 30, &cd));
+        CHECK(bb_brc_cancel(x->c, x->m, id, &e) == BBF_OK);
+        CHECK(r7_until(x, id, BB_BRC_CANCELLED, 1, 1, 30, &cd));
+        CHECK(r7_server(x, id, st, NULL, 0) && !strcmp(st, "cancelled") && x->navigations == 1);
+
+        /* restart reconciliation: a dispatch interrupted between B1 and the terminal commit is effect_unknown, reported
+         * as such, never re-executed */
+        CHECK(r7_request(x, "SET-01", id, 1));
+        CHECK(r7_until(x, id, BB_BRC_AWAITING, 1, 0, 30, &cd));
+        {
+            bb_br_store ls;
+            bb_br_record rec;
+            bb_brc *c2;
+            bb_br_store_workspace(&ls, g_ctx->workspace);
+            CHECK(bb_br_ledger_set(&ls, id, BB_BRL_PENDING, "", &e) == BBF_OK);       /* confirmed ...            */
+            CHECK(bb_br_ledger_set(&ls, id, BB_BRL_DISPATCHING, "", &e) == BBF_OK);   /* ... process died at B1   */
+            /* simulated restart of the controller only (ledger rows written directly above; the model and its
+             * transport stay alive). Real child-process interruption at B0..B5 is test_bridge's job (QA-M1-F11).
+             * QA-M1-F02: freeing the controller with the model alive is safe (its requests are released, never
+             * called back); the recreated controller is attached again (owner + context provider). */
+            bb_brc_free(x->c);
+            x->c = c2 = r7_ctl(x);                                                     /* restart */
+            bb_brc_attach(x->c, x->m);
+            CHECK(r7_until(x, id, BB_BRC_EFFECT_UNKNOWN, 0, 1, 30, &cd));
+            CHECK(bb_br_ledger_get(&ls, id, &rec) == BBF_OK && rec.state == BB_BRL_EFFECT_UNKNOWN && rec.reported);
+            CHECK(r7_server(x, id, st, NULL, 0) && !strcmp(st, "effect_unknown") && x->navigations == 1);
+        }
+
+        /* uncertain acknowledgement + expiry: the desktop does not take the block before the TTL (test server TTL
+         * BLUEBERRY_AGENT_LOCAL_TTL_NAVIGATE_S); the server says delivery_uncertain (never "not delivered"); the
+         * desktop then records it, refuses it as expired and reports timed_out, attributable to this device */
+        CHECK(r7_request(x, "SET-01", id, 0));
+        until = bbf_now() + 120;
+        st[0] = 0;
+        while (bbf_now() < until && strcmp(st, "delivery_uncertain")) {
+            r7_server(x, id, st, NULL, 0);
+            if (strcmp(st, "delivery_uncertain")) bbf_sleep_ms(1000);
+        }
+        printf("  before the desktop took it: %s\n", st);
+        CHECK(!strcmp(st, "delivery_uncertain"));
+        CHECK(r7_until(x, id, BB_BRC_EXPIRED, 0, 1, 30, &cd));
+        CHECK(r7_server(x, id, st, NULL, 0) && !strcmp(st, "timed_out") && x->navigations == 1);
+        CHECK(bb_brc_confirm(x->c, x->m, id, &e) != BBF_OK && x->navigations == 1);
+
+        /* sign-out ends the transport; nothing of A is sent afterwards (checked again in the account-switch step) */
+        printf("  controller: recorded %u duplicates %u acks %u/%u outcomes %u/%u reads %u recovered %u navigations %u\n",
+               bb_brc_stats_get(x->c)->recorded, bb_brc_stats_get(x->c)->duplicates, bb_brc_stats_get(x->c)->acks_accepted,
+               bb_brc_stats_get(x->c)->acks_sent, bb_brc_stats_get(x->c)->outcomes_accepted, bb_brc_stats_get(x->c)->outcomes_sent,
+               bb_brc_stats_get(x->c)->record_reads, bb_brc_stats_get(x->c)->recovered, bb_brc_stats_get(x->c)->navigations);
+        bb_agent_free(x->m);
+        bb_brc_free(x->c);
+        x->m = NULL;
+        x->c = NULL;
+    }
+
+
+    /* ---------------------------------------------------------------- PH04-AB-M1 R6: proposal round trip */
+    STEP("M1 proposal round trip: proposal -> review -> exact-digest approval -> revision -> sync -> navigation (truthful) -> undo");
+    {
+        r7 *x = &g_r7;
+        char text[1024], pid[37] = "", dg[65] = "", title0[200] = "", id[37], st[40], body[4096];
+        double until;
+        int i, k;
+        memset(x, 0, sizeof *x);
+        x->h = bb_agent_host_get();
+        bb_router_init(&x->router, 0);
+        x->m = bb_agent_new();
+        bb_agent_set_transport(x->m, x->h->transport);
+        bb_agent_set_scope(x->m, g_ctx->scope.workspace_id, g_ctx->scope.brand_id);
+        x->c = r7_ctl(x);
+        bb_brc_attach(x->c, x->m);
+        until = bbf_now() + 30;
+        while (bb_agent_avail(x->m) != BB_AGA_READY && bbf_now() < until) { r7_frame(x, 1); bbf_sleep_ms(20); }
+        CHECK(bb_agent_avail(x->m) == BB_AGA_READY);
+        j = bbf_entity_get_json(g_ctx->workspace, &sc1, "content_item", c1, NULL);
+        r7_json_str(j, "title", title0, sizeof title0);
+        bbf_free(j);
+        printf("  item before: %s\n", title0);
+        CHECK(title0[0] != 0);
+        /* 1. the deterministic provider proposes a change to the synced item (no paid provider) */
+        snprintf(text, sizeof text, "#mock:tool=content.propose_changes {\"summary\": \"Rename\", \"ops\": [{\"op\": \"update\", "
+                                    "\"kind\": \"content_item\", \"id\": \"%s\", \"data\": {\"title\": \"r6 approved\", \"stage\": \"draft\"}}]}", c1);
+        CHECK(bb_agent_send(x->m, text, NULL) == BBF_OK);
+        until = bbf_now() + 90;
+        while (!pid[0] && bbf_now() < until) {
+            r7_frame(x, 1);
+            for (i = 0; i < bb_agent_msg_count(x->m) && !pid[0]; i++)
+                for (k = 0; k < bb_agent_msg(x->m, i)->nblocks; k++) {
+                    const bb_ag_block *b = &bb_agent_msg(x->m, i)->blocks[k];
+                    if (b->kind == BB_AGK_PROPOSAL_REF && b->proposal_id[0]) { snprintf(pid, 37, "%s", b->proposal_id); snprintf(dg, 65, "%s", b->digest); break; }
+                }
+            if (!pid[0]) bbf_sleep_ms(20);
+        }
+        CHECK(pid[0] && dg[0]);
+        /* 2. nothing changed before approval; a wrong digest is refused by the server (bound to what was shown) */
+        j = bbf_entity_get_json(g_ctx->workspace, &sc1, "content_item", c1, NULL);
+        CHECK(!has(j, "r6 approved"));
+        bbf_free(j);
+        {
+            char path[128];
+            snprintf(path, sizeof path, "/agent/proposals/%s/decision", pid);
+            CHECK(r7_post(x, path, "{\"digest\":\"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\",\"decision\":\"approve\",\"op_indexes\":null}", NULL, 0) == 409);
+        }
+        /* 3. review + exact-digest approval through the model (the OV-04 path) -> server revision */
+        CHECK(r7_approve(x, pid, dg));
+        /* 4. sync brings the new revision to this device (an explicit round; see r6_sync) */
+        CHECK(r6_sync("approve"));
+        j = bbf_entity_get_json(g_ctx->workspace, &sc1, "content_item", c1, NULL);
+        CHECK(has(j, "r6 approved"));
+        bbf_free(j);
+        /* 5. navigation to the item: its screen (PLAN-04 work/content/:id) exists in the integrated build, but M1
+         *    navigation carries no identity and PLAN-04 guide admission is owner-gated, so the Agent's navigation is
+         *    truthfully refused as a parameter error (invalid_args, PH04-AB-INT02 IP-4) and reported; nothing pretends
+         *    to open it */
+        CHECK(r7_request(x, "PLAN-04", id, 1));
+        {
+            bb_brc_card cd;
+            CHECK(r7_until(x, id, BB_BRC_REFUSED, 0, 1, 30, &cd) && !strcmp(cd.reason, "invalid_args"));
+            CHECK(r7_server(x, id, st, NULL, 0) && !strcmp(st, "refused") && x->navigations == 0);
+        }
+        /* 6. undo: the approved revert route (CP-K6) creates a pending inverse proposal; it is approved with its own
+         *    exact digest like any change, synced back, and the item is as before */
+        {
+            char path[128], rid[37], rdg[65];
+            snprintf(path, sizeof path, "/agent/proposals/%s/revert", pid);
+            CHECK(r7_post(x, path, NULL, body, sizeof body) == 201);
+            r7_json_str(body, "id", rid, sizeof rid);
+            r7_json_str(body, "digest", rdg, sizeof rdg);
+            CHECK(has(body, "proposal.revert") && rid[0] && rdg[0]);
+            CHECK(r7_approve(x, rid, rdg));
+            CHECK(r6_sync("revert"));
+            j = bbf_entity_get_json(g_ctx->workspace, &sc1, "content_item", c1, NULL);
+            CHECK(!has(j, "r6 approved") && has(j, title0));
+            bbf_free(j);
+        }
+        bb_agent_free(x->m);
+        bb_brc_free(x->c);
+        x->m = NULL;
+        x->c = NULL;
+    }
+
     /* ---------------------------------------------------------------- verified export download */
     STEP("account export: server job -> download intent -> size/sha256-verified download");
     CHECK(bb_online_export_start(g_on, &e) == BBF_OK);
@@ -471,6 +981,13 @@ int main(void) {
     STEP("sign out: grant released, the online workspace of A closed, local data kept");
     CHECK(g_ctx->account_ops->sign_out(g_ctx->account_ops->user, 1, &e) == BBF_OK);
     CHECK(bbf_net_authorized() == 0);
+    {   /* M1 R4: signed out, the Agent transport refuses (no network without the user's sign-in) */
+        const bb_agent_host *h = bb_agent_host_get();
+        int st = 0, http = 0;
+        char *b = h ? agent_get(h, "/agent/capabilities", &st, &http, NULL) : NULL;
+        CHECK(h && !b && st == BBF_E_OFFLINE);
+        free(b);
+    }
     CHECK(g_ctx->workspace == NULL);
 
     /* ---------------------------------------------------------------- account switching */

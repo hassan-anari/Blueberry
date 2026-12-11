@@ -1,0 +1,307 @@
+{
+ "schema": "blueberry.agent_bridge.golden.v1",
+ "generated_by": "tools/agent/bridge_golden.py (server canonicalisation)",
+ "catalogues": {
+  "m1_default": {
+   "catalogue_version": "core-1.0.0",
+   "policy_version": "m1.1",
+   "ops": [
+    {
+     "op": "ui.navigate",
+     "op_version": 1,
+     "state": "ready",
+     "reason": null
+    },
+    {
+     "op": "director.render_preview",
+     "op_version": 1,
+     "state": "not_installed",
+     "reason": "module_not_installed"
+    },
+    {
+     "op": "asr.transcribe",
+     "op_version": 1,
+     "state": "not_installed",
+     "reason": "module_not_installed"
+    },
+    {
+     "op": "subtitle.draft_from_media",
+     "op_version": 1,
+     "state": "not_installed",
+     "reason": "module_not_installed"
+    },
+    {
+     "op": "render.export",
+     "op_version": 1,
+     "state": "not_installed",
+     "reason": "module_not_installed"
+    }
+   ],
+   "digest": "655a6a56264d1185829cd3097643567757e327fd9e7b21f1420770d0cd9bbc85"
+  },
+  "m1_navigation_unavailable": {
+   "catalogue_version": "core-1.0.0",
+   "policy_version": "m1.1",
+   "ops": [
+    {
+     "op": "ui.navigate",
+     "op_version": 1,
+     "state": "unavailable",
+     "reason": "navigation_unavailable"
+    },
+    {
+     "op": "director.render_preview",
+     "op_version": 1,
+     "state": "not_installed",
+     "reason": "module_not_installed"
+    },
+    {
+     "op": "asr.transcribe",
+     "op_version": 1,
+     "state": "not_installed",
+     "reason": "module_not_installed"
+    },
+    {
+     "op": "subtitle.draft_from_media",
+     "op_version": 1,
+     "state": "not_installed",
+     "reason": "module_not_installed"
+    },
+    {
+     "op": "render.export",
+     "op_version": 1,
+     "state": "not_installed",
+     "reason": "module_not_installed"
+    }
+   ],
+   "digest": "043fbf0b1f65a1775adfb17c3ab7b1a6889e0e1a6f53f0bafcfd5d5a3603984c"
+  }
+ },
+ "requests": [
+  {
+   "name": "contract_example_plan04",
+   "request": {
+    "action_id": "44444444-4444-4444-8444-444444444444",
+    "run_id": "55555555-5555-4555-8555-555555555555",
+    "conversation_id": "66666666-6666-4666-8666-666666666666",
+    "scope": {
+     "workspace_id": "22222222-2222-4222-8222-222222222222",
+     "brand_id": "33333333-3333-4333-8333-333333333333"
+    },
+    "account_id": "77777777-7777-4777-8777-777777777777",
+    "device_id": "88888888-8888-4888-8888-888888888888",
+    "op": "ui.navigate",
+    "op_version": 1,
+    "args": {
+     "route_id": "PLAN-04",
+     "params": {
+      "id": "9c8b7a6d-5e4f-4d3c-8b2a-1f0e9d8c7b6a"
+     },
+     "focus_anchor": null
+    },
+    "inputs": [],
+    "catalogue_digest": "655a6a56264d1185829cd3097643567757e327fd9e7b21f1420770d0cd9bbc85",
+    "policy_version": "m1.1",
+    "requires_confirmation": "confirm",
+    "expires_at": "2026-12-10T10:05:00Z",
+    "digest": "40e4274edb5535e33879d108decfe06d02698bb993e7dbdf727014fd7c80f51d"
+   }
+  },
+  {
+   "name": "settings_no_params",
+   "request": {
+    "action_id": "44444444-4444-4444-8444-444444444444",
+    "run_id": "55555555-5555-4555-8555-555555555555",
+    "conversation_id": "66666666-6666-4666-8666-666666666666",
+    "scope": {
+     "workspace_id": "22222222-2222-4222-8222-222222222222",
+     "brand_id": "33333333-3333-4333-8333-333333333333"
+    },
+    "account_id": "77777777-7777-4777-8777-777777777777",
+    "device_id": "88888888-8888-4888-8888-888888888888",
+    "op": "ui.navigate",
+    "op_version": 1,
+    "args": {
+     "route_id": "SET-01",
+     "params": {},
+     "focus_anchor": null
+    },
+    "inputs": [],
+    "catalogue_digest": "655a6a56264d1185829cd3097643567757e327fd9e7b21f1420770d0cd9bbc85",
+    "policy_version": "m1.1",
+    "requires_confirmation": "confirm",
+    "expires_at": "2026-12-10T10:05:00Z",
+    "digest": "c602d8a1c26d56fe4d60652280159a7cf85f574908ff074db164d4cde4c6eb12"
+   }
+  },
+  {
+   "name": "persian_anchor_and_rev",
+   "request": {
+    "action_id": "44444444-4444-4444-8444-444444444444",
+    "run_id": "55555555-5555-4555-8555-555555555555",
+    "conversation_id": "66666666-6666-4666-8666-666666666666",
+    "scope": {
+     "workspace_id": "22222222-2222-4222-8222-222222222222",
+     "brand_id": "33333333-3333-4333-8333-333333333333"
+    },
+    "account_id": "77777777-7777-4777-8777-777777777777",
+    "device_id": "88888888-8888-4888-8888-888888888888",
+    "op": "ui.navigate",
+    "op_version": 1,
+    "args": {
+     "route_id": "SUB-02",
+     "params": {
+      "id": "9c8b7a6d-5e4f-4d3c-8b2a-1f0e9d8c7b6a",
+      "rev": 7,
+      "panel": "زیرنویس"
+     },
+     "focus_anchor": "بخش‌ها/€"
+    },
+    "inputs": [],
+    "catalogue_digest": "655a6a56264d1185829cd3097643567757e327fd9e7b21f1420770d0cd9bbc85",
+    "policy_version": "m1.1",
+    "requires_confirmation": "confirm",
+    "expires_at": "2026-12-10T10:05:00Z",
+    "digest": "fdc4bab990bb18246140a5d2455820a988bce2af6ba657058f05722d3da1aae3"
+   }
+  },
+  {
+   "name": "fractional_expiry_and_inputs",
+   "request": {
+    "action_id": "44444444-4444-4444-8444-444444444445",
+    "run_id": "55555555-5555-4555-8555-555555555555",
+    "conversation_id": "66666666-6666-4666-8666-666666666666",
+    "scope": {
+     "workspace_id": "22222222-2222-4222-8222-222222222222",
+     "brand_id": "33333333-3333-4333-8333-333333333333"
+    },
+    "account_id": "77777777-7777-4777-8777-777777777777",
+    "device_id": "88888888-8888-4888-8888-888888888888",
+    "op": "ui.navigate",
+    "op_version": 1,
+    "args": {
+     "route_id": "PLAN-04",
+     "params": {},
+     "focus_anchor": null
+    },
+    "inputs": [
+     {
+      "content_id": "9c8b7a6d-5e4f-4d3c-8b2a-1f0e9d8c7b6a",
+      "rev": 3
+     }
+    ],
+    "catalogue_digest": "655a6a56264d1185829cd3097643567757e327fd9e7b21f1420770d0cd9bbc85",
+    "policy_version": "m1.1",
+    "requires_confirmation": "confirm",
+    "expires_at": "2026-12-10T10:05:00.250Z",
+    "digest": "651b3b464edbcb0fb4c02d679555d0dccddc7d6ecb726fc7f968496e86df57cf"
+   }
+  },
+  {
+   "name": "refuse_policy_old",
+   "request": {
+    "action_id": "44444444-4444-4444-8444-444444444446",
+    "run_id": "55555555-5555-4555-8555-555555555555",
+    "conversation_id": "66666666-6666-4666-8666-666666666666",
+    "scope": {
+     "workspace_id": "22222222-2222-4222-8222-222222222222",
+     "brand_id": "33333333-3333-4333-8333-333333333333"
+    },
+    "account_id": "77777777-7777-4777-8777-777777777777",
+    "device_id": "88888888-8888-4888-8888-888888888888",
+    "op": "ui.navigate",
+    "op_version": 1,
+    "args": {
+     "route_id": "SET-02",
+     "params": {},
+     "focus_anchor": null
+    },
+    "inputs": [],
+    "catalogue_digest": "655a6a56264d1185829cd3097643567757e327fd9e7b21f1420770d0cd9bbc85",
+    "policy_version": "m1.0",
+    "requires_confirmation": "confirm",
+    "expires_at": "2026-12-10T10:05:00Z",
+    "digest": "56c8726a4a1881fd1da89728cb8b70e3f17b9e46f18f4414f71e490c45feab9d"
+   }
+  },
+  {
+   "name": "refuse_engine_op",
+   "request": {
+    "action_id": "44444444-4444-4444-8444-444444444447",
+    "run_id": "55555555-5555-4555-8555-555555555555",
+    "conversation_id": "66666666-6666-4666-8666-666666666666",
+    "scope": {
+     "workspace_id": "22222222-2222-4222-8222-222222222222",
+     "brand_id": "33333333-3333-4333-8333-333333333333"
+    },
+    "account_id": "77777777-7777-4777-8777-777777777777",
+    "device_id": "88888888-8888-4888-8888-888888888888",
+    "op": "asr.transcribe",
+    "op_version": 1,
+    "args": {
+     "media_id": "9c8b7a6d-5e4f-4d3c-8b2a-1f0e9d8c7b6a"
+    },
+    "inputs": [],
+    "catalogue_digest": "655a6a56264d1185829cd3097643567757e327fd9e7b21f1420770d0cd9bbc85",
+    "policy_version": "m1.1",
+    "requires_confirmation": "confirm",
+    "expires_at": "2026-12-10T10:05:00Z",
+    "digest": "5d5f420c73e3b2026d5d42f1b424011e36e81aa9dc2e44f39b58c0851a708f16"
+   }
+  },
+  {
+   "name": "refuse_bad_route",
+   "request": {
+    "action_id": "44444444-4444-4444-8444-444444444448",
+    "run_id": "55555555-5555-4555-8555-555555555555",
+    "conversation_id": "66666666-6666-4666-8666-666666666666",
+    "scope": {
+     "workspace_id": "22222222-2222-4222-8222-222222222222",
+     "brand_id": "33333333-3333-4333-8333-333333333333"
+    },
+    "account_id": "77777777-7777-4777-8777-777777777777",
+    "device_id": "88888888-8888-4888-8888-888888888888",
+    "op": "ui.navigate",
+    "op_version": 1,
+    "args": {
+     "route_id": "plan-4",
+     "params": {},
+     "focus_anchor": null
+    },
+    "inputs": [],
+    "catalogue_digest": "655a6a56264d1185829cd3097643567757e327fd9e7b21f1420770d0cd9bbc85",
+    "policy_version": "m1.1",
+    "requires_confirmation": "confirm",
+    "expires_at": "2026-12-10T10:05:00Z",
+    "digest": "dc748044e7f0c421c13229c18ee8b9726a71174e837e7ce04d8626ac8effdaec"
+   }
+  },
+  {
+   "name": "available_set02",
+   "request": {
+    "action_id": "44444444-4444-4444-8444-444444444449",
+    "run_id": "55555555-5555-4555-8555-555555555555",
+    "conversation_id": "66666666-6666-4666-8666-666666666666",
+    "scope": {
+     "workspace_id": "22222222-2222-4222-8222-222222222222",
+     "brand_id": "33333333-3333-4333-8333-333333333333"
+    },
+    "account_id": "77777777-7777-4777-8777-777777777777",
+    "device_id": "88888888-8888-4888-8888-888888888888",
+    "op": "ui.navigate",
+    "op_version": 1,
+    "args": {
+     "route_id": "SET-02",
+     "params": {},
+     "focus_anchor": null
+    },
+    "inputs": [],
+    "catalogue_digest": "655a6a56264d1185829cd3097643567757e327fd9e7b21f1420770d0cd9bbc85",
+    "policy_version": "m1.1",
+    "requires_confirmation": "confirm",
+    "expires_at": "2026-12-10T10:05:00Z",
+    "digest": "c587ed341f8ec26695703b8ad9fffd05c163af7073279b73344b7e80c0d83622"
+   }
+  }
+ ]
+}

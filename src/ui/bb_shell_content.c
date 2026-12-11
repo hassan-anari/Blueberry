@@ -430,7 +430,9 @@ void bb_content_header_actions(bb_shell *sh, int screen) {
     cui_gap(ui, 6);
 }
 
+static bb_shell *g_when_sh;   /* BB-UX02: shell for local time formatting */
 void bb_view_board(bb_shell *sh) {
+    g_when_sh = sh;
     cui_ctx *ui = sh->ui;
     const bb_content_service *s = bb_content_svc();
     bb_cnt_view *v = CV();
@@ -735,9 +737,10 @@ static void disabled_action(bb_shell *sh, const char *label_key, const char *why
     bb_a11y(sh, 0, CUI_A11Y_BUTTON, bb_t(sh, label_key), bb_t(sh, why_key), CUI_A11Y_DISABLED);
 }
 
-/* "2026-12-10T08:37:38.742Z" -> "2026-12-10 08:37 UTC" */
+/* BB-UX02 S-03: stored UTC instants are shown in the user's local time, relative when recent
+ * ("5 min ago", "Today 14:05"), with UI digits and the user's calendar; never as a UTC string. */
 static void when_text(const char *iso, char *out, size_t cap) {
-    if (iso && strlen(iso) >= 16 && iso[10] == 'T') snprintf(out, cap, "%.10s %.5s UTC", iso, iso + 11);
+    if (g_when_sh) bb_fmt_when(g_when_sh->st->locale, g_when_sh->st->digits, iso, out, cap);
     else bbf_strlcpy(out, iso ? iso : "", cap);
 }
 
@@ -908,6 +911,7 @@ static void brief_panel(bb_shell *sh, const bb_content_service *s) {
 }
 
 void bb_view_content(bb_shell *sh) {
+    g_when_sh = sh;
     cui_ctx *ui = sh->ui;
     const bb_content_service *s = bb_content_svc();
     const bb_location *loc = bb_router_current(&sh->st->router);

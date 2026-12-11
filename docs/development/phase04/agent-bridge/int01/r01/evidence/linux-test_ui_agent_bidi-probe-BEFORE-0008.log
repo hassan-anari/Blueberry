@@ -1,0 +1,65 @@
+RTL order broken: A01 then A02
+RTL order broken: A02 then A03
+RTL order broken: A03 then A04
+RTL order broken: A04 then A05
+RTL order broken: A05 then A06
+RTL order broken: A06 then A07
+RTL order broken: A08 then A09
+RTL order broken: A09 then A10
+RTL order broken: A10 then A11
+RTL order broken: A11 then A12
+RTL order broken: A12 then A13
+RTL order broken: A13 then A14
+RTL order broken: A14 then A15
+RTL order broken: A16 then A17
+RTL order broken: A17 then A18
+RTL order broken: A18 then A19
+RTL order broken: A19 then A20
+RTL order broken: A20 then A21
+RTL order broken: A21 then A22
+RTL order broken: A22 then A23
+RTL order broken: A24 then A25
+RTL order broken: A25 then A26
+RTL order broken: A26 then A27
+RTL order broken: A27 then A28
+RTL order broken: A28 then A29
+RTL order broken: A29 then A30
+RTL order broken: B01 then B02
+RTL order broken: B02 then B03
+RTL order broken: B03 then B04
+RTL order broken: B05 then B06
+RTL order broken: B06 then B07
+RTL order broken: B08 then B09
+probe A rtl paragraph (4 pieces, 4 lines, width 420)
+  L0 lv0 x=   0.0 w=392.0 'یک A01 دو A02 سه A03 چهار A04 پنج A05 یک A06 دو A07 سه'
+  L1 lv0 x=   0.0 w=418.2 'A08 چهار A09 پنج A10 یک A11 دو A12 سه A13 چهار A14 پنج A15 یک'
+  L2 lv0 x=   0.0 w=417.5 'A16 دو A17 سه A18 چهار A19 پنج A20 یک A21 دو A22 سه A23 چهار'
+  L3 lv0 x=   0.0 w=358.1 'A24 پنج A25 یک A26 دو A27 سه A28 چهار A29 پنج A30.'
+FAIL /workspace/work/Blueberry/tests/ui/agent/test_ui_agent_bidi.c:121 P[0].level == 1 || P[0].level == 2
+FAIL /workspace/work/Blueberry/tests/ui/agent/test_ui_agent_bidi.c:122 rtl_order(ta, 30)
+FAIL /workspace/work/Blueberry/tests/ui/agent/test_ui_agent_bidi.c:123 line_right(l) > WIDTH - 1.0f
+FAIL /workspace/work/Blueberry/tests/ui/agent/test_ui_agent_bidi.c:123 line_right(l) > WIDTH - 1.0f
+FAIL /workspace/work/Blueberry/tests/ui/agent/test_ui_agent_bidi.c:123 line_right(l) > WIDTH - 1.0f
+FAIL /workspace/work/Blueberry/tests/ui/agent/test_ui_agent_bidi.c:123 line_right(l) > WIDTH - 1.0f
+FAIL /workspace/work/Blueberry/tests/ui/agent/test_ui_agent_bidi.c:124 line_left(lines() - 1) > 30.0f
+probe B rtl paragraph with code, autolink, brackets, file name (6 pieces, 3 lines, width 380)
+  L0 lv0 x=   0.0 w= 67.7 'یک B01 دو '
+  L0 lv0 x=  67.7 w= 71.6 'code_B02'
+  L0 lv0 x= 139.3 w=138.8 ' سه B03 چهار B04 پنج'
+  L1 lv0 x=   0.0 w=171.1 'https://example.com/B05'
+  L1 lv0 x= 171.1 w=188.1 ' یک B06 دو B07 سه (3 posts)'
+  L2 lv0 x=   0.0 w=272.2 'چهار B08 پنج report_2026-12.pdf یک B09.'
+FAIL /workspace/work/Blueberry/tests/ui/agent/test_ui_agent_bidi.c:148 P[open].level % 2 == 1 && P[close].level % 2 == 1
+FAIL /workspace/work/Blueberry/tests/ui/agent/test_ui_agent_bidi.c:149 P[close].x < P[posts].x && P[posts].x < P[open].x && P[three].x < P[open].x
+FAIL /workspace/work/Blueberry/tests/ui/agent/test_ui_agent_bidi.c:152 rtl_order(tb, 9)
+FAIL /workspace/work/Blueberry/tests/ui/agent/test_ui_agent_bidi.c:153 line_right(l) > WIDTH - 1.0f
+FAIL /workspace/work/Blueberry/tests/ui/agent/test_ui_agent_bidi.c:153 line_right(l) > WIDTH - 1.0f
+FAIL /workspace/work/Blueberry/tests/ui/agent/test_ui_agent_bidi.c:153 line_right(l) > WIDTH - 1.0f
+probe C ltr paragraph (3 pieces, 1 lines, width 600)
+  L0 lv0 x=   0.0 w=150.5 'C01 Plan یک C02 then '
+  L0 lv0 x= 150.5 w= 62.0 'run_C03'
+  L0 lv0 x= 212.5 w=229.9 ' and دو C04 (5 reels) C05 سه C06.'
+probe D ltr with an rtl phrase (1 pieces, 1 lines, width 600)
+  L0 lv0 x=   0.0 w=144.4 'Name: یک دو سه done'
+FAIL /workspace/work/Blueberry/tests/ui/agent/test_ui_agent_bidi.c:170 a >= 0 && c >= 0 && P[a].level == 1
+FAIL test_ui_agent_bidi: 14 passed, 14 failed

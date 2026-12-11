@@ -9,6 +9,7 @@
 #include "bbf/bbf_ui.h"
 #include "../net/bbf_json.h"
 #include "../storage/bb_stg_policy.h"   /* PH03-W02-I02 P-01: the composition root sets the store authority */
+#include "../ui/agent/bb_agent_host.h"
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -28,6 +29,10 @@ enum sr_phase { SR_IDLE = 0, SR_PUSH, SR_RECON, SR_PULL, SR_SNAP, SR_HEADS, SR_D
 enum ex_state { EX_IDLE = 0, EX_REQUESTED, EX_RUNNING, EX_DOWNLOADING, EX_VERIFIED, EX_FAILED, EX_CANCELLED };
 
 typedef struct req { uint64_t id; int tag; char ops[PUSH_BATCH][37]; int nops; bbf_scope sc; } req;
+
+#define AG_MAX_IDS 32
+#define AG_QMAX 4096
+typedef struct ag_ev { bbf_api_event ev; char *data; char *body; } ag_ev;
 
 /* a Job Center entry backed by the engine: the job's worker sleeps until the engine finishes it; cancelling the job
  * (Job Center) sets cancel_req, which the engine honours at its next pump. */
@@ -80,6 +85,18 @@ struct bb_online {
     double ex_poll_at;
     tracker *ex_tr;
     bbf_job *ex_jh;
+    /* PH04-AB-M1 R4: Agent channel over the main client (IR-L-01/02). Request ids the Agent submitted; their events are
+     * routed here by request id (never to the sync/stream/export handlers) and deep-copied: the queue OWNS each event's
+     * data/body; a poll lends them to the Agent until its next poll (the same borrowing rule as bbf_api_poll). */
+    uint64_t ag_ids[AG_MAX_IDS];
+    ag_ev *agq;                 /* ring, capacity agq_cap (grows to AG_QMAX) */
+    int agq_cap, agq_head, agq_n;
+    ag_ev *ag_lent;             /* events handed out by the last bb_online agent poll (freed on the next one) */
+    int ag_lent_n;
+    uint64_t ag_overflows;
+    void (*wake_fn)(void *u);   /* UI wake (IR-L-02): any thread, posts only */
+    void *wake_user;
+    bb_agent_transport ag_tr;
 };
 
 /* ------------------------------------------------------------------ small helpers */
@@ -242,6 +259,158 @@ bb_online *bb_online_new(const bb_online_host *h) {
 static void sr_abort(bb_online *o, int rc, const char *why);
 static void ex_finish(bb_online *o, int state, int rc, const char *why);
 
+/* ------------------------------------------------------------------ Agent channel (PH04-AB-M1 R4) */
+static int ag_owned(const bb_online *o, uint64_t id) {
+    int i;
+    for (i = 0; id && i < AG_MAX_IDS; i++) if (o->ag_ids[i] == id) return 1;
+    return 0;
+}
+static void ag_forget(bb_online *o, uint64_t id) {
+    int i;
+    for (i = 0; i < AG_MAX_IDS; i++) if (o->ag_ids[i] == id) o->ag_ids[i] = 0;
+}
+static char *dupn(const char *p, size_t n) {
+    char *d;
+    if (!p) return NULL;
+    d = (char *)bbf_alloc(n + 1);
+    if (!d) return NULL;
+    memcpy(d, p, n);
+    d[n] = 0;
+    return d;
+}
+/* deep copy of one event into the queue; 0 on overflow (the caller then cancels the request) */
+static int ag_push(bb_online *o, const bbf_api_event *ev) {
+    ag_ev *e;
+    if (o->agq_n == o->agq_cap) {
+        int ncap = o->agq_cap ? o->agq_cap * 2 : 64, i;
+        ag_ev *nq;
+        if (ncap > AG_QMAX) return 0;
+        nq = (ag_ev *)bbf_alloc(sizeof *nq * (size_t)ncap);
+        if (!nq) return 0;
+        for (i = 0; i < o->agq_n; i++) nq[i] = o->agq[(o->agq_head + i) % o->agq_cap];
+        bbf_free(o->agq);
+        o->agq = nq;
+        o->agq_cap = ncap;
+        o->agq_head = 0;
+    }
+    e = &o->agq[(o->agq_head + o->agq_n) % o->agq_cap];
+    e->ev = *ev;
+    e->data = dupn(ev->data, ev->data_len);
+    e->body = dupn(ev->response.body, ev->response.body_len);
+    if ((ev->data && !e->data) || (ev->response.body && !e->body)) { bbf_free(e->data); bbf_free(e->body); return 0; }
+    e->ev.data = e->data;
+    e->ev.response.body = e->body;
+    o->agq_n++;
+    if (ev->kind == BBF_API_EV_DONE) ag_forget(o, ev->request_id);
+    return 1;
+}
+/* a synthetic DONE for every outstanding Agent request (client freed): never a silent hang, never a fake success */
+static void ag_fail_all(bb_online *o, const char *why) {
+    int i, queued = 0;
+    for (i = 0; i < AG_MAX_IDS; i++) {
+        bbf_api_event ev;
+        if (!o->ag_ids[i]) continue;
+        memset(&ev, 0, sizeof ev);
+        BBF_STRUCT_INIT_HEADER(ev, bbf_api_event, BBF_API_CLIENT_ABI);
+        ev.request_id = o->ag_ids[i];
+        ev.kind = BBF_API_EV_DONE;
+        ev.response.status = BBF_E_OFFLINE;
+        ev.response.event_seq = ev.response.sync_seq = -1;
+        snprintf(ev.response.problem_code, sizeof ev.response.problem_code, "%s", why);
+        snprintf(ev.response.stop_reason, sizeof ev.response.stop_reason, "%s", why);
+        if (!ag_push(o, &ev)) o->ag_overflows++;
+        else queued++;
+        o->ag_ids[i] = 0;
+    }
+    /* wake only for something to deliver: at shutdown the UI it would wake may already be gone (the root clears the
+     * wake before freeing; this is the second guard) */
+    if (queued && o->wake_fn) o->wake_fn(o->wake_user);
+}
+/* the Agent model keeps a COPY of the transport (ctx included) and may call it after the composition freed bb_online
+ * (shutdown order: online, then UI). ctx is therefore this link, never bb_online itself: freeing bb_online clears it
+ * and every later call is refused safely. One composition per process (bbf_ui singleton, R-11). */
+typedef struct ag_link { bb_online *o; } ag_link;
+static ag_link g_ag_link;
+
+static int ag_submit(void *ctx, const bbf_api_request *rq, uint64_t *out_id, bbf_error *err) {
+    bb_online *o = ctx ? ((ag_link *)ctx)->o : NULL;
+    int i, slot = -1, rc;
+    if (out_id) *out_id = 0;
+    if (!o) return bbf_err(err, BBF_E_OFFLINE, "agent", "not_signed_in");
+    if (!rq) return bbf_err(err, BBF_E_ARG, "agent", "no request");
+    if (o->acct != BBF_ACCT_SIGNED_IN || !o->api) return bbf_err(err, BBF_E_OFFLINE, "agent", "not_signed_in");
+    /* the Agent never signs in or out through this channel: only public or bearer calls */
+    if (rq->auth != BBF_API_AUTH_NONE && rq->auth != BBF_API_AUTH_BEARER) return bbf_err(err, BBF_E_FORBIDDEN, "agent", "auth mode");
+    for (i = 0; i < AG_MAX_IDS && slot < 0; i++) if (!o->ag_ids[i]) slot = i;
+    if (slot < 0) return bbf_err(err, BBF_E_BUSY, "agent", "too many Agent requests in flight");
+    if ((rc = bbf_api_submit(o->api, rq, &o->ag_ids[slot], err)) != BBF_OK) { o->ag_ids[slot] = 0; return rc; }
+    if (out_id) *out_id = o->ag_ids[slot];
+    return BBF_OK;
+}
+static int ag_cancel(void *ctx, uint64_t id) {
+    bb_online *o = ctx ? ((ag_link *)ctx)->o : NULL;
+    if (!o || !o->api || !ag_owned(o, id)) return BBF_E_NOT_FOUND;   /* never cancels a composition request */
+    return bbf_api_cancel(o->api, id);
+}
+static int ag_poll(void *ctx, bbf_api_event *out, int cap) {
+    bb_online *o = ctx ? ((ag_link *)ctx)->o : NULL;
+    int i, n = 0;
+    if (!o || !out || cap <= 0) return 0;
+    /* what the previous poll lent is released now (borrowed until the next poll) */
+    for (i = 0; i < o->ag_lent_n; i++) { bbf_free(o->ag_lent[i].data); bbf_free(o->ag_lent[i].body); }
+    o->ag_lent_n = 0;
+    if (!o->agq_n) return 0;
+    if (!o->ag_lent) { o->ag_lent = (ag_ev *)bbf_alloc(sizeof *o->ag_lent * AG_QMAX); if (!o->ag_lent) return 0; }
+    while (n < cap && o->agq_n) {
+        ag_ev *e = &o->agq[o->agq_head];
+        uint32_t sz = out[n].size;
+        o->ag_lent[o->ag_lent_n++] = *e;
+        if (sz < sizeof out[n]) { memcpy(&out[n], &e->ev, sz); out[n].size = sz; } else out[n] = e->ev;
+        o->agq_head = (o->agq_head + 1) % o->agq_cap;
+        o->agq_n--;
+        n++;
+    }
+    return n;
+}
+/* routes one event of a request the composition does not own; returns 1 when it belonged to the Agent */
+static int ag_route(bb_online *o, const bbf_api_event *ev) {
+    if (!ag_owned(o, ev->request_id)) return 0;
+    if (!ag_push(o, ev)) {
+        /* bounded: a reader that does not keep up loses its stream, explicitly (the Agent recovers from a snapshot) */
+        o->ag_overflows++;
+        if (o->api) bbf_api_cancel(o->api, ev->request_id);
+    }
+    return 1;
+}
+
+const bb_agent_transport *bb_online_agent_transport(bb_online *o) {
+    if (!o) return NULL;
+    g_ag_link.o = o;
+    o->ag_tr.ctx = &g_ag_link;
+    o->ag_tr.fixture = NULL;
+    o->ag_tr.submit = ag_submit;
+    o->ag_tr.cancel = ag_cancel;
+    o->ag_tr.poll = ag_poll;
+    return &o->ag_tr;
+}
+int bb_online_device(bb_online *o, char account_id[37], char device_id[37]) {
+    if (account_id) account_id[0] = 0;
+    if (device_id) device_id[0] = 0;
+    if (!o || o->acct != BBF_ACCT_SIGNED_IN || !o->device_id[0]) return 0;
+    if (account_id) snprintf(account_id, 37, "%s", o->account_id);
+    if (device_id) snprintf(device_id, 37, "%s", o->device_id);
+    return 1;
+}
+int bb_online_set_wakeup(bb_online *o, void (*fn)(void *u), void *u) {
+    if (!o) return BBF_E_ARG;
+    o->wake_fn = fn;
+    o->wake_user = u;
+    if (o->api) bbf_api_set_wakeup(o->api, fn, u);
+    if (o->caps) bbf_api_set_wakeup(o->caps, fn, u);
+    return BBF_OK;
+}
+int bb_online_agent_pending(bb_online *o) { return o ? o->agq_n : 0; }
+
 static void drop_clients(bb_online *o) {
     int i;
     bb_online_stream_stop(o);
@@ -252,13 +421,22 @@ static void drop_clients(bb_online *o) {
     o->caps = NULL;
     bbf_api_free(o->api);
     o->api = NULL;
+    ag_fail_all(o, "signed_out");   /* the Agent sees a definite end for every request the freed client held */
     for (i = 0; i < MAX_REQ; i++) o->reqs[i].id = 0;
     if (o->pending_login) { wipe(o->pending_login); bbf_free(o->pending_login); o->pending_login = NULL; }
 }
 
 void bb_online_free(bb_online *o) {
+    int i;
     if (!o) return;
+    o->wake_fn = NULL;           /* nothing may wake a UI that is being torn down */
+    o->wake_user = NULL;
     drop_clients(o);
+    if (g_ag_link.o == o) g_ag_link.o = NULL;   /* later calls through a kept transport copy are refused */
+    for (i = 0; i < o->agq_n; i++) { ag_ev *e = &o->agq[(o->agq_head + i) % o->agq_cap]; bbf_free(e->data); bbf_free(e->body); }
+    for (i = 0; i < o->ag_lent_n; i++) { bbf_free(o->ag_lent[i].data); bbf_free(o->ag_lent[i].body); }
+    bbf_free(o->agq);
+    bbf_free(o->ag_lent);
     bbf_free(o);
 }
 
@@ -345,6 +523,7 @@ static int new_client(bb_online *o, int with_storage, bbf_api **out, bbf_error *
         return bbf_err(err, rc, "app", "network permission not granted");
     }
     bbf_api_set_grant(*out, grant);
+    if (o->wake_fn) bbf_api_set_wakeup(*out, o->wake_fn, o->wake_user);   /* IR-L-02: event-driven UI wake */
     return BBF_OK;
 }
 
@@ -1429,7 +1608,7 @@ int bb_online_pump(bb_online *o) {
                 int tag;
                 req copy;
                 total++;
-                if (!r) continue;
+                if (!r) { ag_route(o, &ev[i]); continue; }   /* request-id routing: Agent events never reach sync */
                 if (ev[i].kind == BBF_API_EV_SSE || ev[i].kind == BBF_API_EV_SSE_OPEN || ev[i].kind == BBF_API_EV_SSE_GAP) {
                     on_sse_event(o, &ev[i]);
                     continue;
@@ -1466,6 +1645,7 @@ int bb_online_pump(bb_online *o) {
                     if (o->acct != BBF_ACCT_SIGNED_IN && o->acct != BBF_ACCT_SIGNING_IN && !req_busy(o, T_NONE)) {
                         bbf_api_free(o->api);   /* a public call held network access only while it ran */
                         o->api = NULL;
+                        ag_fail_all(o, "signed_out");
                     }
                     break;
                 case T_LOGOUT: break;

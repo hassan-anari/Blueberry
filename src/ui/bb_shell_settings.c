@@ -201,9 +201,9 @@ static void general_appearance(bb_shell *sh) {
         {
             const char *langs[2] = { "English", "\xD9\x81\xD8\xA7\xD8\xB1\xD8\xB3\xDB\x8C" };   /* autonyms */
             const char *cals[2];
-            int li = sh->st->locale == BBF_LOCALE_FA, ci = sh->st->calendar_jalali ? 0 : 1, before;
-            cals[0] = bb_t(sh, "set.jalali");
-            cals[1] = bb_t(sh, "set.gregorian");
+            int li = sh->st->locale == BBF_LOCALE_FA, ci = bb_ui_state_calseg_index(sh->st), before;
+            cals[BB_CALSEG_GREGORIAN] = bb_t(sh, bb_calseg_label_key[BB_CALSEG_GREGORIAN]);   /* CAL-06-F2: one order */
+            cals[BB_CALSEG_JALALI] = bb_t(sh, bb_calseg_label_key[BB_CALSEG_JALALI]);
             cui_row(ui, .width = CUI_FILL) {
                 cui_text(ui, bb_t(sh, "set.interface"), .size = 13.5f, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY), .width = CUI_PX(150));
                 before = li;
@@ -213,8 +213,9 @@ static void general_appearance(bb_shell *sh) {
             cui_row(ui, .width = CUI_FILL) {
                 cui_text(ui, bb_t(sh, "set.calendar"), .size = 13.5f, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY), .width = CUI_PX(150));
                 before = ci;
-                cui_segmented(ui, "cal", cals, 2, &ci, .size = CUI_SIZE_MD);
-                if (ci != before) { sh->st->calendar_jalali = ci == 0; bb_ui_state_save_ui(sh->st, "ui.calendar"); }
+                cui_segmented(ui, "cal", cals, BB_CALSEG_COUNT, &ci, .size = CUI_SIZE_MD);
+                bb_a11y(sh, 0, CUI_A11Y_TAB, bb_t(sh, "set.calendar"), cals[ci], 0u);
+                if (ci != before) bb_ui_state_set_calendar(sh->st, ci == BB_CALSEG_JALALI);   /* explicit choice */
             }
             cui_row(ui, .width = CUI_FILL) {
                 char k[24];
@@ -314,8 +315,8 @@ void bb_view_settings(bb_shell *sh) {
             cui_gap(ui, 8);
             cui_text(ui, bb_identity_name(sh->st->locale), .size = 12, .color = bb_c(sh, BB_ROLE_TEXT_MUTED));
             cui_text(ui, bbf_build()->core_version, .size = 12, .color = bb_c(sh, BB_ROLE_TEXT_MUTED), .direction = CUI_DIRECTION_LTR);
-            cui_text(ui, bb_identity_publisher(sh->st->locale), .size = 12, .color = bb_c(sh, BB_ROLE_TEXT_MUTED));
-            cui_text(ui, bb_identity_about(sh->st->locale), .size = 12, .color = bb_c(sh, BB_ROLE_TEXT_MUTED));
+            /* BB-UX02 S-01 (SET-05 footer): product name and version only; the publisher placeholder and the
+             * engineering-build note live in Updates & diagnostics > Details, still disclosed, not on every page */
         }
         cui_column(ui, .width = CUI_FILL, .gap = 16) {
             const char *id = bb_router_id(loc->index);

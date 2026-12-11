@@ -69,3 +69,34 @@ a regression gate.
 2. #117 delivery: its Windows run green, then merge onto this branch with no functional reversion.
 3. Forward-integration of the promoted `phase03/integration`, then the combined MA-06 D1 run on #93's compatible
    checkpoint and the real 60-minute run.
+
+## Step 3: PR #117 presentation delta (local aaf6827)
+- Merged #117 records 4781b174 (executable b8978b95) with no change to it. There was one conflict, in `tests/media_workflow/ma_targets.cmake`, resolved by keeping both blocks.
+- Local Linux results (gcc Debug, -Werror):
+  - ma_conformance 577/0 (`--dump checkpoint`, as CI runs it)
+  - ma_core_test 249/0
+  - ma_tx_test 85/0 (repins 8)
+  - ma_present_test 114/0
+- The contrast and keyboard gates (text 4.5:1, non-text 3:1, K1–K8, 71 captures) are carried exactly as #117 defines them.
+
+## Step 4: forward-merge of the promoted baseline d64b27b4 (Agent + Shared UX #109 + Calendar)
+Conflicts and how each was resolved:
+- **i18n en/fa:** union of both key sets. 1229 keys, no duplicates.
+- **`bb_shell.c` header, actions, view and selftest hooks:** Media and Calendar both kept. The Media page prepare runs after the shared scroll reset.
+- **`bb_shell_jobs.c`:** I04 drawer structure kept, with Shared UX adopted:
+  - `bb_ui_kit.h` included.
+  - Generic failed rows use `bb_status_text`.
+  - Empty states use `bb_status_sentence_s`.
+  - The Media engineering code stays only in the Details line.
+- **`test_ui_router.c`:** uses the baseline's integrated-route list. Under BB_ENG_MEDIA_WORKFLOW, MEDIA-01 and MEDIA-02 are AVAILABLE and the count is n+2.
+- **`test_ui_content_bounds.c`:** takes the baseline's set-difference identity fix (O-1), which supersedes the Media sleep workaround.
+
+Unchanged by this merge:
+- No contract, QA pin, server-ci guard or package pin was touched. Pin reconciliation is QA02-C1 plus the coordinated Native integration.
+
+Local results on a fresh build (`build-int`):
+- 0 errors and 0 warnings.
+- Media suites as in step 3.
+- ctest: 156/158 pass. The two non-passes are environment-only, not regressions:
+  - `test_file:140`: hardlink append in the sandbox filesystem. It also failed on the pre-merge binary.
+  - `test_ui_overlay`: hit the 300 s timeout under -j6 load. It passes alone in 171 s.

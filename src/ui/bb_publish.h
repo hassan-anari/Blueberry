@@ -174,9 +174,43 @@ int bb_pub_autosave_discard(const bb_content_service *s, const char *draft_id, b
 /* deep verification of one asset through the registry record with the same id; fills a->av and a->path */
 int bb_pub_asset_verify(const bb_content_service *s, bb_pub_asset *a, int deep, bbf_error *err);
 /* attach a local export file to the content: registry record (bbf_asset_register) + asset entity with the same id and
- * the registry fingerprint (PUB-CR-02). kind = AssetData.kind ("video" / "image"). out_id receives the asset id. */
+ * the registry fingerprint (PUB-CR-02), written in ONE storage transaction (QA-B2): both or neither, also on a crash.
+ * kind = AssetData.kind ("video" / "image"). out_id receives the asset id.
+ * Refused before anything is written: a content item that is unknown, of another brand (FORBIDDEN) or deleted (STATE),
+ * an invalid content id (ARG), a linked workspace (FORBIDDEN, write gate). Storage repeats these checks (bb_stg_policy).
+ * Duplicate attach is deterministic: the same file (same content, kind, path and SHA-256) answers the SAME id with
+ * *out_existing = 1 and writes nothing new; a registry record left without its entity by an interrupted pre-I02 attach
+ * is adopted by the next attach of that file (its id gets its entity). A changed file (other SHA-256) is a new asset.
+ * User media files are never written, moved or deleted. out_existing may be NULL. */
 int bb_pub_attach_export(const bb_content_service *s, const char *content_id, const char *kind, const char *path,
-                         char out_id[37], bbf_error *err);
+                         char out_id[37], int *out_existing, bbf_error *err);
+/* BBF_FAULT_INJECTION builds only (a no-op otherwise): the next attach fails at `point` ("after_register",
+ * "after_entity", "before_commit") as a storage write failure would, inside its transaction */
+void bb_pub_test_fail_at(const char *point);
+
+/* QA-M1: the live publication drafts of a content item (storage keeps at most one for new writes; drafts that existed
+ * before I02 or arrived otherwise can be more). Never resolved silently: the composer lists them and the user keeps one. */
+#define BB_PUB_DUP_MAX 16                /* duplicate drafts listed for resolution (more: resolution refused, all kept) */
+typedef struct bb_pub_draft_ref {
+    char id[37];
+    long long rev;
+    char sha256[65];
+    char updated_at[32];
+    char excerpt[160];               /* caption start (valid UTF-8, never cut mid code point) */
+    int nmedia, format;
+} bb_pub_draft_ref;
+int bb_pub_drafts_of(const char *doc_list_json, const char *content_id, bb_pub_draft_ref *out, int cap);   /* count (>= 0) or < 0 */
+/* keep `keep_id`: every OTHER live draft in `others` is deleted at its exact (rev, sha256) in ONE transaction; a draft
+ * that changed or appeared since the user saw the list refuses the whole resolution (CONFLICT, nothing written). The
+ * deleted drafts' revisions stay in storage history (a tombstone; nothing is purged). */
+int bb_pub_draft_resolve(const bb_content_service *s, const char *content_id, const char *keep_id, const bb_pub_draft_ref *seen,
+                         int nseen, bbf_error *err);
+
+/* PUB-F01: the preview shows the published text as paragraphs, each laid out with its own first-strong direction
+ * (CUI_DIRECTION_AUTO per paragraph). Splits `text` at '\n' into byte ranges [off, off+len) of the ORIGINAL bytes
+ * (nothing rewritten); empty paragraphs are kept (len 0). Returns the count (<= cap). */
+typedef struct bb_pub_para { int off, len; } bb_pub_para;
+int bb_pub_paragraphs(const char *text, bb_pub_para *out, int cap);
 /* media kind from a file name extension (".mp4"/".mov" video, ".jpg"/".jpeg"/".png" image, else other) */
 int bb_pub_media_of_name(const char *name);
 #endif

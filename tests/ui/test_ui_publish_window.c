@@ -99,7 +99,7 @@ static int draft(bbf_store *s, const bbf_scope *sc, const char *cid, int fmt, co
 }
 static void attach(const char *cid, const char *kind, const char *path, char out[37]) {
     bbf_error e;
-    CHECK_EQ_INT(bb_pub_attach_export(bb_content_svc(), cid, kind, path, out, &e), BBF_OK);
+    CHECK_EQ_INT(bb_pub_attach_export(bb_content_svc(), cid, kind, path, out, NULL, &e), BBF_OK);
 }
 /* shots from g_linked_from on run against the linked workspace B */
 static void prepare(bb_shell *sh, int index, void *user) {

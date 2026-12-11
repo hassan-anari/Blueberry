@@ -64,7 +64,12 @@ typedef struct bb_thumb {
     int badge_tone;                  /* BB_TONE_* */
     bool selected;
     float width;                     /* tile width in px; 0 = 220 */
+    bool title_fit;                  /* PUB-F02: one line bounded to the tile (middle ellipsis keeping the file extension);
+                                      * the full title stays the tile's accessible name */
 } bb_thumb;
+/* the longest form of `text` that fits `maxw` px on one line: the text itself when it fits, else head + U+2026 + tail,
+ * where the tail is the file extension (".mp4") when there is a short one; never cuts a code point; out always fits cap */
+void bb_fit_text(cui_ctx *ui, cui_font font, float size, const char *text, float maxw, char *out, size_t cap);
 bool bb_thumb_tile(bb_shell *sh, const char *id, const bb_thumb *t);   /* true when clicked */
 /* grid that adapts its column count to the available width (min tile width) */
 void bb_thumb_grid_begin(bb_shell *sh, const char *id, float min_tile_width);

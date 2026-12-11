@@ -9,6 +9,7 @@
  * (deep and quick: a stat of a UNC path already reaches SMB) and relink, so a path that later becomes remote is refused
  * at use and never followed. Storage never creates, writes, moves or deletes the file. */
 #include "bb_stg_internal.h"
+#include "bb_storage_sync.h"
 #include <string.h>
 
 static int asset_kind_ok(const char *k) {
@@ -56,9 +57,36 @@ int bbf_asset_register(bbf_store *s, const bbf_scope *sc, const char *content_id
     rc = bb_stg_sha256_file(path, sha, &hashed);
     if (rc) return bbf_err(err, rc, "storage", "cannot fingerprint asset");
     if (hashed != size) return bbf_err(err, BBF_E_STATE, "storage", "asset changed while it was being fingerprinted");
-    if (bb_stg_uuid(out_id)) return bbf_err(err, BBF_E_INTERNAL, "storage", "no OS randomness for ids");
     rc = bb_stg_wbegin(s, err);
     if (rc) return rc;
+    if (content_id) {
+        /* PH07-PUB-I02 QA-B2: registration of a content item's file is idempotent. The SAME file (scope, content item,
+         * kind, path as given, SHA-256 just computed) answers the id of its existing record, unless that record's asset
+         * entity was deleted (ids are never reused: a new record is made). This is also how a record left without its
+         * entity by an interrupted pre-I02 attach is adopted on the next attach of that file: never deleted, never
+         * duplicated. A NULL content id keeps the v1.1.0 behaviour (a new record per call). */
+        char *had = bb_stg_query_json(s->db, s->schema >= BB_STG_SCHEMA_SYNC
+            ? "SELECT a.id FROM asset a WHERE a.workspace_id=?1 AND a.brand_id=?2 AND a.content_id=?3 AND a.kind=?4 AND a.path=?5 AND a.sha256=?6"
+              " AND NOT EXISTS (SELECT 1 FROM entity_head e WHERE e.kind='asset' AND e.id=a.id AND e.deleted_ms IS NOT NULL) ORDER BY a.created_ms, a.id LIMIT 1"
+            : "SELECT a.id FROM asset a WHERE a.workspace_id=?1 AND a.brand_id=?2 AND a.content_id=?3 AND a.kind=?4 AND a.path=?5 AND a.sha256=?6"
+              " ORDER BY a.created_ms, a.id LIMIT 1",
+            "ssssss", sc->workspace_id, sc->brand_id, content_id, kind, path, sha);
+        if (had && bb_stg_valid_id(had)) {
+            bbf_strlcpy(out_id, had, 37);
+            bbf_free(had);
+            /* the content was just proven identical: re-baseline size/mtime exactly as a deep OK check does */
+            rc = bb_stg_step_done(bb_stg_prep(s->db, "UPDATE asset SET status='ok', verified_ms=?, updated_ms=?, size=?, mtime_ms=? WHERE id=?"
+                                                     " AND (status<>'ok' OR size<>? OR mtime_ms<>?)", "IIIIsII", now, now, (int64_t)size, mtime, out_id,
+                                              (int64_t)size, mtime));
+            if (rc) rc = bb_stg_map(s->db, rc, err, "register asset");
+            else if (sqlite3_changes(s->db) == 1) rc = event(s, sc, out_id, "verify", path, path, sha, sha, "ok", err);
+            rc = bb_stg_wend(s, rc, err);
+            if (rc) out_id[0] = 0;
+            return rc;
+        }
+        bbf_free(had);
+    }
+    if (bb_stg_uuid(out_id)) return bb_stg_wend(s, bbf_err(err, BBF_E_INTERNAL, "storage", "no OS randomness for ids"), err);
     rc = bb_stg_step_done(bb_stg_prep(s->db, "INSERT INTO asset(id,workspace_id,brand_id,content_id,kind,path,size,mtime_ms,sha256,status,"
                                              "created_ms,updated_ms,verified_ms) VALUES(?,?,?,?,?,?,?,?,?,'ok',?,?,?)", "ssssssIIsIII",
                                       out_id, sc->workspace_id, sc->brand_id, content_id, kind, path, (int64_t)size, mtime, sha, now, now, now));

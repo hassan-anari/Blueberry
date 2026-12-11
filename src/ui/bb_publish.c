@@ -3,6 +3,7 @@
  * (bbf_storage_ext.h v1.1.0). Parses owned documents with cJSON (unknown keys ignored and preserved on write). */
 #include "bb_publish.h"
 #include "bb_services.h"
+#include "bbf/bbf_platform.h"
 #include "bbf/bbf_storage.h"
 #include "bbf/bbf_storage_ext.h"
 #include "bbf/bbf_storage_sync.h"
@@ -439,7 +440,98 @@ int bb_pub_readiness(const bb_pub_inputs *in, bb_pub_check out[BB_PUB_CHK_COUNT]
     return ready;
 }
 
+/* ------------------------------------------------------------------ QA-M1 duplicates and PUB-F01 paragraphs */
+static int scope_of(const bb_content_service *s, bbf_scope *sc, bbf_error *err);
+static int content_live(bbf_store *st, const bbf_scope *sc, const char *content_id, bbf_error *err);
+static int is_pub_doc(const cJSON *d);
+static void excerpt_of(const char *t, char *out, size_t cap) {
+    size_t k = 0, n = t ? strlen(t) : 0;
+    if (!cap) return;
+    if (n > cap - 4) {
+        k = cap - 4;
+        while (k > 0 && ((unsigned char)t[k] & 0xC0) == 0x80) k--;   /* never cut a code point */
+        memcpy(out, t, k);
+        memcpy(out + k, "\xE2\x80\xA6", 4);
+    } else cpy(out, cap, t);
+    for (k = 0; out[k]; k++) if (out[k] == '\n' || out[k] == '\r') out[k] = ' ';
+}
+int bb_pub_drafts_of(const char *json, const char *content_id, bb_pub_draft_ref *out, int cap) {
+    cJSON *a = json ? cJSON_Parse(json) : NULL, *e;
+    int n = 0;
+    if (!a || !cJSON_IsArray(a)) { cJSON_Delete(a); return -1; }
+    cJSON_ArrayForEach(e, a) {
+        const cJSON *d = cJSON_GetObjectItemCaseSensitive(e, "data");
+        bb_pub_fields f;
+        if (!cJSON_IsObject(d) || jstr(e, "deleted_at") || !is_pub_doc(d)) continue;
+        if (!jstr(d, "content_id") || !content_id || strcmp(jstr(d, "content_id"), content_id)) continue;
+        if (n < cap && out) {
+            bb_pub_draft_ref *r = &out[n];
+            memset(r, 0, sizeof *r);
+            cpy(r->id, sizeof r->id, jstr(e, "id"));
+            r->rev = jll(e, "rev");
+            cpy(r->sha256, sizeof r->sha256, jstr(e, "sha256"));
+            cpy(r->updated_at, sizeof r->updated_at, jstr(e, "updated_at"));
+            memset(&f, 0, sizeof f);
+            if (fields_from(d, &f) >= 0) { excerpt_of(f.caption, r->excerpt, sizeof r->excerpt); r->nmedia = f.nmedia; r->format = f.format; }
+            else r->format = BB_PUB_FMT_UNKNOWN;
+        }
+        n++;
+    }
+    cJSON_Delete(a);
+    return n;
+}
+int bb_pub_draft_resolve(const bb_content_service *s, const char *content_id, const char *keep_id, const bb_pub_draft_ref *seen,
+                         int nseen, bbf_error *err) {
+    bbf_scope sc;
+    bbf_store *st;
+    bb_pub_draft_ref now[BB_PUB_DUP_MAX];
+    char *j, op[37];
+    const char *blk;
+    int rc, n, i, k, kept = 0;
+    if ((rc = scope_of(s, &sc, err))) return rc;
+    st = (bbf_store *)s->store;
+    if ((blk = bb_pub_write_block(s)) != NULL) return bbf_err(err, BBF_E_FORBIDDEN, "ui", "publication drafts: %s", blk);
+    if (!bb_uuid_valid(content_id) || !bb_uuid_valid(keep_id) || !seen || nseen < 2 || nseen > BB_PUB_DUP_MAX)
+        return bbf_err(err, BBF_E_ARG, "ui", "resolution needs the content, the kept draft and the drafts the user saw");
+    for (i = 0; i < nseen; i++) if (!strcmp(seen[i].id, keep_id)) kept = 1;
+    if (!kept) return bbf_err(err, BBF_E_ARG, "ui", "the kept draft is not one of those shown");
+    if ((rc = bbf_tx_begin(st, err)) != BBF_OK) return rc;
+    /* re-read inside the transaction: exactly the drafts the user saw, each at the revision shown */
+    if (!(j = bbf_entity_list_json(st, &sc, "document", 0, err))) rc = err && err->code ? err->code : BBF_E_IO;
+    else {
+        n = bb_pub_drafts_of(j, content_id, now, BB_PUB_DUP_MAX);
+        bbf_free(j);
+        if (n != nseen) rc = bbf_err(err, BBF_E_CONFLICT, "ui", "the drafts changed since they were shown");
+        for (i = 0; !rc && i < n; i++) {
+            int same = 0;
+            for (k = 0; k < nseen; k++)
+                if (!strcmp(now[i].id, seen[k].id) && now[i].rev == seen[k].rev && !strcmp(now[i].sha256, seen[k].sha256)) same = 1;
+            if (!same) rc = bbf_err(err, BBF_E_CONFLICT, "ui", "the drafts changed since they were shown");
+        }
+    }
+    for (i = 0; !rc && i < nseen; i++) {
+        if (!strcmp(seen[i].id, keep_id)) continue;
+        rc = bbf_entity_delete(st, &sc, "document", seen[i].id, (int64_t)seen[i].rev, seen[i].sha256, op, err);
+    }
+    if (rc) { bbf_tx_rollback(st); return rc; }
+    return bbf_tx_commit(st, err);
+}
+
+int bb_pub_paragraphs(const char *text, bb_pub_para *out, int cap) {
+    int n = 0, off = 0, i;
+    if (!text || cap < 1) return 0;
+    for (i = 0;; i++) {
+        if (text[i] == '\n' || text[i] == 0) {
+            if (n < cap) { out[n].off = off; out[n].len = i - off; n++; }
+            if (!text[i] || n >= cap) break;
+            off = i + 1;
+        }
+    }
+    return n;
+}
+
 /* ------------------------------------------------------------------ service */
+static int content_live(bbf_store *st, const bbf_scope *sc, const char *content_id, bbf_error *err);
 static int scope_of(const bb_content_service *s, bbf_scope *sc, bbf_error *err) {
     memset(sc, 0, sizeof *sc);
     if (!s || !s->available || !s->store) return bbf_err(err, BBF_E_UNAVAILABLE, "ui", "no open workspace");
@@ -481,6 +573,13 @@ int bb_pub_draft_save(const bb_content_service *s, const char *draft_id, long lo
     if ((rc = scope_of(s, &sc, err))) return rc;
     if ((blk = bb_pub_write_block(s)) != NULL) return bbf_err(err, BBF_E_FORBIDDEN, "ui", "publication drafts: %s", blk);
     if (!data_json) return bbf_err(err, BBF_E_ARG, "ui", "no data");
+    {   /* the draft's content item: live and in scope (storage repeats this inside the write, bb_stg_policy) */
+        cJSON *d = cJSON_Parse(data_json);
+        char cid[37];
+        cpy(cid, sizeof cid, cJSON_IsObject(d) ? jstr(d, "content_id") : NULL);
+        cJSON_Delete(d);
+        if ((rc = content_live((bbf_store *)s->store, &sc, cid, err)) != BBF_OK) return rc;
+    }
     BBF_STRUCT_INIT_HEADER(ref, bbf_rev_ref, 1);
     nid[0] = 0;
     if (base_rev <= 0) rc = bbf_entity_create((bbf_store *)s->store, &sc, "document", NULL, data_json, nid, &ref, op, err);
@@ -583,46 +682,106 @@ static const char *base_name(const char *p) {
     for (q = p; q && *q; q++) if (*q == '/' || *q == '\\') b = q + 1;
     return b;
 }
+/* ---- PH07-PUB-I02 QA-B2 fault injection (BBF_FAULT_INJECTION test builds only; compiled out of every artifact) */
+#if defined(BBF_FAULT_INJECTION)
+static char g_fi_point[48];
+void bb_pub_test_fail_at(const char *point) { bbf_strlcpy(g_fi_point, point ? point : "", sizeof g_fi_point); }
+static int fi_hit(const char *point) {
+    if (!g_fi_point[0] || strcmp(g_fi_point, point)) return 0;
+    g_fi_point[0] = 0;   /* one shot */
+    return 1;
+}
+#else
+void bb_pub_test_fail_at(const char *point) { (void)point; }
+static int fi_hit(const char *point) { (void)point; return 0; }
+#endif
+#define FI(point) (fi_hit(point) ? bbf_err(err, BBF_E_IO, "ui", "fault injected at %s", point) : BBF_OK)
+
+/* the content item a publication record binds: live, in this scope; else the refusal (nothing is written) */
+static int content_live(bbf_store *st, const bbf_scope *sc, const char *content_id, bbf_error *err) {
+    char *j;
+    cJSON *o;
+    int rc = BBF_OK;
+    if (!bb_uuid_valid(content_id)) return bbf_err(err, BBF_E_ARG, "ui", "invalid content identity");
+    if (!(j = bbf_entity_get_json(st, sc, "content_item", content_id, err))) return err && err->code ? err->code : BBF_E_NOT_FOUND;
+    o = cJSON_Parse(j);
+    bbf_free(j);
+    if (!cJSON_IsObject(o) || !jstr(o, "id") || strcmp(jstr(o, "id"), content_id)) rc = bbf_err(err, BBF_E_FORMAT, "ui", "content identity");
+    else if (jstr(o, "deleted_at")) rc = bbf_err(err, BBF_E_STATE, "ui", "publication_content_deleted: the content item is deleted");
+    cJSON_Delete(o);
+    return rc;
+}
+
 int bb_pub_attach_export(const bb_content_service *s, const char *content_id, const char *kind, const char *path,
-                         char out_id[37], bbf_error *err) {
+                         char out_id[37], int *out_existing, bbf_error *err) {
     bbf_scope sc;
     bbf_rev_ref ref;
-    char id[37], op[37], nid[37], *j, *txt;
-    cJSON *o, *d;
+    bbf_store *st;
+    char id[37], op[37], nid[37], *j, *txt = NULL;
+    cJSON *o = NULL, *d;
     const char *blk, *mime;
-    int rc;
+    int rc, existing = 0;
     if (out_id) out_id[0] = 0;
+    if (out_existing) *out_existing = 0;
     if ((rc = scope_of(s, &sc, err))) return rc;
+    st = (bbf_store *)s->store;
     if ((blk = bb_pub_write_block(s)) != NULL) return bbf_err(err, BBF_E_FORBIDDEN, "ui", "attach export: %s", blk);
     if (!bb_uuid_valid(content_id) || !kind || (strcmp(kind, "video") && strcmp(kind, "image")) || !path || !*path)
         return bbf_err(err, BBF_E_ARG, "ui", "attach export: content, kind (video|image) and a local path are required");
     if (bb_utf8_cps(base_name(path)) < 1 || bb_utf8_cps(base_name(path)) > 255) return bbf_err(err, BBF_E_ARG, "ui", "file name");
-    /* 1. the device-local registry record (path policy, size, SHA-256); storage never touches the file */
-    if ((rc = bbf_asset_register((bbf_store *)s->store, &sc, content_id, kind, path, id, err)) != BBF_OK) return rc;
-    if (!(j = bbf_asset_get_json((bbf_store *)s->store, &sc, id, err))) return err && err->code ? err->code : BBF_E_IO;
-    o = cJSON_Parse(j);
-    bbf_free(j);
-    if (!cJSON_IsObject(o) || !sha_ok(jstr(o, "sha256"))) { cJSON_Delete(o); return bbf_err(err, BBF_E_FORMAT, "ui", "registry record"); }
-    /* 2. the synchronisable identity (AssetData: fingerprint only, never the path) with the SAME id (PUB-CR-02) */
-    d = cJSON_CreateObject();
-    cJSON_AddStringToObject(d, "content_id", content_id);
-    cJSON_AddStringToObject(d, "kind", kind);
-    cJSON_AddStringToObject(d, "display_name", base_name(path));
-    cJSON_AddStringToObject(d, "sha256", jstr(o, "sha256"));
-    cJSON_AddNumberToObject(d, "size", (double)jll(o, "size"));
-    mime = ext_is(path, ".mp4") || ext_is(path, ".m4v") ? "video/mp4" : ext_is(path, ".mov") ? "video/quicktime" :
-           ext_is(path, ".png") ? "image/png" : (ext_is(path, ".jpg") || ext_is(path, ".jpeg")) ? "image/jpeg" : NULL;
-    if (mime) cJSON_AddStringToObject(d, "mime", mime);
-    else cJSON_AddNullToObject(d, "mime");
-    cJSON_AddNullToObject(d, "media_info");
-    cJSON_AddNullToObject(d, "object_id");
+    /* ONE canonical transaction (QA-B2): the registry record and the asset entity with the same id are written together
+     * or not at all. Storage joins it with savepoints; a failure or crash anywhere before COMMIT leaves neither. */
+    if ((rc = bbf_tx_begin(st, err)) != BBF_OK) return rc;
+    /* 0. the content item: live, of this brand (deleted / other scope / unknown are refused before anything is written) */
+    rc = content_live(st, &sc, content_id, err);
+    /* 1. the device-local registry record (path policy, size, SHA-256; idempotent for the same file of this content) */
+    if (!rc) rc = bbf_asset_register(st, &sc, content_id, kind, path, id, err);
+    if (!rc) { bbf_crash_point("pub.attach.after_register"); rc = FI("after_register"); }
+    if (!rc && !(j = bbf_asset_get_json(st, &sc, id, err))) rc = err && err->code ? err->code : BBF_E_IO;
+    else if (!rc) {
+        o = cJSON_Parse(j);
+        bbf_free(j);
+        if (!cJSON_IsObject(o) || !sha_ok(jstr(o, "sha256"))) rc = bbf_err(err, BBF_E_FORMAT, "ui", "registry record");
+    }
+    if (!rc) {   /* the same file of this content is already attached: the same id, nothing new is written */
+        char *e2 = bbf_entity_get_json(st, &sc, "asset", id, NULL);
+        if (e2) {
+            cJSON *eo = cJSON_Parse(e2);
+            const cJSON *ed = cJSON_GetObjectItemCaseSensitive(eo, "data");
+            bbf_free(e2);
+            if (!cJSON_IsObject(eo) || jstr(eo, "deleted_at") || !cJSON_IsObject(ed) || !jstr(ed, "sha256") ||
+                strcmp(jstr(ed, "sha256"), jstr(o, "sha256")) || !jstr(ed, "content_id") || strcmp(jstr(ed, "content_id"), content_id))
+                rc = bbf_err(err, BBF_E_CONFLICT, "ui", "publication_asset_binding: the asset with this id is not this file of this content");
+            else existing = 1;
+            cJSON_Delete(eo);
+        }
+    }
+    if (!rc && !existing) {
+        /* 2. the synchronisable identity shape (AssetData: fingerprint only, never the path) with the SAME id (PUB-CR-02) */
+        d = cJSON_CreateObject();
+        cJSON_AddStringToObject(d, "content_id", content_id);
+        cJSON_AddStringToObject(d, "kind", kind);
+        cJSON_AddStringToObject(d, "display_name", base_name(path));
+        cJSON_AddStringToObject(d, "sha256", jstr(o, "sha256"));
+        cJSON_AddNumberToObject(d, "size", (double)jll(o, "size"));
+        mime = ext_is(path, ".mp4") || ext_is(path, ".m4v") ? "video/mp4" : ext_is(path, ".mov") ? "video/quicktime" :
+               ext_is(path, ".png") ? "image/png" : (ext_is(path, ".jpg") || ext_is(path, ".jpeg")) ? "image/jpeg" : NULL;
+        if (mime) cJSON_AddStringToObject(d, "mime", mime);
+        else cJSON_AddNullToObject(d, "mime");
+        cJSON_AddNullToObject(d, "media_info");
+        cJSON_AddNullToObject(d, "object_id");
+        txt = cJSON_PrintUnformatted(d);
+        cJSON_Delete(d);
+        if (!txt) rc = bbf_err(err, BBF_E_INTERNAL, "ui", "asset serialisation");
+        if (!rc) { BBF_STRUCT_INIT_HEADER(ref, bbf_rev_ref, 1); rc = bbf_entity_create(st, &sc, "asset", id, txt, nid, &ref, op, err); }
+        if (!rc) { bbf_crash_point("pub.attach.after_entity"); rc = FI("after_entity"); }
+    }
+    if (txt) cJSON_free(txt);
     cJSON_Delete(o);
-    txt = cJSON_PrintUnformatted(d);
-    cJSON_Delete(d);
-    if (!txt) return bbf_err(err, BBF_E_INTERNAL, "ui", "asset serialisation");
-    BBF_STRUCT_INIT_HEADER(ref, bbf_rev_ref, 1);
-    rc = bbf_entity_create((bbf_store *)s->store, &sc, "asset", id, txt, nid, &ref, op, err);
-    cJSON_free(txt);
-    if (rc == BBF_OK && out_id) cpy(out_id, 37, nid);
-    return rc;
+    if (!rc) rc = FI("before_commit");
+    if (rc) { bbf_tx_rollback(st); return rc; }
+    if ((rc = bbf_tx_commit(st, err)) != BBF_OK) return rc;
+    if (out_id) cpy(out_id, 37, id);
+    if (out_existing) *out_existing = existing;
+    return BBF_OK;
 }

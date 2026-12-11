@@ -1169,6 +1169,18 @@ bb_shell *bb_shell_create(bb_ui_state *st, bbf_error *err) {
 #endif
 }
 
+/* PH05-DS-I04: the window's CUI context is destroyed by cui_app_destroy INSIDE bb_shell_run, before bb_shell_destroy.
+ * The Studio's textures (viewport, preview, shot-strip thumbnails) belong to that context: the session is quiesced and
+ * the textures are released / forgotten while the context is still alive (a later quiesce in bb_shell_destroy would
+ * otherwise destroy thumbnails on a context that no longer exists - use after free on window close). */
+#if defined(BB_UI_WIN32)
+static void studio_detach_ctx(void) {
+#ifdef BB_ENG_DIRECTOR_STUDIO
+    bb_ds_quiesce(5000);
+    bb_ds_forget_textures();
+#endif
+}
+#endif
 int bb_shell_run(bb_shell *sh, bbf_error *err) {
 #if defined(BB_UI_WIN32)
     cui_app_desc d;
@@ -1196,6 +1208,7 @@ int bb_shell_run(bb_shell *sh, bbf_error *err) {
     sh->app = app;
     sh->ui = cui_app_ui(app);
     if (!load_fonts(sh)) {
+        studio_detach_ctx();
         cui_app_destroy(app);
         sh->app = NULL;
         return bbf_err(err, BBF_E_INTERNAL, "ui", "embedded fonts failed to load");
@@ -1230,6 +1243,7 @@ int bb_shell_run(bb_shell *sh, bbf_error *err) {
         }
     }
     if (probe && !idle_probe_report(sh, app, &prb)) {
+        studio_detach_ctx();
         cui_app_destroy(app);
         sh->app = NULL;
         sh->ui = NULL;
@@ -1241,12 +1255,14 @@ int bb_shell_run(bb_shell *sh, bbf_error *err) {
                 sh->fonts_ok ? "ok" : "missing", cui_app_backend(app), cap.saved, cap.dir[0] ? SELFTEST_SHOTS : 0,
                 cap.dir[0] ? " in " : "", cap.dir, cap.uia_pass, cap.uia_run);
         if (cap.dir[0] && (cap.saved != SELFTEST_SHOTS || cap.uia_pass != cap.uia_run)) {
-            cui_app_destroy(app);
+            studio_detach_ctx();
+        cui_app_destroy(app);
             sh->app = NULL;
             sh->ui = NULL;
             return bbf_err(err, BBF_E_IO, "ui", "selftest screenshots or UIA walks incomplete");
         }
     }
+    studio_detach_ctx();
     cui_app_destroy(app);
     sh->app = NULL;
     sh->ui = NULL;

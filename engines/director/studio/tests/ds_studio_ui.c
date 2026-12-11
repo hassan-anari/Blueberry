@@ -305,7 +305,7 @@ static void utf8_args(int *argc, char ***argv) {
 /* the stored scene's pick target found headless (U077), used by the window (same canvas size) */
 static struct { float fx, fy, yaw, pitch; int fw; char obj[72]; } g_pick;
 #ifdef BB_UI_WIN32
-typedef struct win_obs { int window, checked, failed, camera_ok, orbit_ok, pick_ok, reopened; unsigned picks0, reopen_opens; } win_obs;
+typedef struct win_obs { int window, checked, failed, camera_ok, orbit_ok, pick_ok, reopened; unsigned picks0, reopen_opens, stale0; } win_obs;
 static win_obs g_win;
 static void win_before(void *user, int index, void *cui) {
     win_obs *w = (win_obs *)user; const bb_ds *d = bb_ds_get();
@@ -316,7 +316,7 @@ static void win_before(void *user, int index, void *cui) {
         else if (index == 13) bb_ds_view(2);
         else if (index == 11) {
             float k = d->vp_w > 0 && g_pick.fw > 0 ? (float)d->vp_w / g_pick.fw : 1.0f;
-            w->picks0 = d->picks; bb_ds_select(-1);
+            w->picks0 = d->picks; w->stale0 = d->stale_picks; bb_ds_select(-1);   /* U166/U167 refusals ran before: count from here */
             bb_ds_pick(g_pick.fx * k, g_pick.fy * k);
         }
     } else if (w->window == 2 && index == 0) { w->reopen_opens = d->opens; bb_ds_reopen(); }
@@ -329,7 +329,7 @@ static void win_after(void *user, int index, const char *file, void *cui, const 
     STEP("U083.window_viewport_pixels_match_frame", v.ok, "w%d %s " VP_FMT, w->window, file, VP_ARGS(v));
     if (w->window == 1 && index == 9) w->camera_ok = v.ok && d->view_shot == 1 && !d->vp_is_orbit;
     if (w->window == 1 && index == 10) w->orbit_ok = v.ok && d->vp_is_orbit && fabsf(d->yaw - g_pick.yaw) < 0.01f;
-    if (w->window == 1 && index == 11) w->pick_ok = d->picks > w->picks0 && d->selected >= 0 && !strcmp(d->obj[d->selected].id, g_pick.obj) && d->stale_picks == 0;
+    if (w->window == 1 && index == 11) w->pick_ok = d->picks > w->picks0 && d->selected >= 0 && !strcmp(d->obj[d->selected].id, g_pick.obj) && d->stale_picks == w->stale0;
     if (w->window == 2 && index == 0) w->reopened = d->opens > w->reopen_opens && d->state == BB_DS_READY;
 }
 #endif

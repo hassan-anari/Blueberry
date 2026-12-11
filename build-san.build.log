@@ -1,0 +1,221 @@
+ninja: Entering directory `/workspace/work/w04/build-san'
+[1/216] Building C object CMakeFiles/bbf_core.dir/src/core/bbf_status.c.o
+[2/216] Building C object CMakeFiles/bbf_core.dir/src/core/bbf_negotiate.c.o
+[3/216] Building C object CMakeFiles/bbf_core.dir/src/core/bbf_memory.c.o
+[4/216] Building C object CMakeFiles/bb_dep_monocypher.dir/workspace/work/deps-cache/monocypher/monocypher-4.0.2/src/optional/monocypher-ed25519.c.o
+[5/216] Building C object CMakeFiles/bbf_core.dir/src/core/bbf_core_misc.c.o
+[6/216] Building C object CMakeFiles/bbf_core.dir/src/core/bbf_crypto.c.o
+[7/216] Building C object CMakeFiles/bbf_core.dir/src/core/bbf_version.c.o
+[8/216] Building C object CMakeFiles/bbf_core.dir/src/core/bbf_assert.c.o
+[9/216] Building C object CMakeFiles/bbf_core.dir/src/core/bbf_jobs.c.o
+[10/216] Building C object CMakeFiles/bbf_core.dir/src/core/bbf_log.c.o
+[11/216] Building C object CMakeFiles/bbf_core.dir/src/core/bbf_host_echo.c.o
+[12/216] Building C object CMakeFiles/bbf_core.dir/src/core/bbf_jcs.c.o
+[13/216] Building C object CMakeFiles/bbf_core.dir/src/core/bbf_host.c.o
+[14/216] Building C object CMakeFiles/bbf_platform.dir/src/platform/bbf_threads.c.o
+[15/216] Building C object CMakeFiles/bbf_platform.dir/src/platform/bbf_platform.c.o
+[16/216] Building C object CMakeFiles/bbf_core.dir/generated/bbf_schemas_gen.c.o
+[17/216] Building C object CMakeFiles/bbf_core.dir/src/net/bbf_json.c.o
+[18/216] Building C object CMakeFiles/bbf_core.dir/src/core/bbf_jschema.c.o
+[19/216] Building C object CMakeFiles/bbf_platform.dir/src/platform/bbf_proc.c.o
+[20/216] Building C object CMakeFiles/bbf_platform.dir/src/platform/bbf_file.c.o
+[21/216] Building C object CMakeFiles/bbf_platform.dir/src/platform/bbf_fs.c.o
+[22/216] Building C object CMakeFiles/bbf_platform.dir/src/platform/bbf_sqlite_peek.c.o
+[23/216] Building C object CMakeFiles/bbf_platform.dir/src/platform/bbf_net_winhttp.c.o
+[24/216] Building C object CMakeFiles/bbf_core.dir/src/core/bbf_host_interop.c.o
+[25/216] Building C object CMakeFiles/bbf_platform.dir/src/platform/bbf_net.c.o
+[26/216] Building C object _deps/cui-build/CMakeFiles/cui.dir/src/cui_sysdll.c.o
+[27/216] Building C object CMakeFiles/bbf_platform.dir/src/platform/bbf_net_posix.c.o
+[28/216] Building C object CMakeFiles/bbf_platform.dir/src/platform/bbf_activation.c.o
+[29/216] Building C object CMakeFiles/bb_dep_monocypher.dir/workspace/work/deps-cache/monocypher/monocypher-4.0.2/src/monocypher.c.o
+[30/216] Building C object _deps/cui-build/CMakeFiles/cui.dir/src/cui_theme.c.o
+[31/216] Building C object _deps/cui-build/CMakeFiles/cui.dir/src/cui_a11y.c.o
+[32/216] Building C object CMakeFiles/bb_dep_cjson.dir/workspace/work/deps-cache/cjson/cJSON-1.7.18/cJSON.c.o
+[33/216] Linking C static library libbb_dep_monocypher.a
+[34/216] Building C object _deps/cui-build/CMakeFiles/cui.dir/src/cui_draw.c.o
+[35/216] Linking C static library libbbf_core.a
+[36/216] Building C object _deps/cui-build/CMakeFiles/cui.dir/src/cui_core.c.o
+[37/216] Linking C static library libbbf_platform.a
+[38/216] B-UI: generating tokens, routes, catalogs and identity from the design contract
+[39/216] Building C object src/ui/CMakeFiles/bb_ui_core.dir/gen/bb_ui_gen.c.o
+[40/216] Building C object _deps/cui-build/CMakeFiles/cui.dir/src/cui_controls.c.o
+[41/216] Building C object _deps/cui-build/CMakeFiles/cui.dir/src/cui_data.c.o
+[42/216] Building C object _deps/cui-build/CMakeFiles/cui.dir/src/cui_layout.c.o
+[43/216] Building C object _deps/cui-build/CMakeFiles/cui.dir/src/cui_widgets.c.o
+[44/216] Building C object src/ui/CMakeFiles/bb_ui_core.dir/bb_i18n.c.o
+[45/216] Building C object src/ui/CMakeFiles/bb_ui_core.dir/bb_theme.c.o
+[46/216] Building C object _deps/cui-build/CMakeFiles/cui.dir/src/cui_textedit.c.o
+[47/216] Building C object src/ui/CMakeFiles/bb_ui_core.dir/bb_icon_dir.c.o
+[48/216] Building C object src/ui/CMakeFiles/bb_ui_core.dir/bb_ui_state.c.o
+[49/216] Building C object src/ui/CMakeFiles/bb_ui_core.dir/bb_path_guard.c.o
+[50/216] Building C object src/ui/CMakeFiles/bb_ui_core.dir/bb_motion.c.o
+[51/216] Building C object src/ui/CMakeFiles/bb_ui_core.dir/bb_router.c.o
+[52/216] Building C object src/ui/CMakeFiles/bb_ui_core.dir/bb_present.c.o
+[53/216] Building C object _deps/cui-build/CMakeFiles/cui.dir/src/cui_loading.c.o
+[54/216] Building C object _deps/cui-build/CMakeFiles/cui.dir/src/cui_text.c.o
+[55/216] Building C object _deps/cui-build/CMakeFiles/cui.dir/src/cui_overlay.c.o
+[56/216] Building C object _deps/cui-build/CMakeFiles/cui.dir/src/cui_extras.c.o
+[57/216] Building C object _deps/cui-build/CMakeFiles/cui.dir/src/cui_charts.c.o
+[58/216] Building C object _deps/cui-build/CMakeFiles/cui.dir/src/cui_disclosure.c.o
+[59/216] Building C object _deps/cui-build/CMakeFiles/cui.dir/src/cui_actions.c.o
+[60/216] Building C object _deps/cui-build/CMakeFiles/cui.dir/src/cui_grid.c.o
+[61/216] Building C object _deps/cui-build/CMakeFiles/cui.dir/src/cui_code.c.o
+[62/216] Building C object _deps/cui-build/CMakeFiles/cui.dir/src/cui_treetable.c.o
+[63/216] Building C object _deps/cui-build/CMakeFiles/cui.dir/src/cui_pickers.c.o
+[64/216] Building C object _deps/cui-build/CMakeFiles/cui.dir/src/cui_markdown.c.o
+[65/216] Building C object _deps/cui-build/CMakeFiles/cui.dir/src/cui_hex.c.o
+[66/216] Building C object _deps/cui-build/CMakeFiles/cui.dir/src/cui_social.c.o
+[67/216] Building C object _deps/cui-build/CMakeFiles/cui.dir/src/cui_editor.c.o
+[68/216] Building C object _deps/cui-build/CMakeFiles/cui.dir/src/cui_tools.c.o
+[69/216] Building C object _deps/cui-build/CMakeFiles/cui.dir/src/cui_media.c.o
+[70/216] Building C object _deps/cui-build/CMakeFiles/cui.dir/src/cui_diff.c.o
+[71/216] Building C object _deps/cui-build/CMakeFiles/cui.dir/src/cui_planning.c.o
+[72/216] Building C object _deps/cui-build/CMakeFiles/cui.dir/src/cui_voice.c.o
+[73/216] Building C object _deps/cui-build/CMakeFiles/cui.dir/src/cui_chrome.c.o
+[74/216] Building C object _deps/cui-build/CMakeFiles/cui.dir/src/cui_dock.c.o
+[75/216] Building C object _deps/cui-build/CMakeFiles/cui.dir/src/cui_motion.c.o
+[76/216] Building C object _deps/cui-build/CMakeFiles/cui.dir/src/cui_ai.c.o
+[77/216] Building C object _deps/cui-build/CMakeFiles/cui.dir/src/cui_image.c.o
+[78/216] Building C object _deps/cui-build/CMakeFiles/cui.dir/src/cui_dials.c.o
+[79/216] Building C object _deps/cui-build/CMakeFiles/cui.dir/src/cui_month.c.o
+[80/216] Building C object _deps/cui-build/CMakeFiles/cui.dir/src/cui_curves.c.o
+[81/216] Building C object _deps/cui-build/CMakeFiles/cui.dir/src/cui_strings.c.o
+[82/216] Building C object _deps/cui-build/CMakeFiles/cui.dir/src/cui_timeline.c.o
+[83/216] Building C object _deps/cui-build/CMakeFiles/cui.dir/src/cui_regex.c.o
+[84/216] Building C object _deps/cui-build/CMakeFiles/cui.dir/src/cui_viz.c.o
+[85/216] Building C object _deps/cui-build/CMakeFiles/cui.dir/src/cui_flame.c.o
+[86/216] Building C object _deps/cui-build/CMakeFiles/cui.dir/src/cui_graph.c.o
+[87/216] Building C object _deps/cui-build/CMakeFiles/cui.dir/src/cui_tour.c.o
+[88/216] Building C object _deps/cui-build/CMakeFiles/cui.dir/src/cui_nodes.c.o
+[89/216] Building C object _deps/cui-build/CMakeFiles/cui.dir/src/cui_devpanels.c.o
+[90/216] Building C object _deps/cui-build/CMakeFiles/cui.dir/src/cui_instrument.c.o
+[91/216] Building C object _deps/cui-build/CMakeFiles/cui.dir/src/cui_devviews.c.o
+[92/216] Building C object _deps/cui-build/CMakeFiles/cui.dir/src/cui_photo.c.o
+[93/216] Building C object _deps/cui-build/CMakeFiles/cui.dir/src/cui_devtools.c.o
+[94/216] Building C object _deps/cui-build/CMakeFiles/cui.dir/src/cui_canvas.c.o
+[95/216] Building C object _deps/cui-build/CMakeFiles/cui.dir/src/cui_files.c.o
+[96/216] Building C object _deps/cui-build/CMakeFiles/cui.dir/src/cui_terminal.c.o
+[97/216] Building C object _deps/cui-build/CMakeFiles/cui.dir/src/render/cui_render_gl.c.o
+[98/216] Building C object _deps/cui-build/CMakeFiles/cui.dir/src/cui_bidi.c.o
+[99/216] Building C object _deps/cui-build/CMakeFiles/cui.dir/src/cui_creative.c.o
+[100/216] Linking C static library libbb_dep_cjson.a
+[101/216] Building C object _deps/cui-build/CMakeFiles/cui.dir/src/cui_shape.c.o
+[102/216] Linking C static library src/ui/libbb_ui_core.a
+[103/216] Building C object src/storage/CMakeFiles/bb_storage.dir/bb_stg_db.c.o
+[104/216] Building C object src/storage/CMakeFiles/bb_storage.dir/bb_stg_fs.c.o
+[105/216] Building C object src/storage/CMakeFiles/bb_storage.dir/bb_stg_migrate.c.o
+[106/216] Building C object src/storage/CMakeFiles/bb_storage.dir/bb_stg_workspace.c.o
+[107/216] Building C object src/storage/CMakeFiles/bb_storage.dir/bb_stg_content.c.o
+[108/216] Building C object _deps/cui-build/CMakeFiles/cui.dir/src/cui_emoji.c.o
+[109/216] Building C object _deps/cui-build/CMakeFiles/cui.dir/src/render/cui_render_sw.c.o
+[110/216] Building C object src/storage/CMakeFiles/bb_storage.dir/bb_stg_outbox.c.o
+[111/216] Building C object src/storage/CMakeFiles/bb_storage.dir/bb_stg_assets.c.o
+[112/216] Building C object src/storage/CMakeFiles/bb_storage.dir/bb_stg_pins.c.o
+[113/216] Building C object src/storage/CMakeFiles/bb_storage.dir/bb_stg_settings.c.o
+[114/216] Building C object src/storage/CMakeFiles/bb_storage.dir/bb_stg_backup.c.o
+[115/216] Building C object src/storage/CMakeFiles/bb_storage.dir/bb_stg_pkgreg.c.o
+[116/216] Building C object src/storage/CMakeFiles/bb_storage.dir/bb_stg_json.c.o
+[117/216] Building C object src/storage/CMakeFiles/bb_storage.dir/bbf_storage_sync.c.o
+[118/216] Building C object src/storage/CMakeFiles/bb_storage.dir/bb_stg_entity.c.o
+[119/216] Building C object src/storage/CMakeFiles/bb_storage.dir/bb_stg_revision.c.o
+[120/216] Building C object src/storage/CMakeFiles/bb_storage.dir/bbf_storage_revision.c.o
+[121/216] Building C object src/storage/CMakeFiles/bb_storage.dir/bbf_content_policy.c.o
+[122/216] Building C object src/storage/CMakeFiles/bb_storage.dir/bb_stg_sync.c.o
+[123/216] Building C object CMakeFiles/bbf_api.dir/src/net/bbf_api_reconcile.c.o
+[124/216] Building C object src/storage/CMakeFiles/bb_storage.dir/bb_stg_policy.c.o
+[125/216] Building C object CMakeFiles/bbf_api.dir/src/net/bbf_api_sse.c.o
+[126/216] Building C object CMakeFiles/bbf_api.dir/src/net/bbf_api_cred.c.o
+[127/216] Building C object src/packages/CMakeFiles/bb_packages.dir/bbf_pkg_class.c.o
+[128/216] Building C object CMakeFiles/bbf_api.dir/src/net/bbf_api.c.o
+[129/216] Building C object src/packages/CMakeFiles/bb_packages.dir/pkg_manifest.c.o
+[130/216] Building C object src/packages/CMakeFiles/bb_packages.dir/pkg_trust.c.o
+[131/216] Building C object src/packages/CMakeFiles/bb_packages.dir/pkg_archive.c.o
+[132/216] Building C object src/packages/CMakeFiles/bb_packages.dir/pkg_registry.c.o
+[133/216] Building C object src/packages/CMakeFiles/bb_packages.dir/pkg_catalog.c.o
+[134/216] Building C object src/packages/CMakeFiles/bb_packages.dir/pkg_install.c.o
+[135/216] Building C object CMakeFiles/bb_dep_miniz.dir/workspace/work/deps-cache/miniz/miniz.c.o
+/workspace/work/deps-cache/miniz/miniz.c:3185:9: note: '#pragma message: Using fopen, ftello, fseeko, stat() etc. path for file I/O - this path may not support large files.'
+ 3185 | #pragma message("Using fopen, ftello, fseeko, stat() etc. path for file I/O - this path may not support large files.")
+      |         ^~~~~~~
+[136/216] Building C object src/packages/CMakeFiles/bb_packages.dir/pkg_resolve.c.o
+[137/216] Building C object src/packages/CMakeFiles/bb_packages.dir/pkg_mgr.c.o
+[138/216] Building C object src/packages/CMakeFiles/bb_packages.dir/pkg_refs_store.c.o
+[139/216] Building C object src/packages/CMakeFiles/bb_packages.dir/pkg_ops.c.o
+[140/216] Building C object src/packages/CMakeFiles/bb_packages.dir/pkg_net.c.o
+[141/216] Linking C static library libbb_dep_miniz.a
+[142/216] Building C object src/packages/CMakeFiles/bb_packages.dir/pkg_verify.c.o
+[143/216] Building C object src/packages/CMakeFiles/bb_packages.dir/pkg_owner.c.o
+[144/216] Linking C static library libbbf_api.a
+[145/216] Building C object src/packages/CMakeFiles/bb_packages.dir/pkg_diagnose.c.o
+[146/216] Building C object src/packages/CMakeFiles/bb_packages.dir/pkg_engine.c.o
+[147/216] Building C object src/packages/CMakeFiles/bb_packages.dir/pkg_runtime.c.o
+[148/216] Building C object src/packages/CMakeFiles/bb_packages.dir/pkg_lease.c.o
+[149/216] Building C object src/storage/CMakeFiles/bb_storage_testhooks.dir/bb_stg_migrate.c.o
+[150/216] Building C object src/packages/CMakeFiles/bb_packages.dir/__/update/bbf_update.c.o
+[151/216] Building C object src/storage/CMakeFiles/bb_storage_testhooks.dir/bb_stg_workspace.c.o
+[152/216] Building C object src/storage/CMakeFiles/bb_storage_testhooks.dir/bb_stg_db.c.o
+[153/216] Building C object src/storage/CMakeFiles/bb_storage_testhooks.dir/bb_stg_fs.c.o
+[154/216] Building C object src/storage/CMakeFiles/bb_storage_testhooks.dir/bb_stg_outbox.c.o
+[155/216] Building C object src/storage/CMakeFiles/bb_storage_testhooks.dir/bb_stg_content.c.o
+[156/216] Building C object src/storage/CMakeFiles/bb_storage_testhooks.dir/bb_stg_pins.c.o
+[157/216] Building C object src/storage/CMakeFiles/bb_storage_testhooks.dir/bb_stg_assets.c.o
+[158/216] Building C object src/storage/CMakeFiles/bb_storage_testhooks.dir/bb_stg_backup.c.o
+[159/216] Building C object src/storage/CMakeFiles/bb_storage_testhooks.dir/bb_stg_settings.c.o
+[160/216] Building C object src/storage/CMakeFiles/bb_storage_testhooks.dir/bbf_storage_sync.c.o
+[161/216] Building C object src/storage/CMakeFiles/bb_storage_testhooks.dir/bb_stg_pkgreg.c.o
+[162/216] Building C object src/storage/CMakeFiles/bb_storage_testhooks.dir/bb_stg_revision.c.o
+[163/216] Building C object src/storage/CMakeFiles/bb_storage_testhooks.dir/bb_stg_json.c.o
+[164/216] Building C object src/storage/CMakeFiles/bb_storage_testhooks.dir/bb_stg_entity.c.o
+[165/216] Building C object src/storage/CMakeFiles/bb_storage_testhooks.dir/bbf_storage_revision.c.o
+[166/216] Building C object src/storage/CMakeFiles/bb_storage_testhooks.dir/bb_stg_sync.c.o
+[167/216] Building C object src/storage/CMakeFiles/bb_storage_testhooks.dir/bbf_content_policy.c.o
+[168/216] Building C object src/storage/CMakeFiles/bb_storage_testhooks.dir/bb_stg_policy.c.o
+[169/216] Linking C static library _deps/cui-build/libcui.a
+[170/216] B-UI: verifying the Hugeicons 4.4.0 icon font (MIT) and generating the glyph table
+bb_iconfont_check: font c9470e1cb1ae ok, 189 semantic ids, 168 CUI icons, 47 names used by the shell
+[171/216] B-UI: embedding Inter 4.1 / Vazirmatn 33.003 (SIL OFL 1.1) and the Hugeicons icon font (MIT)
+[172/216] Building C object src/ui/CMakeFiles/bb_ui.dir/bbf_ui.c.o
+[173/216] Building C object src/ui/CMakeFiles/bb_ui.dir/bb_shell_paths.c.o
+[174/216] Building C object src/ui/CMakeFiles/bb_ui.dir/bb_shell_showcase.c.o
+[175/216] Building C object src/ui/CMakeFiles/bb_ui.dir/bb_shell_views.c.o
+[176/216] Building C object src/ui/CMakeFiles/bb_ui.dir/bb_shell_jobs.c.o
+[177/216] Building C object src/ui/CMakeFiles/bb_ui.dir/bb_shell_skeleton.c.o
+[178/216] Building C object src/ui/CMakeFiles/bb_ui.dir/bb_shell_settings.c.o
+[179/216] Building C object src/ui/CMakeFiles/bb_ui.dir/bb_shell.c.o
+[180/216] Building C object src/ui/CMakeFiles/bb_ui.dir/bb_ui_kit.c.o
+[181/216] Building C object src/ui/CMakeFiles/bb_ui.dir/bb_shell_chrome.c.o
+[182/216] Building C object src/ui/CMakeFiles/bb_ui.dir/bb_workspace.c.o
+[183/216] Building C object src/ui/CMakeFiles/bb_ui.dir/bb_services.c.o
+[184/216] Building C object src/ui/CMakeFiles/bb_ui.dir/bb_shell_packages.c.o
+[185/216] Building C object src/ui/CMakeFiles/bb_ui.dir/bb_uia_selftest_win32.c.o
+[186/216] Building C object src/ui/CMakeFiles/bb_ui.dir/bb_content_policy.c.o
+[187/216] Building C object src/ui/CMakeFiles/bb_ui.dir/bb_shell_workspace.c.o
+[188/216] Building C object src/ui/CMakeFiles/bb_ui.dir/bb_content.c.o
+[189/216] Building C object src/ui/CMakeFiles/bb_ui.dir/gen/bb_icon_glyphs.gen.c.o
+[190/216] Building C object src/ui/CMakeFiles/bb_ui.dir/bb_calendar.c.o
+[191/216] Building C object CMakeFiles/bbf_app.dir/src/app/bbf_pkg_gate.c.o
+[192/216] Building C object CMakeFiles/bbf_app.dir/src/app/bbf_app_recovery.c.o
+[193/216] Building C object tests/ui/CMakeFiles/test_ui_present.dir/test_ui_present.c.o
+[194/216] Building C object tests/ui/CMakeFiles/test_ui_foundation.dir/test_ui_foundation.c.o
+[195/216] Building C object CMakeFiles/bbf_app.dir/src/app/bbf_app.c.o
+[196/216] Building C object src/ui/CMakeFiles/bb_ui.dir/bb_shell_calendar.c.o
+[197/216] Building C object src/ui/CMakeFiles/bb_ui.dir/bb_shell_content.c.o
+[198/216] Building C object tests/ui/CMakeFiles/test_ui_content.dir/test_ui_content.c.o
+[199/216] Building C object tests/storage/CMakeFiles/test_storage_policy_api.dir/test_storage_policy_api.c.o
+[200/216] Building C object CMakeFiles/bbf_app.dir/src/app/bbf_app_online.c.o
+[201/216] Building C object tests/ui/CMakeFiles/test_ui_content_bounds.dir/test_ui_content_bounds.c.o
+[202/216] Building C object tests/ui/CMakeFiles/test_ui_plan_w04.dir/test_ui_plan_w04.c.o
+[203/216] Building C object tests/storage/CMakeFiles/test_storage_policy_api.dir/stg_test_util.c.o
+[204/216] Building C object src/ui/CMakeFiles/bb_ui.dir/gen/bb_fonts.gen.c.o
+[205/216] Linking C static library src/ui/libbb_ui.a
+[206/216] Building C object CMakeFiles/bbf_sqlite3.dir/workspace/work/deps-cache/sqlite/sqlite-amalgamation-3540100/sqlite3.c.o
+[207/216] Linking C static library libbbf_sqlite3.a
+[208/216] Linking C static library src/storage/libbb_storage.a
+[209/216] Linking C static library src/packages/libbb_packages.a
+[210/216] Linking C static library libbbf_app.a
+[211/216] Linking C executable tests/ui/test_ui_present
+[212/216] Linking C executable tests/storage/test_storage_policy_api
+[213/216] Linking C executable tests/ui/test_ui_foundation
+[214/216] Linking C executable tests/ui/test_ui_plan_w04
+[215/216] Linking C executable tests/ui/test_ui_content
+[216/216] Linking C executable tests/ui/test_ui_content_bounds

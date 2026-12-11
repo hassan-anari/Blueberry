@@ -71,6 +71,12 @@ unchanged — `issue90 … same=1` on every leg. N-1..N-13 not admitted; `BBF_CO
 | Evidence `blueberry-ph03-evidence-debug-asserts-1` | 48689410233 | 16476712244 | `sha256:5d089207a9e9f40092b55c57dfab94d0fcadc13dc6c6a21bc501deadaa5e1bcc` |
 | Sanitizer evidence `cr002-linux-sanitizers-1` / `cr002-linux-native-1` | 48689431069 | 16477128957 / 16475653889 | `sha256:f8952348…` / `sha256:397ddb0f…` |
 
+### Housekeeping after the candidate
+Checkpoint 9 (`ed654e67`, carried into `ecfc27e7`) accidentally added three local build logs at the repository root
+(`build.build.log`, `build.configure.log`, `build-san.configure.log`). The records commit after the candidate deletes
+them (`[skip ci]`). They are not referenced by any build, test or packaging rule, so every gate result above applies
+unchanged to the post-cleanup tree (source, tests, assets and workflows are byte-identical to `ecfc27e7`).
+
 ## Open — for owners, not conditions of this slice
 1. **Board width at 1600×1000 (BB-UX02 owner).** The shared rule floors columns at 240 px. PLAN-01 shows 6 columns;
    with the sidebar expanded the canvas at 1600 is ~1295 px, so 6 × 240 + gaps (1500 px) does not fit and Scheduled sits

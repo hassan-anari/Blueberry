@@ -1039,6 +1039,11 @@ void bb_view_subtitles(bb_shell *sh) {
         }
         g_sv.tab = !strcmp(id, "SUB-02") ? (g_sv.templates_open ? TAB_TEMPLATES : TAB_STUDIO) : !strcmp(id, "SUB-04") ? TAB_EXPORT : TAB_PROJECTS;
     }
+    if (loc->cnt[0]) {   /* BB-PRODUCT-I01: the content item this Studio page was opened for, before any availability state */
+        char cnt[37];
+        snprintf(cnt, sizeof cnt, "%s", loc->cnt);
+        if (bb_nav_context_bar(sh, cnt) != BB_NAV_LIVE && g_sv.tab == TAB_PROJECTS) return;   /* no item: nothing to list */
+    }
     switch (d->state) {
     case BB_SS_NO_HOST: state_page(sh, CUI_ICON_CPU, bb_t(sh, "ss.nohost.title"), bb_t(sh, "ss.nohost.desc"), NULL, NULL); return;
     case BB_SS_NOT_INSTALLED: {
@@ -1056,13 +1061,8 @@ void bb_view_subtitles(bb_shell *sh) {
     default: break;
     }
     page_context(sh, d);
-    if (loc->cnt[0]) {   /* BB-PRODUCT-I01: the content item this Studio page was opened for */
-        char cnt[37];
-        snprintf(cnt, sizeof cnt, "%s", loc->cnt);
-        if (bb_nav_context_bar(sh, cnt) != BB_NAV_LIVE && g_sv.tab == TAB_PROJECTS) return;
-        if (g_sv.tab != TAB_PROJECTS && d->state == BB_SS_READY && strcmp(d->content_id, cnt))
-            cui_alert(sh->ui, bb_t(sh, "ss.ctx.other_project"), .tone = CUI_TONE_WARNING, .icon = CUI_ICON_CIRCLE_ALERT);
-    }
+    if (loc->cnt[0] && g_sv.tab != TAB_PROJECTS && d->state == BB_SS_READY && strcmp(d->content_id, loc->cnt))
+        cui_alert(sh->ui, bb_t(sh, "ss.ctx.other_project"), .tone = CUI_TONE_WARNING, .icon = CUI_ICON_CIRCLE_ALERT);
     tab_row(sh, d);
     if (g_sv.tab == TAB_PROJECTS) projects_tab(sh, d);
     else if (g_sv.tab == TAB_STUDIO) studio_tab(sh, d);

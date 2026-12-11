@@ -505,8 +505,15 @@ int main(void) {
          * not part of this build stay disabled with their reason */
         static const char *const keys[] = { "cnt.open_director", "cnt.open_subtitles", "cnt.open_media", "cnt.open_publish",
                                             "cnt.video_editor", "cnt.register_external", "cnt.export_bundle" };
+        /* BB-PRODUCT-I01 (W04 O-6): a module entry is an exact-UUID launch when its module is in this build
+         * (engineering configurations, test_ui_product_nav); only then is it enabled */
+        static const char *const module_route[] = { "DIR-03", "SUB-01", "MEDIA-01", NULL, NULL, NULL, NULL };
         for (i = 0; i < (int)(sizeof keys / sizeof keys[0]); i++) {
             unsigned s8 = state_of(sh, bb_t(sh, keys[i]));
+            if (module_route[i] && st.router.state[bb_router_find_id(module_route[i])] == BBF_ROUTE_AVAILABLE) {
+                CHECK(s8 != 0xFFFFFFFFu && !(s8 & CUI_A11Y_DISABLED));
+                continue;
+            }
             CHECK(s8 != 0xFFFFFFFFu && (s8 & CUI_A11Y_DISABLED));
             if (s8 == 0xFFFFFFFFu || !(s8 & CUI_A11Y_DISABLED)) printf("not disabled: %s\n", keys[i]);
         }

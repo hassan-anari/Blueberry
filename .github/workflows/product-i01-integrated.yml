@@ -1,0 +1,206 @@
+name: product-i01-integrated
+# BB-PRODUCT-I01 — integrated content workflow and navigation closure (engineering configuration, never a release).
+#   linux    ubuntu-24.04: one tree in four configurations - default (product), Director only, Media + Subtitle (PR #125),
+#            and the INTEGRATED configuration (Director + Media + Subtitle side by side, TEST trust): build each, run the
+#            navigation suite test_ui_product_nav in each (module entries follow the configuration; exact-UUID routes,
+#            return paths, deleted / other-scope / unknown items, restart recovery, scope switch) and the shared UI,
+#            storage and packages suites in the integrated configuration. The production-trust suites are refused by
+#            a TEST-trust build by construction and run in the default configuration, where they must pass.
+#            Engine and Foundation acceptance suites are NOT repeated (owned by phase05-director-studio,
+#            phase06-ma-i01, phase06-subtitle-studio, phase03-*).
+#   windows  windows-2025, locked MSYS2 UCRT64 toolchain: integrated configuration build, test_ui_product_nav, the
+#            content / Planning suites, blueberry.exe smoke, and a runnable engineering build artifact (exe + licences +
+#            SHA256SUMS) separate from the evidence artifact. The accepted engine kits are NOT repackaged: they are the
+#            existing accepted identities installed through each module's engineering-kit action.
+# No issuance, signing, secrets, providers, server or deployment.
+on:
+  workflow_dispatch:
+  push:
+    branches: [bb-product-i01-integrated-navigation]
+    paths:
+      - "src/**"
+      - "include/**"
+      - "assets/i18n/**"
+      - "cmake/**"
+      - "CMakeLists.txt"
+      - "engines/director/studio/**"
+      - "tests/ui/**"
+      - ".github/workflows/product-i01-integrated.yml"
+
+concurrency:
+  group: product-i01-integrated-${{ github.sha }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  PYTHONIOENCODING: utf-8
+  PROD_TRUST_SUITES: "^(test_pkg_production|test_pkg_f04_artifacts|test_pkg_production_cr002|qa_packages|qa_pkg_isolation)$"
+
+jobs:
+  linux:
+    name: Linux - four configurations, navigation suite in each, shared suites on the integrated one
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: deps-cache
+          key: bb-deps-linux-${{ hashFiles('cmake/BBDepsLock.cmake') }}
+      - name: Toolchain
+        run: |
+          sudo apt-get install -y -q ninja-build >/dev/null
+          mkdir -p ev
+          { echo "source_sha=$(git rev-parse HEAD) run=${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"; gcc --version | head -1; cmake --version | head -1; } | tee ev/run.txt
+      - name: Build + navigation suite in every configuration
+        run: |
+          set -eo pipefail
+          # Director's sources carry pre-existing GCC format / indentation warnings (its own CI builds with BB_WERROR=OFF):
+          # configurations with Director use BB_WERROR=OFF and the I01 sources are checked warning-free separately below
+          for c in "default:-DBB_WERROR=ON" \
+                   "director:-DBB_WERROR=OFF -DBB_ENG_DIRECTOR_STUDIO=ON" \
+                   "ms:-DBB_WERROR=ON -DBB_ENG_MEDIA_WORKFLOW=ON -DBB_ENG_SUBTITLE_STUDIO=ON" \
+                   "integrated:-DBB_WERROR=OFF -DBB_ENG_DIRECTOR_STUDIO=ON -DBB_ENG_MEDIA_WORKFLOW=ON -DBB_ENG_SUBTITLE_STUDIO=ON"; do
+            n=${c%%:*}; f=${c#*:}
+            echo "::group::$n"
+            cmake -S . -B build-$n -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBB_FETCH_DEPS=ON -DBB_BUILD_TESTS=ON -DBB_DEPS_DIR=$PWD/deps-cache $f > ev/configure_$n.txt
+            cmake --build build-$n -j4 > ev/build_$n.txt 2>&1 || { tail -50 ev/build_$n.txt; exit 1; }
+            cp build-$n/stage/Blueberry/BUILD_CONFIG.txt ev/build_config_$n.txt
+            ctest --test-dir build-$n --output-on-failure -R "^(test_ui_product_nav|test_ui_router|test_ui_i18n)$" 2>&1 | tee ev/nav_$n.txt
+            mkdir -p ev/png-$n && cp build-$n/ui-evidence/I01_*.png ev/png-$n/ 2>/dev/null || true
+            echo "::endgroup::"
+          done
+          grep -h "I01 configuration" -r build-*/Testing/Temporary/LastTest.log | tee ev/configurations.txt
+      - name: I01 sources warning-free (integrated configuration)
+        run: |
+          set -eo pipefail
+          ! grep -E "(bb_router|bb_shell_nav|bb_nav|bb_shell_content|bb_shell_media|bb_shell_subtitle|bb_shell_workspace|bb_media_run|test_ui_product_nav)\.[ch]:[0-9]+:[0-9]+: warning" ev/build_integrated.txt
+          grep -E "warning:" ev/build_integrated.txt | sed -E 's/:[0-9]+:[0-9]+:.*warning: / warning: /' | sort | uniq -c | tee ev/warnings_integrated.txt || true
+      - name: Shared suites on the integrated configuration (TEST trust; production-trust suites excluded here)
+        run: |
+          set -eo pipefail
+          ctest --test-dir build-integrated --output-on-failure -LE heavy -j2 --timeout 900 -E "$PROD_TRUST_SUITES" 2>&1 | tee ev/ctest_integrated.txt
+      - name: Production-trust suites on the default configuration (must pass there)
+        run: |
+          set -eo pipefail
+          ctest --test-dir build-default --output-on-failure -j2 --timeout 900 -R "$PROD_TRUST_SUITES" 2>&1 | tee ev/ctest_default_prodtrust.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: product-i01-evidence-linux-${{ github.run_attempt }}
+          path: ev/
+          retention-days: 30
+
+  windows-x64:
+    name: Windows x64 - integrated configuration (engineering build, navigation suite, smoke)
+    runs-on: windows-2025
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - name: Git line endings
+        shell: pwsh
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          fetch-depth: 1
+      - name: Source SHA
+        shell: pwsh
+        run: |
+          $sha = (git rev-parse HEAD).Trim()
+          if ($sha.Length -ne 40) { throw "bad SHA $sha" }
+          "BB_SHA=$sha" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c   # v2.34.0 (same pin as phase03-build)
+        with:
+          msystem: UCRT64
+          release: true
+          update: false
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: msys2-pkg-cache
+          key: msys2-ucrt64-${{ hashFiles('tools/ci/msys2-ucrt64.lock') }}
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: deps-cache
+          key: bb-deps-${{ hashFiles('cmake/BBDepsLock.cmake') }}
+      - name: Locked toolchain
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          bash tools/ci/msys2_install_locked.sh tools/ci/msys2-ucrt64.lock msys2-pkg-cache 2>&1 | tail -3 | tee evidence/toolchain_install.txt
+          { echo "source_sha=$BB_SHA"; echo "runner=windows-2025 msystem=$MSYSTEM"; gcc --version | head -1; cmake --version | head -1; echo "ninja $(ninja --version)"; } | tee evidence/toolchain.txt
+      - name: Configure + build (integrated engineering configuration)
+        run: |
+          set -euo pipefail
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBB_WERROR=OFF -DBB_FETCH_DEPS=ON -DBB_BUILD_TESTS=ON \
+            -DBB_ASSERTS=OFF -DBB_FAULT_INJECTION=OFF -DBB_DEPS_DIR="$PWD/deps-cache" -DBB_SOURCE_SHA=$BB_SHA \
+            -DBB_ENG_DIRECTOR_STUDIO=ON -DBB_ENG_MEDIA_WORKFLOW=ON -DBB_ENG_SUBTITLE_STUDIO=ON \
+            -DCMAKE_EXE_LINKER_FLAGS="-static" 2>&1 | tee evidence/configure.log
+          cmake --build build -j4 --target blueberry test_ui_product_nav test_ui_router test_ui_i18n test_ui_content test_ui_plan_w04 test_ui_workspace 2>&1 | tee evidence/build.log
+          cp build/stage/Blueberry/BUILD_CONFIG.txt evidence/build_config.txt
+          cat evidence/build_config.txt
+      - name: Navigation + Planning suites (integrated configuration, Windows x64)
+        id: suite
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          ctest --test-dir build --output-on-failure --timeout 900 \
+            -R "^(test_ui_product_nav|test_ui_router|test_ui_i18n|test_ui_content|test_ui_plan_w04|test_ui_workspace)$" 2>&1 | tee evidence/ctest.txt
+          mkdir -p evidence/png && cp build/ui-evidence/I01_*.png evidence/png/ 2>/dev/null || true
+      - name: Smoke - blueberry.exe version / status / window self-test
+        id: smoke
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          S=build/stage/Blueberry
+          $S/blueberry.exe --version | tee evidence/smoke_version.txt
+          $S/blueberry.exe --status | tee evidence/smoke_status.txt
+          grep -q "NOT A RELEASE" evidence/smoke_status.txt
+          set +e; BB_UI_SELFTEST=1 $S/blueberry.exe > evidence/smoke_gui.txt 2>&1; rc=$?; set -e
+          cat evidence/smoke_gui.txt; echo "gui_exit=$rc" | tee -a evidence/smoke_gui.txt
+          test $rc = 0
+          objdump -p $S/blueberry.exe | grep "DLL Name" | tee evidence/imports.txt
+      - name: Package the engineering build (exe + licences + SHA256SUMS only)
+        if: steps.suite.outcome == 'success' && steps.smoke.outcome == 'success'
+        run: |
+          set -euo pipefail
+          NAME=blueberry-product-i01-integrated-eng-win64-${BB_SHA:0:12}
+          S=build/stage/Blueberry
+          mkdir -p dist/$NAME
+          cp $S/blueberry.exe $S/BUILD_CONFIG.txt dist/$NAME/
+          cp -r $S/licenses dist/$NAME/licenses
+          {
+            echo "Blueberry INTEGRATED ENGINEERING BUILD (BB-PRODUCT-I01) - NOT A RELEASE, unsigned, TEST package trust."
+            echo "source $BB_SHA"
+            echo "Director Studio, Media Library and Subtitle Studio side by side. Engine kits are not included: each module"
+            echo "installs its existing accepted engineering package identities through its own engineering-kit action."
+          } > dist/$NAME/ENGINEERING_BUILD.txt
+          (cd dist && python -c "import zipfile,os,sys;n=sys.argv[1];z=zipfile.ZipFile(n+'.zip','w',zipfile.ZIP_DEFLATED);[z.write(os.path.join(r,f),os.path.relpath(os.path.join(r,f),'.')) for r,_,fs in os.walk(n) for f in sorted(fs)];z.close()" $NAME)
+          (cd dist && sha256sum $NAME.zip $NAME/blueberry.exe) | tee evidence/SHA256SUMS.txt
+          echo "ARTIFACT_NAME=$NAME" >> $GITHUB_ENV
+          { echo "### Engineering build $NAME (source $BB_SHA)"; echo '```'; cat evidence/SHA256SUMS.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: env.ARTIFACT_NAME
+        with:
+          name: ${{ env.ARTIFACT_NAME }}
+          path: dist/${{ env.ARTIFACT_NAME }}.zip
+          if-no-files-found: error
+          retention-days: 30
+      - name: Outcomes
+        if: always()
+        run: |
+          printf "suite=%s\nsmoke=%s\n" "${{ steps.suite.outcome }}" "${{ steps.smoke.outcome }}" | tee evidence/step_outcomes.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: product-i01-evidence-windows-${{ github.run_attempt }}
+          path: evidence/
+          retention-days: 30
+      - name: Gate - every required step succeeded
+        if: always()
+        run: |
+          cat evidence/step_outcomes.txt
+          ! grep -v '=success$' evidence/step_outcomes.txt

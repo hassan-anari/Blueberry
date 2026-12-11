@@ -1457,7 +1457,7 @@ void bb_media_header_actions(bb_shell *sh, int screen) {
     int have = rt_get(sh, &rt), compact = header_compact(sh);
     cui_badge(ui, bb_t(sh, compact ? "ma.engineering_short" : "ma.engineering"), .tone = CUI_TONE_VIOLET, .size = CUI_SIZE_SM);
     if (screen == bb_router_find_id("MEDIA-01")) {
-        if (header_btn(sh, bb_t(sh, "ma.import"), bb_t(sh, "ma.import"), CUI_BUTTON_PRIMARY, CUI_ICON_UPLOAD, !have || g.deps_bad != 0))
+        if (header_btn(sh, bb_t(sh, "ma.import"), bb_t(sh, "ma.import"), CUI_BUTTON_PRIMARY, CUI_ICON_UPLOAD, !have || g.deps_bad != 0 || (bb_router_current(&sh->st->router)->cnt[0] && bb_nav_resolve(bb_router_current(&sh->st->router)->cnt, 0, NULL) != BB_NAV_LIVE)))   /* I01: no import for an unusable item */
             { g.import_open = true; g.last_refusal = BB_MA_R_NONE; g.rights = false; }
     } else if (screen == bb_router_find_id("MEDIA-02")) {
         const bb_ma_asset *a = current_detail(sh);
@@ -1506,6 +1506,11 @@ void bb_view_media(bb_shell *sh) {
     g.poster_busy = 0;
     for (i = 0; i < g.nassets; i++) { const bb_ma_preview *pv = bb_ma_preview_get(g.asset[i].asset_id); if (pv && pv->frame_state == 1) g.poster_busy = 1; }
     if (bb_ma_pending()) sh->pending_wake = sh->pending_wake > 0 && sh->pending_wake < 0.1f ? sh->pending_wake : 0.1f;
+    if (g_cnt[0]) {   /* I01: the content item this page is for, before any availability state (stated with it);
+                       * a deleted / other-scope / unknown item gets no page, no import */
+        nav = bb_nav_context_bar(sh, g_cnt);
+        if (nav != BB_NAV_LIVE) return;
+    }
     if (!rt.host || !rt.jobs) {
         cui_box(ui, .width = CUI_FILL, .pad = 32, .bg = bb_c(sh, BB_ROLE_SURFACE), .border = 1, .border_color = bb_c(sh, BB_ROLE_BORDER), .radius = 12) {
             cui_empty_state(ui, bb_t(sh, "ma.nohost.title"), .icon = CUI_ICON_CPU, .description = bb_t(sh, "ma.nohost.desc"));
@@ -1518,14 +1523,8 @@ void bb_view_media(bb_shell *sh) {
         }
         return;
     }
-    if (g_cnt[0]) {   /* I01: the content item this page is for; a deleted / other-scope / unknown item gets no imports */
-        nav = bb_nav_context_bar(sh, g_cnt);
-        if (nav != BB_NAV_LIVE) return;
-        if (!detail && !g.nassets) {
-            cui_row(ui, .gap = 8, .width = CUI_FILL, .align = CUI_ALIGN_CENTER) {
-                cui_text(ui, bb_t(sh, "ma.ctx.empty"), .size = 12.5f, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY), .width = CUI_GROW(1));
-            }
-        }
+    if (g_cnt[0]) {   /* I01: this item's media only; the whole library is one step away */
+        if (!detail && !g.nassets) cui_text(ui, bb_t(sh, "ma.ctx.empty"), .size = 12.5f, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY), .width = CUI_FILL);
         if (!detail) {
             if (cui_button(ui, bb_t(sh, "ma.ctx.all"), .variant = CUI_BUTTON_GHOST, .size = CUI_SIZE_SM)) {
                 bbf_error e;

@@ -62,6 +62,11 @@ int main(void) {
             CHECK_EQ_INT(r.state[bb_router_find_id("SUB-04")], BBF_ROUTE_AVAILABLE);
             n_eng += 3;
 #endif
+#ifdef BB_ENG_DIRECTOR_STUDIO
+            /* PH05-DS-I01: + DIR-03 (BB-PRODUCT-I01 integrated configuration: all three modules side by side) */
+            CHECK_EQ_INT(r.state[bb_router_find_id("DIR-03")], BBF_ROUTE_AVAILABLE);
+            n_eng += 1;
+#endif
             CHECK_EQ_INT(avail, n_int + n_eng);   /* = 17 in the product configuration: nothing else is AVAILABLE */
         }
     }
@@ -77,7 +82,9 @@ int main(void) {
     CHECK_EQ_INT(r.state[bb_router_find_id("SET-03")], BBF_ROUTE_NOT_IMPLEMENTED);
     CHECK_EQ_INT(r.state[bb_router_find_id("HOME-01")], BBF_ROUTE_AVAILABLE);
     CHECK_EQ_INT(r.state[bb_router_find_id("SET-01")], BBF_ROUTE_AVAILABLE);
+#ifndef BB_ENG_DIRECTOR_STUDIO
     CHECK_EQ_INT(r.state[bb_router_find_id("DIR-03")], BBF_ROUTE_NOT_IMPLEMENTED);
+#endif
     CHECK_EQ_INT(r.state[bb_router_find_id("OV-01")], BBF_ROUTE_NOT_IMPLEMENTED);
 
     /* sidebar targets are registered routes; the V2 editor is disabled and has no route */

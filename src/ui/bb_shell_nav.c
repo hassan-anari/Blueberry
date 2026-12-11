@@ -3,6 +3,7 @@
 #include "bb_content.h"
 #include "bb_services.h"
 #include "bb_ui_kit.h"
+#include "cJSON.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -46,7 +47,13 @@ int bb_nav_resolve(const char *id, int force, bb_nav_item *out) {
         goto store;
     }
     memset(&row, 0, sizeof row);
-    if (bb_cnt_parse(j, &row) != 0 || strcmp(row.id, id)) it.state = BB_NAV_ERROR;   /* an answer about another id is no answer */
+    if (bb_cnt_parse(j, &row) != 0) {
+        /* a tombstone head carries no data: it is still exactly this item, deleted */
+        cJSON *o = cJSON_Parse(j);
+        const char *oid = o ? cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(o, "id")) : NULL;
+        it.state = oid && !strcmp(oid, id) && cJSON_IsString(cJSON_GetObjectItemCaseSensitive(o, "deleted_at")) ? BB_NAV_DELETED : BB_NAV_ERROR;
+        cJSON_Delete(o);
+    } else if (strcmp(row.id, id)) it.state = BB_NAV_ERROR;   /* an answer about another id is no answer */
     else {
         it.state = row.deleted ? BB_NAV_DELETED : BB_NAV_LIVE;
         bbf_strlcpy(it.title, row.title, sizeof it.title);

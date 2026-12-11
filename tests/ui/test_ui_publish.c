@@ -568,15 +568,17 @@ int main(void) {
         CHECK_EQ_INT(bb_publish_asset_state(aid), BB_PUB_AV_NO_LOCAL);
         CHECK(tree_has(sh, bb_t(sh, "pub.av.no_local")));
     }
-    /* (d) registry record names a different file than the asset entity (fingerprint) */
+    /* (d) registry record names a different file than the asset entity (fingerprint). PH07-PUB-I02: storage now binds
+     * the entity to its registry record at creation (same content, same SHA-256; publication_asset_binding), so the
+     * mismatch is reached the way it arises on a device: the export is attached, then its registry record is relinked
+     * to a different file with the user's acceptance of the change (bbf_asset_relink accept_changed = 1). */
     {
-        char aid[37], op[37], d4[700];
-        bbf_rev_ref ref;
-        CHECK_EQ_INT(bbf_asset_register(wa, &s1, car_id, "image", png2_path, aid, &e), BBF_OK);
-        snprintf(d4, sizeof d4, "{\"content_id\":\"%s\",\"kind\":\"image\",\"display_name\":\"forest-2.png\",\"sha256\":\"%064d\",\"size\":10,"
-                 "\"mime\":\"image/png\",\"media_info\":null,\"object_id\":null}", car_id, 9);
-        BBF_STRUCT_INIT_HEADER(ref, bbf_rev_ref, 1);
-        CHECK_EQ_INT(bbf_entity_create(wa, &s1, "asset", aid, d4, png2_asset, &ref, op, &e), BBF_OK);
+        char p3[800];
+        static const char other_bytes[] = "SYNTHETIC-FIXTURE a different forest picture";
+        CHECK_EQ_INT(bb_pub_attach_export(bb_content_svc(), car_id, "image", png2_path, png2_asset, NULL, &e), BBF_OK);
+        snprintf(p3, sizeof p3, "%s/forest-2-retouched.png", media);
+        CHECK_EQ_INT(write_file(p3, other_bytes, sizeof other_bytes - 1), 0);
+        CHECK_EQ_INT(bbf_asset_relink(wa, &s1, png2_asset, p3, 1, &e), BBF_OK);
         go_pub(sh, &st, car_id);
         CHECK_EQ_INT(bb_publish_select(png2_asset), BBF_OK);
         tk_frames(sh, 2);

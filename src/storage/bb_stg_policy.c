@@ -361,6 +361,115 @@ static int refuse(bbf_error *err, int code, const char *reason, const char *deta
     return bbf_err(err, code, "storage", "%s: %s", reason, detail);
 }
 
+/* ------------------------------------------------------------------ PH07-PUB-I02 publication local-only boundary */
+static int q_exists(bbf_store *s, const char *sql, const char *fmt, const char *a, const char *b, const char *c, const char *d) {
+    sqlite3_stmt *st = bb_stg_prep(s->db, sql, fmt, a, b, c, d);
+    int found = st && sqlite3_step(st) == SQLITE_ROW;
+    sqlite3_finalize(st);
+    return found;
+}
+static int data_is_pub_draft(bbf_store *s, const char *json) {
+    char *v = json ? bb_stg_query_json(s->db, "SELECT json_extract(?1,'$.schema')", "s", json) : NULL;
+    int yes = v && !strcmp(v, BB_STG_PUB_DRAFT_SCHEMA);
+    bbf_free(v);
+    return yes;
+}
+int bb_stg_local_only(bbf_store *s, const char *kind, const char *id, const char *data_json) {
+    if (!s || !kind || !id || s->schema < BB_STG_SCHEMA_SYNC) return 0;
+    if (!strcmp(kind, "document"))
+        return data_is_pub_draft(s, data_json) ||
+               q_exists(s, "SELECT 1 FROM entity_revision WHERE kind='document' AND id=?1 AND json_extract(data,'$.schema')=?2 LIMIT 1",
+                        "ss", id, BB_STG_PUB_DRAFT_SCHEMA, NULL, NULL);
+    if (!strcmp(kind, "asset"))
+        return q_exists(s, "SELECT 1 FROM asset WHERE id=?1 AND workspace_id=?2", "ss", id, s->id, NULL, NULL);
+    return 0;
+}
+/* a synchronisable revision must not name a local-only entity (it would dangle on every other device) */
+static int references_local_only(bbf_store *s, const char *self_id, const char *data_json) {
+    return data_json && q_exists(s, "SELECT 1 FROM entity_head lo WHERE lo.workspace_id=?1 AND lo.id<>?2 AND instr(?3, lo.id) > 0 AND "
+                                    BB_STG_LOCAL_ONLY_SQL("lo.kind", "lo.id", "lo.workspace_id") " LIMIT 1",
+                                 "sss", s->id, self_id ? self_id : "", data_json, NULL);
+}
+int bb_stg_local_dependency_check(bbf_store *s, bbf_error *err) {
+    char *hit;
+    if (!s || s->schema < BB_STG_SCHEMA_SYNC) return BBF_OK;
+    hit = bb_stg_query_json(s->db,
+        "SELECT x.kind||' '||x.id||' references '||lo.kind||' '||lo.id FROM entity_head x"
+        " JOIN entity_revision xr ON xr.kind=x.kind AND xr.id=x.id AND xr.data IS NOT NULL"
+        " JOIN entity_head lo ON lo.workspace_id=x.workspace_id AND lo.id<>x.id AND instr(xr.data, lo.id) > 0"
+        " WHERE x.workspace_id=?1 AND x.synced_rev IS NULL AND x.deleted_ms IS NULL"
+        " AND NOT " BB_STG_LOCAL_ONLY_SQL("x.kind", "x.id", "x.workspace_id")
+        " AND " BB_STG_LOCAL_ONLY_SQL("lo.kind", "lo.id", "lo.workspace_id") " LIMIT 1", "s", s->id);
+    if (!hit) return BBF_OK;
+    {
+        int rc = refuse(err, BBF_E_STATE, "publication_local_dependency", hit);
+        bbf_free(hit);
+        return rc;
+    }
+}
+char *bb_stg_local_only_json(bbf_store *s, const bbf_scope *sc, bbf_error *err) {
+    char *out;
+    if (!s) { bbf_err(err, BBF_E_ARG, "storage", "NULL handle"); return NULL; }
+    if (bb_stg_check_scope(s, sc, err)) return NULL;
+    if (s->schema < BB_STG_SCHEMA_SYNC) return bbf_strdup("[]");
+    out = bb_stg_query_json(s->db,
+        "SELECT COALESCE(json_group_array(json_object('kind',e.kind,'id',e.id,'content_id',json_extract(e.data,'$.content_id'),"
+        " 'deleted',json(CASE WHEN e.deleted_ms IS NULL THEN 'false' ELSE 'true' END),"
+        " 'held_ops',(SELECT count(*) FROM pending_operation p WHERE p.entity=e.kind AND p.entity_id=e.id AND p.state<>'succeeded'))),'[]')"
+        " FROM (SELECT * FROM entity_head e WHERE e.workspace_id=?1 AND e.brand_id=?2 AND "
+        BB_STG_LOCAL_ONLY_SQL("e.kind", "e.id", "e.workspace_id") " ORDER BY e.created_ms, e.id) e", "ss", sc->workspace_id, sc->brand_id);
+    if (!out) bbf_err(err, BBF_E_DB, "storage", "local-only list");
+    return out;
+}
+
+/* the write side: refuses (nothing written) or BBF_OK. Runs for every local write (not for remote/adopt revisions). */
+static int pub_boundary(bbf_store *s, const bbf_scope *sc, const char *kind, const char *id, const char *op, const bb_stg_head *h,
+                        const char *data_json, bbf_error *err) {
+    int create = !strcmp(op, "create"), del = !strcmp(op, "delete"), lo = 0, linked = bb_stg_sync_active(s);
+    char cid[37];
+    if (!strcmp(kind, "document")) {
+        int was = create ? 0 : bb_stg_local_only(s, kind, id, NULL), now = data_is_pub_draft(s, data_json);
+        if (!create && !del && was != now)
+            return refuse(err, BBF_E_ARG, "publication_schema_immutable", "a document does not change into or out of the local publication draft schema");
+        lo = create ? now : was;
+    } else if (!strcmp(kind, "asset")) lo = bb_stg_local_only(s, kind, id, NULL);
+    if (!lo) {
+        if (linked && !del && references_local_only(s, id, data_json))
+            return refuse(err, BBF_E_STATE, "publication_local_dependency", "the data references a local-only publication draft or asset");
+        return BBF_OK;
+    }
+    if (linked) return refuse(err, BBF_E_UNSUPPORTED, "publication_local_only",
+                              "local publication drafts and their attached exports are not synchronised (PUB-CR-01/02 not admitted)");
+    if (del) return BBF_OK;
+    child_content_id(s, data_json, h->data, cid);
+    {
+        bb_stg_head ch;
+        int rc = BBF_OK;
+        if (!cid[0]) return refuse(err, BBF_E_ARG, "publication_content_missing", "a publication draft / attached export names its content item");
+        bb_stg_head_load(s, "content_item", cid, &ch);
+        if (!ch.found || strcmp(ch.workspace_id, sc->workspace_id)) rc = refuse(err, BBF_E_NOT_FOUND, "publication_content_missing", "no such content item");
+        else if (strcmp(ch.brand_id, sc->brand_id)) rc = refuse(err, BBF_E_FORBIDDEN, "publication_content_scope", "the content item belongs to another brand");
+        else if (ch.deleted) rc = refuse(err, BBF_E_STATE, "publication_content_deleted", "the content item is deleted");
+        bb_stg_head_free(&ch);
+        if (rc) return rc;
+    }
+    if (!strcmp(kind, "asset") && create) {
+        /* PUB-CR-02: the entity binds the registry row with the same id: same scope, same content, same file fingerprint */
+        if (!q_exists(s, "SELECT 1 FROM asset WHERE id=?1 AND workspace_id=?2 AND brand_id=?3 AND content_id=?4", "ssss", id, sc->workspace_id,
+                      sc->brand_id, cid) ||
+            !q_exists(s, "SELECT 1 FROM asset WHERE id=?1 AND sha256=json_extract(?2,'$.sha256')", "ss", id, data_json, NULL, NULL))
+            return refuse(err, BBF_E_ARG, "publication_asset_binding", "the registry record with this id is of another scope, content or file");
+    }
+    if (!strcmp(kind, "document") && create &&
+        q_exists(s, "SELECT 1 FROM entity_head WHERE kind='document' AND deleted_ms IS NULL AND workspace_id=?1 AND brand_id=?2"
+                    " AND json_extract(data,'$.content_id')=?3 AND json_extract(data,'$.schema')='" BB_STG_PUB_DRAFT_SCHEMA "' AND id<>?4 LIMIT 1",
+                 "ssss", sc->workspace_id, sc->brand_id, cid, id))
+        /* QA-M1: one live publication draft per content item, decided inside this write transaction (BEGIN IMMEDIATE holds
+         * the workspace write lock: a second handle or process cannot interleave between this check and the insert) */
+        return refuse(err, BBF_E_CONFLICT, "publication_draft_exists", "the content item already has a live publication draft");
+    return BBF_OK;
+}
+
 int bb_stg_policy_write(bbf_store *s, const bbf_scope *sc, const char *kind, const char *id, const char *op, const char *origin,
                         const bb_stg_head *h, const char *data_json, char **out_data, bbf_error *err) {
     int rc;
@@ -370,6 +479,7 @@ int bb_stg_policy_write(bbf_store *s, const bbf_scope *sc, const char *kind, con
 #ifdef BB_STG_TEST_HOOKS
     if (s->stage_via && !strcmp(s->stage_via, "legacy_fixture")) return BBF_OK;   /* test fixtures: history of a pre-I02 writer */
 #endif
+    if ((rc = pub_boundary(s, sc, kind, id, op, h, data_json, err)) != BBF_OK) return rc;   /* PH07-PUB-I02 */
     if (!strcmp(kind, "content_item")) {
         char *old = (!strcmp(op, "create") || !h->data) ? NULL : stage_of(s->db, h->data);
         char *neu = data_json ? stage_of(s->db, data_json) : NULL;

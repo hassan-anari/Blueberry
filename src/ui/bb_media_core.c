@@ -731,7 +731,7 @@ int bb_ma_transcript_store(struct bbf_store *s, const struct bbf_scope *sc, bb_m
             /* the producer's own canonical digests of exactly the text storage receives (bbf_jcs, RFC 8785) */
             if ((rc = bb_ma_data_digests(part_json[k], t->revision_sha256, t->body_sha256, &jl, err)) != BBF_OK) break;
             if (jl > BB_MA_DOC_MAX_BYTES || strlen(part_json[k]) > BB_MA_DOC_MAX_BYTES) {   /* R10: never a part the reader refuses */
-                rc = bbf_err(err, BBF_E_ARG, "media", "part %d: canonical data %zu bytes exceeds entity.snapshot_max_bytes (nothing stored)", k + 1, jl);
+                rc = bbf_err(err, BBF_E_ARG, "media", "part %d: canonical data %lld bytes exceeds entity.snapshot_max_bytes (nothing stored)", k + 1, (long long)jl);
                 break;
             }
         }

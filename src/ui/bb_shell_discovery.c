@@ -136,10 +136,19 @@ static void num(bb_shell *sh, long long v, char *out, size_t cap) {
     }
     if (cap) out[o < cap ? o : cap - 1] = 0;
 }
-/* O-3: a handle or other Latin text in an RTL line is LTR-isolated (FA showed "@jangal.gard" as "jangal.gard@") */
+/* O-3: a handle or other Latin text in an RTL line keeps its own order (FA showed "@jangal.gard" as "jangal.gard@").
+ * The CUI bidi treats isolates as boundary-neutral, so the run is also bounded by LEFT-TO-RIGHT MARKs (strong L): a
+ * leading neutral such as "@" then resolves LTR. The isolate stays for renderers that implement it. */
 static void ltr(const char *in, char *out, size_t cap) {
+    char t[BB_RS_SHORT_BUF + 16];
     if (!in || !in[0]) { join(out, cap, "\xE2\x80\x94", NULL, NULL); return; }
-    if (!bb_bidi_isolate_ltr(in, out, cap)) join(out, cap, in, NULL, NULL);
+    join(t, sizeof t, "\xE2\x80\x8E", NULL, NULL);
+    {
+        char u[BB_RS_SHORT_BUF + 16];
+        join(u, sizeof u, t, NULL, in);
+        join(t, sizeof t, u, NULL, "\xE2\x80\x8E");
+    }
+    if (!bb_bidi_isolate_ltr(t, out, cap)) join(out, cap, in, NULL, NULL);
 }
 static void digits(bb_shell *sh, const char *in, char *out, size_t cap) { bb_digits(sh->st->locale, sh->st->digits, in, out, cap); }
 static void today(char out[11]) {   /* local calendar day, YYYY-MM-DD */
@@ -829,7 +838,7 @@ static void ref_card(bb_shell *sh, const bb_rs_source *x, float w, const char *r
         }
         cui_text(ui, x->deleted ? bb_t(sh, "disc.removed_ref") : x->label, .font = sh->f_semibold, .size = 14, .color = bb_c(sh, BB_ROLE_TEXT), .width = CUI_FILL);
         {
-            char au[BB_RS_SHORT_BUF + 16];
+            char au[BB_RS_SHORT_BUF + 32];
             if (x->author[0]) ltr(x->author, au, sizeof au);
             join(l, sizeof l, x->author[0] ? au : bb_t(sh, "disc.no_author"), " \xC2\xB7 ", bb_t(sh, "disc.added_by_you"));
         }
@@ -1446,7 +1455,7 @@ static void view_reference(bb_shell *sh, const char *id) {
         bb_panel_begin_id(sh, "disc-provenance", bb_t(sh, "disc.provenance"), "info");
         cui_text(ui, x->deleted ? bb_t(sh, "disc.removed_ref") : x->label, .font = sh->f_semibold, .size = 15, .color = bb_c(sh, BB_ROLE_TEXT), .width = CUI_FILL);
         {
-            char au[BB_RS_SHORT_BUF + 16];
+            char au[BB_RS_SHORT_BUF + 32];
             ltr(x->author, au, sizeof au);
             bb_inspector_fact(sh, bb_t(sh, "disc.author"), au);
         }

@@ -3,7 +3,7 @@
 Status: **CANDIDATE**. This document describes what the Discovery foundation adds. It does **not** admit
 `bbf_storage_research.h`, the `blueberry.research.*.v1` shapes or workspace schema step 10 into a contract.
 Admission and the final migration number belong to the next coordinated native contract change (owner decision).
-Nothing here changes native contract 1.5.0, `BBF_STORAGE_SYNC_ABI` (1), `bbf_rev_ref`, `contracts/v1`, the wire,
+Nothing here changes the native contract (1.6.0 on the integrated baseline `3c5b00ea`; the slice was written against 1.5.0), `BBF_STORAGE_SYNC_ABI` (1), `bbf_rev_ref`, `contracts/v1`, the wire,
 the sync outbox, the server or the Agent tool catalogue.
 
 ## 1. Proposed native functions (`include/bbf/bbf_storage_research.h`)
@@ -95,7 +95,7 @@ parameter to these lists is an owner decision recorded here.
 - Provenance: append-only `research_revision` (immutability triggers, parent-digest chain, `changed_fields`),
   `research_head` names exactly one stored revision, no resurrection, rows never deleted.
 - Archived brand (C-7, existing rule, no new rule): `BrandData.archived_at` is a brand attribute, not an authority
-  boundary. Storage validates its shape and nothing in storage or contract 1.5.0 reads it to refuse a read or write;
+  boundary. Storage validates its shape and nothing in storage or the native contract (1.5.0, and 1.6.0 on `3c5b00ea`) reads it to refuse a read or write;
   the product has no archive action for brands in this version. Discovery behaves exactly like Content and Brand
   Profile on the same scope: records stay bound to the brand, reads and writes stay available, the scope check and
   `bb_stg_authz` decide. RS-AB asserts that parity, so a future archive rule changes Content, Brand Profile and
@@ -130,6 +130,17 @@ No other file needed a decision; EN/FA strings merged without duplicate keys.
   (PR #119, adopted byte-identical with its shell wiring), so the integrated tree has exactly one invoke mechanism.
   W06 is still unpromoted; when it lands, the file is identical and needs no resolution.
 - Agent (AGENT-01) and Calendar (PLAN-02) are unchanged and stay available.
+
+**Second forward integration: `3c5b00eab3b6940042c1a04f34f2ec0f534a8bbb`.** `phase03/integration` moved again on
+2026-12-11 19:21 +0330 (PH05-DS-INT03: NATIVE-1.6.0-AND-DIRECTOR-INTEGRATED, `BBF_CONTRACT_VERSION` 1.6.0 with the
+Content Domain N-1..N-13 public forms, Director Studio engineering configuration). Merged as `e6953cc6`; three
+textual conflicts resolved as the union: `src/storage/CMakeLists.txt` (N-1..N-13 public forms and stubs +
+`bb_stg_research.c` / `bbf_storage_research_stub.c`), `src/ui/bb_shell.c` and `src/ui/bb_shell_priv.h`
+(`bb_shell_selftest_invokes` of the W06 UIA invoke **and** `bb_shell_selftest_observe` of the Director self-test
+observers; the self-test loop auto-merged with both hooks). `3c5b00ea` changes no migration, no
+`bb_uia_selftest_win32.c`, no `bb_content.{c,h}` and adds `DIR-03` only under the `BB_ENG_DIRECTOR_STUDIO`
+engineering configuration (default OFF), so the default available set stays the 20 routes above. Discovery does not
+use the N-1..N-13 forms; `BBF_STORAGE_SYNC_ABI` stays 1; the research header remains outside the contract.
 
 ## 6. G01 — unavailable provider operations
 
@@ -174,7 +185,7 @@ was changed for this; RS-X `test_restore_consequence` verifies both directions w
 edit, a new content item and research records written after the upgrade.
 
 **Numbering.** Of the 34 open PRs on 2026-12-11 only #121 touches `src/storage/migrations/` or `bb_stg_migrate.c`;
-no other branch claims step 10, and the promoted baseline `33631e17` still ends at step 9. The number stays **provisional**: the coordinated contract change decides it. If
+no other branch claims step 10, and the promoted baselines `33631e17` and `3c5b00ea` still end at step 9. The number stays **provisional**: the coordinated contract change decides it. If
 another step is admitted first, this step is renumbered (name, registry row, `BBF_STORAGE_SCHEMA_RESEARCH`, backup
 file name in tests) without changing its statements; a workspace already at a provisional 10 is an engineering
 workspace and is not a supported upgrade path.

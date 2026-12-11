@@ -57,3 +57,6 @@ target_compile_definitions(test_storage_d1 PRIVATE BB_REPO_ROOT="${CMAKE_SOURCE_
 # PH03-W02-QA01 independent R-01/R-02 regression set (QA PR #83 @ 9a9802f, reused unchanged except the QN-04
 # characterisation that PH03-W02-I02 D-02/D-03 intentionally supersedes; see W02-I02 HANDOFF)
 bb_storage_test(test_qa_w02_r01r02)
+# PH04-DISC-I01: local research records (schema step 10, PROPOSED bbf_storage_research.h): persistence, workspace / brand
+# isolation, source identity, exact-base conflicts, missing data, authority, crash + upgrade recovery
+bb_storage_test(test_storage_research)

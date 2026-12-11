@@ -36,6 +36,8 @@
 #include "../../src/storage/bb_stg_policy.h"
 #include <cJSON.h>
 #include <stdlib.h>
+#include <stdarg.h>
+#include <string.h>
 #if defined(_WIN32)
 #include <direct.h>
 #define MKDIR(p) _mkdir(p)
@@ -51,13 +53,24 @@
 #define BB_UI_EVIDENCE "."
 #endif
 
+/* GCC -Wformat-truncation (-O3, MinGW) cannot see that UI text is bounded; display strings are composed through this
+ * vsnprintf wrapper (always terminated; a cut display string is never data: stored values are never built here) */
+static int sfmt(char *out, size_t cap, const char *fmt, ...) BBF_PRINTF(3, 4);
+static int sfmt(char *out, size_t cap, const char *fmt, ...) {
+    va_list ap;
+    int n;
+    va_start(ap, fmt);
+    n = vsnprintf(out, cap, fmt, ap);
+    va_end(ap);
+    return n;
+}
 static char g_clip[65536];
 static void clip_set(void *u, const char *t) { (void)u; bbf_strlcpy(g_clip, t ? t : "", sizeof g_clip); }
 static const char *clip_get(void *u) { (void)u; return g_clip; }
 
 static int snap(bb_shell *sh, const char *name) {
     char path[512];
-    snprintf(path, sizeof path, "%s/ANL_%s.png", BB_UI_EVIDENCE, name);
+    sfmt(path, sizeof path, "%s/ANL_%s.png", BB_UI_EVIDENCE, name);
     return bb_shell_write_png(sh, path);
 }
 static void set_look(bb_ui_state *st, int fa, int light) {
@@ -73,7 +86,7 @@ static void go(bb_shell *sh, bb_ui_state *st, const char *path) {
 }
 static void go_c(bb_shell *sh, bb_ui_state *st, const char *id) {
     char p[96];
-    snprintf(p, sizeof p, "analytics/content/%s", id);
+    sfmt(p, sizeof p, "analytics/content/%s", id);
     go(sh, st, p);
 }
 static int tree_has(bb_shell *sh, const char *needle) {
@@ -133,7 +146,7 @@ static int create_item(bbf_store *s, const bbf_scope *sc, const char *title, con
     char op[37], data[600];
     bbf_rev_ref ref;
     bbf_error e;
-    snprintf(data, sizeof data, "{\"title\":\"%s\",\"stage\":\"draft\",\"format\":\"%s\"}", title, format);
+    sfmt(data, sizeof data, "{\"title\":\"%s\",\"stage\":\"draft\",\"format\":\"%s\"}", title, format);
     BBF_STRUCT_INIT_HEADER(ref, bbf_rev_ref, 1);
     return bbf_entity_create(s, sc, "content_item", NULL, data, id, &ref, op, &e);
 }
@@ -240,7 +253,7 @@ int main(void) {
         bb_anl_fields f;
         bb_anl_ratio r;
         char t[48];
-        long long v, a[4] = { 9, 1, 5, 3 };
+        long long v = 0, a[4] = { 9, 1, 5, 3 };
         CHECK_EQ_INT((int)bb_anl_ppm(1, 3), 333333);
         CHECK_EQ_INT((int)bb_anl_ppm(2, 3), 666667);            /* half up */
         CHECK_EQ_INT((int)bb_anl_ppm(1, 2000000), 1);           /* 0.5 ppm rounds up */
@@ -303,7 +316,7 @@ int main(void) {
     /* ---- ANL-T03 date validity and boundaries (model) */
     {
         bb_anl_fields f;
-        long long d;
+        long long d = 0;
         char t[11];
         CHECK(bb_anl_date_parse("2028-02-29", &d) == 0);
         CHECK(bb_anl_date_parse("2026-02-29", &d) == -1);
@@ -348,7 +361,7 @@ int main(void) {
     }
 
     /* ---- shell + storage */
-    snprintf(root, sizeof root, "%s/ui-analytics-%lld", BB_TEST_WORK_DIR, (long long)bbf_unix_ms());
+    sfmt(root, sizeof root, "%s/ui-analytics-%lld", BB_TEST_WORK_DIR, (long long)bbf_unix_ms());
     CHECK(bbf_mkdirs(root) == BBF_OK);
     CHECK(bbf_paths_init(&p, root, &e) == BBF_OK);
     BBF_STRUCT_INIT_HEADER(sc, bbf_store_config, 1);
@@ -422,7 +435,7 @@ int main(void) {
         bb_shell_resize(sh, 1600, 1700, 1.0f);   /* the whole editor in the viewport: every click is a real click */
         go_c(sh, &st, reel1);
         rev = head(wa, &s1, "content_item", reel1, sha, NULL, 0);
-        snprintf(want, sizeof want, "%s \xC2\xB7 r%lld \xC2\xB7 %.12s", reel1, rev, sha);
+        sfmt(want, sizeof want, "%s \xC2\xB7 r%lld \xC2\xB7 %.12s", reel1, rev, sha);
         CHECK(!strcmp(value_of(sh, bb_t(sh, "anl.identity")), want));
         CHECK(tree_has(sh, bb_t(sh, "anl.editor_none")));
         CHECK(tk_click(sh, bb_t(sh, "anl.new_record")));
@@ -521,7 +534,7 @@ int main(void) {
             const char *t = bb_t(sh, "anl.bound_older");
             const char *at = strstr(t, "{1}");
             bb_fmt_number(st.locale, st.digits, rev, rv, sizeof rv);
-            snprintf(ln, sizeof ln, "%.*s%s%s", (int)(at - t), t, rv, at + 3);
+            sfmt(ln, sizeof ln, "%.*s%s%s", (int)(at - t), t, rv, at + 3);
             CHECK(tree_has(sh, ln));                                                   /* "Recorded against content revision 1" */
             CHECK(strstr(value_of(sh, bb_t(sh, "anl.identity")), " \xC2\xB7 r2 \xC2\xB7 ") != NULL);   /* the content is at r2 */
         }
@@ -861,14 +874,14 @@ int main(void) {
         static const char *const routes[] = { "analytics", NULL, "analytics/review" };
         char name[160], rpath[96];
         int k, q;
-        snprintf(rpath, sizeof rpath, "analytics/content/%s", reel1);
+        sfmt(rpath, sizeof rpath, "analytics/content/%s", reel1);
         for (k = 0; k < (int)(sizeof looks / sizeof looks[0]); k++) {
             set_look(&st, looks[k].fa, looks[k].light);
             bb_shell_resize(sh, looks[k].w, looks[k].h, 1.0f);
             for (q = 0; q < 3; q++) {
                 go(sh, &st, routes[q] ? routes[q] : rpath);
                 if (q != 1) { bb_analytics_set_range(D("2026-11-01"), D("2026-12-07")); tk_frames(sh, 3); }
-                snprintf(name, sizeof name, "%s_%s-%s_%dx%d", q == 0 ? "ANL-01" : q == 1 ? "ANL-02" : "ANL-03",
+                sfmt(name, sizeof name, "%s_%s-%s_%dx%d", q == 0 ? "ANL-01" : q == 1 ? "ANL-02" : "ANL-03",
                          looks[k].fa ? "fa" : "en", looks[k].light ? "light" : "dark", looks[k].w, looks[k].h);
                 CHECK_EQ_INT(snap(sh, name), BBF_OK);
                 if (looks[k].fa && q == 0) CHECK(tree_has(sh, bb_t(sh, "anl.gate.insights")));

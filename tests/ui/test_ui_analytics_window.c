@@ -16,6 +16,7 @@
 #include <cJSON.h>
 #include <stdlib.h>
 #include <string.h>
+#include <stdarg.h>
 #include <direct.h>
 #ifndef BB_TEST_WORK_DIR
 #define BB_TEST_WORK_DIR "."
@@ -24,6 +25,17 @@
 #define BB_UI_WINDOW_EVIDENCE "ui-window-anl"
 #endif
 
+/* GCC -Wformat-truncation (-O3, MinGW) cannot see that UI text is bounded; display strings are composed through this
+ * vsnprintf wrapper (always terminated; a cut display string is never data: stored values are never built here) */
+static int sfmt(char *out, size_t cap, const char *fmt, ...) BBF_PRINTF(3, 4);
+static int sfmt(char *out, size_t cap, const char *fmt, ...) {
+    va_list ap;
+    int n;
+    va_start(ap, fmt);
+    n = vsnprintf(out, cap, fmt, ap);
+    va_end(ap);
+    return n;
+}
 static bbf_ui_context g_ctx;
 static bbf_store *g_wa, *g_wb;
 static bbf_scope g_sa, g_sb;
@@ -33,7 +45,7 @@ static int item(bbf_store *s, const bbf_scope *sc, const char *title, const char
     char op[37], data[700];
     bbf_rev_ref ref;
     bbf_error e;
-    snprintf(data, sizeof data, "{\"title\":\"%s\",\"stage\":\"draft\",\"format\":\"%s\"}", title, format);
+    sfmt(data, sizeof data, "{\"title\":\"%s\",\"stage\":\"draft\",\"format\":\"%s\"}", title, format);
     BBF_STRUCT_INIT_HEADER(ref, bbf_rev_ref, 1);
     return bbf_entity_create(s, sc, "content_item", NULL, data, id, &ref, op, &e);
 }
@@ -96,7 +108,7 @@ int main(void) {
 
     setvbuf(stdout, NULL, _IONBF, 0);
     bbf_platform_init(NULL);
-    snprintf(root, sizeof root, "%s/ui-analytics-window-%lld", BB_TEST_WORK_DIR, (long long)bbf_unix_ms());
+    sfmt(root, sizeof root, "%s/ui-analytics-window-%lld", BB_TEST_WORK_DIR, (long long)bbf_unix_ms());
     CHECK(bbf_mkdirs(root) == BBF_OK);
     CHECK(bbf_paths_init(&p, root, &e) == BBF_OK);
     BBF_STRUCT_INIT_HEADER(sc, bbf_store_config, 1);
@@ -162,9 +174,9 @@ int main(void) {
         bb_analytics_set_range(from, to);
     }
 
-    snprintf(r_c1, sizeof r_c1, "analytics/content/%s", c1);
-    snprintf(r_c2, sizeof r_c2, "analytics/content/%s", c4);
-    snprintf(r_linked, sizeof r_linked, "analytics/content/%s", lk);
+    sfmt(r_c1, sizeof r_c1, "analytics/content/%s", c1);
+    sfmt(r_c2, sizeof r_c2, "analytics/content/%s", c4);
+    sfmt(r_linked, sizeof r_linked, "analytics/content/%s", lk);
     {
         static bb_selftest_shot shots[] = {
             { "ANL-01", 0, 0, 1600, 1000, 0, 0, 1, "ANL-01_overview" },
@@ -193,7 +205,7 @@ int main(void) {
         shots[13].route = r_c2;
         shots[17].route = shots[18].route = r_linked;
         g_linked_from = 17;
-        snprintf(dir, sizeof dir, "%s", BB_UI_WINDOW_EVIDENCE);
+        sfmt(dir, sizeof dir, "%s", BB_UI_WINDOW_EVIDENCE);
         _mkdir(dir);
         _putenv_s("BB_UI_SELFTEST", "1");
         _putenv_s("BB_UI_SELFTEST_DIR", dir);

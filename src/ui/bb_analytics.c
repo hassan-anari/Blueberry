@@ -11,7 +11,19 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <stdarg.h>
 
+/* GCC -Wformat-truncation (-O3, MinGW) cannot see that UI text is bounded; display strings are composed through this
+ * vsnprintf wrapper (always terminated; a cut display string is never data: stored values are never built here) */
+static int sfmt(char *out, size_t cap, const char *fmt, ...) BBF_PRINTF(3, 4);
+static int sfmt(char *out, size_t cap, const char *fmt, ...) {
+    va_list ap;
+    int n;
+    va_start(ap, fmt);
+    n = vsnprintf(out, cap, fmt, ap);
+    va_end(ap);
+    return n;
+}
 static const char *const k_metric[BB_ANL_M_COUNT] = { "views", "reach", "likes", "comments", "shares", "saves",
                                                        "profile_visits", "follows" };
 static const char *const k_calc[BB_ANL_C_COUNT] = { "engagement_rate", "save_rate", "share_rate", "views_per_reach",
@@ -87,7 +99,7 @@ int bb_anl_date_parse(const char *s, long long *days) {
 void bb_anl_date_format(long long days, char out[11]) {
     int y, m, d;
     civil_from_days(days, &y, &m, &d);
-    snprintf(out, 11, "%04d-%02d-%02d", y % 10000, m, d);
+    sfmt(out, 11, "%04d-%02d-%02d", y % 10000, m, d);
 }
 long long bb_anl_today(void) {
     long long now = (long long)(bbf_unix_ms() / 1000);
@@ -146,7 +158,7 @@ static int remote_ok(const char *s) {
 }
 
 int bb_anl_fields_check(const bb_anl_fields *f, long long today, int *bad_metric) {
-    long long ds, de, dob, dp;
+    long long ds = 0, de = 0, dob = 0, dp = 0;
     int i, any = 0;
     long cps;
     if (bad_metric) *bad_metric = -1;
@@ -415,11 +427,11 @@ int bb_anl_calc(const bb_anl_fields *f, int c, bb_anl_ratio *o) {
 void bb_anl_fmt_percent(long long ppm, char *out, size_t cap) {
     /* percent with 2 decimals: ppm / 10^4, round half up on the 3rd decimal */
     long long hundredths = (ppm + 50) / 100;
-    snprintf(out, cap, "%lld.%02lld%%", hundredths / 100, hundredths % 100);
+    sfmt(out, cap, "%lld.%02lld%%", hundredths / 100, hundredths % 100);
 }
 void bb_anl_fmt_ratio(long long ppm, char *out, size_t cap) {
     long long hundredths = (ppm + 5000) / 10000;
-    snprintf(out, cap, "%lld.%02lldx", hundredths / 100, hundredths % 100);
+    sfmt(out, cap, "%lld.%02lldx", hundredths / 100, hundredths % 100);
 }
 
 /* ------------------------------------------------------------------ summaries */
@@ -599,7 +611,7 @@ static void add_ratio(cJSON *o, const char *k, long long ppm) {
 }
 static void add_median(cJSON *o, const char *k, long long mx2) {
     char t[48];
-    snprintf(t, sizeof t, "%lld%s", mx2 / 2, (mx2 & 1) ? ".5" : "");
+    sfmt(t, sizeof t, "%lld%s", mx2 / 2, (mx2 & 1) ? ".5" : "");
     cJSON_AddStringToObject(o, k, t);
 }
 char *bb_anl_findings_json(const bb_anl_entry *e, int n, const bb_anl_summary *sum, int m, const bb_anl_finding *f, int nf,

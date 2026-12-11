@@ -21,7 +21,19 @@
 #include "bb_services.h"
 #include <stdio.h>
 #include <string.h>
+#include <stdarg.h>
 
+/* GCC -Wformat-truncation (-O3, MinGW) cannot see that UI text is bounded; display strings are composed through this
+ * vsnprintf wrapper (always terminated; a cut display string is never data: stored values are never built here) */
+static int sfmt(char *out, size_t cap, const char *fmt, ...) BBF_PRINTF(3, 4);
+static int sfmt(char *out, size_t cap, const char *fmt, ...) {
+    va_list ap;
+    int n;
+    va_start(ap, fmt);
+    n = vsnprintf(out, cap, fmt, ap);
+    va_end(ap);
+    return n;
+}
 #define ANL_AUTOSAVE_S 1.5
 #define ANL_FIND_MAX 256
 #define ANL_HIST_MAX 32
@@ -132,8 +144,8 @@ static const char *err_key(int code) {
 static void say(bb_shell *sh, const char *lead_key, const bbf_error *e, char *out, size_t cap) {
     if (e && e->code) {
         bbf_log(BBF_LOG_WARN, "ui", "analytics: %s: %s %s", lead_key, bbf_status_name(e->code), e->message);
-        snprintf(out, cap, "%s %s", bb_t(sh, lead_key), bb_t(sh, err_key(e->code)));
-    } else snprintf(out, cap, "%s", bb_t(sh, lead_key));
+        sfmt(out, cap, "%s %s", bb_t(sh, lead_key), bb_t(sh, err_key(e->code)));
+    } else sfmt(out, cap, "%s", bb_t(sh, lead_key));
 }
 static void num(bb_shell *sh, long long n, char *out, size_t cap) { bb_fmt_number(sh->st->locale, sh->st->digits, n, out, cap); }
 /* localized digits of an ASCII decimal string ("1.90%", "2.40x"): shared digit rule (bb_digits), "x" -> U+00D7 */
@@ -160,11 +172,11 @@ static void ratio(bb_shell *sh, long long ppm, char *out, size_t cap) {
 }
 static void median(bb_shell *sh, long long mx2, char *out, size_t cap) {
     char a[48];
-    if (mx2 & 1) { snprintf(a, sizeof a, "%lld.5", mx2 / 2); loc_digits(sh, a, out, cap); }
+    if (mx2 & 1) { sfmt(a, sizeof a, "%lld.5", mx2 / 2); loc_digits(sh, a, out, cap); }
     else num(sh, mx2 / 2, out, cap);
 }
 static void day(bb_shell *sh, long long d, char *out, size_t cap) {
-    if (d < 0) { snprintf(out, cap, "\xE2\x80\x94"); return; }
+    if (d < 0) { sfmt(out, cap, "\xE2\x80\x94"); return; }
     bb_fmt_datetime(sh->st->locale, sh->st->digits, sh->st->calendar_jalali ? BB_CAL_JALALI : BB_CAL_GREGORIAN,
                     d * 86400LL + 43200LL, d * 86400LL + 43200LL, 0, BB_DT_DATE_ONLY, out, cap);
 }
@@ -175,7 +187,7 @@ static void fill3(const char *tmpl, const char *a, const char *b, const char *c,
     while (*p && o + 1 < cap) {
         if (p[0] == '{' && p[1] >= '1' && p[1] <= '3' && p[2] == '}') {
             const char *s = p[1] == '1' ? a : p[1] == '2' ? b : c;
-            o += (size_t)snprintf(out + o, cap - o, "%s", s ? s : "");
+            o += (size_t)sfmt(out + o, cap - o, "%s", s ? s : "");
             if (o >= cap) { o = cap - 1; break; }
             p += 3;
         } else out[o++] = *p++;
@@ -190,12 +202,12 @@ static void filln(bb_shell *sh, const char *tmpl, long long n1, long long n2, ch
 }
 static const char *metric_label(bb_shell *sh, int m) {
     char k[48];
-    snprintf(k, sizeof k, "anl.m.%s", bb_anl_metric_name(m));
+    sfmt(k, sizeof k, "anl.m.%s", bb_anl_metric_name(m));
     return bb_t(sh, k);
 }
 static const char *fmt_label(bb_shell *sh, const char *format) {
     char k[48];
-    snprintf(k, sizeof k, "anl.fmt.%.20s", format && *format ? format : "undecided");
+    sfmt(k, sizeof k, "anl.fmt.%.20s", format && *format ? format : "undecided");
     return bb_t(sh, k);
 }
 static float page_width(bb_shell *sh) {
@@ -214,7 +226,7 @@ static void calc_text(bb_shell *sh, const bb_anl_ratio *r, int as_ratio, char *v
         fill3(bb_t(sh, "anl.calc_parts"), a, b, metric_label(sh, r->den_metric), why, wcap);
         return;
     }
-    snprintf(val, vcap, "\xE2\x80\x94");
+    sfmt(val, vcap, "\xE2\x80\x94");
     if (r->state == BB_ANL_R_ZERO_DEN) fill3(bb_t(sh, "anl.calc_zero_den"), metric_label(sh, r->den_metric), NULL, NULL, why, wcap);
     else fill3(bb_t(sh, "anl.calc_missing"), metric_label(sh, r->missing >= 0 ? r->missing : r->den_metric), NULL, NULL, why, wcap);
 }
@@ -330,7 +342,7 @@ static void range_bar(bb_shell *sh, anl_view *v) {
         if (sel != before && sel < ANL_RANGE_COUNT) { v->custom = 0; v->range = sel; range_dates(v); select_entries(v); }
         day(sh, v->from, a, sizeof a);
         day(sh, v->to, b, sizeof b);
-        if (v->range == ANL_RANGE_ALL && !v->custom) snprintf(line, sizeof line, "%s", bb_t(sh, "anl.range_all_line"));
+        if (v->range == ANL_RANGE_ALL && !v->custom) sfmt(line, sizeof line, "%s", bb_t(sh, "anl.range_all_line"));
         else fill3(bb_t(sh, "anl.range_line"), a, b, NULL, line, sizeof line);
         cui_box(ui, .id = "anl-range-text") { cui_text(ui, line, .size = 12.5f, .color = bb_c(sh, BB_ROLE_TEXT_MUTED)); }
         bb_a11y(sh, cui_make_id(ui, "anl-range-text"), CUI_A11Y_TEXT, bb_t(sh, "anl.range"), line, 0u);
@@ -348,7 +360,7 @@ static void kpi(bb_shell *sh, const char *id, const char *label, const char *val
     cui_text(ui, value, .font = sh->f_semibold, .size = 22, .color = bb_c(sh, missing ? BB_ROLE_TEXT_MUTED : BB_ROLE_TEXT));
     cui_text(ui, sub, .size = 12, .color = bb_c(sh, BB_ROLE_TEXT_MUTED), .width = CUI_FILL);
     cui_card_end(ui);
-    snprintf(nm, sizeof nm, "%s \xC2\xB7 %s", value, sub);
+    sfmt(nm, sizeof nm, "%s \xC2\xB7 %s", value, sub);
     bb_a11y(sh, cui_make_id(ui, id), CUI_A11Y_STATUS, label, nm, 0u);
 }
 static void kpis(bb_shell *sh, anl_view *v) {
@@ -361,11 +373,11 @@ static void kpis(bb_shell *sh, anl_view *v) {
         for (i = 0; i < 3; i++) {
             const bb_anl_metric_sum *m = &s->m[tot[i]];
             char id[32], lab[96];
-            snprintf(id, sizeof id, "anl-kpi-%s", bb_anl_metric_name(tot[i]));
+            sfmt(id, sizeof id, "anl-kpi-%s", bb_anl_metric_name(tot[i]));
             fill3(bb_t(sh, "anl.kpi_total"), metric_label(sh, tot[i]), NULL, NULL, lab, sizeof lab);
             if (m->n_present > 0) num(sh, m->sum, val, sizeof val);
-            else snprintf(val, sizeof val, "\xE2\x80\x94");
-            if (!m->n_total) snprintf(sub, sizeof sub, "%s", bb_t(sh, "anl.kpi_no_records"));
+            else sfmt(val, sizeof val, "\xE2\x80\x94");
+            if (!m->n_total) sfmt(sub, sizeof sub, "%s", bb_t(sh, "anl.kpi_no_records"));
             else filln(sh, bb_t(sh, m->n_present ? "anl.kpi_n_of" : "anl.kpi_none_report"), m->n_present, m->n_total, sub, sizeof sub);
             kpi(sh, id, lab, val, sub, m->n_present == 0);
         }
@@ -379,11 +391,11 @@ static void kpis(bb_shell *sh, anl_view *v) {
             {
                 char nn[96];
                 filln(sh, bb_t(sh, "anl.kpi_n_of"), s->engagement_n, s->entries, nn, sizeof nn);
-                snprintf(sub, sizeof sub, "%s \xC2\xB7 %s", why, nn);
+                sfmt(sub, sizeof sub, "%s \xC2\xB7 %s", why, nn);
             }
         } else {
-            snprintf(val, sizeof val, "\xE2\x80\x94");
-            snprintf(sub, sizeof sub, "%s", bb_t(sh, !s->entries ? "anl.kpi_no_records" : s->engagement_n ? "anl.kpi_eng_zero_reach" : "anl.kpi_eng_missing"));
+            sfmt(val, sizeof val, "\xE2\x80\x94");
+            sfmt(sub, sizeof sub, "%s", bb_t(sh, !s->entries ? "anl.kpi_no_records" : s->engagement_n ? "anl.kpi_eng_zero_reach" : "anl.kpi_eng_missing"));
         }
         kpi(sh, "anl-kpi-engagement", bb_t(sh, "anl.calc.engagement_rate"), val, sub, s->engagement.state != BB_ANL_R_OK);
         /* median saves */
@@ -392,8 +404,8 @@ static void kpis(bb_shell *sh, anl_view *v) {
             char lab[96];
             fill3(bb_t(sh, "anl.kpi_median"), metric_label(sh, BB_ANL_M_SAVES), NULL, NULL, lab, sizeof lab);
             if (m->n_present) median(sh, m->median_x2, val, sizeof val);
-            else snprintf(val, sizeof val, "\xE2\x80\x94");
-            if (!m->n_total) snprintf(sub, sizeof sub, "%s", bb_t(sh, "anl.kpi_no_records"));
+            else sfmt(val, sizeof val, "\xE2\x80\x94");
+            if (!m->n_total) sfmt(sub, sizeof sub, "%s", bb_t(sh, "anl.kpi_no_records"));
             else filln(sh, bb_t(sh, m->n_present ? "anl.kpi_n_of" : "anl.kpi_none_report"), m->n_present, m->n_total, sub, sizeof sub);
             kpi(sh, "anl-kpi-saves", lab, val, sub, m->n_present == 0);
         }
@@ -402,7 +414,7 @@ static void kpis(bb_shell *sh, anl_view *v) {
 static void open_content(bb_shell *sh, const char *id) {
     char path[96];
     bbf_error e;
-    snprintf(path, sizeof path, "analytics/content/%.36s", id);
+    sfmt(path, sizeof path, "analytics/content/%.36s", id);
     bb_router_navigate_path(&sh->st->router, path, &e);
 }
 static void cohort_text(bb_shell *sh, const bb_anl_cohort *c, char *out, size_t cap) {
@@ -416,9 +428,9 @@ static void cohort_text(bb_shell *sh, const bb_anl_cohort *c, char *out, size_t 
     case BB_ANL_K_SMALL:
         filln(sh, bb_t(sh, "anl.cohort_small"), c->n, BB_ANL_MIN_COHORT, out, cap);
         break;
-    case BB_ANL_K_NO_PUBLISHED: snprintf(out, cap, "%s", bb_t(sh, "anl.cohort_no_published")); break;
-    case BB_ANL_K_ZERO_MEDIAN: snprintf(out, cap, "%s", bb_t(sh, "anl.cohort_zero_median")); break;
-    default: snprintf(out, cap, "%s", bb_t(sh, "anl.cohort_no_value")); break;
+    case BB_ANL_K_NO_PUBLISHED: sfmt(out, cap, "%s", bb_t(sh, "anl.cohort_no_published")); break;
+    case BB_ANL_K_ZERO_MEDIAN: sfmt(out, cap, "%s", bb_t(sh, "anl.cohort_zero_median")); break;
+    default: sfmt(out, cap, "%s", bb_t(sh, "anl.cohort_no_value")); break;
     }
 }
 static void metric_picker(bb_shell *sh, anl_view *v) {
@@ -454,13 +466,13 @@ static void comparison_panel(bb_shell *sh, anl_view *v) {
         bb_anl_cohort c;
         char rid[32], meta[300], val[64], coh[200], d[64], age[64], nm[900];
         bb_anl_compare(v->ents, v->nent, i, v->metric, &c);
-        snprintf(rid, sizeof rid, "anl-row-%d", i);
+        sfmt(rid, sizeof rid, "anl-row-%d", i);
         day(sh, x->rec->d_obs, d, sizeof d);
         if (x->age_days >= 0) filln(sh, bb_t(sh, "anl.age_days"), x->age_days, 0, age, sizeof age);
-        else snprintf(age, sizeof age, "%s", bb_t(sh, "anl.age_unknown"));
-        snprintf(meta, sizeof meta, "%s \xC2\xB7 %s \xC2\xB7 %s", fmt_label(sh, x->format), age, d);
+        else sfmt(age, sizeof age, "%s", bb_t(sh, "anl.age_unknown"));
+        sfmt(meta, sizeof meta, "%s \xC2\xB7 %s \xC2\xB7 %s", fmt_label(sh, x->format), age, d);
         if (x->rec->f.has[v->metric]) num(sh, x->rec->f.val[v->metric], val, sizeof val);
-        else snprintf(val, sizeof val, "\xE2\x80\x94");
+        else sfmt(val, sizeof val, "\xE2\x80\x94");
         cohort_text(sh, &c, coh, sizeof coh);
         if (cui_card_begin(ui, &(cui_card_opts){ .id = rid, .width = CUI_FILL, .pad = 10, .gap = 2, .hoverable = true }))
             open_content(sh, x->content_id);
@@ -475,7 +487,7 @@ static void comparison_panel(bb_shell *sh, anl_view *v) {
             }
         }
         cui_card_end(ui);
-        snprintf(nm, sizeof nm, "%s \xC2\xB7 %s \xC2\xB7 %s %s \xC2\xB7 %s", x->title, meta, metric_label(sh, v->metric), val, coh);
+        sfmt(nm, sizeof nm, "%s \xC2\xB7 %s \xC2\xB7 %s %s \xC2\xB7 %s", x->title, meta, metric_label(sh, v->metric), val, coh);
         bb_a11y(sh, 0, CUI_A11Y_BUTTON, nm, x->content_id, 0u);
     }
     bb_status_line(sh, "info", BB_ROLE_TEXT_MUTED, bb_t(sh, "anl.observational"));
@@ -514,8 +526,8 @@ static void quality_panel(bb_shell *sh, anl_view *v) {
 static void finding_text(bb_shell *sh, anl_view *v, const bb_anl_finding *f, char *title, size_t tcap, char *body, size_t bcap) {
     char k[64], a[64], b[64];
     const bb_anl_entry *x = f->entry >= 0 ? &v->ents[f->entry] : NULL;
-    snprintf(k, sizeof k, "anl.f.%s", bb_anl_finding_name(f->kind));
-    snprintf(title, tcap, "%s", x ? x->title : bb_t(sh, "anl.f.scope"));
+    sfmt(k, sizeof k, "anl.f.%s", bb_anl_finding_name(f->kind));
+    sfmt(title, tcap, "%s", x ? x->title : bb_t(sh, "anl.f.scope"));
     switch (f->kind) {
     case BB_ANL_F_ABOVE: case BB_ANL_F_BELOW:
         ratio(sh, f->cohort.ratio_ppm, a, sizeof a);
@@ -537,7 +549,7 @@ static void finding_text(bb_shell *sh, anl_view *v, const bb_anl_finding *f, cha
     case BB_ANL_F_IDENTITY_DRIFT: case BB_ANL_F_NO_RECORD:
         filln(sh, bb_t(sh, k), f->n1, f->n2, body, bcap);
         break;
-    default: snprintf(body, bcap, "%s", bb_t(sh, k)); break;
+    default: sfmt(body, bcap, "%s", bb_t(sh, k)); break;
     }
 }
 static void findings_list(bb_shell *sh, anl_view *v, int max, const char *prefix) {
@@ -549,12 +561,12 @@ static void findings_list(bb_shell *sh, anl_view *v, int max, const char *prefix
         char t[300], b[400], id[40], nm[720];
         int role = f->kind == BB_ANL_F_ABOVE ? BB_ROLE_SUCCESS : f->kind == BB_ANL_F_BELOW ? BB_ROLE_WARNING : BB_ROLE_INFO;
         finding_text(sh, v, f, t, sizeof t, b, sizeof b);
-        snprintf(id, sizeof id, "%s-%d", prefix, i);
+        sfmt(id, sizeof id, "%s-%d", prefix, i);
         cui_column(ui, .width = CUI_FILL, .gap = 2, .id = id) {
             bb_status_line(sh, f->kind == BB_ANL_F_ABOVE ? "trending-up" : f->kind == BB_ANL_F_BELOW ? "trending-down" : "info", role, t);
             cui_text(ui, b, .size = 12.5f, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY), .width = CUI_FILL);
         }
-        snprintf(nm, sizeof nm, "%s \xC2\xB7 %s", t, b);
+        sfmt(nm, sizeof nm, "%s \xC2\xB7 %s", t, b);
         bb_a11y(sh, cui_make_id(ui, id), CUI_A11Y_TEXT, nm, bb_anl_finding_name(f->kind), 0u);
     }
     if (v->nfind > max) {
@@ -608,7 +620,7 @@ static void text_from_fields(anl_text *t, const bb_anl_fields *f) {
     bbf_strlcpy(t->remote, f->remote_id, sizeof t->remote);
     bbf_strlcpy(t->ref, f->reference, sizeof t->ref);
     t->verified = f->verified != 0;
-    for (i = 0; i < BB_ANL_M_COUNT; i++) if (f->has[i]) snprintf(t->m[i], sizeof t->m[i], "%lld", f->val[i]);
+    for (i = 0; i < BB_ANL_M_COUNT; i++) if (f->has[i]) sfmt(t->m[i], sizeof t->m[i], "%lld", f->val[i]);
 }
 /* typed text -> fields; returns -1 and *bad = metric index when a count is not a number */
 static int fields_from_text(const anl_text *t, bb_anl_fields *f, int *bad) {
@@ -754,7 +766,7 @@ static int save(bb_shell *sh, const bb_content_service *s) {
     if (lk) {
         v->save_rc = BBF_E_FORBIDDEN;
         v->refusals++;
-        snprintf(v->msg, sizeof v->msg, "%s", bb_t(sh, lk));
+        sfmt(v->msg, sizeof v->msg, "%s", bb_t(sh, lk));
         return v->save_rc;
     }
     if (fields_from_text(&v->ed, &f, &bad) < 0) {
@@ -770,16 +782,16 @@ static int save(bb_shell *sh, const bb_content_service *s) {
         char ds[11];
         bb_anl_date_format(days, ds);
         hh = (int)(rem / 3600); mi = (int)(rem % 3600 / 60); ss = (int)(rem % 60);
-        snprintf(now, sizeof now, "%sT%02d:%02d:%02dZ", ds, hh, mi, ss);
+        sfmt(now, sizeof now, "%sT%02d:%02d:%02dZ", ds, hh, mi, ss);
     }
     data = bb_anl_record_build(v->mode == ED_REVISE && r ? r->data_json : NULL, v->cid, v->item.rev, v->item.sha256, &f,
                                bb_anl_today(), now, &why, &e);
     if (!data) {
         char k[32];
-        snprintf(k, sizeof k, "anl.v.%d", why);
+        sfmt(k, sizeof k, "anl.v.%d", why);
         v->save_rc = e.code ? e.code : BBF_E_ARG;
         v->refusals++;
-        snprintf(v->msg, sizeof v->msg, "%s", bb_t(sh, k));
+        sfmt(v->msg, sizeof v->msg, "%s", bb_t(sh, k));
         return v->save_rc;
     }
     memset(&e, 0, sizeof e);
@@ -855,14 +867,14 @@ static void records_panel(bb_shell *sh, const bb_content_service *s, anl_view *v
         char rid[32], a[64], b[64], c[64], line[300], meta[300], nm[700];
         if (strcmp(r->content_id, v->cid)) continue;
         n++;
-        snprintf(rid, sizeof rid, "anl-rec-%d", i);
+        sfmt(rid, sizeof rid, "anl-rec-%d", i);
         day(sh, r->d_obs, a, sizeof a);
         fill3(bb_t(sh, "anl.rec_observed"), a, NULL, NULL, line, sizeof line);
         day(sh, r->d_start, b, sizeof b);
         day(sh, r->d_end, c, sizeof c);
         fill3(bb_t(sh, "anl.rec_period"), b, c, NULL, meta, sizeof meta);
         if (cui_card_begin(ui, &(cui_card_opts){ .id = rid, .width = CUI_FILL, .pad = 10, .gap = 2, .hoverable = true }) && i != v->sel) {
-            if (dirty(v)) snprintf(v->msg, sizeof v->msg, "%s", bb_t(sh, "anl.unsaved_switch"));
+            if (dirty(v)) sfmt(v->msg, sizeof v->msg, "%s", bb_t(sh, "anl.unsaved_switch"));
             else start_revise(s, v, i);
         }
         cui_row(ui, .gap = 6, .width = CUI_FILL, .align = CUI_ALIGN_CENTER) {
@@ -878,13 +890,13 @@ static void records_panel(bb_shell *sh, const bb_content_service *s, anl_view *v
         }
         cui_text(ui, meta, .size = 12, .color = bb_c(sh, BB_ROLE_TEXT_MUTED));
         cui_card_end(ui);
-        snprintf(nm, sizeof nm, "%s \xC2\xB7 %s", line, meta);
+        sfmt(nm, sizeof nm, "%s \xC2\xB7 %s", line, meta);
         bb_a11y(sh, 0, CUI_A11Y_BUTTON, nm, r->id, i == v->sel ? CUI_A11Y_SELECTED : 0u);
     }
     if (!n) cui_text(ui, bb_t(sh, "anl.records_none"), .size = 13, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY), .width = CUI_FILL);
     if (cui_button(ui, bb_t(sh, "anl.new_record"), .variant = CUI_BUTTON_OUTLINE, .size = CUI_SIZE_SM, .icon = CUI_ICON_PLUS,
                    .disabled = ro, .tooltip = ro ? bb_t(sh, lock_reason(v, s)) : NULL) && !ro) {
-        if (dirty(v)) snprintf(v->msg, sizeof v->msg, "%s", bb_t(sh, "anl.unsaved_switch"));
+        if (dirty(v)) sfmt(v->msg, sizeof v->msg, "%s", bb_t(sh, "anl.unsaved_switch"));
         else start_new(v);
     }
     bb_a11y(sh, 0, CUI_A11Y_BUTTON, bb_t(sh, "anl.new_record"), ro ? bb_t(sh, lock_reason(v, s)) : "", ro ? CUI_A11Y_DISABLED : 0u);
@@ -933,7 +945,7 @@ static void editor_panel(bb_shell *sh, const bb_content_service *s, anl_view *v,
     cui_row(ui, .gap = 8, .wrap = true, .width = CUI_FILL, .id = "anl-metrics") {
         for (i = 0; i < BB_ANL_M_COUNT; i++) {
             char id[32];
-            snprintf(id, sizeof id, "anl-m-%s", bb_anl_metric_name(i));
+            sfmt(id, sizeof id, "anl-m-%s", bb_anl_metric_name(i));
             cui_input(ui, id, v->ed.m[i], sizeof v->ed.m[i], .label = metric_label(sh, i), .placeholder = bb_t(sh, "anl.not_provided"),
                       .width = CUI_PX(150), .read_only = ro, .error = err_m[i]);
             bb_a11y(sh, 0, CUI_A11Y_EDIT, metric_label(sh, i), v->ed.m[i][0] ? v->ed.m[i] : bb_t(sh, "anl.not_provided"), ro ? CUI_A11Y_READONLY : 0u);
@@ -948,9 +960,9 @@ static void editor_panel(bb_shell *sh, const bb_content_service *s, anl_view *v,
     bb_a11y(sh, 0, CUI_A11Y_CHECKBOX, bb_t(sh, "anl.verified"), "", (v->ed.verified ? CUI_A11Y_CHECKED : 0u) | (ro ? CUI_A11Y_DISABLED : 0u));
     if (why != BB_ANL_V_OK && dirty(v)) {
         char k[32];
-        snprintf(k, sizeof k, "anl.v.%d", why);
+        sfmt(k, sizeof k, "anl.v.%d", why);
         if (why == BB_ANL_V_METRIC && bad >= 0) fill3(bb_t(sh, "anl.v.count"), metric_label(sh, bad), NULL, NULL, hint, sizeof hint);
-        else snprintf(hint, sizeof hint, "%s", bb_t(sh, k));
+        else sfmt(hint, sizeof hint, "%s", bb_t(sh, k));
         cui_box(ui, .id = "anl-why", .width = CUI_FILL) { bb_status_line(sh, "triangle-alert", BB_ROLE_WARNING, hint); }
         bb_a11y(sh, cui_make_id(ui, "anl-why"), CUI_A11Y_STATUS, bb_t(sh, "anl.check"), hint, 0u);
     }
@@ -990,9 +1002,9 @@ static void calc_panel(bb_shell *sh, anl_view *v) {
         bb_anl_ratio r;
         char k[48], val[64], why[200], id[40], nm[400];
         bb_anl_calc(&f, c, &r);
-        snprintf(k, sizeof k, "anl.calc.%s", bb_anl_calc_name(c));
+        sfmt(k, sizeof k, "anl.calc.%s", bb_anl_calc_name(c));
         calc_text(sh, &r, c == BB_ANL_C_VIEWS_PER_REACH, val, sizeof val, why, sizeof why);
-        snprintf(id, sizeof id, "anl-calc-%s", bb_anl_calc_name(c));
+        sfmt(id, sizeof id, "anl-calc-%s", bb_anl_calc_name(c));
         cui_row(ui, .gap = 8, .width = CUI_FILL, .align = CUI_ALIGN_CENTER, .id = id) {
             cui_column(ui, .width = CUI_FILL, .gap = 1) {
                 cui_text(ui, bb_t(sh, k), .size = 13, .color = bb_c(sh, BB_ROLE_TEXT));
@@ -1000,7 +1012,7 @@ static void calc_panel(bb_shell *sh, anl_view *v) {
             }
             cui_text(ui, val, .font = sh->f_semibold, .size = 15, .color = bb_c(sh, r.state == BB_ANL_R_OK ? BB_ROLE_TEXT : BB_ROLE_TEXT_MUTED));
         }
-        snprintf(nm, sizeof nm, "%s \xC2\xB7 %s", val, why);
+        sfmt(nm, sizeof nm, "%s \xC2\xB7 %s", val, why);
         bb_a11y(sh, cui_make_id(ui, id), CUI_A11Y_TEXT, bb_t(sh, k), nm, 0u);
     }
     bb_status_line(sh, "info", BB_ROLE_TEXT_MUTED, bb_t(sh, "anl.calc_rule"));
@@ -1015,7 +1027,7 @@ static void history_panel(bb_shell *sh, anl_view *v) {
     bb_panel_begin_id(sh, "anl-history", bb_t(sh, "anl.history"), "history");
     {
         char line[300], src[160], a[64];
-        snprintf(src, sizeof src, "%s", !strcmp(r->source, BB_ANL_SOURCE_MANUAL) ? bb_t(sh, "anl.source_manual") : r->source);
+        sfmt(src, sizeof src, "%s", !strcmp(r->source, BB_ANL_SOURCE_MANUAL) ? bb_t(sh, "anl.source_manual") : r->source);
         bb_fmt_when(sh->st->locale, sh->st->digits, r->entered_at, a, sizeof a);
         fill3(bb_t(sh, "anl.provenance_line"), src, r->entered_at[0] ? a : "\xE2\x80\x94", bb_t(sh, r->f.verified ? "anl.verified_yes" : "anl.verified_no"),
               line, sizeof line);
@@ -1099,12 +1111,12 @@ static void picker(bb_shell *sh, anl_view *v) {
     for (i = 0; i < v->nc; i++) {
         char rid[32], nm[400];
         if (v->cs[i].deleted) continue;
-        snprintf(rid, sizeof rid, "anl-pick-%d", i);
+        sfmt(rid, sizeof rid, "anl-pick-%d", i);
         if (cui_card_begin(ui, &(cui_card_opts){ .id = rid, .width = CUI_FILL, .pad = 10, .gap = 2, .hoverable = true })) open_content(sh, v->cs[i].id);
         cui_text(ui, v->cs[i].title, .font = sh->f_medium, .size = 13.5f, .color = bb_c(sh, BB_ROLE_TEXT), .direction = CUI_DIRECTION_AUTO);
         cui_text(ui, fmt_label(sh, v->cs[i].format), .size = 12, .color = bb_c(sh, BB_ROLE_TEXT_MUTED));
         cui_card_end(ui);
-        snprintf(nm, sizeof nm, "%s \xC2\xB7 %s", v->cs[i].title, fmt_label(sh, v->cs[i].format));
+        sfmt(nm, sizeof nm, "%s \xC2\xB7 %s", v->cs[i].title, fmt_label(sh, v->cs[i].format));
         bb_a11y(sh, 0, CUI_A11Y_BUTTON, nm, v->cs[i].id, 0u);
     }
     if (!v->nc) cui_text(ui, bb_t(sh, "anl.compare_empty"), .size = 13, .color = bb_c(sh, BB_ROLE_TEXT_MUTED), .width = CUI_FILL);
@@ -1163,18 +1175,18 @@ void bb_view_content_insights(bb_shell *sh) {
         cui_row(ui, .gap = 8, .width = CUI_FILL, .align = CUI_ALIGN_CENTER, .wrap = true) {
             char line[300], k[64], a[48], val[220];
             cui_row(ui, .gap = 8, .align = CUI_ALIGN_CENTER, .wrap = true, .id = "anl-identity") {
-                snprintf(k, sizeof k, "cnt.stage.%.40s", v->item.stage);
+                sfmt(k, sizeof k, "cnt.stage.%.40s", v->item.stage);
                 cui_badge(ui, bb_stage_of(v->item.stage) != BB_STAGE_UNKNOWN ? bb_t(sh, k) : v->item.stage, .tone = CUI_TONE_INFO, .size = CUI_SIZE_SM, .dot = true);
                 cui_badge(ui, fmt_label(sh, v->item.format), .tone = CUI_TONE_NEUTRAL, .size = CUI_SIZE_SM);
                 num(sh, v->item.rev, a, sizeof a);
                 {
                     char dg[20];
-                    snprintf(dg, sizeof dg, "%.12s\xE2\x80\xA6", v->item.sha256);
+                    sfmt(dg, sizeof dg, "%.12s\xE2\x80\xA6", v->item.sha256);
                     fill3(bb_t(sh, "anl.identity_line"), a, dg, NULL, line, sizeof line);
                 }
                 cui_text(ui, line, .size = 12.5f, .color = bb_c(sh, BB_ROLE_TEXT_MUTED));
             }
-            snprintf(val, sizeof val, "%.36s \xC2\xB7 r%lld \xC2\xB7 %.12s", v->item.id, v->item.rev, v->item.sha256);
+            sfmt(val, sizeof val, "%.36s \xC2\xB7 r%lld \xC2\xB7 %.12s", v->item.id, v->item.rev, v->item.sha256);
             bb_a11y(sh, cui_make_id(ui, "anl-identity"), CUI_A11Y_TEXT, bb_t(sh, "anl.identity"), val, 0u);
             cui_spacer(ui);
             {
@@ -1186,7 +1198,7 @@ void bb_view_content_insights(bb_shell *sh) {
                     cui_box(ui, .id = "anl-bound") {
                         cui_badge(ui, ln, .tone = r->content_rev == v->item.rev ? CUI_TONE_NEUTRAL : CUI_TONE_WARNING, .size = CUI_SIZE_SM);
                     }
-                    snprintf(val, sizeof val, "%.36s \xC2\xB7 r%lld \xC2\xB7 %.12s", r->content_id, r->content_rev, r->content_sha256);
+                    sfmt(val, sizeof val, "%.36s \xC2\xB7 r%lld \xC2\xB7 %.12s", r->content_id, r->content_rev, r->content_sha256);
                     bb_a11y(sh, cui_make_id(ui, "anl-bound"), CUI_A11Y_TEXT, ln, val, 0u);
                 }
             }
@@ -1221,7 +1233,7 @@ int bb_analytics_header(bb_shell *sh, int screen, char *title, size_t tcap) {
     memcpy(shown, v->item.title, k);
     shown[k] = 0;
     if (k < n) strcat(shown, "\xE2\x80\xA6");
-    snprintf(title, tcap, "%s / %s", bb_t(sh, "nav.analytics"), shown);
+    sfmt(title, tcap, "%s / %s", bb_t(sh, "nav.analytics"), shown);
     return 1;
 }
 

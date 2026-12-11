@@ -88,12 +88,12 @@ env:
   HIST_081_RUN_ID: "48646656304"
   HIST_081_SOURCE: "1aedea2cfe1d64d7645d33738071a9f616408be0"
   HIST_081_SUMS: "0554be4d5e70803d5c246f1a5ecf12be47fd984870c9161649a89c7772ce2d28 bb.director-0.8.1.zip;e96dc1e2c55f0b652fc0cfdde276fe76627ce446958611aa84b1d5fc638367ba bb.director-0.8.1.manifest.json;7b4a9df5718ae1ccea7480a5fed9a96adf7b8ed319663df72493338343e79a73 bb.director-0.8.1.manifest.json.sig"
-  #   0.8.2  NOT YET PRODUCED. The single designated producing run fills CANON_* below in a records commit; from then on every
+  #   0.8.2  PRODUCED ONCE by run 48769611455 (source 66431dfd, PH05-DS-INT02); was: NOT YET PRODUCED. The single designated producing run fills CANON_* below in a records commit; from then on every
   #          run downloads and verifies those bytes (no second production).
-  CANON_RUN_ID: ""
-  CANON_ZIP_PREFIX: ""
-  CANON_SOURCE: ""
-  CANON_SUMS: ""
+  CANON_RUN_ID: "48769611455"
+  CANON_ZIP_PREFIX: "e2aec9903598e11a"
+  CANON_SOURCE: "66431dfd444af7cd5d934b656990172f635d20de"
+  CANON_SUMS: "e2aec9903598e11a9b5a60f22cd11fb32e9c0b4bf63c73b4d54184d4fc4a9485 bb.director-0.8.2.zip;53c2c2ddf5b15fec7ce1221537f952c61fe244904bcc84fd301e4af4ca9c30db bb.director-0.8.2.manifest.json;60ae59979b3285fda9e2a3de25bf93865344402c0fc0307e3fab36d5763fe670 bb.director-0.8.2.manifest.json.sig"
 
 jobs:
   issuance-gate:

@@ -655,8 +655,16 @@ static void media_panel(bb_shell *sh, const bb_content_service *s, pub_view *v, 
             cui_text(ui, line, .size = 12.5f, .color = bb_c(sh, BB_ROLE_TEXT_MUTED));
         }
     }
-    for (i = 0; i < v->ed.nmedia; i++) {   /* selected items that are not (or no longer) among the content's assets */
-        if (!asset_by_id(v, v->ed.media[i].asset_id)) bb_status_line(sh, "circle-x", BB_ROLE_ERROR, bb_t(sh, "pub.media_gone"));
+    for (i = 0; i < v->ed.nmedia; i++) {   /* why a selected item cannot be used, in words */
+        const bb_pub_asset *a = asset_by_id(v, v->ed.media[i].asset_id);
+        if (!a) bb_status_line(sh, "circle-x", BB_ROLE_ERROR, bb_t(sh, "pub.media_gone"));
+        else if (a->av != BB_PUB_AV_VERIFIED && a->av != BB_PUB_AV_UNCHECKED) {
+            char sid[40];
+            snprintf(line, sizeof line, "%.200s: %s", a->name, bb_t(sh, bb_pub_av_key(a->av)));
+            snprintf(sid, sizeof sid, "pub-media-why-%d", i);
+            cui_box(ui, .id = sid, .width = CUI_FILL) { bb_status_line(sh, "circle-x", BB_ROLE_ERROR, line); }
+            bb_a11y(sh, cui_make_id(ui, sid), CUI_A11Y_TEXT, line, bb_pub_av_key(a->av), 0u);
+        }
     }
     cui_row(ui, .gap = 8, .wrap = true) {
         if (cui_button(ui, bb_t(sh, "pub.attach"), .variant = CUI_BUTTON_OUTLINE, .size = CUI_SIZE_SM, .icon = CUI_ICON_UPLOAD,
@@ -726,23 +734,20 @@ static void caption_panel(bb_shell *sh, pub_view *v, bool ro) {
     bb_panel_end(sh);
 }
 
+static void gated_row(bb_shell *sh, const char *id, const char *title_key, const char *why_key) {
+    cui_ctx *ui = sh->ui;
+    cui_column(ui, .width = CUI_FILL, .gap = 4, .id = id) {
+        bb_status_line(sh, "lock", BB_ROLE_TEXT_SECONDARY, bb_t(sh, title_key));
+        cui_text(ui, bb_t(sh, why_key), .size = 12.5f, .color = bb_c(sh, BB_ROLE_TEXT_MUTED), .width = CUI_FILL);
+    }
+    bb_a11y(sh, cui_make_id(ui, id), CUI_A11Y_TEXT, bb_t(sh, title_key), bb_t(sh, why_key), CUI_A11Y_DISABLED);
+}
 static void gated_panels(bb_shell *sh) {
-    bb_notice n;
     bb_panel_begin_id(sh, "pub-first-comment", bb_t(sh, "pub.first_comment"), "message-square");
-    memset(&n, 0, sizeof n);
-    n.kind = BB_NOTICE_UNAVAILABLE;
-    n.title = bb_t(sh, "pub.first_comment_off");
-    n.body = bb_t(sh, "pub.first_comment_why");
-    n.compact = true;
-    bb_capability_notice(sh, "pub-fc-notice", &n);
+    gated_row(sh, "pub-fc-gate", "pub.first_comment_off", "pub.first_comment_why");
     bb_panel_end(sh);
     bb_panel_begin_id(sh, "pub-account-time", bb_t(sh, "pub.account_time"), "calendar");
-    memset(&n, 0, sizeof n);
-    n.kind = BB_NOTICE_UNAVAILABLE;
-    n.title = bb_t(sh, "pub.account_off");
-    n.body = bb_t(sh, "pub.account_why");
-    n.compact = true;
-    bb_capability_notice(sh, "pub-acct-notice", &n);
+    gated_row(sh, "pub-acct-gate", "pub.account_off", "pub.account_why");
     bb_panel_end(sh);
 }
 
@@ -952,19 +957,28 @@ void bb_view_composer(bb_shell *sh) {
     left_w = narrow ? 300.0f : 360.0f;
     right_w = narrow ? pw - left_w - 16.0f : 340.0f;
     cui_column(ui, .width = CUI_FILL, .max_width = pw, .gap = 12, .id = "pub-page") {
-        /* identity line (accessible value: exact canonical id + rev + digest) */
-        cui_row(ui, .gap = 8, .width = CUI_FILL, .align = CUI_ALIGN_CENTER, .wrap = true, .id = "pub-identity") {
-            char line[300], k[64];
-            snprintf(k, sizeof k, "cnt.stage.%.40s", v->item.stage);
-            cui_badge(ui, bb_stage_of(v->item.stage) != BB_STAGE_UNKNOWN ? bb_t(sh, k) : v->item.stage, .tone = CUI_TONE_INFO, .size = CUI_SIZE_SM, .dot = true);
-            fill(sh, bb_t(sh, "pub.identity_line"), v->item.rev, v->draft.present ? v->draft.rev : 0, line, sizeof line);
-            cui_text(ui, v->draft.present ? line : bb_t(sh, "pub.identity_no_draft"), .size = 12.5f, .color = bb_c(sh, BB_ROLE_TEXT_MUTED));
-            if (dirty(v)) cui_badge(ui, bb_t(sh, "pub.unsaved"), .tone = CUI_TONE_WARNING, .size = CUI_SIZE_SM);
+        /* identity line (accessible value: exact canonical id + rev + digest); the page action sits beside it */
+        cui_row(ui, .gap = 8, .width = CUI_FILL, .align = CUI_ALIGN_CENTER, .wrap = true) {
+            cui_row(ui, .gap = 8, .align = CUI_ALIGN_CENTER, .wrap = true, .id = "pub-identity") {
+                char line[300], k[64];
+                snprintf(k, sizeof k, "cnt.stage.%.40s", v->item.stage);
+                cui_badge(ui, bb_stage_of(v->item.stage) != BB_STAGE_UNKNOWN ? bb_t(sh, k) : v->item.stage, .tone = CUI_TONE_INFO, .size = CUI_SIZE_SM, .dot = true);
+                fill(sh, bb_t(sh, "pub.identity_line"), v->item.rev, v->draft.present ? v->draft.rev : 0, line, sizeof line);
+                cui_text(ui, v->draft.present ? line : bb_t(sh, "pub.identity_no_draft"), .size = 12.5f, .color = bb_c(sh, BB_ROLE_TEXT_MUTED));
+                if (dirty(v)) cui_badge(ui, bb_t(sh, "pub.unsaved"), .tone = CUI_TONE_WARNING, .size = CUI_SIZE_SM);
+            }
+            {
+                char val[200];
+                snprintf(val, sizeof val, "%.36s \xC2\xB7 r%lld \xC2\xB7 %.12s \xC2\xB7 d%lld", v->item.id, v->item.rev, v->item.sha256, v->draft.present ? v->draft.rev : 0);
+                bb_a11y(sh, cui_make_id(ui, "pub-identity"), CUI_A11Y_TEXT, bb_t(sh, "pub.identity"), val, 0u);
+            }
             if (narrow) {   /* below 1300 px readiness collapses into a header badge */
+                char line[120];
                 int pass = 0;
                 for (i = 0; i < BB_PUB_CHK_COUNT; i++) if (checks[i].state == BB_PUB_R_PASS) pass++;
                 fill(sh, bb_t(sh, "pub.readiness_badge"), pass, BB_PUB_CHK_COUNT, line, sizeof line);
-                cui_badge(ui, line, .tone = ready ? CUI_TONE_SUCCESS : CUI_TONE_WARNING, .size = CUI_SIZE_SM);
+                cui_box(ui, .id = "pub-ready-badge") { cui_badge(ui, line, .tone = ready ? CUI_TONE_SUCCESS : CUI_TONE_WARNING, .size = CUI_SIZE_SM); }
+                bb_a11y(sh, cui_make_id(ui, "pub-ready-badge"), CUI_A11Y_STATUS, bb_t(sh, "pub.readiness"), line, 0u);
             }
             cui_spacer(ui);
             if (cui_button(ui, bb_t(sh, "pub.save_draft"), .variant = CUI_BUTTON_PRIMARY, .size = CUI_SIZE_SM, .icon = CUI_ICON_SAVE,
@@ -972,11 +986,6 @@ void bb_view_composer(bb_shell *sh) {
                 save_draft(sh, s, 0);
             bb_a11y(sh, 0, CUI_A11Y_BUTTON, bb_t(sh, "pub.save_draft"), ro ? bb_t(sh, lock_reason(v, s)) : "", ro ? CUI_A11Y_DISABLED : 0u);
             if (!ro && cui_shortcut(ui, CUI_MOD_PRIMARY, CUI_KEY_S)) save_draft(sh, s, 0);
-        }
-        {
-            char val[200];
-            snprintf(val, sizeof val, "%.36s \xC2\xB7 r%lld \xC2\xB7 %.12s \xC2\xB7 d%lld", v->item.id, v->item.rev, v->item.sha256, v->draft.present ? v->draft.rev : 0);
-            bb_a11y(sh, cui_make_id(ui, "pub-identity"), CUI_A11Y_TEXT, bb_t(sh, "pub.identity"), val, 0u);
         }
         banners(sh, s, v);
         cui_box(ui, .dir = CUI_ROW, .width = CUI_FILL, .gap = 16, .align = CUI_ALIGN_START, .id = "pub-body") {
@@ -1024,7 +1033,7 @@ int bb_publish_header(bb_shell *sh, int screen, char *title, size_t tcap) {
         memcpy(shown, v->item.title, k);
         shown[k] = 0;
         if (k < n) strcat(shown, "\xE2\x80\xA6");
-        snprintf(title, tcap, "%s / %s", bb_t(sh, "screen.SOC-02"), shown);
+        snprintf(title, tcap, "%s / %s", bb_t(sh, "nav.publish"), shown);   /* design: "Publishing / <title>" */
     }
     return 1;
 }
@@ -1095,9 +1104,7 @@ void bb_view_publishing(bb_shell *sh) {
     if (!v->l_loaded || v->l_frame + 1 < sh->frame_count) list_load(sh, s);
     v->l_frame = sh->frame_count;
     cui_column(ui, .width = CUI_FILL, .max_width = page_width(sh), .gap = 12, .id = "pub-list-page") {
-        bb_notice n = { .kind = BB_NOTICE_LIMITATION, .title = bb_t(sh, "pub.list_limit_title"), .body = bb_t(sh, "pub.list_limit"),
-                        .status = BBF_OK, .compact = true };
-        bb_capability_notice(sh, "pub-list-limit", &n);
+        gated_row(sh, "pub-list-limit", "pub.list_limit_title", "pub.list_limit");
         bb_panel_begin_id(sh, "pub-drafts", bb_t(sh, "pub.drafts"), "send");
         if (v->l_rc != BBF_OK) bb_status_line(sh, "circle-x", BB_ROLE_ERROR, bb_t(sh, "pub.list_failed"));
         else if (!v->nrows) {
@@ -1165,6 +1172,7 @@ int bb_publish_select(const char *asset_id) {
     return BBF_OK;
 }
 void bb_publish_attach_path(bb_shell *sh, const char *path) { attach_file(sh, bb_content_svc(), path); }
+void bb_publish_verify_now(void) { verify_selected(bb_content_svc(), PV()); }
 int bb_publish_manual_copy(bb_shell *sh) { return manual_copy(sh); }
 int bb_publish_manual_open(bb_shell *sh) { return manual_open_folder(sh); }
 int bb_publish_ready(void) { bb_pub_check c[BB_PUB_CHK_COUNT]; int r; readiness(PV(), c, &r); return r; }

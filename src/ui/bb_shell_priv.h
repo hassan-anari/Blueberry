@@ -263,6 +263,7 @@ void bb_publish_set_tags(const char *tags);
 void bb_publish_set_format(int fmt);
 int bb_publish_select(const char *asset_id);
 void bb_publish_attach_path(bb_shell *sh, const char *path);
+void bb_publish_verify_now(void);   /* "Verify files again" (the button may be scrolled out of a test's viewport) */
 int bb_publish_manual_copy(bb_shell *sh);
 int bb_publish_manual_open(bb_shell *sh);
 int bb_publish_ready(void);

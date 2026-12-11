@@ -115,6 +115,13 @@ if(BB_UI_NATIVE)
     target_compile_definitions(test_ui_calendar_lifetime PRIVATE BB_TEST_WORK_DIR="${CMAKE_BINARY_DIR}/test-work")
     target_link_libraries(test_ui_calendar_lifetime PRIVATE cui::cui bb_dep_cjson)
     set_tests_properties(test_ui_calendar_lifetime PROPERTIES TIMEOUT 600)
+    # PH07-PUB-I01 SOC-02 local Publishing workspace + SOC-03 Post Composer on the REAL C storage (no provider, no network):
+    # exact identity, media verification, caption limits, formats, persistence, stale revisions, authority / stage
+    # refusals, unavailable assets, restart recovery, manual fallback, EN/FA x dark/light snapshots
+    bb_add_test(test_ui_publish ui test_ui_publish.c)
+    target_compile_definitions(test_ui_publish PRIVATE BB_TEST_WORK_DIR="${CMAKE_BINARY_DIR}/test-work" BB_UI_EVIDENCE="${BB_UI_EVIDENCE}")
+    target_link_libraries(test_ui_publish PRIVATE cui::cui bb_dep_cjson)
+    set_tests_properties(test_ui_publish PROPERTIES TIMEOUT 600)
     if(WIN32)
       # populated PLAN-01 / PLAN-04 on the REAL Win32 window (engineering evidence: screenshots + UIA, not G-OWNER)
       set(BB_UI_WINDOW_EVIDENCE ${CMAKE_BINARY_DIR}/ui-window-w01)

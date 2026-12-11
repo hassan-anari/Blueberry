@@ -29,6 +29,11 @@
  * uninstall.unregistered.
  * Exit codes: 0 ok, 2 usage, 3 verification failed, 4 I/O or malformed state, 5 refused by policy, 6 partial (rerun). */
 #include "setup.h"
+#if defined(__GNUC__) && !defined(__clang__)
+/* diagnostic texts (why/detail buffers) are deliberately bounded: a truncated message is acceptable, an overflow is
+ * impossible (snprintf). GCC's constant-propagated -Wformat-truncation estimates are not defects here. */
+#pragma GCC diagnostic ignored "-Wformat-truncation"
+#endif
 #include "bbf/bbf_activation.h"
 #include "bbf/bbf_crypto.h"
 #include "bbf/bbf_file.h"
@@ -103,7 +108,7 @@ static int lock_install(const char *prefix, bbf_file_lock **lk, char *why, size_
     if (bbf_path_join(lock, sizeof lock, prefix, ST_LOCK_NAME) != BBF_OK) { snprintf(why, cap, "path too long"); return BBF_E_ARG; }
     if (bbf_path_is_link(lock) == 1) { snprintf(why, cap, "%s is a link: refused", ST_LOCK_NAME); return BBF_E_FORBIDDEN; }
     rc = bbf_file_lock_acquire(lock, 0, lk, &e);
-    if (rc != BBF_OK) snprintf(why, cap, "%s", rc == BBF_E_BUSY ? "another setup, a starting launcher or an in-app update holds the installation" : e.message);
+    if (rc != BBF_OK) bbf_strlcpy(why, rc == BBF_E_BUSY ? "another setup, a starting launcher or an in-app update holds the installation" : e.message, cap);
     return rc;
 }
 static int exit_for(int rc) {
@@ -550,7 +555,7 @@ static int contained(const char *dir, char *why, size_t cap) {
     memset(&e, 0, sizeof e);
     if (!bbf_exists(dir)) return 1;
     if (bbf_path_is_link(dir) == 1) { snprintf(why, cap, "%s is a link", dir); return 0; }
-    if (st_walk(dir, no_links, NULL, &e) != BBF_OK) { snprintf(why, cap, "%s", e.message); return 0; }
+    if (st_walk(dir, no_links, NULL, &e) != BBF_OK) { bbf_strlcpy(why, e.message, cap); return 0; }
     return 1;
 }
 
@@ -607,7 +612,7 @@ static int data_fence(const char *data_root, const char *prefix, const char *exp
     if (expected && !st_same_path(expected, data_root)) {
         snprintf(why, cap, "user data root %s differs from the root this installation recorded (%s)", data_root, expected); return 0;
     }
-    if (st_any_product_running(busy, sizeof busy)) { snprintf(why, cap, "%s", busy); return 0; }
+    if (st_any_product_running(busy, sizeof busy)) { bbf_strlcpy(why, busy, cap); return 0; }
     return 1;
 }
 static int remove_user_data(const char *data_root, int *kept, char *kept_names, size_t kcap) {

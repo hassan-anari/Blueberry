@@ -14,6 +14,11 @@
  * manifest names this version and platform, so a version is never classified damaged merely because its metadata came
  * from bbf_update, and a version with missing or malformed metadata is never called intact. */
 #include "setup.h"
+#if defined(__GNUC__) && !defined(__clang__)
+/* diagnostic texts (why/detail buffers) are deliberately bounded: a truncated message is acceptable, an overflow is
+ * impossible (snprintf). GCC's constant-propagated -Wformat-truncation estimates are not defects here. */
+#pragma GCC diagnostic ignored "-Wformat-truncation"
+#endif
 #include "bbf_json.h"
 #include "bbf/bbf_file.h"
 #include "bbf/bbf_platform.h"

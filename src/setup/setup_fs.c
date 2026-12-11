@@ -18,6 +18,11 @@
 #include <unistd.h>
 #endif
 #include "setup.h"
+#if defined(__GNUC__) && !defined(__clang__)
+/* diagnostic texts (why/detail buffers) are deliberately bounded: a truncated message is acceptable, an overflow is
+ * impossible (snprintf). GCC's constant-propagated -Wformat-truncation estimates are not defects here. */
+#pragma GCC diagnostic ignored "-Wformat-truncation"
+#endif
 #include "bbf/bbf_platform.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -348,7 +353,7 @@ static void canon(const char *in, char *out, size_t cap) {
             break;
         }
         cut = strrchr(tmp, '/');
-        if (!cut || cut == tmp) { snprintf(out, cap, "%s", in); break; }
+        if (!cut || cut == tmp) { bbf_strlcpy(out, in, cap); break; }
         {
             char nr[ST_PATH];
             snprintf(nr, sizeof nr, "%s%s%s", cut + 1, rest[0] ? "/" : "", rest);

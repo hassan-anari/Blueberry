@@ -12,7 +12,8 @@ on:
   push:
     # PH06-MA-I03: the dependent draft candidate branch (shared transcript contract adaptation) runs the same gates;
     # PH06-MA-INT01: the dedicated combined-integration branch runs them too
-    branches: [ph06-ma-i01-media-workflow, ph06-ma-i03-transcript-contract, ph06-ma-int01-media-final]
+    # PH06-MS-INT02: the combined Media + Subtitle product branch (the consumer is IN the tree; no throw-away merge)
+    branches: [ph06-ma-i01-media-workflow, ph06-ma-i03-transcript-contract, ph06-ma-int01-media-final, ph06-ms-int02-media-subtitle]
   workflow_dispatch:
 
 concurrency:
@@ -379,7 +380,7 @@ jobs:
         with:
           name: ma06-studio-kit
           path: ma06kit
-      - name: "MA-06 producer -> consumer handoff D1 (H06c positive interoperability; H06d R13a, H06e R14 and H06f duplicate-part negative controls) on a throw-away merge with PR #93 I04 final executable c711c85f (records 1a2712c5; 44c3b108 retired as consumer), no consumer patch (nothing of #93 is committed or pushed)"
+      - name: "MA-06 producer -> consumer handoff D1 (H06c positive interoperability; H06d R13a, H06e R14 and H06f duplicate-part negative controls) with PR #93 I04 final executable c711c85f (records 1a2712c5): the committed combined tree when c711c85f is an ancestor, else a throw-away merge, no consumer patch (nothing is pushed to #93)"
         if: always()
         env:
           STUDIO_HEAD: c711c85f8411a8ba29bded39f216017c6fab715d   # PR #93 I04 final executable (records 1a2712c5, run 48778222638)
@@ -394,8 +395,14 @@ jobs:
           if [ -e tools/ci/ma06/pr93_ma06_import.patch ]; then echo "::error::retired consumer patch present"; exit 1; fi
           cp tools/ci/ma06/CONSUMER_FINDINGS.md ev/ma06/
           git worktree add -q ../combo HEAD
-          (cd ../combo && python tools/ci/ma06_merge.py "$STUDIO_HEAD") 2>&1 | tee ev/ma06/merge.txt
-          m=${PIPESTATUS[0]}
+          if git merge-base --is-ancestor "$STUDIO_HEAD" HEAD; then
+            # PH06-MS-INT02: the accepted consumer is already part of this product tree - test the tree exactly as committed
+            echo "combined product tree: $STUDIO_HEAD is an ancestor of $(git rev-parse HEAD); no throw-away merge" | tee ev/ma06/merge.txt
+            m=0
+          else
+            (cd ../combo && python tools/ci/ma06_merge.py "$STUDIO_HEAD") 2>&1 | tee ev/ma06/merge.txt
+            m=${PIPESTATUS[0]}
+          fi
           if [ $m -ne 0 ]; then echo "::error::combined tree could not be made"; exit 1; fi
           cmake -S ../combo -B ../combo-build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBB_FETCH_DEPS=ON -DBB_BUILD_TESTS=ON \
             -DBB_ENG_MEDIA_WORKFLOW=ON -DBB_ENG_SUBTITLE_STUDIO=ON -DCMAKE_EXE_LINKER_FLAGS="-static" > ev/ma06/configure.txt 2>&1

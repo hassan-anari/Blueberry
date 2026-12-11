@@ -36,6 +36,7 @@
  *   H06e NEGATIVE control: the truncated reference recommitted to the prefix -> R14 (unreferenced_part)        (P)
  *        refusal by the consumer and by Media, nothing written, nothing composed
  *   H06f NEGATIVE control (last; storage never deletes): an intentionally duplicated source part -> R14        (P)
+ *        refusal by Media and by the consumer (MS-F2), nothing written, nothing composed
  *   A correct refusal in H06d-H06f is a passing negative control, never Media-Subtitle interoperability.
  * usage: ma_ss_handoff ROOT KIT FX PINS DIST... ; writes ROOT/ma_ss.json (+ ROOT/ma_ss_findings.json) */
 #include "bb_ui_testkit.h"
@@ -480,10 +481,22 @@ int main(int argc, char **argv) {
                     bb_ma_set_list_store(&sc2, lj.content_id, lj.transcript_id, &ids, &nids, &e);
                     bb_ma_set_list_free(ids, nids);
                     n2 = nids;
-                    rep("H06f", crc == BBF_OK && n2 == lj.nparts + 1 && rc14 == BBF_E_VERIFY && !strcmp(res.reason, "unreferenced_part") && !strcmp(res.rule, "R14") && t == NULL,
-                        "NEGATIVE control: duplicate %s of source part %s stored (%s); stored documents of this transcript %d (producer %d); transcript_ref refused "
-                        "%s/%s/%s, nothing composed (%s)", dup, lj.part[0].doc_id, bbf_status_name(crc), n2, lj.nparts, bbf_status_name(rc14), res.reason, res.rule,
-                        t ? "COMPOSED" : "ok");
+                    {   /* MS-F2: the consumer refuses the same reference over the same store (R14), nothing written */
+                        int cvr, cir, cw3 = 0, cs3 = 0, d0, p0, c0, d1, p1, c1;
+                        char cs[65] = "", cr[40] = "", key[64] = "";
+                        cvr = ref ? bb_ss_verify_ref(ref, lj.content_id, &cw3, &cs3, cs, cr) : BBF_E_STATE;
+                        H06_STATE(d0, p0, c0);
+                        cir = ref ? bb_ss_import_ref(ref) : BBF_E_STATE; settle(120);
+                        bbf_strlcpy(key, d->import_reason_key, sizeof key);
+                        bb_ss_close(); settle(30);
+                        H06_STATE(d1, p1, c1);
+                        rep("H06f", crc == BBF_OK && n2 == lj.nparts + 1 && rc14 == BBF_E_VERIFY && !strcmp(res.reason, "unreferenced_part") && !strcmp(res.rule, "R14") && t == NULL &&
+                            cvr == BBF_E_VERIFY && !strcmp(cr, "unreferenced_part") && cir != BBF_OK && strcmp(key, "ss.reason.long_gated") && d1 == d0 && p1 == p0 && c1 == c0,
+                            "NEGATIVE control: duplicate %s of source part %s stored (%s); stored documents of this transcript %d (producer %d); Media refused "
+                            "%s/%s/%s, nothing composed (%s); consumer verify %s %s; consumer import %s (%s); projects %d -> %d, documents %d -> %d, content items %d -> %d",
+                            dup, lj.part[0].doc_id, bbf_status_name(crc), n2, lj.nparts, bbf_status_name(rc14), res.reason, res.rule, t ? "COMPOSED" : "ok",
+                            bbf_status_name(cvr), cr, bbf_status_name(cir), key, p0, p1, d0, d1, c0, c1);
+                    }
                     bb_ma_tref_result_free(&res);
                     bbf_free(t);
                 }

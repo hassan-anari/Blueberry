@@ -19,7 +19,7 @@ name: phase06-subtitle-studio
 on:
   workflow_dispatch:
   push:
-    branches: [phase06/subtitle-studio]
+    branches: [phase06/subtitle-studio, ph06-ms-int02-media-subtitle]   # PH06-MS-INT02: the combined Media + Subtitle product branch
     paths:
       - "src/ui/**"
       - "src/app/**"

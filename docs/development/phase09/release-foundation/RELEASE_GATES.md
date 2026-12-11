@@ -1,4 +1,4 @@
-# Remaining release gates after PH09-REL-I01 (owner / pilot)
+# Remaining release gates after PH09-REL-I01 and PH09-REL-I02 (owner / pilot)
 
 Completed here = engineering foundations with CI evidence (see HANDOFF.md). NOT completed and NOT claimed:
 

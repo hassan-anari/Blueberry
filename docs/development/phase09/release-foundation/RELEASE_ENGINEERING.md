@@ -151,4 +151,4 @@ baseline `phase03/integration` @ `3c5b00ea` (Native 1.6.0 + Director, PH05-DS-IN
 - `distribution-inventory.v1.json`: integrated baseline, trust section, Director 0.8.2 / packs 1.0.1 / GPU runtime 0.7.0 **accepted identities (reuse only; 0.8.2 is never re-issued)**. Director, GPU, ASR, Semantic, media and model packages stay optional; the core-only gate is unchanged.
 
 ### 10.4 Verification added
-S14 (in-app update ↔ setup recovery, 12 checks) and S15 (identity, foreign receipt, link containment, wrong data root, concurrent update holding the installation, launcher wait, interrupted-update staging, trust labels, cleanup) in `install_scenarios.py`; `manifest-stable-channel` tamper variant (S3). All earlier scenarios are unchanged.
+S14 (in-app update ↔ setup recovery, 13 checks) and S15 (identity, foreign receipt, link containment, wrong data root, concurrent update holding the installation, launcher wait, interrupted-update staging, trust labels, cleanup) in `install_scenarios.py`; `manifest-stable-channel` tamper variant (S3). All earlier scenarios are unchanged.

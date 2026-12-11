@@ -1,125 +1,110 @@
-# PH09-REL-I01 — HANDOFF
+# PH09-REL-I02 — HANDOFF
 
-**Status: READY-FOR-RELEASE-FOUNDATION-ACCEPTANCE** (engineering foundation only — unsigned, not a release, not published,
-not deployed, not merged). Draft PR [#124](https://github.com/hassan-anari/Blueberry/pull/124), branch
-`phase09/release-foundation`, base `phase03/integration` @ `33631e176d03702f22b77a5499a60167804af8bd` (frozen input).
+**Status: READY-FOR-RELEASE-FINAL-ACCEPTANCE** (engineering only — unsigned, not production, not a stable release, not
+published, not deployed, not merged, no baseline promotion). Draft PR [#124](https://github.com/hassan-anari/Blueberry/pull/124),
+branch `phase09/release-foundation`. The PH09-REL-I01 handoff (foundation, 84/84 checks on `780ff3a7`) is preserved
+unchanged in [HANDOFF_I01.md](HANDOFF_I01.md). Design and per-item mapping: [RELEASE_ENGINEERING.md §10](RELEASE_ENGINEERING.md).
 
 ## Source identity
 
 | | SHA |
 |---|---|
-| Final executable source SHA (CI-verified) | `780ff3a7398ffa669c7fe82539ed95957b1bdf72` |
-| Final head | docs-only commit on top of `780ff3a7` (this HANDOFF, RELEASE_ENGINEERING §4 wording); no executable/source/workflow change after `780ff3a7`. The exact head SHA is recorded in the PR description. |
+| Frozen inputs | executable `780ff3a7398ffa669c7fe82539ed95957b1bdf72`, records `07f1d2ae7d4ff40c7eababa11a663cbfa1310a58`, baseline `phase03/integration` @ `3c5b00eab3b6940042c1a04f34f2ec0f534a8bbb` (Native 1.6.0 + Director, PH05-DS-INT03) |
+| Forward integration (merge, parents `07f1d2ae`, `3c5b00ea`) | `9ae59d65ae291fdfecdbec44a671969f304ce579` (one conflict, CMakeLists.txt, resolved additively) |
+| Fix commits | `4c5f67a4` (closure), `39ed325f` (workflow YAML quoting), `fdaa19e8` (GCC -Wformat-truncation, setup diagnostics) |
+| **Final executable source SHA (CI-verified, exact integrated candidate)** | **`fdaa19e8c922853e74aa949b8dcf2063907f0c51`** |
+| Final head | docs-only `[skip ci]` commit on top of `fdaa19e8` (this HANDOFF, HANDOFF_I01.md, RELEASE_GATES.md); recorded in the PR description |
 
-Commits on the branch (oldest first): `1f31f892` plan (checkpoint 1, [skip ci]) · `1ef049af` blueberry-setup, build identity,
-release tooling, inventory (checkpoint 2, [skip ci]) · `08ae3329` phase09-release workflow, fixtures · `694329d0` in-app
-update of the real installed build (S13) · `569d889b` GCC format-truncation fix, docs · `394cc438` licence inventory /
-sha256 listing fixes · `7d456e4c` health-probed confirmed upgrades, uninstall fence, broken-entry negative fixture ·
-`780ff3a7` **uninstall in-use fence fixed** (process scan + image-section write probe) and S5b harness assertion fix ·
-docs-only finalisation commit.
+Superseded runs (own, cancelled or failed before the fixes): `4c5f67a4` phase09-release 48843894331 (workflow YAML error),
+`39ed325f` phase09-release 48844096194 (Build A: GCC `-Werror=format-truncation` in setup_main.c; fixed in `fdaa19e8`).
 
-## CI on the final executable SHA `780ff3a7`
+## CI on `fdaa19e8` (all success, attempt 1)
 
-| Workflow | Event | Run | Conclusion |
+| Workflow | Event | Run | Result |
 |---|---|---|---|
-| phase09-release | push | [48816871378](https://github.com/hassan-anari/Blueberry/actions/runs/48816871378) (job [150095337059](https://github.com/hassan-anari/Blueberry/actions/runs/48816871378/job/150095337059)) | **success** (all 19 steps) |
-| phase03-build | pull_request | [48816881686](https://github.com/hassan-anari/Blueberry/actions/runs/48816881686) (stubs, release, debug-asserts jobs) | success |
-| phase03-win-e2e | pull_request | [48816881602](https://github.com/hassan-anari/Blueberry/actions/runs/48816881602) | success |
-| phase03-e2e | pull_request | [48816881569](https://github.com/hassan-anari/Blueberry/actions/runs/48816881569) | success |
-| server-ci | pull_request | [48816881683](https://github.com/hassan-anari/Blueberry/actions/runs/48816881683) | success |
-| contracts-v1 | pull_request / push | [48816881580](https://github.com/hassan-anari/Blueberry/actions/runs/48816881580) / [48816871440](https://github.com/hassan-anari/Blueberry/actions/runs/48816871440) | success / success |
-| qa-phase03-backend-validation | pull_request | [48816881705](https://github.com/hassan-anari/Blueberry/actions/runs/48816881705) | success |
+| **phase09-release** (Windows x64, windows-2025) | push | [48845409647](https://github.com/hassan-anari/Blueberry/actions/runs/48845409647) (job [150196305668](https://github.com/hassan-anari/Blueberry/actions/runs/48845409647/job/150196305668)) | **success, all 20 steps** |
+| phase03-build | pull_request | [48845417323](https://github.com/hassan-anari/Blueberry/actions/runs/48845417323) | success |
+| phase03-win-e2e | pull_request | [48845419542](https://github.com/hassan-anari/Blueberry/actions/runs/48845419542) | success |
+| phase03-e2e | pull_request | [48845417350](https://github.com/hassan-anari/Blueberry/actions/runs/48845417350) | success |
+| server-ci | pull_request | [48845417421](https://github.com/hassan-anari/Blueberry/actions/runs/48845417421) | success |
+| contracts-v1 | pull_request / push | [48845417373](https://github.com/hassan-anari/Blueberry/actions/runs/48845417373) / [48845409550](https://github.com/hassan-anari/Blueberry/actions/runs/48845409550) | success / success |
+| qa-phase03-backend-validation | pull_request | [48845417452](https://github.com/hassan-anari/Blueberry/actions/runs/48845417452) | success |
 
-Previous run on `7d456e4c` ([48814758840](https://github.com/hassan-anari/Blueberry/actions/runs/48814758840)) failed lifecycle S9/S10/S5b — superseded; kept as history (see S9 below).
+## Artifacts (run 48845409647, separate per AGENTS.md; expire 2027-01-10)
 
-## Artifacts (run 48816871378, attempt 1; separate artifacts per AGENTS.md; expire 2027-01-10)
-
-| Kind | Artifact | ID / URL | Artifact zip SHA-256 |
+| Kind | Artifact | ID / URL | Artifact digest |
 |---|---|---|---|
-| **Deliverable** | `blueberry-ph09-core-win64-780ff3a7398f` | 16540418302 — https://github.com/hassan-anari/Blueberry/actions/runs/48816871378/artifacts/16540418302 | `4866f8ac2c4553273fa868ec035c6d609571d6a38e867d7b97766d183557ba07` |
-| Evidence | `blueberry-ph09-evidence-1` | 16539497738 — https://github.com/hassan-anari/Blueberry/actions/runs/48816871378/artifacts/16539497738 | `4ad93b89c3875379e1fd9952797586abeb08e358c513280e65ec93bd3a9e9fff` |
-| Evidence (controlled release fixture, not a deliverable) | `blueberry-ph09-release-fixture-1` | 16540057268 — https://github.com/hassan-anari/Blueberry/actions/runs/48816871378/artifacts/16540057268 | `66a1dd187d2ae60ae6b2831c0446de49d397570e6a178a7e87ce9daea4ac9138` |
+| **Deliverable** | `blueberry-ph09-core-win64-fdaa19e8c922` | 16555398104 — https://github.com/hassan-anari/Blueberry/actions/runs/48845409647/artifacts/16555398104 | `sha256:58ef49e541b16af83bdb9d26eaaf704fc9a065e72c12984029706eb9280b71b2` |
+| Evidence | `blueberry-ph09-evidence-1` | 16555967295 — https://github.com/hassan-anari/Blueberry/actions/runs/48845409647/artifacts/16555967295 | `sha256:3f6e4d4c9594df6921f2be71020086e62c26eb3f1732e6c6b3354a27ab3207e3` |
+| Evidence (controlled test-trust release fixture, not a deliverable) | `blueberry-ph09-release-fixture-1` | 16555518025 — https://github.com/hassan-anari/Blueberry/actions/runs/48845409647/artifacts/16555518025 | `sha256:085b2757ebfc321c34a1dd646f1a5b6fe441ec1d7fe15fd67a0c6d0ca1ae6ea0` |
 
-Deliverable contents: exactly one file, `Blueberry-0.2.0-windows-x64-eng-setup.zip` (3,089,676 bytes), SHA-256
-`6cfc6422ae470629ec90a6946147c5b8aa74a29cc2133db98b861c7c62a972f9` — identical to `evidence/SHA256SUMS.txt` and
-`provenance.json`, and byte-identical between build A and build B (`reproducibility-deliverable.json`: REPRODUCIBLE).
-Inner files (`SHA256SUMS-bundle-files.txt`): `blueberry-setup.exe` `ec095e6b890939fe934b4d1cf1fc82e2cd6fd4d20291a70d75884b7a7680049f`,
-`release-manifest.json` `f0b145c4a3180febcac17303e4a3e0f98c4ce1805b645a309105c50fed19818a`,
-`payload/blueberry.exe` `6b752fc48a429376db2a1d46d01a5c98ad0c6368452da0ce95f770451113dde3`,
-`payload/blueberry-launcher.exe` `6cd261c6da9012dfad100ee122cfaa93fd3a2d8ea95b37f0f05415a9f202adb8`.
-In-app update payloads (fixture only): `Blueberry-core-windows-x64-0.2.0.zip` `6f2897bf0c8b258035984a0d438d47c051b65c18dd89de7648f10b4eef877520`,
-`Blueberry-core-windows-x64-0.2.1.zip` `dc8374d2879641c8f655d941c47c26014e30036635606c82efc8148edbe48eb4`.
-Build identity: release 0.2.0, build id `b6579b7c46b39684b`, core `0.2.0-ph02.dev`, contract 1.5.0, `signed:false`, `release:false`.
-Sizes: ZIP 3,089,676 B (goal ≤5 MiB), installed payload 9,927,692 B (goal ≤20 MiB) — goal acceptance is an owner gate.
+Deliverable: exactly one file, `Blueberry-0.2.0-windows-x64-eng-setup.zip` (3,106,005 bytes), SHA-256
+`96bf1b9fecc29edfc579e0fbe1bac08cbe13ba9555457c2352de9b2f60d539b4`, byte-identical between build A and build B
+(`reproducibility.txt`: tree rc 0, deliverable rc 0). Inner: `blueberry-setup.exe` `1063378a…7810`,
+`release-manifest.json` `a3380ef8…ac13`, `payload/blueberry.exe` `d2eb680c…b123`, `payload/blueberry-launcher.exe`
+`79296b01…50e6` (full list: evidence `SHA256SUMS-bundle-files.txt`). Update payloads (fixture only):
+`Blueberry-core-windows-x64-0.2.0.zip` `0f47bcdd…639e`, `…-0.2.1.zip` `f0be821a…62d`.
+Identity: release 0.2.0, build `b662c6f78d1d975a5`, core `0.2.0-ph02.dev`, **contract 1.6.0**, channel `engineering`,
+trust `engineering-unsigned`, `signed:false`, `release:false`, `production:false`. Build identity check
+(`build-identity.json`): A = B `b662c6f78d1d975a5`; test build T `b89bc893d48a8b2b6` (distinct); N+1 distinct.
+Sizes: ZIP 3,106,005 B (goal ≤ 5 MiB), installed payload 9,961,037 B (goal ≤ 20 MiB). Core-only gate PASS, negative
+self-test exit 1, imports system DLLs only.
 
-## Per-scope status
+## Scenario results (install_scenarios.py --gui, Windows runner clean profile): **108 PASS / 0 FAIL / 0 NOT RUN**
 
-| # | Scope item | Status | Evidence |
-|---|---|---|---|
-| 1 | Reproducible Windows x64 build | PASS | build A vs B from different paths: tree + deliverable ZIP byte-identical (`reproducibility*.json`) |
-| 2 | Core-only distribution gate | PASS | `core-only-gate.json` PASS (17 payload files); negative self-test exits 1 on injected optional files; `imports.txt` system DLLs only |
-| 3 | Build identity (release version, build id) | PASS | `--version`/`--build-info`/`blueberry-setup --version` (`version-n.txt`, `build-info-n*.json`); S1.launch.* |
-| 4 | Per-user installer over Core activation + launcher | PASS | S1 (8 checks), S2 GUI first run, HKCU entry |
-| 5 | Manifest/inventory integrity verification | PASS | S3: 15 tamper variants refused with installation unchanged; verify-only detects tamper |
-| 6 | N→N+1 upgrade with user data, health-probed trial | PASS | S7 (5 checks) + S5a/S5b automatic rollback of a failed/unconfirmed trial |
-| 7 | Interruption safety at every stage | PASS | S4: 7 fresh + 8 upgrade interruption points, each interrupted (exit 77) and completed on rerun/recover |
-| 8 | Rollback and recovery | PASS | S6 (damage detection, repair, recover current/launcher), S8 explicit rollback (one level) |
-| 9 | Uninstall (in-use fence, data kept, explicit removal) | PASS | S9 refused while running (exit 5, `stage=in_use`, nothing removed); S10–S12 |
-| 10 | Module and licence/dependency inventory | PASS (engineering inventory; legal review open) | `DISTRIBUTION_INVENTORY.md`, `license-inventory.json`, `LICENSE_INVENTORY.md` |
-| 11 | Controlled GitHub-shaped release fixture + in-app update of the real build | PASS (fixture, test-trust key, loopback; no live GitHub) | release-fixture artifact; S13 (3 checks) |
-| — | Separate deliverable/evidence artifacts; docs/procedures | PASS | three artifacts above; RELEASE_ENGINEERING.md, RELEASE_GATES.md |
+The 84 PH09-REL-I01 checks are unchanged and all pass (S1 8, S2 2, S3 16, S4 31, S5a 2, S5b 1, S6 4, S7 5, S8 4, S9 1,
+S10 3, S11 1, S12 3, S13 3). Added (24):
 
-Scope items 1–11 are the PLAN.md deliverables mapped one-to-one; CI separation and docs are cross-cutting.
-
-## Scenario results (install_scenarios.py --gui, Windows runner clean profile): 84 PASS / 0 FAIL / 0 NOT RUN
-
-| Scenario | Result |
+| Check | Covers |
 |---|---|
-| S1 fresh install, activation, per-user prefix, status, registry, launch/version/build-info/status probe | PASS (8) |
-| S2 GUI first run creates user data; fixture seeded | PASS (2) |
-| S3 tamper (15 variants) + verify-only | PASS (16) |
-| S4 interruption fresh (7 points) / upgrade (8 points) + recover discards staging | PASS (31) |
-| S5a health-probe failure rolls back; failed version not retried | PASS (2) |
-| S5b unconfirmed trial rolls back automatically (in-app path) | PASS (1) — previous FAIL was a harness truncation bug, fixed in `780ff3a7` |
-| S6 damage detection, same-version repair, recover current → previous, recover launcher | PASS (4) |
-| S7 upgrade N→N+1 health-probed/confirmed, GUI, user data, registry | PASS (5) |
-| S8 explicit rollback, data preserved, registry, one level only | PASS (4) |
-| S9 uninstall refused while the app runs | PASS (1) — previous FAIL (exit 6, versions/ removed) was a real defect, fixed in `780ff3a7` |
-| S10 uninstall from the installed copy: program files + registry removed, user data kept | PASS (3) |
-| S11 reinstall after uninstall finds kept data | PASS (1) |
-| S12 `--remove-user-data`, registry removed, idempotent | PASS (3) |
-| S13 in-app update via `bbf_update` stages the real N+1, trial confirmed by app health, data preserved | PASS (3) |
+| S3.tamper.manifest-stable-channel | trust boundary: engineering setup refuses a bundle claiming `stable` (exit 3, installation unchanged) |
+| S14 (13) in-app update ↔ setup recovery | staged pending in-app version is `intact/origin=update` in status; `recover` keeps a valid pending update; trial confirmed by the real app's health check (GUI, 12.3 s); unified status (0.2.0 origin setup, 0.2.1 origin update, both verified); `recover` never rolls back the valid in-app update; same-version install reuses it (no "repair"); launch; damage detected as `damaged`; `recover` rolls back the damaged in-app version with data intact; reinstall repairs; uninstall `--remove-user-data` removes the app-owned files incl. `update-state.json`, `packages-db-before-0.2.1.bak` and the workspace backup copies under `backups/`, while an unrelated file in the install folder and one in the data root are kept; the registry entry of another installation is left untouched |
+| S15 (10) negatives | uninstall without a receipt refused (`stage=identity`); foreign receipt refused; directory junction inside `versions/` refused (`stage=containment`, target untouched); wrong recorded data root refused (`stage=data_fence`, data intact); with the installation lock held by a concurrent update: recover/install/uninstall refused (`stage=lock`), live staging kept, launcher waits 30.1 s and starts nothing (exit 5); after release, the interrupted `0.2.1.staging` is discarded while a non-version `*.staging` is kept, and the launcher starts; engineering labels (manifest, build-info, setup) and no stable/production claim; final cleanup |
 
-### S9 defect and fix (780ff3a7)
-CI run 48814758840 on `7d456e4c`: uninstall while the app ran returned exit 6 and removed `versions/`. Cause: Windows
-10+ keeps no open file handle on a running image, so the exclusive `CreateFileW` probe succeeded, and renaming the
-parent directory of a mapped image succeeds on NTFS. Fix (`src/setup/setup_fs.c` `st_tree_in_use`): (1) process scan —
-`CreateToolhelp32Snapshot` + `QueryFullProcessImageNameW`, case-insensitive prefix match on long paths, own PID excluded;
-(2) image-section probe — open each `.exe`/`.dll` below the prefix for `FILE_WRITE_DATA` with full sharing;
-`ERROR_SHARING_VIOLATION`/`ERROR_USER_MAPPED_FILE`/`ERROR_LOCK_VIOLATION` → in use. Either refuses before anything is
-touched. Verified in run 48816871378: `setup-result action=uninstall status=refused exit=5 stage=in_use`, `versions/`
-present; after the app closed, S10 uninstall succeeded.
+Local supplement (not authoritative): Linux aarch64, zig cc, Release `-mcpu=generic`, no GUI — 98 PASS / 0 FAIL / 5 NOT
+RUN (Windows-only GUI/registry); `test_upd_update(+_pkgreg_fx)`, `test_activation`, `test_pkg_cr002_*`,
+`test_pkg_production_cr002`, `qa_cr002` 9/9. The local S14 run restores the POSIX exec bit the update ZIP does not
+carry (Windows has none); documented in the harness.
 
-## Remaining release gates (owner / pilot) — see RELEASE_GATES.md
-Production signing authority (PH02-DEC-009); Authenticode signing; signed update manifest/catalogue with production
-trust roots; live GitHub Releases channel (D03, `releases_url` still NULL); real published-release upgrade on clean
-supported Windows (D05); pilot install acceptance on physical Windows 10/11 (non-admin, AV/SmartScreen, Apps & features);
-installer UX (Start-menu shortcut, first-run, SET-05 About, in-app "Update available" wiring); distribution licence and
-rights review (PH02-DEC-007, G11); size/RAM budget acceptance (D01); hosting/commerce (G13); data-migration rollback with
-real workspaces.
+## Disposition per brief item
+
+| Item | Status |
+|---|---|
+| A — B1 unified verification / no false "damaged" | PASS (S14) |
+| A — B2 identity, containment, registry InstallLocation | PASS (S15 identity/containment, S14 registry, S10/S12) |
+| A — B3 fenced data removal, backup copies in boundary, unrelated files kept | PASS (S14, S15 data, S12) |
+| B — N1 shared coordination | PASS (S15 concurrent: setup + launcher vs. held lock) |
+| B — N2 fail-closed probes | PASS (S9 in-use; link probe refuses) — code review item: undecidable = in use |
+| B — N3 staging | PASS (S15 interrupted staging, non-version staging kept; S4.recover) |
+| B — N4 health-probe concurrency | PASS by construction (probe under the exclusive lock; refusal when the new version already runs); S4/S5a/S7 green |
+| B — N5 exact manifest bytes | PASS (setup + bbf_update read-back compare); S1/S13/S14 green |
+| B — N6 engineering/production trust | PASS (S3 stable-channel, S15 labels, S13 empty-trust refusal) |
+| C — forward integration 3c5b00ea, contract 1.6.0, identity recipe, labels, optional inventory, Director 0.8.2 reused | PASS (merge `9ae59d65`; build-identity.json; distribution-inventory.v1.json; no package produced) |
+| D — S14, negatives, Windows release CI on exact candidate | PASS (run 48845409647 on `fdaa19e8`) |
+
+## Changed owned paths outside PH09 (explicitly required by the brief, minimal, additive)
+- `src/app/launcher_main.c` (A-CORE): shared `install.lock` hold during select + start (N1).
+- `src/update/bbf_update.c` (D-PACKAGES): exclusive `install.lock` around staging/apply/LKG/prune/start cleanup; exact
+  manifest/signature persistence with read-back; `engineering` channel accepted by the test-trust library only (N1/N5/N6).
+- `src/app/main.c`: `--version`/`--build-info` report channel and trust.
 
 ## Limitations
-- Unsigned engineering build; authenticity is not established (production trust roots empty). SmartScreen/AV will flag it.
-- All lifecycle evidence is from the GitHub-hosted Windows runner (clean runner profile, one Windows image), not physical
-  owner/pilot machines. In-app update uses the fixed-seed **test** key and a loopback fixture host; no live GitHub request.
-- The in-use fence detects Blueberry processes visible to the current user; a process of another user running from the
-  per-user prefix is not expected but would only be caught by the image-section probe.
-- Evidence/fixture artifact names carry the run attempt (`-1`), not the SHA; the SHA is in `provenance.json`.
-- Artifacts expire 2027-01-10 (GitHub retention); hashes above identify the bytes.
+- Unsigned engineering build; authenticity is not established (production trust roots empty). Setup never re-decides the
+  signature of an in-app-installed version (it checks presence/form and integrity); the update manager remains the trust
+  authority.
+- The installation lock coordinates processes that use it: a launcher from before this change (kept when it was in use
+  during an upgrade) does not take it.
+- A pre-existing per-user "Blueberry" uninstall entry for another install folder is no longer overwritten; it stays until
+  that installation is uninstalled (S14 shows it left intact).
+- All lifecycle evidence is from the GitHub-hosted Windows runner, not physical owner/pilot machines; in-app update uses
+  the fixed-seed test key and a loopback fixture host.
+- QA B1–B3 / N1–N6 were taken from the brief's wording; no separate QA record for them was found on GitHub.
 
-## Reproduce
-`.github/workflows/phase09-release.yml` (push to `phase09/release-foundation`); locally on Windows: build per the
-workflow, then `python tools/release/install_scenarios.py --gui ...` as in step 15 of the workflow.
+## Remaining release gates (owner / pilot) — RELEASE_GATES.md
+Unchanged from I01: production signing authority and Authenticode; signed update manifests with production roots; live
+GitHub Releases channel; real published-release upgrade and pilot acceptance on physical Windows 10/11; installer UX;
+licence/rights review; size/RAM acceptance; hosting/commerce.
 
 ## Next action
-Owner: focused acceptance of the release foundation on PR #124 (no merge without explicit approval); then the gates above.
+Owner: focused final acceptance of the delta `07f1d2ae..fdaa19e8` on PR #124 (no merge, no promotion without explicit
+approval).

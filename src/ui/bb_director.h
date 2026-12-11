@@ -155,7 +155,9 @@ int bb_ds_poll(void *ui, void *host /* bbf_host* */, void *jobs /* bbf_jobs* */)
 int bb_ds_install_engineering(void);              /* engineering kit only: trust the TEST key and import the packages */
 int bb_ds_refresh_scenes(void);
 int bb_ds_new_scene(const char *title);           /* creates a content item + an unsaved scene and opens it */
+int bb_ds_new_scene_for(const char *content_id, const char *title);   /* BB-PRODUCT-I01: bound to that exact live item */
 int bb_ds_open_scene(const char *scene_doc_id);   /* opens the stored head */
+int bb_ds_open_scene_of(const char *scene_doc_id, const char *content_id);   /* BB-PRODUCT-I01: only if bound to that item */
 void bb_ds_orbit(float dyaw, float dpitch, float dzoom);
 void bb_ds_viewport(int w, int h);                /* drawable canvas size in DEVICE pixels (points x pixel ratio) */
 void bb_ds_view(int shot_index);                  /* -1 perspective orbit, else show that shot in the viewport */

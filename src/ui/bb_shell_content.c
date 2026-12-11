@@ -21,6 +21,7 @@
  *  - Model state is keyed by (context generation, workspace, brand): any change re-reads, nothing of another scope is
  *    kept or shown. */
 #include "bb_shell_priv.h"
+#include "bb_nav.h"
 #include "bb_content.h"
 #include "bb_content_policy.h"
 #include "bb_services.h"
@@ -1675,12 +1676,32 @@ static void restore_dialog(bb_shell *sh, const bb_content_service *s) {
     }
 }
 
-/* production modules: each entry opens the module on THIS content id when the module exists in the build; in this
- * baseline Director Studio, Subtitle Studio and the Media Library are not part of the build, so each says so */
-static void module_entries(bb_shell *sh) {
-    disabled_action(sh, "cnt.open_director", "cnt.module_not_in_build", CUI_ICON_PLAY);
-    disabled_action(sh, "cnt.open_subtitles", "cnt.module_not_in_build", CUI_ICON_TYPE);
-    disabled_action(sh, "cnt.open_media", "cnt.module_not_in_build", CUI_ICON_IMAGE);
+/* production modules (BB-PRODUCT-I01, closes W04 O-6): each entry opens its module on THIS exact content item, carried
+ * as the route's content context (?cnt=<uuid>, NAVIGATION_ROUTING.md §1); the module resolves that exact id and never
+ * another item. A module that is not part of this build says so; a deleted item opens no module. Publish is Phase 07. */
+static void module_entry(bb_shell *sh, const bb_cnt_row *it, const char *label_key, const char *icon, const char *route_id) {
+    const char *p[2];
+    char id[37];
+    bbf_error e;
+    if (!bb_nav_module_available(sh, route_id)) { disabled_action(sh, label_key, "cnt.module_not_in_build", icon); return; }
+    if (it->deleted) { disabled_action(sh, label_key, "cnt.module_item_deleted", icon); return; }
+    bbf_strlcpy(id, it->id, sizeof id);
+    if (cui_button(sh->ui, bb_t(sh, label_key), .variant = CUI_BUTTON_OUTLINE, .size = CUI_SIZE_SM, .icon = icon)) {
+        memset(&e, 0, sizeof e);
+        p[0] = id; p[1] = NULL;
+        /* DIR-03 director/:id/scene/:scene: :id is the content item (Director project key); the scene stays open */
+        bb_router_navigate_ctx(&sh->st->router, route_id, !strcmp(route_id, "DIR-03") ? p : NULL, !strcmp(route_id, "DIR-03") ? 2 : 0, id, &e);
+    }
+    bb_a11y(sh, 0, CUI_A11Y_BUTTON, bb_t(sh, label_key), id, 0u);
+}
+static void module_entries(bb_shell *sh, const bb_cnt_row *it) {
+#ifdef BB_ENG_DIRECTOR_STUDIO
+    module_entry(sh, it, "cnt.open_director", CUI_ICON_PLAY, "DIR-03");   /* engineering configuration: DIR-03 is Director's page */
+#else
+    module_entry(sh, it, "cnt.open_director", CUI_ICON_PLAY, "DIR-01");
+#endif
+    module_entry(sh, it, "cnt.open_subtitles", CUI_ICON_TYPE, "SUB-01");   /* the item's bound projects (SUB-02 per project) */
+    module_entry(sh, it, "cnt.open_media", CUI_ICON_IMAGE, "MEDIA-01");    /* the library filtered to this item */
     disabled_action(sh, "cnt.open_publish", "cnt.publish_phase", CUI_ICON_SEND);
 }
 
@@ -1913,7 +1934,7 @@ void bb_view_content(bb_shell *sh) {
         if (!v->item.deleted && bb_stage_of(v->item.stage) != BB_STAGE_UNKNOWN) {
             stage_menu(sh, s, &v->item, v->d_appr.effective ? BB_APPR_EFFECTIVE : BB_APPR_NONE, 1);
         }
-        module_entries(sh);
+        module_entries(sh, &v->item);
         disabled_action(sh, "cnt.video_editor", "cnt.v2", CUI_ICON_VIDEO);
     }
     bb_panel_end(sh);

@@ -300,6 +300,10 @@ typedef struct bb_ma_rt { struct bbf_host *host; struct bbf_jobs *jobs; struct b
  * job; the record is READY / UNSUPPORTED when the probe finishes (bb_ma_poll). Refused with BBF_E_UNAVAILABLE when the
  * exact dependencies are not OK (deps[] says which). */
 int bb_ma_import(const bb_ma_rt *rt, const char *path, char out_asset_id[37], bb_ma_dep deps[BB_MA_DEP_COUNT], bbf_error *err);
+/* BB-PRODUCT-I01: as bb_ma_import, attached to EXACTLY content_id (no new content item). The job verifies on its own
+ * handle that the item exists in the scope and is not deleted; otherwise the import fails (NOT_FOUND / FORBIDDEN / STATE)
+ * and nothing is registered. content_id NULL/"" = bb_ma_import. */
+int bb_ma_import_into(const bb_ma_rt *rt, const char *path, const char *content_id, char out_asset_id[37], bb_ma_dep deps[BB_MA_DEP_COUNT], bbf_error *err);
 /* I02 F3: bb_ma_import now returns at once with a PROVISIONAL record id (state importing); a pool job fingerprints the
  * file with real byte progress and cooperative cancel, then registers it on the job's own store handle (the registry
  * re-reads the file once more: that pass is shown as "verifying", without a percentage, and is not interruptible); the

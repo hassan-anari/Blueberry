@@ -10,6 +10,7 @@
  * disabled with the reason, never simulated. The transcript keeps its own direction; times, numbers and the timeline
  * stay left-to-right in FA. */
 #include "bb_shell_priv.h"
+#include "bb_nav.h"
 #include "bb_subtitle.h"
 #include "bb_present.h"                    /* BB-UX02 shared presentation (PR #109): paths, durations, names */
 #include "bb_ui_kit.h"                     /* BB-UX02 shared UI kit: Details, template tiles, inspector sections */
@@ -117,12 +118,12 @@ static void open_templates(bb_shell *sh, const bb_ss *d) {
     bbf_error e; const char *pv[1]; memset(&e, 0, sizeof e);
     g_sv.templates_open = 1;
     pv[0] = d->doc_id;
-    if (strcmp(bb_router_id(bb_router_current(&sh->st->router)->index), "SUB-02")) bb_router_navigate_id(&sh->st->router, "SUB-02", d->doc_id[0] ? pv : NULL, d->doc_id[0] ? 1 : 0, &e);
+    if (strcmp(bb_router_id(bb_router_current(&sh->st->router)->index), "SUB-02")) bb_nav_go(sh, "SUB-02", d->doc_id[0] ? pv : NULL, d->doc_id[0] ? 1 : 0);   /* I01: keeps ?cnt */
 }
 static void go_route(bb_shell *sh, const bb_ss *d, const char *id) {
     bbf_error e; const char *pv[1]; memset(&e, 0, sizeof e);
     pv[0] = d->doc_id;
-    bb_router_navigate_id(&sh->st->router, id, d->doc_id[0] && strcmp(id, "SUB-01") ? pv : NULL, d->doc_id[0] && strcmp(id, "SUB-01") ? 1 : 0, &e);
+    bb_nav_go(sh, id, d->doc_id[0] && strcmp(id, "SUB-01") ? pv : NULL, d->doc_id[0] && strcmp(id, "SUB-01") ? 1 : 0);   /* I01: keeps ?cnt */
 }
 
 /* ------------------------------------------------------------------ page context + header actions (I03 C, IB-5) */
@@ -301,7 +302,8 @@ static void project_card(bb_shell *sh, const bb_ss *d, const bb_ss_proj *r) {
                 }
                 if (open) {
                     bbf_error e;
-                    if (bb_ss_open(r->id) == BBF_OK) { const char *pv[1] = { r->id }; g_sv.tab = TAB_STUDIO; g_sv.templates_open = 0; bb_router_navigate_id(&sh->st->router, "SUB-02", pv, 1, &e); }
+                    (void)e;
+                    if (bb_ss_open(r->id) == BBF_OK) { const char *pv[1] = { r->id }; g_sv.tab = TAB_STUDIO; g_sv.templates_open = 0; bb_nav_go(sh, "SUB-02", pv, 1); }
                 }
             }
         }
@@ -319,9 +321,21 @@ static void projects_tab(bb_shell *sh, const bb_ss *d) {
             }
             if (d->open_reason_key[0] && d->state != BB_SS_READY)
                 cui_alert(sh->ui, bb_t(sh, "ss.open_refused"), .description = bb_t(sh, d->open_reason_key), .tone = CUI_TONE_DANGER, .icon = CUI_ICON_CIRCLE_ALERT);
-            if (!d->nproj) state_page(sh, CUI_ICON_FILE_TEXT, bb_t(sh, "ss.projects"), bb_t(sh, "ss.projects_none"), NULL, NULL);
-            else cui_box(sh->ui, .dir = CUI_GRID, .width = CUI_FILL, .gap = 14, .min_column_width = 250, .columns = 4) {
-                for (i = 0; i < d->nproj; i++) project_card(sh, d, &d->proj[i]);
+            {   /* BB-PRODUCT-I01: opened from a content item, the list is that item's bound projects only */
+                const char *cnt = bb_router_current(&sh->st->router)->cnt;
+                int shown = 0;
+                for (i = 0; i < d->nproj; i++) if (!cnt[0] || !strcmp(d->proj[i].content_id, cnt)) shown++;
+                if (!shown) state_page(sh, CUI_ICON_FILE_TEXT, bb_t(sh, "ss.projects"), bb_t(sh, cnt[0] ? "ss.ctx.none" : "ss.projects_none"), NULL, NULL);
+                else cui_box(sh->ui, .dir = CUI_GRID, .width = CUI_FILL, .gap = 14, .min_column_width = 250, .columns = 4) {
+                    for (i = 0; i < d->nproj; i++) if (!cnt[0] || !strcmp(d->proj[i].content_id, cnt)) project_card(sh, d, &d->proj[i]);
+                }
+                if (cnt[0]) {
+                    if (cui_button(sh->ui, bb_t(sh, "ss.ctx.all"), .variant = CUI_BUTTON_GHOST, .size = CUI_SIZE_SM)) {
+                        bbf_error e;
+                        bb_router_navigate_id(&sh->st->router, "SUB-01", NULL, 0, &e);
+                    }
+                    bb_a11y(sh, 0, CUI_A11Y_BUTTON, bb_t(sh, "ss.ctx.all"), "", 0u);
+                }
             }
         }
         cui_column(sh->ui, .gap = 12, .width = stack ? CUI_FILL : CUI_PX(340)) {
@@ -1015,7 +1029,8 @@ void bb_view_subtitles(bb_shell *sh) {
             g_sv.detail_tpl = -1;
             if (strcmp(id, "SUB-02")) {
                 g_sv.templates_open = 0;
-                if (bb_router_navigate_id(&sh->st->router, "SUB-02", pv, 1, &e) == BBF_OK) { loc = bb_router_current(&sh->st->router); id = bb_router_id(loc->index); g_sv.route_seen = loc->index; }
+                (void)e;
+                if (bb_nav_go(sh, "SUB-02", pv, 1) == BBF_OK) { loc = bb_router_current(&sh->st->router); id = bb_router_id(loc->index); g_sv.route_seen = loc->index; }
             }
         } else if (d->state != BB_SS_READY) g_sv.opened_doc[0] = 0;
         if (loc->index != g_sv.route_seen) {
@@ -1041,6 +1056,13 @@ void bb_view_subtitles(bb_shell *sh) {
     default: break;
     }
     page_context(sh, d);
+    if (loc->cnt[0]) {   /* BB-PRODUCT-I01: the content item this Studio page was opened for */
+        char cnt[37];
+        snprintf(cnt, sizeof cnt, "%s", loc->cnt);
+        if (bb_nav_context_bar(sh, cnt) != BB_NAV_LIVE && g_sv.tab == TAB_PROJECTS) return;
+        if (g_sv.tab != TAB_PROJECTS && d->state == BB_SS_READY && strcmp(d->content_id, cnt))
+            cui_alert(sh->ui, bb_t(sh, "ss.ctx.other_project"), .tone = CUI_TONE_WARNING, .icon = CUI_ICON_CIRCLE_ALERT);
+    }
     tab_row(sh, d);
     if (g_sv.tab == TAB_PROJECTS) projects_tab(sh, d);
     else if (g_sv.tab == TAB_STUDIO) studio_tab(sh, d);

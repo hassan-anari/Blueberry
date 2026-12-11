@@ -1140,8 +1140,37 @@ int bb_ds_open_scene(const char *id) {
     return queue_open(body, rev, sha);
 }
 
+/* BB-PRODUCT-I01: open the stored head of scene_doc_id only when it is bound to exactly content_id (a route that names a
+ * content item and a scene never opens a scene of another item); BBF_E_VERIFY when the stored binding differs */
+int bb_ds_open_scene_of(const char *id, const char *content_id) {
+    long long rev; char sha[65], cid[37], *body = NULL; bbf_error e; int st;
+    ds_init();
+    memset(&e, 0, sizeof e);
+    if (!id || !content_id || !content_id[0]) return bb_ds_open_scene(id);
+    if ((st = doc_head(id, &rev, sha, &body, cid, &e)) != BBF_OK) { g.last_status = st; cpy(g.err, sizeof g.err, e.message); return st; }
+    if (strcmp(cid, content_id)) { free(body); return g.last_status = BBF_E_VERIFY; }
+    return queue_open(body, rev, sha);
+}
+
 /* a populated starting scene on the INSTALLED canonical packs (exact versions and pack.json identities) */
-int bb_ds_new_scene(const char *title) {
+int bb_ds_new_scene(const char *title) { return bb_ds_new_scene_for(NULL, title); }
+
+/* BB-PRODUCT-I01: content_id NULL/"" = the accepted standalone path (a new content item for the scene); otherwise the
+ * scene is bound to EXACTLY that content item, which must be live in the current scope (Content Domain read): a
+ * deleted item is BBF_E_STATE, another brand's BBF_E_FORBIDDEN, an unknown one BBF_E_NOT_FOUND. No item is created
+ * in its place and no other item is chosen. */
+static int content_live(const bb_content_service *cs, const char *content_id) {
+    bbf_error e; char *j; bb_cnt_row row; int rc;
+    memset(&e, 0, sizeof e);
+    if (!bb_uuid_valid(content_id)) return BBF_E_ARG;
+    if (!(j = bb_content_get_json(cs, content_id, &e))) return e.code ? e.code : BBF_E_IO;
+    memset(&row, 0, sizeof row);
+    rc = bb_cnt_parse(j, &row) != 0 || strcmp(row.id, content_id) ? BBF_E_FORMAT : row.deleted ? BBF_E_STATE : BBF_OK;
+    bbf_free(j);
+    return rc;
+}
+
+int bb_ds_new_scene_for(const char *content_id, const char *title) {
     char mv[65] = "", md[1024] = "", av[65] = "", ad[1024] = "", ms[65], as[65], sid[37], cid[37], *s;
     const bb_content_service *cs;
     bbf_error e; size_t cap = 8192; int st;
@@ -1154,7 +1183,10 @@ int bb_ds_new_scene(const char *title) {
     if (pack_sha(md, ms) || pack_sha(ad, as)) return g.last_status = BBF_E_VERIFY;
     cs = bb_content_svc();
     if (!cs->available) return g.last_status = BBF_E_UNAVAILABLE;
-    if ((st = bb_content_create(cs, title && title[0] ? title : "Director scene", cid, &e)) != BBF_OK) { cpy(g.err, sizeof g.err, e.message); return g.last_status = st; }
+    if (content_id && content_id[0]) {
+        if ((st = content_live(cs, content_id)) != BBF_OK) return g.last_status = st;
+        cpy(cid, sizeof cid, content_id);
+    } else if ((st = bb_content_create(cs, title && title[0] ? title : "Director scene", cid, &e)) != BBF_OK) { cpy(g.err, sizeof g.err, e.message); return g.last_status = st; }
     if (bbf_uuid_v4(sid) != BBF_OK) return g.last_status = BBF_E_INTERNAL;
     if (!(s = (char *)malloc(cap))) return BBF_E_INTERNAL;
     snprintf(s, cap,

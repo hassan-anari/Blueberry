@@ -377,10 +377,10 @@ jobs:
         with:
           name: ma06-studio-kit
           path: ma06kit
-      - name: "MA-06 producer -> consumer handoff on a throw-away merge of PR #101 + PR #93 pinned 44c3b108, no consumer patch (nothing of #93 is committed or pushed)"
+      - name: "MA-06 producer -> consumer handoff (H06c positive interoperability gates D1, H06d negative control) on a throw-away merge with the CURRENT PR #93 checkpoint c711c85f (not final; 44c3b108 retired as consumer), no consumer patch (nothing of #93 is committed or pushed)"
         if: always()
         env:
-          STUDIO_HEAD: 44c3b108e8abc9f7cda06f2a90dcbdf499a6acc2
+          STUDIO_HEAD: c711c85f8411a8ba29bded39f216017c6fab715d   # PR #93 checkpoint (PH06-SS-I04 cp4, d64b27b4 + e76354bf adopted); not the final consumer
         run: |
           set +e -o pipefail
           mkdir -p ev/ma06

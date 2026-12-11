@@ -62,11 +62,49 @@ Unchanged from ADMISSION02 §3.
 
 ## C. Verification
 
-<!--VERIFY-->
+Exact executable head **`e76354bfa2bb93b651224072f1a025902db294aa`** (parent `0f2baeff`; pushed with identical SHA through
+the Git Data API). This records commit is docs only (`[skip ci]`).
+
+GitHub CI on `e76354bf` (all success, none cancelled):
+
+| Workflow | Run | Result |
+|---|---|---|
+| phase03-build (Windows x64 release, debug-asserts, stubs) | 48765675844 | success; every leg: `test_transcript_conformance` 696/0 incl. `TC-06 C model: 63/63 cases (status, reason, rule)`; release + debug-asserts: `_storage` 754/0 |
+| contracts-v1 | 48765675678 | success: `gen_transcript_conformance --check` current (63 cases, 29 rows); `validate.py` 4392/0, 14 checks, `transcript` 331/0 (reference = independent model on every case, every check R0a..R14 decides ≥ 1 case) |
+| qa-phase03-backend-validation | 48765675666 | **success**, 51 passed (`test_delta_is_exactly_the_pinned_files` with the exact `NATIVE_1_6_0` / `TRANSCRIPT_1_0` pins, `test_native_1_6_0_operation_table_is_additive`); the expected ADMISSION02 failure (48692187306) is closed |
+| server-ci (real PostgreSQL) | 48765675837 | success, 196 passed / 1 skipped; guard: `contracts/v1 = baseline 001b5419ecad + approved P-1/P-2 delta (35 files)` |
+| phase03-e2e | 48765675740 | success |
+| phase03-win-e2e | 48765675765 | success |
+| phase03-cr002-linux (dispatch; gcc ASan+UBSan and native strict control) | 48765735616 | success (both jobs) |
+
+Local (Linux aarch64, zig cc, Debug + asserts; not a release platform): full rebuild; `ctest -L "contract|interop|storage"`
+41/42 — the one failure is `test_storage_contract` timeout, the same sandbox-environment failure as ADMISSION02's
+baseline list. Independent model 63/63 (`../transcript-1.0/admission03/independent_model.out`); precedence mutants 12:
+11 refuted, 1 equivalent, 0 surviving (`precedence_mutants.out`); C negative control: swapping R12c/R12d with set-wide
+membership in TC-06 → 61/63, test FAIL (restored after).
+
+Pins re-computed independently after the push from the GitHub contents API (raw bytes at `e76354bf`): 16/16 equal to
+`NATIVE_1_6_0` + `TRANSCRIPT_1_0`. Director: three engine files at `dc6ec514` = `d5cfeb78…`, `a2d1d399…`, `bb8c944a…`;
+`director_0_8_2_engine.patch` `8f23caf4…5db` applies cleanly; patched files = `6d4f42ad`'s.
+
+Agent transition (`AGENT_PIN_TRANSITION.md`): trial merge `e76354bf` + `2cf695e0` textually clean; on it the server-ci
+guard passes (41 files), the QA guard without the union patch fails on the 6 new Agent files (fail-closed), with
+`qa_pin_agent_1_1_0_union.patch` (SHA-256 `5083aedd180acac30a5a18274f71cb4373d60950a8bd2e90f0e46736e007fa45`, applies
+to this head's QA test blob `561c967`) it passes: 36 exact pins, 64 HTTP operations = baseline + the five named;
+`validate.py` 4501/0.
 
 ## D. Not done / limits
 
-<!--LIMITS-->
+- Not done by instruction: no broad Foundation audit, no package issuance (0.8.2 not produced), no separate baseline
+  promotion, no production activation, signing, release or merge; no edit of PR #86, #93, #101, #116 or #118.
+- Independent QA review of the exact pin values (`NATIVE_1_6_0_PINS.md`) and of this closure is the remaining
+  independent act; this record does not claim it. Formal transcript admission is the owner's on Issue #79.
+- Media and Subtitle conformance against the revised fixtures is consumer work (§B); their current readers implement
+  R0..R12 only and will refuse nothing under R13/R14 until adopted. MA-06 D1 on the admission head is not run here.
+- The commitment detects accidental and naive truncation at any time; a writer that rewrites the commitment AND
+  deletes the stored parts would break transcript immutability and Content Domain writer authority (§6), which storage
+  enforces; no signature is added (none was asked, and none exists for other documents).
+- `test_storage_contract` local timeout (environment); Windows legs are the authority.
 
 ---
 

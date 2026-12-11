@@ -294,7 +294,7 @@ static int same_words(const cJSON *a, const cJSON *b) {
 /* ======================================================================================================================
  * PH06-SS-QA01/QA02 INDEPENDENT PROBE (QA-owned; not author evidence). The helpers above are copied VERBATIM from
  * tests/subtitle_studio/ss_studio_ui.c @ 82f1c41ea676 (lines 1-290) so the probe drives the shipped shell exactly as the
- * existing infrastructure does. QA01 cases (G1-G4) are reused unchanged except Q050 (QA02 adaptation: the inspector
+ * existing infrastructure does. QA01 cases (G1-G4) are reused unchanged except Q050/Q051 (QA02 adaptation: the inspector
  * tile's accessible name is now the template's DISPLAY name, the id is its value - I02 M2). QA02 adds mode "delta"
  * (G5, Media handoff consumer requirements MA-06 CF-1..CF-3, recorded as PASS or FINDING without failing). Targets:
  *   G1  R01 relocated controls driven through POINTER/KEYBOARD (author cases call bb_ss_* directly): top-bar Undo/Redo,
@@ -605,16 +605,21 @@ int main(int argc, char **argv) {
             cJSON_Delete(b); free(b0); free(b1); }
 
         /* G1 SS-06: inspector template tile, then SUB-03 card + "Use"; exact version + hash each time */
-        {   int k = find_tpl(d, "bb.karaoke"), o = find_tpl(d, "bb.outline"); int ok;
-            const char *kn = bb_rtl(g_sh) && d->tpl[k].name_fa[0] ? d->tpl[k].name_fa : d->tpl[k].name_en;
+        {   int o = find_tpl(d, "bb.outline"), k = -1, i, ok, seen = 0; const char *kn, *on;
+            /* QA02: the I02 inspector shows the pinned tile + the first 3 others (M1); take the first shown, renderable,
+             * non-pinned template other than bb.outline. Accessible name = the template's DISPLAY name (I02 M2). */
+            for (i = 0; i < d->ntpl && seen < 3; i++) if (i != d->pin_index) { seen++; if (k < 0 && i != o && bb_ss_tpl_preview_status(i) != BBF_E_UNSUPPORTED) k = i; }
+            kn = k >= 0 ? (bb_rtl(g_sh) && d->tpl[k].name_fa[0] ? d->tpl[k].name_fa : d->tpl[k].name_en) : "";
+            on = bb_rtl(g_sh) && d->tpl[o].name_fa[0] ? d->tpl[o].name_fa : d->tpl[o].name_en;
+            logf_("INFO Q050 inspector tile %d %s (%s)\n", k, k >= 0 ? d->tpl[k].id : "-", kn);
             reveal(kn);
-            ok = tk_click(g_sh, kn); settle(60);   /* QA02: the tile's accessible name is the template's display name (I02 M2) */
-            QSTEP("Q050.inspector_tile_pins_exact_template", ok && d->pin_index == k && !strcmp(d->pin_sha, d->tpl[k].sha) && !strcmp(d->pin_version, d->tpl[k].version) && d->preview_status == BBF_OK, "clicked %d pin %s", ok, d->pin_id);
+            ok = k >= 0 && tk_click(g_sh, kn); settle(60);
+            QSTEP("Q050.inspector_tile_pins_exact_template", ok && d->pin_index == k && !strcmp(d->pin_sha, d->tpl[k].sha) && !strcmp(d->pin_version, d->tpl[k].version) && d->preview_status == BBF_OK, "clicked %d pin %s want %s", ok, d->pin_id, k >= 0 ? d->tpl[k].id : "-");
+            /* QA02: SUB-03 = BB-UX02 bb_template_tile grid; selecting a tile opens its detail pane, whose primary button is "Use" */
             go(2); tk_frames(g_sh, 6);
-            {   cui_rect r; ok = tk_find_ex(g_sh, bb_t(g_sh, "ss.details"), o, 0, &r) >= 0;   /* card o of the catalog grid */
-                if (ok) { reveal(bb_t(g_sh, "ss.details")); tk_find_ex(g_sh, bb_t(g_sh, "ss.details"), o, 0, &r); tk_click_at(g_sh, r.x + r.w / 2, r.y + r.h / 2); tk_frames(g_sh, 4); }
-                else dump_tree("ss.details"); }
-            ok = ok && click("ss.use"); settle(60);
+            reveal(on); ok = tk_click(g_sh, on); tk_frames(g_sh, 6);
+            ok = ok && (reveal(bb_t(g_sh, "ss.use")), click("ss.use")); settle(60);
+            if (!ok) dump_tree("ss.use");
             QSTEP("Q051.sub03_use_in_project_pins_exact_template", ok && d->pin_index == o && !strcmp(d->pin_sha, d->tpl[o].sha) && d->preview_status == BBF_OK, "clicked %d pin %s", ok, d->pin_id);
             go(1); tk_frames(g_sh, 4);
             pick(bb_t(g_sh, "ss.active_word"), bb_t(g_sh, "ss.c_mint"), 2, accent_idx(d->active_color), 4, NULL); settle(60);

@@ -1,3 +1,32 @@
+# PH04-AB-INT02 (latest): READY-FOR-AGENT-PROMOTION
+
+Integration candidate **`0fc64ae553c135cdb354f970791a12f7d017fa24`** on `integration/ph04-agent-int02`.
+- It is the merge `08bff7d0` of the Calendar candidate `07efc78e` (promoted `d16969a0` + Calendar PLAN-02) and the
+  accepted Agent `3055ea64` (executable `5218271a`; QA05 PR #92 ACCEPTED).
+- Two commits after the merge change workflow files only.
+- Calendar is not promoted yet. Promote Calendar first (fast-forward to `07efc78e`); Agent promotion is then a
+  fast-forward too.
+
+Record: `int02/INT02.md`.
+- IP-1..IP-8 with the QA05 corrections.
+- Integration defects fixed:
+  - IP-4: PLAN-04 was offered without an identity.
+  - IP-8: a domain stage refusal was reported as "stale".
+  - The shared Windows E2E lacked the test-only TTL.
+- Negative controls; Shared UX coordination; PR dispositions.
+
+CI on the exact head:
+- phase04-m1-r01 48694913103: 12/12, including five Windows TLS runs.
+- phase04-agent-ui 48694917473, phase04-win-agent-e2e 48694922067, phase03-build 48694926364, phase03-e2e
+  48694930945, phase03-win-e2e 48694935723, phase03-w03a-calendar 48694939987, server-ci 48694890722, contracts-v1
+  48694890643: all success.
+
+Runnable ZIP: artifact 16478968983.
+
+Open obligations (INT02 §5): PH04-AG-DRAFT-PERSIST, F09 §12.1, PLAN-04 guide admission, Agent Undo, physical
+accessibility, live providers, BB-UX02 refinements. PR #81 landed through PR #103; earlier "PR #81 untouched / gated"
+lines below are historical.
+
 # PH04-AB-INT01-R03 (latest): READY-FOR-FINAL-AGENT-DELTA-ACCEPTANCE
 
 Final candidate `5218271add1539631ce7af4a57e0b601e0271ef9`. Agent drafts are bound to account + workspace + brand +

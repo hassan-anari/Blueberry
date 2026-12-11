@@ -3,11 +3,111 @@
  * empty, offline, conflict. Reference: docs/design/layouts/components/LIB-01-Component-Library-{Dark,Light}.png.
  * Text is catalog text only; there is no fixture media or fictional data. */
 #include "bb_shell_priv.h"
+#include "bb_ui_kit.h"
 #include <stdio.h>
 #include <string.h>
 
 static void section(bb_shell *sh, const char *key) {
     cui_text(sh->ui, bb_t(sh, key), .font = sh->f_semibold, .size = 14, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY));
+}
+
+/* BB-UX02 (S-11, P4/P7): the shared product kit, shown with labelled sample values so owners and QA see every
+ * component in both locales and themes. Samples are design specimens, never the user's data. */
+static void kit_specimens(bb_shell *sh) {
+    cui_ctx *ui = sh->ui;
+    static bool insp_open = true, det_open;
+    static const char *const crumbs_en[3] = { "Spring launch reel", "Director", "Scene 2" };
+    static const char *const traits[2] = { "Highlights the spoken word", "Large, centred lines" };
+    char meta[128], when[64], num[32];   /* 31 + 3 + 63 + NUL fits: no -Wformat-truncation */
+    bb_panel_begin(sh, bb_t(sh, "kit.showcase"), "layers");
+    cui_badge(ui, bb_t(sh, "kit.specimen"), .tone = CUI_TONE_WARNING, .icon = CUI_ICON_INFO);
+    bb_breadcrumb(sh, "kit-crumb", crumbs_en, 3);
+    {
+        bb_notice a = { .kind = BB_NOTICE_UNAVAILABLE, .title = bb_t(sh, "status.not_implemented"),
+                        .body = bb_t(sh, "status.not_implemented.action"), .status = BBF_E_NOT_IMPLEMENTED };
+        bb_notice b = { .kind = BB_NOTICE_PROBLEM, .title = bb_t(sh, "status.interrupted"), .body = bb_t(sh, "status.interrupted.action"),
+                        .action = bb_t(sh, "kit.retry"), .action_icon = CUI_ICON_REFRESH_CW, .status = BBF_E_INTERRUPTED };
+        cui_row(ui, .width = CUI_FILL, .gap = 12, .align = CUI_ALIGN_START) {
+            cui_column(ui, .width = CUI_GROW(1)) bb_capability_notice(sh, "kit-n1", &a);
+            cui_column(ui, .width = CUI_GROW(1)) bb_capability_notice(sh, "kit-n2", &b);
+        }
+    }
+    bb_fmt_bytes(sh->st->locale, sh->st->digits, 1840000000ULL, num, sizeof num);
+    bb_fmt_datetime(sh->st->locale, sh->st->digits, sh->st->calendar_jalali ? BB_CAL_JALALI : BB_CAL_GREGORIAN, 1765356000LL,
+                    1765356000LL + 3 * 86400, 210, 0, when, sizeof when);
+    snprintf(meta, sizeof meta, "%s \xC2\xB7 %s", num, when);
+    bb_thumb_grid_begin(sh, "kit-grid", 200);
+    {
+        bb_thumb t1 = { .kind = BB_THUMB_VIDEO, .aspect = BB_ASPECT_9_16, .title = "\xD9\x85\xD8\xB5\xD8\xA7\xD8\xAD\xD8\xA8\xD9\x87 interview (1).mp4",
+                        .subtitle = meta, .duration_ms = 83000, .badge = bb_t(sh, "health.ok"), .badge_tone = BB_TONE_SUCCESS, .width = 200 };
+        bb_thumb t2 = { .kind = BB_THUMB_AUDIO, .aspect = BB_ASPECT_9_16, .title = "Voice-over take 3.wav", .subtitle = meta,
+                        .duration_ms = 3723000, .width = 200, .selected = true };
+        bb_thumb t3 = { .kind = BB_THUMB_IMAGE, .aspect = BB_ASPECT_9_16, .title = "", .subtitle = meta, .duration_ms = -1,
+                        .badge = bb_t(sh, "status.interrupted"), .badge_tone = BB_TONE_WARNING, .width = 200 };
+        bb_template_tile_opts tp = { .name = "Karaoke Bold", .traits = traits, .ntraits = 2, .in_use = true, .width = 200 };
+        char untitled[64];
+        bb_display_name(sh->st->locale, BB_NAME_ASSET, t3.title, untitled, sizeof untitled);
+        t3.title = untitled;
+        bb_thumb_tile(sh, "kit-t1", &t1);
+        bb_thumb_tile(sh, "kit-t2", &t2);
+        bb_thumb_tile(sh, "kit-t3", &t3);
+        bb_template_tile(sh, "kit-tpl", &tp);
+    }
+    bb_thumb_grid_end(sh);
+    cui_row(ui, .width = CUI_FILL, .gap = 12, .align = CUI_ALIGN_START) {
+        cui_column(ui, .width = CUI_PX(340)) {
+            if (bb_inspector_section_begin(sh, bb_t(sh, "kit.inspector"), "sliders-horizontal", &insp_open)) {
+                char d[32];
+                bb_fmt_duration(sh->st->locale, sh->st->digits, 2900, BB_DUR_PRECISE, d, sizeof d);
+                bb_inspector_fact(sh, bb_t(sh, "kit.fact_name"), "Spring launch reel");
+                bb_inspector_fact(sh, bb_t(sh, "kit.fact_timing"), d);
+                if (bb_details_begin(sh, "kit-det", &det_open)) {
+                    bb_details_row(sh, "ID", "76af5fd2-928b-4b10-aeab-2735789fc24e");
+                    bb_details_status(sh, BBF_E_INTERRUPTED);
+                    bb_details_end(sh);
+                }
+            }
+            bb_inspector_section_end(sh);
+        }
+        cui_column(ui, .width = CUI_FILL, .gap = 6) {
+            bb_tl_view v = { 0, 12000, 560.0f };
+            bb_tl_block b[4] = { { 0, 1800, "Hey there", 0, false }, { 2100, 4600, "\xD8\xB3\xD9\x84\xD8\xA7\xD9\x85", 0, true },
+                                 { 5200, 8000, "Today we", 0, false }, { 8400, 11500, "launch", 0, false } };
+            cui_text(ui, bb_t(sh, "kit.timeline"), .font = sh->f_medium, .size = 13, .color = bb_c(sh, BB_ROLE_TEXT));
+            bb_timeline_ruler(sh, &v);
+            bb_timeline_track(sh, "kit-track", &v, b, 4, 30.0f);
+        }
+    }
+    /* S-07: editor canvas + inspector pane (column >= 1366 px, side sheet below) and flexible board columns */
+    cui_text(ui, bb_t(sh, "kit.editor_layout"), .font = sh->f_medium, .size = 13, .color = bb_c(sh, BB_ROLE_TEXT));
+    cui_row(ui, .width = CUI_FILL, .gap = 12, .align = CUI_ALIGN_START, .id = "kit-editor") {
+        cui_box(ui, .width = CUI_FILL, .height = CUI_PX(200), .radius = 10, .bg = bb_c(sh, BB_ROLE_BACKGROUND),
+                .border = 1, .border_color = bb_c(sh, BB_ROLE_BORDER), .align = CUI_ALIGN_CENTER, .justify = CUI_JUSTIFY_CENTER) {
+            cui_text(ui, bb_t(sh, "kit.canvas"), .size = 13, .color = bb_c(sh, BB_ROLE_TEXT_MUTED));
+        }
+        if (bb_inspector_pane_begin(sh, "kit-pane", bb_t(sh, "kit.inspector"), 300.0f)) {
+            static bool pane_sec = true;
+            if (bb_inspector_section_begin(sh, bb_t(sh, "kit.fact_name"), "sliders-horizontal", &pane_sec))
+                bb_inspector_fact(sh, bb_t(sh, "kit.fact_name"), "Spring launch reel");
+            bb_inspector_section_end(sh);
+        }
+        bb_inspector_pane_end(sh);
+    }
+    {
+        static const char *const cols[5] = { "home.stage_ideas", "home.stage_scripting", "home.stage_filming", "home.stage_editing", "home.stage_scheduled" };
+        bb_board_layout l = bb_board_measure((float)sh->width - 360.0f, 5, 12.0f);
+        int i;
+        cui_text(ui, bb_t(sh, "kit.board_layout"), .font = sh->f_medium, .size = 13, .color = bb_c(sh, BB_ROLE_TEXT));
+        bb_board_begin(sh, "kit-board", &l, 12.0f);
+        for (i = 0; i < 5; i++) {
+            bb_board_column_begin(sh, i, &l);
+            cui_text(ui, bb_t(sh, cols[i]), .font = sh->f_semibold, .size = 13, .color = bb_c(sh, BB_ROLE_TEXT));
+            cui_box(ui, .width = CUI_FILL, .height = CUI_PX(56), .radius = 8, .border = 1, .border_color = bb_c(sh, BB_ROLE_BORDER)) {}
+            bb_board_column_end(sh);
+        }
+        bb_board_end(sh);
+    }
+    bb_panel_end(sh);
 }
 
 void bb_view_showcase(bb_shell *sh) {
@@ -125,4 +225,5 @@ void bb_view_showcase(bb_shell *sh) {
         if (check && v->path[0]) v->path_verdict = bb_path_classify(v->path, NULL);
     }
     bb_panel_end(sh);
+    kit_specimens(sh);
 }

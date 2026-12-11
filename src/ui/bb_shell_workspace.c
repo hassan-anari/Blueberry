@@ -11,6 +11,7 @@
  *    no fake workspace, no hardcoded sign-in, no synthetic "synced", no automatic upload. Local work needs neither an
  *    account nor a network. */
 #include "bb_shell_priv.h"
+#include "bb_ui_kit.h"
 #include "bb_workspace.h"
 #include "bb_services.h"
 #include <stdio.h>
@@ -59,7 +60,7 @@ static struct bb_ws_view *V(bb_shell *sh) {
 }
 
 static void err_text(bb_shell *sh, const char *key, const bbf_error *e, char *out, size_t cap) {
-    if (e && e->code) snprintf(out, cap, "%s (%s)", bb_t(sh, key), bbf_status_name(e->code));
+    if (e && e->code) snprintf(out, cap, "%s. %s", bb_t(sh, key), bb_status_text(sh->st->locale, e->code));   /* S-01: no codes */
     else snprintf(out, cap, "%s", bb_t(sh, key));
 }
 
@@ -120,20 +121,21 @@ static const bb_brand_row *brand_of(bb_shell *sh, const char *id) {
     return NULL;
 }
 
-/* display name of the open workspace: its listed name; the short id when only the context is known (honest) */
+/* display name of the open workspace: its listed name; a localized "Untitled workspace" otherwise (BB-UX02 S-02:
+ * identifiers are never display names; the id stays available in the workspace chooser details) */
 static void open_ws_label(bb_shell *sh, char *out, size_t cap) {
     const bb_ws_service *s = bb_services_ws();
     const bb_ws_row *r = row_of(sh, s->open_ws);
     if (!*s->open_ws) snprintf(out, cap, "%s", bb_t(sh, "ws.none_open"));
     else if (r && *r->name) snprintf(out, cap, "%s", r->name);
-    else snprintf(out, cap, "%s %.8s", bb_t(sh, "shell.workspace"), s->open_ws);
+    else bb_display_name(sh->st->locale, BB_NAME_WORKSPACE, NULL, out, cap);   /* S-02: never the id */
 }
 static void open_brand_label(bb_shell *sh, char *out, size_t cap) {
     const bb_ws_service *s = bb_services_ws();
     const bb_brand_row *b = brand_of(sh, s->open_brand);
     if (!*s->open_brand) out[0] = 0;
     else if (b && *b->name) snprintf(out, cap, "%s", b->name);
-    else snprintf(out, cap, "%s %.8s", bb_t(sh, "ws.brand"), s->open_brand);
+    else bb_display_name(sh->st->locale, BB_NAME_BRAND, NULL, out, cap);   /* S-02: never the id */
 }
 
 static int account_state(void) {
@@ -798,6 +800,60 @@ static void continue_local(bb_shell *sh) {
     }
 }
 
+/* BB-UX02 (AUTH-01-1 / AUTH-02-1): the approved split layout for the pre-workspace pages. The identity panel (product
+ * identity from assets/ui/identity.json, what works without an account, language) sits beside the existing action
+ * column, whose content and order are unchanged (re-ordering is owner proposal UX-P01, not adopted here). The pair is
+ * capped at BB_FORM_MAX_WIDTH and centred, so wide windows no longer strand a narrow column. Below 1100 px of room the
+ * identity panel stacks above the actions. */
+static void auth_frame_begin(bb_shell *sh) {
+    cui_ctx *ui = sh->ui;
+    float room = (float)sh->width - (sh->st->sidebar_collapsed ? 68.0f : 252.0f);
+    int split = room >= 1100.0f;
+    static const char *const benefits[3] = { "auth.benefit_local", "auth.benefit_sync", "auth.benefit_private" };
+    static const char *const icons[3] = { "hard-drive", "cloud-sync", "shield" };
+    int i;
+    cui_row_begin(ui, &(cui_box){ .width = CUI_FILL, .justify = CUI_JUSTIFY_CENTER });
+    cui_box_begin(ui, &(cui_box){ .width = CUI_FILL, .max_width = BB_FORM_MAX_WIDTH, .gap = 24, .align = CUI_ALIGN_START,
+                                   .dir = split ? CUI_ROW : CUI_COLUMN });
+    cui_column(ui, .width = split ? CUI_GROW(1) : CUI_FILL, .pad = 28, .gap = 16, .radius = 12, .border = 1,
+               .border_color = bb_c(sh, BB_ROLE_BORDER), .bg = bb_c(sh, BB_ROLE_SURFACE), .min_height = split ? 520.0f : 0.0f) {
+        cui_text(ui, bb_identity_name(sh->st->locale), .font = sh->f_semibold, .size = 26, .color = bb_c(sh, BB_ROLE_TEXT));
+        cui_text(ui, bb_identity_tagline(sh->st->locale), .size = 15, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY), .width = CUI_FILL);
+        cui_separator(ui);
+        for (i = 0; i < 3; i++) {
+            char k[48];
+            cui_row(ui, .width = CUI_FILL, .gap = 12, .align = CUI_ALIGN_START) {
+                bb_icon(sh, icons[i], 20, bb_c(sh, BB_ROLE_ACCENT));
+                cui_column(ui, .width = CUI_FILL, .gap = 2) {
+                    snprintf(k, sizeof k, "%s.title", benefits[i]);
+                    cui_text(ui, bb_t(sh, k), .font = sh->f_medium, .size = 14, .color = bb_c(sh, BB_ROLE_TEXT));
+                    snprintf(k, sizeof k, "%s.body", benefits[i]);
+                    cui_text(ui, bb_t(sh, k), .size = 13, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY), .width = CUI_FILL);
+                }
+            }
+        }
+        cui_spacer(ui);
+        cui_row(ui, .width = CUI_FILL, .gap = 10, .align = CUI_ALIGN_CENTER) {
+            const char *langs[2] = { "English", "\xD9\x81\xD8\xA7\xD8\xB1\xD8\xB3\xDB\x8C" };   /* autonyms */
+            int li = sh->st->locale == BBF_LOCALE_FA, before = li;
+            bb_icon(sh, "languages", 16, bb_c(sh, BB_ROLE_TEXT_SECONDARY));
+            cui_segmented(ui, "auth-lang", langs, 2, &li, .size = CUI_SIZE_SM);
+            if (li != before) bb_ui_state_set_locale(sh->st, li ? BBF_LOCALE_FA : BBF_LOCALE_EN);   /* route + context kept */
+            cui_spacer(ui);
+            if (cui_button(ui, bb_t(sh, "auth.appearance"), .variant = CUI_BUTTON_GHOST, .size = CUI_SIZE_SM, .icon = CUI_ICON_PALETTE)) {
+                bbf_error e;
+                bb_router_navigate_id(&sh->st->router, "SET-01", NULL, 0, &e);
+            }
+        }
+    }
+    cui_column_begin(ui, &(cui_box){ .width = split ? CUI_GROW(1) : CUI_FILL, .gap = 16 });
+}
+static void auth_frame_end(bb_shell *sh) {
+    cui_box_end(sh->ui);   /* action column */
+    cui_box_end(sh->ui);   /* split */
+    cui_box_end(sh->ui);   /* centring row */
+}
+
 void bb_view_account(bb_shell *sh) {
     cui_ctx *ui = sh->ui;
     struct bb_ws_view *v = V(sh);
@@ -805,7 +861,8 @@ void bb_view_account(bb_shell *sh) {
     int st = account_state();
     bb_account_info info;
     fixture_badge(sh, a->fixture);
-    cui_column(ui, .width = CUI_FILL, .max_width = 560, .gap = 16) {
+    auth_frame_begin(sh);
+    cui_column(ui, .width = CUI_FILL, .gap = 16) {
         bb_panel_begin_id(sh, "acct-card", bb_t(sh, "acct.title"), "circle-user");
         if (st == BB_ACCT_UNAVAILABLE) {
             bb_status_line(sh, "cloud-off", BB_ROLE_TEXT_MUTED, bb_t(sh, a->why_key ? a->why_key : "acct.not_in_build"));
@@ -872,6 +929,7 @@ void bb_view_account(bb_shell *sh) {
         continue_local(sh);
         bb_panel_end(sh);
     }
+    auth_frame_end(sh);
     if (st != BB_ACCT_SIGNED_IN) v->signout_confirm = false;
     else {   /* signed in: the sign-in / registration entries are done, not drafts a switch would lose */
         v->email[0] = 0;
@@ -902,7 +960,8 @@ void bb_view_recovery(bb_shell *sh) {
     const bb_account_service *a = bb_services_account();
     int st = account_state();
     fixture_badge(sh, a->fixture);
-    cui_column(ui, .width = CUI_FILL, .max_width = 560, .gap = 16) {
+    auth_frame_begin(sh);
+    cui_column(ui, .width = CUI_FILL, .gap = 16) {
         bb_panel_begin_id(sh, "acct-recovery", bb_t(sh, "acct.recovery_title"), "key-round");
         if (st == BB_ACCT_EXPIRED) bb_status_line(sh, "clock", BB_ROLE_WARNING, bb_t(sh, "acct.expired"));
         if (!a->recover) {
@@ -935,4 +994,5 @@ void bb_view_recovery(bb_shell *sh) {
         continue_local(sh);
         bb_panel_end(sh);
     }
+    auth_frame_end(sh);
 }

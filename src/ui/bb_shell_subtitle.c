@@ -595,13 +595,20 @@ static void tpl_tile(bb_shell *sh, const bb_ss *d, int i) {
     const bb_ss_tpl *t = &d->tpl[i]; int pinned = d->pin_index == i; tpv_paint p; bool hit;
     p.tex = bb_ss_tpl_preview(i); p.bg = CUI_RGB(0x1d2026);
     cui_id_scope(sh->ui, t->id) {
+        /* QD-1: the card is the ONLY interactive node of the tile. The sample frame is a plain (non-interactive) box +
+         * image: the I02 cui_canvas_ex frame was always interactive (CUI_IF_DRAG), so the pointer's hit-test resolved a
+         * click at the tile's centre to the frame and the card never saw it (QA02 Q050). Keyboard: the card is focusable
+         * (Tab, Enter/Space). The accessible node is annotated by the card's own id, never id 0 (= last widget). */
+        cui_id card = cui_make_id(sh->ui, "tile");
         hit = cui_card_begin(sh->ui, &(cui_card_opts){ .id = "tile", .width = CUI_FILL, .pad = 6, .gap = 6, .hoverable = true, .selected = pinned });
-        cui_canvas_ex(sh->ui, "frame", CUI_FILL, CUI_PX(118), tpv_fn, &p, sizeof p, &(cui_canvas_opts){ 0 });
+        cui_box(sh->ui, .width = CUI_FILL, .height = CUI_PX(118), .radius = 8, .clip = true, .bg = p.bg) {
+            if (p.tex) cui_image(sh->ui, (cui_texture)p.tex, .width = CUI_FILL, .height = CUI_FILL, .radius = 8);
+        }
         cui_text(sh->ui, tpl_name(sh, t), .font = sh->f_medium, .size = 12.5f, .color = bb_c(sh, BB_ROLE_TEXT), .width = CUI_FILL);   /* wraps: never cut */
         if (bb_ss_tpl_preview_status(i) == BBF_E_UNSUPPORTED) cui_text(sh->ui, bb_t(sh, "ss.tpl_unsupported"), .size = 11.5f, .color = bb_c(sh, BB_ROLE_TEXT_MUTED), .width = CUI_FILL);
         cui_card_end(sh->ui);
-        if (hit) bb_ss_set_template(i);
-        bb_a11y(sh, 0, CUI_A11Y_BUTTON, tpl_name(sh, t), t->id, pinned ? CUI_A11Y_SELECTED : 0);
+        if (hit) bb_ss_set_template(i);   /* exactly the template this tile displays (index i of the verified catalog) */
+        bb_a11y(sh, card, CUI_A11Y_BUTTON, tpl_name(sh, t), t->id, pinned ? CUI_A11Y_SELECTED : 0);
     }
 }
 static void pin_status(bb_shell *sh, const bb_ss *d) {

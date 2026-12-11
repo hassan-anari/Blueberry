@@ -43,6 +43,8 @@ typedef struct pub_view {
     int nassets, assets_total, assets_rc;
     bb_pub_draft draft;
     int draft_rc;
+    bb_pub_draft_ref dups[BB_PUB_DUP_MAX];   /* QA-M1: the live drafts when there is more than one */
+    int ndups;
     bb_hist_row hist[BB_HIST_MAX];
     int nhist, hist_total, hist_rc;
     /* editor: ed is what the user sees; base_f the draft head it started from (edit_rev 0: no draft yet) */
@@ -110,6 +112,13 @@ static const char *err_key(int code, const char *message) {
     if (code == BBF_E_FORBIDDEN && message && strstr(message, "permission_unknown")) return "pub.err.authority_unknown";
     if (code == BBF_E_STATE && message && strstr(message, "publication_active")) return "pub.err.publication_active";
     if (code == BBF_E_STATE && message && strstr(message, "published_content_protected")) return "pub.err.published";
+    /* PH07-PUB-I02: the storage publication boundary (bb_stg_policy.h) in plain words */
+    if (message && strstr(message, "publication_local_only")) return "pub.ro.linked";
+    if (message && strstr(message, "publication_local_dependency")) return "pub.err.local_dependency";
+    if (message && strstr(message, "publication_draft_exists")) return "pub.created_elsewhere";
+    if (message && strstr(message, "publication_content_deleted")) return "pub.ro.deleted";
+    if (message && (strstr(message, "publication_content_missing") || strstr(message, "publication_content_scope"))) return "pub.err.not_found";
+    if (message && strstr(message, "publication_asset_binding")) return "pub.err.binding";
     switch (code) {
     case BBF_E_CONFLICT: return "pub.err.stale";
     case BBF_E_STATE: return "pub.err.state";
@@ -197,7 +206,15 @@ static void load(bb_shell *sh, const bb_content_service *s, const char *id, int 
     /* the draft */
     memset(&e, 0, sizeof e);
     if (!(j = bb_pub_doc_list_json(s, &e))) v->draft_rc = e.code ? e.code : BBF_E_IO;
-    else { v->draft_rc = bb_pub_draft_find(j, id, &v->draft) == 0 ? BBF_OK : BBF_E_FORMAT; bbf_free(j); }
+    else {
+        v->draft_rc = bb_pub_draft_find(j, id, &v->draft) == 0 ? BBF_OK : BBF_E_FORMAT;
+        v->ndups = 0;
+        if (v->draft.live_count > 1) {   /* QA-M1: listed for the user's choice, never resolved silently */
+            int n = bb_pub_drafts_of(j, id, v->dups, BB_PUB_DUP_MAX);
+            v->ndups = n < 0 ? 0 : n;
+        }
+        bbf_free(j);
+    }
     if (v->draft.present) {
         memset(&e, 0, sizeof e);
         if (!(j = bb_content_history_json(s, "document", v->draft.id, &e))) v->hist_rc = e.code ? e.code : BBF_E_IO;
@@ -336,6 +353,27 @@ static int save_draft(bb_shell *sh, const bb_content_service *s, int confirmed) 
     return rc;
 }
 
+/* QA-M1: the user keeps one of several live drafts; the others are deleted at their exact revisions, in one transaction */
+static int keep_draft(bb_shell *sh, const bb_content_service *s, int idx) {
+    pub_view *v = PV();
+    bbf_error e;
+    int rc;
+    memset(&e, 0, sizeof e);
+    if (idx < 0 || idx >= v->ndups || v->ndups < 2 || v->draft.live_count != v->ndups) { refuse(sh, BBF_E_ARG, "pub.dup.too_many"); return v->save_rc; }
+    rc = bb_pub_draft_resolve(s, v->id, v->dups[idx].id, v->dups, v->ndups, &e);
+    if (rc != BBF_OK) {
+        if (rc == BBF_E_CONFLICT) refuse(sh, rc, "pub.dup.refused");
+        else { v->save_rc = rc; v->refusals++; say(sh, "pub.save_refused", &e, v->msg, sizeof v->msg); }
+        load(sh, s, v->id, 0);
+        return rc;
+    }
+    v->l_loaded = 0;
+    load(sh, s, v->id, 0);
+    snprintf(v->msg, sizeof v->msg, "%s", bb_t(sh, "pub.dup.resolved"));
+    v->save_rc = BBF_OK;
+    return BBF_OK;
+}
+
 static void autosave_tick(bb_shell *sh, const bb_content_service *s) {
     pub_view *v = PV();
     bbf_error e;
@@ -461,18 +499,18 @@ static void attach_file(bb_shell *sh, const bb_content_service *s, const char *p
     pub_view *v = PV();
     bbf_error e;
     char id[37];
-    int media = bb_pub_media_of_name(path), rc;
+    int media = bb_pub_media_of_name(path), rc, existing = 0;
     memset(&e, 0, sizeof e);
     if (media == BB_PUB_MEDIA_OTHER) { refuse(sh, BBF_E_ARG, "pub.attach_unsupported"); return; }
-    rc = bb_pub_attach_export(s, v->id, media == BB_PUB_MEDIA_VIDEO ? "video" : "image", path, id, &e);
+    rc = bb_pub_attach_export(s, v->id, media == BB_PUB_MEDIA_VIDEO ? "video" : "image", path, id, &existing, &e);
     if (rc != BBF_OK) { v->save_rc = rc; v->refusals++; say(sh, "pub.attach_failed", &e, v->msg, sizeof v->msg); return; }
-    v->attaches++;
+    if (!existing) v->attaches++;
     load(sh, s, v->id, 1);
     {
         bb_pub_asset *a = asset_by_id(v, id);
         if (a) select_asset(s, v, a);
     }
-    snprintf(v->msg, sizeof v->msg, "%s", bb_t(sh, "pub.attached"));
+    snprintf(v->msg, sizeof v->msg, "%s", bb_t(sh, existing ? "pub.attached_existing" : "pub.attached"));
     v->save_rc = BBF_OK;
 }
 
@@ -546,6 +584,26 @@ static void ensure_texture(bb_shell *sh, pub_view *v) {
     }
 }
 
+/* PUB-F01: the published text as paragraphs (split at line breaks, bytes unchanged), each its own cui_text with
+ * CUI_DIRECTION_AUTO, i.e. CUI's first-strong rule (UAX #9 P2/P3) applied PER PARAGRAPH: a Persian line is RTL, the next
+ * English or hashtag line LTR, whatever the UI locale. An empty paragraph keeps its blank line. The logical text, the
+ * saved draft and the clipboard text (bb_pub_publish_text) are not touched. */
+static void preview_text(bb_shell *sh, const char *id, const char *text, float size, cui_color color) {
+    cui_ctx *ui = sh->ui;
+    bb_pub_para pp[40];
+    int n = bb_pub_paragraphs(text, pp, 40), i;
+    cui_column(ui, .width = CUI_FILL, .gap = 0, .id = id) {
+        for (i = 0; i < n; i++) {
+            char line[420];
+            int len = pp[i].len < (int)sizeof line - 1 ? pp[i].len : (int)sizeof line - 1;
+            memcpy(line, text + pp[i].off, (size_t)len);
+            line[len] = 0;
+            if (!len) { cui_box(ui, .width = CUI_FILL, .height = CUI_PX(size * 0.6f)) {} continue; }
+            cui_text(ui, line, .size = size, .color = color, .direction = CUI_DIRECTION_AUTO, .width = CUI_FILL);
+        }
+    }
+}
+
 static void preview(bb_shell *sh, pub_view *v, float colw) {
     cui_ctx *ui = sh->ui;
     float fw = colw - 80.0f, fh;
@@ -562,11 +620,11 @@ static void preview(bb_shell *sh, pub_view *v, float colw) {
         long c = 0;
         while (k < n && c < 125) { if (((unsigned char)text[k] & 0xC0) != 0x80) c++; k++; }
         while (k < n && ((unsigned char)text[k] & 0xC0) == 0x80) k++;
-        if (k > sizeof excerpt - 8) k = sizeof excerpt - 8;
+        if (k > sizeof excerpt - 8) { k = sizeof excerpt - 8; while (k > 0 && ((unsigned char)text[k] & 0xC0) == 0x80) k--; }
         memcpy(excerpt, text ? text : "", k);
         excerpt[k] = 0;
         if (k < n) strcat(excerpt, "\xE2\x80\xA6");
-        for (k = 0; excerpt[k]; k++) if (excerpt[k] == '\n') excerpt[k] = ' ';
+        /* PUB-F01: line breaks are kept; preview_text() lays out each paragraph with its own first-strong direction */
     }
     bbf_free(text);
     cui_column(ui, .width = CUI_FILL, .align = CUI_ALIGN_CENTER, .gap = 8, .pad_y = 8, .id = "pub-preview") {
@@ -598,7 +656,7 @@ static void preview(bb_shell *sh, pub_view *v, float colw) {
                     }
                     if (portrait && excerpt[0])
                         cui_box(ui, .width = CUI_FILL, .pad = 8, .radius = 8, .bg = bb_c(sh, BB_ROLE_BACKGROUND), .opacity = 0.82f) {
-                            cui_text(ui, excerpt, .size = 12, .color = bb_c(sh, BB_ROLE_TEXT), .direction = CUI_DIRECTION_AUTO, .width = CUI_FILL);
+                            preview_text(sh, "pub-preview-band", excerpt, 12.0f, bb_c(sh, BB_ROLE_TEXT));
                         }
                 }
             }
@@ -612,12 +670,14 @@ static void preview(bb_shell *sh, pub_view *v, float colw) {
         if (!portrait)   /* feed formats: caption under the media, as Instagram shows it */
             cui_column(ui, .width = CUI_PX(fw + 12.0f), .gap = 2) {
                 cui_text(ui, bb_t(sh, "pub.preview_account"), .font = sh->f_semibold, .size = 12.5f, .color = bb_c(sh, BB_ROLE_TEXT));
-                cui_text(ui, excerpt[0] ? excerpt : bb_t(sh, "pub.preview_no_caption"), .size = 12.5f, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY),
-                         .direction = CUI_DIRECTION_AUTO, .width = CUI_FILL);
+                if (excerpt[0]) preview_text(sh, "pub-preview-feed", excerpt, 12.5f, bb_c(sh, BB_ROLE_TEXT_SECONDARY));
+                else cui_text(ui, bb_t(sh, "pub.preview_no_caption"), .size = 12.5f, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY),
+                              .direction = CUI_DIRECTION_AUTO, .width = CUI_FILL);
             }
         bb_status_line(sh, "info", BB_ROLE_TEXT_MUTED, bb_t(sh, "pub.preview_approx"));
     }
-    bb_a11y(sh, cui_make_id(ui, "pub-preview"), CUI_A11Y_IMAGE, bb_t(sh, "pub.preview"), bb_pub_format_name(v->ed.format), 0u);
+    /* a group (PUB-F01): assistive technology reads the caption paragraphs, each with its own direction */
+    bb_a11y(sh, cui_make_id(ui, "pub-preview"), CUI_A11Y_GROUP, bb_t(sh, "pub.preview"), bb_pub_format_name(v->ed.format), 0u);
 }
 
 static void media_panel(bb_shell *sh, const bb_content_service *s, pub_view *v, bool ro, float colw) {
@@ -646,6 +706,7 @@ static void media_panel(bb_shell *sh, const bb_content_service *s, pub_view *v, 
             t.badge_tone = a->av == BB_PUB_AV_VERIFIED ? BB_TONE_SUCCESS : BB_TONE_ERROR;
             t.selected = sel != 0;
             t.width = 104.0f;
+            t.title_fit = true;   /* PUB-F02: a long file name stays inside its tile; the accessible name is the full name */
             snprintf(id, sizeof id, "pub-asset-%d", i);
             if (bb_thumb_tile(sh, id, &t) && !ro) select_asset(s, v, a);
         }
@@ -852,6 +913,32 @@ static void banners(bb_shell *sh, const bb_content_service *s, pub_view *v) {
     char line[400];
     const char *lk = lock_reason(v, s);
     if (lk) bb_status_line(sh, "lock", BB_ROLE_TEXT_MUTED, bb_t(sh, lk));
+    if (v->draft.live_count > 1) {   /* QA-M1: explicit in-product resolution; nothing is chosen for the user */
+        int i, can = v->ndups == v->draft.live_count && bb_pub_write_block(s) == NULL;
+        bb_panel_begin_id(sh, "pub-dups", NULL, "layers");
+        fill(sh, bb_t(sh, "pub.dup.title"), v->draft.live_count, 0, line, sizeof line);
+        cui_text(ui, line, .font = sh->f_semibold, .size = 14, .color = bb_c(sh, BB_ROLE_TEXT));
+        cui_text(ui, bb_t(sh, v->ndups == v->draft.live_count ? "pub.dup.body" : "pub.dup.too_many"), .size = 12.5f,
+                 .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY), .width = CUI_FILL);
+        for (i = 0; i < v->ndups; i++) {
+            char rid[32], meta[200];
+            snprintf(rid, sizeof rid, "pub-dup-%d", i);
+            fill(sh, bb_t(sh, "pub.dup.row"), v->dups[i].rev, v->dups[i].nmedia, meta, sizeof meta);
+            if (v->dups[i].updated_at[0]) { size_t o = strlen(meta); snprintf(meta + o, sizeof meta - o, " \xC2\xB7 %.19s", v->dups[i].updated_at); }
+            cui_row(ui, .width = CUI_FILL, .gap = 10, .align = CUI_ALIGN_CENTER, .id = rid) {
+                cui_column(ui, .width = CUI_FILL, .gap = 2) {
+                    cui_text(ui, v->dups[i].excerpt[0] ? v->dups[i].excerpt : bb_t(sh, "pub.dup.no_caption"), .size = 13,
+                             .color = bb_c(sh, BB_ROLE_TEXT), .direction = CUI_DIRECTION_AUTO, .width = CUI_FILL);
+                    cui_text(ui, meta, .size = 12, .color = bb_c(sh, BB_ROLE_TEXT_MUTED));
+                }
+                if (cui_button(ui, bb_t(sh, "pub.dup.keep"), .variant = CUI_BUTTON_OUTLINE, .size = CUI_SIZE_SM, .disabled = !can,
+                               .tooltip = !can ? bb_t(sh, bb_pub_write_block(s) ? bb_pub_write_block(s) : "pub.dup.too_many") : NULL))
+                    keep_draft(sh, s, i);
+                bb_a11y(sh, 0, CUI_A11Y_BUTTON, bb_t(sh, "pub.dup.keep"), v->dups[i].excerpt, can ? 0u : CUI_A11Y_DISABLED);
+            }
+        }
+        bb_panel_end(sh);
+    }
     if (v->want_rev > 0 && !strcmp(v->want_id, v->id) && v->want_rev != v->item.rev) {
         fill(sh, bb_t(sh, "pub.rev_moved"), v->want_rev, v->item.rev, line, sizeof line);
         bb_status_line(sh, "triangle-alert", BB_ROLE_WARNING, line);
@@ -1196,6 +1283,8 @@ unsigned bb_publish_count(int which) {
     default: return 0;
     }
 }
+int bb_publish_dup_count(void) { return PV()->ndups; }
+int bb_publish_keep_draft(bb_shell *sh, int idx) { return keep_draft(sh, bb_content_svc(), idx); }
 int bb_publish_asset_state(const char *asset_id) { bb_pub_asset *a = asset_by_id(PV(), asset_id); return a ? a->av : -1; }
 const char *bb_publish_draft_id(void) { return PV()->draft.present ? PV()->draft.id : ""; }
 long long bb_publish_draft_rev(void) { return PV()->draft.present ? PV()->draft.rev : 0; }

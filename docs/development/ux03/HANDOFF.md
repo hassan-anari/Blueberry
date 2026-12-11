@@ -24,7 +24,16 @@ and the UX02 obligation register rows). No Director / Subtitle / Media / Publish
 ## Checkpoints
 | # | Remote SHA | Content | CI |
 |---|---|---|---|
-| 0 | (this commit) | plan + frozen inputs | [skip ci], unverified |
+| 0 | `8a240c6f` | plan + frozen inputs | [skip ci], unverified |
+| 1 | `cc7072f2` | sidebar keyboard reveal, notice/region own accessible element, opt-in uncropped 9:16, `test_ui_ux03` | [skip ci], unverified |
+| 2 | `a5dd3f3a` | Windows self-test UX03 checks (Tab posted to the window + UIA bounds; notice naming read by the UIA client; 9:16 specimen), kit probe negative control, MIGRATION.md | PR CI started (phase03-build 48816144326 …) |
+
+## Local commands (Linux headless, aarch64 sandbox; zig cc 0.x as C compiler, BB_WERROR=OFF — CI keeps -Werror with GCC)
+```
+cmake -S . -B ../ux03-build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DCMAKE_C_COMPILER=zcc -DBB_WERROR=OFF -DBB_FETCH_DEPS=ON -DBB_ASSERTS=ON -DBB_DEPS_DIR=../deps-cache
+ninja -C ../ux03-build test_ui_ux03 && TZ=Asia/Tehran ../ux03-build/tests/ui/test_ui_ux03
+# negative control: baseline 33631e17 worktree + tests/ui/test_ui_ux03.c, compiled with -DBB_UX03_NEGCTL_BASELINE=1
+```
 
 ## Next action
-Implement corrections 1–3 in the shared kit/shell.
+Final CI on the exact final executable SHA; negative-control CI branch; records.

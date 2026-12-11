@@ -220,6 +220,7 @@ static void probe_frame(bb_shell *sh) {
     bb_notice b = { .kind = BB_NOTICE_LIMITATION, .title = "Probe notice framed", .body = "Probe sentence two." };
     bb_notice c = { .kind = BB_NOTICE_PROBLEM, .title = "Probe notice action", .body = "Probe sentence three.", .action = "Probe retry" };
     bb_notice d = { .kind = BB_NOTICE_UNAVAILABLE, .title = "Probe region notice", .body = "Probe sentence four." };
+    bb_notice e = { .kind = BB_NOTICE_UNAVAILABLE, .title = "Probe region two notice", .body = "Probe sentence five." };
     cui_begin_frame(ui, 1.0f / 60);
     cui_column(ui, .width = CUI_FILL, .gap = 8, .pad = 16) {
         cui_button(ui, "Probe save");
@@ -230,16 +231,20 @@ static void probe_frame(bb_shell *sh) {
         bb_capability_notice(sh, "probe-c", &c);
         cui_button(ui, "Probe open");
         bb_region_unavailable(sh, "probe-d", "Probe region", "package", &d, 60.0f);
+        /* a region without a header icon: on the baseline nothing id'd sits between it and the control before it */
+        cui_button(ui, "Probe close");
+        bb_region_unavailable(sh, "probe-e", "Probe region two", NULL, &e, 60.0f);
     }
     cui_end_frame(ui);
 }
 static void notice_probe(bb_shell *sh, const char *L) {
-    static const char *const ctl[4] = { "Probe save", "Probe next", "Probe apply", "Probe open" };
-    static const char *const ttl[4] = { "Probe notice compact", "Probe notice framed", "Probe notice action", "Probe region notice" };
+    static const char *const ctl[5] = { "Probe save", "Probe next", "Probe apply", "Probe open", "Probe close" };
+    static const char *const ttl[5] = { "Probe notice compact", "Probe notice framed", "Probe notice action", "Probe region notice",
+                                        "Probe region two notice" };
     int i;
     probe_frame(sh);
     probe_frame(sh);   /* the tree describes the last finished frame */
-    for (i = 0; i < 4; i++) {
+    for (i = 0; i < 5; i++) {
         int b = find(sh, CUI_A11Y_BUTTON, ctl[i], NULL), r = find_focusable_named(sh, ttl[i]);
         int own = find(sh, i == 2 ? CUI_A11Y_GROUP : CUI_A11Y_TEXT, ttl[i], NULL);
         printf("ux03: NTC %s probe control \"%s\" %s; control named \"%s\": %s; own %s element: %s\n", L, ctl[i],
@@ -250,6 +255,7 @@ static void notice_probe(bb_shell *sh, const char *L) {
     }
     CHECK(find(sh, CUI_A11Y_BUTTON, "Probe retry", NULL) >= 0);       /* the notice's own action keeps its name */
     CHECK(find(sh, CUI_A11Y_GROUP, "Probe region", NULL) >= 0);       /* the region is a named group */
+    CHECK(find(sh, CUI_A11Y_GROUP, "Probe region two", NULL) >= 0);
     frames(sh, 4);                                                     /* back to the shell */
 }
 

@@ -1,5 +1,6 @@
 /* blueberry entrypoint. Owner: A-CORE.
- *   blueberry --version        build identity (contract, core API, module ABI, source SHA)
+ *   blueberry --version        build identity (contract, core API, module ABI, source SHA; PH09: release version, build id)
+ *   blueberry --build-info     the same identity as one JSON object (PH09-REL-I01; read-only, creates nothing)
  *   blueberry --status         startup report (probe mode: read-only, creates nothing, no recovery, no network)
  *   blueberry --diagnose-packages  read-only package registry diagnosis JSON (PH03 CR-D1; creates/locks/changes nothing)
  *   blueberry                  composes every service (CR-003 r2 §6) and runs the native UI
@@ -10,6 +11,13 @@
 #include "bbf/bbf_platform.h"
 #include <stdio.h>
 #include <string.h>
+
+#ifndef BB_RELEASE_VERSION
+#define BB_RELEASE_VERSION "0.0.0"
+#endif
+#ifndef BB_BUILD_ID
+#define BB_BUILD_ID "unknown"
+#endif
 
 int main(int argc, char **argv) {
     bbf_app_config cfg;
@@ -25,8 +33,18 @@ int main(int argc, char **argv) {
     mode = i < argc ? argv[i] : "";
     if (!strcmp(mode, "--version")) {
         const bbf_build_info *b = bbf_build();
-        printf("blueberry %s contract=%s core_api=%u module_abi=%u platform=%s channel=%s source=%s\n", b->core_version,
-               b->contract_version, (unsigned)b->core_api, (unsigned)b->module_abi, b->platform, b->channel, b->source_sha);
+        printf("blueberry %s contract=%s core_api=%u module_abi=%u platform=%s channel=%s source=%s release=%s build=%s\n",
+               b->core_version, b->contract_version, (unsigned)b->core_api, (unsigned)b->module_abi, b->platform, b->channel,
+               b->source_sha, BB_RELEASE_VERSION, BB_BUILD_ID);
+        return 0;
+    }
+    if (!strcmp(mode, "--build-info")) {   /* PH09-REL-I01: machine-readable identity (SET-05 About / support) */
+        const bbf_build_info *b = bbf_build();
+        printf("{\"product\":\"blueberry-core\",\"release_version\":\"%s\",\"launched_version\":\"%s\",\"build_id\":\"%s\","
+               "\"source_sha\":\"%s\",\"core_version\":\"%s\",\"contract_version\":\"%s\",\"core_api\":%u,\"module_abi\":%u,"
+               "\"platform\":\"%s\",\"channel\":\"%s\",\"signed\":false,\"release\":false}\n",
+               BB_RELEASE_VERSION, launch_version ? launch_version : "", BB_BUILD_ID, b->source_sha, b->core_version,
+               b->contract_version, (unsigned)b->core_api, (unsigned)b->module_abi, b->platform, b->channel);
         return 0;
     }
     if (!strcmp(mode, "--diagnose-packages")) {
@@ -41,7 +59,7 @@ int main(int argc, char **argv) {
         return 0;
     }
     if ((*mode && strcmp(mode, "--status") != 0) || (i < argc && i + 1 < argc)) {
-        fprintf(stderr, "usage: blueberry [--bb-version V [--bb-trial]] [--version | --status | --diagnose-packages]\n");
+        fprintf(stderr, "usage: blueberry [--bb-version V [--bb-trial]] [--version | --build-info | --status | --diagnose-packages]\n");
         return 2;
     }
     BBF_STRUCT_INIT_HEADER(cfg, bbf_app_config, 1);

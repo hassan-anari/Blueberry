@@ -1,0 +1,45 @@
+{
+  "schema": "blueberry.distribution-inventory.v1",
+  "owner": "PH09 release engineering (PH09-REL-I01)",
+  "normative": "docs/design/DISTRIBUTION_AND_UPDATES.md D01/D02; packaging/manifests/*; docs/development/phase09/release-foundation/DISTRIBUTION_INVENTORY.md",
+  "status": "engineering inventory; NOT a release approval. Module versions are the in-repo engineering versions; publication, signing and redistribution rights stay open (G11/G13).",
+  "core": {
+    "product": "blueberry-core",
+    "platform": "windows-x64",
+    "install": "per-user, %LOCALAPPDATA%\\Programs\\Blueberry, no elevation",
+    "bundle_top_level": ["blueberry-setup.exe", "release-manifest.json", "INSTALL.txt", "payload/"],
+    "payload_allowed": [
+      {"path": "blueberry.exe", "role": "native host + CUI shell (FA/EN, embedded Vazirmatn/Inter/Hugeicons), storage, package registry, update client, Job Center"},
+      {"path": "blueberry-launcher.exe", "role": "Core versioned-activation launcher (CR-002 D-08)"},
+      {"path": "BUILD_CONFIG.txt", "role": "build configuration + identity record"},
+      {"path": "licenses/*", "role": "third-party licence texts (THIRD_PARTY_NOTICES.md)"}
+    ],
+    "statically_linked": ["Monocypher 4.0.2", "SQLite 3.54.1", "cJSON 1.7.18", "miniz 3.0.2", "CUI 0b8113f (+BB-CUI-001/002)", "MinGW-w64 GCC 16.2.0 runtime (static)"],
+    "system_dlls_only": true
+  },
+  "optional_modules": [
+    {"id": "module.media", "group": "Media runtime", "source": "engines/media", "engine_version": "1.1.1", "contains": "minimal shared FFmpeg (avcodec/avformat/avutil/swresample/swscale) + media@1 engine", "trigger": "user opens a media feature needing decode/waveform/export", "uses_gpu": "optional hw decode", "bundled_in_core": false},
+    {"id": "module.asr", "group": "Persian transcription", "source": "engines/asr", "engine_version": "1.1.0", "contains": "tinyasr runtime (GPL-3.0-or-later)", "models": ["bb.asr.fa.shenava-rizeh-v1.5", "bb.asr.fa.tinyasr-en-fa", "bb.asr.fa.shenava-rizeh-v1.6"], "trigger": "explicit install when transcribing", "bundled_in_core": false},
+    {"id": "bb.subtitle", "group": "Subtitle renderer", "source": "engines/subtitle", "engine_version": "1.1.0", "contains": "native subtitle compositor; minimal styles", "optional_packages": ["font.base", "bb.tpl.core"], "trigger": "user opens Studio", "bundled_in_core": false},
+    {"id": "bb.semantic.runtime.tract", "group": "Semantic enhancement (ShenavaSanj)", "source": "engines/semantic", "contains": "Tract INT8 runtime + separate semantic model package", "trigger": "user opts in; Rules is the default and needs no download", "bundled_in_core": false},
+    {"id": "director (CPU) + bb.materials.core + bb.assets.interior", "group": "Director", "source": "engines/director", "contains": "CPU renderer, minimal geometry/material base, interior asset pack", "trigger": "user chooses 3D scene editing", "bundled_in_core": false},
+    {"id": "director R3D GPU backend", "group": "Director GPU (optional)", "source": "engines/director/gpu", "contains": "raylib/R3D OpenGL backend", "trigger": "explicit opt-in; CPU fallback stays default", "uses_gpu": true, "bundled_in_core": false},
+    {"id": "language/resource packs, extra templates/fonts", "group": "Language/resource packs", "source": "package catalogue", "trigger": "user installs a needed capability", "bundled_in_core": false}
+  ],
+  "core_exclusion_gate": {
+    "description": "tools/release/check_core_only.py fails the build when any of these appear in the core bundle (file or directory names, case-insensitive) or when an executable imports a non-system DLL.",
+    "forbidden_name_patterns": [
+      "*ffmpeg*", "avcodec*", "avformat*", "avutil*", "avfilter*", "avdevice*", "swscale*", "swresample*", "postproc*",
+      "*tinyasr*", "*shenava*", "*whisper*", "*silero*", "*zipformer*", "*sherpa*", "*kaldi*",
+      "*semantic*", "*tract*", "*onnxruntime*", "*onnx*", "*ggml*", "*llama*",
+      "*director*", "*r3d*", "*raylib*", "*bb_render*", "*vulkan*", "*cuda*", "*cudnn*", "*opencl*", "*d3d1*", "*d3dcompiler*", "*dxil*",
+      "*subtitle*", "bb.tpl.*", "templates", "*.tpl.json",
+      "*.onnx", "*.tzf", "*.gguf", "*.ggml", "*.safetensors", "*.pt", "*.pth", "*.tflite", "*.mnn", "*.ncnn*", "*.tract", "*.nnef*",
+      "*.glb", "*.gltf", "*.fbx", "*.obj", "*.hdr", "*.ktx*", "*.dds",
+      "*.dll", "*.pyd", "*.py", "*.ps1", "*.bat", "*.cmd", "*.vbs", "*.js", "*.msi",
+      "models", "packs", "engines", "evidence", "qa", "bench*", "*.log", "screenshots"
+    ],
+    "max_payload_files": 64,
+    "budget_goals_not_gates": {"core_zip_bytes": 5242880, "installed_bytes": 20971520}
+  }
+}

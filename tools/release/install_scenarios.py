@@ -1,0 +1,381 @@
+#!/usr/bin/env python3
+"""PH09-REL-I01 installation / upgrade / interruption / rollback / uninstall scenarios against REAL built bundles.
+
+usage: install_scenarios.py --bundle-n DIR --bundle-n1 DIR --tamper DIR --work DIR --report FILE [--gui]
+
+Runs every scenario in an isolated per-user root (LOCALAPPDATA on Windows, XDG_DATA_HOME elsewhere) so the runner's
+own profile is never touched (the HKCU uninstall entry is the one real per-user registry write; it is removed by the
+uninstall scenarios). --gui (Windows runner only) additionally starts the real native UI through the launcher: the
+first run creates real user data, and an upgrade's trial is confirmed by the app's own first-idle health check
+(CR-003 step 8) — not by this script. Without --gui those steps are reported NOT RUN, never PASS.
+Exit 1 when any check FAILs. Report: JSON list of checks {id, result, detail}."""
+import argparse, hashlib, json, os, shutil, subprocess, sys, time
+
+WIN = os.name == "nt"
+EXE = ".exe" if WIN else ""
+CHECKS = []
+
+
+def check(cid, ok, detail="", result=None):
+    r = result or ("PASS" if ok else "FAIL")
+    CHECKS.append({"id": cid, "result": r, "detail": detail})
+    print(f"[{r}] {cid}: {detail}", flush=True)
+    return ok
+
+
+def not_run(cid, why):
+    CHECKS.append({"id": cid, "result": "NOT RUN", "detail": why})
+    print(f"[NOT RUN] {cid}: {why}", flush=True)
+
+
+class Env:
+    def __init__(self, work, name):
+        self.base = os.path.join(work, name)
+        if os.path.exists(self.base):
+            shutil.rmtree(self.base, ignore_errors=True)
+        self.lad = os.path.join(self.base, "LocalAppData")
+        os.makedirs(self.lad)
+        self.env = dict(os.environ)
+        self.env.pop("BBF_CRASH_AT", None)
+        if WIN:
+            self.env["LOCALAPPDATA"] = self.lad
+            self.prefix = os.path.join(self.lad, "Programs", "Blueberry")
+            self.data = os.path.join(self.lad, "Blueberry")
+        else:
+            self.env["XDG_DATA_HOME"] = self.lad
+            self.prefix = os.path.join(self.lad, "Programs", "Blueberry")
+            self.data = os.path.join(self.lad, "blueberry")
+
+    def run(self, exe, *args, crash=None, timeout=180, env_extra=None):
+        e = dict(self.env)
+        if crash:
+            e["BBF_CRASH_AT"] = crash
+        if env_extra:
+            e.update(env_extra)
+        p = subprocess.run([exe] + list(args), env=e, capture_output=True, text=True, timeout=timeout)
+        out = (p.stdout or "") + (p.stderr or "")
+        with open(os.path.join(self.base, "commands.log"), "a", encoding="utf-8") as f:
+            f.write(f"$ {os.path.basename(exe)} {' '.join(args)}{' [BBF_CRASH_AT=' + crash + ']' if crash else ''}\n{out}exit={p.returncode}\n\n")
+        return p.returncode, out
+
+    def setup(self, bundle, *args, **kw):
+        return self.run(os.path.join(bundle, "blueberry-setup" + EXE), *args, **kw)
+
+    def installed_setup(self, *args, **kw):
+        return self.run(os.path.join(self.prefix, "blueberry-setup" + EXE), *args, **kw)
+
+    def launcher(self, *args, **kw):
+        return self.run(os.path.join(self.prefix, "blueberry-launcher" + EXE), "--wait-child", "--", *args, **kw)
+
+    def status(self):
+        rc, out = self.installed_setup("status") if os.path.exists(os.path.join(self.prefix, "blueberry-setup" + EXE)) else (1, "")
+        try:
+            return json.loads(out.strip().splitlines()[-1])
+        except Exception:
+            return {"installed": False, "raw": out}
+
+    def activation(self):
+        p = os.path.join(self.prefix, "activation.json")
+        return json.load(open(p)) if os.path.exists(p) else None
+
+
+def sha_tree(top, skip=()):
+    out = {}
+    if not os.path.isdir(top):
+        return out
+    for r, ds, fs in os.walk(top):
+        for f in fs:
+            full = os.path.join(r, f)
+            rel = os.path.relpath(full, top).replace(os.sep, "/")
+            if rel.split("/")[0] in skip:
+                continue
+            with open(full, "rb") as fh:
+                out[rel] = hashlib.sha256(fh.read()).hexdigest()
+    return out
+
+
+def version_of(bundle):
+    return json.load(open(os.path.join(bundle, "release-manifest.json")))["version"]
+
+
+def reg_version():
+    if not WIN:
+        return None
+    p = subprocess.run(["reg", "query", r"HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\Blueberry", "/v", "DisplayVersion"],
+                       capture_output=True, text=True)
+    if p.returncode != 0:
+        return ""
+    for line in p.stdout.splitlines():
+        if "DisplayVersion" in line:
+            return line.split()[-1]
+    return ""
+
+
+def gui_session(env, until, timeout=90, settle=3):
+    """Windows: start the native UI through the launcher (as a user would), wait for until(), then close it."""
+    lp = os.path.join(env.prefix, "blueberry-launcher" + EXE)
+    subprocess.Popen([lp], env=env.env)
+    t0 = time.time()
+    ok = False
+    while time.time() - t0 < timeout:
+        try:
+            if until():
+                ok = True
+                break
+        except Exception:
+            pass
+        time.sleep(1)
+    time.sleep(settle)
+    ps = ("$p = Get-Process blueberry -ErrorAction SilentlyContinue | Where-Object { $_.Path -like '%s*' }; "
+          "foreach ($x in $p) { [void]$x.CloseMainWindow() }; Start-Sleep -Seconds 8; "
+          "$p = Get-Process blueberry -ErrorAction SilentlyContinue | Where-Object { $_.Path -like '%s*' }; "
+          "if ($p) { $p | Stop-Process -Force; 'forced' } else { 'closed' }") % (env.prefix, env.prefix)
+    r = subprocess.run(["powershell", "-NoProfile", "-Command", ps], capture_output=True, text=True)
+    return ok, time.time() - t0, (r.stdout or "").strip()
+
+
+def seed_user_data(env):
+    fx = os.path.join(env.data, "user", "ph09-fixture-workspace")
+    os.makedirs(fx, exist_ok=True)
+    files = {"project.json": json.dumps({"fixture": "PH09-REL-I01", "title": "پروژه آزمایشی / test project"}, ensure_ascii=False),
+             "notes.txt": "fixture user data that every supported upgrade must preserve\n",
+             "media/clip-reference.bin": os.urandom(0) + bytes(range(256)) * 64}
+    for rel, data in files.items():
+        p = os.path.join(fx, rel)
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        with open(p, "wb") as f:
+            f.write(data.encode("utf-8") if isinstance(data, str) else data)
+    return sha_tree(fx)
+
+
+def fixture_hashes(env):
+    return sha_tree(os.path.join(env.data, "user", "ph09-fixture-workspace"))
+
+
+def data_kept(before, env, label):
+    after = sha_tree(env.data, skip=("temp", "cache", "logs"))
+    missing = sorted(k for k in before if k not in after)
+    changed = sorted(k for k in before if k in after and before[k] != after[k])
+    return missing, changed
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--bundle-n", required=True)
+    ap.add_argument("--bundle-n1", required=True)
+    ap.add_argument("--tamper", required=True)
+    ap.add_argument("--work", required=True)
+    ap.add_argument("--report", required=True)
+    ap.add_argument("--gui", action="store_true")
+    a = ap.parse_args()
+    bn, bn1 = os.path.abspath(a.bundle_n), os.path.abspath(a.bundle_n1)
+    vn, vn1 = version_of(bn), version_of(bn1)
+    work = os.path.abspath(a.work)
+    os.makedirs(work, exist_ok=True)
+    gui = a.gui and WIN
+
+    # ------------------------------------------------------------ S1 clean install + launch + identity
+    m = Env(work, "main")
+    rc, out = m.setup(bn, "install")
+    check("S1.install.fresh", rc == 0 and "mode=fresh" in out, f"exit={rc}")
+    act = m.activation() or {}
+    check("S1.activation.current", act.get("current") == vn and not act.get("pending"), json.dumps(act))
+    check("S1.per_user_prefix", os.path.isdir(os.path.join(m.prefix, "versions", vn)) and m.prefix.startswith(m.lad), m.prefix)
+    st = m.status()
+    check("S1.status.verified", any(v.get("version") == vn and v.get("verified") for v in st.get("versions", [])), json.dumps(st))
+    if WIN:
+        check("S1.registry.uninstall_entry", reg_version() == vn, f"DisplayVersion={reg_version()}")
+    else:
+        not_run("S1.registry.uninstall_entry", "Windows only")
+    rc, out = m.launcher("--version")
+    check("S1.launch.version", rc == 0 and f"release={vn}" in out and "build=b" in out, out.strip())
+    rc, out = m.launcher("--build-info")
+    try:
+        bi = json.loads(out.strip().splitlines()[-1])
+    except Exception:
+        bi = {}
+    check("S1.launch.build_info", rc == 0 and bi.get("release_version") == vn and bi.get("launched_version") == vn and bi.get("signed") is False,
+          out.strip()[-400:])
+    rc, out = m.launcher("--status")
+    check("S1.launch.status_probe", rc == 0 and "NOT A RELEASE" in out, f"exit={rc}")
+    # ------------------------------------------------------------ S2 first real GUI run creates user data
+    if gui:
+        ok, secs, how = gui_session(m, lambda: os.path.isdir(os.path.join(m.data, "user")) and os.path.isdir(os.path.join(m.data, "logs")), timeout=60, settle=6)
+        check("S2.gui.first_run_creates_user_data", ok, f"{secs:.1f}s, {how}, data root {m.data}")
+    else:
+        not_run("S2.gui.first_run_creates_user_data", "needs --gui on a Windows runner")
+    fx_before = seed_user_data(m)
+    data_before = sha_tree(m.data, skip=("temp", "cache", "logs"))
+    check("S2.user_data.seeded", len(fx_before) == 3, f"{len(data_before)} files in the user data root (excluding temp/cache/logs)")
+
+    # ------------------------------------------------------------ S3 tamper variants never change the installation
+    plan = json.load(open(os.path.join(a.tamper, "plan.json")))
+    snap = sha_tree(m.prefix)
+    for name, expect in sorted(plan.items()):
+        rc, out = m.setup(os.path.join(a.tamper, name), "install")
+        unchanged = sha_tree(m.prefix) == snap
+        check(f"S3.tamper.{name}", rc == expect and unchanged, f"exit={rc} expected={expect} installation_unchanged={unchanged}")
+    rc, out = m.setup(os.path.join(a.tamper, "payload-byte-flip"), "verify")
+    check("S3.verify_only.detects_tamper", rc == 3 and "SHA-256 mismatch" in out, out.strip().splitlines()[0] if out.strip() else "")
+
+    # ------------------------------------------------------------ S4 interruption at every install stage (fresh + upgrade)
+    points = ["setup.verified", "setup.copy.partial", "setup.staged", "setup.switched", "setup.activated", "setup.launcher", "setup.registered"]
+    before_activation = {"setup.verified", "setup.copy.partial", "setup.staged", "setup.switched"}
+    for pt in points:
+        e = Env(work, "intr-fresh-" + pt.replace(".", "-"))
+        rc, out = e.setup(bn, "install", crash=pt)
+        a1 = e.activation()
+        if pt in before_activation:
+            safe = a1 is None
+            rc_l, _ = (3, "") if not os.path.exists(os.path.join(e.prefix, "blueberry-launcher" + EXE)) else e.launcher("--version")
+            detail = f"exit={rc} activation=none launcher_exit={rc_l} (nothing activated)"
+            safe = safe and rc_l != 0
+        else:
+            safe = a1 is not None and a1.get("current") == vn
+            detail = f"exit={rc} current={a1 and a1.get('current')}"
+        check(f"S4.fresh.interrupt.{pt}", rc == 77 and safe, detail)
+        rc2, out2 = e.setup(bn, "install")
+        rc3, out3 = e.launcher("--version")
+        leftovers = [d for d in os.listdir(os.path.join(e.prefix, "versions")) if not d[0].isdigit() or d.endswith((".staging", ".damaged"))]
+        check(f"S4.fresh.rerun_completes.{pt}", rc2 == 0 and rc3 == 0 and f"release={vn}" in out3 and not leftovers,
+              f"rerun exit={rc2} launch exit={rc3} leftovers={leftovers}")
+    for pt in points:
+        e = Env(work, "intr-upg-" + pt.replace(".", "-"))
+        e.setup(bn, "install")
+        fx = seed_user_data(e)
+        rc, out = e.setup(bn1, "install", crash=pt)
+        a1 = e.activation() or {}
+        if pt in before_activation:
+            rc_l, out_l = e.launcher("--version")
+            ok = rc == 77 and a1.get("current") == vn and not a1.get("pending") and rc_l == 0 and f"release={vn}" in out_l
+            detail = f"exit={rc} current={a1.get('current')} pending={a1.get('pending')!r}; previous version starts: {out_l.strip()[-60:]}"
+        else:
+            ok = rc == 77 and a1.get("current") == vn and a1.get("pending") == vn1
+            detail = f"exit={rc} current={a1.get('current')} pending={a1.get('pending')} (trial or automatic return to {vn})"
+        check(f"S4.upgrade.interrupt.{pt}", ok, detail)
+        if pt == "setup.staged":
+            rc_r, out_r = e.installed_setup("recover")
+            check("S4.recover.discards_staging", rc_r == 0 and not os.path.exists(os.path.join(e.prefix, "versions", vn1 + ".staging")), out_r.strip().splitlines()[-1] if out_r.strip() else "")
+        rc2, out2 = e.setup(bn1, "install")
+        a2 = e.activation() or {}
+        check(f"S4.upgrade.rerun_completes.{pt}", rc2 == 0 and a2.get("current") == vn and a2.get("pending") == vn1 and fixture_hashes(e) == fx,
+              f"rerun exit={rc2} current={a2.get('current')} pending={a2.get('pending')} fixture_data_intact={fixture_hashes(e) == fx}")
+
+    # ------------------------------------------------------------ S5 failed trial -> automatic rollback by the launcher
+    f = Env(work, "failed-trial")
+    f.setup(bn, "install")
+    f.setup(bn1, "install")
+    outs = []
+    for i in range(3):   # max_attempts=2: two unconfirmed trial starts, the third selection rolls back
+        rc, out = f.launcher("--version")
+        outs.append(out.strip()[-40:])
+    a3 = f.activation() or {}
+    check("S5.unconfirmed_trial_rolls_back", a3.get("current") == vn and not a3.get("pending") and vn1 in a3.get("failed", []) and f"release={vn}" in outs[-1],
+          f"current={a3.get('current')} failed={a3.get('failed')} last_event={a3.get('last_event')} starts={outs}")
+    rc, out = f.setup(bn1, "install")
+    check("S5.failed_version_not_retried", rc == 5, f"exit={rc}")
+
+    # ------------------------------------------------------------ S6 damaged installation -> repair / recover
+    d = Env(work, "damaged")
+    d.setup(bn, "install")
+    with open(os.path.join(d.prefix, "versions", vn, "BUILD_CONFIG.txt"), "a") as fh:
+        fh.write("corruption\n")
+    st = d.status()
+    check("S6.status_detects_damage", any(v.get("version") == vn and v.get("verified") is False for v in st.get("versions", [])), json.dumps(st.get("versions")))
+    rc, out = d.setup(bn, "install")
+    st = d.status()
+    check("S6.reinstall_repairs_same_version", rc == 0 and any(v.get("version") == vn and v.get("verified") for v in st.get("versions", [])), f"exit={rc}")
+    d.setup(bn1, "install")
+    os.remove(os.path.join(d.prefix, "versions", vn1, "blueberry" + EXE))
+    rc, out = d.installed_setup("recover")
+    a4 = d.activation() or {}
+    check("S6.recover_rolls_back_damaged_pending", rc == 0 and a4.get("current") == vn and not a4.get("pending"), out.strip().splitlines()[-1] if out.strip() else "")
+    os.remove(os.path.join(d.prefix, "blueberry-launcher" + EXE))
+    rc, out = d.installed_setup("recover")
+    rc_l, out_l = d.launcher("--version")
+    check("S6.recover_restores_launcher", rc == 0 and rc_l == 0, out_l.strip()[-60:])
+
+    # ------------------------------------------------------------ S7 supported upgrade N -> N+1 with user data (main)
+    rc, out = m.setup(bn1, "install")
+    a5 = m.activation() or {}
+    check("S7.upgrade.pending_trial", rc == 0 and a5.get("current") == vn and a5.get("pending") == vn1, f"exit={rc} {json.dumps(a5)}")
+    if gui:
+        ok, secs, how = gui_session(m, lambda: (m.activation() or {}).get("current") == vn1, timeout=90)
+        a6 = m.activation() or {}
+        check("S7.upgrade.trial_confirmed_by_app_health", ok and a6.get("previous") == vn and a6.get("last_event") == "confirmed",
+              f"{secs:.1f}s {how} {json.dumps(a6)}")
+        rc, out = m.launcher("--version")
+        check("S7.upgrade.launch_new_version", rc == 0 and f"release={vn1}" in out, out.strip())
+    else:
+        not_run("S7.upgrade.trial_confirmed_by_app_health", "needs the native UI (--gui on Windows); the launcher/trial mechanics are covered by S5")
+        not_run("S7.upgrade.launch_new_version", "depends on S7 trial confirmation")
+    missing, changed = data_kept(data_before, m, "upgrade")
+    check("S7.user_data_preserved", not missing and fixture_hashes(m) == fx_before,
+          f"missing={missing} fixture_identical={fixture_hashes(m) == fx_before} app_updated_files={changed}")
+    if WIN and gui:
+        check("S7.registry.version", reg_version() == vn1, f"DisplayVersion={reg_version()}")
+
+    # ------------------------------------------------------------ S8 explicit rollback to last-known-good
+    if gui:
+        rc, out = m.installed_setup("rollback")
+        a7 = m.activation() or {}
+        rc_l, out_l = m.launcher("--version")
+        check("S8.rollback.to_previous", rc == 0 and a7.get("current") == vn and a7.get("rolled_back_from") == vn1 and f"release={vn}" in out_l,
+              f"exit={rc} {json.dumps(a7)} launch: {out_l.strip()[-50:]}")
+        check("S8.rollback.user_data_preserved", fixture_hashes(m) == fx_before, "fixture identical")
+        rc, out = m.installed_setup("rollback")
+        check("S8.rollback.no_further_previous", rc == 5, f"exit={rc} (only one retained known-good level)")
+    else:
+        # rollback needs a confirmed upgrade (previous set): use the failed-trial env's record instead -> refusal check
+        rc, out = f.installed_setup("rollback")
+        check("S8.rollback.refused_without_previous", rc == 5, f"exit={rc}")
+        not_run("S8.rollback.to_previous", "needs a confirmed upgrade (GUI trial, Windows)")
+
+    # ------------------------------------------------------------ S9 uninstall refused while running (Windows GUI)
+    if gui:
+        lp = os.path.join(m.prefix, "blueberry-launcher" + EXE)
+        subprocess.Popen([lp], env=m.env)
+        time.sleep(10)
+        rc, out = m.setup(bn, "uninstall")
+        still = os.path.isdir(os.path.join(m.prefix, "versions"))
+        check("S9.uninstall_refused_while_running", rc == 5 and still, f"exit={rc} versions_present={still}")
+        gui_session_close = ("Get-Process blueberry -ErrorAction SilentlyContinue | Where-Object { $_.Path -like '%s*' } | "
+                             "ForEach-Object { [void]$_.CloseMainWindow() }; Start-Sleep -Seconds 8; "
+                             "Get-Process blueberry -ErrorAction SilentlyContinue | Where-Object { $_.Path -like '%s*' } | Stop-Process -Force") % (m.prefix, m.prefix)
+        subprocess.run(["powershell", "-NoProfile", "-Command", gui_session_close], capture_output=True)
+    else:
+        not_run("S9.uninstall_refused_while_running", "Windows GUI only")
+
+    # ------------------------------------------------------------ S10 uninstall keeps user data (installed copy, self-relaunch)
+    snap_data = sha_tree(m.data, skip=("temp", "cache", "logs"))
+    rc, out = m.installed_setup("uninstall")
+    t0 = time.time()
+    while os.path.exists(m.prefix) and time.time() - t0 < 60:
+        time.sleep(1)
+    gone = not os.path.exists(m.prefix)
+    missing = [k for k in snap_data if k not in sha_tree(m.data, skip=("temp", "cache", "logs"))]
+    check("S10.uninstall.program_files_removed", rc == 0 and gone, f"exit={rc} prefix_removed={gone} after {time.time() - t0:.1f}s")
+    check("S10.uninstall.user_data_kept", not missing and fixture_hashes(m) == fx_before, f"missing={missing}")
+    if WIN:
+        check("S10.uninstall.registry_removed", reg_version() == "", f"DisplayVersion={reg_version()!r}")
+    # ------------------------------------------------------------ S11 reinstall finds the kept data; S12 explicit data removal
+    rc, out = m.setup(bn1, "install")
+    rc_l, out_l = m.launcher("--version")
+    check("S11.reinstall_after_uninstall", rc == 0 and "mode=fresh" in out and rc_l == 0 and f"release={vn1}" in out_l and fixture_hashes(m) == fx_before,
+          f"exit={rc} launch={out_l.strip()[-40:]}")
+    rc, out = m.setup(bn1, "uninstall", "--remove-user-data")
+    check("S12.uninstall_remove_user_data", rc == 0 and not os.path.exists(m.prefix) and not os.path.exists(m.data), f"exit={rc}")
+    if WIN:
+        check("S12.registry_removed", reg_version() == "", "")
+    rc, out = m.setup(bn1, "uninstall")
+    check("S12.uninstall_idempotent", rc == 0, f"exit={rc}")
+
+    res = {"versions": {"n": vn, "n1": vn1}, "gui": gui, "platform": sys.platform, "checks": CHECKS,
+           "summary": {k: sum(1 for c in CHECKS if c["result"] == k) for k in ("PASS", "FAIL", "NOT RUN")}}
+    json.dump(res, open(a.report, "w"), indent=2)
+    print(json.dumps(res["summary"]))
+    sys.exit(1 if res["summary"]["FAIL"] else 0)
+
+
+if __name__ == "__main__":
+    main()

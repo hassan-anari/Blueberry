@@ -1,0 +1,593 @@
+/* Blueberry setup (PH09-REL-I01) — per-user installer, uninstaller and recovery tool for the core-only Windows x64
+ * engineering distribution. Owner: PH09 release engineering. NOT a second update/package system: it installs exactly the
+ * layout Core's versioned activation defines (bbf_activation.h, CR-002 D-08) and drives that API; in-app updates stay
+ * with bbf_update (D-PACKAGES); optional modules stay with the package manager (never installed here).
+ *
+ *   blueberry-setup install   [--source DIR] [--prefix DIR]
+ *   blueberry-setup uninstall [--prefix DIR] [--remove-user-data] [--wait-pid PID]
+ *   blueberry-setup rollback  [--prefix DIR]      explicit last-known-good recovery (bbf_activation_recover_previous)
+ *   blueberry-setup recover   [--prefix DIR]      repair after an interruption: staging leftovers, damaged pending/current
+ *   blueberry-setup status    [--prefix DIR]      JSON: activation record, installed versions (verified), registration
+ *   blueberry-setup verify    [--source DIR]      verify a bundle only (manifest schema + SHA-256 + exact inventory)
+ *   blueberry-setup --version
+ *
+ * Layout: <prefix> (default %LOCALAPPDATA%\Programs\Blueberry, per-user, no elevation)
+ *   blueberry-launcher.exe   Core launcher (selects current / pending trial; rolls back failed trials)
+ *   blueberry-setup.exe      this tool (Apps & features "Uninstall")
+ *   versions/<v>/            one immutable, verified directory per installed version (entry blueberry.exe)
+ *   manifests/<v>.json       the verified update-manifest.v1 of each installed version (status/recover re-verify)
+ *   activation.json          Core activation record; install.json receipt (setup-owned)
+ * User data (%LOCALAPPDATA%\Blueberry: workspaces, settings, packages, logs, backups) is never inside <prefix>; install,
+ * upgrade, rollback and a default uninstall never touch it. Only "uninstall --remove-user-data" removes it.
+ *
+ * Transaction (install): verify bundle -> copy into versions/<v>.staging -> verify the copy -> atomic rename to
+ * versions/<v> -> activation (first install: current; upgrade: pending trial, confirmed by the new version's healthy
+ * start, otherwise rolled back by the launcher) -> launcher -> receipt -> registration. Every step is idempotent and an
+ * interruption at any point leaves the previous version runnable; a rerun (or "recover") completes or discards it.
+ * Interruption tests use the existing crash hook (BBF_CRASH_AT=<point>, exit 77): setup.verified, setup.copy.partial,
+ * setup.staged, setup.switched, setup.activated, setup.launcher, setup.registered, uninstall.fenced,
+ * uninstall.unregistered.
+ * Exit codes: 0 ok, 2 usage, 3 verification failed, 4 I/O or malformed state, 5 refused by policy, 6 partial (rerun). */
+#include "setup.h"
+#include "bbf/bbf_activation.h"
+#include "bbf/bbf_crypto.h"
+#include "bbf/bbf_file.h"
+#include "bbf/bbf_platform.h"
+#include <stdarg.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#ifndef BB_RELEASE_VERSION
+#define BB_RELEASE_VERSION "0.0.0"
+#endif
+#ifndef BB_BUILD_ID
+#define BB_BUILD_ID "unknown"
+#endif
+#if defined(_WIN32)
+#define EXE ".exe"
+#else
+#define EXE ""
+#endif
+#define LAUNCHER "blueberry-launcher" EXE
+#define SETUP "blueberry-setup" EXE
+
+static int g_quiet;
+static void say(const char *fmt, ...) BBF_PRINTF(1, 2);
+static void say(const char *fmt, ...) {
+    va_list ap;
+    if (g_quiet) return;
+    va_start(ap, fmt);
+    fputs("setup: ", stdout);
+    vfprintf(stdout, fmt, ap);
+    fputc('\n', stdout);
+    va_end(ap);
+    fflush(stdout);
+}
+static int result(const char *action, int code, const char *detail) {
+    static const char *names[] = { "ok", "?", "usage", "verify_failed", "io_error", "refused", "partial" };
+    printf("setup-result action=%s status=%s exit=%d%s%s\n", action, code >= 0 && code <= 6 ? names[code] : "?", code,
+           detail && *detail ? " " : "", detail ? detail : "");
+    fflush(stdout);
+    return code;
+}
+static int exit_for(int rc) {
+    switch (rc) {
+    case BBF_OK: return ST_EXIT_OK;
+    case BBF_E_VERIFY: case BBF_E_FORMAT: case BBF_E_UNSAFE: case BBF_E_NOT_FOUND: return ST_EXIT_VERIFY;
+    case BBF_E_CONFLICT: case BBF_E_STATE: case BBF_E_INCOMPATIBLE: case BBF_E_BUSY: case BBF_E_FORBIDDEN: return ST_EXIT_REFUSED;
+    default: return ST_EXIT_IO;
+    }
+}
+
+/* ------------------------------------------------------------------ paths */
+static int default_prefix(char *out, size_t cap, char *data_root, size_t dcap) {
+    bbf_paths p;
+    char base[ST_PATH], *cut, *s1, *b1;
+    bbf_error e;
+    memset(&e, 0, sizeof e);
+    if (bbf_paths_resolve(&p, NULL, &e) != BBF_OK) return e.code ? e.code : BBF_E_IO;
+    bbf_strlcpy(data_root, bbf_root(&p, BBF_ROOT_BASE), dcap);
+    bbf_strlcpy(base, data_root, sizeof base);
+    s1 = strrchr(base, '/'); b1 = strrchr(base, '\\');
+    cut = s1 > b1 ? s1 : b1;
+    if (!cut) return BBF_E_IO;
+    *cut = 0;                                  /* %LOCALAPPDATA% */
+    if (bbf_path_join(out, cap, base, "Programs") != BBF_OK) return BBF_E_ARG;
+    bbf_strlcpy(base, out, sizeof base);
+    return bbf_path_join(out, cap, base, "Blueberry");
+}
+static void pj(char *out, size_t cap, const char *a, const char *b) { if (bbf_path_join(out, cap, a, b) != BBF_OK) out[0] = 0; }
+static void vdir(char *out, size_t cap, const char *prefix, const char *ver) { char v[ST_PATH]; pj(v, sizeof v, prefix, "versions"); pj(out, cap, v, ver); }
+static void mpath(char *out, size_t cap, const char *prefix, const char *ver) {
+    char m[ST_PATH], f[128];
+    pj(m, sizeof m, prefix, "manifests");
+    snprintf(f, sizeof f, "%s.json", ver);
+    pj(out, cap, m, f);
+}
+
+/* ------------------------------------------------------------------ leftovers of an interrupted run */
+typedef struct sweep { const char *dir; int removed; } sweep;
+static int sweep_one(void *user, const char *rel, int is_dir, bbf_error *err) {
+    sweep *s = (sweep *)user;
+    size_t n = strlen(rel);
+    char full[ST_PATH];
+    (void)err;
+    if (is_dir && n > 8 && (!strcmp(rel + n - 8, ".staging") || !strcmp(rel + n - 8, ".damaged"))) {
+        pj(full, sizeof full, s->dir, rel);
+        if (bbf_rmtree(full) == BBF_OK) { s->removed++; say("discarded interrupted leftover versions/%s", rel); }
+    }
+    return BBF_OK;
+}
+/* removes versions/<v>.staging and versions/<v>.damaged directories and <prefix>/<file>.setup-new temporaries */
+static int sweep_leftovers(const char *prefix) {
+    char v[ST_PATH], l[ST_PATH];
+    sweep s;
+    bbf_error e;
+    memset(&e, 0, sizeof e);
+    pj(v, sizeof v, prefix, "versions");
+    s.dir = v; s.removed = 0;
+    if (bbf_exists(v)) st_list(v, sweep_one, &s, &e);
+    pj(l, sizeof l, prefix, LAUNCHER ".setup-new");
+    if (bbf_exists(l) && bbf_remove(l) == BBF_OK) { s.removed++; say("discarded interrupted leftover %s", LAUNCHER ".setup-new"); }
+    pj(l, sizeof l, prefix, SETUP ".setup-new");
+    if (bbf_exists(l) && bbf_remove(l) == BBF_OK) { s.removed++; say("discarded interrupted leftover %s", SETUP ".setup-new"); }
+    return s.removed;
+}
+
+/* ------------------------------------------------------------------ helpers */
+static int is_failed(const bbf_activation *a, const char *v) {
+    int i;
+    for (i = 0; i < a->failed_count && i < BBF_ACTIVATION_MAX_FAILED; i++) if (bbf_version_identical(a->failed[i], v)) return 1;
+    return 0;
+}
+static int referenced(const bbf_activation *a, const char *v) {
+    return bbf_version_identical(a->current, v) || bbf_version_identical(a->pending, v) || bbf_version_identical(a->previous, v);
+}
+/* replaces <prefix>/<name> with src through a temporary + rename; identical content is left alone */
+static int place_file(const char *src, const char *prefix, const char *name, bbf_error *err) {
+    char dst[ST_PATH], tmp[ST_PATH + 16];
+    int rc;
+    pj(dst, sizeof dst, prefix, name);
+    if (bbf_exists(dst) && st_files_equal(src, dst)) return BBF_OK;
+    snprintf(tmp, sizeof tmp, "%s.setup-new", dst);
+    if ((rc = st_copy_file(src, tmp, err)) != BBF_OK) return rc;
+    rc = bbf_rename(tmp, dst);
+    if (rc != BBF_OK) { bbf_remove(tmp); return bbf_err(err, rc, "setup", "cannot replace %s (%s; is it running?)", name, bbf_status_name(rc)); }
+    return BBF_OK;
+}
+static uint64_t tree_kb(const st_manifest *m) { return (m->unpacked + 1023) / 1024; }
+static int write_receipt(const char *prefix, const st_manifest *m, const char *data_root, const char *mode, bbf_error *err) {
+    char p[ST_PATH], body[4096], esc_prefix[2 * ST_PATH], esc_data[2 * ST_PATH];
+    size_t i, j;
+    const char *srcs[2];
+    char *dsts[2];
+    srcs[0] = prefix; srcs[1] = data_root; dsts[0] = esc_prefix; dsts[1] = esc_data;
+    for (i = 0; i < 2; i++) {      /* JSON escape of '\\' and '"' (paths are UTF-8, control characters impossible) */
+        const char *s = srcs[i];
+        char *d = dsts[i];
+        for (j = 0; *s && j + 3 < sizeof esc_prefix; s++) { if (*s == '\\' || *s == '"') d[j++] = '\\'; d[j++] = *s; }
+        d[j] = 0;
+    }
+    snprintf(body, sizeof body,
+             "{\"schema\":1,\"product\":\"blueberry-core\",\"installed_version\":\"%s\",\"mode\":\"%s\",\"build_id\":\"%s\","
+             "\"source_sha\":\"%s\",\"prefix\":\"%s\",\"user_data_root\":\"%s\",\"per_user\":true,\"signed\":false,"
+             "\"setup\":{\"release_version\":\"%s\",\"build_id\":\"%s\"}}\n",
+             m->version, mode, m->build_id, m->source_sha, esc_prefix, esc_data, BB_RELEASE_VERSION, BB_BUILD_ID);
+    pj(p, sizeof p, prefix, "install.json");
+    if (bbf_write_file_atomic(p, body, strlen(body)) != BBF_OK) return bbf_err(err, BBF_E_IO, "setup", "cannot write install.json");
+    return BBF_OK;
+}
+
+typedef struct opts { const char *source, *prefix; int remove_user_data; unsigned long wait_pid; } opts;
+
+/* ------------------------------------------------------------------ install / upgrade */
+static int cmd_install(const opts *o) {
+    char src[ST_PATH], man[ST_PATH], payload[ST_PATH], prefix[ST_PATH], data_root[ST_PATH], vd[ST_PATH], staging[ST_PATH + 16];
+    char vers[ST_PATH], lock[ST_PATH], detail[512], mp[ST_PATH], mdir[ST_PATH];
+    st_manifest m;
+    bbf_activation act;
+    bbf_file_lock *lk = NULL;
+    bbf_error e;
+    int rc, have_act = 0, i;
+    const char *mode;
+    memset(&e, 0, sizeof e);
+    bbf_strlcpy(src, o->source ? o->source : bbf_exe_dir(), sizeof src);
+    pj(man, sizeof man, src, "release-manifest.json");
+    pj(payload, sizeof payload, src, "payload");
+    if ((rc = default_prefix(prefix, sizeof prefix, data_root, sizeof data_root)) != BBF_OK) { say("cannot resolve per-user folders (%s)", bbf_status_name(rc)); return result("install", ST_EXIT_IO, NULL); }
+    if (o->prefix) bbf_strlcpy(prefix, o->prefix, sizeof prefix);
+
+    /* 1. verify the bundle: manifest schema, platform, SHA-256 + exact inventory (nothing is written before this) */
+    if ((rc = st_manifest_load(man, &m, &e)) != BBF_OK) { say("bundle manifest rejected: %s", e.message); return result("install", ST_EXIT_VERIFY, "stage=manifest"); }
+    if (strcmp(m.platform, bbf_platform_tag())) {
+        say("bundle is for %s, this system is %s", m.platform, bbf_platform_tag());
+        st_manifest_free(&m);
+        return result("install", ST_EXIT_REFUSED, "stage=platform");
+    }
+    if ((rc = st_verify_tree(payload, &m, &e)) != BBF_OK) {
+        say("bundle payload rejected: %s", e.message);
+        st_manifest_free(&m);
+        return result("install", ST_EXIT_VERIFY, "stage=payload");
+    }
+    say("bundle verified: blueberry-core %s (%s), %d files, %llu bytes, build %s, source %s; signature: none (unsigned engineering build)",
+        m.version, m.platform, m.nfiles, (unsigned long long)m.unpacked, m.build_id[0] ? m.build_id : "-", m.source_sha[0] ? m.source_sha : "-");
+    bbf_crash_point("setup.verified");
+
+    /* 2. prefix: local, per-user, one setup at a time */
+    if (bbf_mkdirs(prefix) != BBF_OK || bbf_path_is_local(prefix, &e) != BBF_OK) {
+        say("install folder %s is not usable: %s", prefix, e.message[0] ? e.message : "cannot create");
+        st_manifest_free(&m);
+        return result("install", ST_EXIT_IO, "stage=prefix");
+    }
+    pj(vers, sizeof vers, prefix, "versions");
+    pj(mdir, sizeof mdir, prefix, "manifests");
+    bbf_mkdirs(vers);
+    bbf_mkdirs(mdir);
+    pj(lock, sizeof lock, prefix, "setup.lock");
+    if (bbf_file_lock_acquire(lock, 0, &lk, &e) != BBF_OK) { say("another setup is running (%s)", e.message); st_manifest_free(&m); return result("install", ST_EXIT_REFUSED, "stage=lock"); }
+    {   /* an interrupted uninstall left versions.removing: finish removing it; its activation record is void */
+        char rm[ST_PATH], ap[ST_PATH];
+        pj(rm, sizeof rm, prefix, "versions.removing");
+        if (bbf_exists(rm)) {
+            bbf_rmtree(rm);
+            pj(ap, sizeof ap, prefix, "activation.json");
+            bbf_remove(ap);
+            say("completed an interrupted uninstall before installing");
+        }
+    }
+    sweep_leftovers(prefix);
+
+    /* 3. decide: fresh install, same version (repair registration), upgrade (pending trial) or refuse */
+    BBF_STRUCT_INIT_HEADER(act, bbf_activation, 1);
+    rc = bbf_activation_read(prefix, &act, &e);
+    if (rc == BBF_OK) have_act = 1;
+    else if (rc != BBF_E_NOT_FOUND) { say("activation record unreadable (%s): run 'blueberry-setup recover'", e.message); rc = ST_EXIT_IO; goto done_code; }
+    if (!have_act) mode = "fresh";
+    else if (act.pending[0]) {
+        if (!bbf_version_identical(act.pending, m.version)) { say("version %s is already pending a trial; start Blueberry once (or run recover) first", act.pending); rc = ST_EXIT_REFUSED; goto done_code; }
+        mode = "resume-pending";
+    } else if (is_failed(&act, m.version)) {
+        say("version %s failed its trial earlier and is never retried automatically", m.version); rc = ST_EXIT_REFUSED; goto done_code;
+    } else if (bbf_version_cmp(m.version, act.current) == 0 && bbf_version_identical(m.version, act.current)) mode = "same";
+    else if (bbf_version_cmp(m.version, act.current) > 0) mode = "upgrade";
+    else { say("refusing downgrade %s -> %s; use 'blueberry-setup rollback' for the retained previous version", act.current, m.version); rc = ST_EXIT_REFUSED; goto done_code; }
+    say("install folder %s; user data %s (never modified by setup); mode %s%s%s", prefix, data_root, mode,
+        have_act ? ", current " : "", have_act ? act.current : "");
+
+    /* 4. versions/<v>: reuse when already complete and intact, else stage + verify + atomic switch */
+    vdir(vd, sizeof vd, prefix, m.version);
+    if (bbf_exists(vd)) {
+        if (st_verify_tree(vd, &m, &e) == BBF_OK) say("versions/%s already present and verified", m.version);
+        else if (have_act && referenced(&act, m.version)) {
+            /* repair of the same (or pending) version: move the damaged copy aside, then stage a verified one. Renaming
+             * fails while that version runs (Windows keeps the image open): nothing changes then. */
+            char aside[ST_PATH + 16];
+            snprintf(aside, sizeof aside, "%s.damaged", vd);
+            bbf_rmtree(aside);
+            say("installed versions/%s is damaged (%s): repairing", m.version, e.message);
+            if (st_rename_dir(vd, aside) != BBF_OK) { say("cannot repair versions/%s while it is running", m.version); rc = ST_EXIT_REFUSED; goto done_code; }
+        }
+        else { say("discarding unactivated, unverifiable versions/%s (%s)", m.version, e.message); bbf_rmtree(vd); }
+    }
+    if (!bbf_exists(vd)) {
+        uint64_t freeb = 0;
+        snprintf(staging, sizeof staging, "%s.staging", vd);
+        if (bbf_disk_free_bytes(vers, &freeb) == BBF_OK && freeb < m.unpacked + 16u * 1024u * 1024u) {
+            say("not enough free space: %llu bytes free, %llu needed", (unsigned long long)freeb, (unsigned long long)m.unpacked);
+            rc = ST_EXIT_REFUSED; goto done_code;
+        }
+        bbf_rmtree(staging);
+        if (bbf_mkdirs(staging) != BBF_OK) { say("cannot create %s", staging); rc = ST_EXIT_IO; goto done_code; }
+        for (i = 0; i < m.nfiles; i++) {
+            char from[ST_PATH], to[ST_PATH], parent[ST_PATH], *s1, *b1, *cut;
+            pj(from, sizeof from, payload, m.files[i].path);
+            pj(to, sizeof to, staging, m.files[i].path);
+            bbf_strlcpy(parent, to, sizeof parent);
+            s1 = strrchr(parent, '/'); b1 = strrchr(parent, '\\'); cut = s1 > b1 ? s1 : b1;
+            if (cut) { *cut = 0; bbf_mkdirs(parent); }
+            if ((rc = st_copy_file(from, to, &e)) != BBF_OK) { say("copy failed: %s", e.message); bbf_rmtree(staging); rc = ST_EXIT_IO; goto done_code; }
+            if (i == 0) bbf_crash_point("setup.copy.partial");
+        }
+        if ((rc = st_verify_tree(staging, &m, &e)) != BBF_OK) { say("staged copy failed verification: %s", e.message); bbf_rmtree(staging); rc = ST_EXIT_VERIFY; goto done_code; }
+        bbf_crash_point("setup.staged");
+        if ((rc = st_rename_dir(staging, vd)) != BBF_OK) { say("atomic switch failed (%s)", bbf_status_name(rc)); bbf_rmtree(staging); rc = ST_EXIT_IO; goto done_code; }
+        say("versions/%s staged, verified and switched atomically", m.version);
+    }
+    mpath(mp, sizeof mp, prefix, m.version);
+    if ((rc = st_copy_file(man, mp, &e)) != BBF_OK) { say("cannot record the manifest: %s", e.message); rc = ST_EXIT_IO; goto done_code; }
+    bbf_crash_point("setup.switched");
+
+    /* 5. activation (Core): first install -> current; upgrade -> pending trial confirmed by a healthy start */
+    if (!strcmp(mode, "fresh")) rc = bbf_activation_init(prefix, m.version, &e);
+    else if (!strcmp(mode, "upgrade")) rc = bbf_activation_set_pending(prefix, m.version, 0, &e);
+    else rc = BBF_OK;
+    if (rc != BBF_OK) { say("activation refused: %s", e.message); rc = exit_for(rc); goto done_code; }
+    bbf_crash_point("setup.activated");
+
+    /* 6. launcher + setup copy at the prefix (atomic replace; identical files untouched) */
+    {
+        char l[ST_PATH], self[ST_PATH];
+        pj(l, sizeof l, vd, LAUNCHER);
+        if (!bbf_exists(l)) { say("payload has no %s", LAUNCHER); rc = ST_EXIT_VERIFY; goto done_code; }
+        if ((rc = place_file(l, prefix, LAUNCHER, &e)) != BBF_OK) {
+            char cur[ST_PATH];
+            pj(cur, sizeof cur, prefix, LAUNCHER);
+            if (!bbf_exists(cur)) { say("%s", e.message); rc = ST_EXIT_IO; goto done_code; }
+            say("launcher kept (%s); the installed launcher is compatible (activation contract unchanged)", e.message);
+        }
+        if (st_self_path(self, sizeof self) == BBF_OK) {
+            char inst[ST_PATH];
+            pj(inst, sizeof inst, prefix, SETUP);
+            if (strcmp(self, inst) && (rc = place_file(self, prefix, SETUP, &e)) != BBF_OK) say("setup copy not updated (%s)", e.message);
+        }
+    }
+    bbf_crash_point("setup.launcher");
+    if ((rc = write_receipt(prefix, &m, data_root, mode, &e)) != BBF_OK) { say("%s", e.message); rc = ST_EXIT_IO; goto done_code; }
+    if ((rc = st_reg_write(prefix, m.version, tree_kb(&m), &e)) != BBF_OK) { say("%s", e.message); rc = ST_EXIT_IO; goto done_code; }
+    bbf_crash_point("setup.registered");
+    BBF_STRUCT_INIT_HEADER(act, bbf_activation, 1);
+    bbf_activation_read(prefix, &act, NULL);
+    if (act.pending[0]) say("%s is installed as a pending trial: the next start runs it and it becomes current after a healthy start; otherwise the launcher returns to %s", act.pending, act.current);
+    say("start: \"%s%c%s\"", prefix, bbf_platform_tag()[0] == 'w' ? '\\' : '/', LAUNCHER);
+    snprintf(detail, sizeof detail, "version=%s mode=%s current=%s pending=%s previous=%s", m.version, mode, act.current,
+             act.pending[0] ? act.pending : "-", act.previous[0] ? act.previous : "-");
+    bbf_file_unlock(lk);
+    st_manifest_free(&m);
+    return result("install", ST_EXIT_OK, detail);
+done_code:
+    bbf_file_unlock(lk);
+    snprintf(detail, sizeof detail, "version=%s", m.version);
+    st_manifest_free(&m);
+    return result("install", rc, detail);
+}
+
+/* ------------------------------------------------------------------ uninstall */
+static int cmd_uninstall(const opts *o) {
+    char prefix[ST_PATH], data_root[ST_PATH], vers[ST_PATH], removing[ST_PATH], self[ST_PATH], inst_setup[ST_PATH], lock[ST_PATH];
+    bbf_file_lock *lk = NULL;
+    bbf_error e;
+    int rc, partial = 0, self_inside = 0;
+    static const char *own[] = { LAUNCHER, "activation.json", "activation.lock", "update-state.json", "install.json",
+                                 LAUNCHER ".setup-new", SETUP ".setup-new", NULL };
+    memset(&e, 0, sizeof e);
+    if ((rc = default_prefix(prefix, sizeof prefix, data_root, sizeof data_root)) != BBF_OK) return result("uninstall", ST_EXIT_IO, NULL);
+    if (o->prefix) bbf_strlcpy(prefix, o->prefix, sizeof prefix);
+    pj(inst_setup, sizeof inst_setup, prefix, SETUP);
+    self_inside = st_self_path(self, sizeof self) == BBF_OK && !strcmp(self, inst_setup);
+    if (self_inside && !o->wait_pid) {
+        /* a running .exe cannot delete itself: continue from a temporary copy that waits for this process to exit */
+        char tmpd[ST_PATH], tmpexe[ST_PATH], name[64], pid[32];
+        const char *args[8];
+        int n = 0;
+        if (st_temp_dir(tmpd, sizeof tmpd) != BBF_OK) return result("uninstall", ST_EXIT_IO, "stage=temp");
+        snprintf(name, sizeof name, "blueberry-uninstall-%lu" EXE, (unsigned long)bbf_process_id());
+        pj(tmpexe, sizeof tmpexe, tmpd, name);
+        if (st_copy_file(self, tmpexe, &e) != BBF_OK) { say("%s", e.message); return result("uninstall", ST_EXIT_IO, "stage=temp"); }
+        snprintf(pid, sizeof pid, "%lu", (unsigned long)bbf_process_id());
+        args[n++] = "uninstall"; args[n++] = "--prefix"; args[n++] = prefix; args[n++] = "--wait-pid"; args[n++] = pid;
+        if (o->remove_user_data) args[n++] = "--remove-user-data";
+        if ((rc = bbf_process_spawn(tmpexe, args, n, 0, NULL, &e)) != BBF_OK) { say("cannot continue uninstall: %s", e.message); return result("uninstall", ST_EXIT_IO, "stage=relaunch"); }
+        say("uninstall continues from %s after this process exits", tmpexe);
+        return result("uninstall", ST_EXIT_OK, "stage=relaunched");
+    }
+    if (o->wait_pid && bbf_process_wait_exit((uint32_t)o->wait_pid, 60000) != BBF_OK) return result("uninstall", ST_EXIT_REFUSED, "stage=wait");
+    if (!bbf_exists(prefix)) {
+        st_reg_delete();
+        say("nothing installed at %s", prefix);
+    } else {
+        pj(lock, sizeof lock, prefix, "setup.lock");
+        if (bbf_file_lock_acquire(lock, 0, &lk, &e) != BBF_OK) { say("another setup is running (%s)", e.message); return result("uninstall", ST_EXIT_REFUSED, "stage=lock"); }
+        /* fence: renaming versions/ fails while any installed blueberry.exe runs (Windows keeps running images open) */
+        pj(vers, sizeof vers, prefix, "versions");
+        pj(removing, sizeof removing, prefix, "versions.removing");
+        if (bbf_exists(vers)) {
+            if (bbf_exists(removing)) bbf_rmtree(removing);
+            if ((rc = st_rename_dir(vers, removing)) != BBF_OK) {
+                bbf_file_unlock(lk);
+                say("Blueberry appears to be running (%s): close it and run uninstall again; nothing was removed", bbf_status_name(rc));
+                return result("uninstall", ST_EXIT_REFUSED, "stage=fence");
+            }
+        }
+        bbf_crash_point("uninstall.fenced");
+        st_reg_delete();
+        bbf_crash_point("uninstall.unregistered");
+        if (bbf_exists(removing) && bbf_rmtree(removing) != BBF_OK) { partial = 1; say("could not remove all program files in versions.removing"); }
+        {
+            char d[ST_PATH];
+            int i;
+            pj(d, sizeof d, prefix, "manifests");
+            if (bbf_exists(d) && bbf_rmtree(d) != BBF_OK) partial = 1;
+            for (i = 0; own[i]; i++) { pj(d, sizeof d, prefix, own[i]); if (bbf_exists(d) && bbf_remove(d) != BBF_OK) { partial = 1; say("could not remove %s", own[i]); } }
+            bbf_file_unlock(lk);
+            lk = NULL;
+            pj(d, sizeof d, prefix, "setup.lock");
+            bbf_remove(d);
+            if (!self_inside && bbf_exists(inst_setup) && bbf_remove(inst_setup) != BBF_OK) { partial = 1; say("could not remove %s", SETUP); }
+        }
+        if (st_dir_empty(prefix)) bbf_rmtree(prefix);
+        else say("kept %s: it contains files setup did not install", prefix);
+        say("program files removed from %s", prefix);
+    }
+    if (o->remove_user_data) {
+        size_t n = strlen(data_root);
+        int named = n > 9 && (!strcmp(data_root + n - 9, "Blueberry") || !strcmp(data_root + n - 9, "blueberry"));
+        if (!named) { say("refusing to remove unexpected user data root %s", data_root); partial = 1; }
+        else if (bbf_exists(data_root) && bbf_rmtree(data_root) != BBF_OK) { partial = 1; say("could not remove all user data at %s", data_root); }
+        else say("user data removed at %s (explicitly requested)", data_root);
+    } else {
+        say("user data kept at %s (use --remove-user-data to delete it)", data_root);
+    }
+    return result("uninstall", partial ? ST_EXIT_PARTIAL : ST_EXIT_OK, o->remove_user_data ? "user_data=removed" : "user_data=kept");
+}
+
+/* ------------------------------------------------------------------ rollback / recover / status */
+static int cmd_rollback(const opts *o) {
+    char prefix[ST_PATH], data_root[ST_PATH], detail[256];
+    bbf_activation a;
+    bbf_error e;
+    int rc;
+    memset(&e, 0, sizeof e);
+    if (default_prefix(prefix, sizeof prefix, data_root, sizeof data_root) != BBF_OK) return result("rollback", ST_EXIT_IO, NULL);
+    if (o->prefix) bbf_strlcpy(prefix, o->prefix, sizeof prefix);
+    rc = bbf_activation_recover_previous(prefix, &e);
+    if (rc != BBF_OK) { say("rollback refused: %s", e.message); return result("rollback", exit_for(rc) == ST_EXIT_VERIFY ? ST_EXIT_REFUSED : exit_for(rc), NULL); }
+    BBF_STRUCT_INIT_HEADER(a, bbf_activation, 1);
+    bbf_activation_read(prefix, &a, NULL);
+    st_reg_write(prefix, a.current, 0, NULL);
+    say("rolled back from %s to the retained known-good %s; user data unchanged (installer upgrades never migrate data)", a.rolled_back_from, a.current);
+    snprintf(detail, sizeof detail, "current=%s rolled_back_from=%s", a.current, a.rolled_back_from);
+    return result("rollback", ST_EXIT_OK, detail);
+}
+
+static int version_intact(const char *prefix, const char *ver, char *why, size_t cap) {
+    char mp[ST_PATH], vd[ST_PATH];
+    st_manifest m;
+    bbf_error e;
+    int rc;
+    memset(&e, 0, sizeof e);
+    mpath(mp, sizeof mp, prefix, ver);
+    vdir(vd, sizeof vd, prefix, ver);
+    if (st_manifest_load(mp, &m, &e) != BBF_OK) { bbf_strlcpy(why, "no recorded manifest", cap); return 0; }
+    rc = st_verify_tree(vd, &m, &e);
+    st_manifest_free(&m);
+    if (rc != BBF_OK) { bbf_strlcpy(why, e.message, cap); return 0; }
+    return 1;
+}
+
+static int cmd_recover(const opts *o) {
+    char prefix[ST_PATH], data_root[ST_PATH], why[300], detail[300];
+    bbf_activation a;
+    bbf_error e;
+    int rc, actions = 0;
+    memset(&e, 0, sizeof e);
+    if (default_prefix(prefix, sizeof prefix, data_root, sizeof data_root) != BBF_OK) return result("recover", ST_EXIT_IO, NULL);
+    if (o->prefix) bbf_strlcpy(prefix, o->prefix, sizeof prefix);
+    if (!bbf_exists(prefix)) return result("recover", ST_EXIT_OK, "installed=no");
+    actions += sweep_leftovers(prefix);
+    BBF_STRUCT_INIT_HEADER(a, bbf_activation, 1);
+    rc = bbf_activation_read(prefix, &a, &e);
+    if (rc == BBF_E_NOT_FOUND) { say("no activation record: nothing activated (run install to complete)"); return result("recover", ST_EXIT_OK, "activation=none"); }
+    if (rc != BBF_OK) { say("activation record malformed (%s); reinstall required", e.message); return result("recover", ST_EXIT_IO, NULL); }
+    if (a.pending[0] && !version_intact(prefix, a.pending, why, sizeof why)) {
+        say("pending %s is damaged (%s): rolled back", a.pending, why);
+        bbf_activation_fail(prefix, a.pending, "setup recover: damaged pending version", NULL);
+        actions++;
+        bbf_activation_read(prefix, &a, NULL);
+    }
+    if (!a.pending[0] && !version_intact(prefix, a.current, why, sizeof why)) {
+        say("current %s is damaged (%s)", a.current, why);
+        if (a.previous[0] && version_intact(prefix, a.previous, why, sizeof why) && bbf_activation_recover_previous(prefix, &e) == BBF_OK) {
+            actions++;
+            bbf_activation_read(prefix, &a, NULL);
+            say("recovered to retained known-good %s", a.current);
+        } else {
+            say("no intact previous version: reinstall the bundle to repair");
+            return result("recover", ST_EXIT_VERIFY, "current=damaged");
+        }
+    }
+    {   /* launcher missing or damaged -> restore it from the current version (its own verified copy) */
+        char l[ST_PATH], vd[ST_PATH], src[ST_PATH];
+        pj(l, sizeof l, prefix, LAUNCHER);
+        vdir(vd, sizeof vd, prefix, a.current);
+        pj(src, sizeof src, vd, LAUNCHER);
+        if (bbf_exists(src) && !st_files_equal(src, l) && place_file(src, prefix, LAUNCHER, &e) == BBF_OK) { actions++; say("launcher restored from versions/%s", a.current); }
+    }
+    {
+        char rv[64];
+        if (st_reg_read_version(rv, sizeof rv) != BBF_OK && bbf_platform_tag()[0] == 'w') { st_reg_write(prefix, a.current, 0, NULL); actions++; say("registration restored"); }
+    }
+    snprintf(detail, sizeof detail, "actions=%d current=%s pending=%s previous=%s", actions, a.current, a.pending[0] ? a.pending : "-", a.previous[0] ? a.previous : "-");
+    return result("recover", ST_EXIT_OK, detail);
+}
+
+typedef struct vlist { char out[4096]; size_t n; const char *prefix; } vlist;
+static int list_ver(void *user, const char *rel, int is_dir, bbf_error *err) {
+    vlist *l = (vlist *)user;
+    char why[300];
+    (void)err;
+    if (!is_dir) return BBF_OK;
+    if (!bbf_version_package_valid(rel)) {
+        l->n += (size_t)snprintf(l->out + l->n, sizeof l->out - l->n, "%s{\"dir\":\"%s\",\"kind\":\"leftover\"}", l->n ? "," : "", rel);
+    } else {
+        int ok = version_intact(l->prefix, rel, why, sizeof why);
+        l->n += (size_t)snprintf(l->out + l->n, sizeof l->out - l->n, "%s{\"version\":\"%s\",\"verified\":%s}", l->n ? "," : "", rel, ok ? "true" : "false");
+    }
+    if (l->n >= sizeof l->out) l->n = sizeof l->out - 1;
+    return BBF_OK;
+}
+static int cmd_status(const opts *o) {
+    char prefix[ST_PATH], data_root[ST_PATH], vers[ST_PATH], reg[64], l[ST_PATH];
+    bbf_activation a;
+    vlist vl;
+    bbf_error e;
+    int have, i;
+    memset(&e, 0, sizeof e);
+    if (default_prefix(prefix, sizeof prefix, data_root, sizeof data_root) != BBF_OK) return result("status", ST_EXIT_IO, NULL);
+    if (o->prefix) bbf_strlcpy(prefix, o->prefix, sizeof prefix);
+    BBF_STRUCT_INIT_HEADER(a, bbf_activation, 1);
+    have = bbf_activation_read(prefix, &a, &e) == BBF_OK;
+    memset(&vl, 0, sizeof vl);
+    vl.prefix = prefix;
+    pj(vers, sizeof vers, prefix, "versions");
+    if (bbf_exists(vers)) st_list(vers, list_ver, &vl, &e);
+    pj(l, sizeof l, prefix, LAUNCHER);
+    st_reg_read_version(reg, sizeof reg);
+    printf("{\"installed\":%s,\"activation\":", have ? "true" : "false");
+    if (have) {
+        printf("{\"current\":\"%s\",\"pending\":\"%s\",\"previous\":\"%s\",\"attempts\":%d,\"max_attempts\":%d,\"last_event\":\"%s\",\"rolled_back_from\":\"%s\",\"failed\":[",
+               a.current, a.pending, a.previous, a.attempts, a.max_attempts, bbf_activation_event_name(a.last_event), a.rolled_back_from);
+        for (i = 0; i < a.failed_count && i < BBF_ACTIVATION_MAX_FAILED; i++) printf("%s\"%s\"", i ? "," : "", a.failed[i]);
+        printf("]}");
+    } else printf("null");
+    printf(",\"versions\":[%s],\"launcher\":%s,\"registered_version\":\"%s\",\"user_data_exists\":%s}\n", vl.out,
+           bbf_exists(l) ? "true" : "false", reg, bbf_exists(data_root) ? "true" : "false");
+    return ST_EXIT_OK;
+}
+
+static int cmd_verify(const opts *o) {
+    char src[ST_PATH], man[ST_PATH], payload[ST_PATH], detail[200];
+    st_manifest m;
+    bbf_error e;
+    memset(&e, 0, sizeof e);
+    bbf_strlcpy(src, o->source ? o->source : bbf_exe_dir(), sizeof src);
+    pj(man, sizeof man, src, "release-manifest.json");
+    pj(payload, sizeof payload, src, "payload");
+    if (st_manifest_load(man, &m, &e) != BBF_OK) { say("manifest rejected: %s", e.message); return result("verify", ST_EXIT_VERIFY, "stage=manifest"); }
+    if (st_verify_tree(payload, &m, &e) != BBF_OK) { say("payload rejected: %s", e.message); st_manifest_free(&m); return result("verify", ST_EXIT_VERIFY, "stage=payload"); }
+    snprintf(detail, sizeof detail, "version=%s files=%d bytes=%llu signed=no", m.version, m.nfiles, (unsigned long long)m.unpacked);
+    st_manifest_free(&m);
+    return result("verify", ST_EXIT_OK, detail);
+}
+
+int main(int argc, char **argv) {
+    opts o;
+    const char *cmd;
+    int i;
+    memset(&o, 0, sizeof o);
+    bbf_platform_init(NULL);
+    if (argc < 2) goto usage;
+    cmd = argv[1];
+    if (!strcmp(cmd, "--version")) {
+        printf("blueberry-setup release=%s build=%s platform=%s channel=engineering signed=no\n", BB_RELEASE_VERSION, BB_BUILD_ID, bbf_platform_tag());
+        return 0;
+    }
+    for (i = 2; i < argc; i++) {
+        if (!strcmp(argv[i], "--source") && i + 1 < argc) o.source = argv[++i];
+        else if (!strcmp(argv[i], "--prefix") && i + 1 < argc) o.prefix = argv[++i];
+        else if (!strcmp(argv[i], "--remove-user-data")) o.remove_user_data = 1;
+        else if (!strcmp(argv[i], "--wait-pid") && i + 1 < argc) o.wait_pid = strtoul(argv[++i], NULL, 10);
+        else if (!strcmp(argv[i], "--quiet")) g_quiet = 1;
+        else goto usage;
+    }
+    if (!strcmp(cmd, "install")) return cmd_install(&o);
+    if (!strcmp(cmd, "uninstall")) return cmd_uninstall(&o);
+    if (!strcmp(cmd, "rollback")) return cmd_rollback(&o);
+    if (!strcmp(cmd, "recover")) return cmd_recover(&o);
+    if (!strcmp(cmd, "status")) return cmd_status(&o);
+    if (!strcmp(cmd, "verify")) return cmd_verify(&o);
+usage:
+    fprintf(stderr, "usage: blueberry-setup install [--source DIR] [--prefix DIR] | uninstall [--prefix DIR] [--remove-user-data] |\n"
+                    "       rollback [--prefix DIR] | recover [--prefix DIR] | status [--prefix DIR] | verify [--source DIR] | --version\n");
+    return ST_EXIT_USAGE;
+}

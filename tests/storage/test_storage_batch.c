@@ -13,7 +13,25 @@
  *        (ops queued); a plan approval on a linked store -> linked_approval_unavailable (OD-PL-04)
  *  BA-08 exact local plan approval (OD-PL-02): approve the exact plan revision -> effective; apply reusing it; the applied
  *        plan revision makes it stale; reuse on the new base -> approval_not_exact; stale approve -> stale_base; revoked
- *  BA-09 durability: after close + reopen, the committed application is exactly there */
+ *  BA-09 durability: after close + reopen, the committed application is exactly there
+ * PH03-W06-I02 (QA01 B-1..B-4: the independent QA probes made permanent; board digest precondition):
+ *  BA-05 now injects at EVERY k = 0..n (n = 6), local; BA-07L every k = 0..n on a linked verified-editor store (queued ops)
+ *  BA-10 board digest: canonical form recomputed independently by the test (kind, id, rev, sha256, deleted, count, scope),
+ *        deterministic, moves on content / plan create, update, delete; not on approvals or another brand; digest required
+ *  BA-11 concurrent changes after the preview by a SECOND connection: creation, revision change, deletion of a content
+ *        item, a plan created -> stale_base, zero writes, with NO per-row heads (the digest alone); one-char digest -> stale
+ *  BA-12 duplicate first Apply from one preview: two sessions (connections) sequentially, then two PROCESSES released
+ *        together -> exactly one application commits (1 plan, n items), the other stale_base
+ *  BA-13 a separate legitimate plan from a fresh preview commits (no one-plan-per-workspace rule)
+ *  BA-14 real SQLITE_FULL (max_page_count at page_count + 0..3): refused, nothing written, transaction state clean; commits
+ *        once space exists
+ *  BA-15 process death (BBF_CRASH_AT, child exits 77) at after_preconditions / after_draft / after_item / after_plan /
+ *        tx.before_commit, then restart: nothing survives, integrity ok; the same application then commits
+ *  BA-16 board bound: exactly BBF_BOARD_MAX heads -> snapshot + apply ok; one more (live or deleted) -> board_too_large in
+ *        the snapshot and in the application, zero writes; an expected-head inventory past the bound -> board_too_large
+ *  BA-17 preview / digest snapshot consistency: another connection commits INSIDE the snapshot (test hook between the
+ *        digest and the list reads): the snapshot's rows and digest still describe the same state; the application
+ *        made from it is refused stale_base */
 #include "stg_test_util.h"
 #include "bbf_check.h"
 #include "bb_stg_sync_internal.h"
@@ -22,6 +40,8 @@
 #include "bbf/bbf_storage_sync.h"
 #include "bbf/bbf_content_policy.h"
 #include "bbf/bbf_content_batch.h"
+#include "bbf/bbf_crypto.h"
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -88,12 +108,25 @@ static char *plan_data(bbf_store *s, const char *plan) {
     snprintf(q, sizeof q, "SELECT data FROM entity_head WHERE kind='plan' AND id='%s'", plan);
     return stg_sql_text(s, q);
 }
+/* the "preview" of every batch below: the current board digest of the store/scope in use (as a preview would read it) */
+static const char *g_self;
+static bbf_store *g_s;
+static bbf_scope g_sc;
+static char g_dg[65];
+static void use(bbf_store *s, const bbf_scope *sc) { g_s = s; g_sc = *sc; }
+static const char *digest_now(bbf_store *s, const bbf_scope *sc, char out[65]) {
+    bbf_error e;
+    int64_t n = 0;
+    if (bbf_board_digest(s, sc, out, &n, &e) != BBF_OK) out[0] = 0;
+    return out;
+}
 static void batch_init(bbf_content_batch *b, size_t n, size_t off) {
     BBF_STRUCT_INIT_HEADER(*b, bbf_content_batch, 1);
     b->n = n;
     b->data_json = DATA + off;
     b->slot_dates = DATES + off;
     b->to_stage = "planned";
+    b->board_digest = g_s ? digest_now(g_s, &g_sc, g_dg) : NULL;
 }
 static void res_init(bbf_content_batch_result *r) { BBF_STRUCT_INIT_HEADER(*r, bbf_content_batch_result, 1); }
 
@@ -124,6 +157,7 @@ static void test_local(stg_env *v) {
     bbf_store *s = fresh(v, "plan batch local", b1, &sc);
     CHECK(s != NULL);
     if (!s) return;
+    use(s, &sc);
 
     /* ---- BA-01 guards */
     s0 = take(s);
@@ -148,6 +182,11 @@ static void test_local(stg_env *v) {
     batch_init(&b, 2, 0);
     b.plan_id = "00000000-0000-4000-8000-000000000001";
     CHECK(bbf_content_create_staged_batch(s, &sc, &b, ids, &r, &e) == BBF_E_ARG);
+    batch_init(&b, 2, 0);   /* I02: the preview's board digest is required */
+    b.board_digest = NULL;
+    CHECK(bbf_content_create_staged_batch(s, &sc, &b, ids, &r, &e) == BBF_E_ARG && stg_contains(e.message, "board digest"));
+    b.board_digest = "not a digest";
+    CHECK(bbf_content_create_staged_batch(s, &sc, &b, ids, &r, &e) == BBF_E_ARG && stg_contains(e.message, "batch_invalid"));
     CHECK(unchanged(s, &s0));
     printf("BA-01 done\n");
 
@@ -230,7 +269,7 @@ static void test_local(stg_env *v) {
     bbf_free(pd);
     pd = plan_data(s, plan);
     {
-        static const long ks[] = { 0, 1, 3, 5, 6 };
+        static const long ks[] = { 0, 1, 2, 3, 4, 5, 6 };   /* I02: every k = 0..n (QA01 added k = 2, 4) */
         for (k = 0; k < (int)(sizeof ks / sizeof ks[0]); k++) {
             s0 = take(s);
             batch_init(&b, 6, 0);
@@ -262,7 +301,7 @@ static void test_local(stg_env *v) {
         const char *bad[4] = { DATA[0], DATA[1], "{\"title\":\"\",\"format\":\"reel\"}", DATA[3] };
         s0 = take(s);
         BBF_STRUCT_INIT_HEADER(b, bbf_content_batch, 1);
-        b.n = 4; b.data_json = bad; b.to_stage = "planned";
+        b.n = 4; b.data_json = bad; b.to_stage = "planned"; b.board_digest = digest_now(s, &sc, g_dg);
         CHECK(bbf_content_create_staged_batch(s, &sc, &b, ids, &r, &e) != BBF_OK && r.failed_index == 2);
         CHECK(unchanged(s, &s0) && ids_cleared(ids, 4));
         printf("EVIDENCE BA-06 invalid item 2 of 4: %s failed_index=%ld\n", e.message, r.failed_index);
@@ -334,12 +373,14 @@ static void test_local(stg_env *v) {
         s = bbf_store_open(&v->cfg, ws, &e);
         CHECK(s != NULL);
         if (!s) return;
+        use(s, &sc);
         CHECK(items(s) == n_items && revs(s) == n_revs);
         snprintf(q, sizeof q, "SELECT json_array_length(data,'$.items') FROM entity_head WHERE kind='plan' AND id='%s'", plan);
         CHECK(stg_sql_int(s, q) == 14);
     }
     printf("BA-09 done\n");
     bbf_free(pd);
+    g_s = NULL;
     bbf_store_close(s);
 }
 
@@ -355,6 +396,7 @@ static void test_linked(stg_env *v) {
     CHECK(s != NULL);
     if (!s) return;
     CHECK(bbf_sync_link(s, ACC, TEN, DEV, &e) == BBF_OK);
+    use(s, &sc);
     /* BA-07 unknown authority (awaiting /me): read only */
     s0 = take(s);
     batch_init(&b, 3, 0);
@@ -368,6 +410,23 @@ static void test_linked(stg_env *v) {
     CHECK(unchanged(s, &s0));
     printf("EVIDENCE BA-07 linked viewer: %s\n", e.message);
     CHECK(bbf_store_set_authority(s, "editor", 1, ACC, 0, &e) == BBF_OK);
+    {   /* BA-07L (I02, QA01): every k = 0..n on a LINKED verified-editor store, where every write also queues sync ops */
+        long k;
+        for (k = 0; k <= 3; k++) {
+            snap a;
+            batch_init(&b, 3, 0);
+            b.plan_data_json = PLAN0;
+            a = take(s);
+            bb_stg_test_batch_fail_at(k);
+            CHECK(bbf_content_create_staged_batch(s, &sc, &b, ids, &r, &e) == BBF_E_IO && r.failed_index == k && ids_cleared(ids, 3));
+            bb_stg_test_batch_fail_at(-1);
+            CHECK(unchanged(s, &a));
+            printf("EVIDENCE BA-07L linked inject k=%ld of n=3: items %lld revisions %lld plan_revisions %lld ops %lld (unchanged)\n", k, a.items, a.revs,
+                   a.plan_revs, a.ops);
+        }
+        batch_init(&b, 3, 0);
+        b.plan_data_json = PLAN0;
+    }
     CHECK_EQ_INT(bbf_content_create_staged_batch(s, &sc, &b, ids, &r, &e), BBF_OK);
     CHECK(items(s) == s0.items + 3 && ops(s) > s0.ops);
     head_of(s, "plan", r.plan_id, &pref);
@@ -387,16 +446,541 @@ static void test_linked(stg_env *v) {
         CHECK(unchanged(s, &s0));
     }
     printf("BA-07 done\n");
+    g_s = NULL;
     bbf_store_close(s);
 }
 
-int main(void) {
+/* ======================================================================== PH03-W06-I02 permanent QA01 probes */
+static char *jx(bbf_store *s, const char *json, const char *path) {   /* json_extract on the store's SQLite; owned */
+    return bb_stg_query_json((sqlite3 *)bb_stg_test_sqlite(s), "SELECT json_extract(?1, ?2)", "ss", json, path);
+}
+static long long plans(bbf_store *s) { return stg_sql_int(s, "SELECT count(*) FROM entity_head WHERE kind='plan'"); }
+/* the canonical form of bb_stg_batch.h, built independently in SQL and hashed here */
+static void digest_independent(bbf_store *s, const bbf_scope *sc, char out[65]) {
+    char q[1600], *t;
+    snprintf(q, sizeof q,
+             "SELECT 'bb.board_digest.v1'||char(10)||'scope'||char(9)||'%s'||char(9)||'%s'||char(10)||"
+             " COALESCE((SELECT group_concat(l,'') FROM (SELECT kind||char(9)||id||char(9)||rev||char(9)||sha256||char(9)||"
+             "  (CASE WHEN deleted_ms IS NULL THEN 0 ELSE 1 END)||char(10) AS l FROM entity_head WHERE workspace_id='%s' AND brand_id='%s'"
+             "  AND kind IN ('content_item','plan') ORDER BY kind, id)),'')||'count'||char(9)||(SELECT count(*) FROM entity_head"
+             "  WHERE workspace_id='%s' AND brand_id='%s' AND kind IN ('content_item','plan'))||char(10)",
+             sc->workspace_id, sc->brand_id, sc->workspace_id, sc->brand_id, sc->workspace_id, sc->brand_id);
+    t = stg_sql_text(s, q);
+    out[0] = 0;
+    if (t) bbf_sha256_hex(t, strlen(t), out);
+    bbf_free(t);
+}
+static int apply_new_plan(bbf_store *s, const bbf_scope *sc, size_t n, const char *digest, char (*ids)[37], bbf_content_batch_result *r, bbf_error *e) {
+    bbf_content_batch b;
+    BBF_STRUCT_INIT_HEADER(b, bbf_content_batch, 1);
+    b.n = n; b.data_json = DATA; b.slot_dates = DATES; b.to_stage = "planned";
+    b.plan_data_json = PLAN0;
+    b.board_digest = digest;
+    res_init(r);
+    return bbf_content_create_staged_batch(s, sc, &b, ids, r, e);
+}
+static int write_fx(stg_env *v, const char *ws, const char *brand, const char *digest) {
+    char p[BB_STG_PATH_MAX], t[200];
+    bb_stg_join(p, sizeof p, v->root, "fx.txt");
+    snprintf(t, sizeof t, "%s %s %s", ws, brand, digest ? digest : "-");
+    return stg_write_text(p, t);
+}
+
+/* child processes: "<self> apply|crash <root>": apply = wait for <root>/go, then one plan application with the digest
+ * of fx.txt (exit 0 ok, 3 stale_base, 4 busy, 5 other); crash = one plan application on a fresh preview (BBF_CRASH_AT
+ * set by the parent exits 77 inside it) */
+static int child(const char *mode, const char *root) {
+    stg_env w;
+    char p[BB_STG_PATH_MAX], *txt = NULL, ws[37], brand[37], dg[80], ids[NMAX][37];
+    size_t n;
+    bbf_error e;
+    bbf_store *s;
+    bbf_scope sc;
+    bbf_content_batch_result r;
+    int rc;
+    if (!root) return 9;
+    stg_env_reuse(&w, root);
+    bb_stg_join(p, sizeof p, w.root, "fx.txt");
+    if (bb_stg_read_file(p, &txt, &n, 400) || sscanf(txt, "%36s %36s %79s", ws, brand, dg) != 3) { bbf_free(txt); return 2; }
+    bbf_free(txt);
+    s = bbf_store_open(&w.cfg, ws, &e);
+    if (!s || bbf_scope_for(s, brand, &sc, &e)) return 6;
+    if (!strcmp(mode, "apply")) {
+        bb_stg_join(p, sizeof p, w.root, "go");
+        if (!stg_wait_file(p, 20000)) return 7;
+    } else digest_now(s, &sc, dg);
+    rc = apply_new_plan(s, &sc, 3, dg, ids, &r, &e);
+    bbf_store_close(s);
+    if (rc == BBF_OK) return 0;
+    if (rc == BBF_E_CONFLICT && stg_contains(e.message, "stale_base")) return 3;
+    if (rc == BBF_E_BUSY) return 4;
+    fprintf(stderr, "child %s: %s\n", mode, e.message);
+    return 5;
+}
+
+/* BA-10 canonical board digest */
+static void test_digest(stg_env *v) {
+    bbf_error e;
+    char b1[37], b2[37], ws[37], d0[65], d1[65], ind[65], id[37], op[37], plan[37], appr[37], *snapj, *t;
+    bbf_scope sc, sc2;
+    bbf_rev_ref r, pref;
+    int64_t heads = -1;
+    bbf_store *s = fresh(v, "digest", b1, &sc);
+    ref_init(&pref);
+    CHECK(s != NULL);
+    if (!s) return;
+    bbf_strlcpy(ws, s->id, sizeof ws);
+    CHECK_EQ_INT(bbf_board_digest(s, &sc, d0, &heads, &e), BBF_OK);
+    digest_independent(s, &sc, ind);
+    CHECK(heads == 0 && strlen(d0) == 64 && !strcmp(d0, ind));
+    printf("EVIDENCE BA-10 empty board digest %s heads 0 (independent %s)\n", d0, ind);
+    ref_init(&r);
+    CHECK_EQ_INT(bbf_content_create_staged(s, &sc, DATA[0], "planned", id, &r, &e), BBF_OK);
+    CHECK_EQ_INT(bbf_board_digest(s, &sc, d1, &heads, &e), BBF_OK);
+    digest_independent(s, &sc, ind);
+    CHECK(heads == 1 && strcmp(d0, d1) && !strcmp(d1, ind));
+    bbf_strlcpy(d0, d1, sizeof d0);
+    CHECK_EQ_INT(bbf_board_digest(s, &sc, d1, &heads, &e), BBF_OK);
+    CHECK(!strcmp(d0, d1));                                                       /* deterministic */
+    {   /* revision change */
+        char d[200];
+        bbf_rev_ref o2;
+        ref_init(&o2);
+        snprintf(d, sizeof d, "{\"title\":\"Saffron tea ritual (v2)\",\"stage\":\"planned\",\"format\":\"carousel\"}");
+        CHECK_EQ_INT(bbf_entity_update(s, &sc, "content_item", id, r.rev, r.sha256, d, &o2, op, &e), BBF_OK);
+        r = o2;
+    }
+    CHECK_EQ_INT(bbf_board_digest(s, &sc, d1, &heads, &e), BBF_OK);
+    digest_independent(s, &sc, ind);
+    CHECK(heads == 1 && strcmp(d0, d1) && !strcmp(d1, ind));
+    bbf_strlcpy(d0, d1, sizeof d0);
+    CHECK_EQ_INT(bbf_entity_create(s, &sc, "plan", NULL, PLAN0, plan, &pref, op, &e), BBF_OK);   /* a plan head */
+    CHECK_EQ_INT(bbf_board_digest(s, &sc, d1, &heads, &e), BBF_OK);
+    digest_independent(s, &sc, ind);
+    CHECK(heads == 2 && strcmp(d0, d1) && !strcmp(d1, ind));
+    bbf_strlcpy(d0, d1, sizeof d0);
+    CHECK_EQ_INT(bbf_plan_approve(s, &sc, plan, &pref, "Hassan", appr, &e), BBF_OK);   /* approvals are not board heads */
+    CHECK_EQ_INT(bbf_brand_create(s, "B", "en", b2, &e), BBF_OK);                       /* another brand of the workspace */
+    stg_scope(s, b2, &sc2);
+    {
+        char other[37];
+        bbf_rev_ref o;
+        ref_init(&o);
+        CHECK_EQ_INT(bbf_content_create_staged(s, &sc2, DATA[1], "planned", other, &o, &e), BBF_OK);
+    }
+    CHECK_EQ_INT(bbf_board_digest(s, &sc, d1, &heads, &e), BBF_OK);
+    CHECK(heads == 2 && !strcmp(d0, d1));
+    CHECK_EQ_INT(bbf_entity_delete(s, &sc, "content_item", id, r.rev, r.sha256, op, &e), BBF_OK);   /* deletion state */
+    CHECK_EQ_INT(bbf_board_digest(s, &sc, d1, &heads, &e), BBF_OK);
+    digest_independent(s, &sc, ind);
+    CHECK(heads == 2 && strcmp(d0, d1) && !strcmp(d1, ind));                         /* the tombstone stays counted */
+    /* the snapshot carries the same digest and the live rows */
+    snapj = bbf_board_snapshot_json(s, &sc, &e);
+    CHECK(snapj != NULL);
+    t = snapj ? jx(s, snapj, "$.board_digest") : NULL;
+    CHECK(t && !strcmp(t, d1));
+    bbf_free(t);
+    t = snapj ? jx(s, snapj, "$.heads") : NULL;
+    CHECK(t && !strcmp(t, "2"));
+    bbf_free(t);
+    t = snapj ? bb_stg_query_json((sqlite3 *)bb_stg_test_sqlite(s), "SELECT json_array_length(?1,'$.content_items') || '|' || json_array_length(?1,'$.plans')"
+                                  " || '|' || json_extract(?1,'$.format')", "s", snapj) : NULL;
+    CHECK(t && !strcmp(t, "0|1|bb.board_digest.v1"));
+    printf("EVIDENCE BA-10 snapshot rows|plans|format %s digest %s\n", t ? t : "(null)", d1);
+    bbf_free(t);
+    bbf_free(snapj);
+    CHECK(bbf_store_tx_depth(s) == 0 && sqlite3_get_autocommit((sqlite3 *)bb_stg_test_sqlite(s)));
+    printf("BA-10 done\n");
+    bbf_store_close(s);
+}
+
+/* BA-11 concurrent changes after the preview; BA-12 duplicate first Apply; BA-13 separate legitimate plan */
+static void test_concurrent(stg_env *v) {
+    bbf_error e;
+    char b1[37], ws[37], d0[65], ids[NMAX][37], ids2[NMAX][37], a[37], c[37], op[37], pl[37];
+    bbf_scope sc;
+    bbf_content_batch_result r;
+    bbf_rev_ref ra, rc_, rp;
+    snap s0;
+    bbf_store *s2, *s = fresh(v, "concurrent", b1, &sc);
+    CHECK(s != NULL);
+    if (!s) return;
+    bbf_strlcpy(ws, s->id, sizeof ws);
+    s2 = bbf_store_open(&v->cfg, ws, &e);   /* the other writer: a second connection (another session) */
+    CHECK(s2 != NULL);
+    if (!s2) { bbf_store_close(s); return; }
+    ref_init(&ra); ref_init(&rc_); ref_init(&rp);
+    CHECK_EQ_INT(bbf_content_create_staged(s, &sc, DATA[6], "planned", a, &ra, &e), BBF_OK);
+    CHECK_EQ_INT(bbf_content_create_staged(s, &sc, DATA[7], "planned", c, &rc_, &e), BBF_OK);
+    /* (i) creation after the preview (QA01 P6 / B-1) */
+    digest_now(s, &sc, d0);
+    {
+        char x[37];
+        bbf_rev_ref rx;
+        ref_init(&rx);
+        CHECK_EQ_INT(bbf_content_create_staged(s2, &sc, DATA[5], "planned", x, &rx, &e), BBF_OK);
+    }
+    s0 = take(s);
+    CHECK(apply_new_plan(s, &sc, 6, d0, ids, &r, &e) == BBF_E_CONFLICT && stg_contains(e.message, "stale_base") && r.created == 0 && ids_cleared(ids, 6));
+    CHECK(unchanged(s, &s0));
+    printf("EVIDENCE BA-11 created after preview: %s\n", e.message);
+    /* (ii) a revision change after the preview */
+    digest_now(s, &sc, d0);
+    {
+        char d[200];
+        bbf_rev_ref o2;
+        ref_init(&o2);
+        snprintf(d, sizeof d, "{\"title\":\"Forest Walk (other writer)\",\"stage\":\"planned\",\"format\":\"reel\"}");
+        CHECK_EQ_INT(bbf_entity_update(s2, &sc, "content_item", a, ra.rev, ra.sha256, d, &o2, op, &e), BBF_OK);
+    }
+    s0 = take(s);
+    CHECK(apply_new_plan(s, &sc, 6, d0, ids, &r, &e) == BBF_E_CONFLICT && stg_contains(e.message, "stale_base"));
+    CHECK(unchanged(s, &s0));
+    printf("EVIDENCE BA-11 revision changed after preview: %s\n", e.message);
+    /* (iii) a deletion after the preview */
+    digest_now(s, &sc, d0);
+    CHECK_EQ_INT(bbf_entity_delete(s2, &sc, "content_item", c, rc_.rev, rc_.sha256, op, &e), BBF_OK);
+    s0 = take(s);
+    CHECK(apply_new_plan(s, &sc, 6, d0, ids, &r, &e) == BBF_E_CONFLICT && stg_contains(e.message, "stale_base"));
+    CHECK(unchanged(s, &s0));
+    printf("EVIDENCE BA-11 deleted after preview: %s\n", e.message);
+    /* (iv) a plan created after the preview */
+    digest_now(s, &sc, d0);
+    CHECK_EQ_INT(bbf_entity_create(s2, &sc, "plan", NULL, PLAN0, pl, &rp, op, &e), BBF_OK);
+    s0 = take(s);
+    CHECK(apply_new_plan(s, &sc, 6, d0, ids, &r, &e) == BBF_E_CONFLICT && stg_contains(e.message, "stale_base"));
+    CHECK(unchanged(s, &s0));
+    /* (v) one character of the digest */
+    digest_now(s, &sc, d0);
+    d0[0] = d0[0] == '0' ? '1' : '0';
+    CHECK(apply_new_plan(s, &sc, 6, d0, ids, &r, &e) == BBF_E_CONFLICT && stg_contains(e.message, "stale_base"));
+    CHECK(unchanged(s, &s0));
+    printf("BA-11 done\n");
+
+    /* BA-12 duplicate first Apply from ONE preview, two sessions */
+    {
+        char b9[37];
+        bbf_scope s9;
+        bbf_store *t1 = fresh(v, "duplicate first apply", b9, &s9), *t2;
+        long long n0;
+        CHECK(t1 != NULL);
+        if (t1) {
+            t2 = bbf_store_open(&v->cfg, t1->id, &e);
+            CHECK(t2 != NULL);
+            digest_now(t1, &s9, d0);                                       /* the one preview both sessions show */
+            CHECK(plans(t1) == 0);
+            CHECK_EQ_INT(apply_new_plan(t1, &s9, 4, d0, ids, &r, &e), BBF_OK);
+            s0 = take(t1);
+            n0 = plans(t1);
+            CHECK(t2 && apply_new_plan(t2, &s9, 4, d0, ids2, &r, &e) == BBF_E_CONFLICT && stg_contains(e.message, "stale_base") && ids_cleared(ids2, 4));
+            CHECK(unchanged(t1, &s0) && plans(t1) == 1 && n0 == 1 && items(t1) == 4);
+            printf("EVIDENCE BA-12 duplicate first apply, second session: %s (plans %lld items %lld)\n", e.message, plans(t1), items(t1));
+            /* BA-13 a separate legitimate plan from a FRESH preview */
+            digest_now(t2, &s9, d0);
+            CHECK(t2 && apply_new_plan(t2, &s9, 2, d0, ids2, &r, &e) == BBF_OK);
+            CHECK(plans(t1) == 2 && items(t1) == 6 && strcmp(r.plan_id, "") && r.plan_ref.rev == 1);
+            printf("EVIDENCE BA-13 separate plan from a fresh preview: plans %lld items %lld\n", plans(t1), items(t1));
+            bbf_store_close(t2);
+            bbf_store_close(t1);
+        }
+    }
+    /* BA-12 two PROCESSES released together with the same preview */
+    {
+        char b9[37], p[BB_STG_PATH_MAX];
+        bbf_scope s9;
+        bbf_store *t1 = fresh(v, "duplicate first apply processes", b9, &s9);
+        intptr_t c1, c2;
+        int x1, x2;
+        CHECK(t1 != NULL);
+        if (t1) {
+            digest_now(t1, &s9, d0);
+            CHECK_EQ_INT(write_fx(v, t1->id, b9, d0), BBF_OK);
+            bb_stg_join(p, sizeof p, v->root, "go");
+            bb_stg_remove(p);
+            c1 = stg_spawn(g_self, "apply", v->root);
+            c2 = stg_spawn(g_self, "apply", v->root);
+            CHECK(c1 != -1 && c2 != -1);
+            stg_sleep_ms(300);
+            CHECK_EQ_INT(stg_write_text(p, "go"), BBF_OK);
+            x1 = c1 != -1 ? stg_wait(c1) : -1;
+            x2 = c2 != -1 ? stg_wait(c2) : -1;
+            printf("EVIDENCE BA-12 two processes, one preview: exits %d and %d, plans %lld items %lld\n", x1, x2, plans(t1), items(t1));
+            CHECK((x1 == 0 && x2 == 3) || (x1 == 3 && x2 == 0));
+            CHECK(plans(t1) == 1 && items(t1) == 3);
+            bb_stg_remove(p);
+            bbf_store_close(t1);
+        }
+    }
+    printf("BA-12 done\nBA-13 done\n");
+    bbf_store_close(s2);
+    bbf_store_close(s);
+}
+
+/* BA-14 real SQLITE_FULL */
+static void test_full(stg_env *v) {
+    bbf_error e;
+    char b1[37], d0[65], ids[NMAX][37], q[120];
+    bbf_scope sc;
+    bbf_content_batch_result r;
+    snap s0;
+    long long pc;
+    int k, rc;
+    bbf_store *s = fresh(v, "sqlite full", b1, &sc);
+    CHECK(s != NULL);
+    if (!s) return;
+    stg_sql_exec(s, "PRAGMA wal_checkpoint(TRUNCATE)");
+    /* the database may grow by page_count + k pages only; k rises until the application fits. Every attempt that hits
+     * the real SQLITE_FULL must leave nothing behind; the first that fits commits whole. */
+    {
+        int refused = 0, committed = 0;
+        for (k = 0; k <= 64 && !committed; k++) {
+            s0 = take(s);
+            pc = stg_sql_int(s, "PRAGMA page_count");
+            snprintf(q, sizeof q, "PRAGMA max_page_count=%lld", pc + k);
+            stg_sql_exec(s, q);
+            digest_now(s, &sc, d0);
+            memset(&e, 0, sizeof e);
+            rc = apply_new_plan(s, &sc, 6, d0, ids, &r, &e);
+            stg_sql_exec(s, "PRAGMA max_page_count=1073741823");
+            CHECK(bbf_store_tx_depth(s) == 0 && sqlite3_get_autocommit((sqlite3 *)bb_stg_test_sqlite(s)));
+            if (rc == BBF_OK) {
+                committed = 1;
+                CHECK(items(s) == s0.items + 6 && plans(s) == 1 && r.created == 6);
+                printf("EVIDENCE BA-14 max_page_count=page_count+%d: committed whole (items %lld->%lld)\n", k, s0.items, items(s));
+            } else {
+                refused++;
+                CHECK(rc == BBF_E_DISK_FULL && r.created == 0 && ids_cleared(ids, 6));
+                CHECK(unchanged(s, &s0));
+                printf("EVIDENCE BA-14 SQLITE_FULL max_page_count=page_count+%d: rc=%s failed_index=%ld (%s); items %lld revisions %lld plan_revisions %lld"
+                       " ops %lld unchanged\n", k, bbf_status_name(rc), r.failed_index, e.message, s0.items, s0.revs, s0.plan_revs, s0.ops);
+            }
+        }
+        CHECK(refused >= 2 && committed);
+    }
+    printf("BA-14 done\n");
+    bbf_store_close(s);
+}
+
+/* BA-15 process death inside the application, then restart */
+static void test_crash(stg_env *v) {
+    static const char *const pts[] = { "storage.create_staged_batch.after_preconditions", "storage.create_staged.after_draft",
+                                       "storage.create_staged_batch.after_item", "storage.create_staged_batch.after_plan", "storage.tx.before_commit" };
+    bbf_error e;
+    char b1[37], ws[37];
+    bbf_scope sc;
+    snap s0, s1;
+    size_t i;
+    bbf_store *s = fresh(v, "crash", b1, &sc);
+    CHECK(s != NULL);
+    if (!s) return;
+    bbf_strlcpy(ws, s->id, sizeof ws);
+    CHECK_EQ_INT(write_fx(v, ws, b1, NULL), BBF_OK);
+    for (i = 0; i < sizeof pts / sizeof pts[0]; i++) {
+        int x;
+        s0 = take(s);
+        bbf_store_close(s);
+        x = stg_child(g_self, "crash", v->root, pts[i]);
+        s = bbf_store_open(&v->cfg, ws, &e);                                  /* restart */
+        CHECK(s != NULL);
+        if (!s) return;
+        s1 = take(s);
+        CHECK(x == 77 && unchanged(s, &s0));
+        CHECK(stg_sql_int(s, "SELECT count(*) FROM pragma_integrity_check WHERE integrity_check='ok'") == 1);
+        printf("EVIDENCE BA-15 crash at %s: exit %d, after restart items %lld->%lld revisions %lld->%lld plans %lld->%lld ops %lld->%lld\n", pts[i], x,
+               s0.items, s1.items, s0.revs, s1.revs, s0.plan_revs, s1.plan_revs, s0.ops, s1.ops);
+    }
+    bbf_store_close(s);
+    CHECK_EQ_INT(stg_child(g_self, "crash", v->root, NULL), 0);             /* the same application without a crash */
+    s = bbf_store_open(&v->cfg, ws, &e);
+    CHECK(s != NULL);
+    if (!s) return;
+    CHECK(items(s) == 3 && plans(s) == 1);
+    printf("BA-15 done\n");
+    bbf_store_close(s);
+}
+
+/* clones the (kind, tmpl) revision rows and head row n times under ids 00000001-0000-4000-8000-000000000001...; SQLite rc */
+static int clone_heads(bbf_store *s, const char *kind, const char *tmpl, int n) {
+    static const char *const tabs[2] = { "entity_revision", "entity_head" };
+    char cols[2000], sel[2400], q[8192], *names;
+    int t, rc = SQLITE_OK;
+    for (t = 0; t < 2 && rc == SQLITE_OK; t++) {
+        snprintf(q, sizeof q, "SELECT group_concat(name, ',') FROM pragma_table_info('%s')", tabs[t]);
+        names = stg_sql_text(s, q);
+        if (!names) return SQLITE_ERROR;
+        snprintf(cols, sizeof cols, "%s", names);
+        {   /* the same list with id replaced by the generated id */
+            char *tok, buf[2000];
+            sel[0] = 0;
+            snprintf(buf, sizeof buf, "%s", names);
+            for (tok = strtok(buf, ","); tok; tok = strtok(NULL, ",")) {
+                if (sel[0]) strncat(sel, ",", sizeof sel - strlen(sel) - 1);
+                strncat(sel, strcmp(tok, "id") ? tok : "printf('%08x-0000-4000-8000-%012x', c.i, c.i)", sizeof sel - strlen(sel) - 1);
+            }
+        }
+        bbf_free(names);
+        snprintf(q, sizeof q, "WITH RECURSIVE c(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM c WHERE i < %d)"
+                              " INSERT INTO %s(%s) SELECT %s FROM %s, c WHERE kind='%s' AND id='%s'", n, tabs[t], cols, sel, tabs[t], kind, tmpl);
+        rc = stg_sql_exec(s, q);
+        if (rc != SQLITE_OK) printf("  clone %s: %s\n", tabs[t], sqlite3_errmsg((sqlite3 *)bb_stg_test_sqlite(s)));
+    }
+    return rc;
+}
+
+/* BA-16 the board bound */
+static void test_bound(stg_env *v) {
+    bbf_error e;
+    char b1[37], d0[65], dz[65], ids[NMAX][37], id[37], op[37], pl[37], *j;
+    bbf_scope sc;
+    bbf_content_batch_result r;
+    bbf_rev_ref rr, rp;
+    snap s0;
+    int64_t heads = 0;
+    int i, ok = 1;
+    double t0;
+    bbf_store *s = fresh(v, "board bound", b1, &sc);
+    CHECK(s != NULL);
+    if (!s) return;
+    ref_init(&rr);
+    ref_init(&rp);
+    t0 = stg_now();
+    /* fixture fill (labelled): one content item and one plan through the API, then their revision + head rows cloned
+     * under new ids in SQL, so the board holds exactly BBF_BOARD_MAX heads in seconds (10 000 API creates take minutes
+     * on slow CI disks; the digest reads exactly these tables either way) */
+    ok = bbf_content_create_staged(s, &sc, DATA[0], "draft", id, &rr, &e) == BBF_OK;
+    if (ok) ok = bbf_entity_create(s, &sc, "plan", NULL, PLAN0, pl, &rp, op, &e) == BBF_OK;
+    if (ok) ok = clone_heads(s, "content_item", id, BBF_BOARD_MAX - 2) == SQLITE_OK;
+    CHECK(ok);
+    CHECK(stg_sql_int(s, "SELECT count(*) FROM pragma_integrity_check WHERE integrity_check='ok'") == 1);
+    (void)i;
+    printf("EVIDENCE BA-16 filled %lld content items + %lld plan (fixture clone) in %.2fs\n", items(s), plans(s), stg_now() - t0);
+    /* exactly at the bound: the snapshot and the application work */
+    j = bbf_board_snapshot_json(s, &sc, &e);
+    CHECK(j != NULL);
+    bbf_free(j);
+    CHECK_EQ_INT(bbf_board_digest(s, &sc, d0, &heads, &e), BBF_OK);
+    CHECK(heads == BBF_BOARD_MAX);
+    t0 = stg_now();
+    CHECK_EQ_INT(apply_new_plan(s, &sc, 1, d0, ids, &r, &e), BBF_OK);   /* board 10000 -> 10002 (1 item + 1 plan) */
+    printf("EVIDENCE BA-16 at the bound: heads %lld, apply ok in %.2fs\n", (long long)heads, stg_now() - t0);
+    /* past the bound: refused, never truncated */
+    CHECK(bbf_board_digest(s, &sc, dz, &heads, &e) == BBF_E_STATE && stg_contains(e.message, "board_too_large") && dz[0] == 0 && heads == BBF_BOARD_MAX + 2);
+    CHECK(bbf_board_snapshot_json(s, &sc, &e) == NULL && stg_contains(e.message, "board_too_large"));
+    CHECK(bbf_store_tx_depth(s) == 0 && sqlite3_get_autocommit((sqlite3 *)bb_stg_test_sqlite(s)));
+    printf("EVIDENCE BA-16 past the bound: %s\n", e.message);
+    s0 = take(s);
+    CHECK(apply_new_plan(s, &sc, 2, d0, ids, &r, &e) == BBF_E_STATE && stg_contains(e.message, "board_too_large") && ids_cleared(ids, 2));
+    CHECK(unchanged(s, &s0));
+    {   /* a deleted head still counts: deleting does not bring the board under the bound */
+        bbf_rev_ref h;
+        head_of(s, "content_item", id, &h);
+        CHECK_EQ_INT(bbf_entity_delete(s, &sc, "content_item", id, h.rev, h.sha256, op, &e), BBF_OK);
+        CHECK(bbf_board_digest(s, &sc, dz, &heads, &e) == BBF_E_STATE && heads == BBF_BOARD_MAX + 2);
+    }
+    {   /* an expected-head inventory past the bound is refused as a whole */
+        size_t nx = (size_t)BBF_BOARD_MAX + BBF_CONTENT_BATCH_MAX * 3;
+        bbf_batch_expect *x = (bbf_batch_expect *)calloc(nx, sizeof *x);
+        bbf_content_batch b;
+        size_t q;
+        CHECK(x != NULL);
+        if (x) {
+            for (q = 0; q < nx; q++) { x[q].kind = "content_item"; x[q].id = id; x[q].rev = 0; }
+            BBF_STRUCT_INIT_HEADER(b, bbf_content_batch, 1);
+            b.n = 1; b.data_json = DATA; b.to_stage = "planned"; b.board_digest = d0; b.nexpect = nx; b.expect = x;
+            res_init(&r);
+            s0 = take(s);
+            CHECK(bbf_content_create_staged_batch(s, &sc, &b, ids, &r, &e) == BBF_E_STATE && stg_contains(e.message, "board_too_large"));
+            CHECK(unchanged(s, &s0));
+            free(x);
+        }
+    }
+    printf("BA-16 done\n");
+    bbf_store_close(s);
+}
+
+/* BA-17 preview / digest snapshot consistency */
+static bbf_store *g_other;
+static bbf_scope g_other_sc;
+static int g_hook_rc = -100;
+static void other_writer(void *u) {
+    char x[37];
+    bbf_rev_ref rx;
+    bbf_error e;
+    (void)u;
+    ref_init(&rx);
+    g_hook_rc = bbf_content_create_staged(g_other, &g_other_sc, DATA[4], "planned", x, &rx, &e);
+}
+static void test_snapshot(stg_env *v) {
+    bbf_error e;
+    char b1[37], d0[65], dnow[65], ids[NMAX][37], x[37], *j, *t;
+    bbf_scope sc;
+    bbf_content_batch_result r;
+    bbf_rev_ref rx;
+    snap s0;
+    bbf_store *s = fresh(v, "snapshot", b1, &sc);
+    CHECK(s != NULL);
+    if (!s) return;
+    g_other = bbf_store_open(&v->cfg, s->id, &e);
+    g_other_sc = sc;
+    CHECK(g_other != NULL);
+    if (!g_other) { bbf_store_close(s); return; }
+    ref_init(&rx);
+    CHECK_EQ_INT(bbf_content_create_staged(s, &sc, DATA[0], "planned", x, &rx, &e), BBF_OK);
+    CHECK_EQ_INT(bbf_content_create_staged(s, &sc, DATA[1], "planned", x, &rx, &e), BBF_OK);
+    digest_now(s, &sc, d0);
+    bb_stg_test_snapshot_hook(other_writer, NULL);   /* another connection commits INSIDE the preview's read */
+    j = bbf_board_snapshot_json(s, &sc, &e);
+    bb_stg_test_snapshot_hook(NULL, NULL);
+    CHECK(j != NULL && g_hook_rc == BBF_OK);
+    t = j ? bb_stg_query_json((sqlite3 *)bb_stg_test_sqlite(s), "SELECT json_extract(?1,'$.board_digest') || '|' || json_array_length(?1,'$.content_items')"
+                              " || '|' || json_extract(?1,'$.heads')", "s", j) : NULL;
+    {
+        char want[100];
+        snprintf(want, sizeof want, "%s|2|2", d0);
+        CHECK(t && !strcmp(t, want));   /* rows and digest describe the same state: the one before the concurrent commit */
+    }
+    printf("EVIDENCE BA-17 snapshot with a concurrent commit inside it: digest|rows|heads %s; store now holds %lld items\n", t ? t : "(null)", items(s));
+    CHECK(items(s) == 3 && strcmp(digest_now(s, &sc, dnow), d0));
+    s0 = take(s);
+    CHECK(apply_new_plan(s, &sc, 2, d0, ids, &r, &e) == BBF_E_CONFLICT && stg_contains(e.message, "stale_base"));   /* made from it: stale */
+    CHECK(unchanged(s, &s0));
+    bbf_free(t);
+    bbf_free(j);
+    CHECK(bbf_store_tx_depth(s) == 0 && sqlite3_get_autocommit((sqlite3 *)bb_stg_test_sqlite(s)));
+    {   /* control: two separate reads (as the I01 preview did) straddling a commit describe two different states */
+        char *l;
+        long long n;
+        digest_now(s, &sc, d0);
+        other_writer(NULL);
+        l = bbf_entity_list_json(s, &sc, "content_item", 0, &e);
+        t = l ? bb_stg_query_json((sqlite3 *)bb_stg_test_sqlite(s), "SELECT json_array_length(?1)", "s", l) : NULL;
+        n = t ? atoll(t) : -1;
+        CHECK(n == 4 && strcmp(digest_now(s, &sc, dnow), d0));
+        printf("EVIDENCE BA-17 control: separate reads give rows=%lld with a digest of the 3-row state\n", n);
+        bbf_free(t);
+        bbf_free(l);
+    }
+    printf("BA-17 done\n");
+    bbf_store_close(g_other);
+    g_other = NULL;
+    bbf_store_close(s);
+}
+
+int main(int argc, char **argv) {
     stg_env v;
     setvbuf(stdout, NULL, _IONBF, 0);
     bb_stg_test_set_target_schema(0);
+    g_self = stg_arg(argc, argv, 0) ? stg_arg(argc, argv, 0) : argv[0];
+    if (argc == 3) return child(argv[1], stg_arg(argc, argv, 2));
     stg_env_init(&v, "plan_batch");
     test_local(&v);
     test_linked(&v);
+    test_digest(&v);
+    test_concurrent(&v);
+    test_full(&v);
+    test_crash(&v);
+    test_bound(&v);
+    test_snapshot(&v);
     stg_rmtree(v.root);
     return CHECK_DONE("test_storage_batch");
 }

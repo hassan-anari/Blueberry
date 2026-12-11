@@ -26,3 +26,12 @@ int bbf_plan_approve(bbf_store *s, const bbf_scope *sc, const char *plan_id, con
 char *bbf_plan_approval_state_json(bbf_store *s, const bbf_scope *sc, const char *plan_id, bbf_error *err) {
     (void)s; (void)sc; (void)plan_id; NI("bbf_plan_approval_state_json"); return NULL;
 }
+char *bbf_board_snapshot_json(bbf_store *s, const bbf_scope *sc, bbf_error *err) {
+    (void)s; (void)sc; NI("bbf_board_snapshot_json"); return NULL;
+}
+int bbf_board_digest(bbf_store *s, const bbf_scope *sc, char out[65], int64_t *heads, bbf_error *err) {
+    (void)s; (void)sc;
+    if (out) out[0] = 0;
+    if (heads) *heads = 0;
+    return NI("bbf_board_digest");
+}

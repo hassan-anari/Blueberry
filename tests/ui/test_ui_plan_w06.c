@@ -18,7 +18,17 @@
  *  P07 time zone unavailable -> nothing written (no guessed UTC)
  *  P08 linked workspace: unknown authority -> read only, apply refused by storage (permission_unknown), nothing written;
  *      verified editor -> applies; plan approval unavailable (OD-PL-04)
- *  P09 FA/EN x Dark/Light screenshots, 1600x1000 and 1280x720 */
+ *  P09 FA/EN x Dark/Light screenshots, 1600x1000 and 1280x720
+ * PH03-W06-I02:
+ *  P03 the approval panel is truthful: the approval covers the plan settings only; typed titles / selection are named
+ *      as NOT approved
+ *  P10 board_too_large (10 001 content heads, fixture rows cloned in SQL): the preview refuses as its own state, Apply is
+ *      disabled and refused, nothing written; EN and FA text on the page
+ *  P11 stale_base in FA: a record created after the preview -> the FA reason; nothing written
+ *  P12 duplicate first Apply from one preview through the model (two sessions): one plan; a separate plan from a fresh
+ *      preview commits (no one-plan-per-workspace rule); the page's snapshot digest equals storage's
+ *  P13 S-W06-1 blocked_dates.kind: an unknown valid stored kind is shown and written back verbatim; a kind outside the
+ *      schema refuses Save / Apply blocked_kind_unreadable (EN/FA), plan unchanged; new input offers only the six kinds */
 #include "bb_ui_testkit.h"
 #include "bb_content.h"
 #include "bb_plan.h"
@@ -31,7 +41,9 @@
 #include "bbf/bbf_storage_sync.h"
 #include "bbf/bbf_content_policy.h"
 #include "bbf/bbf_content_batch.h"
+#include "bbf/bbf_storage_ext.h"
 #include <cJSON.h>
+#include <sqlite3.h>
 #include <stdio.h>
 #include <stdlib.h>
 #if defined(_WIN32)
@@ -177,6 +189,69 @@ static void ws_ops(bbf_ui_context *ctx, const bbf_store_config *cfg, bbf_store *
     ctx->workspace_ops = &o;
 }
 
+/* fixture fill (labelled): the template content item's revision + head rows cloned n times under new ids, through a
+ * second raw SQLite connection to the workspace database (10 000 API creates take minutes on slow CI disks) */
+static int clone_items(bbf_store *st, const char *tmpl, int n) {
+    static const char *const tabs[2] = { "entity_revision", "entity_head" };
+    sqlite3 *db = NULL;
+    int t, rc = sqlite3_open_v2(bbf_store_db_path(st), &db, SQLITE_OPEN_READWRITE, NULL);
+    if (rc == SQLITE_OK) sqlite3_busy_timeout(db, 10000);
+    for (t = 0; t < 2 && rc == SQLITE_OK; t++) {
+        char q[8192], cols[2000], sel[2400], buf[2000], *tok;
+        sqlite3_stmt *x = NULL;
+        snprintf(q, sizeof q, "SELECT group_concat(name, ',') FROM pragma_table_info('%s')", tabs[t]);
+        cols[0] = 0;
+        if (sqlite3_prepare_v2(db, q, -1, &x, NULL) == SQLITE_OK && sqlite3_step(x) == SQLITE_ROW)
+            snprintf(cols, sizeof cols, "%s", (const char *)sqlite3_column_text(x, 0));
+        sqlite3_finalize(x);
+        if (!cols[0]) { rc = SQLITE_ERROR; break; }
+        snprintf(buf, sizeof buf, "%s", cols);
+        sel[0] = 0;
+        for (tok = strtok(buf, ","); tok; tok = strtok(NULL, ",")) {
+            if (sel[0]) strncat(sel, ",", sizeof sel - strlen(sel) - 1);
+            strncat(sel, strcmp(tok, "id") ? tok : "printf('%08x-0000-4000-8000-%012x', c.i, c.i)", sizeof sel - strlen(sel) - 1);
+        }
+        snprintf(q, sizeof q, "WITH RECURSIVE c(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM c WHERE i < %d)"
+                              " INSERT INTO %s(%s) SELECT %s FROM %s, c WHERE kind='content_item' AND id='%s'", n, tabs[t], cols, sel, tabs[t], tmpl);
+        rc = sqlite3_exec(db, q, NULL, NULL, NULL);
+        if (rc != SQLITE_OK) printf("  clone %s: %s\n", tabs[t], sqlite3_errmsg(db));
+    }
+    sqlite3_close(db);
+    return rc;
+}
+static int plan_with_kinds(bbf_store *s, const bbf_scope *sc, const char *kinds_json, char id[37]) {   /* labelled other writer */
+    bbf_error e;
+    bbf_rev_ref r;
+    char op[37], d[1200];
+    snprintf(d, sizeof d, "{\"title\":\"Plan with kinds\",\"status\":\"draft\",\"horizon\":{\"start_date\":\"2026-12-09\",\"end_date\":\"2026-12-15\","
+                          "\"time_zone\":\"Asia/Tehran\"},\"horizon_kind\":\"week\",\"publishing_days\":[\"mon\",\"wed\"],\"item_format\":\"reel\",\"items\":[],"
+                          "\"blocked_dates\":%s}", kinds_json);
+    BBF_STRUCT_INIT_HEADER(r, bbf_rev_ref, 1);
+    return bbf_entity_create(s, sc, "plan", NULL, d, id, &r, op, &e);
+}
+static int stg_has(const char *h, const char *n) { return h && n && strstr(h, n) != NULL; }
+static const char *p12_title(int slot, void *u) { (void)slot; (void)u; return "Planned post"; }
+static int plan_set_kinds(bbf_store *s, const bbf_scope *sc, const char *id, const char *kinds_json) {   /* labelled other writer */
+    bbf_error e;
+    bbf_rev_ref r;
+    char op[37], d[1200], sha[65];
+    long long rev = head(s, sc, "plan", id, sha, NULL, NULL);
+    snprintf(d, sizeof d, "{\"title\":\"Plan with kinds\",\"status\":\"draft\",\"horizon\":{\"start_date\":\"2026-12-09\",\"end_date\":\"2026-12-15\","
+                          "\"time_zone\":\"Asia/Tehran\"},\"horizon_kind\":\"week\",\"publishing_days\":[\"mon\",\"wed\"],\"item_format\":\"reel\",\"items\":[],"
+                          "\"blocked_dates\":%s}", kinds_json);
+    BBF_STRUCT_INIT_HEADER(r, bbf_rev_ref, 1);
+    return bbf_entity_update(s, sc, "plan", id, rev, sha, d, &r, op, &e);
+}
+static char *plan_data_of(bbf_store *s, const bbf_scope *sc, const char *id) {   /* owned printed data */
+    bbf_error e;
+    char *j = bbf_entity_get_json(s, sc, "plan", id, &e), *out = NULL;
+    cJSON *o = j ? cJSON_Parse(j) : NULL;
+    if (o) out = cJSON_PrintUnformatted(cJSON_GetObjectItem(o, "data"));
+    cJSON_Delete(o);
+    bbf_free(j);
+    return out;
+}
+
 int main(void) {
     bbf_error e;
     bb_ui_state st;
@@ -320,6 +395,11 @@ int main(void) {
     tk_frames(sh, 3);
     CHECK(bb_plan_t_approval_effective());
     CHECK(tree_has(sh, bb_t(sh, "pb.apply_reuses")));
+    /* I02: the approval covers the plan settings only; the typed titles of P02 are named as not approved */
+    CHECK(tree_has(sh, bb_t(sh, "pb.appr.scope")));
+    CHECK(bb_plan_t_payload_edited());
+    CHECK(tree_has(sh, bb_t(sh, "pb.apply_edits_unapproved")));
+    printf("EVIDENCE W06-P03 approval scope: \"%s\" / \"%s\"\n", bb_t(sh, "pb.appr.scope"), bb_t(sh, "pb.apply_edits_unapproved"));
     CHECK(count_kind(wa, &s1, "approval") == 1);
     printf("W06-P03 done\n");
 
@@ -474,6 +554,219 @@ int main(void) {
     set_look(&st, 0, 0);
     tk_frames(sh, 3);
     printf("W06-P09 done\n");
+
+    /* ---- P11 stale_base in FA: a record created after the preview (no frame: the page still shows the old snapshot) */
+    {
+        char x[37];
+        int before, pi;
+        long long pr;
+        go(sh, &st, "home");
+        go(sh, &st, "work/plan");
+        set_look(&st, 1, 0);
+        bb_plan_t_horizon(BB_HZ_CUSTOM, "2026-12-09", "2027-02-20");
+        tk_frames(sh, 3);
+        bb_plan_t_counts(&nn, &nu, &nc, &ns, &nsk);
+        CHECK(ns > 0);
+        CHECK_EQ_INT(create_item(wa, &s1, "Created after the preview", x), BBF_OK);
+        before = count_kind(wa, &s1, "content_item");
+        pr = the_plan(wa, &s1, plan, &pi, NULL);
+        CHECK(bb_plan_t_apply(sh) == BBF_E_CONFLICT && !strcmp(bb_plan_t_refusal(), "stale_base"));
+        CHECK(count_kind(wa, &s1, "content_item") == before && the_plan(wa, &s1, plan, &pi, NULL) == pr);
+        tk_frames(sh, 3);
+        CHECK(bb_text_has_rtl(bb_t(sh, "pb.why.stale_base")) && tree_has(sh, bb_t(sh, "pb.why.stale_base")));
+        printf("EVIDENCE W06-P11 FA stale_base: %s\n", bb_plan_t_message());
+        snap(sh, "PLAN-03_stale-refused_fa-dark_1600x1000");
+        set_look(&st, 0, 0);
+        tk_frames(sh, 2);
+    }
+    printf("W06-P11 done\n");
+
+    /* ---- P10 board_too_large: 10 001 content heads */
+    {
+        char wsb[37], bb1[37], t0[37];
+        bbf_store *wb;
+        bbf_scope sb;
+        CHECK_EQ_INT(bbf_store_create_workspace(&sc, "Big Board", wsb, &e), BBF_OK);
+        wb = bbf_store_open(&sc, wsb, &e);
+        CHECK(wb != NULL);
+        if (wb) {
+            CHECK_EQ_INT(bbf_brand_create(wb, "Big Brand", "en", bb1, &e), BBF_OK);
+            CHECK_EQ_INT(bbf_scope_for(wb, bb1, &sb, &e), BBF_OK);
+            CHECK_EQ_INT(create_item(wb, &sb, "Board item", t0), BBF_OK);
+            CHECK_EQ_INT(clone_items(wb, t0, BB_PLAN_BOARD_MAX), SQLITE_OK);    /* 1 + 10 000 */
+            CHECK_EQ_INT(count_kind(wb, &sb, "content_item"), BB_PLAN_BOARD_MAX + 1);
+            ctx.workspace = wb;
+            ctx.scope = sb;
+            ws_ops(&ctx, &sc, wb);
+            bump(&ctx);
+            go(sh, &st, "home");
+            go(sh, &st, "work/plan");
+            bb_plan_t_horizon(BB_HZ_WEEK, "2026-12-09", NULL);
+            bb_plan_t_days(MASK);
+            tk_frames(sh, 3);
+            CHECK(bb_plan_t_board_too_large() && !bb_plan_t_digest()[0]);
+            CHECK(tree_has(sh, bb_t(sh, "pb.board_too_large")));
+            CHECK(state_of(sh, bb_t(sh, "pb.apply")) & CUI_A11Y_DISABLED);
+            CHECK(bb_plan_t_apply(sh) == BBF_E_STATE && !strcmp(bb_plan_t_refusal(), "board_too_large"));
+            CHECK(count_kind(wb, &sb, "content_item") == BB_PLAN_BOARD_MAX + 1 && count_kind(wb, &sb, "plan") == 0);
+            tk_frames(sh, 2);
+            CHECK(tree_has(sh, bb_t(sh, "pb.why.board_too_large")));
+            printf("EVIDENCE W06-P10 EN: %s | %s\n", bb_t(sh, "pb.board_too_large"), bb_plan_t_message());
+            snap(sh, "PLAN-03_board-too-large_en-dark_1600x1000");
+            set_look(&st, 1, 1);
+            tk_frames(sh, 4);
+            CHECK(bb_text_has_rtl(bb_t(sh, "pb.board_too_large")) && tree_has(sh, bb_t(sh, "pb.board_too_large")));
+            CHECK(bb_text_has_rtl(bb_t(sh, "pb.why.board_too_large")) && tree_has(sh, bb_t(sh, "pb.why.board_too_large")));
+            CHECK(strcmp(bb_t(sh, "pb.board_too_large"), "pb.board_too_large") && strcmp(bb_t(sh, "pb.why.board_too_large"), "pb.why.board_too_large"));
+            printf("EVIDENCE W06-P10 FA: %s | %s\n", bb_t(sh, "pb.board_too_large"), bb_plan_t_message());
+            snap(sh, "PLAN-03_board-too-large_fa-light_1600x1000");
+            set_look(&st, 0, 0);
+            {   /* the model refuses a board past the bound as a whole as well (never a truncated inventory) */
+                bb_plan_apply_in in;
+                bb_plan_row row;
+                bb_cnt_row *big = (bb_cnt_row *)calloc(BB_PLAN_BOARD_MAX + 1, sizeof *big);
+                char ids1[BB_PLAN_APPLY_MAX][37], pid[37];
+                int nc1 = 0;
+                long fi = 0;
+                long long pr = 0;
+                memset(&in, 0, sizeof in);
+                memset(&row, 0, sizeof row);
+                row.selectable = row.selected = 1;
+                row.slot = day("2026-12-09");
+                row.title = "One";
+                in.rows = &row; in.nrows = 1; in.format = "reel"; in.doc = "{}"; in.board = big; in.nboard = BB_PLAN_BOARD_MAX + 1;
+                in.board_digest = "0000000000000000000000000000000000000000000000000000000000000000";
+                memset(&e, 0, sizeof e);
+                CHECK(big != NULL && bb_plan_apply(bb_content_svc(), &in, ids1, &nc1, &fi, pid, &pr, &e) == BBF_E_STATE && stg_has(e.message, "board_too_large"));
+                CHECK(count_kind(wb, &sb, "content_item") == BB_PLAN_BOARD_MAX + 1);
+                free(big);
+            }
+            ctx.workspace = wa;
+            ctx.scope = s1;
+            ws_ops(&ctx, &sc, wa);
+            bump(&ctx);
+            go(sh, &st, "home");
+            bbf_store_close(wb);
+        }
+    }
+    printf("W06-P10 done\n");
+
+    /* ---- P12 duplicate first Apply from one preview (model, two sessions); a separate plan from a fresh preview */
+    {
+        char wsk[37], k1[37], pid[37], pid2[37], ids1[BB_PLAN_APPLY_MAX][37];
+        bbf_store *wk;
+        bbf_scope sk;
+        bb_plan_snapshot a, b;
+        bb_plan_settings set;
+        bb_plan_row *rows = NULL;
+        int nrows, skp, nc1 = 0;
+        long fi = 0;
+        long long pr = 0;
+        char dg[65];
+        int64_t hd = 0;
+        CHECK_EQ_INT(bbf_store_create_workspace(&sc, "Two Sessions", wsk, &e), BBF_OK);
+        wk = bbf_store_open(&sc, wsk, &e);
+        CHECK(wk != NULL);
+        if (wk) {
+            bb_plan_apply_in in;
+            CHECK_EQ_INT(bbf_brand_create(wk, "Kinds", "fa", k1, &e), BBF_OK);
+            CHECK_EQ_INT(bbf_scope_for(wk, k1, &sk, &e), BBF_OK);
+            ctx.workspace = wk;
+            ctx.scope = sk;
+            ws_ops(&ctx, &sc, wk);
+            bump(&ctx);
+            go(sh, &st, "home");
+            go(sh, &st, "work/plan");
+            CHECK(bbf_board_digest(wk, &sk, dg, &hd, &e) == BBF_OK && !strcmp(dg, bb_plan_t_digest()) && hd == 0);   /* page snapshot == storage */
+            memset(&set, 0, sizeof set);
+            set.horizon = BB_HZ_WEEK; set.start = day("2026-12-09"); set.end = set.start + 6; set.days_mask = MASK;
+            bbf_strlcpy(set.format, "reel", sizeof set.format);
+            CHECK_EQ_INT(bb_plan_snapshot_load(bb_content_svc(), &a, &e), BBF_OK);   /* session A */
+            CHECK_EQ_INT(bb_plan_snapshot_load(bb_content_svc(), &b, &e), BBF_OK);   /* session B, same state */
+            CHECK(!strcmp(a.digest, b.digest) && !a.head.present);
+            nrows = bb_plan_build_rows(&set, &a.head, a.board, a.nboard, p12_title, NULL, &rows, &skp);
+            CHECK(nrows == 4);
+            memset(&in, 0, sizeof in);
+            in.rows = rows; in.nrows = nrows; in.format = "reel"; in.head = &a.head; in.board = a.board; in.nboard = a.nboard;
+            {
+                char *doc = bb_plan_build_doc(NULL, &set, "Asia/Tehran", "Plan A", &e);
+                in.doc = doc;
+                in.board_digest = a.digest;
+                CHECK_EQ_INT(bb_plan_apply(bb_content_svc(), &in, ids1, &nc1, &fi, pid, &pr, &e), BBF_OK);
+                in.head = &b.head; in.board = b.board; in.nboard = b.nboard; in.board_digest = b.digest;   /* session B: the same preview */
+                memset(&e, 0, sizeof e);
+                CHECK(bb_plan_apply(bb_content_svc(), &in, ids1, &nc1, &fi, pid2, &pr, &e) == BBF_E_CONFLICT && stg_has(e.message, "stale_base"));
+                CHECK(count_kind(wk, &sk, "plan") == 1 && count_kind(wk, &sk, "content_item") == 4);
+                printf("EVIDENCE W06-P12 duplicate first apply (2 sessions, 1 preview): second %s; plans 1 items 4\n", e.message);
+                bb_plan_snapshot_free(&b);
+                CHECK_EQ_INT(bb_plan_snapshot_load(bb_content_svc(), &b, &e), BBF_OK);   /* a FRESH preview */
+                in.head = NULL; in.board = b.board; in.nboard = b.nboard; in.board_digest = b.digest;
+                CHECK_EQ_INT(bb_plan_apply(bb_content_svc(), &in, ids1, &nc1, &fi, pid2, &pr, &e), BBF_OK);   /* a separate plan */
+                CHECK(count_kind(wk, &sk, "plan") == 2 && strcmp(pid, pid2));
+                bbf_free(doc);
+            }
+            bbf_free(rows);
+            bb_plan_snapshot_free(&a);
+            bb_plan_snapshot_free(&b);
+        }
+        printf("W06-P12 done\n");
+
+        /* ---- P13 S-W06-1 blocked_dates.kind */
+        if (wk) {
+            char p1[37], k2[37], *d0, *d1;
+            CHECK_EQ_INT(bbf_brand_create(wk, "Kinds only", "en", k2, &e), BBF_OK);   /* its own brand: its only plan */
+            CHECK_EQ_INT(bbf_scope_for(wk, k2, &sk, &e), BBF_OK);
+            ctx.scope = sk;
+            bump(&ctx);
+            CHECK_EQ_INT(plan_with_kinds(wk, &sk, "[{\"start_date\":\"2026-12-10\",\"end_date\":\"2026-12-10\",\"kind\":\"festival_week\",\"note\":\"N\"}]", p1), BBF_OK);
+            CHECK(bb_blk_kind_stored_ok("festival_week") && bb_blk_kind_of("festival_week") < 0);
+            CHECK(!bb_blk_kind_stored_ok("Bad Kind!") && !bb_blk_kind_stored_ok("") && !bb_blk_kind_stored_ok(NULL) && !bb_blk_kind_stored_ok("9x"));
+            CHECK(bb_plan_blocked_validate(day("2026-12-10"), day("2026-12-10"), -1, NULL) == BB_PV_KIND);       /* new input: six kinds only */
+            CHECK(bb_plan_blocked_validate(day("2026-12-10"), day("2026-12-10"), BB_BLK_COUNT, NULL) == BB_PV_KIND);
+            bb_plan_t_reset();
+            go(sh, &st, "home");
+            go(sh, &st, "work/plan");
+            tk_frames(sh, 3);
+            CHECK(tree_has(sh, "festival_week"));                                                                 /* shown as stored */
+            bb_plan_t_days((1u << 0) | (1u << 2) | (1u << 4));                                                    /* a settings change */
+            CHECK_EQ_INT(bb_plan_t_save(sh), BBF_OK);
+            d0 = plan_data_of(wk, &sk, p1);
+            CHECK(d0 && strstr(d0, "\"kind\":\"festival_week\""));                                                /* written back verbatim */
+            printf("EVIDENCE W06-P13 unknown stored kind kept: %s\n", d0 ? strstr(d0, "\"blocked_dates\"") : "(null)");
+            bbf_free(d0);
+            CHECK_EQ_INT(plan_set_kinds(wk, &sk, p1, "[{\"start_date\":\"2026-12-11\",\"end_date\":\"2026-12-11\",\"kind\":\"Bad Kind!\"}]"), BBF_OK);
+            bb_plan_t_reset();
+            go(sh, &st, "home");
+            go(sh, &st, "work/plan");
+            tk_frames(sh, 3);
+            d0 = plan_data_of(wk, &sk, p1);
+            bb_plan_t_days((1u << 1));
+            CHECK(bb_plan_t_save(sh) == BBF_E_FORMAT && !strcmp(bb_plan_t_refusal(), "blocked_kind_unreadable"));
+            tk_frames(sh, 2);
+            CHECK(tree_has(sh, bb_t(sh, "pb.why.blocked_kind_unreadable")));
+            {
+                int before = count_kind(wk, &sk, "content_item");
+                CHECK(bb_plan_t_apply(sh) == BBF_E_FORMAT && !strcmp(bb_plan_t_refusal(), "blocked_kind_unreadable"));
+                CHECK(count_kind(wk, &sk, "content_item") == before);
+            }
+            d1 = plan_data_of(wk, &sk, p1);
+            CHECK(d0 && d1 && !strcmp(d0, d1));                                                                   /* never rewritten */
+            set_look(&st, 1, 0);
+            tk_frames(sh, 3);
+            CHECK(bb_text_has_rtl(bb_t(sh, "pb.why.blocked_kind_unreadable")) && tree_has(sh, bb_t(sh, "pb.why.blocked_kind_unreadable")));
+            printf("EVIDENCE W06-P13 FA: %s\n", bb_plan_t_message());
+            set_look(&st, 0, 0);
+            bbf_free(d0);
+            bbf_free(d1);
+            ctx.workspace = wa;
+            ctx.scope = s1;
+            ws_ops(&ctx, &sc, wa);
+            bump(&ctx);
+            go(sh, &st, "home");
+            bbf_store_close(wk);
+        }
+    }
+    printf("W06-P13 done\n");
 
     /* ---- P08 linked workspace */
     CHECK_EQ_INT(bbf_store_create_workspace(&sc, "Shared Studio", wsl, &e), BBF_OK);

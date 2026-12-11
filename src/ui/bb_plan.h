@@ -28,19 +28,26 @@
 #define BB_PLAN_ITEMS_MAX 500        /* domain.v1 PlanData.items maxItems */
 #define BB_PLAN_APPLY_MAX 200        /* BBF_CONTENT_BATCH_MAX */
 #define BB_PLAN_ZONE_BUF 72
+#define BB_PLAN_BOARD_MAX 10000      /* BBF_BOARD_MAX: content + plan records a preview / application may cover (I02) */
+#define BB_BLK_KIND_MAX_CP 64        /* S-W06-1 blocked_dates[].kind: open string, 1..64 code points */
+#define BB_BLK_KIND_BUF (BB_BLK_KIND_MAX_CP * 4 + 8)
 
 enum { BB_HZ_WEEK = 0, BB_HZ_30 = 1, BB_HZ_CUSTOM = 2, BB_HZ_COUNT };
 enum { BB_BLK_HOLIDAY = 0, BB_BLK_DAY_OFF, BB_BLK_CREW, BB_BLK_EQUIPMENT, BB_BLK_TRAVEL, BB_BLK_OTHER, BB_BLK_COUNT };
 const char *bb_blk_kind_name(int kind);        /* "holiday" ... ("other" for an out-of-range value) */
 int bb_blk_kind_of(const char *name);          /* BB_BLK_* or -1 (an unknown stored kind is kept, shown as stored) */
+/* S-W06-1 (I02): a stored blocked_dates[].kind is an open string. 1 when it is a schema-valid kind (1..64 code points,
+ * [a-z0-9_], starting with a letter); known or not, a valid stored value is kept verbatim. New input offers only the
+ * six known kinds (bb_plan_blocked_validate). */
+int bb_blk_kind_stored_ok(const char *raw);
 
 /* settings validation */
 enum { BB_PV_OK = 0, BB_PV_RANGE, BB_PV_TOO_LONG, BB_PV_YEAR, BB_PV_NO_DAYS, BB_PV_ZONE, BB_PV_NOTE, BB_PV_KIND, BB_PV_FULL };
 
 typedef struct bb_blocked {
     int start, end;                  /* days since 1970-01-01 (Gregorian) */
-    int kind;                        /* BB_BLK_*, -1 = unknown stored kind (raw kept) */
-    char kind_raw[40];
+    int kind;                        /* BB_BLK_*, -1 = unknown stored kind (raw kept verbatim, never offered for new input) */
+    char kind_raw[BB_BLK_KIND_BUF];
     char note[BB_PLAN_NOTE_BUF];
 } bb_blocked;
 
@@ -69,6 +76,8 @@ typedef struct bb_plan_head {
     char zone[BB_PLAN_ZONE_BUF];     /* horizon.time_zone as stored */
     bb_plan_settings set;            /* parsed (unknown kinds kept raw) */
     int has_settings;                /* horizon parsed */
+    int blocked_unreadable;          /* I02: a stored blocked range whose kind is not a schema-valid string: the settings
+                                      * are shown, but saving / applying refuses "blocked_kind_unreadable" (never rewritten) */
     bb_plan_entry *items;             /* bbf_alloc'ed; nitems */
     int nitems;
     int pending_ops;
@@ -141,7 +150,19 @@ typedef struct bb_plan_apply_in {
     const char *approval_id;
     const bb_cnt_row *board;         /* every board row the preview read: each must still be at that exact head */
     int nboard;
+    const char *board_digest;        /* REQUIRED (I02): the digest of the snapshot the preview was built from */
 } bb_plan_apply_in;
+/* I02 the preview snapshot: board rows, the stored plan and the board digest from ONE storage read snapshot
+ * (bbf_board_snapshot_json). 0 ok; board_too_large (BBF_E_STATE) and every other refusal returned unchanged, outs empty. */
+typedef struct bb_plan_snapshot {
+    bb_cnt_row *board;               /* bbf_alloc'ed */
+    int nboard;
+    bb_plan_head head;
+    char digest[65];
+    long long heads;                 /* content + plan records (live and deleted) the digest covers */
+} bb_plan_snapshot;
+int bb_plan_snapshot_load(const bb_content_service *s, bb_plan_snapshot *out, bbf_error *err);
+void bb_plan_snapshot_free(bb_plan_snapshot *x);
 int bb_plan_apply(const bb_content_service *s, const bb_plan_apply_in *in, char (*out_ids)[37], int *ncreated, long *failed_index,
                   char out_plan_id[37], long long *plan_rev, bbf_error *err);
 #endif

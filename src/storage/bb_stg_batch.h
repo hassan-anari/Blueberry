@@ -30,8 +30,30 @@
 #include <stddef.h>
 
 #define BB_BATCH_MAX 200          /* items per plan application */
-#define BB_BATCH_EXPECT_MAX 1000  /* expected heads per plan application */
 #define BB_PLAN_ITEMS_MAX 500     /* domain.v1 PlanData.items maxItems */
+#define BB_BATCH_BOARD_MAX 10000  /* PH03-W06-I02 provisional owner bound: content_item + plan heads (live AND deleted) of
+                                   * one workspace + brand scope a plan application may be preconditioned on; above it the
+                                   * preview and the application refuse "board_too_large" (nothing is ever omitted) */
+#define BB_BATCH_EXPECT_MAX (BB_BATCH_BOARD_MAX + BB_PLAN_ITEMS_MAX)   /* diagnostic per-row heads: every board head + rows */
+#define BB_BOARD_DIGEST_FORMAT "bb.board_digest.v1"
+
+/* PH03-W06-I02 board digest (closes QA01 B-1..B-3). The canonical byte string, hashed with SHA-256 (lowercase hex):
+ *   "bb.board_digest.v1\n"
+ *   "scope\t<workspace_id>\t<brand_id>\n"
+ *   one line per head of kind content_item or plan in exactly that scope, live AND deleted, ordered by (kind, id) bytewise:
+ *     "<kind>\t<id>\t<rev decimal>\t<revision sha256>\t<0 live | 1 deleted>\n"
+ *   "count\t<number of head lines>\n"
+ * Every field comes from a closed alphabet without TAB or LF (kind tokens, 36-char ids, decimal, 64 hex, 0/1), so the
+ * representation is unambiguous; the count line makes truncation detectable. Computed on demand (no table, no migration).
+ * bb_board_digest reads inside whatever transaction the caller holds; *heads gets the count even when it refuses
+ * board_too_large (BBF_E_STATE, out cleared). */
+int bb_board_digest(bbf_store *s, const bbf_scope *sc, char out[65], int64_t *heads, bbf_error *err);
+/* the preview snapshot: ONE read transaction (or the caller's) yields
+ *   {"format":"bb.board_digest.v1","board_digest":hex,"heads":n,"content_items":[live envelopes as bbf_entity_list_json],
+ *    "plans":[live envelopes]}
+ * so the rows a preview renders and the digest it passes to the application describe the same storage state.
+ * Refuses board_too_large (BBF_E_STATE) above BB_BATCH_BOARD_MAX. owned, NULL on refusal. */
+char *bb_board_snapshot_json(bbf_store *s, const bbf_scope *sc, bbf_error *err);
 
 typedef struct bb_batch_expect {
     const char *kind;             /* "content_item" | "plan" | ... (entity kind) */
@@ -52,6 +74,8 @@ typedef struct bb_batch_in {
     const char *plan_base_sha256;
     const char *plan_data_json;               /* NULL: no plan write; else the full new PlanData (items appended) */
     const char *plan_approval_id;             /* NULL: none; else must be exact on the plan base (unlinked only) */
+    const char *board_digest;                 /* REQUIRED (I02): the preview snapshot's board digest; recomputed inside the
+                                               * write transaction before any write, any difference -> stale_base */
 } bb_batch_in;
 
 typedef struct bb_batch_out {
@@ -72,5 +96,8 @@ char *bb_plan_approval_state_json(bbf_store *s, const bbf_scope *sc, const char 
 /* failure injection (tests only): k in [0, n) refuses item k just before its write (after items 0..k-1 were written in
  * the transaction); k == n refuses the plan record write; -1 turns it off. Applies to every following batch call. */
 void bb_stg_test_batch_fail_at(long k);
+/* called inside bb_board_snapshot_json between the digest and the list reads (tests only; NULL turns it off): another
+ * connection may commit here, and the snapshot must still describe one state */
+void bb_stg_test_snapshot_hook(void (*fn)(void *), void *user);
 #endif
 #endif

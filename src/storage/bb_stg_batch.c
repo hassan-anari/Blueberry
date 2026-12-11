@@ -7,6 +7,7 @@
 #include "bb_stg_policy.h"
 #include "bb_stg_batch.h"
 #include "bbf/bbf_platform.h"
+#include "bbf/bbf_crypto.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -15,9 +16,90 @@
 static long g_fail_at = -1;
 void bb_stg_test_batch_fail_at(long k) { g_fail_at = k; }
 #define INJECT(k) (g_fail_at >= 0 && g_fail_at == (long)(k))
+static void (*g_snap_fn)(void *);
+static void *g_snap_user;
+void bb_stg_test_snapshot_hook(void (*fn)(void *), void *user) { g_snap_fn = fn; g_snap_user = user; }
+#define SNAP_HOOK() do { if (g_snap_fn) g_snap_fn(g_snap_user); } while (0)
 #else
 #define INJECT(k) 0
+#define SNAP_HOOK() do { } while (0)
 #endif
+
+/* ---------------------------------------------------------------- PH03-W06-I02 board digest (bb_stg_batch.h) */
+int bb_board_digest(bbf_store *s, const bbf_scope *sc, char out[65], int64_t *heads, bbf_error *err) {
+    sqlite3_stmt *st;
+    bbf_sha256_ctx c;
+    uint8_t md[32];
+    char line[256];
+    int64_t n = 0, total;
+    int rc, i;
+    if (out) out[0] = 0;
+    if (heads) *heads = 0;
+    if (!s || !out) return bbf_err(err, BBF_E_ARG, "storage", "board digest: NULL argument");
+    if ((rc = bb_stg_check_scope(s, sc, err))) return rc;
+    if (s->schema < BB_STG_SCHEMA_SYNC) return bbf_err(err, BBF_E_STATE, "storage", "entities require schema 5");
+    st = bb_stg_prep(s->db, "SELECT count(*) FROM entity_head WHERE workspace_id=?1 AND brand_id=?2 AND kind IN ('content_item','plan')", "ss",
+                     sc->workspace_id, sc->brand_id);
+    if (!st || sqlite3_step(st) != SQLITE_ROW) { rc = bb_stg_map(s->db, st ? sqlite3_errcode(s->db) : SQLITE_ERROR, err, "board digest"); sqlite3_finalize(st); return rc ? rc : BBF_E_DB; }
+    total = sqlite3_column_int64(st, 0);
+    sqlite3_finalize(st);
+    if (heads) *heads = total;
+    if (total > BB_BATCH_BOARD_MAX)
+        return bbf_err(err, BBF_E_STATE, "storage", "board_too_large: the board holds %lld content and plan records; a plan application is limited to %d",
+                       (long long)total, BB_BATCH_BOARD_MAX);
+    bbf_sha256_init(&c);
+    bbf_sha256_update(&c, BB_BOARD_DIGEST_FORMAT "\n", strlen(BB_BOARD_DIGEST_FORMAT "\n"));
+    i = snprintf(line, sizeof line, "scope\t%s\t%s\n", sc->workspace_id, sc->brand_id);
+    bbf_sha256_update(&c, line, (size_t)i);
+    st = bb_stg_prep(s->db, "SELECT kind, id, rev, sha256, deleted_ms IS NOT NULL FROM entity_head WHERE workspace_id=?1 AND brand_id=?2"
+                            " AND kind IN ('content_item','plan') ORDER BY kind, id", "ss", sc->workspace_id, sc->brand_id);
+    if (!st) return bbf_err(err, BBF_E_DB, "storage", "board digest");
+    while ((rc = sqlite3_step(st)) == SQLITE_ROW) {
+        i = snprintf(line, sizeof line, "%s\t%s\t%lld\t%s\t%d\n", bb_stg_col(st, 0), bb_stg_col(st, 1), (long long)sqlite3_column_int64(st, 2),
+                     bb_stg_col(st, 3), sqlite3_column_int(st, 4) ? 1 : 0);
+        if (i <= 0 || (size_t)i >= sizeof line) { sqlite3_finalize(st); return bbf_err(err, BBF_E_INTERNAL, "storage", "board digest line"); }
+        bbf_sha256_update(&c, line, (size_t)i);
+        n++;
+    }
+    if (rc != SQLITE_DONE) { int code = bb_stg_map(s->db, rc, err, "board digest"); sqlite3_finalize(st); return code ? code : BBF_E_DB; }
+    sqlite3_finalize(st);
+    if (n != total) return bbf_err(err, BBF_E_INTERNAL, "storage", "board digest: count changed inside one read");
+    i = snprintf(line, sizeof line, "count\t%lld\n", (long long)n);
+    bbf_sha256_update(&c, line, (size_t)i);
+    bbf_sha256_final(&c, md);
+    for (i = 0; i < 32; i++) snprintf(out + 2 * i, 3, "%02x", md[i]);
+    if (heads) *heads = n;
+    return BBF_OK;
+}
+
+char *bb_board_snapshot_json(bbf_store *s, const bbf_scope *sc, bbf_error *err) {
+    char dg[65], *items = NULL, *plans = NULL, *out = NULL;
+    int64_t n = 0;
+    int own = 0, rc;
+    if (!s) { bbf_err(err, BBF_E_ARG, "storage", "NULL handle"); return NULL; }
+    if (bb_stg_check_scope(s, sc, err)) return NULL;
+    if (s->schema < BB_STG_SCHEMA_SYNC) { bbf_err(err, BBF_E_STATE, "storage", "entities require schema 5"); return NULL; }
+    /* one read transaction: SQLite WAL gives every statement inside it the same snapshot, taken by the first read */
+    if (s->tx_depth == 0 && sqlite3_get_autocommit(s->db)) {
+        rc = bb_stg_exec(s->db, "BEGIN DEFERRED");
+        if (rc != SQLITE_OK) { bb_stg_map(s->db, rc, err, "begin read"); return NULL; }
+        own = 1;
+    }
+    rc = bb_board_digest(s, sc, dg, &n, err);
+    if (!rc) {
+        SNAP_HOOK();
+        items = bb_entity_list_json(s, sc, "content_item", 0, err);
+        plans = items ? bb_entity_list_json(s, sc, "plan", 0, err) : NULL;
+        if (items && plans)
+            out = bb_stg_query_json(s->db, "SELECT json_object('format',?1,'board_digest',?2,'heads',?3,'content_items',json(?4),'plans',json(?5))",
+                                    "ssIss", BB_BOARD_DIGEST_FORMAT, dg, n, items, plans);
+        if (!out && !(err && err->code)) bbf_err(err, BBF_E_DB, "storage", "board snapshot");
+    }
+    if (own) bb_stg_exec(s->db, out ? "COMMIT" : "ROLLBACK");
+    bbf_free(items);
+    bbf_free(plans);
+    return out;
+}
 
 static int sha_ok(const char *x) {
     size_t i;
@@ -96,6 +178,15 @@ static int preconditions(bbf_store *s, const bbf_scope *sc, const bb_batch_in *i
             return bbf_err(err, BBF_E_STATE, "storage", "approval_not_exact: approval %s is not an effective approval of exactly the plan revision shown",
                            in->plan_approval_id);
     }
+    {   /* I02, checked last so the specific reasons above win: the whole board (every content_item + plan head of this
+         * scope, live and deleted, and their count) is exactly the one the preview read. Covers records created after the preview (B-1), a plan created by a duplicate first
+         * Apply (B-2) and every head past any list bound (B-3). Recomputed here, under the write lock, before any write. */
+        char now[65];
+        int64_t n = 0;
+        if ((rc = bb_board_digest(s, sc, now, &n, err))) return rc;
+        if (strcmp(now, in->board_digest))
+            return bbf_err(err, BBF_E_CONFLICT, "storage", "stale_base: the board changed after the preview (%lld content and plan records now)", (long long)n);
+    }
     return BBF_OK;
 }
 
@@ -140,9 +231,13 @@ int bb_content_create_staged_batch(bbf_store *s, const bbf_scope *sc, const bb_b
     if (!s) return bbf_err(err, BBF_E_ARG, "storage", "NULL handle");
     if ((rc = bb_stg_check_scope(s, sc, err))) return rc;
     if (s->schema < BB_STG_SCHEMA_SYNC) return bbf_err(err, BBF_E_STATE, "storage", "entities require schema 5");
-    if (!in || !out_ids || in->n < 1 || in->n > BB_BATCH_MAX || !in->data_json || !in->to_stage || in->nexpect > BB_BATCH_EXPECT_MAX ||
-        (in->nexpect && !in->expect))
+    if (!in || !out_ids || in->n < 1 || in->n > BB_BATCH_MAX || !in->data_json || !in->to_stage || (in->nexpect && !in->expect))
         return bbf_err(err, BBF_E_ARG, "storage", "batch_invalid: 1..%d items, data, to_stage and the expected heads are required", BB_BATCH_MAX);
+    if (in->nexpect > BB_BATCH_EXPECT_MAX)   /* never truncated: an inventory past the bound is refused as a whole */
+        return bbf_err(err, BBF_E_STATE, "storage", "board_too_large: %lu expected heads; a plan application is limited to %d board records",
+                       (unsigned long)in->nexpect, BB_BATCH_BOARD_MAX);
+    if (!sha_ok(in->board_digest))
+        return bbf_err(err, BBF_E_ARG, "storage", "batch_invalid: the preview's board digest is required (%s)", BB_BOARD_DIGEST_FORMAT);
     for (i = 0; i < in->n; i++) {
         if (!in->data_json[i]) return bbf_err(err, BBF_E_ARG, "storage", "batch_invalid: item %ld has no data", (long)i);
         if (in->slot_dates && in->slot_dates[i] && !date_ok(in->slot_dates[i]))
@@ -152,6 +247,7 @@ int bb_content_create_staged_batch(bbf_store *s, const bbf_scope *sc, const bb_b
     if ((rc = bb_stg_authz(s, "write", err))) return rc;
     if ((rc = bb_stg_wbegin(s, err))) return rc;
     rc = preconditions(s, sc, in, err);
+    if (!rc) bbf_crash_point("storage.create_staged_batch.after_preconditions");
     for (i = 0; !rc && i < in->n; i++) {
         bb_rev_ref r;
         if (INJECT(i)) { rc = bbf_err(err, BBF_E_IO, "storage", "injected_failure: item %ld of %ld (test hook)", (long)i, (long)in->n); failed = (long)i; break; }
@@ -174,6 +270,7 @@ int bb_content_create_staged_batch(bbf_store *s, const bbf_scope *sc, const bb_b
         }
         if (rc && failed < 0) failed = (long)in->n;
         bbf_free(doc);
+        if (!rc) bbf_crash_point("storage.create_staged_batch.after_plan");
     }
     rc = bb_stg_wend(s, rc, err);
     if (rc) {

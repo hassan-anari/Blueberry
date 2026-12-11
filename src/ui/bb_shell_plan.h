@@ -26,5 +26,8 @@ const char *bb_plan_t_message(void);
 const char *bb_plan_t_refusal(void);                                             /* reason code of the last refusal ("" none) */
 int bb_plan_t_dirty(void);                                                       /* settings differ from the stored plan */
 int bb_plan_t_approval_effective(void);
+int bb_plan_t_payload_edited(void);                                              /* I02: typed titles / selection not covered by approval */
+int bb_plan_t_board_too_large(void);                                             /* I02: the snapshot refused board_too_large */
+const char *bb_plan_t_digest(void);                                              /* I02: board digest of the loaded snapshot */
 int bb_plan_t_writable(void);
 #endif

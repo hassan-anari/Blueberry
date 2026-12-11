@@ -38,6 +38,15 @@ int bb_blk_kind_of(const char *n) {
     for (i = 0; n && i < BB_BLK_COUNT; i++) if (!strcmp(BLK[i], n)) return i;
     return -1;
 }
+int bb_blk_kind_stored_ok(const char *r) {   /* S-W06-1: ^[a-z][a-z0-9_]{0,63}$ (ASCII, so bytes == code points) */
+    size_t i;
+    if (!r || !(r[0] >= 'a' && r[0] <= 'z')) return 0;
+    for (i = 1; r[i]; i++) {
+        if (i >= BB_BLK_KIND_MAX_CP) return 0;
+        if (!((r[i] >= 'a' && r[i] <= 'z') || (r[i] >= '0' && r[i] <= '9') || r[i] == '_')) return 0;
+    }
+    return 1;
+}
 
 /* ---------------------------------------------------------------- settings */
 static int year_ok(int day) { bb_date d = bb_civil_from_days(day); return d.y >= 2000 && d.y <= 2100; }
@@ -121,6 +130,7 @@ static void parse_settings(const cJSON *d, bb_plan_head *h) {
         x = &s->blocked[s->nblocked++];
         x->start = bs;
         x->end = be;
+        if (!bb_blk_kind_stored_ok(jstr(it, "kind"))) h->blocked_unreadable = 1;   /* shown as "other"; never rewritten */
         cpy(x->kind_raw, sizeof x->kind_raw, jstr(it, "kind"));
         x->kind = bb_blk_kind_of(x->kind_raw);
         cpy(x->note, sizeof x->note, jstr(it, "note"));
@@ -186,6 +196,13 @@ char *bb_plan_build_doc(const char *base, const bb_plan_settings *s, const char 
     int i;
     if (!cJSON_IsObject(d)) { cJSON_Delete(d); bbf_err(err, BBF_E_FORMAT, "ui", "plan data is not an object"); return NULL; }
     if (!bb_plan_zone_valid(zone)) { cJSON_Delete(d); bbf_err(err, BBF_E_UNAVAILABLE, "ui", "time_zone_unavailable: no validated system time zone"); return NULL; }
+    for (i = 0; i < s->nblocked; i++)   /* S-W06-1 (I02): an unknown stored kind is written back verbatim; one that is not a
+                                         * schema-valid kind cannot be, so the plan is never rewritten with it changed */
+        if (s->blocked[i].kind < 0 && !bb_blk_kind_stored_ok(s->blocked[i].kind_raw)) {
+            cJSON_Delete(d);
+            bbf_err(err, BBF_E_FORMAT, "ui", "blocked_kind_unreadable: a stored blocked-date type is not a valid type; it is kept as stored");
+            return NULL;
+        }
     if (title) { cJSON_DeleteItemFromObjectCaseSensitive(d, "title"); cJSON_AddStringToObject(d, "title", title); }
     if (!cJSON_GetObjectItemCaseSensitive(d, "status")) cJSON_AddStringToObject(d, "status", "draft");
     if (!cJSON_GetObjectItemCaseSensitive(d, "items")) cJSON_AddItemToObject(d, "items", cJSON_CreateArray());
@@ -526,6 +543,45 @@ int bb_plan_approve_head(const bb_content_service *s, const char *plan_id, long 
     return bbf_plan_approve((bbf_store *)s->store, &sc, plan_id, &r, approver, out_id, err);
 }
 
+int bb_plan_snapshot_load(const bb_content_service *s, bb_plan_snapshot *x, bbf_error *err) {
+    bbf_scope sc;
+    char *j, *ci = NULL, *pl = NULL;
+    cJSON *o;
+    int rc, n;
+    memset(x, 0, sizeof *x);
+    if ((rc = scope(s, &sc, err))) return rc;
+    j = bbf_board_snapshot_json((bbf_store *)s->store, &sc, err);
+    if (!j) return err && err->code ? err->code : BBF_E_DB;
+    o = cJSON_Parse(j);
+    bbf_free(j);
+    if (o) {
+        const char *dg = jstr(o, "board_digest");
+        if (dg && strlen(dg) == 64) cpy(x->digest, sizeof x->digest, dg);
+        x->heads = jll(o, "heads");
+        ci = cJSON_PrintUnformatted(cJSON_GetObjectItemCaseSensitive(o, "content_items"));
+        pl = cJSON_PrintUnformatted(cJSON_GetObjectItemCaseSensitive(o, "plans"));
+        cJSON_Delete(o);
+    }
+    rc = BBF_OK;
+    if (!x->digest[0] || !ci || !pl) rc = bbf_err(err, BBF_E_FORMAT, "ui", "board snapshot");
+    if (!rc) {
+        n = bb_cnt_rows_all(ci, &x->board);
+        if (n < 0) rc = bbf_err(err, BBF_E_FORMAT, "ui", "board snapshot rows");
+        else x->nboard = n;
+    }
+    if (!rc && bb_plan_parse_list(pl, &x->head) != 0) rc = bbf_err(err, BBF_E_FORMAT, "ui", "board snapshot plans");
+    if (ci) cJSON_free(ci);
+    if (pl) cJSON_free(pl);
+    if (rc) bb_plan_snapshot_free(x);
+    return rc;
+}
+void bb_plan_snapshot_free(bb_plan_snapshot *x) {
+    if (!x) return;
+    bbf_free(x->board);
+    bb_plan_head_free(&x->head);
+    memset(x, 0, sizeof *x);
+}
+
 int bb_plan_apply(const bb_content_service *s, const bb_plan_apply_in *in, char (*out_ids)[37], int *ncreated, long *failed_index,
                   char out_plan_id[37], long long *plan_rev, bbf_error *err) {
     bbf_scope sc;
@@ -552,18 +608,28 @@ int bb_plan_apply(const bb_content_service *s, const bb_plan_apply_in *in, char 
     dbuf = (char (*)[11])bbf_alloc(sizeof *dbuf * (size_t)n);
     x = (bbf_batch_expect *)bbf_alloc(sizeof *x * (size_t)(in->nrows + in->nboard + 1));
     if (!data || !owned || !dates || !dbuf || !x) { rc = bbf_err(err, BBF_E_INTERNAL, "ui", "out of memory"); goto done; }
-    /* preconditions: every head the preview read (rows first, then the rest of the board, bounded) */
+    /* I02: the board digest of the preview snapshot is the guarantee (every content_item and plan head of the scope, and
+     * their count, recomputed by storage under the write lock); the per-row heads below stay as diagnostics that name the
+     * exact record that changed. Nothing is truncated: a board past the bound is refused as a whole. */
+    if (!in->board_digest || !in->board_digest[0]) { rc = bbf_err(err, BBF_E_ARG, "ui", "batch_invalid: the preview has no board digest"); goto done; }
+    if (in->nboard > BB_PLAN_BOARD_MAX) {
+        rc = bbf_err(err, BBF_E_STATE, "ui", "board_too_large: %d board records; a plan application is limited to %d", in->nboard, BB_PLAN_BOARD_MAX);
+        goto done;
+    }
     for (i = 0; i < in->nrows; i++) {
         const bb_plan_row *r = &in->rows[i];
         if (!r->content_id[0] || r->rev <= 0) continue;
         x[nx].kind = "content_item"; x[nx].id = r->content_id; x[nx].rev = r->rev; x[nx].sha256 = r->sha256; nx++;
     }
-    for (i = 0; i < in->nboard && nx < 1000; i++) {
-        int k, dup = 0;
-        if (in->board[i].deleted || in->board[i].rev <= 0) continue;
-        for (k = 0; k < nx && !dup; k++) dup = !strcmp(x[k].id, in->board[i].id);
-        if (dup) continue;
-        x[nx].kind = "content_item"; x[nx].id = in->board[i].id; x[nx].rev = in->board[i].rev; x[nx].sha256 = in->board[i].sha256; nx++;
+    {
+        int nrowx = nx;   /* board ids are unique: only the row heads can repeat one */
+        for (i = 0; i < in->nboard; i++) {
+            int k, dup = 0;
+            if (in->board[i].deleted || in->board[i].rev <= 0) continue;
+            for (k = 0; k < nrowx && !dup; k++) dup = !strcmp(x[k].id, in->board[i].id);
+            if (dup) continue;
+            x[nx].kind = "content_item"; x[nx].id = in->board[i].id; x[nx].rev = in->board[i].rev; x[nx].sha256 = in->board[i].sha256; nx++;
+        }
     }
     for (i = 0, n = 0; i < in->nrows; i++) {
         const bb_plan_row *r = &in->rows[i];
@@ -600,6 +666,7 @@ int bb_plan_apply(const bb_content_service *s, const bb_plan_apply_in *in, char 
     }
     b.plan_data_json = in->doc;
     b.plan_approval_id = in->approval_id && in->approval_id[0] ? in->approval_id : NULL;
+    b.board_digest = in->board_digest;
     rc = bbf_content_create_staged_batch((bbf_store *)s->store, &sc, &b, out_ids, &res, err);
     if (failed_index) *failed_index = res.failed_index;
     if (!rc) {

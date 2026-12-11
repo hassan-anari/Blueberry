@@ -15,7 +15,10 @@
  *   and the plan record (optional) gets one PlanItem {content_id, slot_date} per created item. Any refusal rolls the
  *   whole application back: no content item, no plan revision, outs cleared. Refusal messages lead with a reason code
  *   ("stale_base", "forbidden", "permission_unknown", "approval_not_exact", "linked_approval_unavailable",
- *   "batch_invalid", "plan_too_large", or the per-item path's own code). No existing content item is ever overwritten.
+ *   "batch_invalid", "plan_too_large", "board_too_large", or the per-item path's own code). No existing content item is ever
+ *   overwritten. I02: board_digest is REQUIRED and is recomputed inside the write transaction before any write: any
+ *   content_item or plan head created, changed or deleted in the scope after the preview -> "stale_base", nothing
+ *   written (this also refuses a second "first Apply" of the same preview: its plan record changed the board).
  * N-15 bbf_plan_approve: exact local approval of one plan revision: an approval entity (domain.v1 ApprovalData) whose
  *   target is {kind:"plan", id, rev, sha256}; requires "approve"; unlinked stores only.
  * N-16 bbf_plan_approval_state_json: {"plan_id","head":{"rev","sha256","deleted"},"linked","effective","approvals":[
@@ -32,6 +35,7 @@ BBF_EXTERN_C_BEGIN
 
 #define BBF_CONTENT_BATCH_CANDIDATE 1   /* engineering-candidate marker, not a contract version */
 #define BBF_CONTENT_BATCH_MAX 200       /* items per plan application */
+#define BBF_BOARD_MAX 10000             /* PH03-W06-I02 provisional owner bound: content_item + plan heads of one scope */
 
 typedef struct bbf_batch_expect {
     const char *kind;                   /* entity kind ("content_item", "plan", ...) */
@@ -52,6 +56,7 @@ typedef struct bbf_content_batch {
     const bbf_rev_ref *plan_base;       /* exact base of plan_id (size-gated) */
     const char *plan_data_json;         /* NULL: no plan write */
     const char *plan_approval_id;       /* NULL or an approval that must be exact on plan_base (unlinked only) */
+    const char *board_digest;           /* I02, REQUIRED: "board_digest" of the bbf_board_snapshot_json the preview rendered */
 } bbf_content_batch;
 
 typedef struct bbf_content_batch_result {
@@ -68,6 +73,13 @@ BBF_API int   bbf_content_create_staged_batch(bbf_store *s, const bbf_scope *sc,
 BBF_API int   bbf_plan_approve(bbf_store *s, const bbf_scope *sc, const char *plan_id, const bbf_rev_ref *displayed, const char *approver,
                                char out_approval_id[37], bbf_error *err);
 BBF_API char *bbf_plan_approval_state_json(bbf_store *s, const bbf_scope *sc, const char *plan_id, bbf_error *err);
+/* PH03-W06-I02 (part of candidate N-14): the preview snapshot and its board digest, from ONE storage read snapshot:
+ * {"format":"bb.board_digest.v1","board_digest","heads","content_items":[...],"plans":[...]} (live envelopes, as
+ * bbf_entity_list_json). The digest is SHA-256 over every content_item and plan head of the scope (kind, id, rev,
+ * revision sha256, deleted) in (kind, id) order plus their count (canonical form: src/storage/bb_stg_batch.h).
+ * Refuses "board_too_large" (BBF_E_STATE) above BBF_BOARD_MAX heads: nothing is ever omitted. */
+BBF_API char *bbf_board_snapshot_json(bbf_store *s, const bbf_scope *sc, bbf_error *err);
+BBF_API int   bbf_board_digest(bbf_store *s, const bbf_scope *sc, char out[65], int64_t *heads, bbf_error *err);
 
 BBF_EXTERN_C_END
 #endif

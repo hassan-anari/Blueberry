@@ -15,8 +15,14 @@
  *    staged path (draft + planned) and the plan record gets the new items, in one storage transaction; a refusal writes
  *    nothing, the preview is re-read and the reason is shown. Success lists the created ids; each opens PLAN-04 by its
  *    exact UUID.
+ *  - I02 preview consistency: the board rows, the stored plan and the board digest come from ONE storage read snapshot
+ *    (bb_plan_snapshot_load -> bbf_board_snapshot_json); Apply passes that digest and storage recomputes it under the
+ *    write lock (any content / plan head created, changed or deleted since -> stale_base, nothing written). A board above
+ *    10 000 records is its own state (board_too_large): Apply is disabled and refused, nothing is omitted.
  *  - Exact local plan approval (OD-PL-02): of the stored plan revision, unlinked only; applying an unchanged approved
- *    plan reuses that exact approval (re-checked inside the transaction). Linked: unavailable until W-5 (OD-PL-04).
+ *    plan reuses that exact approval (re-checked inside the transaction). The approval covers the plan SETTINGS of that
+ *    revision only: typed draft titles and the row selection are never part of it, and the panel says so (I02).
+ *    Linked: unavailable until W-5 (OD-PL-04).
  *  - Time zone (OD-PL-01): the system zone (Windows ICU), validated; without one nothing is written.
  *  - Writes run once at the frame boundary (after drawing), never while a row pointer of the frame is held. */
 #include "bb_shell_plan.h"
@@ -61,7 +67,7 @@ static void tpl2(char *out, size_t cap, const char *tpl, const char *a, const ch
 #define PB_SELOV 128
 enum { PB_ACT_NONE = 0, PB_ACT_APPLY, PB_ACT_SAVE, PB_ACT_APPROVE, PB_ACT_ADD_BLOCK, PB_ACT_DEL_BLOCK, PB_ACT_OPEN, PB_ACT_RETRY };
 
-typedef struct pb_title { int slot; char t[BB_TITLE_BUF]; } pb_title;
+typedef struct pb_title { int slot; int user; /* typed by the user */ char t[BB_TITLE_BUF]; } pb_title;
 typedef struct pb_view {
     int init;
     uint64_t gen;
@@ -73,6 +79,9 @@ typedef struct pb_view {
     bb_cnt_row *board;
     int nboard;
     bb_plan_head head;
+    char digest[65];                 /* I02: board digest of the snapshot board + head were read from */
+    long long heads;
+    int too_large;                   /* the snapshot refused board_too_large: nothing is shown as applicable */
     bb_plan_approval_view appr;
     char zone[BB_PLAN_ZONE_BUF], zone_why[32];
     int zone_rc;
@@ -234,8 +243,7 @@ static void scope_check(const bb_content_service *s) {
 static void load(bb_shell *sh, const bb_content_service *s) {
     pb_view *v = V();
     bbf_error e;
-    char *j;
-    int un = 0, cf = 0, n;
+    int un = 0, cf = 0;
     drop(v);
     v->rc = BBF_OK;
     v->err[0] = 0;
@@ -244,17 +252,25 @@ static void load(bb_shell *sh, const bb_content_service *s) {
     memset(&e, 0, sizeof e);
     if (bb_content_sync_state(s, v->link_state, &un, &cf, &e) != BBF_OK) v->link_state[0] = 0;
     memset(&e, 0, sizeof e);
-    j = bb_content_list_json(s, &e);
-    n = j ? bb_cnt_rows_all(j, &v->board) : -1;
-    bbf_free(j);
-    if (n < 0) v->rc = e.code ? e.code : BBF_E_FORMAT;
-    v->nboard = n > 0 ? n : 0;
-    memset(&e, 0, sizeof e);
-    j = bb_plan_list_json(s, &e);
-    if (!j || bb_plan_parse_list(j, &v->head) != 0) {
-        if (v->rc == BBF_OK) v->rc = e.code ? e.code : BBF_E_FORMAT;
+    v->digest[0] = 0;
+    v->heads = 0;
+    v->too_large = 0;
+    {   /* I02: board rows, the stored plan and the board digest from ONE storage read snapshot */
+        bb_plan_snapshot x;
+        char code[48];
+        if (bb_plan_snapshot_load(s, &x, &e) == BBF_OK) {
+            v->board = x.board;
+            v->nboard = x.nboard;
+            v->head = x.head;   /* ownership moves to the view */
+            bbf_strlcpy(v->digest, x.digest, sizeof v->digest);
+            v->heads = x.heads;
+        } else {
+            bb_refusal_code(&e, code, sizeof code);
+            if (!strcmp(code, "board_too_large")) v->too_large = 1;   /* shown as its own state, never as a partial board */
+            else v->rc = e.code ? e.code : BBF_E_FORMAT;
+            bbf_log(BBF_LOG_WARN, "ui", "plan: board snapshot refused: %s %s", bbf_status_name(e.code), e.message);
+        }
     }
-    bbf_free(j);
     if (v->rc != BBF_OK) pb_fmt(v->err, sizeof v->err, "%s %s", bb_t(sh, "pb.load_failed"), bb_status_sentence_s(sh, v->rc));
     memset(&v->appr, 0, sizeof v->appr);
     if (v->head.present) {
@@ -278,6 +294,7 @@ static pb_title *title_slot(pb_view *v, int slot, int make) {
     for (i = 0; i < v->ntitles; i++) if (v->titles[i].slot == slot) return &v->titles[i];
     if (!make || v->ntitles >= PB_TITLES) return NULL;
     v->titles[v->ntitles].slot = slot;
+    v->titles[v->ntitles].user = 0;
     v->titles[v->ntitles].t[0] = 0;
     return &v->titles[v->ntitles++];
 }
@@ -357,6 +374,14 @@ static void refused(bb_shell *sh, const char *key, const bbf_error *e) {
     say(sh, BB_ROLE_ERROR, key, PB_WHY, v->refusal, NULL);
     bbf_log(BBF_LOG_WARN, "ui", "plan: %s: %s %s", key, bbf_status_name(e->code), e->message);
 }
+/* I02: the user changed what Apply would write beyond the stored plan settings (a typed draft title or a row selection).
+ * A plan approval binds the plan revision's settings only, never these. */
+static int payload_edited(const pb_view *v) {
+    int i;
+    if (v->nselov > 0) return 1;
+    for (i = 0; i < v->ntitles; i++) if (v->titles[i].user) return 1;
+    return 0;
+}
 static int usable_approval(const pb_view *v) { return v->head.present && !dirty(v) && v->appr.effective && v->appr.effective_id[0] && !ws_linked(v); }
 static char *doc_now(bb_shell *sh, bbf_error *e) {
     pb_view *v = V();
@@ -380,6 +405,7 @@ static int act_apply(bb_shell *sh) {
     v->refusal[0] = 0;
     if (pv != BB_PV_OK) { say(sh, BB_ROLE_ERROR, "pb.refused", PB_KEY, pv_key(pv), NULL); return BBF_E_ARG; }
     if (v->zone_rc != BBF_OK) { bbf_strlcpy(v->refusal, "time_zone_unavailable", sizeof v->refusal); say(sh, BB_ROLE_ERROR, "pb.refused", PB_KEY, "pb.zone_unavailable", NULL); return BBF_E_UNAVAILABLE; }
+    if (v->too_large) { bbf_strlcpy(v->refusal, "board_too_large", sizeof v->refusal); say(sh, BB_ROLE_ERROR, "pb.refused", PB_WHY, "board_too_large", NULL); return BBF_E_STATE; }
     if (!(doc = doc_now(sh, &e))) { refused(sh, "pb.refused", &e); return e.code ? e.code : BBF_E_FORMAT; }
     memset(&in, 0, sizeof in);
     in.rows = v->rows;
@@ -390,6 +416,7 @@ static int act_apply(bb_shell *sh) {
     in.approval_id = usable_approval(v) ? v->appr.effective_id : NULL;
     in.board = v->board;
     in.nboard = v->nboard;
+    in.board_digest = v->digest;
     prev = v->head.present ? v->head.rev : 0;
     rc = bb_plan_apply(s, &in, ids, &n, &failed, plan_id, &prev, &e);
     bbf_free(doc);
@@ -736,7 +763,7 @@ static void row_view(bb_shell *sh, pb_view *v, int i, int writable) {
                 if (r->kind == BB_ROW_NEW || r->reason == BB_RC_TITLE_DUP || r->reason == BB_RC_TITLE_INVALID) {
                     pb_title *t = title_slot(v, r->slot, 0);
                     if (t && writable) {
-                        cui_input(ui, "title", t->t, sizeof t->t, .width = CUI_FILL, .size = CUI_SIZE_SM);
+                        if (cui_input(ui, "title", t->t, sizeof t->t, .width = CUI_FILL, .size = CUI_SIZE_SM) & CUI_CHANGED) t->user = 1;
                         tpl2(nm, sizeof nm, bb_t(sh, "pb.title_for"), when, NULL);
                         bb_a11y(sh, 0, CUI_A11Y_EDIT, nm, t->t, 0u);
                     } else cui_text(ui, title, .font = sh->f_medium, .size = 13.5f, .color = bb_c(sh, BB_ROLE_TEXT), .nowrap = true, .width = CUI_FILL,
@@ -824,6 +851,7 @@ static void apply_panel(bb_shell *sh, int writable) {
         pb_fmt(rv, sizeof rv, "\xE2\x81\xA6r%lld\xE2\x81\xA9", v->head.rev);
         tpl2(l, sizeof l, bb_t(sh, "pb.appr.effective"), rv, NULL);
         bb_status_line(sh, "circle-check", BB_ROLE_SUCCESS, l);
+        bb_status_line(sh, "info", BB_ROLE_TEXT_MUTED, bb_t(sh, "pb.appr.scope"));   /* settings only, never titles / rows */
     } else if (v->appr.n > 0) bb_status_line(sh, "circle-alert", BB_ROLE_WARNING, bb_t(sh, "pb.appr.stale"));
     else bb_status_line(sh, "info", BB_ROLE_TEXT_MUTED, bb_t(sh, "pb.appr.none"));
     {
@@ -847,15 +875,19 @@ static void apply_panel(bb_shell *sh, int writable) {
     } else bbf_strlcpy(l, bb_t(sh, "pb.apply_plan_new"), sizeof l);
     cui_text(ui, l, .size = 12.5f, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY));
     if (d && v->head.present) bb_status_line(sh, "info", BB_ROLE_TEXT_MUTED, bb_t(sh, "pb.unsaved"));
-    if (usable_approval(v)) bb_status_line(sh, "badge-check", BB_ROLE_SUCCESS, bb_t(sh, "pb.apply_reuses"));
+    if (usable_approval(v)) {
+        bb_status_line(sh, "badge-check", BB_ROLE_SUCCESS, bb_t(sh, "pb.apply_reuses"));
+        if (payload_edited(v)) bb_status_line(sh, "circle-alert", BB_ROLE_WARNING, bb_t(sh, "pb.apply_edits_unapproved"));
+    }
+    if (v->too_large) bb_status_line(sh, "circle-alert", BB_ROLE_ERROR, bb_t(sh, "pb.board_too_large"));
     if (!writable) {
         const char *k = bb_authz_reason_key(&v->authz);
         bb_status_line(sh, "lock", BB_ROLE_WARNING, bb_t(sh, k ? k : "cnt.auth.unavailable"));
     }
     cui_row(ui, .width = CUI_FILL, .gap = 8, .align = CUI_ALIGN_CENTER) {
         int sv = writable && bb_plan_validate(&v->set) == BB_PV_OK && v->zone_rc == BBF_OK && d;
-        int ap = writable && ns > 0 && bb_plan_validate(&v->set) == BB_PV_OK && v->zone_rc == BBF_OK;
-        const char *apwhy = !writable ? bb_t(sh, "pb.read_only") : v->zone_rc != BBF_OK ? bb_t(sh, "pb.zone_unavailable")
+        int ap = writable && ns > 0 && bb_plan_validate(&v->set) == BB_PV_OK && v->zone_rc == BBF_OK && !v->too_large;
+        const char *apwhy = !writable ? bb_t(sh, "pb.read_only") : v->too_large ? bb_t(sh, "pb.board_too_large") : v->zone_rc != BBF_OK ? bb_t(sh, "pb.zone_unavailable")
                           : bb_plan_validate(&v->set) != BB_PV_OK ? bb_t(sh, pv_key(bb_plan_validate(&v->set))) : ns == 0 ? bb_t(sh, "pb.nothing_selected") : "";
         if (cui_button(ui, bb_t(sh, "pb.save"), .variant = CUI_BUTTON_GHOST, .size = CUI_SIZE_MD, .disabled = !sv)) request(PB_ACT_SAVE, 0);
         bb_a11y(sh, 0, CUI_A11Y_BUTTON, bb_t(sh, "pb.save"), "", sv ? 0u : CUI_A11Y_DISABLED);
@@ -1025,6 +1057,7 @@ int bb_plan_t_set_title(const char *date, const char *title) {
     pb_title *t;
     if (parse_date_field(date, &d) || !(t = title_slot(v, d, 1))) return BBF_E_ARG;
     bbf_strlcpy(t->t, title ? title : "", sizeof t->t);
+    t->user = 1;
     return BBF_OK;
 }
 int bb_plan_t_select(const char *date, int sel) {
@@ -1066,4 +1099,7 @@ const char *bb_plan_t_message(void) { return V()->msg; }
 const char *bb_plan_t_refusal(void) { return V()->refusal; }
 int bb_plan_t_dirty(void) { return dirty(V()); }
 int bb_plan_t_approval_effective(void) { return V()->appr.effective; }
+int bb_plan_t_payload_edited(void) { return payload_edited(V()); }
+int bb_plan_t_board_too_large(void) { return V()->too_large; }
+const char *bb_plan_t_digest(void) { return V()->digest; }
 int bb_plan_t_writable(void) { return can(V(), BB_ACT_WRITE); }

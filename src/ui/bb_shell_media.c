@@ -456,7 +456,11 @@ static void tile(bb_shell *sh, const bb_ma_rt *rt, int idx, float w) {
     if (!imp) want_poster(rt, a);
     if (pv && pv->frame_state == 2) tx = tex_for(sh, pv, &tw, &th);
     cui_push_id(ui, a->asset_id);
-    hit = cui_card_begin(ui, &(cui_card_opts){ .width = CUI_PX(w), .pad = 0.5f, .gap = 0, .hoverable = !imp, .selected = chk });
+    hit = cui_card_begin(ui, &(cui_card_opts){ .id = "tile", .width = CUI_PX(w), .pad = 0.5f, .gap = 0, .hoverable = !imp, .selected = chk });
+    /* FINAL (run 48679362747 keyboard): CUI exposes the children of a focusable node only when it is annotated as a
+     * container; unannotated, the tile's selection checkbox and Relink button took focus with no accessibility node
+     * (unnamed stops outside the reading order). The tile is a group named by its own text, its controls are its children. */
+    if (!imp) bb_a11y(sh, cui_make_id(ui, "tile"), CUI_A11Y_GROUP, "", "", 0u);
     cui_box(ui, .dir = CUI_STACK, .width = CUI_FILL, .height = CUI_PX(w * 0.5f), .bg = bb_c(sh, BB_ROLE_ELEVATED), .clip = true, .radius_tl = 10, .radius_tr = 10) {
         if (tx) {   /* the real first-tenth frame, cropped to fill (never stretched) */
             float bw = w, bh = w * 0.5f, s1 = bw / (float)tw, s2 = bh / (float)th, s = s1 > s2 ? s1 : s2;
@@ -488,11 +492,11 @@ static void tile(bb_shell *sh, const bb_ma_rt *rt, int idx, float w) {
         }
         if (!imp) cui_box(ui, .width = CUI_FILL, .height = CUI_FILL, .pad = 8, .align = CUI_ALIGN_END, .justify = CUI_JUSTIFY_START) {
             /* selection checkbox, end corner in both directions like the design's tick */
+            snprintf(b, sizeof b, "%s: %s", bb_t(sh, "ma.select"), a->name);
             cui_box(ui, .pad = 2, .radius = 6, .bg = bb_c(sh, BB_ROLE_SURFACE)) {
                 if (cui_checkbox(ui, "", &chk, .disabled = false)) { sel_toggle(a->asset_id); hit = false; }
+                bb_a11y(sh, 0, CUI_A11Y_CHECKBOX, b, "", chk ? CUI_A11Y_CHECKED : 0u);   /* 0 = the checkbox just drawn */
             }
-            snprintf(b, sizeof b, "%s: %s", bb_t(sh, "ma.select"), a->name);
-            bb_a11y(sh, 0, CUI_A11Y_CHECKBOX, b, "", chk ? CUI_A11Y_CHECKED : 0u);
         }
         if (a->duration_us > 0 && !imp) cui_box(ui, .width = CUI_FILL, .height = CUI_FILL, .pad = 8, .align = CUI_ALIGN_END, .justify = CUI_JUSTIFY_END, .direction = CUI_DIRECTION_LTR) {
             fmt_dur(sh, a->duration_us, d, sizeof d);
@@ -1496,8 +1500,12 @@ void bb_media_selftest_before_build(bb_shell *sh) {   /* this frame has begun; t
     if (!getenv("BB_MA_SELFTEST") || g_kb_phase == KB_OFF || g_kb_phase == KB_DONE || !g_kbd) return;
     cui_input_focus(sh->ui, true);   /* the CI desktop never gives the hidden window OS focus */
     if (++g_kb_frames > 400) { kbd_close(); return; }   /* bounded: a page that never wraps is reported incomplete */
+    /* FINAL (run 48679362747): frame 1 builds the page in the shot's new state with no key, so the first Tab moves in
+     * THIS page's focus order (it used to follow the previous shot's order and land on a control that no longer
+     * exists: an unnamed first stop outside the tree, never seen again, so the wrap to it was never detected) */
+    if (g_kb_frames == 1) { cui_request_redraw(sh->ui); return; }
     t = cui_a11y_tree_get(sh->ui);
-    if (g_kb_frames > 1 && t && t->focus && t->focus != g_kb_last) {   /* frame 1: the tree predates kbd_start */
+    if (g_kb_frames > 2 && t && t->focus && t->focus != g_kb_last) {   /* frames 1-2: the tree predates the first Tab */
         const cui_a11y_node *n = NULL;
         int vis = cui_focus_visible(sh->ui, t->focus) ? 1 : 0, rec = 0, step = 0;
         for (i = 0; i < t->count; i++) if (t->nodes[i].id == t->focus) { n = &t->nodes[i]; idx = i; break; }

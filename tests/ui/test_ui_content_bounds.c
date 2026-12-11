@@ -315,6 +315,9 @@ int main(void) {
         CHECK(newest_item(wa, &s1, nid, &stored));
         CHECK(stored && !strcmp(stored, t500));                      /* 2000 bytes, byte-exact */
         bbf_free(stored);
+        /* storage lists items ORDER BY created_ms, id: two adds in the same millisecond tie and the random id decides which
+         * is "newest" (PH06-MA run 48672926040: fa500 read back as t500). Let the clock advance so newest_item is exact. */
+        bbf_sleep_ms(3);
         CHECK_EQ_INT(bb_content_quick_add(sh, fa500), BBF_OK);
         CHECK(newest_item(wa, &s1, nid, &stored));
         CHECK(stored && !strcmp(stored, fa500));

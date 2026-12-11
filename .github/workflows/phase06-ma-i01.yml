@@ -62,42 +62,69 @@ jobs:
           path: ev
 
   ma06-kit:
-    name: "MA-06: Subtitle Studio canonical kit (PR #93 head; artifact 16424446582 identities verified, no rebuild)"
+    name: "MA-06: Subtitle Studio canonical kit (PR #93 pinned 44c3b108; accepted bytes recovered from preservation artifact 16431312166, inner 16424446582 verified, no rebuild)"
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
-      CANON_RUN: "48585974197"
-      CANON_ARTIFACT: "16424446582"
-      CANON_HEAD: 5a83c716fcfbb142a3f01d8df75b3754bb35872c
+      # PH06-MA-I02-FINAL C: the expiring original artifact 16424446582 (2027-01-09) is no longer downloaded. The accepted
+      # bb.subtitle 1.1.0 bytes come from the RS-1 preservation artifact (Issue #89), verified by outer digest, then the
+      # byte-identical inner zip of 16424446582 by its own digest, then every accepted package identity (EXPECT_I02.json).
+      PRESERVE_ARTIFACT: "16431312166"
+      PRESERVE_RUN: "48600409408"
+      PRESERVE_NAME: int01-subtitle-rules-accepted-bb.subtitle-1.1.0
+      PRESERVE_SHA256: cd1ee04618079d36ed25449bae5f52791b0e49cec093cd10c8894984b84be5c8
+      INNER_ARTIFACT: "16424446582"
+      INNER_FILE: phase06-subtitle-windows-x64-1.artifact-16424446582.zip
       CANON_ZIP_SHA256: d92e35132517f2d31dd26b2baf16fdc92912eb5e7550705433d9ea99815622f2
       ENGINE_ZIP_SHA256: ac5dd6362a06e67d1817166875076365976fe56e05cfaaf6e01e03bb2fe710c9
       ENGINE_DLL_SHA256: 05a79857dc848f5dd7af2358e50ebe8d98da14d1cec2ede52e772692ebc3afc3
+      STUDIO_HEAD: 44c3b108e8abc9f7cda06f2a90dcbdf499a6acc2
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
         with:
-          ref: phase06/subtitle-studio
-      - name: Canonical Studio packages (the same verification as PR #93's own kit job) + samples from PR #93's generator
+          ref: ${{ env.STUDIO_HEAD }}
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          path: media
+      - name: Canonical Studio packages from the preservation artifact (outer + inner digests + accepted identities) + samples from PR #93's generator
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           mkdir -p kit/packages kit-ev
-          echo "pr93_head=$(git rev-parse HEAD)" | tee kit-ev/pr93_head.txt
+          echo "pr93_pinned=$STUDIO_HEAD checked_out=$(git rev-parse HEAD)" | tee kit-ev/pr93_head.txt
+          test "$(git rev-parse HEAD)" = "$STUDIO_HEAD"
+          if grep -n "actions/artifacts/$INNER_ARTIFACT" "$GITHUB_WORKSPACE/media/.github/workflows/phase06-ma-i01.yml"; then echo "::error::expiring original artifact still downloaded"; exit 1; fi
           H=(-H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json")
-          curl -fsSL "${H[@]}" "https://api.github.com/repos/${{ github.repository }}/actions/artifacts/$CANON_ARTIFACT" > kit-ev/artifact_meta.json
+          curl -fsSL "${H[@]}" "https://api.github.com/repos/${{ github.repository }}/actions/artifacts/$PRESERVE_ARTIFACT" > kit-ev/preserve_meta.json
           python3 - <<'PY'
           import json, os, sys
-          m = json.load(open("kit-ev/artifact_meta.json"))
-          ok = m["workflow_run"]["id"] == int(os.environ["CANON_RUN"]) and m["workflow_run"]["head_sha"] == os.environ["CANON_HEAD"] \
-               and not m["expired"] and m["digest"] == "sha256:" + os.environ["CANON_ZIP_SHA256"]
-          print("canonical artifact", m["digest"], "OK" if ok else "MISMATCH")
+          m = json.load(open("kit-ev/preserve_meta.json"))
+          ok = m["name"] == os.environ["PRESERVE_NAME"] and m["workflow_run"]["id"] == int(os.environ["PRESERVE_RUN"]) \
+               and not m["expired"] and m["digest"] == "sha256:" + os.environ["PRESERVE_SHA256"]
+          print("preservation artifact", m["id"], m["name"], m["digest"], "expires", m["expires_at"], "OK" if ok else "MISMATCH")
           sys.exit(0 if ok else 1)
           PY
-          curl -fsSL "${H[@]}" -o canon.zip "https://api.github.com/repos/${{ github.repository }}/actions/artifacts/$CANON_ARTIFACT/zip"
-          echo "$CANON_ZIP_SHA256  canon.zip" | sha256sum -c - | tee -a kit-ev/identity.txt
-          mkdir -p canon && unzip -q canon.zip -d canon
+          curl -fsSL "${H[@]}" -o preserve.zip "https://api.github.com/repos/${{ github.repository }}/actions/artifacts/$PRESERVE_ARTIFACT/zip"
+          echo "$PRESERVE_SHA256  preserve.zip" | sha256sum -c - | tee kit-ev/identity.txt
+          mkdir -p preserve && unzip -q preserve.zip -d preserve
+          (cd preserve && sha256sum -c SHA256SUMS.txt) | tee -a kit-ev/identity.txt
+          echo "$CANON_ZIP_SHA256  preserve/$INNER_FILE" | sha256sum -c - | tee -a kit-ev/identity.txt
+          mkdir -p canon && unzip -q "preserve/$INNER_FILE" -d canon
+          python3 - <<'PY' | tee -a kit-ev/identity.txt
+          import hashlib, json, sys
+          exp = json.load(open("engines/subtitle/qa_validation/EXPECT_I02.json"))
+          assert exp["artifact_id"] == 16424446582 and exp["artifact_zip"] == "d92e35132517f2d31dd26b2baf16fdc92912eb5e7550705433d9ea99815622f2"
+          bad = 0
+          for f, h in sorted(exp["files"].items()):
+              a = hashlib.sha256(open("canon/" + f, "rb").read()).hexdigest()
+              print(("OK   " if a == h else "BAD  ") + a + "  " + f); bad += a != h
+          print("accepted identities (EXPECT_I02.json, artifact 16424446582):", len(exp["files"]), "files,", bad, "mismatches")
+          sys.exit(1 if bad else 0)
+          PY
           echo "$ENGINE_ZIP_SHA256  canon/dist/packages/bb.subtitle-1.1.0.zip" | sha256sum -c - | tee -a kit-ev/identity.txt
           test "$(unzip -p canon/dist/packages/bb.subtitle-1.1.0.zip bb_subtitle.dll | sha256sum | cut -d' ' -f1)" = "$ENGINE_DLL_SHA256"
+          echo "bb_subtitle.dll $ENGINE_DLL_SHA256: OK" | tee -a kit-ev/identity.txt
           cp canon/dist/packages/* kit/packages/ && cp canon/evidence/test_key.json kit/
           python3 -m venv .venv
           .venv/bin/pip install -q --disable-pip-version-check --no-deps --require-hashes --only-binary=:all: -r tools/contracts/requirements.txt
@@ -268,20 +295,20 @@ jobs:
         with:
           name: ma06-studio-kit
           path: ma06kit
-      - name: "MA-06 producer -> consumer handoff on a throw-away merge of PR #101 + PR #93 head 75aaa9c9 + the MA-06 dependent patch (nothing of #93 is committed or pushed)"
+      - name: "MA-06 producer -> consumer handoff on a throw-away merge of PR #101 + PR #93 pinned 44c3b108, no consumer patch (nothing of #93 is committed or pushed)"
         if: always()
         env:
-          STUDIO_HEAD: 75aaa9c92804a660db9da1e2f26697f517aff3b4
+          STUDIO_HEAD: 44c3b108e8abc9f7cda06f2a90dcbdf499a6acc2
         run: |
           set +e -o pipefail
           mkdir -p ev/ma06
           git fetch -q --unshallow origin 2>/dev/null || git fetch -q origin
           git fetch -q origin phase06/subtitle-studio
           git fetch -q origin "$STUDIO_HEAD"
-          # the analysed PR #93 head is pinned (reproducible); the branch's current head is only checked for patch applicability
+          # the analysed PR #93 head is pinned (reproducible); the branch's current head is only recorded
           echo "media_head=$(git rev-parse HEAD) studio_pinned=$STUDIO_HEAD studio_branch_now=$(git rev-parse origin/phase06/subtitle-studio)" | tee ev/ma06/heads.txt
-          python tools/ci/ma06_merge.py --check-only origin/phase06/subtitle-studio 2>&1 | tee ev/ma06/patch_on_current_head.txt || true
-          cp tools/ci/ma06/pr93_ma06_import.patch ev/ma06/
+          if [ -e tools/ci/ma06/pr93_ma06_import.patch ]; then echo "::error::retired consumer patch present"; exit 1; fi
+          cp tools/ci/ma06/CONSUMER_FINDINGS.md ev/ma06/
           git worktree add -q ../combo HEAD
           (cd ../combo && python tools/ci/ma06_merge.py "$STUDIO_HEAD") 2>&1 | tee ev/ma06/merge.txt
           m=${PIPESTATUS[0]}
@@ -292,7 +319,7 @@ jobs:
           ../combo-build/ma_ss_handoff.exe "$(cygpath -m "$PWD/ma06root")" "$(cygpath -m "$PWD/ma06kit")" "$(cygpath -m "$PWD/ghfx")" \
             integrations/media_asr/tests/pins.json "$(cygpath -m "$PWD/issued/media")" "$(cygpath -m "$PWD/asrdist")" 2>&1 | tee ev/ma06/ma_ss_handoff.txt
           r=${PIPESTATUS[0]}
-          cp ma06root/ma_ss.json ev/ma06/ 2>/dev/null
+          cp ma06root/ma_ss.json ma06root/ma_ss_findings.txt ev/ma06/ 2>/dev/null
           echo "ma_ss_handoff_exit=$r" | tee -a ev/ma06/ma_ss_handoff.txt
           exit $r
       - name: Shared regression (ctest, heavy excluded)

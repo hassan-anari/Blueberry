@@ -1037,10 +1037,14 @@ static int selftest_after(bb_shell *sh, cui_app *app, selftest_cap *c) {
         c->frame = 0;
         return c->shot >= SELFTEST_SHOTS;
     }
+    ++c->frame;   /* > 0 from here: selftest_step prepares a shot only on its frame 0, i.e. once */
 #ifdef BB_ENG_MEDIA_WORKFLOW
-    if (s->label && !strncmp(s->label, "MA-", 3) && bb_media_selftest_holding()) return 0;   /* keyboard traversal running */
+    /* keyboard traversal running: hold the capture. FINAL: the hold used to return BEFORE the frame counter moved, so
+     * c->frame stayed 0, selftest_step re-ran the shot's prepare every frame and restarted the traversal (run 48672926040:
+     * "forward 0, backward 0, INCOMPLETE" every frame until the step's timeout) */
+    if (s->label && !strncmp(s->label, "MA-", 3) && bb_media_selftest_holding()) return 0;
 #endif
-    if (++c->frame < SELFTEST_SETTLE) return 0;
+    if (c->frame < SELFTEST_SETTLE) return 0;
     dd = cui_get_draw_data(cui_app_ui(app));
     if (dd && dd->width_px > 0 && dd->height_px > 0) {
         int w = dd->width_px, h = dd->height_px;

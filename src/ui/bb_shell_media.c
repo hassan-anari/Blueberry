@@ -1298,7 +1298,10 @@ static void detail_page(bb_shell *sh, const bb_ma_rt *rt, float room) {
                 if (dur > 0) {
                     ruler_p rp;
                     rp.dur_us = dur; rp.start_us = start; rp.c = cui_color_of(ui, ma_sec(sh)); rp.f = sh->f_regular; rp.digits = 0; rp.locale = 0;
-                    cui_canvas(ui, "ma-ruler", CUI_FILL, CUI_PX(18), paint_ruler, &rp, sizeof rp);
+                    {
+                        cui_canvas_result rr = cui_canvas(ui, "ma-ruler", CUI_FILL, CUI_PX(18), paint_ruler, &rp, sizeof rp);
+                        if (rr.rect.w > 0) bb_media_selftest_geom("ruler", rr.rect, "");   /* I04: its time labels are measured as text */
+                    }
                 }
                 if (pv && pv->wave_state == 2 && pv->npeaks) {
                     static float norm[BB_MA_PEAKS];   /* read by the paint callback at the end of this frame */

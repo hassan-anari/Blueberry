@@ -278,10 +278,11 @@ void bb_job_center(bb_shell *sh) {
     panel_id = cui_make_id(ui, "job-center");
     total = bb_jobs_snapshot(sh);
     for (i = 0; i < sh->jobs_count; i++) if (sh->jobs_view[i].state == BBF_JOB_DONE && visible(sh, &sh->jobs_view[i])) done++;
-    {   /* PH06-MA-I04 B1: the job list scrolls inside the drawer; the drawer (header, list, footer) never extends past the
-         * window. The list's maximum is the window height less the drawer's top and its fixed parts, measured on the
-         * previous frame (first frame: a conservative estimate). Run 48684191228 drew the fifth row and the footer
-         * outside the drawer at 1280x720 (MA-RUN_en-light_1280x720_OV-03). */
+    {   /* PH06-MA-I04 B1: the job list scrolls inside the drawer. CUI caps a popover at 420 px (its panel max height) and
+         * does not clip it, so in run 48684191228 a fifth row and the footer were drawn below the drawer at 1280x720
+         * (MA-RUN_en-light_1280x720_OV-03). The list is now a scroll area that takes the room the cap leaves; the footer
+         * stays inside. The list's maximum is also bounded by the window (its height less the drawer's top and fixed
+         * parts, measured on the previous frame; first frame: a conservative estimate) for windows shorter than the cap. */
         static float s_rows_h = -1.0f;
         float vh = cui_viewport_size(ui).y, top = 64.0f, chrome = 150.0f;
         cui_rect pr = sh->ov_panel;

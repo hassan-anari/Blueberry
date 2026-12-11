@@ -19,6 +19,8 @@
  *          4 "بازگشایی" Reopen (FA, RTL)   -> the session is reopened
  *          5 "Mark verified" (EN, DISC-03) -> the reference's verification becomes user_verified
  *        A walk passes only when its control was found and Invoke returned S_OK; the shell fails the run otherwise.
+ *        The invoke mechanism is the PH03-W06-I01 opt-in (bb_shell_selftest_invokes / bb_uia_walk_start_invoke), adopted
+ *        unchanged so the two slices integrate without a second implementation.
  *        After the window closes, this test reads the DURABLE result of every invocation back from storage: the brief
  *        (filled members + references), the session revision history (archived, then open) and the reference.
  *  DW-G  G01: the live research modes and live sources stay disabled on the window (UIA walk TSVs carry their state);
@@ -201,7 +203,7 @@ int main(void) {
          * the next shot keeps the look so the queued Invoke lands on the same control) */
         static const struct { int w, h; } sizes[] = { { 1600, 1000 }, { 1280, 800 }, { 1280, 720 } };
         static bb_selftest_shot shots[64];
-        static bb_selftest_invoke inv[5];
+        static const char *inv[64];
         static char routes[64][64];
         int si, look, pg, ninv = 0;
         char dir[600];
@@ -237,7 +239,7 @@ int main(void) {
             bb_selftest_shot *t = &shots[nshots];                                                                       \
             memset(t, 0, sizeof *t);                                                                                    \
             t->route = (route_); t->fa = (fa_); t->w = 1600; t->h = 1000; t->uia = (uia_); t->label = (label_);         \
-            if (invoke_) { inv[ninv].shot = nshots; inv[ninv].name = (invoke_); ninv++; }                              \
+            inv[nshots] = (invoke_); if (invoke_) ninv++;                                                               \
             nshots++;                                                                                                   \
         } while (0)
         DW_SHOT("discovery", 0, "DISC-01_uia-1-prepare", 1, "Prepare brief");
@@ -254,7 +256,7 @@ int main(void) {
         _putenv_s("BB_UI_SELFTEST", "1");
         _putenv_s("BB_UI_SELFTEST_DIR", dir);
         bb_shell_selftest_shots(shots, nshots);
-        bb_shell_selftest_invokes(inv, ninv);
+        bb_shell_selftest_invokes(inv, nshots);   /* parallel to shots (PH03-W06-I01 opt-in, adopted unchanged) */
         sh = bb_shell_create(&st, &e);
         CHECK(sh != NULL);
         if (!sh) return CHECK_DONE("test_ui_discovery_window");

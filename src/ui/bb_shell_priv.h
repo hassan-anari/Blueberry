@@ -251,13 +251,13 @@ int bb_content_header(bb_shell *sh, int screen, char *title, size_t tcap, char *
 void bb_content_header_actions(bb_shell *sh, int screen);   /* PLAN-01: Stage settings (unavailable), New content */
 /* Windows engineering evidence (tests only): replace the BB_UI_SELFTEST route list for this process. route is a screen
  * id ("PLAN-01") or a route path ("work/content/<uuid>"); label (may be NULL) names the screenshot. NULL restores. */
+/* route NULL: keep the current page (a capture after an invoked action) */
 typedef struct bb_selftest_shot { const char *route; int light, fa, w, h, collapsed, jobs, uia; const char *label; } bb_selftest_shot;
 void bb_shell_selftest_shots(const bb_selftest_shot *shots, int n);
-/* PH04-DISC-I01: UIA interaction during a caller's self-test list. After shot `shot` is captured (it must have uia = 1),
- * the UIA client thread invokes the first CUI Button whose UIA Name is `name` (UTF-8); the next shot shows the result.
- * The list must outlive bb_shell_run; bb_shell_selftest_shots(NULL, 0) clears it. Windows self-test only. */
-typedef struct bb_selftest_invoke { int shot; const char *name; } bb_selftest_invoke;
-void bb_shell_selftest_invokes(const bb_selftest_invoke *list, int n);
+/* PH03-W06-I01 opt-in: invoke[k] (NULL = none) is a UIA Name ("Name*" = prefix) the in-process UIA client invokes after
+ * shot k's capture and walk (shot k needs uia = 1); the next shot shows the result. Call after bb_shell_selftest_shots
+ * with the same n; NULL / 0 turns it off (the default, so every existing self-test is unchanged). */
+void bb_shell_selftest_invokes(const char *const *invoke, int n);
 /* PH04-AB-INT02 (IP-1): prepare(sh, index, user) runs before each shot of the caller's list settles (the Agent
  * owner-review preview's fixture states, never blueberry.exe). Cleared with the list (bb_shell_selftest_shots(NULL, 0)). */
 void bb_shell_selftest_set_prepare(void (*prepare)(bb_shell *, int, void *), void *user);

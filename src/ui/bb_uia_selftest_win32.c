@@ -3,10 +3,10 @@
  * IUIAutomation::ElementFromHandle on the window, FindAll(descendants), then per element Name, ControlType,
  * IsKeyboardFocusable and the patterns a control should support. Results go to a TSV beside the screenshots and one
  * summary line. This proves the provider answers a real UIA client; it does not replace a Narrator session.
- * PH04-DISC-I01: a walk may also INVOKE one control the way an external client does (bb_uia_walk_start_invoke): the
- * first CUI Button whose UIA Name equals the requested UTF-8 name gets IUIAutomationInvokePattern::Invoke from this
- * client thread; the provider queues it and the app applies it on its next frame. The walk then passes only when the
- * control was found and Invoke returned S_OK; the TSV gets a "# invoke" line with the name, matches and HRESULT. */
+ * Opt-in (PH03-W06-I01): bb_uia_walk_start_invoke additionally invokes ONE element by its UIA Name through the
+ * IUIAutomationInvokePattern, as an external client would press it ("Name*" matches a name prefix; the first match in
+ * tree order that supports Invoke is used). The walk then passes only when that Invoke call succeeded; the TSV gets a
+ * "# invoke" line. bb_uia_walk_start is unchanged for every existing caller. */
 #if defined(_WIN32)
 #define COBJMACROS
 #define CINTERFACE
@@ -26,10 +26,16 @@ typedef struct bb_uia_walk {
     char tsv[520];
     int elements, cui_elements, focusable, focusable_named, buttons, invokable, edits, text_pattern;
     int ok;
-    char invoke[400];          /* "" = walk only */
-    int inv_matches, invoked;
-    long inv_hr;
+    char invoke_name[256];           /* "" = walk only (the default); else the Name to invoke ("Name*" = prefix) */
+    char invoked_name[400];
+    int invoke_state;                /* 0 not found, 1 invoked, -1 Invoke failed */
 } bb_uia_walk;
+
+static int name_matches(const char *want, const char *have) {
+    size_t n = strlen(want);
+    if (n && want[n - 1] == '*') return strncmp(want, have, n - 1) == 0;
+    return strcmp(want, have) == 0;
+}
 
 static void utf8(BSTR b, char *out, int cap) {
     out[0] = 0;
@@ -43,7 +49,6 @@ static DWORD WINAPI walk_thread(LPVOID arg) {
     IUIAutomationCondition *all = NULL;
     IUIAutomationElementArray *arr = NULL;
     FILE *f = NULL;
-    IUIAutomationElement *target = NULL;
     int tries, n = 0, i;
     if (FAILED(CoInitializeEx(NULL, COINIT_MULTITHREADED))) return 0;
     if (FAILED(CoCreateInstance(&BB_CLSID_CUIAutomation, NULL, CLSCTX_INPROC_SERVER, &BB_IID_IUIAutomation, (void **)&uia))) goto done;
@@ -86,11 +91,17 @@ static DWORD WINAPI walk_thread(LPVOID arg) {
         if (ct == UIA_ButtonControlTypeId) w->buttons++;
         if (pi) w->invokable++;
         if (ct == UIA_EditControlTypeId) w->edits++;
-        if (w->invoke[0] && ours && ct == UIA_ButtonControlTypeId && pi && !strcmp(nm, w->invoke)) {
-            if (!w->inv_matches++) { target = e; IUIAutomationElement_AddRef(target); }
-        }
         if (px) w->text_pattern++;
         if (f) fprintf(f, "%d\t%s\t%ld\t%d\t%d\t%d\t%d\t%d\t%s\n", i, fws[0] ? fws : "-", (long)ct, foc ? 1 : 0, pi != NULL, pt != NULL, pv != NULL, px != NULL, nm);
+        if (w->invoke_name[0] && ours && pi && w->invoke_state == 0 && name_matches(w->invoke_name, nm)) {
+            IUIAutomationInvokePattern *ip = NULL;
+            w->invoke_state = -1;
+            snprintf(w->invoked_name, sizeof w->invoked_name, "%s", nm);
+            if (SUCCEEDED(IUnknown_QueryInterface(pi, &BB_IID_IUIAutomationInvokePattern, (void **)&ip)) && ip) {
+                if (SUCCEEDED(IUIAutomationInvokePattern_Invoke(ip))) w->invoke_state = 1;
+                IUIAutomationInvokePattern_Release(ip);
+            }
+        }
         if (pi) IUnknown_Release(pi);
         if (pt) IUnknown_Release(pt);
         if (pv) IUnknown_Release(pv);
@@ -100,23 +111,12 @@ static DWORD WINAPI walk_thread(LPVOID arg) {
         IUIAutomationElement_Release(e);
     }
     w->ok = w->cui_elements > 10 && w->focusable > 0 && w->focusable_named == w->focusable && w->invokable > 0;
-    if (w->invoke[0]) {   /* the interaction: Invoke on the control, exactly as an assistive client would */
-        IUnknown *pat = NULL;
-        IUIAutomationInvokePattern *ip = NULL;
-        HRESULT hr = E_FAIL;
-        if (target && SUCCEEDED(IUIAutomationElement_GetCurrentPattern(target, UIA_InvokePatternId, &pat)) && pat &&
-            SUCCEEDED(IUnknown_QueryInterface(pat, &BB_IID_IUIAutomationInvokePattern, (void **)&ip)) && ip) {
-            hr = IUIAutomationInvokePattern_Invoke(ip);
-            IUIAutomationInvokePattern_Release(ip);
-        }
-        if (pat) IUnknown_Release(pat);
-        w->inv_hr = (long)hr;
-        w->invoked = target && SUCCEEDED(hr);
-        if (f) fprintf(f, "# invoke\t%s\tmatches=%d\tinvoked=%d\thr=0x%08lx\n", w->invoke, w->inv_matches, w->invoked, (unsigned long)hr);
-        w->ok = w->ok && w->invoked;
+    if (w->invoke_name[0]) {
+        if (f) fprintf(f, "# invoke\t%s\t%s\t%s\n", w->invoke_name, w->invoked_name,
+                       w->invoke_state == 1 ? "OK" : w->invoke_state < 0 ? "INVOKE_FAILED" : "NOT_FOUND");
+        if (w->invoke_state != 1) w->ok = 0;
     }
 done:
-    if (target) IUIAutomationElement_Release(target);
     if (f) fclose(f);
     if (arr) IUIAutomationElementArray_Release(arr);
     if (all) IUIAutomationCondition_Release(all);
@@ -129,19 +129,18 @@ done:
 static bb_uia_walk g_walk;
 static HANDLE g_thread;
 
-/* starts a walk that also invokes the first CUI Button named `name` (UTF-8); 0 when it could not start */
-int bb_uia_walk_start_invoke(void *hwnd, const char *tsv_path, const char *name);
-int bb_uia_walk_start_invoke(void *hwnd, const char *tsv_path, const char *name) {
+/* starts a walk (and, when invoke_name is non-empty, one Invoke by name); returns 0 when a walk could not start */
+int bb_uia_walk_start_invoke(void *hwnd, const char *tsv_path, const char *invoke_name);
+int bb_uia_walk_start_invoke(void *hwnd, const char *tsv_path, const char *invoke_name) {
     if (g_thread) return 0;
     memset(&g_walk, 0, sizeof g_walk);
     g_walk.hwnd = (HWND)hwnd;
     snprintf(g_walk.tsv, sizeof g_walk.tsv, "%s", tsv_path);
-    if (name) snprintf(g_walk.invoke, sizeof g_walk.invoke, "%s", name);
+    if (invoke_name) snprintf(g_walk.invoke_name, sizeof g_walk.invoke_name, "%s", invoke_name);
     g_thread = CreateThread(NULL, 0, walk_thread, &g_walk, 0, NULL);
     return g_thread != NULL;
 }
-
-/* starts a walk; returns 0 when a walk could not start */
+/* starts a walk; returns 0 when a walk could not start (unchanged: no invoke) */
 int bb_uia_walk_start(void *hwnd, const char *tsv_path);
 int bb_uia_walk_start(void *hwnd, const char *tsv_path) { return bb_uia_walk_start_invoke(hwnd, tsv_path, NULL); }
 
@@ -152,14 +151,11 @@ int bb_uia_walk_poll(char *summary, size_t cap) {
     if (WaitForSingleObject(g_thread, 0) != WAIT_OBJECT_0) return -1;
     CloseHandle(g_thread);
     g_thread = NULL;
-    snprintf(summary, cap, "elements=%d cui=%d focusable=%d named=%d buttons=%d invoke=%d edits=%d text_pattern=%d %s", g_walk.elements,
+    snprintf(summary, cap, "elements=%d cui=%d focusable=%d named=%d buttons=%d invoke=%d edits=%d text_pattern=%d%s%.80s%s %s", g_walk.elements,
              g_walk.cui_elements, g_walk.focusable, g_walk.focusable_named, g_walk.buttons, g_walk.invokable, g_walk.edits, g_walk.text_pattern,
+             g_walk.invoke_name[0] ? " invoked[" : "", g_walk.invoke_name[0] ? g_walk.invoked_name : "",
+             g_walk.invoke_name[0] ? (g_walk.invoke_state == 1 ? "]=OK" : g_walk.invoke_state < 0 ? "]=INVOKE_FAILED" : "]=NOT_FOUND") : "",
              g_walk.ok ? "PASS" : "FAIL");
-    if (g_walk.invoke[0]) {
-        size_t k = strlen(summary);
-        if (k < cap) snprintf(summary + k, cap - k, " invoke=\"%s\" matches=%d invoked=%d hr=0x%08lx", g_walk.invoke, g_walk.inv_matches,
-                              g_walk.invoked, (unsigned long)g_walk.inv_hr);
-    }
     return g_walk.ok;
 }
 #else

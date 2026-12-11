@@ -222,7 +222,7 @@ jobs:
             grep -q "name=\"$t\"" evidence/ctest-junit.xml || { echo "::error::suite $t did not run"; rc=1; }
           done
           ls evidence/ui-window-disc/*.png 2>/dev/null | wc -l | sed 's/^/ui_window_disc_png=/' | tee -a evidence/summary.txt
-          grep -h "invoke=" evidence/ctest.log | sed 's/^[0-9]*: //' | tee evidence/uia_invokes.txt || true
+          grep -h "invoked\[" evidence/ctest.log | sed 's/^[0-9]*: //' | tee evidence/uia_invokes.txt || true
           ls evidence/ui/DISC_*.png 2>/dev/null | wc -l | sed 's/^/headless_disc_png=/' | tee -a evidence/summary.txt
           exit $rc
       - name: Smoke + native self-test (shipped shell, no workspace)

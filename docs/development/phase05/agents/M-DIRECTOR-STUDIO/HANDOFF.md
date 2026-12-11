@@ -9,7 +9,7 @@
 | **Candidate executable SHA** | **`30f6f481a80e93b6822371ea1805dfcb63d97f1b`** (later commits are docs-only, `[skip ci]`) |
 | **Windows CI** | `phase05-director-studio` run **48620805694** — all 3 jobs success: <https://github.com/hassan-anari/Blueberry/actions/runs/48620805694> |
 | Other CI on the candidate | contracts-v1, server-ci, qa-phase03-backend-validation, phase03-e2e, phase03-win-e2e: success (phase03-build was still running when this was written) |
-| **Status** | I01: READY-FOR-DIRECTOR-STUDIO-I01-ACCEPTANCE (superseded by PH05-DS-I02 below). **Current: READY-FOR-DIRECTOR-COMBINED-TARGETED-ACCEPTANCE** (checkpoint B, bb.director 0.8.1) |
+| **Status** | I01: READY-FOR-DIRECTOR-STUDIO-I01-ACCEPTANCE (superseded). **Current: PH05-DS-I04 READY-FOR-DIRECTOR-FINAL-INTEGRATION** — final executable `dc6ec514`, see the last section and `ds-i04/FINAL_CANDIDATE_RECORD.md` |
 
 ## 1. Package identities
 | Package | Identity | Notes |
@@ -320,3 +320,45 @@ baseline refusal. Gates kept explicit and unchanged: DS-07 (IR-10 consent / appr
 signing, G11 / TB-023 licensing, OD-7 catalogue, production activation. No merge, admission, signing, activation, deployment.
 
 Status: **READY-FOR-DIRECTOR-PRODUCT-DELTA-ACCEPTANCE** (author evidence; independent product-delta acceptance pending).
+
+
+---
+
+# PH05-DS-I04 — Director final integration closure — READY-FOR-DIRECTOR-FINAL-INTEGRATION
+
+Full record: [`ds-i04/FINAL_CANDIDATE_RECORD.md`](ds-i04/FINAL_CANDIDATE_RECORD.md) (identities, CI, artifacts, A–D changes, QA03-F1…F8).
+
+| Field | Value |
+|---|---|
+| Final executable SHA | **`dc6ec514c2644dd23ec7da515b21e207e7875a2f`** (later commits: records only, `[skip ci]`) |
+| Baseline | `phase03/integration` `d41a7017` (promoted `48edf0f5` BB-UX02-INT01 incl. #109, Calendar W03-A `07efc78e`); also merged #109 head `78a8c23f` |
+| Engines | bb.director **0.8.1** `0554be4d…2d28` and runtime **0.7.0** `12d4c0a4…e10b` reused and verified; engine/contract paths unchanged since `fd131600`; no 0.8.2, no admission |
+| CI | phase05-director-studio **48695911203** (4/4 success: engine, Studio+GPU Windows, baseline, Linux ASan+UBSan); phase03-build 48695855174, phase03-e2e 48695854999, phase03-win-e2e 48695855769, contracts-v1, server-ci, qa-phase03-backend-validation — all success on `dc6ec514` |
+| Results | ds_studio_ui Windows **194/0** (Win32 U079–U086 PASS), GPU/Mesa Studio **45/0** with U166n/U167n negative controls PASS; lifecycle 39/0 ×2; Linux ASan ds_studio_ui 168/0, ds_lifecycle 39/0, shared `ctest -L ui` 30/30, 0 sanitizer reports |
+| Runnable | `director-combined-engineering-win64` 16480700389 `sha256:fd2445b6…3ff3f` (exe `4e6753db…95da`) |
+| Evidence | `director-combined-evidence-win64` 16480755247 `sha256:0140a364…839c`; `director-studio-evidence-linux-sanitizers` 16479749524 `sha256:c3bfad58…7a9e`; engine 16478743634; baseline 16478729436 |
+
+## Checkpoints (I04)
+| Commit | Content | CI |
+|---|---|---|
+| `30d3d915` | forward-merge `07efc78e` (QA03-F1 conflicts) | `[skip ci]` |
+| `01e67307` | merge #109 `78a8c23f` (QA03-F2 conflicts) | `[skip ci]` |
+| `e2abe1b3` | A (stamped displayed-frame picking, U166/U167, negative-control hook), B (shared rail + pane), C (copy, FOV, names), workflow (gates + Linux ASan job) | `[skip ci]` |
+| `2a56eb5e` | QA03-F6 column width, U142 measurement | run 48691820907: failure (Win32 close crash, U085 counter) |
+| `51e6409a` | Win32 close: textures released while the context lives; U085 counter from its own pick | run 48695545411 cancelled (superseded) |
+| **`dc6ec514`** | forward-merge newly promoted `d41a7017` (docs-only delta, one include conflict) | **run 48695911203 + PR runs: all green** |
+
+## Commands (Linux, local reproduction; Windows CI is authoritative)
+```
+cmake -S engines/director -B bd -G Ninja -DDIR_ENGINE_VERSION=0.8.1 -DDIR_ADVERTISE_VIEW=ON && ninja -C bd bb_director dir_describe
+bd/dir_describe em.json && python3 tools/director/package.py --engine-dll bd/bb_director.so --engine-entry bb_director.so --platform linux-arm64 \
+  --engine-manifest em.json --packs engines/director/packs --version 0.8.1 --out kit --source-sha local --packs-source-sha 0f17e0b3abd540a715f055a57aecc098a82a8bdd --task PH05-DS-I04
+cmake -S . -B bt -G Ninja -DBB_FETCH_DEPS=ON -DBB_BUILD_TESTS=ON -DBB_ENG_DIRECTOR_STUDIO=ON -DBB_FAULT_INJECTION=ON -DCMAKE_PROJECT_INCLUDE=$PWD/engines/director/studio/tests/ds_inject.cmake
+ninja -C bt ds_studio_ui ds_lifecycle
+bt/ds_studio_ui /tmp/dsu/root $PWD/kit /tmp/dsu/ev          # local: 168/0
+bt/ds_lifecycle engineering /tmp/dsl/root $PWD/kit /tmp/dsl/out 0.8.1 1.0.1   # local: 39/0
+```
+Note: pushes in this task went through the GitHub REST git-data API (commits recreated with identical SHAs; fast-forward only), the CI run on the final SHA was a `workflow_dispatch` with `ref = dc6ec514` because its push touched docs only.
+
+## Next action
+Independent final integration QA of `dc6ec514` (#111 continuation). Owner: `director_view@1` admission with #115 (0.8.2 by one designated run, landed with the row). Kit follow-ups L-1/L-2 (QA03-F7) then Studio adoption. Activation NOT AUTHORIZED.

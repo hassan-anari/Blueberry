@@ -612,12 +612,17 @@ int main(int argc, char **argv) {
             kn = k >= 0 ? (bb_rtl(g_sh) && d->tpl[k].name_fa[0] ? d->tpl[k].name_fa : d->tpl[k].name_en) : "";
             on = bb_rtl(g_sh) && d->tpl[o].name_fa[0] ? d->tpl[o].name_fa : d->tpl[o].name_en;
             logf_("INFO Q050 inspector tile %d %s (%s)\n", k, k >= 0 ? d->tpl[k].id : "-", kn);
-            reveal(kn);
-            ok = k >= 0 && tk_click(g_sh, kn); settle(60);
+            {   cui_rect tr = { 0, 0, 0, 0 }; int rv = reveal_node(kn, CUI_A11Y_BUTTON, &tr), ni = find_role(kn, CUI_A11Y_BUTTON, -1, &tr);
+                logf_("INFO Q050 tile button node %d revealed %d rect %.0f,%.0f %.0fx%.0f pin before %s\n", ni, rv, tr.x, tr.y, tr.w, tr.h, d->pin_id);
+                ok = k >= 0 && ni >= 0; if (ok) { tk_click_at(g_sh, tr.x + tr.w / 2, tr.y + tr.h / 2); settle(60); }
+                logf_("INFO Q050 after pointer click on the tile button node: pin %s\n", d->pin_id);
+                if (ok && d->pin_index != k) { snap("Q050_tile-click_fa-light_1600x1000"); dump_tree("Q050 tile"); } }
             QSTEP("Q050.inspector_tile_pins_exact_template", ok && d->pin_index == k && !strcmp(d->pin_sha, d->tpl[k].sha) && !strcmp(d->pin_version, d->tpl[k].version) && d->preview_status == BBF_OK, "clicked %d pin %s want %s", ok, d->pin_id, k >= 0 ? d->tpl[k].id : "-");
             /* QA02: SUB-03 = BB-UX02 bb_template_tile grid; selecting a tile opens its detail pane, whose primary button is "Use" */
             go(2); tk_frames(g_sh, 6);
-            reveal(on); ok = tk_click(g_sh, on); tk_frames(g_sh, 6);
+            {   cui_rect tr = { 0, 0, 0, 0 }; int rv = reveal_node(on, CUI_A11Y_BUTTON, &tr), ni = find_role(on, CUI_A11Y_BUTTON, -1, &tr);
+                ok = ni >= 0; if (ok) { tk_click_at(g_sh, tr.x + tr.w / 2, tr.y + tr.h / 2); tk_frames(g_sh, 6); }
+                logf_("INFO Q051 grid tile node %d revealed %d rect %.0f,%.0f %.0fx%.0f; Use found %d\n", ni, rv, tr.x, tr.y, tr.w, tr.h, found("ss.use")); }
             ok = ok && (reveal(bb_t(g_sh, "ss.use")), click("ss.use")); settle(60);
             if (!ok) dump_tree("ss.use");
             QSTEP("Q051.sub03_use_in_project_pins_exact_template", ok && d->pin_index == o && !strcmp(d->pin_sha, d->tpl[o].sha) && d->preview_status == BBF_OK, "clicked %d pin %s", ok, d->pin_id);

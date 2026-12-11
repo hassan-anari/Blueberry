@@ -104,6 +104,7 @@ static int utf8_clean(const char *s) {
 }
 static int visible_rect(bb_shell *sh, const char *name, int h) {
     cui_rect r;
+    memset(&r, 0, sizeof r);
     if (tk_find(sh, name, &r) < 0) return 0;
     return r.w > 0 && r.y >= 0 && r.y + r.h <= (float)h;
 }
@@ -455,6 +456,8 @@ int main(void) {
         int sc = -1, fa9;
         float cw = 0.0f;
         cui_rect card_r, foot_r;
+        memset(&card_r, 0, sizeof card_r);   /* MinGW -O3 -Wmaybe-uninitialized: tk_find writes them only on a hit */
+        memset(&foot_r, 0, sizeof foot_r);
         bb_content_board_layout(&sc, &cw);
         CHECK(cw >= 240.0f && cw <= 320.0f);   /* the shared 240..320 px rule; scroll only when the columns cannot fit */
         printf("W04R-B board 1600x1000 scroll=%d colw=%.0f\n", sc, (double)cw);

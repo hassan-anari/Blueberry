@@ -15,4 +15,15 @@ They are **text only**: no DLL, no archive, no FFmpeg binary and no model weight
 
 The same bytes were re-delivered by run 48604879717 (artifacts 16431669912 and 16433029875).
 
-**Model manifests** (`bb.asr.fa.shenava-rizeh-v1.5` 1.5.0 `17bfef4a…`, `-v1.6` 1.6.0 `7d9cd9fe…`, `bb.asr.fa.tinyasr-en-fa` 2026.12.5 `760bd60d…`) are not in any artifact. CI rebuilds them from pinned upstream revisions, and the issuance guard requires the result to equal `pins.json`. Capturing their manifest and signature text here is an open item: DUR-4 in `docs/development/phase06/agents/GH-MEDIA-ASR/INTEGRATION_GH_INT01.md`.
+**Model manifests (DUR-4, PH06-DUR-I01).** Rebuilt by adoption run 48645130378 from pinned upstream revisions and checked by `capture_model_manifests.py` against `pins.json`. Captured as text only (artifact 16455999064, `sha256:cdddec41…c298`); archives and weights are never captured. Every later adoption run requires the rebuilt bytes to equal these committed copies.
+
+| File | SHA-256 |
+|---|---|
+| bb.asr.fa.shenava-rizeh-v1.5-1.5.0.manifest.json | `17bfef4a3307f8ee82a93100f76d5fb6fb9e471b4db7b4aa95ffd48d6fbcc1b9` |
+| bb.asr.fa.shenava-rizeh-v1.5-1.5.0.manifest.json.sig | `094d35b88cf757d35906aab93d7e35fbc7d841770f69690af4cc465be74bbf62` |
+| bb.asr.fa.shenava-rizeh-v1.6-1.6.0.manifest.json | `7d9cd9fe10b359d555b1420b1b8e289f1367d4bba2b9395b9d73a3471848205c` |
+| bb.asr.fa.shenava-rizeh-v1.6-1.6.0.manifest.json.sig | `624d9a126479b07c83445d74f68be36e8eba5252796edd7ee326454bba59a2d3` |
+| bb.asr.fa.tinyasr-en-fa-2026.12.5.manifest.json | `760bd60d1dc5732d9631040f9c147e31819758670a503d3952b8710702a9e10c` |
+| bb.asr.fa.tinyasr-en-fa-2026.12.5.manifest.json.sig | `7a7fc9cf597e4552aba62b6d6122527d4a46246c347ed7837e7b5b5718fd0c4e` |
+
+Recovery of the underlying packages: `integrations/media_asr/recovery/bundle.json` (DUR-5). Interim Actions retention is not permanent durability (DUR-3 #98).

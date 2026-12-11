@@ -8,6 +8,7 @@
  * (apps/foundation_lab.c @ e078bf7): only the CUI frame/headless-render pattern (sw renderer + viewport); no Lab
  * composition is reused as product UI. */
 #include "bb_shell_priv.h"
+#include "bb_shell_calendar.h"   /* PH03-W03-A PLAN-02 */
 #include <cui/cui_render.h>
 #if defined(BB_UI_WIN32)
 #include <cui/cui_app.h>
@@ -426,6 +427,7 @@ static void topbar(bb_shell *sh) {
             if (ct[0]) title = ct;
             if (cs[0]) sub = cs;
         }
+        if (avail && bb_calendar_header(sh, loc->index, cs, sizeof cs) && cs[0]) sub = cs;   /* PH03-W03-A */
     }
     cui_row(ui, .height = CUI_PX(74), .width = CUI_FILL, .pad_x = 22, .gap = 10, .align = CUI_ALIGN_CENTER, .id = "topbar") {
         bb_back_control(sh);
@@ -442,6 +444,7 @@ static void topbar(bb_shell *sh) {
             cui_gap(ui, 6);
         }
         if (loc->index < BB_SCREEN_COUNT && sh->st->router.state[loc->index] == BBF_ROUTE_AVAILABLE) bb_content_header_actions(sh, loc->index);
+        if (loc->index < BB_SCREEN_COUNT && sh->st->router.state[loc->index] == BBF_ROUTE_AVAILABLE) bb_calendar_header_actions(sh, loc->index);
         cui_row(ui, .gap = 4, .align = CUI_ALIGN_CENTER, .id = "topbar-actions") {
             if (bb_icon_btn(sh, "hdr-search", CUI_ICON_SEARCH, bb_t(sh, "shell.search_short"), "Ctrl K", false, sh->search_open))
                 sh->search_open = true;
@@ -478,12 +481,19 @@ static void tab_rail(bb_shell *sh) {
         if (tabs[i] == loc->index) sel = i;
     }
     if (sel < 0) sel = 0;
-    cui_row(sh->ui, .pad_x = 26, .pad_bottom = 8) {
+    /* sub-nav row: module tabs at the start; PH03-W03-A-R02 (QA #102 D-03) adds the page's end slot, so a page's own
+     * controls sit end-aligned in this row (prototype shell `subnav`) instead of a second toolbar row. One dispatch per
+     * page that uses it; the row itself is unchanged for every other page (shared shell hook, see BB-UX01 P3). */
+    cui_row(sh->ui, .pad_x = 26, .pad_bottom = 8, .width = CUI_FILL, .gap = 8, .align = CUI_ALIGN_CENTER, .id = "subnav") {
         int before = sel;
         cui_segmented(sh->ui, "module-tabs", items, n, &sel, .size = CUI_SIZE_MD);
         if (sel != before) {
             bbf_error e;
             bb_router_navigate_id(&sh->st->router, bb_router_id(tabs[sel]), NULL, 0, &e);
+        }
+        if (sh->st->router.state[loc->index] == BBF_ROUTE_AVAILABLE && loc->index == bb_router_find_id("PLAN-02")) {
+            cui_spacer(sh->ui);
+            bb_calendar_subnav(sh, loc->index);
         }
     }
 }
@@ -552,6 +562,7 @@ static void content(bb_shell *sh) {
             else if (sh->st->router.state[i] == BBF_ROUTE_AVAILABLE && !strcmp(bb_router_id(i), "AUTH-03")) bb_view_workspaces(sh);
             else if (sh->st->router.state[i] == BBF_ROUTE_AVAILABLE && !strcmp(bb_router_id(i), "PLAN-01")) bb_view_board(sh);
             else if (sh->st->router.state[i] == BBF_ROUTE_AVAILABLE && !strcmp(bb_router_id(i), "PLAN-04")) bb_view_content(sh);
+            else if (sh->st->router.state[i] == BBF_ROUTE_AVAILABLE && !strcmp(bb_router_id(i), "PLAN-02")) bb_view_calendar(sh);
             else if (sh->st->router.state[i] == BBF_ROUTE_AVAILABLE && !strcmp(bb_router_id(i), "AUTH-01")) bb_view_account(sh);
             else if (sh->st->router.state[i] == BBF_ROUTE_AVAILABLE && !strcmp(bb_router_id(i), "AUTH-02")) bb_view_recovery(sh);
             else if (sh->st->router.state[i] == BBF_ROUTE_AVAILABLE && !strncmp(bb_router_id(i), "SET-0", 5)) bb_view_settings(sh);

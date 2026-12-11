@@ -182,14 +182,14 @@ jobs:
             -DBB_DEPS_DIR="$PWD/deps-cache" -DCMAKE_C_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=undefined" \
             -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined" > san-ev/configure.log 2>&1
           cmake --build build --target ss_studio_ui ss_tref_conformance -j4 > san-ev/build.log 2>&1
-      - name: PR #115 shared transcript fixtures - verbatim identity + consumer conformance under ASan + UBSan (I03 D)
+      - name: PR #115 shared transcript fixtures - verbatim identity + consumer conformance under ASan + UBSan (I04: 63 cases, status + reason + rule)
         run: |
           set -euo pipefail
-          # the vendored fixtures are byte-identical to PR #115 head 0f2baeff (git blob ids), never edited here
-          git fetch --no-tags --depth=1 origin 0f2baeff37d6785d6c0613b9a8a89e61d67e0095
+          # the vendored fixtures are byte-identical to the ADMITTED PR #115 executable e76354bf (git blob ids; owner decision #79 7618496309), never edited here
+          git fetch --no-tags --depth=1 origin e76354bfa2bb93b651224072f1a025902db294aa
           F=tests/subtitle_studio/fixtures/transcript_pr115
           while read -r name blob; do
-            up=$(git rev-parse "0f2baeff37d6785d6c0613b9a8a89e61d67e0095:contracts/v1/fixtures/transcript/$name")
+            up=$(git rev-parse "e76354bfa2bb93b651224072f1a025902db294aa:contracts/v1/fixtures/transcript/$name")
             here=$(git hash-object "$F/$name")
             echo "$name pinned=$blob pr115=$up vendored=$here" | tee -a san-ev/tref_fixture_identity.txt
             test "$up" = "$blob" && test "$here" = "$blob"
@@ -277,7 +277,7 @@ jobs:
           cmake --build build --target blueberry ss_studio_ui ss_tref_conformance -j4 2>&1 | tee evidence/build.log
           cp build/stage/Blueberry/BUILD_CONFIG.txt evidence/build_config.txt
           grep -q "engineering_subtitle_studio=1" evidence/build_config.txt
-      - name: Shared transcript conformance (PR #115 fixtures, I03 D) on Windows x64
+      - name: Shared transcript conformance (admitted PR #115 e76354bf fixtures, I04) on Windows x64
         run: |
           set -euo pipefail
           ./build/ss_tref_conformance.exe tests/subtitle_studio/fixtures/transcript_pr115 | tee evidence/ss_tref_conformance.txt

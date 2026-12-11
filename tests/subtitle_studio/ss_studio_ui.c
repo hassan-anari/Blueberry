@@ -398,6 +398,10 @@ static int store_range_parts(bbf_store *s, const bbf_scope *sc, const char *cid,
     }
     return ok;
 }
+/* I04: a one-document transcript of the WHOLE source (source.range_us null), the shape Media writes for a whole-source
+ * transcription that fits one document; its commitment {whole_source, null, 1} is then the truth without a guess */
+static void whole_source(cJSON *t) { cJSON_ReplaceItemInObject(cJSON_GetObjectItem(t, "source"), "range_us", cJSON_CreateNull()); }
+static char g_hproj[37];   /* the Media handoff project (I04 prefix-open case reuses its body shape) */
 static int count_transcripts(bbf_store *s, const char *tid) {
     char q[300]; snprintf(q, sizeof q, "SELECT count(*) FROM entity_head WHERE kind='document' AND json_extract(data,'$.doc_kind')='transcript' AND json_extract(data,'$.body.transcript_id')='%s'", tid);
     return (int)sql_count(s, q);
@@ -412,6 +416,7 @@ static int c1_project(bbf_store *s, const bbf_scope *sc, const char *title, cons
     if (!write_long_transcript(tpath, 20, 0, cid) || bbf_read_file(tpath, &txt, &tn) != BBF_OK) return 0;
     t = cJSON_Parse(txt); bbf_free(txt);
     cJSON_ReplaceItemInObject(t, "transcript_id", cJSON_CreateString(tid));
+    whole_source(t);
     ok = store_transcript(s, sc, cid, title, t, tdoc);
     cJSON_Delete(t);
     bb_ss_close(); settle(30);
@@ -1074,12 +1079,13 @@ int main(int argc, char **argv) {
         CHECK(bbf_read_file(tpath, &txt, &tn) == BBF_OK);
         tr0 = cJSON_Parse(txt);
         bbf_free(txt);
+        whole_source(tr0);   /* whole-source transcription, absolute times one hour in (I04: commitment {whole_source, null, 1}) */
         CHECK(store_transcript(ws, &scope, hcid, "Interview", tr0, hdoc));
         mdoc0 = entity(ws, &scope, hdoc);
         footprint(ws, f0);
         st = bb_ss_import_transcript(hcid, hdoc); settle(120);
         footprint(ws, f1);
-        bbf_strlcpy(hproj, d->doc_id, sizeof hproj);
+        bbf_strlcpy(hproj, d->doc_id, sizeof hproj); bbf_strlcpy(g_hproj, d->doc_id, sizeof g_hproj);
         {   cJSON *b = body(); char *tj = entity(ws, &scope, hdoc), *pj = entity(ws, &scope, hproj); cJSON *to = tj ? cJSON_Parse(tj) : NULL, *po = pj ? cJSON_Parse(pj) : NULL;
             const cJSON *bt = cJSON_GetObjectItem(b, "transcript"), *pb = cJSON_GetObjectItem(cJSON_GetObjectItem(po, "data"), "body");
             const cJSON *p0 = cJSON_GetArrayItem(cJSON_GetObjectItem(cJSON_GetObjectItem(pb, "transcript_ref"), "parts"), 0);
@@ -1135,9 +1141,17 @@ int main(int argc, char **argv) {
             footprint(ws, f1);
             STEP("U159.ambiguous_source_refused_nothing_written", st == BBF_E_CONFLICT && !strcmp(d->import_reason_key, "ss.reason.source_ambiguous") && d->state != BB_SS_READY && same_footprint(f0, f1),
                  "import %s %s footprint %d", bbf_status_name(st), d->import_reason_key, same_footprint(f0, f1));
-            /* the existing project still opens: its exact reference does not depend on other documents */
+            /* I04 (R14): a second stored document under the same (content_id, transcript_id) is a part the reference does
+             * not name, so the existing project is refused (unreferenced_part) for as long as it exists - nothing opened */
+            footprint(ws, f0);
             rs = bb_ss_open(hproj); settle(60);
-            STEP("U159a.existing_project_opens_by_its_exact_reference", rs == BBF_OK && d->state == BB_SS_READY && d->nedits == 1, "open %s", bbf_status_name(rs));
+            footprint(ws, f1);
+            STEP("U159a.foreign_copy_under_the_transcript_id_refuses_the_project_R14", rs == BBF_E_VERIFY && !strcmp(d->ref_reason, "unreferenced_part") && !strcmp(d->ref_rule, "R14") &&
+                 d->state != BB_SS_READY && !strcmp(d->open_reason_key, "ss.reason.source_incomplete") && same_footprint(f0, f1), "open %s %s %s", bbf_status_name(rs), d->ref_reason, d->ref_rule);
+            snprintf(q, sizeof q, "DELETE FROM entity_revision WHERE kind='document' AND id='%s'", adoc); sql_exec(ws, q);   /* the test removes its own fixture */
+            snprintf(q, sizeof q, "DELETE FROM entity_head WHERE kind='document' AND id='%s'", adoc); sql_exec(ws, q);
+            rs = bb_ss_open(hproj); settle(60);
+            STEP("U159e.existing_project_opens_by_its_exact_reference_once_the_set_is_its_own", rs == BBF_OK && d->state == BB_SS_READY && d->nedits == 1, "open %s %s", bbf_status_name(rs), d->ref_reason);
             bb_ss_close(); settle(30);
             snprintf(q, sizeof q, "UPDATE entity_head SET data=json_set(data,'$.body.words[2].text','tampered') WHERE kind='document' AND id='%s'", hdoc);
             sql_exec(ws, q);
@@ -1169,6 +1183,7 @@ int main(int argc, char **argv) {
         CHECK(write_long_transcript(tpath, 30, 0, fcid));
         CHECK(bbf_read_file(tpath, &txt, &tn) == BBF_OK); t = cJSON_Parse(txt); bbf_free(txt);
         cJSON_ReplaceItemInObject(t, "transcript_id", cJSON_CreateString("9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d"));
+        whole_source(t);
         CHECK(store_transcript(ws, &scope, fcid, "Fault", t, fdoc));
         footprint(ws, f0);
         trig = sql_exec(ws, "CREATE TRIGGER ss_fault BEFORE INSERT ON entity_revision WHEN NEW.kind='document' AND json_extract(NEW.data,'$.doc_kind')='subtitle_doc' BEGIN SELECT RAISE(ABORT,'ss_fault: injected storage failure'); END") == SQLITE_OK;
@@ -1222,8 +1237,122 @@ int main(int argc, char **argv) {
             refj = bb_ss_ref_from_documents(two, 2);
             st = bb_ss_verify_ref(refj, lcid, &words, NULL, NULL, reason);
             STEP("U165.incomplete_reference_refused_range_gap", st == BBF_E_VERIFY && !strcmp(reason, "range_gap"), "verify %s %s", bbf_status_name(st), reason);
-            free(refj); }
+            free(refj);
+            /* I04 R13 / R14 on REAL storage: a contiguous prefix is never a valid reference, whichever commitment it carries */
+            {   char *ref6 = bb_ss_ref_from_documents(ids, 6), *pre, *ref4; cJSON *o = ref6 ? cJSON_Parse(ref6) : NULL; char pid[37] = "";
+                cJSON_DeleteItemFromArray(cJSON_GetObjectItem(o, "parts"), 5); cJSON_DeleteItemFromArray(cJSON_GetObjectItem(o, "parts"), 4);
+                pre = cJSON_PrintUnformatted(o);
+                st = bb_ss_verify_ref(pre, lcid, &words, NULL, NULL, reason);
+                STEP("U176.prefix_with_the_producer_commitment_refused_incomplete_set_R13a", st == BBF_E_VERIFY && !strcmp(reason, "incomplete_set") && !strcmp(d->ref_rule, "R13a"),
+                     "verify %s %s %s", bbf_status_name(st), reason, d->ref_rule);
+                footprint(ws, f0);
+                st = bb_ss_import_ref(pre); settle(30);
+                footprint(ws, f1);
+                STEP("U176b.prefix_import_refused_nothing_written", st == BBF_E_VERIFY && !strcmp(d->import_reason_key, "ss.reason.source_incomplete") && same_footprint(f0, f1) && d->state != BB_SS_READY,
+                     "import_ref %s %s footprint %d", bbf_status_name(st), d->import_reason_key, same_footprint(f0, f1));
+                ref4 = bb_ss_ref_from_documents(ids, 4);   /* the same prefix re-committed as if it were complete */
+                st = bb_ss_verify_ref(ref4, lcid, &words, NULL, NULL, reason);
+                STEP("U177.recommitted_prefix_refused_unreferenced_part_R14", st == BBF_E_VERIFY && !strcmp(reason, "unreferenced_part") && !strcmp(d->ref_rule, "R14"),
+                     "verify %s %s %s", bbf_status_name(st), reason, d->ref_rule);
+                footprint(ws, f0);
+                st = bb_ss_import_ref(ref4); settle(30);
+                footprint(ws, f1);
+                STEP("U177b.recommitted_prefix_import_refused_nothing_written", st == BBF_E_VERIFY && same_footprint(f0, f1) && d->state != BB_SS_READY, "import_ref %s footprint %d", bbf_status_name(st), same_footprint(f0, f1));
+                /* a stored project whose reference is that prefix: refused on open with its reason shown, nothing written */
+                {   char *hp = entity(ws, &scope, g_hproj); cJSON *ho = hp ? cJSON_Parse(hp) : NULL, *pb = cJSON_Duplicate(cJSON_GetObjectItem(cJSON_GetObjectItem(ho, "data"), "body"), 1); char *pbt; int rs;
+                    cJSON_ReplaceItemInObject(pb, "content_id", cJSON_CreateString(lcid));
+                    cJSON_ReplaceItemInObject(pb, "transcript_ref", cJSON_Parse(pre));
+                    cJSON_ReplaceItemInObject(pb, "edits", cJSON_CreateArray());
+                    pbt = cJSON_PrintUnformatted(pb);
+                    CHECK(pbt && store_doc(ws, &scope, lcid, "subtitle_doc", "blueberry.subtitle_project.v1", "Prefix project", pbt, pid));
+                    bb_ss_close(); settle(30);
+                    footprint(ws, f0);
+                    rs = bb_ss_open(pid); settle(60);
+                    footprint(ws, f1);
+                    go(0); tk_frames(g_sh, 4);
+                    STEP("U178.stored_prefix_project_refused_on_open_reason_shown_nothing_written", rs == BBF_E_VERIFY && !strcmp(d->ref_reason, "incomplete_set") && d->state != BB_SS_READY &&
+                         !strcmp(d->open_reason_key, "ss.reason.source_incomplete") && found("ss.reason.source_incomplete") && same_footprint(f0, f1),
+                         "open %s %s %s footprint %d", bbf_status_name(rs), d->ref_reason, d->ref_rule, same_footprint(f0, f1));
+                    cJSON_free(pbt); cJSON_Delete(pb); cJSON_Delete(ho); bbf_free(hp); }
+                /* the complete reference again, after the producer's final part disappears (tombstoned): R3 missing_part */
+                {   bbf_error e7; char *j7 = bbf_entity_get_json(ws, &scope, "document", pdoc[5], &e7); cJSON *o7 = j7 ? cJSON_Parse(j7) : NULL; char op[37];
+                    memset(&e7, 0, sizeof e7);
+                    CHECK(o7 && bbf_entity_delete(ws, &scope, "document", pdoc[5], (long long)cJSON_GetObjectItem(o7, "rev")->valuedouble, jstr(o7, "sha256"), op, &e7) == BBF_OK);
+                    cJSON_Delete(o7); bbf_free(j7);
+                    st = bb_ss_verify_ref(ref6, lcid, &words, NULL, NULL, reason);
+                    STEP("U179.missing_final_part_refused_missing_part_R3", st == BBF_E_NOT_FOUND && !strcmp(reason, "missing_part") && !strcmp(d->ref_rule, "R3"), "verify %s %s %s", bbf_status_name(st), reason, d->ref_rule); }
+                cJSON_free(pre); cJSON_Delete(o); free(ref6); free(ref4); }
+        }
         cJSON_Delete(t); }
+
+    /* ---- I04 whole-source vs requested-range identity, unknown confidence, truthful timing (section 4a, P1-P3) */
+    {   char rcid[37] = "", rdoc[37] = "", rproj[37] = "", tpath[1200], *txt = NULL, *refj, *m0, *m1; size_t tn = 0; long long f0[5], f1[5]; cJSON *t, *w; int st, k;
+        const char *ids1[1];
+        CHECK(make_content(ws, &scope, "Requested range", rcid));
+        snprintf(tpath, sizeof tpath, "%s/requested_range.json", EVID);
+        CHECK(write_long_transcript(tpath, 30, 5000000, rcid));   /* the user asked for 5.0 s .. 17.0 s of the recording */
+        CHECK(bbf_read_file(tpath, &txt, &tn) == BBF_OK); t = cJSON_Parse(txt); bbf_free(txt);
+        cJSON_ReplaceItemInObject(t, "transcript_id", cJSON_CreateString("4c3b2a19-0f8e-4d7c-9b6a-5f4e3d2c1b0a"));
+        cJSON_ReplaceItemInObject(cJSON_GetObjectItem(t, "engine"), "word_timing", cJSON_CreateString("none"));   /* the source has no word timing */
+        k = 0; cJSON_ArrayForEach(w, cJSON_GetObjectItem(t, "words")) { if (k == 0) cJSON_ReplaceItemInObject(w, "confidence", cJSON_CreateNumber(0.9)); if (k == 1) cJSON_ReplaceItemInObject(w, "confidence", cJSON_CreateNumber(0.3)); k++; }
+        CHECK(store_transcript(ws, &scope, rcid, "Requested range", t, rdoc));
+        m0 = entity(ws, &scope, rdoc);
+        bb_ss_close(); settle(30);
+        footprint(ws, f0);
+        st = bb_ss_import_transcript(rcid, rdoc); settle(60);
+        footprint(ws, f1);
+        STEP("U180.ranged_document_without_the_producer_reference_refused_never_guessed", st == BBF_E_UNSUPPORTED && !strcmp(d->import_reason_key, "ss.reason.ref_required") && same_footprint(f0, f1) && d->state != BB_SS_READY,
+             "handoff %s %s footprint %d", bbf_status_name(st), d->import_reason_key, same_footprint(f0, f1));
+        ids1[0] = rdoc;
+        refj = bb_ss_ref_from_documents(ids1, 1);   /* the producer's reference: {requested_range, 5.0 s .. 17.0 s, 1} */
+        footprint(ws, f0);
+        st = bb_ss_import_ref(refj); settle(120);
+        footprint(ws, f1);
+        bbf_strlcpy(rproj, d->doc_id, sizeof rproj);
+        {   char *pj = entity(ws, &scope, rproj); cJSON *po = pj ? cJSON_Parse(pj) : NULL, *ro = cJSON_Parse(refj);
+            const cJSON *pr = cJSON_GetObjectItem(cJSON_GetObjectItem(cJSON_GetObjectItem(po, "data"), "body"), "transcript_ref");
+            STEP("U181.requested_range_opens_from_the_producer_reference", st == BBF_OK && d->import_status == BBF_OK && d->state == BB_SS_READY && !strcmp(d->src_scope, "requested_range") &&
+                 d->src_extent_start_us == 5000000 && d->src_extent_end_us == 17000000 && d->src_part_count == 1 && f1[1] == f0[1] + 1,
+                 "import %s scope %s extent %lld..%lld documents %lld->%lld", bbf_status_name(d->import_status), d->src_scope, d->src_extent_start_us, d->src_extent_end_us, f0[1], f1[1]);
+            STEP("U182.project_keeps_the_producer_commitment_verbatim", pr && cJSON_Compare(cJSON_GetObjectItem(pr, "commitment"), cJSON_GetObjectItem(ro, "commitment"), 1) &&
+                 cJSON_Compare(cJSON_GetObjectItem(pr, "parts"), cJSON_GetObjectItem(ro, "parts"), 1), "");
+            cJSON_Delete(po); cJSON_Delete(ro); bbf_free(pj); }
+        go(1); tk_frames(g_sh, 4);
+        STEP("U183.unknown_confidence_is_never_low", d->conf_unknown == 28 && d->conf_low == 1 && d->low_threshold == 0.5 && d->w[0].has_conf && !d->w[0].low && d->w[1].low && !d->w[2].has_conf && !d->w[2].low,
+             "unknown %d low %d threshold %.2f", d->conf_unknown, d->conf_low, d->low_threshold);
+        bb_ss_select(2); tk_frames(g_sh, 4);
+        STEP("U183b.unknown_confidence_shown_as_unknown", found("ss.conf_unknown") && !d->w[2].low, "");
+        STEP("U184.timing_quality_shown_as_the_source_states_it", !strcmp(d->word_timing, "none") && found("ss.timing_estimated") && !d->timing_edited, "word_timing %s", d->word_timing);
+        {   long long a = d->w[4].start_us + 12345, b = d->w[4].end_us + 12345; char *pj; cJSON *po; const cJSON *e0;
+            bb_ss_set_override_highlight(3, 1); settle(60);
+            bb_ss_apply_word(4, d->w[4].text, a, b); settle(60);
+            bb_ss_select(4); tk_frames(g_sh, 4);
+            STEP("U185.user_timing_edit_marked_as_edited", d->w[4].timing_edited && d->timing_edited == 1 && found("ss.timing_edited"), "edited %d", d->timing_edited);
+            CHECK(bb_ss_save() == BBF_OK);
+            bb_ss_reopen(); settle(120);
+            pj = entity(ws, &scope, rproj); po = pj ? cJSON_Parse(pj) : NULL;
+            e0 = cJSON_GetArrayItem(cJSON_GetObjectItem(cJSON_GetObjectItem(cJSON_GetObjectItem(po, "data"), "body"), "edits"), 0);
+            m1 = entity(ws, &scope, rdoc);
+            STEP("U186.exact_timing_and_override_persist_source_unchanged", d->w[4].start_us == a && d->w[4].end_us == b && d->w[4].timing_edited && d->w[3].ov_highlight &&
+                 jll_(e0, "start_us") == a && jll_(e0, "end_us") == b && !strcmp(jstr(e0, "word_id"), d->w[4].id) && m0 && m1 && !strcmp(m0, m1) && d->w[5].start_us == 5000000 + 5 * 400000LL,
+                 "reopened %lld..%lld stored %lld..%lld source unchanged %d", d->w[4].start_us, d->w[4].end_us, jll_(e0, "start_us"), jll_(e0, "end_us"), m0 && m1 && !strcmp(m0, m1));
+            cJSON_Delete(po); bbf_free(pj); bbf_free(m1); }
+        {   char *p0 = entity(ws, &scope, rproj), *p1;
+            bb_ss_close(); settle(30);
+            footprint(ws, f0);
+            st = bb_ss_import_ref(refj); settle(60);
+            footprint(ws, f1); p1 = entity(ws, &scope, rproj);
+            STEP("U187.repeated_requested_range_import_reopens_nothing_written", st == BBF_OK && d->import_reopened && !strcmp(d->doc_id, rproj) && same_footprint(f0, f1) && p0 && p1 && !strcmp(p0, p1) && d->w[3].ov_highlight,
+                 "import %s reopened %d footprint %d", bbf_status_name(st), d->import_reopened, same_footprint(f0, f1));
+            bb_ss_close(); settle(30);
+            footprint(ws, f0);
+            st = bb_ss_import_transcript(rcid, rdoc); settle(60);
+            footprint(ws, f1);
+            STEP("U187b.document_handoff_reopens_with_the_projects_own_reference", st == BBF_OK && d->import_reopened && !strcmp(d->doc_id, rproj) && same_footprint(f0, f1) && !strcmp(d->src_scope, "requested_range"),
+                 "handoff %s %s reopened %d", bbf_status_name(st), d->import_reason_key, d->import_reopened);
+            bbf_free(p0); bbf_free(p1); }
+        bb_ss_close(); settle(30);
+        free(refj); bbf_free(m0); cJSON_Delete(t); }
 
     /* ---- I03 B idempotent file re-import: the same transcript file again reopens its project; nothing written */
     {   long long f0[5], f1[5]; char *p0, *p1;

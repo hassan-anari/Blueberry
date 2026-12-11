@@ -174,7 +174,7 @@ int bb_ss_header_actions(bb_shell *sh) {
 /* ------------------------------------------------------------------ Projects | Studio | Templates | Export + status chips */
 static void tab_row(bb_shell *sh, const bb_ss *d) {
     char b[300]; int i, nlow = 0;
-    for (i = 0; i < d->nwords; i++) nlow += d->w[i].has_conf && d->w[i].conf < 0.5;
+    for (i = 0; i < d->nwords; i++) nlow += d->w[i].low;   /* the transcript's own threshold; unknown is never low */
     cui_row(sh->ui, .gap = 8, .width = CUI_FILL, .align = CUI_ALIGN_CENTER, .wrap = true) {
         const char *items[4] = { bb_t(sh, "ss.tab.projects"), bb_t(sh, "ss.tab.studio"), bb_t(sh, "ss.tab.templates"), bb_t(sh, "ss.tab.export") };
         static const char *const icons[4] = { CUI_ICON_FOLDER, CUI_ICON_TYPE, CUI_ICON_LAYERS, CUI_ICON_DOWNLOAD };
@@ -193,6 +193,7 @@ static void tab_row(bb_shell *sh, const bb_ss *d) {
             /* M2: one build chip, only in this engineering configuration; versions and ids live in Details (SUB-01) */
             cui_badge(sh->ui, bb_t(sh, "ss.engineering"), .tone = CUI_TONE_VIOLET);
             if (nlow) cui_badge(sh->ui, nfmt(sh, b, sizeof b, "%d %s", nlow, bb_t(sh, "ss.low_conf_n")), .tone = CUI_TONE_WARNING);
+            if (d->conf_unknown) cui_badge(sh->ui, nfmt(sh, b, sizeof b, "%d %s", d->conf_unknown, bb_t(sh, "ss.conf_unknown_n")), .tone = CUI_TONE_NEUTRAL);
         }
         }
     }
@@ -330,15 +331,34 @@ static void projects_tab(bb_shell *sh, const bb_ss *d) {
     }
 }
 
+/* I04 (section 4a, P2): the timing quality as the verified source states it (engine.word_timing), or the user's edit */
+static const char *timing_label(bb_shell *sh, const bb_ss *d, int edited) {
+    if (edited) return bb_t(sh, "ss.timing_edited");
+    if (!strcmp(d->word_timing, "native")) return bb_t(sh, "ss.timing_native");
+    if (!strcmp(d->word_timing, "token")) return bb_t(sh, "ss.timing_token");
+    if (!strcmp(d->word_timing, "ctc")) return bb_t(sh, "ss.timing_ctc");
+    if (!strcmp(d->word_timing, "none")) return bb_t(sh, "ss.timing_estimated");
+    return bb_t(sh, "ss.timing_unknown");
+}
+/* I04 (P3): the source the project references, as the producer committed to it (whole recording or a requested range) */
+static const char *source_label(bb_shell *sh, const bb_ss *d, char *b, size_t n) {
+    char t0[32], t1[32];
+    if (!strcmp(d->src_scope, "requested_range") && d->src_extent_start_us >= 0) {
+        snprintf(b, n, "%s %s \u2013 %s", bb_t(sh, "ss.src_range"), ts(t0, sizeof t0, d->src_extent_start_us), ts(t1, sizeof t1, d->src_extent_end_us));
+        return b;
+    }
+    return bb_t(sh, d->src_scope[0] ? "ss.src_whole" : "ss.src_unknown");
+}
 /* ------------------------------------------------------------------ SUB-02 transcript (SS-01/02/03) */
 static void word_btn(bb_shell *sh, const bb_ss *d, int i) {
     const bb_ss_word *w = &d->w[i]; char id[32], val[120];
-    int emph = w->highlight, ov = w->ov_highlight || w->ov_break, sel = d->sel == i, low = w->has_conf && w->conf < 0.5;
+    int emph = w->highlight, ov = w->ov_highlight || w->ov_break, sel = d->sel == i, low = w->low;
     snprintf(id, sizeof id, "ssw-%s", w->id);
     cui_id_scope(sh->ui, id) {
         if (cui_button(sh->ui, w->text, .size = CUI_SIZE_SM, .selected = sel, .variant = sel ? CUI_BUTTON_OUTLINE : CUI_BUTTON_GHOST,
                        .color = emph ? bb_c(sh, BB_ROLE_ACCENT) : low ? bb_c(sh, BB_ROLE_WARNING) : bb_c(sh, BB_ROLE_TEXT), .icon = ov ? CUI_ICON_PENCIL : NULL)) bb_ss_select(i);
-        snprintf(val, sizeof val, "%s%s%s%s", w->id, emph ? " emphasis" : "", ov ? " override" : "", low ? " low-confidence" : "");
+        snprintf(val, sizeof val, "%s%s%s%s%s%s", w->id, emph ? " emphasis" : "", ov ? " override" : "", low ? " low-confidence" : "",
+                 w->has_conf ? "" : " confidence-unknown", w->timing_edited ? " timing-edited" : "");
         bb_a11y(sh, 0, CUI_A11Y_BUTTON, w->text, val, sel ? CUI_A11Y_SELECTED : 0);
     }
 }
@@ -384,11 +404,17 @@ static void word_editor(bb_shell *sh, const bb_ss *d) {   /* the selected word: 
                 cui_badge(sh->ui, w->highlight ? bb_t(sh, "ss.emphasised") : bb_t(sh, "ss.not_emphasised"), .tone = w->highlight ? CUI_TONE_ACCENT : CUI_TONE_NEUTRAL);
             if (w->ov_highlight) cui_badge(sh->ui, bb_t(sh, "ss.manual_override"), .tone = CUI_TONE_WARNING, .icon = CUI_ICON_PENCIL);
             if (w->ov_highlight && w->rules_highlight != w->ov_highlight_v) cui_badge(sh->ui, w->rules_highlight ? bb_t(sh, "ss.rules_said_yes") : bb_t(sh, "ss.rules_said_no"), .tone = CUI_TONE_NEUTRAL);
-            if (w->has_conf && w->conf < 0.5) cui_badge(sh->ui, bb_t(sh, "ss.low_conf"), .tone = CUI_TONE_WARNING);
+            if (w->low) cui_badge(sh->ui, bb_t(sh, "ss.low_conf"), .tone = CUI_TONE_WARNING);
+            if (!w->has_conf) cui_badge(sh->ui, bb_t(sh, "ss.conf_unknown"), .tone = CUI_TONE_NEUTRAL);   /* P1: unknown, not low */
+            /* P2: the timing shown is what the source says it is; an edit is the user's, never the engine's */
+            if (w->timing_edited) cui_badge(sh->ui, bb_t(sh, "ss.timing_edited"), .tone = CUI_TONE_ACCENT, .icon = CUI_ICON_PENCIL);
+            else if (!strcmp(d->word_timing, "none")) cui_badge(sh->ui, bb_t(sh, "ss.timing_estimated"), .tone = CUI_TONE_NEUTRAL);
         }
         if (bb_details_begin(sh, "ss-word-details", &g_sv.det_word)) {   /* M2: the word id for support only */
             bb_details_row(sh, bb_t(sh, "ss.word_id"), w->id);
             bb_details_row(sh, bb_t(sh, "ss.start"), ts(b, sizeof b, w->start_us));
+            bb_details_row(sh, bb_t(sh, "ss.m_timing"), timing_label(sh, d, w->timing_edited));
+            bb_details_row(sh, bb_t(sh, "ss.confidence"), w->has_conf ? fmt(b, sizeof b, "%.2f", w->conf) : bb_t(sh, "ss.conf_unknown"));
             bb_details_end(sh);
         }
     }
@@ -915,6 +941,10 @@ static void export_tab(bb_shell *sh, const bb_ss *d) {
             LROW(sh, bb_t(sh, "ss.transcript")) cui_text(sh->ui, nfmt(sh, b, sizeof b, "%s %lld", bb_t(sh, "ss.version_n"), d->doc_rev), .size = 12.5f, .color = bb_c(sh, BB_ROLE_TEXT), .nowrap = true);
             LROW(sh, bb_t(sh, "ss.m_template")) cui_text(sh->ui, d->pin_index >= 0 ? tpl_name(sh, &d->tpl[d->pin_index]) : bb_t(sh, "ss.tpl_unknown"), .size = 12.5f, .color = bb_c(sh, BB_ROLE_TEXT), .nowrap = true);
             LROW(sh, bb_t(sh, "ss.m_direction")) cui_text(sh->ui, d->rtl ? bb_t(sh, "ss.dir_rtl") : bb_t(sh, "ss.dir_ltr"), .size = 12.5f, .color = bb_c(sh, BB_ROLE_TEXT), .nowrap = true);
+            {   char sb[120];   /* I04 P2/P3: the referenced source and its timing quality, as verified */
+                LROW(sh, bb_t(sh, "ss.m_source")) cui_text(sh->ui, source_label(sh, d, sb, sizeof sb), .size = 12.5f, .color = bb_c(sh, BB_ROLE_TEXT), .nowrap = true, .direction = CUI_DIRECTION_LTR);
+                LROW(sh, bb_t(sh, "ss.m_timing")) cui_text(sh->ui, d->timing_edited ? nfmt(sh, sb, sizeof sb, "%s \u00b7 %d %s", timing_label(sh, d, 0), d->timing_edited, bb_t(sh, "ss.n_timing_edited")) : timing_label(sh, d, 0),
+                                                         .size = 12.5f, .color = bb_c(sh, BB_ROLE_TEXT), .nowrap = true); }
             if (bb_details_begin(sh, "ss-manifest-details", &g_sv.det_manifest)) {   /* M2: identities in Details */
                 bb_details_row(sh, bb_t(sh, "ss.transcript"), fmt(b, sizeof b, "rev %lld %s", d->doc_rev, d->doc_sha));
                 bb_details_row(sh, bb_t(sh, "ss.m_template"), fmt(b, sizeof b, "%s %s %s", d->pin_id, d->pin_version, d->pin_sha));

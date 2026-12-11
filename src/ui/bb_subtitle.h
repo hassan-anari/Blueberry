@@ -57,6 +57,8 @@ typedef struct bb_ss_word {
     const char *text;                /* <= 200 code points; points into the open body, valid until the next change */
     long long start_us, end_us;
     double conf; int has_conf;
+    int low;                         /* has_conf && conf < the transcript's own low_confidence_threshold (P1: unknown is never low) */
+    int timing_edited;               /* start/end differ from the verified source word (a user edit; the source is unchanged) */
     /* from the last compose (the document) */
     int cue;                         /* cue index, -1 when not composed */
     double emphasis; int highlight;
@@ -111,7 +113,16 @@ typedef struct bb_ss {
      * project - previous engineering records, opened read-only (never rewritten, migrated or deleted) */
     int parts; int nparts; int legacy; int nedits;
     char transcript_id[37];
-    int ref_status; char ref_reason[40];      /* last transcript_ref verification (R0..R12 reason, "" OK) */
+    int ref_status; char ref_reason[40];      /* last transcript_ref verification (reason, "" OK) */
+    char ref_rule[8];                         /* the deciding check R0a..R14 ("" OK) */
+    /* section 4a of the admitted contract, for the open project's verified source (I04) */
+    char src_scope[20];                       /* whole_source | requested_range (the producer's commitment) */
+    long long src_extent_start_us, src_extent_end_us;   /* -1 when the extent is null (one whole-source part) */
+    int src_part_count;
+    int conf_unknown, conf_low;               /* words with null confidence (unknown) / below the threshold (low) */
+    double low_threshold;                     /* the transcript's own low_confidence_threshold */
+    char word_timing[16];                     /* engine.word_timing as stored: native | token | ctc | none */
+    int timing_edited;                        /* words whose timing the user edited (project edits only) */
     int ref_words, ref_parts;                 /* last bb_ss_import_ref verification */
     char open_reason_key[64];                 /* localized reason of a refused open ("" none) */
     int import_reopened;                      /* the last import / handoff reopened the existing project (nothing written) */

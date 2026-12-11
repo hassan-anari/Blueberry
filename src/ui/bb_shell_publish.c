@@ -956,7 +956,14 @@ static void banners(bb_shell *sh, const bb_content_service *s, pub_view *v) {
             char rid[32], meta[200];
             snprintf(rid, sizeof rid, "pub-dup-%d", i);
             fill(sh, bb_t(sh, "pub.dup.row"), v->dups[i].rev, v->dups[i].nmedia, meta, sizeof meta);
-            if (v->dups[i].updated_at[0]) { size_t o = strlen(meta); snprintf(meta + o, sizeof meta - o, " \xC2\xB7 %.19s", v->dups[i].updated_at); }
+            /* INT01: the localized date (as in the SOC-02 list), never the raw ISO stamp: "2026-12-11T17:16:58" splits into
+             * directional runs inside an RTL row and reads "11T17:16:58-12-2026" in Persian */
+            if (v->dups[i].updated_at[0]) {
+                char w[48];
+                size_t o = strlen(meta);
+                bb_fmt_when(sh->st->locale, sh->st->digits, v->dups[i].updated_at, w, sizeof w);
+                snprintf(meta + o, sizeof meta - o, " \xC2\xB7 %s", w);
+            }
             cui_row(ui, .width = CUI_FILL, .gap = 10, .align = CUI_ALIGN_CENTER, .id = rid) {
                 cui_column(ui, .width = CUI_FILL, .gap = 2) {
                     cui_text(ui, v->dups[i].excerpt[0] ? v->dups[i].excerpt : bb_t(sh, "pub.dup.no_caption"), .size = 13,

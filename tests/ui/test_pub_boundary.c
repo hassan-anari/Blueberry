@@ -1219,6 +1219,21 @@ static void shell_part(stg_env *v, const char *media) {
     CHECK_EQ_INT(bb_publish_dup_count(), 2);
     CHECK(tree_has(sh, "Draft written on the laptop") && tree_has(sh, "Draft written in the studio"));
     CHECK(tree_has(sh, bb_t(sh, "pub.dup.body")));
+    {   /* INT01: each row's date is the localized form, never the raw ISO stamp (it reorders inside an RTL row) */
+        char *j = bbf_entity_list_json(s, &sc, "document", 0, &e);
+        bb_pub_draft_ref r[4];
+        char iso[24];
+        int n = bb_pub_drafts_of(j, cd, r, 4), i;
+        bbf_free(j);
+        CHECK_EQ_INT(n, 2);
+        for (i = 0; i < n && i < 4; i++) {
+            CHECK(r[i].updated_at[0] != 0);
+            snprintf(iso, sizeof iso, "%.19s", r[i].updated_at);
+            CHECK(!tree_has(sh, iso));
+            iso[10] = 0;                                        /* nor its date part alone */
+            CHECK(!tree_has(sh, iso));
+        }
+    }
     CHECK_EQ_INT(live_drafts(s, &sc, cd), 2);                   /* showing them selects or deletes nothing */
     bb_publish_set_caption("an edit while ambiguous");
     CHECK(bb_publish_save_now(sh, 0) != BBF_OK);                 /* fail closed until the user chooses */

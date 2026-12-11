@@ -249,6 +249,35 @@ const char *bb_content_board_message(void);     /* the board's last create messa
 /* D-1 / D-5: page header of PLAN-01 (subtitle: counts + sync) and PLAN-04 (breadcrumb title); 1 = title/sub set */
 int bb_content_header(bb_shell *sh, int screen, char *title, size_t tcap, char *sub, size_t scap);
 void bb_content_header_actions(bb_shell *sh, int screen);   /* PLAN-01: Stage settings (unavailable), New content */
+/* PH07-PUB-I01 local Publishing workspace (SOC-02) and Post Composer (SOC-03) (bb_shell_publish.c) */
+void bb_view_publishing(bb_shell *sh);      /* SOC-02 publish: local drafts of the open brand */
+void bb_view_composer(bb_shell *sh);        /* SOC-03 publish/:id on the exact content id */
+/* open SOC-03 on an exact content id; rev > 0 = the revision the opener displayed (a mismatch is reported) */
+void bb_publish_request(bb_shell *sh, const char *id, long long rev);
+int bb_publish_header(bb_shell *sh, int screen, char *title, size_t tcap);   /* "Publishing / <title>" */
+/* tests */
+void bb_publish_reset_view(void);
+int bb_publish_save_now(bb_shell *sh, int confirmed);
+void bb_publish_set_caption(const char *text);
+void bb_publish_set_tags(const char *tags);
+void bb_publish_set_format(int fmt);
+int bb_publish_select(const char *asset_id);
+void bb_publish_attach_path(bb_shell *sh, const char *path);
+int bb_publish_manual_copy(bb_shell *sh);
+int bb_publish_manual_open(bb_shell *sh);
+int bb_publish_ready(void);
+int bb_publish_check_state(int chk);
+const char *bb_publish_message(void);
+int bb_publish_dirty(void);
+int bb_publish_stale(void);
+int bb_publish_confirm_pending(void);
+int bb_publish_recovery_offered(void);
+void bb_publish_restore_now(void);
+unsigned bb_publish_count(int which);   /* 0 saves 1 refusals 2 copies 3 opens 4 attaches 5 autosaves 6 recovered */
+int bb_publish_asset_state(const char *asset_id);
+const char *bb_publish_draft_id(void);
+long long bb_publish_draft_rev(void);
+int bb_publish_list_rows(void);
 /* Windows engineering evidence (tests only): replace the BB_UI_SELFTEST route list for this process. route is a screen
  * id ("PLAN-01") or a route path ("work/content/<uuid>"); label (may be NULL) names the screenshot. NULL restores. */
 typedef struct bb_selftest_shot { const char *route; int light, fa, w, h, collapsed, jobs, uia; const char *label; } bb_selftest_shot;

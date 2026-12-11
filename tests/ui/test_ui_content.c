@@ -14,8 +14,9 @@
  *  W01-T09 close / reopen persistence (new store handle)
  *  W01-T10 offline edit on a LINKED workspace: outbox op + "Sync pending"; storage-level exact ACK (push_begin +
  *          push_result accepted, driven by this test, NO server) -> "Synced up to revision"
- *  W01-T11 unavailable actions are disabled with their reason (Director, Subtitles, Publish, Share for review, stage
- *          change, Video Editor V2, compare/restore, stage settings, pillar/assignee/due filters)
+ *  W01-T11 unavailable actions are disabled with their reason (Director, Subtitles, Share for review, stage
+ *          change, Video Editor V2, compare/restore, stage settings, pillar/assignee/due filters); Publish is enabled
+ *          since PH07-PUB-I01 (opens SOC-03 on the exact content id)
  *  W01-T12 filters (stage, format, text, archived)
  *  W01-T13 keyboard focus reaches the board controls; EN/FA x dark/light, 1600x1000 and 1280x720 snapshots */
 #include "bb_ui_testkit.h"
@@ -499,13 +500,18 @@ int main(void) {
 
     /* ---- W01-T11 unavailable actions: disabled, with their reason */
     {
-        static const char *const keys[] = { "cnt.open_director", "cnt.open_subtitles", "cnt.open_publish", "cnt.share_review",
+        /* PH07-PUB-I01: "Publish" opens the Post Composer (SOC-03) and is enabled; the rest stay unavailable */
+        static const char *const keys[] = { "cnt.open_director", "cnt.open_subtitles", "cnt.share_review",
                                             "cnt.change_stage", "cnt.video_editor", "cnt.compare", "cnt.register_external",
                                             "cnt.export_bundle" };
         for (i = 0; i < (int)(sizeof keys / sizeof keys[0]); i++) {
             unsigned s8 = state_of(sh, bb_t(sh, keys[i]));
             CHECK(s8 != 0xFFFFFFFFu && (s8 & CUI_A11Y_DISABLED));
             if (s8 == 0xFFFFFFFFu || !(s8 & CUI_A11Y_DISABLED)) printf("not disabled: %s\n", keys[i]);
+        }
+        {
+            unsigned sp = state_of(sh, bb_t(sh, "cnt.open_publish"));
+            CHECK(sp != 0xFFFFFFFFu && !(sp & CUI_A11Y_DISABLED));
         }
         CHECK(tree_has(sh, bb_t(sh, "cnt.approval_deferred")));
         CHECK(tree_has(sh, bb_t(sh, "cnt.checklist_why")));

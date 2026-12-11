@@ -40,13 +40,13 @@ int main(void) {
     {
         static const char *const integrated[] = { "HOME-01", "SET-01", "SET-02", "SET-05", "OV-02", "OV-03", "OV-05",
                                                   "AUTH-01", "AUTH-02", "AUTH-03", "PLAN-01", "PLAN-04", "PLAN-02",
-                                                  "AGENT-01", "LIB-01" };
+                                                  "AGENT-01", "SOC-02", "SOC-03", "LIB-01" };
         int k, n_int = (int)(sizeof integrated / sizeof integrated[0]);
         for (k = 0; k < n_int; k++) {
             CHECK(bb_router_find_id(integrated[k]) >= 0);
             if (bb_router_find_id(integrated[k]) >= 0) CHECK_EQ_INT(r.state[bb_router_find_id(integrated[k])], BBF_ROUTE_AVAILABLE);
         }
-        CHECK_EQ_INT(avail, n_int);   /* = 15: nothing else is AVAILABLE */
+        CHECK_EQ_INT(avail, n_int);   /* = 17 (PH07-PUB-I01 adds SOC-02, SOC-03): nothing else is AVAILABLE */
     }
     CHECK_EQ_INT(r.state[bb_router_find_id("PLAN-03")], BBF_ROUTE_NOT_IMPLEMENTED);   /* Plan Builder: follow-up work */
     CHECK_EQ_INT(r.state[bb_router_find_id("SET-02")], BBF_ROUTE_AVAILABLE);

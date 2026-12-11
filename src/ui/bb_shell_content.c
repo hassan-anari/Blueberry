@@ -1011,7 +1011,11 @@ void bb_view_content(bb_shell *sh) {
     cui_row(ui, .gap = 8, .wrap = true, .id = "cnt-actions") {
         disabled_action(sh, "cnt.open_director", "cnt.module_unavailable", CUI_ICON_PLAY);
         disabled_action(sh, "cnt.open_subtitles", "cnt.module_unavailable", CUI_ICON_TYPE);
-        disabled_action(sh, "cnt.open_publish", "cnt.module_unavailable", CUI_ICON_SEND);
+        /* PH07-PUB-I01: the Post Composer opens on this exact content id and the revision shown here */
+        if (cui_button(ui, bb_t(sh, "cnt.open_publish"), .variant = CUI_BUTTON_OUTLINE, .size = CUI_SIZE_SM, .icon = CUI_ICON_SEND,
+                       .disabled = v->item.deleted))
+            bb_publish_request(sh, v->item.id, v->item.rev);
+        bb_a11y(sh, 0, CUI_A11Y_BUTTON, bb_t(sh, "cnt.open_publish"), "", v->item.deleted ? CUI_A11Y_DISABLED : 0u);
         disabled_action(sh, "cnt.share_review", "cnt.approval_deferred", CUI_ICON_BADGE_CHECK);
         disabled_action(sh, "cnt.change_stage", "cnt.transitions_why", CUI_ICON_ARROW_RIGHT);
         disabled_action(sh, "cnt.video_editor", "cnt.v2", CUI_ICON_VIDEO);

@@ -17,7 +17,11 @@ static const char *const k_available[] = { "HOME-01", "SET-01", "SET-02", "SET-0
                                            "PLAN-01", "PLAN-04",
                                            /* PH03-W03-A: Calendar on the canonical calendar_entry model (bb_shell_calendar.c) */
                                            "PLAN-02",
-                                           "AGENT-01" /* Phase 04 (L-AGENT-UI): states its own availability (OV-07) */ };
+                                           "AGENT-01" /* Phase 04 (L-AGENT-UI): states its own availability (OV-07) */,
+                                           /* PH07-PUB-I01: local Publishing workspace (local drafts) and Post Composer on
+                                            * the canonical content model (bb_shell_publish.c); live provider actions are
+                                            * stated as gated on the pages */
+                                           "SOC-02", "SOC-03" };
 
 int bb_router_route_needs_param(int index) {
     const char *p = bb_router_pattern(index);

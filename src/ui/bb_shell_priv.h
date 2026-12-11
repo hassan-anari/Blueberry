@@ -130,6 +130,8 @@ struct bb_shell {
     struct { int route, n, fresh; char label[4][128]; char route_id[4][16]; char param[4][64]; } ctx;
     /* BB-UX02 S-07: focused editors collapse the sidebar to a rail below 1600 px; the user's expand wins (session) */
     int rail_auto, rail_override;
+    cui_id nav_focus_row, nav_reveal_last;   /* BB-UX03: focused sidebar row this frame; last one handled by nav_reveal */
+    int nav_reveal_tries, nav_reveal_count;
     /* Phase 03 workspace / brand / account (bb_shell_workspace.c) */
     struct bb_ws_view *ws;
     /* Phase 04 Agent (bb_shell_agent.c, owner L-AGENT-UI): one model shared by AGENT-01 and the OV-01 dock */

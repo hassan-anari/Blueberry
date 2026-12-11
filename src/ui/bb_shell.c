@@ -191,7 +191,10 @@ bool bb_nav_row(bb_shell *sh, const char *id, const char *icon, const char *labe
         snprintf(nm, sizeof nm, "%s%s%s", label, tag ? ", " : "", tag ? tag : "");
         bb_a11y(sh, cid, CUI_A11Y_LIST_ITEM, nm, "", (selected ? CUI_A11Y_SELECTED : 0u) | (disabled ? CUI_A11Y_DISABLED : 0u));
     }
-    if (cui_focused_id(ui) == cid) bb_note_focus(sh, label);
+    if (cui_focused_id(ui) == cid) {
+        bb_note_focus(sh, label);
+        sh->nav_focus_row = cid;   /* BB-UX03: sidebar() reveals it when the focus came from the keyboard */
+    }
     if (collapsed || disabled) cui_tooltip(ui, disabled ? bb_t(sh, "nav.editor_tip") : label);
     return !disabled && r.clicked;
 }
@@ -352,6 +355,38 @@ static int sidebar_collapsed_now(bb_shell *sh) {
     return sh->st->sidebar_collapsed || (sh->rail_auto && !sh->rail_override);
 }
 
+/* BB-UX03 (Media I05-F1, Publishing PH07-PUB-QA01): a sidebar row that receives KEYBOARD focus is scrolled into the
+ * "sidebar-nav" viewport (Packages and Settings sit below it at 1280 x 720), with a 4 px margin so the whole row and its
+ * focus ring show. Once per focus change, the least movement, from the latest layout (retried for a few frames until
+ * the rectangles are known), so a wheel scroll afterwards is never pulled back. Pointer focus (a click) never scrolls;
+ * the expanded sidebar, the collapsed rail and the focused-editor rail behave alike; nothing is saved. */
+#define NAV_REVEAL_MARGIN 4.0f
+static void nav_reveal(bb_shell *sh) {
+    cui_ctx *ui = sh->ui;
+    cui_id f = sh->nav_focus_row;
+    cui_rect r, v, l;
+    if (f != sh->nav_reveal_last) {
+        sh->nav_reveal_last = f;
+        sh->nav_reveal_tries = f && cui_focus_visible(ui, f) ? 4 : 0;
+    }
+    if (sh->nav_reveal_tries <= 0) return;
+    r = cui_get_rect(ui, f);
+    v = cui_get_rect(ui, cui_make_id(ui, "sidebar-nav"));
+    l = cui_get_rect(ui, cui_make_id(ui, "sidebar-nav-list"));
+    if (r.h > 0 && v.h > 0 && l.h > 0) {
+        float off = v.y - l.y, ty = off, top = r.y - NAV_REVEAL_MARGIN, bot = r.y + r.h + NAV_REVEAL_MARGIN;
+        if (top < v.y || bot - top > v.h) ty = off - (v.y - top);
+        else if (bot > v.y + v.h) ty = off + (bot - (v.y + v.h));
+        if (ty < 0) ty = 0;
+        if (ty < off - 0.25f || ty > off + 0.25f) cui_scroll_to(ui, "sidebar-nav", ty);
+        sh->nav_reveal_tries = 0;
+        sh->nav_reveal_count++;
+    } else {
+        sh->nav_reveal_tries--;
+    }
+    cui_request_redraw(ui);
+}
+
 static void sidebar(bb_shell *sh) {
     cui_ctx *ui = sh->ui;
     int collapsed, i;
@@ -381,8 +416,9 @@ static void sidebar(bb_shell *sh) {
         }
         /* Phase 03: the module list scrolls when the window is short (1280 x 720 minimum), so the workspace identity
          * below it is always visible; at the standard size nothing scrolls and the layout is unchanged */
+        sh->nav_focus_row = 0;
         cui_scroll(ui, .id = "sidebar-nav", .width = CUI_FILL, .height = CUI_FILL) {
-            cui_column(ui, .width = CUI_FILL, .gap = 2) {
+            cui_column(ui, .id = "sidebar-nav-list", .width = CUI_FILL, .gap = 2) {
                 for (i = 0; i < BB_SIDEBAR_COUNT; i++) {
                     const bb_gen_nav *n = &bb_gen_sidebar[i];
                     char id[32];
@@ -402,6 +438,7 @@ static void sidebar(bb_shell *sh) {
                 }
             }
         }
+        nav_reveal(sh);
         cui_gap(ui, 8);
         /* Phase 03: the open workspace and brand (real identity from the live context), local/online and sync state;
          * the switcher opens AUTH-03 */

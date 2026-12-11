@@ -1,4 +1,25 @@
-# MA-06 consumer findings for PR #93 (Subtitle Studio) — PH06-MA-I02-FINAL
+# MA-06 consumer findings for PR #93 (Subtitle Studio)
+
+## Current status (PH06-MS-INT02, MS-F1 of PH06-MS-QA-FINAL): no open consumer findings
+
+| Side | Identity |
+|---|---|
+| Consumer | PR #93 I04 final executable `c711c85f8411a8ba29bded39f216017c6fab715d`, records `1a2712c5` (run 48778222638) |
+| Contract | PR #115 `e76354bf` (admitted, #79 comment 7618496309) |
+| Acceptance | PH06-MS-QA-FINAL, PR #93 comment 7621898702: ACCEPTED, binding condition MS-C1 |
+
+| Id | Finding against the retired consumer `44c3b108` | At `c711c85f` | Check (now shared, fails the job) |
+|---|---|---|---|
+| CF-1 | handoff wrote a second copy of the Media transcript document | closed: the Media document is the project's source; documents +1 (the project only) | H04e |
+| CF-2 | every handoff created another project | closed: a repeated handoff reopens the first project with its overrides, nothing created | H05b, H05c |
+| CF-3 | long transcripts not gated | closed: long handoff, long file import and multi-part `bb_ss_import_ref` refused `ss.reason.long_gated`, nothing written; the multi-part reference is verified complete first | H06a, H06b, H06c |
+
+`consumer_findings=0` in runs 48786462527 and 48792608930. Everything below this line describes the retired `44c3b108`
+consumer and is kept only as history.
+
+---
+
+## Historical: PH06-MA-I02-FINAL (consumer `44c3b108`, retired)
 
 Media (PR #101) no longer maintains a consumer patch. The earlier `pr93_ma06_import.patch` (applied only in the
 throw-away CI merge with PR #93 `75aaa9c9`) is **retired**. PR #93 now has its own Media handoff entry,

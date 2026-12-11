@@ -1,4 +1,12 @@
-# MA-06 combined producer -> consumer test (PH06-MA-I02-FINAL)
+# MA-06 combined producer -> consumer test
+
+**Current (PH06-MS-INT02):** the consumer is PR #93 I04 final executable (`c711c85f8411a8ba29bded39f216017c6fab715d`,
+records `1a2712c5`), accepted in PH06-MS-QA-FINAL (PR #93 comment 7621898702). On the combined product branch
+`ph06-ms-int02-media-subtitle` the consumer is committed in the tree, and the `phase06-ma-i01` MA-06 step tests that tree
+exactly as committed (no throw-away merge). On a branch that does not contain `c711c85f`, `tools/ci/ma06_merge.py` still
+builds a throw-away merge. D1 = H06c (positive interoperability) with H06d/H06e/H06f as separate negative controls.
+
+## Historical (PH06-MA-I02-FINAL, consumer `44c3b108`, retired)
 
 The `phase06-ma-i01` Windows job builds a throw-away merge of PR #101 with PR #93 pinned to
 `44c3b108e8abc9f7cda06f2a90dcbdf499a6acc2` (`tools/ci/ma06_merge.py`; nothing committed, nothing pushed to #93) and runs

@@ -105,3 +105,46 @@ part of this integration.
 3. Long-transcript Studio editing stays gated unless explicitly authorized.
 
 No baseline advance, no merge, no engine rebuild, no package change, no activation, signing or release.
+
+## Checkpoint 2026-12-11T21:40+03:30 — MS-O1 closed, Native 1.6.0 + Director forward-integrated, final gates (NOT READY)
+
+### MS-O1 (closed)
+- Diagnosis: outdated fixture, not a router defect. `bb_router_restore` restores only an AVAILABLE screen (REQ-5 review,
+  B-UI HANDOFF). `test_ui_router.c` assumed SUB-04 is NOT_IMPLEMENTED, which is false in the Subtitle Studio configuration.
+- Fix (test only, `6d2383c9`): the SUB-04 expectation follows its state in the configuration under test (restored as saved
+  with BB_ENG_SUBTITLE_STUDIO, Overview otherwise); new control: SET-03 (NOT_IMPLEMENTED in every configuration) is never
+  restored. Router code and accepted navigation behaviour unchanged.
+- phase06-ma-i01 now builds and tests Subtitle-only and Media+Subtitle in addition to Media-only and default.
+  Run 48819025173: ctest Media 163/0, default 164/0, Subtitle-only 160/0, both 164/0. Subtitle-studio 48819025184 success.
+
+### Forward integration of the promoted baseline
+- phase03/integration `3c5b00eab3b6940042c1a04f34f2ec0f534a8bbb` (PH05-DS-INT03 NATIVE-1.6.0-AND-DIRECTOR-INTEGRATED,
+  PROMOTION_INT03.md). Merge `538d4db2`. Conflicts (7): CMakeLists, bb_router.c, bb_shell.c, bb_shell_packages.c,
+  bb_shell_priv.h, i18n en/fa; all resolved by keeping the Media, Subtitle and Director engineering blocks side by side.
+  i18n three-way union 1774 + 1394 -> 1944 keys, no value conflicts.
+- contracts/, schemas/, server/, tools/contracts/, docs/development/phase03/contracts/ and the Agent lifetime files
+  (6432b12a) are byte-identical to 3c5b00ea: QA02-C1 consumed as promoted; no pin edited by this work.
+- `3933bb15` (trigger only): phase03-w05-brand also runs head-exact on this branch (same as DS-INT03 0cb21e06).
+
+### Gates on the exact candidate 3933bb15a8cd378a8d525f4225d896cf5e957d7d
+| Gate | Run | Result |
+|---|---|---|
+| phase06-ma-i01 (MA-06 D1 on committed tree, 4 configurations) | 48832423579 | success: ma_ss_handoff 32/0 (H06c-f, H04e, H05b); ctest 168/169/165/169; ma_conformance 577/574; ma_core 249/0; 83 screenshots; keyboard PASS |
+| phase06-subtitle-studio | 48832753661 | **FAILURE** Linux sanitizers: ss_studio_ui 261/3 (U185b, U186, U187); Windows + kit success |
+| server-ci | 48832441481 | success (was failing before QA02-C1) |
+| qa-phase03-backend-validation | 48832441384 | success (was failing before QA02-C1) |
+| contracts-v1 / phase03-build / phase03-e2e / phase03-win-e2e | 48832441404 / 48832441518 / 48832441514 / 48832441465 | success |
+| phase05-director-studio | 48832447510 | success |
+| phase03-cr002-linux | 48832456948 | success |
+| phase04-agent-ui | 48832464129 | **NO VERDICT**: hosted runner lost communication during Build (infrastructure) |
+| phase04-win-agent-e2e / qa-phase04-agent-backend / phase04-m1-r01 | 48832470495 / 48832476962 / 48832483207 | success |
+| phase03-w03a-calendar / phase03-w01-content / phase03-w05-brand | 48832488969 / 48832494085 / 48832423498 | success |
+
+### Open blockers (not waived)
+- SS-INT-1 (Subtitle-owned): ss_studio_ui U185b save returned BBF_E_NOT_FOUND `ss.reason.template_missing`; U186/U187
+  follow from the unsaved edit. The same suite passed 264/0 on 538d4db2 (identical source; 3933bb15 changes only a
+  workflow trigger), 6d2383c9 and 0b5ca339. `pin_verify_now` maps every template-pack lease failure from `catalog_job`
+  to NOT_FOUND, so a transient lease failure under sanitizers is reported as a missing template. Intermittent; needs the
+  Subtitle owner's disposition. Not patched here.
+- phase04-agent-ui: no verdict (runner lost). Needs an authorized re-run of the failed job on 3933bb15.
+- Status: **NOT READY-FOR-MEDIA-SUBTITLE-PROMOTION**. H-ASR, MS-C1 and presentation acceptance remain closed.

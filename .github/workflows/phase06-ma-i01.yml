@@ -327,9 +327,11 @@ jobs:
           grep -c "uia:.*PASS" ev/ui-media/selftest_stdout.txt | sed 's/^/uia_pass=/' | tee -a ev/ui-media/selftest_stdout.txt || true
           # PH06-MA-I04: 59 (I02) + 6 populated Job Center captures (EN/FA x light/dark x 1280/1600 complete) + 4 MA-JCEND
           # (the drawer's list scrolled to its end at 1280x720) + 2 MA-KEYJ1 (keyboard traversal with the drawer open)
-          test "$n" -ge 71 || { echo "::error::expected 71 media screenshots, got $n"; exit 1; }
+          # PH06-MA-I05 (Q2-B1): + 4 MA-DETS (MEDIA-02 at 1280x720 scrolled to the whole timeline) + 4 MA-DETE (scrolled to the
+          # end of the page) + 4 MA-KEYS1 (MEDIA-02 keyboard traversal at 1280x720), EN/FA x light/dark each
+          test "$n" -ge 83 || { echo "::error::expected 83 media screenshots, got $n"; exit 1; }
           exit $e
-      - name: "MA-08 / I04 contrast (text 4.5:1, non-text 3:1, no OV-03 exemption) + B1 drawer + B3 playhead + B4 header measured on the captured pixels; keyboard K1-K8 (MEDIA-01, MEDIA-02, OV-03 drawer); reference <-> implementation sheets"
+      - name: "MA-08 / I04 contrast (text 4.5:1, non-text 3:1, no OV-03 exemption) + B1 drawer + B3 playhead + B4 header measured on the captured pixels; keyboard K1-K9 (MEDIA-01, MEDIA-02 at 1600 and 1280x720, OV-03 drawer); I05 coverage-based occlusion; reference <-> implementation sheets"
         if: always()
         shell: pwsh
         run: |

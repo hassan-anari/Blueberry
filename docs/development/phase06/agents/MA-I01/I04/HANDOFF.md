@@ -1,5 +1,12 @@
 # PH06-MA-I04 — Final Media Presentation Closure (HANDOFF)
 
+> **I04-R01 / I05 update (Q2-B1):** **MEDIA-PRESENTATION-ACCEPTED.** QA02 withheld acceptance on Q2-B1 only (MEDIA-02 timeline
+> usable after scrolling at 1280×720). Closed with evidence on final executable `1158758efe65cfa5f7576d03620973a9f0ec230a`
+> (run 48781930110 SUCCESS): scrolled 1280×720 MEDIA-02 captures EN/FA × light/dark with B3 measured, 1280×720 keyboard
+> traversal with K9 in-view check (failed without a reveal — negative control run 48781934693 — so a MEDIA-02 keyboard focus
+> scroll-into-view was added), coverage-based occlusion. Full record: [../I05/EVIDENCE_I05.md](../I05/EVIDENCE_I05.md).
+> Not merged; no baseline promotion.
+
 Status: **READY-FOR-MEDIA-FINAL-PRESENTATION-ACCEPTANCE** — B1–B4, keyboard K1–K8 and ctest pass on Windows CI on the
 final executable SHA `b8978b95e8117ac652549df2486470b474e4cfb6` (run
 [48765182433](https://github.com/hassan-anari/Blueberry/actions/runs/48765182433), SUCCESS). Full record:

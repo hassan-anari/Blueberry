@@ -648,6 +648,9 @@ static void content(bb_shell *sh) {
             else bb_view_placeholder(sh, i);
         }
     }
+#ifdef BB_ENG_MEDIA_WORKFLOW
+    bb_media_content_after(sh);   /* PH06-MA-I05 Q2-B1: MEDIA-02 keyboard focus scrolled into the content viewport */
+#endif
 }
 
 static void shortcuts(bb_shell *sh) {

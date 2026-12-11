@@ -84,7 +84,7 @@ Deliverable `ph06-ma-i01-blueberry-engineering-win64` (16513659880, `8a2727f2…
 ## Open findings
 I04-F1 progress track vs drawer < 3:1 (shared `cui_progress`; fill passes, 0 % carried by text) · I04-F2 B-UI review of
 `bb_shell_jobs.c` · I04-F3 shared presentation headers not adopted on this base · I04-F4 B3 measured at 1600 only ·
-I04-F5 other shared gates not dispatched. Details: EVIDENCE_I04.md.
+I04-F5 phase03-build / phase03-win-e2e / phase03-e2e / qa-phase03-backend-validation not dispatched (contracts-v1 48765163822 and server-ci 48765163828 SUCCESS on `b8978b95`). Details: EVIDENCE_I04.md.
 
 ## Excluded (not touched)
 Transcript persistence, ASR engine, package rebuild, broad functional QA, admission/promotion, merge, force-push, main.

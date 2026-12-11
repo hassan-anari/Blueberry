@@ -13,9 +13,13 @@ Engineering TEST trust only; unsigned; not a release; no merge.
 | ↳ MA-06 Studio kit | [job 149914959512](https://github.com/hassan-anari/Blueberry/actions/runs/48765182433/job/149914959512) | | | success |
 
 Superseded run (not cancelled, completed): [48760447252](https://github.com/hassan-anari/Blueberry/actions/runs/48760447252)
-on `facf6811` — FAILURE; its actual failures and their corrections are listed below. Other shared gates (phase03-build,
-phase03-win-e2e, phase03-e2e, contracts-v1, qa-phase03-backend-validation, server-ci) were **NOT RUN** for this delta
-(outside the assigned scope; the owner's task named the phase06-ma-i01 workflow).
+on `facf6811` — FAILURE; its actual failures and their corrections are listed below.
+
+Shared gates raised by the `pull_request` event on the final SHA `b8978b95`: contracts-v1
+[48765163822](https://github.com/hassan-anari/Blueberry/actions/runs/48765163822) SUCCESS, server-ci
+[48765163828](https://github.com/hassan-anari/Blueberry/actions/runs/48765163828) SUCCESS. phase03-build, phase03-win-e2e,
+phase03-e2e and qa-phase03-backend-validation were **NOT RUN** for this delta (not dispatched; outside the assigned
+scope, which named the phase06-ma-i01 workflow).
 
 ## Artifacts of run 48765182433 (deliverable and evidence separate)
 | Kind | Name | Id | Digest (SHA-256 of the artifact ZIP) | Expires |
@@ -85,7 +89,7 @@ No threshold was lowered and no exemption was introduced at any step.
 | I04-F2 | `bb_shell_jobs.c` drawer restructure (scroll area, pinned footer, named group/list/progress, unique names, tab label token) touches the shared Job Center: needs B-UI owner review; conflicts with PR #93's three status-text changes are resolved only in the throw-away MA-06 tree | B-UI owner |
 | I04-F3 | Shared `bb_present.h` / `bb_ui_kit.h` (PR #109) are promoted in `phase03/integration` (record `d41a7017`) but not on this base; not adopted, to keep this delta independently mergeable. `SHARED_UI_HANDOFF` §2 Media row stays open | integration |
 | I04-F4 | B3 is measured at 1600×1000 only; at 1280×720 the MEDIA-02 timeline is below the fold in the default capture (2 captures reported as not wholly visible) | Media (informational) |
-| I04-F5 | The shared gates listed above were not dispatched for this delta | owner decision at admission |
+| I04-F5 | phase03-build, phase03-win-e2e, phase03-e2e and qa-phase03-backend-validation were not dispatched for this delta (contracts-v1 and server-ci ran on `b8978b95`: SUCCESS) | owner decision at admission |
 
 ## Reproduce
 ```

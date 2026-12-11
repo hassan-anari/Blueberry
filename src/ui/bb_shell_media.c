@@ -55,6 +55,9 @@ typedef struct mv {
     int aspect, fit;
     int64_t playhead, ph_req; char ph_asset[37];
     double copied_at;
+    /* PH06-MA-I05 Q2-B1: MEDIA-02 keyboard focus reveal (ids of this frame's page row and timeline box) */
+    cui_id detail_id, timeline_id, reveal_last;
+    int reveal_pending, reveal_tries;
 } mv;
 static mv g;
 
@@ -1218,7 +1221,9 @@ static void detail_page(bb_shell *sh, const bb_ma_rt *rt, float room) {
     }
     if (a->audio_stream >= 0 && (!pv || !pv->wave_state)) { bbf_error e; memset(&e, 0, sizeof e); bb_ma_preview_waveform(rt, a->asset_id, &e); }
     pv = bb_ma_preview_get(a->asset_id);
-    cui_row(ui, .gap = 16, .width = CUI_PX(room), .align = CUI_ALIGN_START, .wrap = room < 1100.0f) {
+    g.detail_id = cui_make_id(ui, "ma-detail");   /* I05: the page's own row and timeline, for the focus reveal */
+    g.timeline_id = cui_make_id(ui, "ma-timeline");
+    cui_row(ui, .gap = 16, .width = CUI_PX(room), .align = CUI_ALIGN_START, .wrap = room < 1100.0f, .id = "ma-detail") {
         cui_column(ui, .gap = 12, .width = CUI_PX(left)) {
             /* preview panel */
             cui_box(ui, .width = CUI_FILL, .pad = 14, .gap = 10, .radius = 12, .bg = bb_c(sh, BB_ROLE_SURFACE), .border = 1, .border_color = bb_c(sh, BB_ROLE_BORDER)) {
@@ -1264,7 +1269,8 @@ static void detail_page(bb_shell *sh, const bb_ma_rt *rt, float room) {
                 }
             }
             /* transport + timeline (time axis left to right in both locales) */
-            cui_box(ui, .width = CUI_FILL, .pad = 14, .gap = 8, .radius = 12, .bg = bb_c(sh, BB_ROLE_SURFACE), .border = 1, .border_color = bb_c(sh, BB_ROLE_BORDER), .direction = CUI_DIRECTION_LTR) {
+            cui_box(ui, .width = CUI_FILL, .pad = 14, .gap = 8, .radius = 12, .bg = bb_c(sh, BB_ROLE_SURFACE), .border = 1, .border_color = bb_c(sh, BB_ROLE_BORDER), .direction = CUI_DIRECTION_LTR,
+                    .id = "ma-timeline") {
                 int64_t step = a->has_video && a->fps_num > 0 && !a->vfr ? 1000000LL * a->fps_den / a->fps_num : 1000000LL;
                 cui_row(ui, .gap = 8, .width = CUI_FILL, .align = CUI_ALIGN_CENTER) {
                     /* I02-CONT A: each transport button in its own id scope (three "" labels shared one id: one
@@ -1529,6 +1535,72 @@ int bb_media_view_quiesce(bb_shell *sh, int timeout_ms) {
     return bb_ma_quiesce(&rt, timeout_ms);
 }
 
+/* ------------------------------------------------------------------ PH06-MA-I05 Q2-B1: focus scroll-into-view (MEDIA-02)
+ * At 1280x720 the 16:9 preview fills the fold: the timeline (transport, slider), Probe, Identity and the jobs panel lie
+ * below it, and CUI does not scroll the page to the focused control (only the Job Center list called cui_scroll_reveal).
+ * QA02 Q2-B1 / WCAG 2.4.11: when a control on the MEDIA-02 page receives KEYBOARD focus (its focus ring shows), the
+ * page's "content" scroll moves the least that shows the control's rectangle plus MA_REVEAL_MARGIN (its 2 px ring and a
+ * little air) inside the content viewport; a control taller than the viewport gets its top at the top. Nothing moves when
+ * the control is already wholly in view, on pointer focus, on other pages, with a dialog or the OV-03 drawer open (they
+ * hold the focus), or for controls outside the page (sidebar, header). The offset is read from the page's own first row
+ * ("ma-detail", which sits at the column's top padding), so the scroll target is exact; CUI's smooth scroll animates it.
+ * Called by the shell in the id scope of the "content" scroll, after it is closed. */
+#define MA_REVEAL_MARGIN 8.0f
+static float content_offset(bb_shell *sh, cui_rect c) {   /* the content scroll's laid-out offset; < 0 when unknown */
+    cui_rect d = g.detail_id ? cui_get_rect(sh->ui, g.detail_id) : (cui_rect){ 0, 0, 0, 0 };
+    float pad = 4.0f + 8.0f * (1.0f - sh->mo_nav.value);   /* bb_shell.c content(): the column's top padding */
+    return d.w > 0 && d.h > 0 && c.h > 0 ? c.y + pad - d.y : -1.0f;
+}
+static int content_show(bb_shell *sh, cui_rect c, cui_rect r) {   /* scroll "content" the least that shows r (+ margin); 1 if it moved */
+    float off = content_offset(sh, c), ty, top = r.y - MA_REVEAL_MARGIN, bot = r.y + r.h + MA_REVEAL_MARGIN;
+    if (off < 0 || r.w <= 0 || r.h <= 0) return 0;
+    ty = off;
+    if (bot - top > c.h || top < c.y) ty = off - (c.y - top);
+    else if (bot > c.y + c.h) ty = off + (bot - (c.y + c.h));
+    if (ty < 0) ty = 0;
+    if (ty > off - 0.5f && ty < off + 0.5f) return 0;
+    cui_scroll_to(sh->ui, "content", ty);
+    cui_request_redraw(sh->ui);
+    return 1;
+}
+static cui_id g_content_id, g_sidebar_id;
+static int g_det_scroll, g_scroll_reset;   /* self-test: 1 timeline in view (MA-DETS), 2 end of page (MA-DETE); reset to top */
+void bb_media_content_after(bb_shell *sh) {
+    cui_ctx *ui = sh->ui;
+    const bb_location *loc = bb_router_current(&sh->st->router);
+    cui_id cid = cui_make_id(ui, "content"), f;
+    cui_rect c = cui_get_rect(ui, cid);
+    int detail = loc->index == bb_router_find_id("MEDIA-02") && sh->st->router.state[loc->index] == BBF_ROUTE_AVAILABLE;
+    g_content_id = cid;
+    if (getenv("BB_MA_SELFTEST")) {   /* self-test evidence: the viewports nodes are clipped to, the page offset, the shot's scroll */
+        float off;
+        char v[32];
+        g_sidebar_id = cui_make_id(ui, "sidebar-nav");
+        if (c.h > 0) bb_media_selftest_geom("content_view", c, "");
+        { cui_rect sv = cui_get_rect(ui, g_sidebar_id); if (sv.h > 0) bb_media_selftest_geom("sidebar_view", sv, ""); }
+        if (detail && (off = content_offset(sh, c)) >= 0) { snprintf(v, sizeof v, "%.1f", off); bb_media_selftest_geom("content_offset", c, v); }
+        if (g_scroll_reset) { cui_scroll_to(ui, "content", 0); g_scroll_reset = 0; }
+        if (detail && g_det_scroll == 1 && g.timeline_id) content_show(sh, c, cui_get_rect(ui, g.timeline_id));
+        if (detail && g_det_scroll == 2) cui_scroll_to(ui, "content", 100000.0f);
+    }
+    if (!detail) { g.reveal_last = 0; g.reveal_pending = 0; return; }
+    if (getenv("BB_MA_NO_REVEAL_NEGATIVE_CONTROL") || 1) return;   /* NEGATIVE CONTROL BRANCH ONLY: the focus reveal is off */
+    f = cui_focused_id(ui);
+    if (f != g.reveal_last) { g.reveal_last = f; g.reveal_tries = 0; g.reveal_pending = f && cui_focus_visible(ui, f); }
+    if (!g.reveal_pending) return;
+    if (g.tx_open || g.import_open || g.relink_open || g.remove_open || bb_overlay_open(sh) != BB_OV_NONE) { g.reveal_pending = 0; return; }
+    {
+        cui_rect r = cui_get_rect(ui, f), d = g.detail_id ? cui_get_rect(ui, g.detail_id) : (cui_rect){ 0, 0, 0, 0 };
+        float cx = r.x + r.w * 0.5f, cy = r.y + r.h * 0.5f;
+        if (r.w <= 0 || r.h <= 0 || d.w <= 0 || c.h <= 0) {   /* not laid out yet (the frame it appears in): try the next frames */
+            if (++g.reveal_tries > 4) g.reveal_pending = 0; else cui_request_redraw(ui);
+            return;
+        }
+        g.reveal_pending = 0;
+        if (cx >= d.x && cx <= d.x + d.w && cy >= d.y && cy <= d.y + d.h) content_show(sh, c, r);   /* a control of the page */
+    }
+}
+
 /* ------------------------------------------------------------------ engineering self-test (BB_MA_SELFTEST=1)
  * Populated REAL product windows: the workspace, assets, jobs and transcripts were made beforehand by the functional
  * suite through the same product code on the same data root; the shell opens the last selected workspace through its
@@ -1543,6 +1615,9 @@ int bb_media_view_quiesce(bb_shell *sh, int timeout_ms) {
 static const bb_selftest_shot ma_shots[] = {
     MA4("MEDIA-01", 1600, 1000, 1, "MA-LIB"), MA4("MEDIA-01", 1280, 720, 0, "MA-LIB"),
     MA4("MEDIA-01", 1600, 1000, 1, "MA-DET"), { "MEDIA-01", 1, 0, 1280, 720, 0, 0, 0, "MA-DET" }, { "MEDIA-01", 0, 1, 1280, 720, 0, 0, 0, "MA-DET" },
+    /* I05 Q2-B1: MEDIA-02 at 1280x720 scrolled so the whole timeline is in the content viewport (B3 measured), and scrolled
+     * to the end of the page (Probe, Identity, jobs), in every locale and theme */
+    MA4("MEDIA-01", 1280, 720, 0, "MA-DETS"), MA4("MEDIA-01", 1280, 720, 0, "MA-DETE"),
     { "MEDIA-01", 0, 0, 1600, 1000, 0, 0, 0, "MA-DETA" }, { "MEDIA-01", 1, 1, 1600, 1000, 0, 0, 0, "MA-DETA" },
     MA4("MEDIA-01", 1600, 1000, 1, "MA-IMP"),
     MA4("MEDIA-01", 1600, 1000, 1, "MA-TX"), { "MEDIA-01", 1, 0, 1280, 720, 0, 0, 0, "MA-TX" },
@@ -1564,6 +1639,8 @@ static const bb_selftest_shot ma_shots[] = {
     { "MEDIA-01", 1, 1, 1600, 1000, 0, 0, 0, "MA-KEY1" }, { "MEDIA-01", 1, 1, 1600, 1000, 0, 0, 0, "MA-KEY2" }, { "MEDIA-01", 1, 1, 1600, 1000, 0, 0, 0, "MA-KEY3" },
     { "MEDIA-01", 0, 0, 1600, 1000, 0, 0, 0, "MA-KEYD1" }, { "MEDIA-01", 0, 0, 1600, 1000, 0, 0, 0, "MA-KEYD2" }, { "MEDIA-01", 0, 0, 1600, 1000, 0, 0, 0, "MA-KEYD3" },
     { "MEDIA-01", 1, 1, 1600, 1000, 0, 0, 0, "MA-KEYD1" }, { "MEDIA-01", 1, 1, 1600, 1000, 0, 0, 0, "MA-KEYD2" }, { "MEDIA-01", 1, 1, 1600, 1000, 0, 0, 0, "MA-KEYD3" },
+    /* I05 Q2-B1: MEDIA-02 keyboard traversal at 1280x720 (the page scrolls to each focused control), every locale and theme */
+    MA4("MEDIA-01", 1280, 720, 0, "MA-KEYS1"),
     { "MEDIA-01", 1, 1, 1600, 1000, 0, 0, 0, "MA-END" }, { "MEDIA-01", 0, 0, 1280, 720, 0, 0, 0, "MA-END" },
 };
 #endif
@@ -1613,10 +1690,13 @@ void bb_media_selftest_captured(bb_shell *sh, const char *dir, const char *png_n
             t->scale, t->rtl, from, sh->st->locale == BBF_LOCALE_FA ? "fa" : "en", sh->st->theme.mode == BBF_THEME_LIGHT ? "light" : "dark",
             frame_w, frame_h, png_name);
     /* I04: an 8th column names the layer of each node: "jc" inside the open OV-03 drawer, "jcl" inside its scrolling job
-     * list, "" for the page (the contrast harness measures the drawer's own nodes and skips page nodes the drawer covers) */
+     * list, "" for the page (the contrast harness measures the drawer's own nodes and skips page nodes the drawer covers).
+     * I05: page nodes inside the "content" scroll are "cv" and inside the sidebar's module list "sv" (each is measured on
+     * its part inside that viewport; the drawer is subtracted by coverage) */
     for (i = 0; i < t->count; i++) {
         const cui_a11y_node *nd = &t->nodes[i];
-        const char *layer = bb_overlay_open(sh) == BB_OV_NONE ? "" : a11y_under(t, i, g_jc_rows) ? "jcl" : a11y_under(t, i, g_jc_panel) ? "jc" : "";
+        const char *layer = bb_overlay_open(sh) != BB_OV_NONE && a11y_under(t, i, g_jc_rows) ? "jcl" : bb_overlay_open(sh) != BB_OV_NONE && a11y_under(t, i, g_jc_panel) ? "jc"
+                          : a11y_under(t, i, g_content_id) ? "cv" : a11y_under(t, i, g_sidebar_id) ? "sv" : "";   /* I05: page content / sidebar list scroll */
         fprintf(f, "%d\t%u\t%.1f\t%.1f\t%.1f\t%.1f\t%s\t%s\n", (int)nd->role, nd->state, nd->rect.x, nd->rect.y, nd->rect.w, nd->rect.h, nd->name ? nd->name : "", layer);
     }
     fclose(f);
@@ -1642,15 +1722,18 @@ enum { KB_OFF = 0, KB_FWD, KB_BWD, KB_DONE };
 static FILE *g_kbd;
 static int g_kb_phase, g_kb_fwd, g_kb_bwd, g_kb_unnamed, g_kb_hidden, g_kb_frames;
 static cui_id g_kb_last, g_kb_first, g_kb_pend;
-static cui_rect g_kb_pend_r, g_prev_rows;
-static int g_kb_pend_n, g_prev_rows_ok;
+static cui_rect g_kb_pend_r, g_prev_rows, g_prev_cview, g_prev_sview;
+static int g_kb_pend_n, g_prev_rows_ok, g_kb_pend_same, g_prev_cview_ok, g_prev_sview_ok;
+static float g_prev_coff;
+static cui_id g_kb_content, g_kb_sidebar;
 #define KB_MAX_FRAMES 6000   /* I04: a stop is recorded once its rectangle is stable (scroll into view finished) */
 #define KB_STOP_FRAMES 120
-static char g_kb_tag[96];
+#define KB_STABLE_FRAMES 3   /* I05: the rectangle unchanged for 3 frames (a page scroll into view starts a frame later) */
+static char g_kb_tag[96], g_kb_win[24];
 static void kbd_close(void) {
     if (!g_kbd) return;
-    fprintf(g_kbd, "# summary\tforward\t%d\tbackward\t%d\tunnamed\t%d\tring_hidden\t%d\tcomplete\t%d\n", g_kb_fwd, g_kb_bwd, g_kb_unnamed,
-            g_kb_hidden, g_kb_phase == KB_DONE);
+    fprintf(g_kbd, "# summary\tforward\t%d\tbackward\t%d\tunnamed\t%d\tring_hidden\t%d\tcomplete\t%d\twindow\t%s\n", g_kb_fwd, g_kb_bwd, g_kb_unnamed,
+            g_kb_hidden, g_kb_phase == KB_DONE, g_kb_win);
     fprintf(stdout, "ma selftest keyboard %s: forward %d, backward %d, unnamed %d, ring hidden %d, %s\n", g_kb_tag, g_kb_fwd, g_kb_bwd,
             g_kb_unnamed, g_kb_hidden, g_kb_phase == KB_DONE ? "complete" : "INCOMPLETE");
     fclose(g_kbd);
@@ -1665,10 +1748,11 @@ static void kbd_start(bb_shell *sh, const char *page) {
     snprintf(g_kb_tag, sizeof g_kb_tag, "%s_%s-%s", page, sh->st->locale == BBF_LOCALE_FA ? "fa" : "en", sh->st->theme.mode == BBF_THEME_LIGHT ? "light" : "dark");
     snprintf(p, sizeof p, "%s/ma_keyboard_%s.tsv", dir ? dir : ".", g_kb_tag);
     if (!(g_kbd = fopen(p, "wb"))) return;
-    fprintf(g_kbd, "# dir\tstep\ttree_index\trole\tstate\tx\ty\tw\th\tfocus_visible\tname\tlayer\tlist_view\n");
+    snprintf(g_kb_win, sizeof g_kb_win, "%dx%d", sh->width, sh->height);
+    fprintf(g_kbd, "# dir\tstep\ttree_index\trole\tstate\tx\ty\tw\th\tfocus_visible\tname\tlayer\tlist_view\tpage_offset\n");
     g_kb_phase = KB_FWD;
     g_kb_fwd = g_kb_bwd = g_kb_unnamed = g_kb_hidden = g_kb_frames = 0;
-    g_kb_last = g_kb_first = g_kb_pend = 0; g_kb_pend_n = 0;
+    g_kb_last = g_kb_first = g_kb_pend = 0; g_kb_pend_n = 0; g_kb_pend_same = 0;
     cui_focus_id(sh->ui, 0);
 }
 int bb_media_selftest_holding(void) { return g_kbd && (g_kb_phase == KB_FWD || g_kb_phase == KB_BWD); }
@@ -1687,6 +1771,13 @@ void bb_media_selftest_before_build(bb_shell *sh) {   /* this frame has begun; t
     if (getenv("BB_MA_SELFTEST")) {   /* I04: geometry of THIS frame only; the drawer list viewport of the frame just completed */
         g_prev_rows_ok = 0;
         for (i = 0; i < g_ngeom; i++) if (!strcmp(g_geom[i].kind, "jc_rows") && g_geom[i].r.h > 0) { g_prev_rows = g_geom[i].r; g_prev_rows_ok = 1; }
+        g_prev_cview_ok = g_prev_sview_ok = 0; g_prev_coff = -1.0f;   /* I05: the page / sidebar viewports and page offset of that frame */
+        for (i = 0; i < g_ngeom; i++) {
+            if (!strcmp(g_geom[i].kind, "content_view")) { g_prev_cview = g_geom[i].r; g_prev_cview_ok = 1; }
+            if (!strcmp(g_geom[i].kind, "sidebar_view")) { g_prev_sview = g_geom[i].r; g_prev_sview_ok = 1; }
+            if (!strcmp(g_geom[i].kind, "content_offset")) g_prev_coff = (float)atof(g_geom[i].value);
+        }
+        g_kb_content = g_content_id; g_kb_sidebar = g_sidebar_id;
         g_kb_panel = g_jc_panel; g_kb_rows = g_jc_rows;   /* ids of the frame whose tree is read below */
         g_ngeom = 0; g_jc_panel = g_jc_rows = 0;
     }
@@ -1706,12 +1797,21 @@ void bb_media_selftest_before_build(bb_shell *sh) {   /* this frame has begun; t
         for (i = 0; i < t->count; i++) if (t->nodes[i].id == t->focus) { n = &t->nodes[i]; idx = i; break; }
         /* I04: hold the stop until its rectangle is stable (a focused drawer row is scrolled into view over a few frames),
          * then record it with its layer and the drawer list's visible viewport (K7) */
-        if (t->focus != g_kb_pend) { g_kb_pend = t->focus; g_kb_pend_r = n ? n->rect : g_kb_pend_r; g_kb_pend_n = 0; cui_request_redraw(sh->ui); return; }
-        if (n && (n->rect.x != g_kb_pend_r.x || n->rect.y != g_kb_pend_r.y || n->rect.w != g_kb_pend_r.w || n->rect.h != g_kb_pend_r.h) && ++g_kb_pend_n < KB_STOP_FRAMES) {
-            g_kb_pend_r = n->rect; cui_request_redraw(sh->ui); return;
+        if (t->focus != g_kb_pend) { g_kb_pend = t->focus; g_kb_pend_r = n ? n->rect : g_kb_pend_r; g_kb_pend_n = 0; g_kb_pend_same = 0; cui_request_redraw(sh->ui); return; }
+        if (n && ++g_kb_pend_n < KB_STOP_FRAMES) {
+            if (n->rect.x != g_kb_pend_r.x || n->rect.y != g_kb_pend_r.y || n->rect.w != g_kb_pend_r.w || n->rect.h != g_kb_pend_r.h) {
+                g_kb_pend_r = n->rect; g_kb_pend_same = 0; cui_request_redraw(sh->ui); return;
+            }
+            if (++g_kb_pend_same < KB_STABLE_FRAMES) { cui_request_redraw(sh->ui); return; }
         }
         layer = n && bb_overlay_open(sh) != BB_OV_NONE ? (a11y_under(t, idx, g_kb_rows) ? "jcl" : a11y_under(t, idx, g_kb_panel) ? "jc" : "") : "";
-        if (g_prev_rows_ok && bb_overlay_open(sh) != BB_OV_NONE) snprintf(view, sizeof view, "%.1f,%.1f,%.1f,%.1f", g_prev_rows.x, g_prev_rows.y, g_prev_rows.w, g_prev_rows.h);
+        if (n && !layer[0]) layer = a11y_under(t, idx, g_kb_content) ? "cv" : a11y_under(t, idx, g_kb_sidebar) ? "sv" : "";   /* I05 */
+        if (g_prev_rows_ok && bb_overlay_open(sh) != BB_OV_NONE && (!strcmp(layer, "jc") || !strcmp(layer, "jcl")))
+            snprintf(view, sizeof view, "%.1f,%.1f,%.1f,%.1f", g_prev_rows.x, g_prev_rows.y, g_prev_rows.w, g_prev_rows.h);
+        else if (!strcmp(layer, "cv") && g_prev_cview_ok)   /* I05 K9: the content viewport the user saw */
+            snprintf(view, sizeof view, "%.1f,%.1f,%.1f,%.1f", g_prev_cview.x, g_prev_cview.y, g_prev_cview.w, g_prev_cview.h);
+        else if (!strcmp(layer, "sv") && g_prev_sview_ok)
+            snprintf(view, sizeof view, "%.1f,%.1f,%.1f,%.1f", g_prev_sview.x, g_prev_sview.y, g_prev_sview.w, g_prev_sview.h);
         if (g_kb_phase == KB_FWD) {
             if (g_kb_first && t->focus == g_kb_first) g_kb_phase = KB_BWD;   /* wrapped: the forward cycle is complete */
             else { if (!g_kb_first) g_kb_first = t->focus; step = ++g_kb_fwd; rec = 1; }
@@ -1719,9 +1819,9 @@ void bb_media_selftest_before_build(bb_shell *sh) {   /* this frame has begun; t
         if (rec) {
             if (!n || !n->name || !n->name[0]) g_kb_unnamed++;
             if (!vis) g_kb_hidden++;
-            fprintf(g_kbd, "%s\t%d\t%d\t%d\t%u\t%.0f\t%.0f\t%.0f\t%.0f\t%d\t%s\t%s\t%s\n", g_kb_phase == KB_FWD ? "F" : "B", step, idx, n ? (int)n->role : -1,
+            fprintf(g_kbd, "%s\t%d\t%d\t%d\t%u\t%.0f\t%.0f\t%.0f\t%.0f\t%d\t%s\t%s\t%s\t%.1f\n", g_kb_phase == KB_FWD ? "F" : "B", step, idx, n ? (int)n->role : -1,
                     n ? n->state : 0u, n ? n->rect.x : 0.0f, n ? n->rect.y : 0.0f, n ? n->rect.w : 0.0f, n ? n->rect.h : 0.0f, vis, n && n->name ? n->name : "",
-                    layer, view);
+                    layer, view, !strcmp(layer, "cv") && g_prev_coff >= 0 ? g_prev_coff : 0.0f);
             fflush(g_kbd);
         }
         g_kb_last = t->focus;
@@ -1776,6 +1876,8 @@ void bb_media_selftest_prepare(bb_shell *sh, const char *label) {
     g.prov_open[0] = 0; g.nsel = 0; g.attention = false; g.tab = 0;
     g.last_refusal = BB_MA_R_NONE; g.last_what[0] = 0;
     g_jc_end = !strcmp(label, "MA-JCEND");
+    g_det_scroll = !strcmp(label, "MA-DETS") ? 1 : !strcmp(label, "MA-DETE") ? 2 : 0;   /* I05: scrolled MEDIA-02 captures */
+    g_scroll_reset = 1;   /* every shot starts with the page at its top (the scrolled shots then scroll it) */
     if (strncmp(label, "MA-KEY", 6)) kbd_close();
     a = asset_named("sp_off");
     bbf_strlcpy(g.sel, a ? a->asset_id : g.nassets ? g.asset[0].asset_id : "", sizeof g.sel);
@@ -1783,8 +1885,8 @@ void bb_media_selftest_prepare(bb_shell *sh, const char *label) {
         for (i = 0; i < g.nassets; i++) if (g.asset[i].has_video && g.asset[i].state != BB_MA_ASSET_PROBING) { want_poster(&rt, &g.asset[i]); settle_previews(&rt, 20); g.poster_busy = 0; }
         for (i = 0; i < g.nassets; i++) if (!bb_ma_asset_is_import(g.asset[i].state)) { sel_toggle(g.asset[i].asset_id); break; }   /* the bulk bar with one real selection */
     }
-    if (!strcmp(label, "MA-DET") || !strcmp(label, "MA-DETA") || !strcmp(label, "MA-PROV")) {
-        const bb_ma_asset *d = !strcmp(label, "MA-DET") ? asset_named("interview_cam") : asset_named("sp_off");
+    if (!strcmp(label, "MA-DET") || !strcmp(label, "MA-DETS") || !strcmp(label, "MA-DETE") || !strcmp(label, "MA-DETA") || !strcmp(label, "MA-PROV")) {
+        const bb_ma_asset *d = !strncmp(label, "MA-DET", 6) && strcmp(label, "MA-DETA") ? asset_named("interview_cam") : asset_named("sp_off");
         if (!d) d = a;
         if (d) {
             open_detail(sh, d->asset_id);
@@ -1844,9 +1946,10 @@ void bb_media_selftest_prepare(bb_shell *sh, const char *label) {
     }
     if (!strncmp(label, "MA-KEY", 6)) {   /* scripted keyboard traversal: MA-KEY1..3 on MEDIA-01, MA-KEYD1..3 on MEDIA-02,
                                             * I04: MA-KEYJ1 on MEDIA-01 with the OV-03 drawer open */
-        int det = label[6] == 'D';
+        int det = label[6] == 'D' || label[6] == 'S';   /* I05: MA-KEYS1 = MEDIA-02 at 1280x720 */
         if (det) { const bb_ma_asset *d = asset_named("interview_cam"); if (!d) d = a; if (d) open_detail(sh, d->asset_id); }
-        if (!strcmp(label, "MA-KEY1") || !strcmp(label, "MA-KEYD1") || !strcmp(label, "MA-KEYJ1")) kbd_start(sh, det ? "MEDIA-02" : label[6] == 'J' ? "OV-03" : "MEDIA-01");
+        if (!strcmp(label, "MA-KEY1") || !strcmp(label, "MA-KEYD1") || !strcmp(label, "MA-KEYJ1") || !strcmp(label, "MA-KEYS1"))
+            kbd_start(sh, label[6] == 'S' ? "MEDIA-02-1280" : det ? "MEDIA-02" : label[6] == 'J' ? "OV-03" : "MEDIA-01");
     }
     if (!strcmp(label, "MA-END")) {
         kbd_close();

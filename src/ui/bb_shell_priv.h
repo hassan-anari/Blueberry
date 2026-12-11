@@ -241,6 +241,10 @@ void bb_media_selftest_captured(bb_shell *sh, const char *dir, const char *png_n
 void bb_media_selftest_geom(const char *kind, cui_rect r, const char *value);
 void bb_media_selftest_drawer_ids(cui_id panel, cui_id rows);
 int bb_media_selftest_jc_end(void);
+/* PH06-MA-I05 Q2-B1: called by the shell right after the page's "content" scroll is closed, in the id scope that made it.
+ * On MEDIA-02 a control that receives keyboard focus (focus ring showing) is scrolled into the content viewport with a
+ * margin for its ring; CUI does not follow the focus. Pointer focus, other pages and open dialogs/drawers are left alone. */
+void bb_media_content_after(bb_shell *sh);
 #endif
 /* open PLAN-04 on an exact content id; rev > 0 = the revision the opener displayed (a mismatch is reported) */
 void bb_content_request(bb_shell *sh, const char *id, long long rev);

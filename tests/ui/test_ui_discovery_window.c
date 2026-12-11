@@ -199,7 +199,9 @@ int main(void) {
     snprintf(ref_route, sizeof ref_route, "discovery/ref/%s", r_silence);
 
     {
-        /* DW-C: 3 pages x 4 looks x 3 sizes + collapsed; DW-U: the interaction sequence at the end (one look per step,
+        /* a route without '/' is a screen id for the self-test (bb_router_navigate_id): DISC-01, not "discovery" (CI run
+         * 48788287771 kept the previous page for a bare "discovery" and the DISC-01 captures showed Overview / DISC-03).
+         * DW-C: 3 pages x 4 looks x 3 sizes + collapsed; DW-U: the interaction sequence at the end (one look per step,
          * the next shot keeps the look so the queued Invoke lands on the same control) */
         static const struct { int w, h; } sizes[] = { { 1600, 1000 }, { 1280, 800 }, { 1280, 720 } };
         static bb_selftest_shot shots[64];
@@ -212,7 +214,7 @@ int main(void) {
                 for (pg = 0; pg < 3; pg++) {
                     bb_selftest_shot *t = &shots[nshots];
                     int fa = look >= 2, light = look & 1;
-                    snprintf(routes[nshots], sizeof routes[0], "%s", pg == 0 ? "discovery" : pg == 1 ? "discovery/saved" : ref_route);
+                    snprintf(routes[nshots], sizeof routes[0], "%s", pg == 0 ? "DISC-01" : pg == 1 ? "discovery/saved" : ref_route);
                     t->route = routes[nshots];
                     t->light = light;
                     t->fa = fa;
@@ -227,7 +229,7 @@ int main(void) {
         for (look = 0; look < 2; look++) {
             bb_selftest_shot *t = &shots[nshots++];
             memset(t, 0, sizeof *t);
-            t->route = "discovery";
+            t->route = "DISC-01";
             t->fa = look;
             t->w = 1280;
             t->h = 800;
@@ -242,12 +244,12 @@ int main(void) {
             inv[nshots] = (invoke_); if (invoke_) ninv++;                                                               \
             nshots++;                                                                                                   \
         } while (0)
-        DW_SHOT("discovery", 0, "DISC-01_uia-1-prepare", 1, "Prepare brief");
-        DW_SHOT("discovery", 0, "DISC-01_uia-2-preview", 1, "Apply to brief");
-        DW_SHOT("discovery", 0, "DISC-01_uia-3-applied", 1, "Archive");
-        DW_SHOT("discovery", 0, "DISC-01_uia-4-archived", 0, (const char *)NULL);
-        DW_SHOT("discovery", 1, "DISC-01_uia-5-archived", 1, "\xd8\xa8\xd8\xa7\xd8\xb2\xda\xaf\xd8\xb4\xd8\xa7\xdb\x8c\xdb\x8c");   /* بازگشایی */
-        DW_SHOT("discovery", 1, "DISC-01_uia-6-reopened", 0, (const char *)NULL);
+        DW_SHOT("DISC-01", 0, "DISC-01_uia-1-prepare", 1, "Prepare brief");
+        DW_SHOT("DISC-01", 0, "DISC-01_uia-2-preview", 1, "Apply to brief");
+        DW_SHOT("DISC-01", 0, "DISC-01_uia-3-applied", 1, "Archive");
+        DW_SHOT("DISC-01", 0, "DISC-01_uia-4-archived", 0, (const char *)NULL);
+        DW_SHOT("DISC-01", 1, "DISC-01_uia-5-archived", 1, "\xd8\xa8\xd8\xa7\xd8\xb2\xda\xaf\xd8\xb4\xd8\xa7\xdb\x8c\xdb\x8c");   /* بازگشایی */
+        DW_SHOT("DISC-01", 1, "DISC-01_uia-6-reopened", 0, (const char *)NULL);
         DW_SHOT(ref_route, 0, "DISC-03_uia-7-detail", 1, "Mark verified");
         DW_SHOT(ref_route, 0, "DISC-03_uia-8-verified", 0, (const char *)NULL);
 #undef DW_SHOT

@@ -1,8 +1,76 @@
-# BB-PRODUCT-ADMISSION02 — HANDOFF (native 1.6.0 + shared transcript contract admission candidate)
+# BB-PRODUCT-ADMISSION03 — HANDOFF (final contract closure: native 1.6.0 + shared transcript contract)
 
-Status token: **READY-FOR-NATIVE-1.6.0-AND-TRANSCRIPT-ADMISSION** (candidate prepared and verified; NOT admitted).
-Branch `admission/native-1.6.0-candidate`, Draft PR #115 (base `phase03/integration`), tracking Issue #79.
-Recorded 2026-12-11 (Asia/Tehran +03:30). No official admission, package issuance, promotion, signing, activation or merge.
+Status token: **READY-FOR-FINAL-COORDINATED-ADMISSION** (prepared and verified; nothing admitted, issued, promoted,
+signed, activated or merged). Branch `admission/native-1.6.0-candidate`, Draft PR #115 (base `phase03/integration`),
+tracking Issue #79; continues ADMISSION02 (executable `ae315eb9`, records `0f2baeff`). Recorded 2026-12-11
+(Asia/Tehran +03:30).
+
+Native 1.6.0 passed independent acceptance and is owner-approved (Issue #79 comment 7616874958, items 1-2); its
+architecture, ABI, headers, tables and storage limits are **unchanged** here (the 11 native contract files are
+byte-identical to `ae315eb9`). This closure touches only the transcript contract, its fixtures and models, the evidence
+claim TC-02, the Director producer base, and the pins.
+
+## A. What changed (ADMISSION03)
+
+| Item | Closure | Where |
+|---|---|---|
+| B-1 precedence | Exact order: R0a..R0d, R1, R2..R10 **part-major**, R11a..c **pair by pair**, R12a..d **part-major** (a part's segments, then its words; per item a before b, c before d), R13a..d, R14. First failing check decides status AND reason; fixtures also give the rule id | `TRANSCRIPT_REF.md` §3 |
+| B-1 word ownership | R12d `word_segment`: a word's `segment_id` must be a segment **of its own part** (was folded into `segment_split` and untested) | §3, `cross_part_segment_reference` |
+| B-1 fixtures | 63 cases (was 25): 18 mixed-failure cases (one per precedence boundary), cross-part segment reference, `part_size` (a real 291 KB part), word order (within a part; id across parts); every check R0a..R14 decides ≥ 1 case (enforced by `validate.py`) | `contracts/v1/fixtures/transcript/` |
+| B-1 parity | Reference model, **independent model** (no shared code, own JCS) and **C model** (TC-06) give identical status, reason and rule on all 63 cases; 12 precedence mutants: 11 refuted, 1 equivalent (R11b/R11c exclusive), 0 surviving | `transcript_ref.py`, `transcript_ref_independent.py`, `test_transcript_conformance.c`, `../transcript-1.0/admission03/` |
+| Contiguous-prefix ambiguity | Completeness commitment `transcript_ref.commitment = {scope, extent_us, part_count}` (producer-written in the parts' transaction, carried verbatim) checked by R13; stored set of (`content_id`, `transcript_id`) must equal the referenced set (R14). `missing_last_part_is_undetectable_without_end` (accepted) → `missing_final_part` (refused) | §2, §3 |
+| Subrange vs truncation | A subrange is its own producer transcript (`scope requested_range`, own `transcript_id`, committed extent); prefixes fail R13 (commitment kept) or R14 (commitment rewritten) | `ok_requested_subrange`, `prefix_*`, `missing_*` |
+| Media P1-P3 | P1 null confidence = unknown, never low or synthesised; P2 `word_timing` set-wide and reported truthfully, edited timing marked as user-edited; P3 provenance set-wide and reported only for a verified complete set. Accepted cases give `expect.confidence` / `expect.provenance` | §4a |
+| TC-02 evidence | ADMISSION02's TC-02 text claimed "a tampered row's stored digest differs from the recomputed one" but no check executed it. Now executed: every row carries `tampered`; untampered rows store exactly the recomputed digest, tampered rows differ | `test_transcript_conformance.c` TC-02 |
+| Director producer base | `fd131600` → accepted I04 `dc6ec514` (records `3ed1fea5`); three engine files byte-identical; patch `8f23caf4…` unchanged, applies cleanly; result = `6d4f42ad`'s files | `DIRECTOR_0_8_2_PRODUCER_INPUTS.md` §2, §6 |
+| Pins | server-ci pin rewritten; independent QA pin: exact `NATIVE_1_6_0` (11, incl. 3 amended files), `TRANSCRIPT_1_0` (5), native operation table | `NATIVE_1_6_0_PINS.md`, `test_qa_contract_compat.py` |
+| Agent transition | Trial merge with #116 `2cf695e0` clean; union patch for the QA guard prepared and verified on the merged tree | `AGENT_PIN_TRANSITION.md`, `qa_pin_agent_1_1_0_union.patch` |
+
+Unchanged: one logical project per user project, JCS digests (three, never interchangeable), atomic persistence,
+`entity.snapshot_max_bytes` 262 144, ≤ 64 parts, rev-1 immutability, no new operation, no ABI or storage change. The
+readers enumerate with the existing `bbf_entity_list_json` and read with `bbf_entity_revision_get_json` (N-1).
+
+## B. Consumer adoption (exact)
+
+### Media — PR #118 (`ph06-ma-i03-transcript-contract`, tested `edc26286`) on PR #101
+Items 1-7 of ADMISSION02 §3 stay done. Add:
+8. Write `transcript_ref.commitment` in the same `bbf_tx` as the parts: `scope` (`whole_source`, or `requested_range`
+   when the user asked for a range), `extent_us` (`{0, end}` for a whole-source set, the requested range otherwise;
+   null only for one whole-source part with a null range), `part_count`.
+9. Reader (`src/ui/bb_media_tref.c`): R0c, R12d (`word_segment`, own part), R13a..d, R14 (enumerate the content item's
+   transcript documents), in the §3 order; keep null confidence unknown (P1), report `word_timing` and provenance from
+   the verified set (P2/P3).
+10. Re-vendor `contracts/v1/fixtures/transcript/*`, `subtitle_project.v1.json`, `transcript_ref.py`,
+    `gen_transcript_conformance.py` verbatim from this PR's executable head; `ma_conformance` must reproduce status,
+    reason and rule of all 63 cases with each case's `store_view`, plus `expect.confidence` / `expect.provenance`.
+    Regenerate the producer checkpoint (its `transcript_ref` gains `commitment`).
+
+### Subtitle — PR #93 (`phase06/subtitle-studio`, candidate `5981aa85`)
+Items 1-8 of ADMISSION02 §3 stay. Add: copy the ref with its `commitment` verbatim (never rebuild, shorten or
+re-commit it); verify R0..R14 before open (a reference with an unreferenced stored part, e.g. an engineering copy under
+the same `transcript_id`, is refused `unreferenced_part`); show null confidence as unknown and edited timing as
+user-edited; re-vendor the fixtures (blob ids checked in CI) and extend `ss_tref_conformance` to all 63 cases (status,
+reason, rule). Long-transcript editing stays gated until Media and Subtitle pass and MA-06 D1 passes on the admission head.
+
+### Director — PR #86 / `phase05/director-admission-candidate`
+Producer base `dc6ec514` (§A). Re-merge this PR's final head into the atomic candidate (replaces `0f2baeff` in
+`afc47751`); the 0.8.2 switch lands with or after this PR, never #86 at 0.8.1 after it. Issuance remains gated by the
+workflow's `issuance-gate` until the #79 authorization comment is named, after the final pins are reconciled.
+
+### W04 (#108), Brand (#110/#114)
+Unchanged from ADMISSION02 §3.
+
+## C. Verification
+
+<!--VERIFY-->
+
+## D. Not done / limits
+
+<!--LIMITS-->
+
+---
+
+## History — ADMISSION02 handoff (unchanged record)
 
 ## 1. Checkpoints (remote)
 

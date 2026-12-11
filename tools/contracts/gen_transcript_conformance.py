@@ -30,6 +30,8 @@ A1 = "7a2b3c4d-5e6f-4a1b-9c2d-3e4f5a6b7c01"
 T_LONG = "8b3c4d5e-6f70-4b2c-8d3e-4f5a6b7c8d01"
 T_SHORT = "8b3c4d5e-6f70-4b2c-8d3e-4f5a6b7c8d02"
 T_OTHER = "8b3c4d5e-6f70-4b2c-8d3e-4f5a6b7c8d03"
+T_SUB = "8b3c4d5e-6f70-4b2c-8d3e-4f5a6b7c8d04"     # a requested-range transcript (30..42 s)
+T_NT = "8b3c4d5e-6f70-4b2c-8d3e-4f5a6b7c8d05"      # no word timing, unknown confidence
 ASHA = "3f" * 32
 CREATED = "2026-12-11T00:00:00Z"
 WORDS_FA = ["سلام", "به", "بلوبری", "خوش", "آمدید", "امروز", "درباره", "زیرنویس", "حرف", "می‌زنیم", "و", "پایان"]
@@ -39,7 +41,10 @@ def did(n):
     return f"9c4d5e6f-7081-4c3d-9e4f-5a6b7c8d9e{n:02x}"
 
 
-def body(tid, cid, rng, seg_from, nseg, word_from, words_per_seg=3, t0=None):
+CONF = [0.5, 0.875, None, 0.1]   # Media P1: None = the engine gave no confidence (unknown), never synthesised
+
+
+def body(tid, cid, rng, seg_from, nseg, word_from, words_per_seg=3, t0=None, conf=None, seg_text=None):
     """transcript.v1 body; segments of 3 words, 1 s per word, starting at t0 (absolute microseconds)"""
     segs, words = [], []
     t = rng["start_us"] if (t0 is None and rng) else (t0 or 0)
@@ -51,11 +56,11 @@ def body(tid, cid, rng, seg_from, nseg, word_from, words_per_seg=3, t0=None):
         for j in range(words_per_seg):
             text = WORDS_FA[(wn - 1) % len(WORDS_FA)]
             words.append({"id": f"w{wn:06d}", "text": text, "start_us": t, "end_us": t + SEC - 100_000,
-                          "confidence": [0.5, 0.875, 1, 0.1][wn % 4], "segment_id": sid})
+                          "confidence": (CONF[wn % 4] if conf is None else conf(wn)), "segment_id": sid})
             texts.append(text)
             t += SEC
             wn += 1
-        segs.append({"id": sid, "start_us": st, "end_us": t - 100_000, "text": " ".join(texts), "confidence": None})
+        segs.append({"id": sid, "start_us": st, "end_us": t - 100_000, "text": seg_text or " ".join(texts), "confidence": None})
     return {"schema": "blueberry.transcript.v1", "transcript_id": tid, "content_id": cid,
             "source": {"asset_id": A1, "asset_sha256": ASHA, "audio_stream": 0, "range_us": rng},
             "language": "fa", "direction": "rtl",
@@ -79,6 +84,10 @@ def pref(r):
             "range_us": r["data"]["body"].get("source", {}).get("range_us", {"start_us": 6 * SEC, "end_us": 12 * SEC})}
 
 
+def com(scope, extent, count):
+    return {"scope": scope, "extent_us": extent, "part_count": count}
+
+
 def build():
     R = lambda a, b: {"start_us": a * SEC, "end_us": b * SEC}
     p1 = row(did(1), data(C1, body(T_LONG, C1, R(0, 6), 1, 2, 1)))
@@ -93,78 +102,198 @@ def build():
     gap = row(did(9), data(C1, body(T_LONG, C1, R(7, 13), 3, 2, 7, t0=7 * SEC)))
     split_b = body(T_LONG, C1, R(6, 12), 3, 2, 7); split_b["segments"][1]["end_us"] = 13 * SEC  # crosses the range end
     split = row(did(10), data(C1, split_b))
-    dupseg_b = body(T_LONG, C1, R(6, 12), 1, 2, 7)                                   # reuses s000001/s000002 of part 1
-    dupseg = row(did(11), data(C1, dupseg_b))
+    dupseg = row(did(11), data(C1, body(T_LONG, C1, R(6, 12), 1, 2, 7)))           # reuses s000001/s000002 of part 1
     sub = row(did(12), data(C1, {"schema": "blueberry.subtitle.v1"}, kind="subtitle_doc", schema="blueberry.subtitle.v1"))
-    # tampered rows: data changed after the stored digest was written (storage-level tamper / corruption)
+    # tampered row: data changed after the stored digest was written (storage-level tamper / corruption)
     t_rev = copy.deepcopy(p2); t_rev["document_id"] = did(13)
     t_rev["sha256"] = tr.sha_jcs(p2["data"]); t_rev["data"]["body"]["words"][0]["text"] = "دستکاری"
     # mutated transcript: a rev 2 exists (a writer violated immutability)
     p2r2_d = copy.deepcopy(p2["data"]); p2r2_d["body"]["words"][0]["text"] = "ویرایش"
     p2r2 = row(did(2), p2r2_d, rev=2)
-    store = [p1, p2, p3, short, cross_c, cross_t, hdr_diff, overlap, gap, split, dupseg, sub, t_rev, p2r2]
-    sdict = {(r["document_id"], r["rev"]): r for r in store}
+    # R10: a part whose canonical data exceeds entity.snapshot_max_bytes (a foreign/corrupt store; a producer never writes it)
+    big = row(did(14), data(C1, body(T_LONG, C1, R(18, 66), 7, 16, 19, seg_text="بلوبری " * 1400)))
+    # R12c: words out of time order inside a part; a word id repeated across parts
+    wo_b = body(T_LONG, C1, R(6, 12), 3, 2, 7); wo_b["words"][0], wo_b["words"][1] = wo_b["words"][1], wo_b["words"][0]
+    worder = row(did(15), data(C1, wo_b))
+    wdup = row(did(16), data(C1, body(T_LONG, C1, R(6, 12), 3, 2, 6)))            # w000006 is part 1's last word
+    # R12d: a word of part 2 names a segment of part 1 (cross-part segment reference)
+    xs_b = body(T_LONG, C1, R(6, 12), 3, 2, 7); xs_b["words"][0]["segment_id"] = "s000002"
+    xseg = row(did(17), data(C1, xs_b))
+    gs_b = body(T_LONG, C1, R(13, 19), 5, 2, 13, t0=13 * SEC); gs_b["segments"][1]["end_us"] = 20 * SEC
+    gapsplit = row(did(18), data(C1, gs_b))                                          # gap AND split
+    sl_b = body(T_LONG, C1, R(12, 18), 5, 2, 13); sl_b["segments"][1]["end_us"] = 19 * SEC
+    split_last = row(did(19), data(C1, sl_b))
+    dw_b = body(T_LONG, C1, R(6, 12), 1, 2, 7); dw_b["words"][0]["id"] = "w000001"
+    dupseg_word = row(did(20), data(C1, dw_b))                                       # duplicate segment AND word ids
+    copy_p2 = row(did(21), copy.deepcopy(p2["data"]))                                # a second stored copy (IB-1 pattern)
+    tn_b = body(T_LONG, C1, R(6, 12), 3, 2, 7); tn_b["engine"]["word_timing"] = "none"
+    timing_none = row(did(22), data(C1, tn_b))                                       # P2: provenance differs in one part
+    pd_b = body(T_LONG, C1, R(6, 12), 3, 2, 7); pd_b["engine"]["package_version"] = "0.3.1"
+    pin_diff = row(did(23), data(C1, pd_b))                                          # P3: engine pin differs in one part
+    sub1 = row(did(24), data(C1, body(T_SUB, C1, R(30, 36), 1, 2, 1)))              # requested range 30..42 s, 2 parts
+    sub2 = row(did(25), data(C1, body(T_SUB, C1, R(36, 42), 3, 2, 7)))
+    nt_b = body(T_NT, C1, None, 1, 2, 1, t0=0, conf=lambda wn: None); nt_b["engine"]["word_timing"] = "none"
+    no_timing = row(did(26), data(C1, nt_b))                                         # P1/P2: unknown confidence, no word timing
+    wb_b = body(T_LONG, C1, R(6, 12), 3, 2, 6); wb_b["words"][0]["segment_id"] = "s000002"
+    word_both = row(did(27), data(C1, wb_b))                                         # one word: repeated id AND foreign segment
+    sb_b = body(T_LONG, C1, R(6, 12), 1, 2, 7); sb_b["segments"][0]["start_us"] = 5 * SEC
+    seg_both = row(did(28), data(C1, sb_b))                                          # one segment: outside its part AND repeated id
+    store = [p1, p2, p3, short, cross_c, cross_t, hdr_diff, overlap, gap, split, dupseg, sub, t_rev, p2r2, big, worder,
+             wdup, xseg, gapsplit, split_last, dupseg_word, copy_p2, timing_none, pin_diff, sub1, sub2, no_timing, word_both, seg_both]
+    by_key = {(r["document_id"], r["rev"]): r for r in store}
+    tampered = {(t_rev["document_id"], 1)}
+    for r in store:
+        r["tampered"] = (r["document_id"], r["rev"]) in tampered
+    # the part sets the producer stored (atomically) and the commitment it wrote for each
+    real = {T_LONG: [p1, p2, p3], T_SHORT: [short], T_SUB: [sub1, sub2], T_NT: [no_timing]}
+    commit = {T_LONG: com("whole_source", R(0, 18), 3), T_SHORT: com("whole_source", None, 1),
+              T_SUB: com("requested_range", R(30, 42), 2), T_NT: com("whole_source", None, 1)}
 
-    def ref(*parts, tid=T_LONG, cid=C1, basis=tr.BASIS):
-        return {"transcript_id": tid, "content_id": cid, "digest_basis": basis, "parts": [pref(x) if "data" in x else x for x in parts]}
+    def ref(*parts, tid=T_LONG, cid=C1, basis=tr.BASIS, commitment=None):
+        return {"transcript_id": tid, "content_id": cid, "digest_basis": basis,
+                "commitment": copy.deepcopy(commitment or commit[tid]),
+                "parts": [pref(x) if "data" in x else x for x in parts]}
 
     ok3 = ref(p1, p2, p3)
-    body_tamper = ref(p1, p2, p3); body_tamper["parts"][1]["body_sha256"] = tr.sha_jcs(p3["data"]["body"])
-    swapped = ref(p1, p2, p3)
-    swapped["parts"][1]["revision_sha256"], swapped["parts"][1]["body_sha256"] = swapped["parts"][1]["body_sha256"], swapped["parts"][1]["revision_sha256"]
-    stale = ref(p1, p2, p3); stale["parts"][1]["revision_sha256"] = tr.sha_jcs(p2r2["data"])
-    missing_doc = ref(p1, p2, p3); missing_doc["parts"][2]["document_id"] = did(99)
-    noncanon = ref(p1, p2, p3)
-    noncanon["parts"][0]["body_sha256"] = hashlib.sha256(json.dumps(p1["data"]["body"], ensure_ascii=False, separators=(",", ":")).encode()).hexdigest()
-    rev2 = ref(p1, p2, p3); rev2["parts"][1] = pref(p2r2)
+
+    def mod(r, f):
+        r = copy.deepcopy(r); f(r); return r
+
+    body_tamper = mod(ok3, lambda r: r["parts"][1].__setitem__("body_sha256", tr.sha_jcs(p3["data"]["body"])))
+
+    def swap(r):
+        q = r["parts"][1]; q["revision_sha256"], q["body_sha256"] = q["body_sha256"], q["revision_sha256"]
+    swapped = mod(ok3, swap)
+    stale = mod(ok3, lambda r: r["parts"][1].__setitem__("revision_sha256", tr.sha_jcs(p2r2["data"])))
+    missing_doc = mod(ok3, lambda r: r["parts"][2].__setitem__("document_id", did(99)))
+    noncanon = mod(ok3, lambda r: r["parts"][0].__setitem__("body_sha256", hashlib.sha256(json.dumps(
+        p1["data"]["body"], ensure_ascii=False, separators=(",", ":")).encode()).hexdigest()))
+    rev2 = mod(ok3, lambda r: r["parts"].__setitem__(1, pref(p2r2)))
     t_ref = pref(p2); t_ref["document_id"] = did(13)
-    cases = [
-        ("ok_three_parts", ok3, None, "BBF_OK", None, "three contiguous immutable parts, exact references"),
-        ("ok_single_part_whole", ref(short, tid=T_SHORT), None, "BBF_OK", None, "short transcript: one part, range_us null"),
-        ("missing_document", missing_doc, None, "BBF_E_NOT_FOUND", "missing_part", "a referenced document does not exist"),
-        ("missing_part_in_ref", ref(p1, p3), None, "BBF_E_VERIFY", "range_gap", "the ref omits the middle part"),
-        ("missing_last_part_is_undetectable_without_end", ref(p1, p2), None, "BBF_OK", None,
-         "a prefix of contiguous parts verifies: the ref, not the store, defines the transcript; Media writes the ref and the parts in one transaction"),
-        ("reordered", ref(p2, p1, p3), None, "BBF_E_VERIFY", "part_order", "parts out of time order"),
-        ("duplicated", ref(p1, p2, p2, p3), None, "BBF_E_VERIFY", "duplicate_part", "one document referenced twice"),
-        ("duplicate_segment_ids", ref(p1, dupseg, p3), None, "BBF_E_VERIFY", "segment_order", "segment ids repeat across parts"),
-        ("body_tampered_digest", body_tamper, None, "BBF_E_VERIFY", "body_digest", "body_sha256 does not match the stored body"),
-        ("revision_tampered_row", ref(p1, t_ref, p3), None, "BBF_E_VERIFY", "revision_tampered", "stored row data changed after its digest was written"),
-        ("stale_revision_digest", stale, None, "BBF_E_VERIFY", "revision_digest", "ref names a revision digest the stored revision does not have"),
-        ("digests_swapped", swapped, None, "BBF_E_VERIFY", "revision_digest", "body and revision digests are not interchangeable"),
-        ("non_canonical_body_digest", noncanon, None, "BBF_E_VERIFY", "body_digest", "a compact non-JCS serialisation digest is refused"),
-        ("cross_content_part", ref(p1, cross_c, p3), None, "BBF_E_VERIFY", "cross_content", "a part belongs to another content item"),
-        ("cross_content_project", ok3, C2, "BBF_E_VERIFY", "cross_content", "project content_id differs from the transcript_ref content_id"),
-        ("cross_transcript_part", ref(p1, cross_t, p3), None, "BBF_E_VERIFY", "cross_transcript", "a part of another transcript"),
-        ("header_differs", ref(p1, hdr_diff, p3), None, "BBF_E_VERIFY", "cross_transcript", "same transcript_id, different language"),
-        ("range_overlap", ref(p1, overlap), None, "BBF_E_VERIFY", "range_overlap", "ranges overlap"),
-        ("range_gap", ref(p1, gap), None, "BBF_E_VERIFY", "range_gap", "ranges leave a gap"),
-        ("segment_crosses_part_end", ref(p1, split, p3), None, "BBF_E_VERIFY", "segment_split", "a segment is not whole inside its part"),
-        ("not_a_transcript", ref(p1, sub), None, "BBF_E_VERIFY", "not_a_transcript", "a subtitle_doc referenced as a part"),
-        ("transcript_mutated_rev2", rev2, None, "BBF_E_VERIFY", "transcript_mutated", "transcripts are immutable: rev 2 is refused"),
-        ("wrong_basis", ref(p1, p2, p3, basis="sha256-cjson-unformatted"), None, "BBF_E_FORMAT", "digest_basis", "only SHA-256(JCS) is admitted"),
-        ("too_many_parts", {**ok3, "parts": [pref(p1)] * 65}, None, "BBF_E_FORMAT", "part_count", "more than 64 parts"),
-        ("ref_range_mismatch", None, None, "BBF_E_VERIFY", "range_mismatch", "ref range differs from the body range"),
-    ]
-    rm = ref(p1, p2, p3); rm["parts"][1]["range_us"] = R(6, 11)
+    rm = mod(ok3, lambda r: r["parts"][1].__setitem__("range_us", R(6, 11)))
+    no_com = mod(ok3, lambda r: r.pop("commitment"))
+    big_end = big["data"]["body"]["source"]["range_us"]["end_us"] // SEC
+    # (name, ref, project content id, extra store rows, status, reason, rule, why)
+    X = []
+    a = X.append
+    a(("ok_three_parts", ok3, None, [], "BBF_OK", None, None, "three contiguous immutable parts, exact references, complete committed set"))
+    a(("ok_single_part_whole", ref(short, tid=T_SHORT), None, [], "BBF_OK", None, None, "short transcript: one part, range_us null, extent null"))
+    a(("ok_requested_subrange", ref(sub1, sub2, tid=T_SUB), None, [], "BBF_OK", None, None,
+       "a legitimate requested subrange: the producer transcribed 30..42 s as asked (scope requested_range) and committed exactly that extent"))
+    a(("ok_no_word_timing_unknown_confidence", ref(no_timing, tid=T_NT), None, [], "BBF_OK", None, None,
+       "word_timing none and every confidence null are carried truthfully (P1/P2): unknown is not low"))
+    a(("missing_document", missing_doc, None, [], "BBF_E_NOT_FOUND", "missing_part", "R3", "a referenced document does not exist"))
+    a(("missing_part_in_ref", ref(p1, p3), None, [], "BBF_E_VERIFY", "range_gap", "R11b", "the ref omits the middle part"))
+    a(("missing_final_part", ref(p1, p2), None, [], "BBF_E_VERIFY", "incomplete_set", "R13a",
+       "a contiguous prefix: the commitment names 3 parts over 0..18 s, the ref holds 2 (replaces missing_last_part_is_undetectable_without_end)"))
+    a(("missing_final_two_parts", ref(p1), None, [], "BBF_E_VERIFY", "incomplete_set", "R13a", "only the first of 3 committed parts is referenced"))
+    a(("missing_first_part", ref(p2, p3, commitment=com("whole_source", R(0, 18), 2)), None, [], "BBF_E_VERIFY", "incomplete_set", "R13c",
+       "count edited to 2, but the parts start after the committed extent"))
+    a(("prefix_count_rewritten", ref(p1, p2, commitment=com("whole_source", R(0, 18), 2)), None, [], "BBF_E_VERIFY", "incomplete_set", "R13d",
+       "a valid-looking prefix whose part_count was edited: the parts end before the committed extent"))
+    a(("prefix_recommitted_whole_source", ref(p1, p2, commitment=com("whole_source", R(0, 12), 2)), None, [], "BBF_E_VERIFY", "unreferenced_part", "R14",
+       "a valid-looking prefix with a self-consistent rewritten commitment: the stored set of this transcript still holds the third part"))
+    a(("prefix_recommitted_as_requested_range", ref(p1, p2, commitment=com("requested_range", R(0, 12), 2)), None, [], "BBF_E_VERIFY", "unreferenced_part", "R14",
+       "a truncated reference presented as a requested subrange: a real subrange is a separate producer transcript (own transcript_id), never a prefix of another"))
+    a(("stored_copy_of_part", ok3, None, [copy_p2], "BBF_E_VERIFY", "unreferenced_part", "R14",
+       "a second stored transcript document of the same (content_id, transcript_id) that the ref does not name (one document set per transcript)"))
+    a(("extent_exceeded", ref(p1, p2, p3, commitment=com("whole_source", R(0, 12), 3)), None, [], "BBF_E_VERIFY", "extent_mismatch", "R13d",
+       "the parts run past the committed extent"))
+    a(("part_count_below_parts", ref(p1, p2, p3, commitment=com("whole_source", R(0, 18), 2)), None, [], "BBF_E_VERIFY", "extent_mismatch", "R13a",
+       "more parts than committed"))
+    a(("null_extent_multipart", ref(p1, p2, p3, commitment=com("whole_source", None, 3)), None, [], "BBF_E_VERIFY", "extent_mismatch", "R13b",
+       "a null extent only for one whole-source part with a null range"))
+    a(("requested_range_null_extent", ref(short, tid=T_SHORT, commitment=com("requested_range", None, 1)), None, [], "BBF_E_VERIFY", "extent_mismatch", "R13b",
+       "a requested range always commits its range"))
+    a(("commitment_missing", no_com, None, [], "BBF_E_FORMAT", "commitment", "R0c", "every ref carries the producer's completeness commitment"))
+    a(("commitment_whole_source_offset", ref(p2, p3, commitment=com("whole_source", R(6, 18), 2)), None, [], "BBF_E_FORMAT", "commitment", "R0c",
+       "a whole-source extent starts at 0"))
+    a(("reordered", ref(p2, p1, p3), None, [], "BBF_E_VERIFY", "part_order", "R11a", "parts out of time order"))
+    a(("duplicated", ref(p1, p2, p2, p3), None, [], "BBF_E_VERIFY", "duplicate_part", "R1", "one document referenced twice"))
+    a(("duplicate_segment_ids", ref(p1, dupseg, p3), None, [], "BBF_E_VERIFY", "segment_order", "R12b", "segment ids repeat across parts"))
+    a(("word_order_within_part", ref(p1, worder, p3), None, [], "BBF_E_VERIFY", "word_order", "R12c", "two words of one part out of time order"))
+    a(("word_id_repeated_across_parts", ref(p1, wdup, p3), None, [], "BBF_E_VERIFY", "word_order", "R12c", "a word id of part 1 reappears in part 2"))
+    a(("cross_part_segment_reference", ref(p1, xseg, p3), None, [], "BBF_E_VERIFY", "word_segment", "R12d",
+       "a word of part 2 names a segment that exists only in part 1: every word belongs to a segment of its own part"))
+    a(("part_size", ref(p1, p2, p3, big, commitment=com("whole_source", R(0, big_end), 4)), None, [], "BBF_E_ARG", "part_size", "R10",
+       "part 4's canonical data exceeds entity.snapshot_max_bytes (262144, unchanged)"))
+    a(("body_tampered_digest", body_tamper, None, [], "BBF_E_VERIFY", "body_digest", "R6", "body_sha256 does not match the stored body"))
+    a(("revision_tampered_row", ref(p1, t_ref, p3), None, [], "BBF_E_VERIFY", "revision_tampered", "R4", "stored row data changed after its digest was written"))
+    a(("stale_revision_digest", stale, None, [], "BBF_E_VERIFY", "revision_digest", "R4", "ref names a revision digest the stored revision does not have"))
+    a(("digests_swapped", swapped, None, [], "BBF_E_VERIFY", "revision_digest", "R4", "body and revision digests are not interchangeable"))
+    a(("non_canonical_body_digest", noncanon, None, [], "BBF_E_VERIFY", "body_digest", "R6", "a compact non-JCS serialisation digest is refused"))
+    a(("cross_content_part", ref(p1, cross_c, p3), None, [], "BBF_E_VERIFY", "cross_content", "R7", "a part belongs to another content item"))
+    a(("cross_content_project", ok3, C2, [], "BBF_E_VERIFY", "cross_content", "R0d", "project content_id differs from the transcript_ref content_id"))
+    a(("cross_transcript_part", ref(p1, cross_t, p3), None, [], "BBF_E_VERIFY", "cross_transcript", "R8", "a part of another transcript"))
+    a(("header_differs", ref(p1, hdr_diff, p3), None, [], "BBF_E_VERIFY", "cross_transcript", "R8", "same transcript_id, different language"))
+    a(("timing_provenance_differs", ref(p1, timing_none, p3), None, [], "BBF_E_VERIFY", "cross_transcript", "R8",
+       "one part claims word_timing none: a set never mixes timing provenance (P2)"))
+    a(("engine_pin_differs", ref(p1, pin_diff, p3), None, [], "BBF_E_VERIFY", "cross_transcript", "R8",
+       "one part was produced by another engine package version: provenance is set-wide (P3)"))
+    a(("range_overlap", ref(p1, overlap), None, [], "BBF_E_VERIFY", "range_overlap", "R11c", "ranges overlap"))
+    a(("range_gap", ref(p1, gap), None, [], "BBF_E_VERIFY", "range_gap", "R11b", "ranges leave a gap"))
+    a(("segment_crosses_part_end", ref(p1, split, p3), None, [], "BBF_E_VERIFY", "segment_split", "R12a", "a segment is not whole inside its part"))
+    a(("not_a_transcript", ref(p1, sub), None, [], "BBF_E_VERIFY", "not_a_transcript", "R5", "a subtitle_doc referenced as a part"))
+    a(("transcript_mutated_rev2", rev2, None, [], "BBF_E_VERIFY", "transcript_mutated", "R2", "transcripts are immutable: rev 2 is refused"))
+    a(("wrong_basis", ref(p1, p2, p3, basis="sha256-cjson-unformatted"), None, [], "BBF_E_FORMAT", "digest_basis", "R0a", "only SHA-256(JCS) is admitted"))
+    a(("too_many_parts", {**ok3, "parts": [pref(p1)] * 65}, None, [], "BBF_E_FORMAT", "part_count", "R0b", "more than 64 parts"))
+    a(("ref_range_mismatch", rm, None, [], "BBF_E_VERIFY", "range_mismatch", "R9", "ref range differs from the body range"))
+    # mixed failures: two or more rules fail; the precedence decides (TRANSCRIPT_REF.md section 3)
+    a(("mixed_basis_before_count", {**ref(p1, p2, p3, basis="x"), "parts": [pref(p1)] * 65}, None, [], "BBF_E_FORMAT", "digest_basis", "R0a", "R0a before R0b"))
+    a(("mixed_count_before_commitment", {**no_com, "parts": []}, None, [], "BBF_E_FORMAT", "part_count", "R0b", "R0b before R0c"))
+    a(("mixed_commitment_before_project", no_com, C2, [], "BBF_E_FORMAT", "commitment", "R0c", "R0c before R0d"))
+    a(("mixed_project_before_duplicate", ref(p1, p2, p2, p3), C2, [], "BBF_E_VERIFY", "cross_content", "R0d", "R0d before R1"))
+    a(("mixed_duplicate_before_mutated", ref(p1, p2, p2r2, p3), None, [], "BBF_E_VERIFY", "duplicate_part", "R1", "R1 (whole ref) before R2 of any part"))
+    a(("mixed_part_major_digest_before_missing", mod(body_tamper, lambda r: r["parts"][2].__setitem__("document_id", did(99))), None, [],
+       "BBF_E_VERIFY", "body_digest", "R6", "part 1's R6 before part 2's R3: R2..R10 run part-major"))
+    a(("mixed_part_major_missing_before_digest", mod(ok3, lambda r: (r["parts"][1].__setitem__("document_id", did(99)),
+       r["parts"][2].__setitem__("body_sha256", "00" * 32))), None, [], "BBF_E_NOT_FOUND", "missing_part", "R3", "part 1's R3 before part 2's R6"))
+    a(("mixed_header_before_range", mod(ref(p1, timing_none, p3), lambda r: r["parts"][1].__setitem__("range_us", R(6, 11))), None, [],
+       "BBF_E_VERIFY", "cross_transcript", "R8", "R8 before R9 within a part"))
+    a(("mixed_size_before_order", ref(big, p1, commitment=com("whole_source", R(0, big_end), 2)), None, [], "BBF_E_ARG", "part_size", "R10",
+       "R10 (all parts) before R11"))
+    a(("mixed_overlap_before_gap", ref(p1, overlap, p3), None, [], "BBF_E_VERIFY", "range_overlap", "R11c",
+       "pair (0,1) overlaps, pair (1,2) leaves a gap: R11 runs pair by pair"))
+    a(("mixed_gap_before_split", ref(p1, p2, gapsplit, commitment=com("whole_source", R(0, 19), 3)), None, [], "BBF_E_VERIFY", "range_gap", "R11b",
+       "R11 before R12"))
+    a(("mixed_segment_before_word", ref(p1, dupseg_word, p3), None, [], "BBF_E_VERIFY", "segment_order", "R12b",
+       "a part's segments (R12a/b) before its words (R12c/d)"))
+    a(("mixed_segment_split_before_order", ref(p1, seg_both, p3), None, [], "BBF_E_VERIFY", "segment_split", "R12a",
+       "one segment fails R12a and R12b: R12a decides"))
+    a(("mixed_word_order_before_word_segment", ref(p1, word_both, p3), None, [], "BBF_E_VERIFY", "word_order", "R12c",
+       "one word fails R12c (repeated id) and R12d (segment of part 1): R12c decides"))
+    a(("mixed_word_before_later_split", ref(p1, worder, split_last, commitment=com("whole_source", R(0, 18), 3)), None, [],
+       "BBF_E_VERIFY", "word_order", "R12c", "R12 is part-major: part 1's word before part 2's segment"))
+    a(("mixed_word_segment_before_incomplete", ref(p1, xseg), None, [], "BBF_E_VERIFY", "word_segment", "R12d", "R12 before R13"))
+    a(("mixed_incomplete_before_unreferenced", ref(p1, p2), None, [copy_p2], "BBF_E_VERIFY", "incomplete_set", "R13a", "R13 before R14"))
+    a(("mixed_count_before_extent", ref(p1, p2, commitment=com("whole_source", R(0, 6), 4)), None, [], "BBF_E_VERIFY", "incomplete_set", "R13a",
+       "R13a (count) before R13d (extent)"))
     out = []
-    for name, rf, proj_cid, status, reason, why in cases:
-        rf = rm if rf is None else rf
-        got_status, got_reason, whole = "BBF_OK", None, None
+    for name, rf, proj_cid, extra, status, reason, rule, why in X:
+        view = {}
+        for p in rf.get("parts") or []:
+            k = (p.get("document_id"), p.get("rev"))
+            if k in by_key:
+                view[k] = by_key[k]
+        for r in real.get(rf.get("transcript_id"), []) + extra:
+            view[(r["document_id"], r["rev"])] = r
+        got_status, got_reason, got_rule, whole = "BBF_OK", None, None, None
         try:
-            bodies = tr.verify(rf, sdict, proj_cid)
+            bodies = tr.verify(rf, view, proj_cid)
             whole = tr.reassemble(rf, bodies)
         except tr.Refused as e:
-            got_status, got_reason = e.status, e.reason
-        if (got_status, got_reason) != (status, reason):
-            raise SystemExit(f"reference model disagrees on {name}: {got_status} {got_reason} != {status} {reason}")
-        c = {"name": name, "why": why, "project_content_id": proj_cid or C1, "transcript_ref": rf,
-             "expect": {"status": status, "reason": reason}}
+            got_status, got_reason, got_rule = e.status, e.reason, e.rule
+        if (got_status, got_reason, got_rule) != (status, reason, rule):
+            raise SystemExit(f"reference model disagrees on {name}: {got_status} {got_reason} {got_rule} != {status} {reason} {rule}")
+        c = {"name": name, "why": why, "project_content_id": proj_cid or C1,
+             "store_view": [[d, r] for (d, r) in sorted(view)], "transcript_ref": rf,
+             "expect": {"status": status, "reason": reason, "rule": rule}}
         if whole is not None:
             c["expect"]["transcript_sha256"] = tr.sha_jcs(whole)
             c["expect"]["words"] = len(whole["words"])
             c["expect"]["segments"] = len(whole["segments"])
             c["expect"]["range_us"] = whole["source"]["range_us"]
+            c["expect"].update(tr.summary(rf, whole))
             if name == "ok_three_parts":
                 c["expect"]["reassembled"] = whole
         out.append(c)
@@ -207,9 +336,9 @@ def main():
     files = {
         "jcs.json": {"_note": "RFC 8785 vectors: input -> jcs (exact UTF-8 text) -> sha256. noncanonical_sha256 is the digest of a compact insertion-order serialisation (cJSON_PrintUnformatted-like) and must never verify.",
                      "vectors": jcs_vectors()},
-        "store.json": {"_note": "stored document revisions as a store returns them: sha256 = the stored RevisionRef digest (SHA-256(JCS(data))) except in deliberately tampered rows; computed = what a canonicaliser must produce (revision = SHA-256(JCS(data)), body = SHA-256(JCS(data.body)))",
+        "store.json": {"_note": "stored document revisions as a store returns them: sha256 = the stored RevisionRef digest (SHA-256(JCS(data))) except in the rows marked tampered, where it differs from the recomputed digest; computed = what a canonicaliser must produce (revision = SHA-256(JCS(data)), body = SHA-256(JCS(data.body))). Cases select their rows with store_view",
                        "rows": store},
-        "cases.json": {"_note": "transcript_ref verification (TRANSCRIPT_REF.md R1..R12, normative order). expect.status and expect.reason must both match; accepted cases also give the compose transcript_sha256 of the reassembled transcript",
+        "cases.json": {"_note": "transcript_ref verification (TRANSCRIPT_REF.md section 3, R0a..R14, normative precedence). Build the store a reader sees from store.json rows restricted to store_view [document_id, rev]; verify transcript_ref against it with project_content_id. expect.status and expect.reason must both match (expect.rule names the deciding check). Accepted cases also give the compose transcript_sha256 of the reassembled transcript, its counts and range, confidence (null = unknown, never low) and the complete-set provenance",
                        "snapshot_max_bytes": 262144, "cases": cases},
     }
     proj = projects(ok3, cases)
@@ -222,6 +351,14 @@ def main():
         {"name": "edit-key-invalid", "valid": False, "body": {**proj, "edits": [{"word_id": "s000001", "text": "x"}]}, "why": "edits name a word id"},
         {"name": "empty-edit-invalid", "valid": False, "body": {**proj, "edits": [{"word_id": "w000001"}]}, "why": "an edit changes something"},
         {"name": "no-parts-invalid", "valid": False, "body": {**proj, "transcript_ref": {**ok3, "parts": []}}, "why": "at least one part"},
+        {"name": "commitment-missing-invalid", "valid": False,
+         "body": {**proj, "transcript_ref": {k: v for k, v in ok3.items() if k != "commitment"}}, "why": "the completeness commitment is required"},
+        {"name": "commitment-scope-invalid", "valid": False,
+         "body": {**proj, "transcript_ref": {**ok3, "commitment": {**ok3["commitment"], "scope": "prefix"}}}, "why": "scope is whole_source or requested_range"},
+        {"name": "commitment-count-invalid", "valid": False,
+         "body": {**proj, "transcript_ref": {**ok3, "commitment": {**ok3["commitment"], "part_count": 0}}}, "why": "part_count 1..64"},
+        {"name": "commitment-extra-member-invalid", "valid": False,
+         "body": {**proj, "transcript_ref": {**ok3, "commitment": {**ok3["commitment"], "set_sha256": "00" * 32}}}, "why": "no producer-private set digest in the commitment"},
     ]
     files["projects.json"]["edit_cases"] = []
     whole = next(c for c in cases if c["name"] == "ok_three_parts")["expect"]["reassembled"]

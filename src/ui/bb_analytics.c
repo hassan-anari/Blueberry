@@ -29,7 +29,9 @@ static const char *const k_metric[BB_ANL_M_COUNT] = { "views", "reach", "likes",
 static const char *const k_calc[BB_ANL_C_COUNT] = { "engagement_rate", "save_rate", "share_rate", "views_per_reach",
                                                      "follow_rate" };
 static const char *const k_finding[BB_ANL_F_COUNT] = { "above_cohort", "below_cohort", "small_cohort", "no_published",
-                                                        "rate_unavailable", "identity_drift", "no_record" };
+                                                        "rate_unavailable", "identity_drift", "no_record",
+                                                        "duplicate_remote_media", "excluded_record" };
+static const char *const k_excl[] = { "", "unfit", "unverified", "provider_fetched", "unsupported_source" };
 
 static void cpy(char *d, size_t cap, const char *s) { if (cap) bbf_strlcpy(d, s ? s : "", cap); }
 static const char *jstr(const cJSON *o, const char *k) {
@@ -55,6 +57,7 @@ int bb_anl_metric_of(const char *n) {
 }
 const char *bb_anl_calc_name(int c) { return c >= 0 && c < BB_ANL_C_COUNT ? k_calc[c] : ""; }
 const char *bb_anl_finding_name(int k) { return k >= 0 && k < BB_ANL_F_COUNT ? k_finding[k] : ""; }
+const char *bb_anl_exclusion_name(int x) { return x > 0 && x <= BB_ANL_X_SOURCE ? k_excl[x] : ""; }
 
 /* ------------------------------------------------------------------ dates */
 /* days from civil (H. Hinnant's algorithm, proleptic Gregorian) */
@@ -201,6 +204,8 @@ int bb_anl_record_parse_data(const char *data_json, bb_anl_record *r) {
     memset(&r->f, 0, sizeof r->f);
     r->content_id[0] = r->content_sha256[0] = r->source[0] = r->entered_at[0] = 0;
     r->content_rev = 0;
+    r->provider_fetched = -1;
+    r->excluded = BB_ANL_X_NONE;
     if (!is_record(d)) { cJSON_Delete(d); return -1; }
     cpy(r->content_id, sizeof r->content_id, jstr(d, "content_id"));
     b = cJSON_GetObjectItemCaseSensitive(d, "body");
@@ -233,12 +238,20 @@ int bb_anl_record_parse_data(const char *data_json, bb_anl_record *r) {
         cpy(r->source, sizeof r->source, jstr(prov, "source"));
         cpy(r->entered_at, sizeof r->entered_at, jstr(prov, "entered_at"));
         r->f.verified = cJSON_IsTrue(ver);
+        {
+            const cJSON *pf = cJSON_GetObjectItemCaseSensitive(prov, "provider_fetched");
+            r->provider_fetched = cJSON_IsFalse(pf) ? 0 : cJSON_IsTrue(pf) ? 1 : -1;
+        }
         if (cJSON_IsString(ref)) {
             long n = bb_utf8_cps(ref->valuestring);
             if (n < 0 || n > BB_ANL_REF_MAX_CP) unfit = 1;
             else cpy(r->f.reference, sizeof r->f.reference, ref->valuestring);
         } else if (ref && !cJSON_IsNull(ref)) unfit = 1;
     } else unfit = 1;
+    /* I02 inclusion rule 1 (F05): only the admitted provenance is counted; the order names the first failed condition */
+    if (strcmp(r->source, BB_ANL_SOURCE_MANUAL)) r->excluded = BB_ANL_X_SOURCE;
+    else if (r->provider_fetched != 0) r->excluded = BB_ANL_X_PROVIDER;
+    else if (!r->f.verified) r->excluded = BB_ANL_X_UNVERIFIED;
     met = cJSON_GetObjectItemCaseSensitive(b, "metrics");
     if (cJSON_IsObject(met)) {
         for (i = 0; i < BB_ANL_M_COUNT; i++) {
@@ -290,6 +303,7 @@ int bb_anl_records_of(const char *list_json, const char *content_id, bb_anl_reco
         rc = bb_anl_record_parse_data(txt, r);
         if (rc < 0) { cJSON_free(txt); continue; }
         r->unfit = rc == 1;
+        if (r->unfit && !r->excluded) r->excluded = BB_ANL_X_UNFIT;
         r->data_json = bbf_strdup(txt);
         cJSON_free(txt);
         cpy(r->id, sizeof r->id, jstr(e, "id"));
@@ -391,10 +405,51 @@ char *bb_anl_record_build(const char *base, const char *content_id, long long co
 }
 
 /* ------------------------------------------------------------------ calculations */
+/* exact unsigned 64 x 64 -> 128 product and 128 / 64 division (portable C89-style; MSVC has no __int128) */
+typedef struct { unsigned long long hi, lo; } u128;
+static u128 mul64(unsigned long long a, unsigned long long b) {
+    unsigned long long a0 = a & 0xFFFFFFFFULL, a1 = a >> 32, b0 = b & 0xFFFFFFFFULL, b1 = b >> 32;
+    unsigned long long p00 = a0 * b0, p01 = a0 * b1, p10 = a1 * b0, p11 = a1 * b1;
+    unsigned long long mid = (p00 >> 32) + (p01 & 0xFFFFFFFFULL) + (p10 & 0xFFFFFFFFULL);
+    u128 r;
+    r.lo = (mid << 32) | (p00 & 0xFFFFFFFFULL);
+    r.hi = p11 + (p01 >> 32) + (p10 >> 32) + (mid >> 32);
+    return r;
+}
+static u128 add64(u128 x, unsigned long long y) {
+    x.lo += y;
+    if (x.lo < y) x.hi++;
+    return x;
+}
+/* floor(x / d), d > 0; 0 when the quotient does not fit 64 bits (*ok = 0) */
+static unsigned long long div128(u128 x, unsigned long long d, int *ok) {
+    unsigned long long q = 0, r = 0;
+    int i;
+    *ok = x.hi < d;
+    if (!*ok) return 0;
+    r = x.hi;
+    for (i = 63; i >= 0; i--) {
+        int carry = (int)(r >> 63);
+        r = (r << 1) | ((x.lo >> i) & 1ULL);
+        q <<= 1;
+        if (carry || r >= d) { r -= d; q |= 1ULL; }
+    }
+    return q;
+}
 long long bb_anl_ppm(long long a, long long b) {
-    if (b <= 0 || a < 0 || a > 4000000000000LL) return -1;
-    /* a * 10^6 <= 4 * 10^18 < 2^63 */
-    return (a * 1000000LL + b / 2) / b;
+    unsigned long long q;
+    int ok;
+    if (b <= 0 || a < 0) return -1;
+    /* round half up: floor((a * 10^6 + floor(b / 2)) / b), exact in 128 bits for every int64 a and b */
+    q = div128(add64(mul64((unsigned long long)a, 1000000ULL), (unsigned long long)b / 2), (unsigned long long)b, &ok);
+    if (!ok || q > 9223372036854775807ULL) return -1;
+    return (long long)q;
+}
+/* checked int64 addition of non-negative values: 0 ok, -1 overflow (*acc unchanged) */
+static int add_ok(long long *acc, long long v) {
+    if (v < 0 || *acc > 9223372036854775807LL - v) return -1;
+    *acc += v;
+    return 0;
 }
 int bb_anl_calc(const bb_anl_fields *f, int c, bb_anl_ratio *o) {
     static const int eng[4] = { BB_ANL_M_LIKES, BB_ANL_M_COMMENTS, BB_ANL_M_SHARES, BB_ANL_M_SAVES };
@@ -406,7 +461,7 @@ int bb_anl_calc(const bb_anl_fields *f, int c, bb_anl_ratio *o) {
         den = BB_ANL_M_REACH;
         for (i = 0; i < 4; i++) {
             if (!f->has[eng[i]]) { o->state = BB_ANL_R_MISSING_NUM; o->missing = eng[i]; break; }
-            o->num += f->val[eng[i]];
+            if (add_ok(&o->num, f->val[eng[i]])) { o->state = BB_ANL_R_OVERFLOW; break; }
         }
         break;
     case BB_ANL_C_SAVE_RATE: den = BB_ANL_M_REACH; if (!f->has[BB_ANL_M_SAVES]) { o->state = BB_ANL_R_MISSING_NUM; o->missing = BB_ANL_M_SAVES; } else o->num = f->val[BB_ANL_M_SAVES]; break;
@@ -421,16 +476,19 @@ int bb_anl_calc(const bb_anl_fields *f, int c, bb_anl_ratio *o) {
         else o->den = f->val[den];
     }
     if (o->state == BB_ANL_R_OK && o->den == 0) o->state = BB_ANL_R_ZERO_DEN;
-    if (o->state == BB_ANL_R_OK) o->ppm = bb_anl_ppm(o->num, o->den);
+    if (o->state == BB_ANL_R_OK) {
+        o->ppm = bb_anl_ppm(o->num, o->den);
+        if (o->ppm < 0) { o->state = BB_ANL_R_OVERFLOW; o->ppm = 0; }
+    }
     return 0;
 }
 void bb_anl_fmt_percent(long long ppm, char *out, size_t cap) {
     /* percent with 2 decimals: ppm / 10^4, round half up on the 3rd decimal */
-    long long hundredths = (ppm + 50) / 100;
+    long long hundredths = ppm / 100 + (ppm % 100 >= 50);   /* no intermediate overflow near INT64_MAX */
     sfmt(out, cap, "%lld.%02lld%%", hundredths / 100, hundredths % 100);
 }
 void bb_anl_fmt_ratio(long long ppm, char *out, size_t cap) {
-    long long hundredths = (ppm + 5000) / 10000;
+    long long hundredths = ppm / 10000 + (ppm % 10000 >= 5000);
     sfmt(out, cap, "%lld.%02lldx", hundredths / 100, hundredths % 100);
 }
 
@@ -456,6 +514,21 @@ static int later(const bb_anl_record *a, const bb_anl_record *b) {   /* a is a l
     if (a->rev != b->rev) return a->rev > b->rev;
     return strcmp(a->id, b->id) > 0;
 }
+/* I02 inclusion rules (docs/development/phase08/anl-i02/METRIC_RULES.md), applied in this order:
+ *  R1 provenance (F05): a record with bb_anl_record.excluded != 0 is never selected; counted in excluded.
+ *  R2 range: the latest eligible record per live content item whose period lies ENTIRELY in [from, to].
+ *  R3 remote identity (F04): when the selected records of two or more content items name the same remote media id,
+ *     the same post would be counted more than once; ALL entries of that group are not counted (no entry is preferred
+ *     over another: nothing tells which binding is right) and the group is reported as one finding.
+ *  R4 missing (F06): a metric that was not provided is absent from its total, median and pool (n of N is stated).
+ *  R5 pooled engagement (F03): only counted entries whose own rate is DEFINED (every part provided, reach > 0)
+ *     contribute; reach 0 (undefined rate) and missing parts are excluded and counted separately.
+ *  R6 range of arithmetic (F06): every sum is checked; an exact result beyond INT64_MAX is unavailable (overflow). */
+static int str_cmp_ptr(const void *a, const void *b) {
+    const bb_anl_entry *x = *(const bb_anl_entry *const *)a, *y = *(const bb_anl_entry *const *)b;
+    int c = strcmp(x->rec->f.remote_id, y->rec->f.remote_id);
+    return c ? c : strcmp(x->content_id, y->content_id);
+}
 int bb_anl_select(const bb_anl_record *recs, int nrec, const bb_anl_content *cs, int nc, long long from, long long to,
                   bb_anl_entry *out, bb_anl_summary *sum) {
     int i, j, n = 0, k;
@@ -463,17 +536,23 @@ int bb_anl_select(const bb_anl_record *recs, int nrec, const bb_anl_content *cs,
     memset(sum, 0, sizeof *sum);
     sum->from = from;
     sum->to = to;
+    sum->recs = recs;
+    sum->nrec = nrec;
+    sum->cs = cs;
+    sum->nc = nc;
     for (j = 0; j < nc; j++) {
         const bb_anl_record *best = NULL;
         if (cs[j].deleted) continue;
         for (i = 0; i < nrec; i++) {
             const bb_anl_record *r = &recs[i];
-            if (strcmp(r->content_id, cs[j].id) || r->unfit || r->d_start < 0 || r->d_end < 0) continue;
+            if (strcmp(r->content_id, cs[j].id) || r->excluded || r->unfit || r->d_start < 0 || r->d_end < 0) continue;
             if (r->d_start >= from && r->d_end <= to) { if (!best || later(r, best)) best = r; }
         }
         if (!best) { sum->contents_without++; continue; }
         memset(&out[n], 0, sizeof out[n]);
         out[n].rec = best;
+        out[n].dup_group = -1;
+        out[n].counted = 1;
         cpy(out[n].content_id, sizeof out[n].content_id, cs[j].id);
         cpy(out[n].title, sizeof out[n].title, cs[j].title);
         cpy(out[n].format, sizeof out[n].format, cs[j].format);
@@ -482,6 +561,31 @@ int bb_anl_select(const bb_anl_record *recs, int nrec, const bb_anl_content *cs,
         if (best->content_rev != cs[j].rev) sum->identity_drift++;
         n++;
     }
+    /* R3: duplicate remote media identities across content items (deterministic: groups ordered by remote id) */
+    if (n > 1) {
+        const bb_anl_entry **p = (const bb_anl_entry **)bbf_alloc(sizeof *p * (size_t)n);
+        int g = 0, a, b;
+        if (p) {
+            for (i = 0, k = 0; i < n; i++) if (out[i].rec->f.remote_id[0]) p[k++] = &out[i];
+            qsort(p, (size_t)k, sizeof *p, str_cmp_ptr);
+            for (a = 0; a < k; a = b) {
+                for (b = a + 1; b < k && !strcmp(p[b]->rec->f.remote_id, p[a]->rec->f.remote_id); b++) {}
+                if (b - a > 1) {
+                    for (i = a; i < b; i++) {
+                        bb_anl_entry *x = (bb_anl_entry *)p[i];
+                        x->dup_group = g;
+                        x->counted = 0;
+                        sum->dup_entries++;
+                    }
+                    g++;
+                }
+            }
+            sum->dup_groups = g;
+            bbf_free(p);
+        } else {   /* cannot check: count nothing rather than risk a double count (fail closed) */
+            for (i = 0; i < n; i++) if (out[i].rec->f.remote_id[0]) { out[i].counted = 0; out[i].dup_group = -1; sum->dup_entries++; }
+        }
+    }
     /* record counts over the scope's live content items only (another brand's records never reach this list) */
     for (i = 0; i < nrec; i++) {
         const bb_anl_record *r = &recs[i];
@@ -489,69 +593,104 @@ int bb_anl_select(const bb_anl_record *recs, int nrec, const bb_anl_content *cs,
         for (j = 0; j < nc; j++) if (!cs[j].deleted && !strcmp(cs[j].id, r->content_id)) live = 1;
         if (!live) continue;
         sum->records_total++;
+        if (r->excluded) { sum->excluded++; continue; }
         if (r->unfit || r->d_start < 0 || r->d_end < 0) continue;
         if (r->d_start >= from && r->d_end <= to) sum->records_in_range++;
         else if (r->d_start <= to && r->d_end >= from) sum->partial_overlap++;
     }
     sum->entries = n;
+    sum->counted = n - sum->dup_entries;
     vals = (long long *)bbf_alloc(sizeof *vals * (size_t)(n > 0 ? n : 1));
     for (k = 0; k < BB_ANL_M_COUNT; k++) {
         int m = 0;
-        sum->m[k].n_total = n;
+        sum->m[k].n_total = sum->counted;
         for (i = 0; i < n; i++)
-            if (out[i].rec->f.has[k]) {
-                sum->m[k].sum += out[i].rec->f.val[k];
+            if (out[i].counted && out[i].rec->f.has[k]) {
+                if (add_ok(&sum->m[k].sum, out[i].rec->f.val[k])) sum->m[k].overflow = 1;
                 if (vals) vals[m] = out[i].rec->f.val[k];
                 m++;
             }
         sum->m[k].n_present = m;
+        if (sum->m[k].overflow) sum->m[k].sum = 0;
         sum->m[k].median_x2 = vals ? bb_anl_median_x2(vals, m) : 0;
     }
     bbf_free(vals);
-    {   /* pooled engagement: entries that report every part (likes, comments, shares, saves, reach) */
+    {   /* R5 pooled engagement: counted entries with a defined rate only */
         long long num = 0, den = 0;
+        int ovf = 0;
         sum->engagement.missing = -1;
         sum->engagement.den_metric = BB_ANL_M_REACH;
         for (i = 0; i < n; i++) {
             bb_anl_ratio r;
+            if (!out[i].counted) continue;
             bb_anl_calc(&out[i].rec->f, BB_ANL_C_ENGAGEMENT, &r);
-            if (r.state == BB_ANL_R_OK || r.state == BB_ANL_R_ZERO_DEN) { num += r.num; den += r.den; sum->engagement_n++; }
+            if (r.state == BB_ANL_R_ZERO_DEN) { sum->engagement_zero_reach++; continue; }
+            if (r.state == BB_ANL_R_OVERFLOW) { ovf = 1; continue; }
+            if (r.state != BB_ANL_R_OK) { sum->engagement_missing++; continue; }
+            if (add_ok(&num, r.num) || add_ok(&den, r.den)) ovf = 1;
+            sum->engagement_n++;
         }
-        sum->engagement.num = num;
-        sum->engagement.den = den;
-        if (!sum->engagement_n) sum->engagement.state = BB_ANL_R_MISSING_DEN;
-        else if (den == 0) sum->engagement.state = BB_ANL_R_ZERO_DEN;
-        else sum->engagement.ppm = bb_anl_ppm(num, den);
+        if (ovf) {
+            sum->engagement.state = BB_ANL_R_OVERFLOW;
+        } else if (!sum->engagement_n) {
+            sum->engagement.state = sum->engagement_zero_reach ? BB_ANL_R_ZERO_DEN : BB_ANL_R_MISSING_DEN;
+        } else {
+            sum->engagement.num = num;
+            sum->engagement.den = den;   /* > 0: every contributor has reach > 0 */
+            sum->engagement.ppm = bb_anl_ppm(num, den);
+            if (sum->engagement.ppm < 0) { sum->engagement.state = BB_ANL_R_OVERFLOW; sum->engagement.ppm = 0; }
+        }
     }
     return n;
 }
 
+static int member_ok(const bb_anl_entry *e, int i, int j, int m) {
+    int d;
+    if (j == i || !e[j].counted || strcmp(e[j].format, e[i].format) || e[j].age_days < 0 || !e[j].rec->f.has[m]) return 0;
+    d = e[j].age_days - e[i].age_days;
+    return d >= -BB_ANL_AGE_TOL_DAYS && d <= BB_ANL_AGE_TOL_DAYS;
+}
 int bb_anl_compare(const bb_anl_entry *e, int n, int i, int m, bb_anl_cohort *o) {
     long long *v;
     int j, k = 0;
     memset(o, 0, sizeof *o);
     if (i < 0 || i >= n || m < 0 || m >= BB_ANL_M_COUNT) return -1;
+    if (!e[i].counted) { o->state = BB_ANL_K_NOT_COUNTED; return 0; }
     if (!e[i].rec->f.has[m]) { o->state = BB_ANL_K_NO_VALUE; return 0; }
     o->value = e[i].rec->f.val[m];
     if (e[i].age_days < 0) { o->state = BB_ANL_K_NO_PUBLISHED; return 0; }
     v = (long long *)bbf_alloc(sizeof *v * (size_t)(n > 0 ? n : 1));
     if (!v) return -1;
-    for (j = 0; j < n; j++) {
-        int d;
-        if (j == i || strcmp(e[j].format, e[i].format) || e[j].age_days < 0 || !e[j].rec->f.has[m]) continue;
-        d = e[j].age_days - e[i].age_days;
-        if (d < -BB_ANL_AGE_TOL_DAYS || d > BB_ANL_AGE_TOL_DAYS) continue;
-        v[k++] = e[j].rec->f.val[m];
-    }
+    for (j = 0; j < n; j++) if (member_ok(e, i, j, m)) v[k++] = e[j].rec->f.val[m];
     o->n = k;
     o->median_x2 = bb_anl_median_x2(v, k);
     bbf_free(v);
     if (k < BB_ANL_MIN_COHORT) { o->state = BB_ANL_K_SMALL; return 0; }
     if (o->median_x2 == 0) { o->state = BB_ANL_K_ZERO_MEDIAN; return 0; }
-    /* value / (median_x2 / 2) = 2 * value / median_x2 */
+    /* value / (median_x2 / 2) = 2 * value / median_x2 (values <= 10^12: 2 * value fits; ppm is exact in 128 bits) */
     o->ratio_ppm = bb_anl_ppm(2 * o->value, o->median_x2);
+    if (o->ratio_ppm < 0) { o->state = BB_ANL_K_OVERFLOW; o->ratio_ppm = 0; return 0; }
     o->state = BB_ANL_K_OK;
     return 0;
+}
+static const bb_anl_entry *g_mem_base;
+static int mem_cmp(const void *a, const void *b) {
+    const bb_anl_entry *x = &g_mem_base[*(const int *)a], *y = &g_mem_base[*(const int *)b];
+    int c = strcmp(x->content_id, y->content_id);
+    return c ? c : strcmp(x->rec->id, y->rec->id);
+}
+int bb_anl_cohort_members(const bb_anl_entry *e, int n, int i, int m, int *idx, int cap) {
+    int j, k = 0, *all;
+    if (i < 0 || i >= n || m < 0 || m >= BB_ANL_M_COUNT || !e[i].counted || !e[i].rec->f.has[m] || e[i].age_days < 0) return 0;
+    all = (int *)bbf_alloc(sizeof *all * (size_t)(n > 0 ? n : 1));
+    if (!all) return 0;
+    for (j = 0; j < n; j++) if (member_ok(e, i, j, m)) all[k++] = j;
+    g_mem_base = e;   /* main (UI) thread only, as the whole model */
+    if (k > 1) qsort(all, (size_t)k, sizeof *all, mem_cmp);
+    g_mem_base = NULL;
+    for (j = 0; j < k && j < cap; j++) idx[j] = all[j];
+    bbf_free(all);
+    return k;
 }
 
 /* ------------------------------------------------------------------ findings */
@@ -565,20 +704,32 @@ int bb_anl_findings(const bb_anl_entry *e, int n, const bb_anl_summary *sum, int
         memset(&f, 0, sizeof f);
         f.entry = i;
         f.metric = m;
-        bb_anl_compare(e, n, i, m, &c);
-        f.cohort = c;
-        if (c.state == BB_ANL_K_OK && c.ratio_ppm >= BB_ANL_HIGH_PPM) { f.kind = BB_ANL_F_ABOVE; PUSH(f); }
-        else if (c.state == BB_ANL_K_OK && c.ratio_ppm <= BB_ANL_LOW_PPM) { f.kind = BB_ANL_F_BELOW; PUSH(f); }
-        else if (c.state == BB_ANL_K_SMALL) { f.kind = BB_ANL_F_SMALL_COHORT; f.n1 = c.n; f.n2 = BB_ANL_MIN_COHORT; PUSH(f); }
-        else if (c.state == BB_ANL_K_NO_PUBLISHED) { f.kind = BB_ANL_F_NO_PUBLISHED; PUSH(f); }
-        bb_anl_calc(&e[i].rec->f, BB_ANL_C_ENGAGEMENT, &r);
-        if (r.state != BB_ANL_R_OK) {
-            memset(&f, 0, sizeof f);
-            f.kind = BB_ANL_F_RATE_UNAVAILABLE;
-            f.entry = i;
-            f.metric = r.missing;
-            f.rate = r;
-            PUSH(f);
+        if (e[i].dup_group >= 0) {
+            /* one finding per group, on its first member (entries of a group are not counted) */
+            int j, first = 1;
+            for (j = 0; j < i; j++) if (e[j].dup_group == e[i].dup_group) first = 0;
+            if (first) {
+                f.kind = BB_ANL_F_DUPLICATE_REMOTE;
+                f.metric = -1;
+                for (j = 0; j < n; j++) if (e[j].dup_group == e[i].dup_group) f.n1++;
+                PUSH(f);
+            }
+        } else {
+            bb_anl_compare(e, n, i, m, &c);
+            f.cohort = c;
+            if (c.state == BB_ANL_K_OK && c.ratio_ppm >= BB_ANL_HIGH_PPM) { f.kind = BB_ANL_F_ABOVE; PUSH(f); }
+            else if (c.state == BB_ANL_K_OK && c.ratio_ppm <= BB_ANL_LOW_PPM) { f.kind = BB_ANL_F_BELOW; PUSH(f); }
+            else if (c.state == BB_ANL_K_SMALL) { f.kind = BB_ANL_F_SMALL_COHORT; f.n1 = c.n; f.n2 = BB_ANL_MIN_COHORT; PUSH(f); }
+            else if (c.state == BB_ANL_K_NO_PUBLISHED) { f.kind = BB_ANL_F_NO_PUBLISHED; PUSH(f); }
+            bb_anl_calc(&e[i].rec->f, BB_ANL_C_ENGAGEMENT, &r);
+            if (r.state != BB_ANL_R_OK) {
+                memset(&f, 0, sizeof f);
+                f.kind = BB_ANL_F_RATE_UNAVAILABLE;
+                f.entry = i;
+                f.metric = r.missing;
+                f.rate = r;
+                PUSH(f);
+            }
         }
         if (e[i].rec->content_rev != e[i].content_head_rev) {
             memset(&f, 0, sizeof f);
@@ -587,6 +738,26 @@ int bb_anl_findings(const bb_anl_entry *e, int n, const bb_anl_summary *sum, int
             f.metric = -1;
             f.n1 = e[i].rec->content_rev;
             f.n2 = e[i].content_head_rev;
+            PUSH(f);
+        }
+    }
+    if (sum && sum->recs) {   /* R1: every excluded record of the scope's live content, in record order */
+        int j;
+        for (j = 0; j < sum->nrec; j++) {
+            const bb_anl_record *r = &sum->recs[j];
+            bb_anl_finding f;
+            if (!r->excluded) continue;
+            {   /* only records of the scope's live content items (as the summary's counts) */
+                int live = 0, q;
+                for (q = 0; q < sum->nc && sum->cs; q++) if (!sum->cs[q].deleted && !strcmp(sum->cs[q].id, r->content_id)) live = 1;
+                if (!live) continue;
+            }
+            memset(&f, 0, sizeof f);
+            f.kind = BB_ANL_F_EXCLUDED;
+            f.entry = -1;
+            f.metric = -1;
+            f.n1 = r->excluded;
+            f.rec = r;
             PUSH(f);
         }
     }
@@ -614,12 +785,29 @@ static void add_median(cJSON *o, const char *k, long long mx2) {
     sfmt(t, sizeof t, "%lld%s", mx2 / 2, (mx2 & 1) ? ".5" : "");
     cJSON_AddStringToObject(o, k, t);
 }
+/* one entry's exact identity: content (recorded revision + digest, head revision), record (id, rev, sha256), value */
+static void add_member(cJSON *arr, const bb_anl_entry *x, int m) {
+    cJSON *o = cJSON_CreateObject();
+    cJSON_AddStringToObject(o, "content_id", x->content_id);
+    cJSON_AddNumberToObject(o, "content_recorded_rev", (double)x->rec->content_rev);
+    cJSON_AddStringToObject(o, "content_recorded_sha256", x->rec->content_sha256);
+    cJSON_AddNumberToObject(o, "content_head_rev", (double)x->content_head_rev);
+    cJSON_AddStringToObject(o, "record_id", x->rec->id);
+    cJSON_AddNumberToObject(o, "record_rev", (double)x->rec->rev);
+    cJSON_AddStringToObject(o, "record_sha256", x->rec->sha256);
+    if (m >= 0) {
+        if (x->rec->f.has[m]) cJSON_AddNumberToObject(o, "value", (double)x->rec->f.val[m]);
+        else cJSON_AddNullToObject(o, "value");
+    }
+    if (x->age_days >= 0) cJSON_AddNumberToObject(o, "post_age_days", x->age_days);
+    else cJSON_AddNullToObject(o, "post_age_days");
+    cJSON_AddItemToArray(arr, o);
+}
 char *bb_anl_findings_json(const bb_anl_entry *e, int n, const bb_anl_summary *sum, int m, const bb_anl_finding *f, int nf,
                            const char *ws, const char *brand) {
     cJSON *root = cJSON_CreateObject(), *scope, *range, *method, *arr, *na;
     char d1[11], d2[11], *t, *out;
     int i;
-    (void)n;
     cJSON_AddStringToObject(root, "schema", BB_ANL_FINDINGS_SCHEMA);
     scope = cJSON_AddObjectToObject(root, "scope");
     cJSON_AddStringToObject(scope, "workspace_id", ws ? ws : "");
@@ -642,6 +830,22 @@ char *bb_anl_findings_json(const bb_anl_entry *e, int n, const bb_anl_summary *s
     cJSON_AddStringToObject(method, "missing", "a metric that was not provided is null and is never counted as 0");
     cJSON_AddStringToObject(method, "data_source", "manual entry of values the user read and confirmed; no provider data");
     cJSON_AddStringToObject(method, "caveat", "observational comparison only; differences are not evidence of a cause");
+    {   /* I02: the documented inclusion rules (METRIC_RULES.md R1..R6) and what they excluded in this range */
+        cJSON *inc = cJSON_AddObjectToObject(method, "inclusion");
+        cJSON_AddStringToObject(inc, "provenance", "counted only when source is manual_entry, verified_by_user is true and provider_fetched is false");
+        cJSON_AddStringToObject(inc, "remote_media_id", "a remote media id selected for more than one content item is not counted for any of them");
+        cJSON_AddStringToObject(inc, "engagement_pool", "only counted entries with a defined rate (every part provided, reach > 0); reach 0 is undefined and excluded");
+        cJSON_AddStringToObject(inc, "arithmetic", "exact integers; parts per million rounded half up; a result beyond the exact range is unavailable");
+        if (sum) {
+            cJSON_AddNumberToObject(inc, "entries", sum->entries);
+            cJSON_AddNumberToObject(inc, "counted", sum->counted);
+            cJSON_AddNumberToObject(inc, "duplicate_entries", sum->dup_entries);
+            cJSON_AddNumberToObject(inc, "excluded_records", sum->excluded);
+            cJSON_AddNumberToObject(inc, "engagement_pooled", sum->engagement_n);
+            cJSON_AddNumberToObject(inc, "engagement_zero_reach", sum->engagement_zero_reach);
+            cJSON_AddNumberToObject(inc, "engagement_missing_part", sum->engagement_missing);
+        }
+    }
     arr = cJSON_AddArrayToObject(root, "findings");
     for (i = 0; i < nf; i++) {
         cJSON *o = cJSON_CreateObject();
@@ -670,14 +874,23 @@ char *bb_anl_findings_json(const bb_anl_entry *e, int n, const bb_anl_summary *s
             cJSON_AddNumberToObject(c, "value", (double)f[i].cohort.value);
             cJSON_AddNumberToObject(c, "cohort_n", f[i].cohort.n);
             if (f[i].cohort.n > 0) add_median(c, "cohort_median", f[i].cohort.median_x2);
+            else cJSON_AddNullToObject(c, "cohort_median");   /* no members: unavailable, never 0 */
             if (f[i].cohort.state == BB_ANL_K_OK) add_ratio(c, "ratio", f[i].cohort.ratio_ppm);
             else cJSON_AddNullToObject(c, "ratio");
+            if (f[i].entry >= 0 && f[i].cohort.n > 0) {   /* F07: the exact members the median was taken over */
+                int *idx = (int *)bbf_alloc(sizeof *idx * (size_t)f[i].cohort.n), q, k;
+                cJSON *mem = cJSON_AddArrayToObject(c, "cohort_members");
+                k = idx ? bb_anl_cohort_members(e, n, f[i].entry, f[i].metric, idx, f[i].cohort.n) : 0;
+                for (q = 0; idx && q < k && q < f[i].cohort.n; q++) add_member(mem, &e[idx[q]], f[i].metric);
+                bbf_free(idx);
+            }
         }
         if (f[i].kind == BB_ANL_F_RATE_UNAVAILABLE) {
             cJSON *c = cJSON_AddObjectToObject(o, "calculation");
             cJSON_AddStringToObject(c, "name", bb_anl_calc_name(BB_ANL_C_ENGAGEMENT));
             cJSON_AddStringToObject(c, "reason", f[i].rate.state == BB_ANL_R_ZERO_DEN ? "zero_denominator" :
-                                                 f[i].rate.state == BB_ANL_R_MISSING_DEN ? "denominator_not_provided" : "numerator_not_provided");
+                                                 f[i].rate.state == BB_ANL_R_MISSING_DEN ? "denominator_not_provided" :
+                                                 f[i].rate.state == BB_ANL_R_OVERFLOW ? "out_of_range" : "numerator_not_provided");
             if (f[i].metric >= 0) cJSON_AddStringToObject(c, "missing_metric", bb_anl_metric_name(f[i].metric));
         }
         if (f[i].kind == BB_ANL_F_IDENTITY_DRIFT) {
@@ -685,6 +898,25 @@ char *bb_anl_findings_json(const bb_anl_entry *e, int n, const bb_anl_summary *s
             cJSON_AddNumberToObject(o, "head_content_rev", (double)f[i].n2);
         }
         if (f[i].kind == BB_ANL_F_NO_RECORD) cJSON_AddNumberToObject(o, "content_items", (double)f[i].n1);
+        if (f[i].kind == BB_ANL_F_DUPLICATE_REMOTE && f[i].entry >= 0) {   /* F04: every member, none counted */
+            const bb_anl_entry *x = &e[f[i].entry];
+            cJSON *mem = cJSON_CreateArray();
+            int q;
+            cJSON_AddStringToObject(o, "remote_media_id", x->rec->f.remote_id);
+            for (q = 0; q < n; q++) if (e[q].dup_group == x->dup_group) add_member(mem, &e[q], -1);
+            cJSON_AddItemToObject(o, "members", mem);
+            cJSON_AddStringToObject(o, "treatment", "not counted in totals, medians, pooled rates or cohorts");
+        }
+        if (f[i].kind == BB_ANL_F_EXCLUDED && f[i].rec) {   /* F05 */
+            const bb_anl_record *r = f[i].rec;
+            cJSON *x = cJSON_AddObjectToObject(o, "record");
+            cJSON_AddStringToObject(x, "id", r->id);
+            cJSON_AddNumberToObject(x, "rev", (double)r->rev);
+            cJSON_AddStringToObject(x, "sha256", r->sha256);
+            cJSON_AddStringToObject(x, "content_id", r->content_id);
+            cJSON_AddStringToObject(o, "reason", bb_anl_exclusion_name(r->excluded));
+            cJSON_AddStringToObject(o, "treatment", "not counted anywhere");
+        }
         cJSON_AddStringToObject(o, "caveat", "observational; not a causal conclusion");
         cJSON_AddItemToArray(arr, o);
     }

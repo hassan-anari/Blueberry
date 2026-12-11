@@ -13,7 +13,7 @@
 set(BB_STG_SOURCES
   bb_stg_fs.c bb_stg_db.c bb_stg_migrate.c bb_stg_workspace.c bb_stg_content.c bb_stg_outbox.c
   bb_stg_assets.c bb_stg_pins.c bb_stg_settings.c bb_stg_backup.c bb_stg_pkgreg.c
-  bb_stg_json.c bb_stg_entity.c bb_stg_sync.c bbf_storage_sync.c bb_stg_revision.c bb_stg_policy.c
+  bb_stg_json.c bb_stg_entity.c bb_stg_sync.c bbf_storage_sync.c bb_stg_revision.c bb_stg_policy.c bb_stg_anl.c
   bbf_storage_revision.c   # N-1..N-6 public form (PH03-W02-I01), native 1.6.0 admission candidate
   bbf_content_policy.c)    # N-7..N-13 public form (PH03-W04-I01 wrappers, set_authority storage-private), native 1.6.0 candidate
 

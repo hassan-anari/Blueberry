@@ -11,6 +11,10 @@ name: phase08-anl-i01
 #    and the evidence (logs, junit, screenshots, UIA walks, manifests, hashes). They never share an archive.
 # Same pinned MSYS2 installer, locked toolchain (tools/ci/msys2-ucrt64.lock) and dependency lock as phase03-build.yml.
 # No release, signing, secrets, server, providers, Instagram, Insights retrieval, network or deployment.
+# PH08-ANL-I02 adds: the storage Analytics boundary (test_storage_anl AS-01..AS-09: local-only classification, emission
+# checkpoint at link / reconnect / push / claim / write, provenance + identity + metrics policy, validation fixtures), the
+# metric-correctness suite (test_anl_metrics AM-01..AM-08), the storage sync/outbox/stage neighbours, a Linux
+# ASan+UBSan job on the same focused suites, and the ANL-CR-01/02 schema fixtures (JSON Schema 2020-12).
 on:
   workflow_dispatch:
   push:
@@ -19,6 +23,10 @@ on:
       - "src/**"
       - "include/**"
       - "tests/ui/**"
+      - "tests/storage/**"
+      - "docs/development/phase08/anl-i02/schemas/**"
+      - "docs/development/phase08/anl-i02/examples/**"
+      - "docs/development/phase08/anl-i02/validate_examples.py"
       - "assets/i18n/**"
       - "CMakeLists.txt"
       - "cmake/**"
@@ -95,20 +103,22 @@ jobs:
             -DBB_DEPS_DIR="$PWD/deps-cache" -DBB_SOURCE_SHA=$BB_SHA -DCMAKE_EXE_LINKER_FLAGS="-static" 2>&1 | tee evidence/configure.log
           cmake --build build -j4 2>&1 | tee evidence/build.log
           cp build/stage/Blueberry/BUILD_CONFIG.txt evidence/build_config.txt
-      - name: ANL-I01 suites (analytics, analytics window, content, content bounds, router, i18n)
+      - name: ANL suites (I01 analytics + window, I02 storage boundary + metrics, storage sync/outbox/stage, content, router, i18n)
         run: |
           set +e
-          ctest --test-dir build --output-on-failure -V -R "^(test_ui_analytics|test_ui_analytics_window|test_ui_content|test_ui_content_bounds|test_ui_router|test_ui_i18n)$" \
+          ctest --test-dir build --output-on-failure -V -R "^(test_ui_analytics|test_ui_analytics_window|test_anl_metrics|test_storage_anl|test_storage_sync|test_storage_outbox|test_storage_stage|test_ui_content|test_ui_content_bounds|test_ui_router|test_ui_i18n)$" \
             --output-junit "$PWD/evidence/ctest-anl-junit.xml" 2>&1 | tee evidence/ctest-anl.log
           rc=${PIPESTATUS[0]}
           set -e
-          grep -E "PASS test_ui|FAIL test_ui|ui selftest|ui_analytics|ANL-T[0-9]+|tests passed" evidence/ctest-anl.log | sed 's/^[0-9]*: //' | tee evidence/anl_summary.txt
+          grep -E "PASS test_|FAIL test_|ui selftest|ui_analytics|ANL-T[0-9]+|AS-0[0-9]|AM-0[0-9]|tests passed" evidence/ctest-anl.log | sed 's/^[0-9]*: //' | tee evidence/anl_summary.txt
           n=$(grep -c '<testcase' evidence/ctest-anl-junit.xml || true); echo "anl_testcases=$n" | tee -a evidence/anl_summary.txt
-          test "$n" = 6 || { echo "::error::expected 6 ANL-I01 suites, got $n"; exit 1; }
+          test "$n" = 11 || { echo "::error::expected 11 ANL suites, got $n"; exit 1; }
           np=$(ls evidence/ui-window-anl/*.png 2>/dev/null | wc -l); echo "ui_window_anl_png=$np" | tee -a evidence/anl_summary.txt
           nu=$(ls evidence/ui-window-anl/uia_*.tsv 2>/dev/null | wc -l); echo "ui_window_anl_uia=$nu" | tee -a evidence/anl_summary.txt
           nh=$(ls evidence/ui/ANL_*.png 2>/dev/null | wc -l); echo "ui_headless_anl_png=$nh" | tee -a evidence/anl_summary.txt
-          for m in "ANL-T01 done" "ANL-T02 done" "ANL-T03 done" "ANL-T04 done" "ANL-T05 done" "ANL-T06 done" "ANL-T07 done" "ANL-T08 done" "ANL-T09 done" "ANL-T10 done" "ANL-T11 done"; do
+          for m in "ANL-T01 done" "ANL-T02 done" "ANL-T03 done" "ANL-T04 done" "ANL-T05 done" "ANL-T06 done" "ANL-T07 done" "ANL-T08 done" "ANL-T09 done" "ANL-T10 done" "ANL-T11 done" \
+                   "AS-01 done" "AS-02 done" "AS-03 done" "AS-04 done" "AS-05 done" "AS-06 done" "AS-07 done" "AS-08 done" "AS-09 done" \
+                   "AM-01 done" "AM-02 done" "AM-03 done" "AM-04 done" "AM-05 done" "AM-06 done" "AM-07 done" "AM-08 done"; do
             grep -q "$m" evidence/ctest-anl.log || { echo "::error::marker '$m' missing"; rc=1; }
           done
           test "$np" -ge 19 || { echo "::error::expected >= 19 window captures, got $np"; rc=1; }
@@ -131,7 +141,7 @@ jobs:
           cp build/stage/Blueberry/blueberry.exe build/stage/Blueberry/BUILD_CONFIG.txt "anl-build/$N/"
           cp -r build/stage/Blueberry/licenses "anl-build/$N/licenses"
           {
-            echo "Blueberry PH08-ANL-I01 ENGINEERING BUILD - NOT A RELEASE. Unsigned, Windows x64 portable, no workspace data."
+            echo "Blueberry PH08-ANL-I02 ENGINEERING BUILD - NOT A RELEASE. Unsigned, Windows x64 portable, no workspace data."
             echo "source $BB_SHA"
             cat evidence/smoke_version.txt
             echo ""
@@ -163,3 +173,74 @@ jobs:
           path: anl-build/${{ env.ANL_BUILD_NAME }}/
           if-no-files-found: error
           retention-days: 30
+
+  linux-sanitizers:
+    # PH08-ANL-I02: the focused Analytics suites under AddressSanitizer + UndefinedBehaviorSanitizer (GCC, Linux x64,
+    # headless shell, real SQLite storage). Engineering evidence; Windows above stays authoritative for the product.
+    name: ANL-I02 Linux x64 ASan+UBSan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          fetch-depth: 1
+      - name: Toolchain
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ninja-build >/dev/null
+          mkdir -p evidence
+          { echo "source_sha=$GITHUB_SHA run=${{ github.run_id }} attempt=${{ github.run_attempt }}"; gcc --version | head -1; cmake --version | head -1; } | tee evidence/toolchain.txt
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: deps-cache
+          key: bb-deps-linux-${{ hashFiles('cmake/BBDepsLock.cmake') }}
+      - name: Configure + build (ASan + UBSan, warnings as errors)
+        run: |
+          set -o pipefail
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBB_WERROR=ON -DBB_FETCH_DEPS=ON -DBB_ASSERTS=ON -DBB_FAULT_INJECTION=ON \
+            -DBB_DEPS_DIR="$PWD/deps-cache" -DBB_SOURCE_SHA=$GITHUB_SHA \
+            -DCMAKE_C_FLAGS="-fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer" \
+            -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined" 2>&1 | tee evidence/configure.log
+          cmake --build build -j4 --target test_storage_anl test_anl_metrics test_ui_analytics test_storage_sync test_storage_outbox test_storage_stage test_ui_router test_ui_i18n 2>&1 | tee evidence/build.log
+      - name: Focused suites under sanitizers
+        env:
+          ASAN_OPTIONS: detect_leaks=1:abort_on_error=1:strict_string_checks=1
+          UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
+        run: |
+          set +e
+          ctest --test-dir build --output-on-failure -V -R "^(test_storage_anl|test_anl_metrics|test_ui_analytics|test_storage_sync|test_storage_outbox|test_storage_stage|test_ui_router|test_ui_i18n)$" \
+            --output-junit "$PWD/evidence/ctest-san-junit.xml" 2>&1 | tee evidence/ctest-san.log
+          rc=${PIPESTATUS[0]}
+          set -e
+          n=$(grep -c '<testcase' evidence/ctest-san-junit.xml || true); echo "san_testcases=$n" | tee evidence/san_summary.txt
+          grep -E "PASS test_|FAIL test_|tests passed|ERROR: AddressSanitizer|runtime error" evidence/ctest-san.log | sed 's/^[0-9]*: //' | tee -a evidence/san_summary.txt
+          if grep -qE "ERROR: AddressSanitizer|runtime error:|LeakSanitizer" evidence/ctest-san.log; then echo "::error::sanitizer report"; rc=1; fi
+          test "$n" = 8 || { echo "::error::expected 8 suites, got $n"; rc=1; }
+          exit $rc
+      - name: Evidence hashes
+        if: always()
+        run: cd evidence && find . -type f ! -name SHA256SUMS.txt -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: blueberry-anl-i02-evidence-linux-sanitizers-${{ github.run_attempt }}
+          path: evidence/
+          if-no-files-found: error
+          retention-days: 30
+
+  schema-fixtures:
+    # PH08-ANL-I02: ANL-CR-01/02 proposal schemas (JSON Schema 2020-12) against the examples (the same examples run
+    # through the real storage policy in test_storage_anl AS-09 and, for findings, the golden of test_anl_metrics AM-08)
+    name: ANL-I02 schema fixtures
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          fetch-depth: 1
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065   # v5.6.0
+        with:
+          python-version: "3.12"
+      - name: Validate examples
+        run: |
+          python -m pip install --quiet "jsonschema==4.23.0"
+          python docs/development/phase08/anl-i02/validate_examples.py

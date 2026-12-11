@@ -228,6 +228,7 @@ static void calc_text(bb_shell *sh, const bb_anl_ratio *r, int as_ratio, char *v
     }
     sfmt(val, vcap, "\xE2\x80\x94");
     if (r->state == BB_ANL_R_ZERO_DEN) fill3(bb_t(sh, "anl.calc_zero_den"), metric_label(sh, r->den_metric), NULL, NULL, why, wcap);
+    else if (r->state == BB_ANL_R_OVERFLOW) sfmt(why, wcap, "%s", bb_t(sh, "anl.kpi_overflow"));
     else fill3(bb_t(sh, "anl.calc_missing"), metric_label(sh, r->missing >= 0 ? r->missing : r->den_metric), NULL, NULL, why, wcap);
 }
 
@@ -355,7 +356,7 @@ static void range_bar(bb_shell *sh, anl_view *v) {
 static void kpi(bb_shell *sh, const char *id, const char *label, const char *value, const char *sub, int missing) {
     cui_ctx *ui = sh->ui;
     char nm[400];
-    if (cui_card_begin(ui, &(cui_card_opts){ .id = id, .width = CUI_PX(214), .min_width = 180, .pad = 14, .gap = 4 })) {}
+    if (cui_card_begin(ui, &(cui_card_opts){ .id = id, .width = CUI_GROW(1), .min_width = 150, .pad = 14, .gap = 4 })) {}
     cui_text(ui, label, .size = 12.5f, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY));
     cui_text(ui, value, .font = sh->f_semibold, .size = 22, .color = bb_c(sh, missing ? BB_ROLE_TEXT_MUTED : BB_ROLE_TEXT));
     cui_text(ui, sub, .size = 12, .color = bb_c(sh, BB_ROLE_TEXT_MUTED), .width = CUI_FILL);
@@ -375,11 +376,12 @@ static void kpis(bb_shell *sh, anl_view *v) {
             char id[32], lab[96];
             sfmt(id, sizeof id, "anl-kpi-%s", bb_anl_metric_name(tot[i]));
             fill3(bb_t(sh, "anl.kpi_total"), metric_label(sh, tot[i]), NULL, NULL, lab, sizeof lab);
-            if (m->n_present > 0) num(sh, m->sum, val, sizeof val);
-            else sfmt(val, sizeof val, "\xE2\x80\x94");
+            if (m->n_present > 0 && !m->overflow) num(sh, m->sum, val, sizeof val);
+            else sfmt(val, sizeof val, "\xE2\x80\x94");   /* unavailable: never 0 */
             if (!m->n_total) sfmt(sub, sizeof sub, "%s", bb_t(sh, "anl.kpi_no_records"));
+            else if (m->overflow) sfmt(sub, sizeof sub, "%s", bb_t(sh, "anl.kpi_overflow"));
             else filln(sh, bb_t(sh, m->n_present ? "anl.kpi_n_of" : "anl.kpi_none_report"), m->n_present, m->n_total, sub, sizeof sub);
-            kpi(sh, id, lab, val, sub, m->n_present == 0);
+            kpi(sh, id, lab, val, sub, m->n_present == 0 || m->overflow);
         }
         /* pooled engagement rate with its parts */
         if (s->engagement_n && s->engagement.state == BB_ANL_R_OK) {
@@ -390,12 +392,13 @@ static void kpis(bb_shell *sh, anl_view *v) {
             fill3(bb_t(sh, "anl.kpi_eng_parts"), a, b, NULL, why, sizeof why);
             {
                 char nn[96];
-                filln(sh, bb_t(sh, "anl.kpi_n_of"), s->engagement_n, s->entries, nn, sizeof nn);
+                filln(sh, bb_t(sh, "anl.kpi_n_of"), s->engagement_n, s->counted, nn, sizeof nn);
                 sfmt(sub, sizeof sub, "%s \xC2\xB7 %s", why, nn);
             }
         } else {
             sfmt(val, sizeof val, "\xE2\x80\x94");
-            sfmt(sub, sizeof sub, "%s", bb_t(sh, !s->entries ? "anl.kpi_no_records" : s->engagement_n ? "anl.kpi_eng_zero_reach" : "anl.kpi_eng_missing"));
+            sfmt(sub, sizeof sub, "%s", bb_t(sh, !s->counted ? "anl.kpi_no_records" : s->engagement.state == BB_ANL_R_OVERFLOW ? "anl.kpi_overflow" :
+                                                 s->engagement.state == BB_ANL_R_ZERO_DEN ? "anl.kpi_eng_zero_reach" : "anl.kpi_eng_missing"));
         }
         kpi(sh, "anl-kpi-engagement", bb_t(sh, "anl.calc.engagement_rate"), val, sub, s->engagement.state != BB_ANL_R_OK);
         /* median saves */
@@ -430,6 +433,8 @@ static void cohort_text(bb_shell *sh, const bb_anl_cohort *c, char *out, size_t 
         break;
     case BB_ANL_K_NO_PUBLISHED: sfmt(out, cap, "%s", bb_t(sh, "anl.cohort_no_published")); break;
     case BB_ANL_K_ZERO_MEDIAN: sfmt(out, cap, "%s", bb_t(sh, "anl.cohort_zero_median")); break;
+    case BB_ANL_K_NOT_COUNTED: sfmt(out, cap, "%s", bb_t(sh, "anl.cohort_not_counted")); break;
+    case BB_ANL_K_OVERFLOW: sfmt(out, cap, "%s", bb_t(sh, "anl.cohort_overflow")); break;
     default: sfmt(out, cap, "%s", bb_t(sh, "anl.cohort_no_value")); break;
     }
 }
@@ -478,7 +483,9 @@ static void comparison_panel(bb_shell *sh, anl_view *v) {
             open_content(sh, x->content_id);
         cui_row(ui, .gap = 8, .width = CUI_FILL, .align = CUI_ALIGN_CENTER) {
             cui_column(ui, .width = CUI_FILL, .gap = 2) {
-                cui_text(ui, x->title, .font = sh->f_medium, .size = 14, .color = bb_c(sh, BB_ROLE_TEXT), .direction = CUI_DIRECTION_AUTO);
+                char tiso[300];   /* ANL-F01: the title is isolated (FSI..PDI) and laid out at the row's own start */
+                bb_fmt_user_name(x->title, tiso, sizeof tiso);
+                cui_text(ui, tiso, .font = sh->f_medium, .size = 14, .color = bb_c(sh, BB_ROLE_TEXT));
                 cui_text(ui, meta, .size = 12, .color = bb_c(sh, BB_ROLE_TEXT_MUTED));
             }
             cui_column(ui, .gap = 2, .align = CUI_ALIGN_END) {
@@ -511,9 +518,21 @@ static void quality_panel(bb_shell *sh, anl_view *v) {
         filln(sh, bb_t(sh, "anl.q.without"), s->contents_without, 0, line, sizeof line);
         quality_line(sh, "anl-q-without", "triangle-alert", BB_ROLE_WARNING, line);
     }
-    if (s->entries && s->m[BB_ANL_M_REACH].n_present < s->entries) {
-        filln(sh, bb_t(sh, "anl.q.no_reach"), s->entries - s->m[BB_ANL_M_REACH].n_present, s->entries, line, sizeof line);
+    if (s->counted && s->m[BB_ANL_M_REACH].n_present < s->counted) {
+        filln(sh, bb_t(sh, "anl.q.no_reach"), s->counted - s->m[BB_ANL_M_REACH].n_present, s->counted, line, sizeof line);
         quality_line(sh, "anl-q-reach", "triangle-alert", BB_ROLE_WARNING, line);
+    }
+    if (s->dup_entries) {   /* I02 F04 */
+        filln(sh, bb_t(sh, "anl.q.duplicates"), s->dup_entries, s->dup_groups, line, sizeof line);
+        quality_line(sh, "anl-q-dup", "triangle-alert", BB_ROLE_WARNING, line);
+    }
+    if (s->excluded) {   /* I02 F05 */
+        filln(sh, bb_t(sh, "anl.q.excluded"), s->excluded, 0, line, sizeof line);
+        quality_line(sh, "anl-q-excluded", "triangle-alert", BB_ROLE_WARNING, line);
+    }
+    if (s->engagement_zero_reach) {   /* I02 F03 */
+        filln(sh, bb_t(sh, "anl.q.zero_reach"), s->engagement_zero_reach, 0, line, sizeof line);
+        quality_line(sh, "anl-q-zero-reach", "info", BB_ROLE_INFO, line);
     }
     if (s->identity_drift) {
         filln(sh, bb_t(sh, "anl.q.drift"), s->identity_drift, 0, line, sizeof line);
@@ -542,6 +561,7 @@ static void finding_text(bb_shell *sh, anl_view *v, const bb_anl_finding *f, cha
     case BB_ANL_F_RATE_UNAVAILABLE: {
         char why[200];
         if (f->rate.state == BB_ANL_R_ZERO_DEN) fill3(bb_t(sh, "anl.reason_zero"), metric_label(sh, f->rate.den_metric), NULL, NULL, why, sizeof why);
+        else if (f->rate.state == BB_ANL_R_OVERFLOW) sfmt(why, sizeof why, "%s", bb_t(sh, "anl.reason_overflow"));
         else fill3(bb_t(sh, "anl.reason_missing"), metric_label(sh, f->rate.missing >= 0 ? f->rate.missing : f->rate.den_metric), NULL, NULL, why, sizeof why);
         fill3(bb_t(sh, k), why, NULL, NULL, body, bcap);
         break;
@@ -549,6 +569,19 @@ static void finding_text(bb_shell *sh, anl_view *v, const bb_anl_finding *f, cha
     case BB_ANL_F_IDENTITY_DRIFT: case BB_ANL_F_NO_RECORD:
         filln(sh, bb_t(sh, k), f->n1, f->n2, body, bcap);
         break;
+    case BB_ANL_F_DUPLICATE_REMOTE: {   /* I02 F04 */
+        char rid[BB_ANL_REMOTE_MAX * 4 + 16];
+        bb_fmt_path(x ? x->rec->f.remote_id : "", rid, sizeof rid);
+        num(sh, f->n1, a, sizeof a);
+        fill3(bb_t(sh, k), rid, a, NULL, body, bcap);
+        break;
+    }
+    case BB_ANL_F_EXCLUDED: {   /* I02 F05 */
+        char xk[64];
+        sfmt(xk, sizeof xk, "anl.x.%s", bb_anl_exclusion_name(f->rec ? f->rec->excluded : 0));
+        fill3(bb_t(sh, k), bb_t(sh, xk), f->rec ? f->rec->f.observed_on : "", NULL, body, bcap);
+        break;
+    }
     default: sfmt(body, bcap, "%s", bb_t(sh, k)); break;
     }
 }
@@ -1113,7 +1146,11 @@ static void picker(bb_shell *sh, anl_view *v) {
         if (v->cs[i].deleted) continue;
         sfmt(rid, sizeof rid, "anl-pick-%d", i);
         if (cui_card_begin(ui, &(cui_card_opts){ .id = rid, .width = CUI_FILL, .pad = 10, .gap = 2, .hoverable = true })) open_content(sh, v->cs[i].id);
-        cui_text(ui, v->cs[i].title, .font = sh->f_medium, .size = 13.5f, .color = bb_c(sh, BB_ROLE_TEXT), .direction = CUI_DIRECTION_AUTO);
+        {
+            char tiso[300];   /* ANL-F01 */
+            bb_fmt_user_name(v->cs[i].title, tiso, sizeof tiso);
+            cui_text(ui, tiso, .font = sh->f_medium, .size = 13.5f, .color = bb_c(sh, BB_ROLE_TEXT));
+        }
         cui_text(ui, fmt_label(sh, v->cs[i].format), .size = 12, .color = bb_c(sh, BB_ROLE_TEXT_MUTED));
         cui_card_end(ui);
         sfmt(nm, sizeof nm, "%s \xC2\xB7 %s", v->cs[i].title, fmt_label(sh, v->cs[i].format));

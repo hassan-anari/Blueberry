@@ -72,6 +72,11 @@ enum { BB_ANL_V_OK = 0, BB_ANL_V_DATE, BB_ANL_V_PERIOD_ORDER, BB_ANL_V_OBSERVED_
 /* validation of what the user entered; today < 0 skips the future check. *bad_metric (may be NULL) = metric index */
 int bb_anl_fields_check(const bb_anl_fields *f, long long today, int *bad_metric);
 
+/* I02 inclusion rule 1 (F05): a record is counted only when its provenance is the admitted one: source "manual_entry",
+ * verified_by_user true, provider_fetched false. Anything else (unverified, provider-fetched, an unknown source) is
+ * EXCLUDED from every summary, comparison and finding figure, counted and named in its own finding; never coerced. */
+enum { BB_ANL_X_NONE = 0, BB_ANL_X_UNFIT, BB_ANL_X_UNVERIFIED, BB_ANL_X_PROVIDER, BB_ANL_X_SOURCE };
+const char *bb_anl_exclusion_name(int x);  /* "unfit", "unverified", "provider_fetched", "unsupported_source" */
 typedef struct bb_anl_record {
     char id[37];
     long long rev;
@@ -83,7 +88,9 @@ typedef struct bb_anl_record {
     char content_sha256[65];
     char source[32];                         /* provenance source ("manual_entry") */
     char entered_at[32];
+    int provider_fetched;                    /* provenance.provider_fetched: 0 false, 1 true, -1 absent or not a boolean */
     int unfit;                               /* a stored member cannot be held by the editor (shown, never rewritten) */
+    int excluded;                            /* BB_ANL_X_*: why the record is never counted (0 = eligible) */
     bb_anl_fields f;
     long long d_start, d_end, d_obs, d_pub;  /* parsed dates (d_pub = -1: not provided) */
     char *data_json;                         /* owned copy of the head data (other members preserved on write) */
@@ -108,7 +115,8 @@ enum { BB_ANL_C_ENGAGEMENT = 0,   /* (likes + comments + shares + saves) / reach
        BB_ANL_C_VIEWS_PER_REACH,  /* views / reach */
        BB_ANL_C_FOLLOW_RATE,      /* follows / profile visits */
        BB_ANL_C_COUNT };
-enum { BB_ANL_R_OK = 0, BB_ANL_R_MISSING_NUM, BB_ANL_R_MISSING_DEN, BB_ANL_R_ZERO_DEN };
+enum { BB_ANL_R_OK = 0, BB_ANL_R_MISSING_NUM, BB_ANL_R_MISSING_DEN, BB_ANL_R_ZERO_DEN,
+       BB_ANL_R_OVERFLOW };   /* I02 (F06): a part or the result is outside the exact range: unavailable, never clipped */
 typedef struct bb_anl_ratio {
     int state;                   /* BB_ANL_R_* */
     long long num, den;          /* exact parts (num valid when every numerator part was provided) */
@@ -118,7 +126,8 @@ typedef struct bb_anl_ratio {
 } bb_anl_ratio;
 const char *bb_anl_calc_name(int c);    /* "engagement_rate" ... */
 int bb_anl_calc(const bb_anl_fields *f, int c, bb_anl_ratio *out);
-/* exact ppm of a / b (b > 0), round half up; -1 when b <= 0 or out of range */
+/* exact ppm of a / b (a >= 0, b > 0), round half up, computed in 128-bit integer arithmetic (portable, no floating
+ * point); -1 when b <= 0, a < 0 or the result exceeds INT64_MAX (callers report BB_ANL_R_OVERFLOW, never a value) */
 long long bb_anl_ppm(long long a, long long b);
 /* "1.90%" (percent, 2 decimals) or "2.40x" (ratio) from ppm, ASCII digits (caller localizes) */
 void bb_anl_fmt_percent(long long ppm, char *out, size_t cap);
@@ -129,6 +138,9 @@ void bb_anl_fmt_ratio(long long ppm, char *out, size_t cap);
  * (inclusive); latest = observed date, then period end, then revision, then id */
 typedef struct bb_anl_entry {
     const bb_anl_record *rec;    /* borrowed */
+    int dup_group;               /* I02 (F04): >= 0 when another content item's selected record names the same remote
+                                  * media id (the group's index); such entries are NOT counted anywhere */
+    int counted;                 /* 1 when the entry contributes to totals, medians, pooled rates and cohorts */
     char content_id[37];
     char title[256];
     char format[16];             /* ContentFormat of the content item */
@@ -136,8 +148,9 @@ typedef struct bb_anl_entry {
     int age_days;                /* observed - published; -1 when the publication date was not provided */
 } bb_anl_entry;
 typedef struct bb_anl_metric_sum {
-    int n_present, n_total;      /* entries reporting the metric / entries in the set */
-    long long sum;               /* sum of the reported values (n_present > 0) */
+    int n_present, n_total;      /* COUNTED entries reporting the metric / counted entries */
+    long long sum;               /* sum of the reported values (n_present > 0 and !overflow) */
+    int overflow;                /* the exact sum exceeds INT64_MAX: unavailable, never clipped */
     long long median_x2;         /* twice the median of the reported values (exact for even counts) */
 } bb_anl_metric_sum;
 typedef struct bb_anl_summary {
@@ -148,9 +161,18 @@ typedef struct bb_anl_summary {
     int entries;                 /* content items with a record in the range */
     int contents_without;        /* live content items with no record in the range */
     int identity_drift;          /* entries recorded against an older content revision */
+    int excluded;                /* I02 (F05): records of the scope's live content excluded by provenance or shape */
+    int dup_groups, dup_entries; /* I02 (F04): remote media ids selected for more than one content item, and those entries */
+    int counted;                 /* entries counted (entries - dup_entries) */
     bb_anl_metric_sum m[BB_ANL_M_COUNT];
-    bb_anl_ratio engagement;     /* pooled: sum of numerators / sum of reach over entries reporting every part */
+    bb_anl_ratio engagement;     /* pooled: sum of numerators / sum of reach over counted entries with a DEFINED rate */
     int engagement_n;            /* entries contributing to the pooled engagement */
+    int engagement_zero_reach;   /* I02 (F03): entries whose rate is undefined (reach 0): excluded from the pool */
+    int engagement_missing;      /* entries missing a part of the rate: excluded from the pool */
+    const bb_anl_record *recs;   /* borrowed: the records the summary was selected from (excluded-record findings) */
+    int nrec;
+    const struct bb_anl_content *cs;   /* borrowed: the scope's content rows */
+    int nc;
 } bb_anl_summary;
 /* content rows: the scope's live content items (id/title/format/head rev) */
 typedef struct bb_anl_content { char id[37], title[256], format[16]; long long rev; char sha256[65]; int deleted; } bb_anl_content;
@@ -159,7 +181,9 @@ int bb_anl_select(const bb_anl_record *recs, int nrec, const bb_anl_content *con
                   long long to, bb_anl_entry *out, bb_anl_summary *sum);
 /* cohort comparison of entries[i] on metric m: other entries of the same format with a publication date, post age
  * within BB_ANL_AGE_TOL_DAYS and the metric reported */
-enum { BB_ANL_K_OK = 0, BB_ANL_K_NO_VALUE, BB_ANL_K_NO_PUBLISHED, BB_ANL_K_SMALL, BB_ANL_K_ZERO_MEDIAN };
+enum { BB_ANL_K_OK = 0, BB_ANL_K_NO_VALUE, BB_ANL_K_NO_PUBLISHED, BB_ANL_K_SMALL, BB_ANL_K_ZERO_MEDIAN,
+       BB_ANL_K_NOT_COUNTED,     /* I02: the entry itself is not counted (duplicate remote media id) */
+       BB_ANL_K_OVERFLOW };
 typedef struct bb_anl_cohort {
     int state;                   /* BB_ANL_K_* */
     int n;                       /* comparable records */
@@ -168,6 +192,9 @@ typedef struct bb_anl_cohort {
     long long ratio_ppm;         /* value / median (state OK) */
 } bb_anl_cohort;
 int bb_anl_compare(const bb_anl_entry *entries, int n, int i, int m, bb_anl_cohort *out);
+/* I02 (F07): the cohort members of entries[i] on metric m, as entry indices in deterministic order (content id, then
+ * record id); writes at most cap, returns the member count (= out->n of bb_anl_compare) */
+int bb_anl_cohort_members(const bb_anl_entry *entries, int n, int i, int m, int *idx, int cap);
 /* median of v[0..n) (sorted copy), doubled; 0 when n == 0 */
 long long bb_anl_median_x2(const long long *v, int n);
 
@@ -179,6 +206,8 @@ enum { BB_ANL_F_ABOVE = 0,       /* metric >= 1.5x the cohort median */
        BB_ANL_F_RATE_UNAVAILABLE,/* engagement rate unavailable (missing part or zero reach) */
        BB_ANL_F_IDENTITY_DRIFT,  /* recorded against an older content revision */
        BB_ANL_F_NO_RECORD,       /* live content items without a record in the range (one finding, counted) */
+       BB_ANL_F_DUPLICATE_REMOTE,/* I02 (F04): one remote media id selected for several content items (one per group) */
+       BB_ANL_F_EXCLUDED,        /* I02 (F05): a record of the scope excluded by provenance or shape (one per record) */
        BB_ANL_F_COUNT };
 typedef struct bb_anl_finding {
     int kind;                    /* BB_ANL_F_* */
@@ -187,6 +216,7 @@ typedef struct bb_anl_finding {
     long long n1, n2;            /* numbers the sentence names */
     bb_anl_cohort cohort;
     bb_anl_ratio rate;
+    const bb_anl_record *rec;    /* BB_ANL_F_EXCLUDED: the excluded record (borrowed from the summary's records) */
 } bb_anl_finding;
 const char *bb_anl_finding_name(int kind);   /* "above_cohort" ... (i18n "anl.f.<name>") */
 /* deterministic findings on metric m (views by default in the UI); returns the count written (<= cap) */

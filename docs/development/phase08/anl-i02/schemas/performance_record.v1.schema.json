@@ -1,0 +1,349 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://blueberry.local/proposals/anl-cr-01/performance_record.v1.schema.json",
+  "title": "ANL-CR-01 blueberry.performance_record.v1 (DocumentData of a note document) - PROPOSAL, NOT ADMITTED",
+  "description": "One user-verified observation snapshot of one content item. Carried by the admitted domain.v1 DocumentData (doc_kind note); no new DocumentKind. Local-only (storage classification reason local_only) until admitted. Unknown members are preserved byte for byte. Cross-member rules a JSON Schema cannot express are listed in x-rules and enforced by storage (bb_stg_anl.c).",
+  "type": "object",
+  "required": [
+    "content_id",
+    "doc_kind",
+    "schema",
+    "body"
+  ],
+  "properties": {
+    "content_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "doc_kind": {
+      "const": "note"
+    },
+    "schema": {
+      "const": "blueberry.performance_record.v1"
+    },
+    "title": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "body": {
+      "type": "object",
+      "required": [
+        "platform",
+        "content",
+        "period",
+        "observed_on",
+        "provenance",
+        "metrics"
+      ],
+      "properties": {
+        "platform": {
+          "const": "instagram"
+        },
+        "content": {
+          "type": "object",
+          "required": [
+            "id",
+            "rev",
+            "sha256"
+          ],
+          "properties": {
+            "id": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            },
+            "rev": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "sha256": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            }
+          }
+        },
+        "period": {
+          "type": "object",
+          "required": [
+            "start",
+            "end"
+          ],
+          "properties": {
+            "start": {
+              "type": "string",
+              "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+            },
+            "end": {
+              "type": "string",
+              "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+            },
+            "inclusive": {
+              "const": true
+            }
+          }
+        },
+        "observed_on": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "publication": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "published_on": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "string",
+                  "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+                }
+              ]
+            },
+            "remote_media_id": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "string",
+                  "pattern": "^[\\x21-\\x7E]{1,128}$"
+                }
+              ]
+            },
+            "user_provided": {
+              "const": true
+            }
+          }
+        },
+        "provenance": {
+          "type": "object",
+          "required": [
+            "source",
+            "verified_by_user",
+            "provider_fetched"
+          ],
+          "properties": {
+            "source": {
+              "const": "manual_entry"
+            },
+            "verified_by_user": {
+              "const": true
+            },
+            "provider_fetched": {
+              "const": false
+            },
+            "reference": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "maxLength": 500
+            },
+            "entered_at": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        },
+        "metrics": {
+          "type": "object",
+          "properties": {
+            "views": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 1000000000000
+                }
+              ]
+            },
+            "reach": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 1000000000000
+                }
+              ]
+            },
+            "likes": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 1000000000000
+                }
+              ]
+            },
+            "comments": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 1000000000000
+                }
+              ]
+            },
+            "shares": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 1000000000000
+                }
+              ]
+            },
+            "saves": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 1000000000000
+                }
+              ]
+            },
+            "profile_visits": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 1000000000000
+                }
+              ]
+            },
+            "follows": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 1000000000000
+                }
+              ]
+            }
+          },
+          "anyOf": [
+            {
+              "required": [
+                "views"
+              ],
+              "properties": {
+                "views": {
+                  "type": "integer"
+                }
+              }
+            },
+            {
+              "required": [
+                "reach"
+              ],
+              "properties": {
+                "reach": {
+                  "type": "integer"
+                }
+              }
+            },
+            {
+              "required": [
+                "likes"
+              ],
+              "properties": {
+                "likes": {
+                  "type": "integer"
+                }
+              }
+            },
+            {
+              "required": [
+                "comments"
+              ],
+              "properties": {
+                "comments": {
+                  "type": "integer"
+                }
+              }
+            },
+            {
+              "required": [
+                "shares"
+              ],
+              "properties": {
+                "shares": {
+                  "type": "integer"
+                }
+              }
+            },
+            {
+              "required": [
+                "saves"
+              ],
+              "properties": {
+                "saves": {
+                  "type": "integer"
+                }
+              }
+            },
+            {
+              "required": [
+                "profile_visits"
+              ],
+              "properties": {
+                "profile_visits": {
+                  "type": "integer"
+                }
+              }
+            },
+            {
+              "required": [
+                "follows"
+              ],
+              "properties": {
+                "follows": {
+                  "type": "integer"
+                }
+              }
+            }
+          ]
+        }
+      }
+    }
+  },
+  "x-rules": [
+    "body.content.id == content_id (analytics_identity)",
+    "create: (body.content.rev, body.content.sha256) names a stored revision of the content item; the item is live, in this workspace and brand (analytics_identity / analytics_content_*)",
+    "update: content_id, doc_kind, schema, body.platform and body.content never change (analytics_identity_immutable); a document never changes into or out of this schema (analytics_schema_immutable)",
+    "period.start <= period.end <= observed_on; publication.published_on <= observed_on (client validation, bb_anl_fields_check)",
+    "null = not provided, never 0; an integer 0 is an observed zero",
+    "written only while the workspace link_state is local (local_only); never queued, linked or pushed"
+  ]
+}

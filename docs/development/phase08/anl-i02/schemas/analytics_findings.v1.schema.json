@@ -1,0 +1,324 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://blueberry.local/proposals/anl-cr-02/analytics_findings.v1.schema.json",
+  "title": "ANL-CR-02 blueberry.analytics_findings.v1 (interchange) - PROPOSAL, NOT ADMITTED",
+  "description": "Deterministic findings produced by ANL-03 Copy findings (bb_anl_findings_json). Never stored by the product, never sent (storage classifies a document carrying this schema as local_only). Every figure is traceable to exact record and content identities.",
+  "type": "object",
+  "required": [
+    "schema",
+    "scope",
+    "range",
+    "method",
+    "findings",
+    "not_available"
+  ],
+  "properties": {
+    "schema": {
+      "const": "blueberry.analytics_findings.v1"
+    },
+    "scope": {
+      "type": "object",
+      "required": [
+        "workspace_id",
+        "brand_id"
+      ]
+    },
+    "range": {
+      "type": "object",
+      "required": [
+        "from",
+        "to",
+        "inclusive",
+        "selection"
+      ],
+      "properties": {
+        "from": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "to": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "inclusive": {
+          "const": true
+        }
+      }
+    },
+    "method": {
+      "type": "object",
+      "required": [
+        "metric",
+        "cohort",
+        "age_tolerance_days",
+        "min_cohort",
+        "above_ratio",
+        "below_ratio",
+        "engagement_rate",
+        "missing",
+        "data_source",
+        "caveat",
+        "inclusion"
+      ],
+      "properties": {
+        "inclusion": {
+          "type": "object",
+          "required": [
+            "provenance",
+            "remote_media_id",
+            "engagement_pool",
+            "arithmetic",
+            "entries",
+            "counted",
+            "duplicate_entries",
+            "excluded_records",
+            "engagement_pooled",
+            "engagement_zero_reach",
+            "engagement_missing_part"
+          ]
+        }
+      }
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "kind",
+          "caveat"
+        ],
+        "properties": {
+          "kind": {
+            "enum": [
+              "above_cohort",
+              "below_cohort",
+              "small_cohort",
+              "no_published",
+              "rate_unavailable",
+              "identity_drift",
+              "no_record",
+              "duplicate_remote_media",
+              "excluded_record"
+            ]
+          },
+          "caveat": {
+            "const": "observational; not a causal conclusion"
+          },
+          "comparison": {
+            "type": "object",
+            "required": [
+              "metric",
+              "value",
+              "cohort_n",
+              "cohort_median",
+              "ratio"
+            ],
+            "properties": {
+              "cohort_median": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "ratio": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "cohort_members": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "content_id",
+                    "content_recorded_rev",
+                    "content_recorded_sha256",
+                    "content_head_rev",
+                    "record_id",
+                    "record_rev",
+                    "record_sha256",
+                    "post_age_days"
+                  ],
+                  "properties": {
+                    "content_id": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                    },
+                    "content_recorded_rev": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "content_recorded_sha256": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{64}$"
+                    },
+                    "content_head_rev": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "record_id": {
+                      "type": "string"
+                    },
+                    "record_rev": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "record_sha256": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{64}$"
+                    },
+                    "value": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
+                    "post_age_days": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "members": {
+            "type": "array",
+            "minItems": 2,
+            "items": {
+              "type": "object",
+              "required": [
+                "content_id",
+                "content_recorded_rev",
+                "content_recorded_sha256",
+                "content_head_rev",
+                "record_id",
+                "record_rev",
+                "record_sha256",
+                "post_age_days"
+              ],
+              "properties": {
+                "content_id": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                },
+                "content_recorded_rev": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "content_recorded_sha256": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{64}$"
+                },
+                "content_head_rev": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "record_id": {
+                  "type": "string"
+                },
+                "record_rev": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "record_sha256": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{64}$"
+                },
+                "value": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "post_age_days": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                }
+              }
+            }
+          },
+          "reason": {
+            "enum": [
+              "unfit",
+              "unverified",
+              "provider_fetched",
+              "unsupported_source"
+            ]
+          }
+        },
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "kind": {
+                  "enum": [
+                    "above_cohort",
+                    "below_cohort"
+                  ]
+                }
+              }
+            },
+            "then": {
+              "required": [
+                "content",
+                "record",
+                "comparison"
+              ],
+              "properties": {
+                "comparison": {
+                  "required": [
+                    "cohort_members"
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "kind": {
+                  "const": "duplicate_remote_media"
+                }
+              }
+            },
+            "then": {
+              "required": [
+                "remote_media_id",
+                "members",
+                "treatment"
+              ]
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "kind": {
+                  "const": "excluded_record"
+                }
+              }
+            },
+            "then": {
+              "required": [
+                "record",
+                "reason",
+                "treatment"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "not_available": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  }
+}

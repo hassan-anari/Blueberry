@@ -39200,6 +39200,1369 @@
 "name": "op-asr-transcribe-request-pinned-invalid.json#long_schema",
 "schema": "native/engine.v1.json#/$defs/EngineRequest",
 "valid": false
+},
+{
+"doc": {
+"core_api": {
+"max": 1,
+"min": 1
+},
+"license": "MIT",
+"module_abi": 1,
+"module_id": "bb.director",
+"optional_packages": [
+{
+"package_id": "bb.director.assets.core",
+"purpose": "assets"
+}
+],
+"provides": [
+{
+"features": [],
+"id": "director@1",
+"operations": [
+"validate_scene",
+"render_preview",
+"export_shot_list"
+],
+"table_abi": 1,
+"table_min_size": 32
+},
+{
+"features": [
+"frame_info"
+],
+"id": "director_view@1",
+"operations": [],
+"table_abi": 1,
+"table_min_size": 72
+}
+],
+"requires": [],
+"schema": "blueberry.engine_manifest.v1",
+"threading": {
+"max_concurrent_jobs": 2,
+"uses_gpu": true
+},
+"version": "0.8.2"
+},
+"name": "manifest-director-view-a1.json",
+"schema": "native/engine.v1.json#/$defs/EngineManifest",
+"valid": true
+},
+{
+"doc": {
+"core_api": {
+"max": 1,
+"min": 1
+},
+"license": "MIT",
+"module_abi": 1,
+"module_id": "bb.director",
+"optional_packages": [
+{
+"package_id": "bb.director.assets.core",
+"purpose": "assets"
+}
+],
+"provides": [
+{
+"features": [],
+"id": "director@1",
+"operations": [
+"validate_scene",
+"render_preview",
+"export_shot_list"
+],
+"table_abi": 1,
+"table_min_size": 32
+},
+{
+"features": [
+"frame_info"
+],
+"id": "director_view@1",
+"operations": [],
+"table_abi": 1,
+"table_min_size": 72
+}
+],
+"requires": [],
+"threading": {
+"max_concurrent_jobs": 2,
+"uses_gpu": true
+},
+"version": "0.8.2"
+},
+"name": "manifest-director-view-a1.json#drop_schema",
+"schema": "native/engine.v1.json#/$defs/EngineManifest",
+"valid": false
+},
+{
+"doc": {
+"core_api": {
+"max": 1,
+"min": 1
+},
+"license": null,
+"module_abi": 1,
+"module_id": "bb.director",
+"optional_packages": [
+{
+"package_id": "bb.director.assets.core",
+"purpose": "assets"
+}
+],
+"provides": [
+{
+"features": [],
+"id": "director@1",
+"operations": [
+"validate_scene",
+"render_preview",
+"export_shot_list"
+],
+"table_abi": 1,
+"table_min_size": 32
+},
+{
+"features": [
+"frame_info"
+],
+"id": "director_view@1",
+"operations": [],
+"table_abi": 1,
+"table_min_size": 72
+}
+],
+"requires": [],
+"schema": "blueberry.engine_manifest.v1",
+"threading": {
+"max_concurrent_jobs": 2,
+"uses_gpu": true
+},
+"version": "0.8.2"
+},
+"name": "manifest-director-view-a1.json#retype_license",
+"schema": "native/engine.v1.json#/$defs/EngineManifest",
+"valid": false
+},
+{
+"doc": {
+"core_api": {
+"max": 1,
+"min": 1
+},
+"license": "MIT",
+"module_abi": 1,
+"module_id": "bb.director",
+"optional_packages": [
+{
+"package_id": "bb.director.assets.core",
+"purpose": "assets"
+}
+],
+"provides": [
+{
+"features": [],
+"id": "director@1",
+"operations": [
+"validate_scene",
+"render_preview",
+"export_shot_list"
+],
+"table_abi": 1,
+"table_min_size": 32
+},
+{
+"features": [
+"frame_info"
+],
+"id": "director_view@1",
+"operations": [],
+"table_abi": 1,
+"table_min_size": 72
+}
+],
+"requires": [],
+"schema": "blueberry.engine_manifest.v1",
+"threading": {
+"max_concurrent_jobs": 2,
+"uses_gpu": true
+},
+"version": "0.8.2",
+"zz_unknown_member": 1
+},
+"name": "manifest-director-view-a1.json#add_unknown",
+"schema": "native/engine.v1.json#/$defs/EngineManifest",
+"valid": false
+},
+{
+"doc": {
+"core_api": {
+"max": 1
+},
+"license": "MIT",
+"module_abi": 1,
+"module_id": "bb.director",
+"optional_packages": [
+{
+"package_id": "bb.director.assets.core",
+"purpose": "assets"
+}
+],
+"provides": [
+{
+"features": [],
+"id": "director@1",
+"operations": [
+"validate_scene",
+"render_preview",
+"export_shot_list"
+],
+"table_abi": 1,
+"table_min_size": 32
+},
+{
+"features": [
+"frame_info"
+],
+"id": "director_view@1",
+"operations": [],
+"table_abi": 1,
+"table_min_size": 72
+}
+],
+"requires": [],
+"schema": "blueberry.engine_manifest.v1",
+"threading": {
+"max_concurrent_jobs": 2,
+"uses_gpu": true
+},
+"version": "0.8.2"
+},
+"name": "manifest-director-view-a1.json#drop_core_api_inner",
+"schema": "native/engine.v1.json#/$defs/EngineManifest",
+"valid": false
+},
+{
+"doc": {
+"core_api": {
+"max": 1,
+"min": 1
+},
+"license": "MIT",
+"module_abi": 1,
+"module_id": "bb.director",
+"optional_packages": [
+{
+"package_id": "bb.director.assets.core",
+"purpose": "assets"
+}
+],
+"provides": [
+{
+"features": [],
+"id": "director@1",
+"operations": [
+"validate_scene",
+"render_preview",
+"export_shot_list"
+],
+"table_abi": 1,
+"table_min_size": 32
+},
+{
+"features": [
+"frame_info"
+],
+"id": "director_view@1",
+"operations": [],
+"table_abi": 1,
+"table_min_size": 72
+}
+],
+"requires": [],
+"schema": "blueberry.engine_manifest.v1xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+"threading": {
+"max_concurrent_jobs": 2,
+"uses_gpu": true
+},
+"version": "0.8.2"
+},
+"name": "manifest-director-view-a1.json#long_schema",
+"schema": "native/engine.v1.json#/$defs/EngineManifest",
+"valid": false
+},
+{
+"doc": {
+"core_api": {
+"max": 1,
+"min": 1
+},
+"license": "MIT",
+"module_abi": 1,
+"module_id": "bb.director",
+"optional_packages": [
+{
+"package_id": "bb.director.assets.core",
+"purpose": "assets"
+}
+],
+"provides": [
+{
+"features": [],
+"id": "director@1",
+"operations": [
+"validate_scene",
+"render_preview",
+"export_shot_list"
+],
+"table_abi": 1,
+"table_min_size": 32
+},
+{
+"features": [],
+"id": "director_view@1",
+"operations": [],
+"table_abi": 1,
+"table_min_size": 64
+}
+],
+"requires": [],
+"schema": "blueberry.engine_manifest.v1",
+"threading": {
+"max_concurrent_jobs": 2,
+"uses_gpu": true
+},
+"version": "0.8.2"
+},
+"name": "manifest-director-view-base.json",
+"schema": "native/engine.v1.json#/$defs/EngineManifest",
+"valid": true
+},
+{
+"doc": {
+"core_api": {
+"max": 1,
+"min": 1
+},
+"license": "MIT",
+"module_abi": 1,
+"module_id": "bb.director",
+"optional_packages": [
+{
+"package_id": "bb.director.assets.core",
+"purpose": "assets"
+}
+],
+"provides": [
+{
+"features": [],
+"id": "director@1",
+"operations": [
+"validate_scene",
+"render_preview",
+"export_shot_list"
+],
+"table_abi": 1,
+"table_min_size": 32
+},
+{
+"features": [],
+"id": "director_view@1",
+"operations": [],
+"table_abi": 1,
+"table_min_size": 64
+}
+],
+"requires": [],
+"threading": {
+"max_concurrent_jobs": 2,
+"uses_gpu": true
+},
+"version": "0.8.2"
+},
+"name": "manifest-director-view-base.json#drop_schema",
+"schema": "native/engine.v1.json#/$defs/EngineManifest",
+"valid": false
+},
+{
+"doc": {
+"core_api": {
+"max": 1,
+"min": 1
+},
+"license": null,
+"module_abi": 1,
+"module_id": "bb.director",
+"optional_packages": [
+{
+"package_id": "bb.director.assets.core",
+"purpose": "assets"
+}
+],
+"provides": [
+{
+"features": [],
+"id": "director@1",
+"operations": [
+"validate_scene",
+"render_preview",
+"export_shot_list"
+],
+"table_abi": 1,
+"table_min_size": 32
+},
+{
+"features": [],
+"id": "director_view@1",
+"operations": [],
+"table_abi": 1,
+"table_min_size": 64
+}
+],
+"requires": [],
+"schema": "blueberry.engine_manifest.v1",
+"threading": {
+"max_concurrent_jobs": 2,
+"uses_gpu": true
+},
+"version": "0.8.2"
+},
+"name": "manifest-director-view-base.json#retype_license",
+"schema": "native/engine.v1.json#/$defs/EngineManifest",
+"valid": false
+},
+{
+"doc": {
+"core_api": {
+"max": 1,
+"min": 1
+},
+"license": "MIT",
+"module_abi": 1,
+"module_id": "bb.director",
+"optional_packages": [
+{
+"package_id": "bb.director.assets.core",
+"purpose": "assets"
+}
+],
+"provides": [
+{
+"features": [],
+"id": "director@1",
+"operations": [
+"validate_scene",
+"render_preview",
+"export_shot_list"
+],
+"table_abi": 1,
+"table_min_size": 32
+},
+{
+"features": [],
+"id": "director_view@1",
+"operations": [],
+"table_abi": 1,
+"table_min_size": 64
+}
+],
+"requires": [],
+"schema": "blueberry.engine_manifest.v1",
+"threading": {
+"max_concurrent_jobs": 2,
+"uses_gpu": true
+},
+"version": "0.8.2",
+"zz_unknown_member": 1
+},
+"name": "manifest-director-view-base.json#add_unknown",
+"schema": "native/engine.v1.json#/$defs/EngineManifest",
+"valid": false
+},
+{
+"doc": {
+"core_api": {
+"max": 1
+},
+"license": "MIT",
+"module_abi": 1,
+"module_id": "bb.director",
+"optional_packages": [
+{
+"package_id": "bb.director.assets.core",
+"purpose": "assets"
+}
+],
+"provides": [
+{
+"features": [],
+"id": "director@1",
+"operations": [
+"validate_scene",
+"render_preview",
+"export_shot_list"
+],
+"table_abi": 1,
+"table_min_size": 32
+},
+{
+"features": [],
+"id": "director_view@1",
+"operations": [],
+"table_abi": 1,
+"table_min_size": 64
+}
+],
+"requires": [],
+"schema": "blueberry.engine_manifest.v1",
+"threading": {
+"max_concurrent_jobs": 2,
+"uses_gpu": true
+},
+"version": "0.8.2"
+},
+"name": "manifest-director-view-base.json#drop_core_api_inner",
+"schema": "native/engine.v1.json#/$defs/EngineManifest",
+"valid": false
+},
+{
+"doc": {
+"core_api": {
+"max": 1,
+"min": 1
+},
+"license": "MIT",
+"module_abi": 1,
+"module_id": "bb.director",
+"optional_packages": [
+{
+"package_id": "bb.director.assets.core",
+"purpose": "assets"
+}
+],
+"provides": [
+{
+"features": [],
+"id": "director@1",
+"operations": [
+"validate_scene",
+"render_preview",
+"export_shot_list"
+],
+"table_abi": 1,
+"table_min_size": 32
+},
+{
+"features": [],
+"id": "director_view@1",
+"operations": [],
+"table_abi": 1,
+"table_min_size": 64
+}
+],
+"requires": [],
+"schema": "blueberry.engine_manifest.v1xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+"threading": {
+"max_concurrent_jobs": 2,
+"uses_gpu": true
+},
+"version": "0.8.2"
+},
+"name": "manifest-director-view-base.json#long_schema",
+"schema": "native/engine.v1.json#/$defs/EngineManifest",
+"valid": false
+},
+{
+"doc": {
+"core_api": {
+"max": 1,
+"min": 1
+},
+"license": "MIT",
+"module_abi": 1,
+"module_id": "bb.director",
+"optional_packages": [
+{
+"package_id": "bb.director.assets.core",
+"purpose": "assets"
+}
+],
+"provides": [
+{
+"features": [],
+"id": "director@1",
+"operations": [
+"validate_scene",
+"render_preview",
+"export_shot_list"
+],
+"table_abi": 1,
+"table_min_size": 32
+},
+{
+"features": [],
+"id": "director_view@1",
+"operations": [],
+"table_abi": 1,
+"table_min_size": 72
+}
+],
+"requires": [],
+"schema": "blueberry.engine_manifest.v1",
+"threading": {
+"max_concurrent_jobs": 2,
+"uses_gpu": true
+},
+"version": "0.8.2"
+},
+"name": "manifest-director-view-a1-no-feature-invalid.json",
+"schema": "native/engine.v1.json#/$defs/EngineManifest",
+"valid": true
+},
+{
+"doc": {
+"core_api": {
+"max": 1,
+"min": 1
+},
+"license": "MIT",
+"module_abi": 1,
+"module_id": "bb.director",
+"optional_packages": [
+{
+"package_id": "bb.director.assets.core",
+"purpose": "assets"
+}
+],
+"provides": [
+{
+"features": [],
+"id": "director@1",
+"operations": [
+"validate_scene",
+"render_preview",
+"export_shot_list"
+],
+"table_abi": 1,
+"table_min_size": 32
+},
+{
+"features": [],
+"id": "director_view@1",
+"operations": [],
+"table_abi": 1,
+"table_min_size": 72
+}
+],
+"requires": [],
+"threading": {
+"max_concurrent_jobs": 2,
+"uses_gpu": true
+},
+"version": "0.8.2"
+},
+"name": "manifest-director-view-a1-no-feature-invalid.json#drop_schema",
+"schema": "native/engine.v1.json#/$defs/EngineManifest",
+"valid": false
+},
+{
+"doc": {
+"core_api": {
+"max": 1,
+"min": 1
+},
+"license": null,
+"module_abi": 1,
+"module_id": "bb.director",
+"optional_packages": [
+{
+"package_id": "bb.director.assets.core",
+"purpose": "assets"
+}
+],
+"provides": [
+{
+"features": [],
+"id": "director@1",
+"operations": [
+"validate_scene",
+"render_preview",
+"export_shot_list"
+],
+"table_abi": 1,
+"table_min_size": 32
+},
+{
+"features": [],
+"id": "director_view@1",
+"operations": [],
+"table_abi": 1,
+"table_min_size": 72
+}
+],
+"requires": [],
+"schema": "blueberry.engine_manifest.v1",
+"threading": {
+"max_concurrent_jobs": 2,
+"uses_gpu": true
+},
+"version": "0.8.2"
+},
+"name": "manifest-director-view-a1-no-feature-invalid.json#retype_license",
+"schema": "native/engine.v1.json#/$defs/EngineManifest",
+"valid": false
+},
+{
+"doc": {
+"core_api": {
+"max": 1,
+"min": 1
+},
+"license": "MIT",
+"module_abi": 1,
+"module_id": "bb.director",
+"optional_packages": [
+{
+"package_id": "bb.director.assets.core",
+"purpose": "assets"
+}
+],
+"provides": [
+{
+"features": [],
+"id": "director@1",
+"operations": [
+"validate_scene",
+"render_preview",
+"export_shot_list"
+],
+"table_abi": 1,
+"table_min_size": 32
+},
+{
+"features": [],
+"id": "director_view@1",
+"operations": [],
+"table_abi": 1,
+"table_min_size": 72
+}
+],
+"requires": [],
+"schema": "blueberry.engine_manifest.v1",
+"threading": {
+"max_concurrent_jobs": 2,
+"uses_gpu": true
+},
+"version": "0.8.2",
+"zz_unknown_member": 1
+},
+"name": "manifest-director-view-a1-no-feature-invalid.json#add_unknown",
+"schema": "native/engine.v1.json#/$defs/EngineManifest",
+"valid": false
+},
+{
+"doc": {
+"core_api": {
+"max": 1
+},
+"license": "MIT",
+"module_abi": 1,
+"module_id": "bb.director",
+"optional_packages": [
+{
+"package_id": "bb.director.assets.core",
+"purpose": "assets"
+}
+],
+"provides": [
+{
+"features": [],
+"id": "director@1",
+"operations": [
+"validate_scene",
+"render_preview",
+"export_shot_list"
+],
+"table_abi": 1,
+"table_min_size": 32
+},
+{
+"features": [],
+"id": "director_view@1",
+"operations": [],
+"table_abi": 1,
+"table_min_size": 72
+}
+],
+"requires": [],
+"schema": "blueberry.engine_manifest.v1",
+"threading": {
+"max_concurrent_jobs": 2,
+"uses_gpu": true
+},
+"version": "0.8.2"
+},
+"name": "manifest-director-view-a1-no-feature-invalid.json#drop_core_api_inner",
+"schema": "native/engine.v1.json#/$defs/EngineManifest",
+"valid": false
+},
+{
+"doc": {
+"core_api": {
+"max": 1,
+"min": 1
+},
+"license": "MIT",
+"module_abi": 1,
+"module_id": "bb.director",
+"optional_packages": [
+{
+"package_id": "bb.director.assets.core",
+"purpose": "assets"
+}
+],
+"provides": [
+{
+"features": [],
+"id": "director@1",
+"operations": [
+"validate_scene",
+"render_preview",
+"export_shot_list"
+],
+"table_abi": 1,
+"table_min_size": 32
+},
+{
+"features": [],
+"id": "director_view@1",
+"operations": [],
+"table_abi": 1,
+"table_min_size": 72
+}
+],
+"requires": [],
+"schema": "blueberry.engine_manifest.v1xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+"threading": {
+"max_concurrent_jobs": 2,
+"uses_gpu": true
+},
+"version": "0.8.2"
+},
+"name": "manifest-director-view-a1-no-feature-invalid.json#long_schema",
+"schema": "native/engine.v1.json#/$defs/EngineManifest",
+"valid": false
+},
+{
+"doc": {
+"core_api": {
+"max": 1,
+"min": 1
+},
+"license": "MIT",
+"module_abi": 1,
+"module_id": "bb.director",
+"optional_packages": [
+{
+"package_id": "bb.director.assets.core",
+"purpose": "assets"
+}
+],
+"provides": [
+{
+"features": [],
+"id": "director@1",
+"operations": [
+"validate_scene",
+"render_preview",
+"export_shot_list"
+],
+"table_abi": 1,
+"table_min_size": 32
+},
+{
+"features": [
+"frame_info"
+],
+"id": "director_view@1",
+"operations": [],
+"table_abi": 1,
+"table_min_size": 64
+}
+],
+"requires": [],
+"schema": "blueberry.engine_manifest.v1",
+"threading": {
+"max_concurrent_jobs": 2,
+"uses_gpu": true
+},
+"version": "0.8.2"
+},
+"name": "manifest-director-view-feature-base-size-invalid.json",
+"schema": "native/engine.v1.json#/$defs/EngineManifest",
+"valid": true
+},
+{
+"doc": {
+"core_api": {
+"max": 1,
+"min": 1
+},
+"license": "MIT",
+"module_abi": 1,
+"module_id": "bb.director",
+"optional_packages": [
+{
+"package_id": "bb.director.assets.core",
+"purpose": "assets"
+}
+],
+"provides": [
+{
+"features": [],
+"id": "director@1",
+"operations": [
+"validate_scene",
+"render_preview",
+"export_shot_list"
+],
+"table_abi": 1,
+"table_min_size": 32
+},
+{
+"features": [
+"frame_info"
+],
+"id": "director_view@1",
+"operations": [],
+"table_abi": 1,
+"table_min_size": 64
+}
+],
+"requires": [],
+"threading": {
+"max_concurrent_jobs": 2,
+"uses_gpu": true
+},
+"version": "0.8.2"
+},
+"name": "manifest-director-view-feature-base-size-invalid.json#drop_schema",
+"schema": "native/engine.v1.json#/$defs/EngineManifest",
+"valid": false
+},
+{
+"doc": {
+"core_api": {
+"max": 1,
+"min": 1
+},
+"license": null,
+"module_abi": 1,
+"module_id": "bb.director",
+"optional_packages": [
+{
+"package_id": "bb.director.assets.core",
+"purpose": "assets"
+}
+],
+"provides": [
+{
+"features": [],
+"id": "director@1",
+"operations": [
+"validate_scene",
+"render_preview",
+"export_shot_list"
+],
+"table_abi": 1,
+"table_min_size": 32
+},
+{
+"features": [
+"frame_info"
+],
+"id": "director_view@1",
+"operations": [],
+"table_abi": 1,
+"table_min_size": 64
+}
+],
+"requires": [],
+"schema": "blueberry.engine_manifest.v1",
+"threading": {
+"max_concurrent_jobs": 2,
+"uses_gpu": true
+},
+"version": "0.8.2"
+},
+"name": "manifest-director-view-feature-base-size-invalid.json#retype_license",
+"schema": "native/engine.v1.json#/$defs/EngineManifest",
+"valid": false
+},
+{
+"doc": {
+"core_api": {
+"max": 1,
+"min": 1
+},
+"license": "MIT",
+"module_abi": 1,
+"module_id": "bb.director",
+"optional_packages": [
+{
+"package_id": "bb.director.assets.core",
+"purpose": "assets"
+}
+],
+"provides": [
+{
+"features": [],
+"id": "director@1",
+"operations": [
+"validate_scene",
+"render_preview",
+"export_shot_list"
+],
+"table_abi": 1,
+"table_min_size": 32
+},
+{
+"features": [
+"frame_info"
+],
+"id": "director_view@1",
+"operations": [],
+"table_abi": 1,
+"table_min_size": 64
+}
+],
+"requires": [],
+"schema": "blueberry.engine_manifest.v1",
+"threading": {
+"max_concurrent_jobs": 2,
+"uses_gpu": true
+},
+"version": "0.8.2",
+"zz_unknown_member": 1
+},
+"name": "manifest-director-view-feature-base-size-invalid.json#add_unknown",
+"schema": "native/engine.v1.json#/$defs/EngineManifest",
+"valid": false
+},
+{
+"doc": {
+"core_api": {
+"max": 1
+},
+"license": "MIT",
+"module_abi": 1,
+"module_id": "bb.director",
+"optional_packages": [
+{
+"package_id": "bb.director.assets.core",
+"purpose": "assets"
+}
+],
+"provides": [
+{
+"features": [],
+"id": "director@1",
+"operations": [
+"validate_scene",
+"render_preview",
+"export_shot_list"
+],
+"table_abi": 1,
+"table_min_size": 32
+},
+{
+"features": [
+"frame_info"
+],
+"id": "director_view@1",
+"operations": [],
+"table_abi": 1,
+"table_min_size": 64
+}
+],
+"requires": [],
+"schema": "blueberry.engine_manifest.v1",
+"threading": {
+"max_concurrent_jobs": 2,
+"uses_gpu": true
+},
+"version": "0.8.2"
+},
+"name": "manifest-director-view-feature-base-size-invalid.json#drop_core_api_inner",
+"schema": "native/engine.v1.json#/$defs/EngineManifest",
+"valid": false
+},
+{
+"doc": {
+"core_api": {
+"max": 1,
+"min": 1
+},
+"license": "MIT",
+"module_abi": 1,
+"module_id": "bb.director",
+"optional_packages": [
+{
+"package_id": "bb.director.assets.core",
+"purpose": "assets"
+}
+],
+"provides": [
+{
+"features": [],
+"id": "director@1",
+"operations": [
+"validate_scene",
+"render_preview",
+"export_shot_list"
+],
+"table_abi": 1,
+"table_min_size": 32
+},
+{
+"features": [
+"frame_info"
+],
+"id": "director_view@1",
+"operations": [],
+"table_abi": 1,
+"table_min_size": 64
+}
+],
+"requires": [],
+"schema": "blueberry.engine_manifest.v1xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+"threading": {
+"max_concurrent_jobs": 2,
+"uses_gpu": true
+},
+"version": "0.8.2"
+},
+"name": "manifest-director-view-feature-base-size-invalid.json#long_schema",
+"schema": "native/engine.v1.json#/$defs/EngineManifest",
+"valid": false
+},
+{
+"doc": {
+"core_api": {
+"max": 1,
+"min": 1
+},
+"license": "MIT",
+"module_abi": 1,
+"module_id": "bb.director",
+"optional_packages": [
+{
+"package_id": "bb.director.assets.core",
+"purpose": "assets"
+}
+],
+"provides": [
+{
+"features": [],
+"id": "director_view@1",
+"operations": [],
+"table_abi": 1,
+"table_min_size": 64
+}
+],
+"requires": [],
+"schema": "blueberry.engine_manifest.v1",
+"threading": {
+"max_concurrent_jobs": 2,
+"uses_gpu": true
+},
+"version": "0.8.2"
+},
+"name": "manifest-director-view-without-director-invalid.json",
+"schema": "native/engine.v1.json#/$defs/EngineManifest",
+"valid": true
+},
+{
+"doc": {
+"core_api": {
+"max": 1,
+"min": 1
+},
+"license": "MIT",
+"module_abi": 1,
+"module_id": "bb.director",
+"optional_packages": [
+{
+"package_id": "bb.director.assets.core",
+"purpose": "assets"
+}
+],
+"provides": [
+{
+"features": [],
+"id": "director_view@1",
+"operations": [],
+"table_abi": 1,
+"table_min_size": 64
+}
+],
+"requires": [],
+"threading": {
+"max_concurrent_jobs": 2,
+"uses_gpu": true
+},
+"version": "0.8.2"
+},
+"name": "manifest-director-view-without-director-invalid.json#drop_schema",
+"schema": "native/engine.v1.json#/$defs/EngineManifest",
+"valid": false
+},
+{
+"doc": {
+"core_api": {
+"max": 1,
+"min": 1
+},
+"license": null,
+"module_abi": 1,
+"module_id": "bb.director",
+"optional_packages": [
+{
+"package_id": "bb.director.assets.core",
+"purpose": "assets"
+}
+],
+"provides": [
+{
+"features": [],
+"id": "director_view@1",
+"operations": [],
+"table_abi": 1,
+"table_min_size": 64
+}
+],
+"requires": [],
+"schema": "blueberry.engine_manifest.v1",
+"threading": {
+"max_concurrent_jobs": 2,
+"uses_gpu": true
+},
+"version": "0.8.2"
+},
+"name": "manifest-director-view-without-director-invalid.json#retype_license",
+"schema": "native/engine.v1.json#/$defs/EngineManifest",
+"valid": false
+},
+{
+"doc": {
+"core_api": {
+"max": 1,
+"min": 1
+},
+"license": "MIT",
+"module_abi": 1,
+"module_id": "bb.director",
+"optional_packages": [
+{
+"package_id": "bb.director.assets.core",
+"purpose": "assets"
+}
+],
+"provides": [
+{
+"features": [],
+"id": "director_view@1",
+"operations": [],
+"table_abi": 1,
+"table_min_size": 64
+}
+],
+"requires": [],
+"schema": "blueberry.engine_manifest.v1",
+"threading": {
+"max_concurrent_jobs": 2,
+"uses_gpu": true
+},
+"version": "0.8.2",
+"zz_unknown_member": 1
+},
+"name": "manifest-director-view-without-director-invalid.json#add_unknown",
+"schema": "native/engine.v1.json#/$defs/EngineManifest",
+"valid": false
+},
+{
+"doc": {
+"core_api": {
+"max": 1
+},
+"license": "MIT",
+"module_abi": 1,
+"module_id": "bb.director",
+"optional_packages": [
+{
+"package_id": "bb.director.assets.core",
+"purpose": "assets"
+}
+],
+"provides": [
+{
+"features": [],
+"id": "director_view@1",
+"operations": [],
+"table_abi": 1,
+"table_min_size": 64
+}
+],
+"requires": [],
+"schema": "blueberry.engine_manifest.v1",
+"threading": {
+"max_concurrent_jobs": 2,
+"uses_gpu": true
+},
+"version": "0.8.2"
+},
+"name": "manifest-director-view-without-director-invalid.json#drop_core_api_inner",
+"schema": "native/engine.v1.json#/$defs/EngineManifest",
+"valid": false
+},
+{
+"doc": {
+"core_api": {
+"max": 1,
+"min": 1
+},
+"license": "MIT",
+"module_abi": 1,
+"module_id": "bb.director",
+"optional_packages": [
+{
+"package_id": "bb.director.assets.core",
+"purpose": "assets"
+}
+],
+"provides": [
+{
+"features": [],
+"id": "director_view@1",
+"operations": [],
+"table_abi": 1,
+"table_min_size": 64
+}
+],
+"requires": [],
+"schema": "blueberry.engine_manifest.v1xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+"threading": {
+"max_concurrent_jobs": 2,
+"uses_gpu": true
+},
+"version": "0.8.2"
+},
+"name": "manifest-director-view-without-director-invalid.json#long_schema",
+"schema": "native/engine.v1.json#/$defs/EngineManifest",
+"valid": false
 }
 ],
 "regex": [

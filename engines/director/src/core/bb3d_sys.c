@@ -24,6 +24,9 @@
 static struct { unsigned seq; bb3d_vfs_read_fn fn; void *ctx; } g_vfs[VFS_MAX];
 static unsigned g_vfs_seq;
 static pthread_mutex_t g_vfs_mu = PTHREAD_MUTEX_INITIALIZER;
+/* module unload (FreeLibrary): a statically linked winpthreads mutex owns Win32 objects that outlive the image unless it
+ * is destroyed; reset to the static initializer so a later load starts clean (PH05-DS-I01, L005) */
+void bb3d_sys_unload(void) { pthread_mutex_destroy(&g_vfs_mu); { pthread_mutex_t z = PTHREAD_MUTEX_INITIALIZER; g_vfs_mu = z; } }
 int bb3d_vfs_is_path(const char *path) { return path && !strncmp(path, BB3D_VFS_PREFIX, sizeof BB3D_VFS_PREFIX - 1); }
 int bb3d_vfs_mount(bb3d_vfs_read_fn fn, void *ctx, char *root, size_t cap) {
     int i, r = -1;
@@ -147,16 +150,9 @@ int bb3d_mkdir1(const char *path) {
     return path && !mkdir(path, 0755) ? 0 : -1;
 #endif
 }
-void *bb3d_dl_open(const char *path) {
-#ifdef _WIN32
-    wchar_t *wp = bb3d_utf8_to_wide(path); HMODULE h;
-    if (!wp) return NULL;
-    h = LoadLibraryExW(wp, NULL, LOAD_WITH_ALTERED_SEARCH_PATH);
-    free(wp); return (void *)h;
-#else
-    return NULL;   /* POSIX callers use dlopen directly (byte paths) */
-#endif
-}
+/* PH05-M-GPU01: bb3d_dl_open (LoadLibraryExW with LOAD_WITH_ALTERED_SEARCH_PATH) was removed from the engine; the GPU
+ * backend is mapped only by the host through a verified runtime lease (dir_gpu_rt.c). Test harnesses that load test doubles
+ * by path use tests/dir_testdl.c. */
 
 char *bb3d_read_file(const char *path, size_t *len, size_t max_bytes) {
     FILE *f; long n; char *buf; size_t vn;

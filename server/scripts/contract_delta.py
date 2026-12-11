@@ -21,6 +21,13 @@ import pathlib
 import subprocess
 import sys
 
+# BB-PRODUCT-ADMISSION02/03 (Draft PR #115): the pin file above also lists, by exact SHA-256, the native 1.6.0 delta
+# (owner-approved on Issue #79, comment 7616874958, item 1) and the shared transcript contract files (direction approved,
+# item 3; formal admission conditional on the independent review of the B-1 closure); see
+# docs/development/phase03/contracts/native-1.6.0/CONTRACT_DELTA_1_6_0.md section 10. This comment sits apart from the
+# Agent 1.1.0 change of this script (PR #116: CANDIDATE_PIN) so that both merge without a conflict here; the coordinated
+# order is docs/development/phase03/contracts/native-1.6.0/AGENT_PIN_TRANSITION.md.
+
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 PIN = ROOT / "docs/development/phase03/agents/F-BACKEND/CONTRACT_DELTA_P1_P2.sha256"
 CANDIDATE_PIN = ROOT / "docs/development/phase04/agent-bridge/contract/CONTRACT_DELTA_AGENT_1_1_0.sha256"

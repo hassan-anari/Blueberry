@@ -3,6 +3,9 @@
 Task PH04-DISC-I01 (engineering). Branch `phase04/discovery-i01`, Draft PR to `phase03/integration`.
 Do not merge, promote, deploy, activate a provider or admit a public contract.
 
+Resume (2026-12-11): every item below is implemented and verified on `d623304d` (CI run 48791527692); the
+UIA-interaction window test, rollback cases and the interface delta were completed in the resume. See HANDOFF.md.
+
 ## Base
 
 `phase03/integration` @ `d64b27b4919062ade047cfb8a4f85ea6c2b34fd3` (2026-12-11 14:20 +0330): newest promotion record on the
@@ -70,6 +73,10 @@ the server or the Agent tool catalogue.
 - `tests/storage/test_storage_research.c`: persistence, workspace isolation, brand isolation, source identity,
   exact-base conflicts, missing data, restart recovery (close/reopen, crash point between revision and head), migration.
 - `tests/ui/test_ui_discovery.c`: model (URL canonical key, handoff builder), page actions, EN/FA headless captures.
-- `tests/ui/test_ui_discovery_window.c`: real Win32 window captures (EN/FA) on the Windows runner.
+- `tests/ui/test_ui_discovery_window.c`: real Win32 window captures (EN/FA x dark/light x 1600x1000 / 1280x800 /
+  1280x720) and UIA Invoke interaction (Prepare brief, Apply to brief, Archive, Reopen (FA), Mark verified) with the
+  durable results read back from storage, on the Windows runner.
+- `tests/storage/test_storage_research.c` RS-D: crash inside the step-10 transaction, downgrade of an empty step 10,
+  pre-migration backup restore with data.
 - `.github/workflows/phase04-discovery-i01.yml`: Linux ASan+UBSan, Windows x64 release + debug-asserts, separate
   build and evidence artifacts with SHA-256.

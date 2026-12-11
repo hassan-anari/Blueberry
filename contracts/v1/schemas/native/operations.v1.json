@@ -3,7 +3,7 @@
  "title": "Blueberry native engine operations",
  "x-contract": {
   "name": "blueberry.engine_operations",
-  "version": "1.1.0"
+  "version": "1.2.0"
  },
  "description": "Operation -> request input / result output schema table for every capability (SPEC §9). EngineRequest/EngineResult dispatch on (capability, operation) to these schemas; tools/contracts/validate.py checks the table against bbf_interop_v1.h and requires a valid and an invalid request and result fixture per operation. local_paths lists, in order, the host-validated files passed beside the JSON.",
  "x-operations": {
@@ -177,6 +177,17 @@
      "local_paths": []
     }
    }
+  },
+  "director_view@1": {
+   "table": "bbf_director_view_v1",
+   "min_size_symbol": "BBF_DIRECTOR_VIEW_V1_MIN_SIZE",
+   "features": [
+    "frame_info"
+   ],
+   "operations": {},
+   "minor_size_symbol": "BBF_DIRECTOR_VIEW_V1_INFO_SIZE",
+   "x-since": "1.2.0",
+   "note": "native 1.6.0 (candidate): struct table (no operations, no EngineRequest); interactive Director Studio session open/render/pick/edit/commit/close/free_mem. Interop minor A1: table_min_size BBF_DIRECTOR_VIEW_V1_INFO_SIZE iff feature frame_info. Provided only together with director@1 by the same module."
   }
  },
  "$defs": {

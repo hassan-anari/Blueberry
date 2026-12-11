@@ -57,6 +57,26 @@ int main(void) {
         CHECK_EQ_INT((int)sizeof(bbf_runtime_info), 40);
         CHECK_EQ_INT((int)sizeof(bbf_engine_call), 56);
     }
+    /* DV-ABI (native 1.6.0 candidate): director_view@1 public block == frozen fixture; base ends at free_mem, A1 at frame_info */
+    CHECK(abi_fx(19) == sizeof(bbf_director_view_v1) && abi_fx(20) == offsetof(bbf_director_view_v1, open));
+    CHECK(abi_fx(21) == offsetof(bbf_director_view_v1, free_mem) && abi_fx(22) == offsetof(bbf_director_view_v1, frame_info));
+    CHECK(abi_fx(23) == BBF_DIRECTOR_VIEW_V1_MIN_SIZE && abi_fx(24) == BBF_DIRECTOR_VIEW_V1_INFO_SIZE);
+    CHECK(BBF_DIRECTOR_VIEW_V1_MIN_SIZE == offsetof(bbf_director_view_v1, free_mem) + sizeof(void (*)(void)));
+    CHECK(BBF_DIRECTOR_VIEW_V1_INFO_SIZE == offsetof(bbf_director_view_v1, frame_info) + sizeof(void (*)(void)));
+    CHECK(BBF_DIRECTOR_VIEW_V1_INFO_SIZE == sizeof(bbf_director_view_v1));
+    if (p == 8) {
+        CHECK_EQ_INT((int)BBF_DIRECTOR_VIEW_V1_MIN_SIZE, 64);
+        CHECK_EQ_INT((int)BBF_DIRECTOR_VIEW_V1_INFO_SIZE, 72);
+    }
+    {
+        bbf_director_view_v1 dv;
+        memset(&dv, 0, sizeof dv);
+        dv.size = BBF_DIRECTOR_VIEW_V1_MIN_SIZE;
+        CHECK(!BBF_TABLE_HAS(&dv, bbf_director_view_v1, frame_info) && BBF_TABLE_HAS(&dv, bbf_director_view_v1, free_mem));
+        dv.size = BBF_DIRECTOR_VIEW_V1_INFO_SIZE;
+        CHECK(BBF_TABLE_HAS(&dv, bbf_director_view_v1, frame_info));
+    }
+    printf("director_view_abi=checked base=%u a1=%u\n", (unsigned)BBF_DIRECTOR_VIEW_V1_MIN_SIZE, (unsigned)BBF_DIRECTOR_VIEW_V1_INFO_SIZE);
     /* ABI-03: BBF_TABLE_HAS reads only covered members */
     memset(&media, 0, sizeof media);
     media.size = (uint32_t)BBF_MEDIA_V1_MIN_SIZE;

@@ -1,5 +1,12 @@
 # PH03-W06-I01 — PLAN-03 Plan Builder product slice: HANDOFF
 
+> **PH03-W06-I02 (final preview consistency closure): READY-FOR-PLAN-BUILDER-FINAL-ADMISSION** on executable head
+> `257794d35e0d815f68ba497e4ea37aa2be292cff` — QA01 B-1..B-4 closed (canonical board digest from one read snapshot,
+> recomputed under the write lock; 10 000-head `board_too_large`; duplicate first Apply refused; truthful approval scope;
+> S-W06-1 open blocked kind), all gates green on that head. Record:
+> [../W06-I02-preview-consistency/I02_RECORD.md](../W06-I02-preview-consistency/I02_RECORD.md). The I01 sections below
+> are history.
+
 Status: **READY-FOR-PLAN-BUILDER-ACCEPTANCE** — final executable head `933c606953ac79dba854b298c108f9dc379806b8`, all CI green on it. Full record: [I01_RECORD.md](I01_RECORD.md).
 
 | | |

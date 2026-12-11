@@ -121,6 +121,10 @@ int main(void) {
     int i, n = 0, spins;
     char title[32];
 
+#ifdef BB_UI_EVIDENCE
+    /* ctest runs this in parallel with the suites that otherwise create the evidence directory */
+    CHECK_EQ_INT(bbf_mkdirs(BB_UI_EVIDENCE), BBF_OK);
+#endif
     BBF_STRUCT_INIT_HEADER(jc, bbf_jobs_config, 1);
     jc.workers = 1;
     jc.max_queued = 16;

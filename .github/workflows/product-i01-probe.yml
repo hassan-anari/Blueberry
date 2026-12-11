@@ -51,18 +51,19 @@ jobs:
       - name: I01 head (Debug, integrated) self-test under gdb
         continue-on-error: true
         run: |
-          set -uo pipefail
-          git log -1 --format=%H
+          set +e
           cmake -S . -B dbg -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBB_WERROR=OFF -DBB_FETCH_DEPS=ON -DBB_BUILD_TESTS=OFF \
             -DBB_DEPS_DIR="$PWD/deps-cache" -DBB_ENG_DIRECTOR_STUDIO=ON -DBB_ENG_MEDIA_WORKFLOW=ON -DBB_ENG_SUBTITLE_STUDIO=ON > cfg.txt 2>&1
           cmake --build dbg -j4 --target blueberry > b.txt 2>&1 || tail -30 b.txt
           mkdir -p evidence
           BB_UI_SELFTEST=1 gdb -batch -ex run -ex bt -ex "info registers rip" --args dbg/stage/Blueberry/blueberry.exe 2>&1 | tail -60
+      - name: Base worktree
+        shell: pwsh
+        run: git worktree add ../base 538d4db202f93c8bc3ba7990f64b0f8cc9cbdac3
       - name: Base 538d4db2 (PR 125 head, Release, integrated) self-test
         continue-on-error: true
         run: |
-          set -uo pipefail
-          git worktree add ../base 538d4db202f93c8bc3ba7990f64b0f8cc9cbdac3
+          set +e
           cd ../base
           cmake -S . -B rel -G Ninja -DCMAKE_BUILD_TYPE=Release -DBB_WERROR=OFF -DBB_FETCH_DEPS=ON -DBB_BUILD_TESTS=OFF \
             -DBB_DEPS_DIR="$GITHUB_WORKSPACE/deps-cache" -DBB_ENG_DIRECTOR_STUDIO=ON -DBB_ENG_MEDIA_WORKFLOW=ON -DBB_ENG_SUBTITLE_STUDIO=ON -DCMAKE_EXE_LINKER_FLAGS="-static" > cfg.txt 2>&1

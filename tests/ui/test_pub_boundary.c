@@ -458,7 +458,7 @@ static void b2_attach(stg_env *v, const char *media) {
     bb_content_service svc, svc2;
     char ws[37], b[37], b2[37], c1[37], c2[37], cdel[37], cother[37], id1[37], id2[37], id3[37], path[1600], path2[1600];
     long long r0, a0;
-    int ex = -1, rc;
+    int ex = -1;
     memset(&e, 0, sizeof e);
     CHECK_EQ_INT(bbf_store_create_workspace(&v->cfg, "PB-B2", ws, &e), BBF_OK);
     s = bbf_store_open(&v->cfg, ws, &e);
@@ -547,7 +547,7 @@ static void b2_attach(stg_env *v, const char *media) {
 #if defined(BBF_FAULT_INJECTION)
     {
         static const char *const pts[] = { "after_register", "after_entity", "before_commit" };
-        int i;
+        int i, rc;
         for (i = 0; i < 3; i++) {
             r0 = reg_rows(s); a0 = asset_ents(s);
             bb_pub_test_fail_at(pts[i]);
@@ -925,6 +925,7 @@ static void shell_part(stg_env *v, const char *media) {
         char fit[300];
         float w;
         cui_rect r;
+        memset(&r, 0, sizeof r);                                /* release -O3: maybe-uninitialized if not found */
         snprintf(path, sizeof path, "%s/%s", media, name);
         CHECK_EQ_INT(write_bytes(path, "SYNTHETIC-FIXTURE PB-F02 long name"), 0);
         bb_publish_attach_path(sh, path);

@@ -26,7 +26,8 @@
  *        explicitly before anything is created - no project of a prefix                                    (C, CF-3)
  *   H06b the long transcript handoff file: long-transcript Studio editing stays gated (D-SS-01 / CD-2 not
  *        admitted) - no project created                                                                     (C, CF-3)
- *   H06c whatever the consumer does with the long transcript, the Media parts set stays complete+verified   (P)
+ *   H06c whatever the consumer does with the long transcript, the Media transcript_ref still verifies       (P)
+ *        (I03: R0..R12 over the exact stored revisions, sha256-jcs-rfc8785; the part set was written atomically)
  * usage: ma_ss_handoff ROOT KIT FX PINS DIST... ; writes ROOT/ma_ss.json (+ ROOT/ma_ss_findings.json) */
 #include "bb_ui_testkit.h"
 #include "bb_subtitle.h"
@@ -342,7 +343,7 @@ int main(int argc, char **argv) {
             docs1 = ndocs(ws, &scope); cont1 = ncontent(ws, &scope);
             repc("H06a", "CF-3", (ist != BBF_OK || d->import_status != BBF_OK) && nwopen < 0 && d->nproj == nproj0 && docs1 == docs0 && cont1 == cont0,
                  "long transcript %d words in %d parts (set %s); handoff of its document %s -> %s/%s (%s); opened with %d words; projects %d -> %d, documents %d -> %d, "
-                 "content items %d -> %d (gated = refused explicitly, nothing created, no project of a prefix)", lj.transcript_words, lj.nparts, lj.parts_set_id,
+                 "content items %d -> %d (gated = refused explicitly, nothing created, no project of a prefix)", lj.transcript_words, lj.nparts, lj.transcript_id,
                  lj.transcript_doc_id, bbf_status_name(ist), bbf_status_name(d->import_status), d->import_err, nwopen, nproj0, d->nproj, docs0, docs1, cont0, cont1);
             /* H06b the long handoff file through the Studio's file import */
             nproj0 = d->nproj; docs0 = ndocs(ws, &scope); cont0 = ncontent(ws, &scope); nwopen = -1;
@@ -355,14 +356,15 @@ int main(int argc, char **argv) {
                  "(gated = long-transcript Studio editing refused until the shared representation is admitted)", bbf_status_name(rc), bbf_status_name(ist),
                  bbf_status_name(d->import_status), d->import_err, nwopen, nproj0, d->nproj, docs0, ndocs(ws, &scope), cont0, ncontent(ws, &scope));
             /* H06c the producer's parts set is intact whatever the consumer did */
-            {
-                char *t = bb_ma_transcript_load(ws, &scope, &lj, &e);
+            {   /* I03: the transcript_ref (sha256-jcs-rfc8785) verifies R0..R12 over the exact stored revisions */
+                char sha[65] = "", *t = bb_ma_transcript_load_ex(ws, &scope, &lj, sha, &e), *ref = bb_ma_transcript_ref_json(&lj, NULL);
                 cJSON *o = t ? cJSON_Parse(t) : NULL;
                 int n = cJSON_GetArraySize(cJSON_GetObjectItemCaseSensitive(o, "words"));
-                rep("H06c", lj.nparts >= 2 && lj.parts_state == BB_MA_PARTS_COMPLETE && o && n == lj.transcript_words,
-                    "Media parts set %s: %d parts %s, reassembled with set-level digest: %d of %d words", lj.parts_set_id, lj.nparts,
-                    lj.parts_state == BB_MA_PARTS_COMPLETE ? "complete" : "NOT complete", n, lj.transcript_words);
-                cJSON_Delete(o); bbf_free(t);
+                rep("H06c", lj.nparts >= 2 && lj.ref_v == 1 && ref && o && n == lj.transcript_words,
+                    "Media transcript %s: %d parts, transcript_ref %s, verified and reassembled: %d of %d words, compose transcript_sha256 %s (%s)", lj.transcript_id,
+                    lj.nparts, ref ? "recorded" : "MISSING", n, lj.transcript_words, sha, t ? "ok" : e.message);
+                if (ref) { char rp[1300]; snprintf(rp, sizeof rp, "%s/handoff_long.transcript_ref.json", root); bbf_write_file_atomic(rp, ref, strlen(ref)); }
+                cJSON_Delete(o); bbf_free(t); bbf_free(ref);
             }
         }
         cJSON_Delete(mt);

@@ -1,0 +1,53 @@
+{
+	"schema":	"blueberry.media_producer_checkpoint.local.v1",
+	"generator":	"tests/media_workflow/ma_conformance.c gen_transcript(7e5c0000-6d06-4d01-8a03-000000000001, c0de0000-6d06-4d01-8a03-000000000001, a55e0000-6d06-4d01-8a03-000000000001, segments=1500, start_us=0, range null)",
+	"digest_basis":	"sha256-jcs-rfc8785",
+	"input_bytes_sha256":	"32c95206a15f24bf4882ad6e4b3788b251afff115d31fa7c8a1417593ca34317",
+	"input_jcs_sha256":	"e254d27049fd0164a2b546508a1bfcc9e3b68b100cab4489ccd0a97f4ee3f78b",
+	"input_bytes":	2432613,
+	"words":	18000,
+	"parts":	10,
+	"transcript_sha256":	"be765b99520c14f44af97d881df700e7f0f041ee8c9caae6467564443836fdd9",
+	"transcript_ref_bytes_sha256":	"65ded2139b93c1dcf883603bcedb3e499c62d6f4759baf6ca20cee89518c3229",
+	"part_counts":	[{
+			"document_id":	"d0c00000-6d06-4d01-8a03-000000000001",
+			"words":	1956,
+			"segments":	163
+		}, {
+			"document_id":	"d0c00000-6d06-4d01-8a03-000000000002",
+			"words":	1932,
+			"segments":	161
+		}, {
+			"document_id":	"d0c00000-6d06-4d01-8a03-000000000003",
+			"words":	1920,
+			"segments":	160
+		}, {
+			"document_id":	"d0c00000-6d06-4d01-8a03-000000000004",
+			"words":	1920,
+			"segments":	160
+		}, {
+			"document_id":	"d0c00000-6d06-4d01-8a03-000000000005",
+			"words":	1920,
+			"segments":	160
+		}, {
+			"document_id":	"d0c00000-6d06-4d01-8a03-000000000006",
+			"words":	1920,
+			"segments":	160
+		}, {
+			"document_id":	"d0c00000-6d06-4d01-8a03-000000000007",
+			"words":	1920,
+			"segments":	160
+		}, {
+			"document_id":	"d0c00000-6d06-4d01-8a03-000000000008",
+			"words":	1920,
+			"segments":	160
+		}, {
+			"document_id":	"d0c00000-6d06-4d01-8a03-000000000009",
+			"words":	1920,
+			"segments":	160
+		}, {
+			"document_id":	"d0c00000-6d06-4d01-8a03-00000000000a",
+			"words":	672,
+			"segments":	56
+		}]
+}

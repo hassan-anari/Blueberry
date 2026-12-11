@@ -80,15 +80,29 @@ int bb_ma_job_terminal(int s);                        /* succeeded/failed/cancel
 #define BB_MA_MAX_JOBS 64
 /* PH06-MA-I02 F2: a transcript longer than one document's limit is stored as ordered range parts (each a NEW document
  * holding a complete, valid blueberry.transcript.v1 body over a contiguous source.range_us, split only at segment
- * boundaries; same transcript_id; word/segment ids unchanged). The job lists the parts with the SHA-256 of each stored
- * body and of the whole transcript; reading reassembles and verifies both. Nothing is ever truncated. */
+ * boundaries; same transcript_id; word/segment ids unchanged). Nothing is ever truncated.
+ * PH06-MA-I03 (shared transcript contract candidate, PR #115 TRANSCRIPT_REF.md): every part and the job record naming
+ * them are written in ONE storage transaction (bbf_tx_begin .. bbf_tx_commit, bbf_tx_rollback on any failure: nothing
+ * stored); the record carries the exact contract `transcript_ref` (subtitle_project.v1.json#/$defs/TranscriptRef,
+ * digest_basis "sha256-jcs-rfc8785"): per part document_id, rev 1, revision_sha256 (= the bbf_rev_ref.sha256 returned by
+ * create = SHA-256(JCS(data))), body_sha256 (= SHA-256(JCS(data.body))) and range_us. The compose digest
+ * (SHA-256(JCS(reassembled))) is computed when the transcript is read, never stored. Transcript documents are never
+ * updated (rev 1 only). Records written before I03 (ref_v 0) stay readable unchanged (TRANSCRIPT_REF.md §8). */
 #define BB_MA_DOC_MAX_BYTES 262144u   /* = contracts/v1/policy/limits.v1.json entity.snapshot_max_bytes default (tested) */
 #define BB_MA_MAX_PARTS 64
+#define BB_MA_DIGEST_BASIS "sha256-jcs-rfc8785"
 typedef struct bb_ma_tpart {
-    char doc_id[37], sha256[65];                      /* sha256 = SHA-256 of the part body as printed by cJSON */
-    int64_t start_us, end_us;                         /* the part's source.range_us */
-    int words, segments;
+    char doc_id[37];
+    char sha256[65];                                  /* ref_v 0 ONLY (records before I03): SHA-256 of the cJSON print of
+                                                       * the body (read compatibility; never written by I03) */
+    char body_sha256[65];                             /* ref_v 1: source-body digest SHA-256(JCS(data.body)) */
+    char revision_sha256[65];                         /* ref_v 1: storage-revision digest (bbf_rev_ref.sha256 of create) */
+    int64_t rev;                                      /* ref_v 1: always 1 */
+    int range_null;                                   /* ref_v 1: range_us null (single part over the whole source) */
+    int64_t start_us, end_us;                         /* the part's source.range_us (whole-transcript bounds when null) */
+    int words, segments;                              /* Media-private display counts */
 } bb_ma_tpart;
+/* ref_v 0 records only (read compatibility, TRANSCRIPT_REF.md §8): CONT-B write-ahead states. I03 writes none of these. */
 enum { BB_MA_PARTS_NONE = 0, BB_MA_PARTS_PENDING, BB_MA_PARTS_COMPLETE, BB_MA_PARTS_CLEANED };
 typedef struct bb_ma_job {
     char job_id[37], retry_of[37];                    /* retry_of "" = first attempt */
@@ -102,16 +116,16 @@ typedef struct bb_ma_job {
     char result[32];                                  /* bbf_status_name at the end, "" before */
     char message[256];                                /* engineering detail (not user text) */
     char transcript_doc_id[37], transcript_id[37];    /* doc id = the first part ("" until the whole transcript is stored) */
-    int nparts;                                       /* 0 = record from before I02 (single document) */
+    int ref_v;                                        /* 1: I03 record with transcript_ref (sha256-jcs-rfc8785);
+                                                       * 0: engineering record before I03 (I01 single document / I02 parts) */
+    int nparts;                                       /* 0 = I01 record (single document, no part list) */
     bb_ma_tpart part[BB_MA_MAX_PARTS];
-    char transcript_sha256[65];                       /* SHA-256 of the whole body (cJSON print); "" = not complete */
-    /* CONT-B part-set identity (proposal validation, not an admitted convention): the set id, the ordered part list and
-     * the set digest are written to this record BEFORE any part document is created, so an interrupted write is always
-     * discoverable (reconcile) and removable (cleanup). parts_state: BB_MA_PARTS_* ("" in records before CONT-B). */
-    char parts_set_id[37], parts_set_sha256[65];
+    /* ref_v 0 only (read compatibility; never written by I03, never handed off): */
+    char transcript_sha256[65];                       /* SHA-256 of the whole body as printed by cJSON */
+    char parts_set_id[37], parts_set_sha256[65];      /* CONT-B proposal (producer-private, dropped by the contract) */
     int parts_state;
     int transcript_words;
-    int64_t range_start_us, range_end_us;             /* the whole transcript's source.range_us; -1/-1 = null */
+    int64_t range_start_us, range_end_us;             /* the engine transcript's source.range_us; -1/-1 = null */
     int64_t created_ms, started_ms, finished_ms;
     uint64_t host_job_id;                             /* bbf_job_info.id while this process runs it (not persisted) */
 } bb_ma_job;
@@ -138,8 +152,15 @@ int bb_ma_job_retry(struct bbf_store *s, const char *job_id, bb_ma_job *out, bbf
 int bb_ma_transcript_check(const char *transcript_json, const bb_ma_job *j, char *why, size_t cap);
 /* the provenance object shown in the product and stored with the job (owned JSON) */
 char *bb_ma_provenance_json(const bb_ma_job *j);
-/* stores the transcript as a NEW document (doc_kind "transcript") on the job's content item and pins every package it
- * used (bbf_pin_add_verified, holder "content"); writes doc id into j. Never updates an existing document. */
+/* stores the transcript as NEW document(s) (doc_kind "transcript", rev 1; one document, or ordered range parts when it
+ * exceeds BB_MA_DOC_MAX_BYTES) on the job's content item. I03: every part document AND the job record that names them
+ * (state succeeded, transcript_ref) are written in ONE storage transaction; on any failure the transaction is rolled back
+ * and nothing is stored (no part, no record change, no content-stage change, no pin). The storage write policy applies
+ * unchanged inside the transaction: scheduled/published content is refused (BBF_E_STATE), a role without write is
+ * refused (BBF_E_FORBIDDEN), approved content is demoted to review by storage's canonical demotion in the same
+ * transaction. Each create's returned bbf_rev_ref.sha256 must equal Media's own SHA-256(JCS(data)) (else BBF_E_VERIFY,
+ * rolled back). After the commit, every package used is pinned (bbf_pin_add_verified, holder "content"; storage commits a
+ * pin on its own, outside any transaction). Never updates an existing document. */
 int bb_ma_transcript_store(struct bbf_store *s, const struct bbf_scope *sc, bb_ma_job *j, const char *transcript_json,
                            bbf_error *err);
 /* MA-06 producer-side handoff: the exact blueberry.transcript.v1 document Subtitle Studio (PR #93) imports
@@ -147,30 +168,59 @@ int bb_ma_transcript_store(struct bbf_store *s, const struct bbf_scope *sc, bb_m
  * confidence are byte-preserved from the stored body. */
 int bb_ma_transcript_export(struct bbf_store *s, const struct bbf_scope *sc, const char *doc_id, const char *path,
                             bbf_error *err);
-/* I02: the job's whole transcript, reassembled from its parts (or its single document) and verified: every part's
- * stored body digest, schema, transcript/asset identity, contiguous ranges, unique ids, start order, and the whole
- * digest. Owned JSON (bbf_free) or NULL with BBF_E_VERIFY / BBF_E_FORMAT / BBF_E_STATE / BBF_E_NOT_FOUND in err. */
+/* the job's whole transcript, verified and reassembled. ref_v 1: bb_ma_tref_verify of the record's transcript_ref over
+ * the exact stored revisions (R0..R12, project content = the job's content item), then the job identity
+ * (bb_ma_transcript_check); the result is the reassembled transcript as RFC 8785 canonical text, and its SHA-256 is the
+ * compose transcript_sha256 (out_sha may be NULL). ref_v 0: the I01/I02 engineering reader, unchanged (cJSON digests).
+ * Owned JSON (bbf_free) or NULL with BBF_E_VERIFY / BBF_E_FORMAT / BBF_E_STATE / BBF_E_NOT_FOUND / BBF_E_ARG in err. */
+char *bb_ma_transcript_load_ex(struct bbf_store *s, const struct bbf_scope *sc, const bb_ma_job *j, char out_sha[65], bbf_error *err);
 char *bb_ma_transcript_load(struct bbf_store *s, const struct bbf_scope *sc, const bb_ma_job *j, bbf_error *err);
-/* CONT-B part sets (proposal validation). The set digest is SHA-256 over "bb.ma.parts.v0\n" + set id + per part
- * "doc_id sha256 start_us end_us words segments\n" + the whole-transcript digest; load verifies it against the record. */
-int bb_ma_parts_set_digest(const bb_ma_job *j, char out[65]);
-/* reconcile an incomplete (PENDING) set after a restart: counts the listed parts that exist with their recorded digest.
- * All present and the reassembled whole verifies -> the set becomes COMPLETE (an interrupted job whose output is fully
- * stored becomes SUCCEEDED, "recovered") and the record is written. Some missing -> BBF_E_STATE, record unchanged (use
- * cleanup). A listed id holding another body -> BBF_E_VERIFY (never touched). present/total may be NULL. */
-int bb_ma_transcript_reconcile(struct bbf_store *s, const struct bbf_scope *sc, bb_ma_job *j, int *present, bbf_error *err);
-/* explicit cleanup of an incomplete set: deletes exactly the listed parts that exist with their recorded digest
- * (bbf_entity_delete at their head), marks the set CLEANED (no transcript) and writes the record. A COMPLETE set is
- * never cleaned (BBF_E_STATE). Returns the number of documents deleted or < 0. */
-int bb_ma_transcript_cleanup(struct bbf_store *s, const struct bbf_scope *sc, bb_ma_job *j, bbf_error *err);
-/* restart pass over every job record with a PENDING set: reconcile, else clean up. Returns sets handled or < 0. */
-int bb_ma_transcripts_reconcile_all(struct bbf_store *s, const struct bbf_scope *sc, int *recovered, int *cleaned, bbf_error *err);
+/* the contract handoff (TRANSCRIPT_REF.md, subtitle_project.v1.json#/$defs/TranscriptRef): owned JSON {transcript_id,
+ * content_id, digest_basis, parts[{document_id, rev, revision_sha256, body_sha256, range_us}]} exactly as recorded at
+ * creation, ordered. BBF_E_STATE (NULL) for a job without a stored transcript or a record before I03 (no silent upgrade). */
+char *bb_ma_transcript_ref_json(const bb_ma_job *j, bbf_error *err);
 /* consumer view: the content item's transcript documents grouped by transcript_id, parts ordered by
  * source.range_us.start_us. Owned JSON [{transcript_id, parts:[{doc_id,start_us,end_us,words}], words}] or NULL. */
 char *bb_ma_transcripts_grouped(struct bbf_store *s, const struct bbf_scope *sc, const char *content_id, bbf_error *err);
-/* engineering test hook: the next part-set write stops after `after_parts` documents; crash=1 returns as a killed
- * process would (record left PENDING, nothing cleaned), crash=0 as a storage error (inline cleanup). -1 disarms. */
-void bb_ma_test_parts_fault(int after_parts, int crash);
+/* engineering TEST hook (atomic part-set write, I03 B): makes the next bb_ma_transcript_store fail at one write boundary
+ * inside its transaction. which: BB_MA_FAULT_PART (before part `index` is created), BB_MA_FAULT_AFTER_PART (after part
+ * `index` was created, e.g. after part 0's create demoted approved content), BB_MA_FAULT_RECORD (before the job record),
+ * BB_MA_FAULT_INDEX (after the record, before the job index), BB_MA_FAULT_COMMIT (instead of the commit). crash=0: an
+ * error (the transaction is rolled back); crash=1: return with the transaction left open, as a killed process leaves it
+ * (the caller closes the store; SQLite discards it). Disarmed after it fires; BB_MA_FAULT_NONE disarms. */
+enum { BB_MA_FAULT_NONE = 0, BB_MA_FAULT_PART, BB_MA_FAULT_AFTER_PART, BB_MA_FAULT_RECORD, BB_MA_FAULT_INDEX, BB_MA_FAULT_COMMIT };
+void bb_ma_test_store_fault(int which, int index, int crash);
+/* engineering TEST hook (producer checkpoint, I03 C): base != NULL makes part document ids deterministic, part k gets
+ * base with its last 4 hex digits replaced by k+1 ("...0001", "...0002"); NULL restores bbf_uuid_v4. */
+void bb_ma_test_doc_ids(const char *base);
+
+/* ------------------------------------------------------------------ transcript_ref reader / verifier (bb_media_tref.c)
+ * Media's own implementation of TRANSCRIPT_REF.md R0..R12 and §4 reassembly over the core canonicaliser (bbf_jcs). */
+/* exact stored revision reader: BBF_OK with the stored data (owned, bbf_free) and the stored row digest; BBF_E_NOT_FOUND
+ * when (document_id, rev) is not stored or has no payload; BBF_E_VERIFY when the store reports that the stored payload no
+ * longer hashes to its recorded digest (reason revision_tampered). */
+typedef int (*bb_ma_rev_read_fn)(void *ctx, const char *document_id, int64_t rev, char **out_data, char out_sha256[65], bbf_error *err);
+typedef struct bb_ma_store_ctx { struct bbf_store *s; const struct bbf_scope *sc; } bb_ma_store_ctx;
+/* the workspace store: bbf_entity_history_json (row digest of the exact revision) + bbf_entity_revision_get_json */
+int bb_ma_rev_read_store(void *ctx, const char *document_id, int64_t rev, char **out_data, char out_sha256[65], bbf_error *err);
+typedef struct bb_ma_tref_result {
+    char reason[32];                 /* "" when accepted, else the contract reason (digest_basis, missing_part, ...) */
+    char transcript_sha256[65];      /* accepted: compose digest SHA-256(JCS(reassembled)) */
+    int parts, segments, words;
+    int range_null;                  /* reassembled source.range_us null */
+    int64_t start_us, end_us;        /* reassembled source.range_us when not null */
+    char *reassembled;               /* want_text: the reassembled transcript, RFC 8785 canonical text (owned) */
+} bb_ma_tref_result;
+/* verify ref_json in the normative order (the first failing rule decides status AND reason); project_content_id NULL
+ * skips the R0 project check. Returns BBF_OK or the contract status (BBF_E_FORMAT / BBF_E_VERIFY / BBF_E_NOT_FOUND /
+ * BBF_E_ARG); out->reason names the rule. Nothing is written. */
+int bb_ma_tref_verify(const char *ref_json, const char *project_content_id, bb_ma_rev_read_fn rd, void *ctx, int want_text,
+                      bb_ma_tref_result *out, bbf_error *err);
+void bb_ma_tref_result_free(bb_ma_tref_result *r);
+/* producer digests of one document data text: revision = SHA-256(JCS(data)), body = SHA-256(JCS(data.body)), JCS length */
+int bb_ma_data_digests(const char *data_json, char rev_sha[65], char body_sha[65], size_t *jcs_len, bbf_error *err);
+int bb_ma_jcs_sha256_text(const char *json, char out[65], bbf_error *err);
+char *bb_ma_jcs_text(const char *json, bbf_error *err);   /* owned RFC 8785 text (bbf_free) or NULL */
 /* the handoff file for a job (whole transcript, verified) */
 int bb_ma_transcript_export_job(struct bbf_store *s, const struct bbf_scope *sc, const bb_ma_job *j, const char *path,
                                 bbf_error *err);

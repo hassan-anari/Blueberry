@@ -20,6 +20,7 @@ endif()
 set(BB_MA_SOURCES
   ${CMAKE_SOURCE_DIR}/src/ui/bb_media_core.c
   ${CMAKE_SOURCE_DIR}/src/ui/bb_media_run.c
+  ${CMAKE_SOURCE_DIR}/src/ui/bb_media_tref.c
   ${CMAKE_SOURCE_DIR}/src/ui/bb_shell_media.c
   ${CMAKE_SOURCE_DIR}/integrations/media_asr/src/bb_media_pcm.c
   ${CMAKE_SOURCE_DIR}/integrations/media_asr/host/bb_mt_reader.c)
@@ -43,5 +44,5 @@ set_source_files_properties(${CMAKE_SOURCE_DIR}/integrations/media_asr/src/bb_me
 # Display and record text here is copied into fixed, bounded buffers ON PURPOSE (a long filename or engine message is
 # truncated, never overflows); GCC's -Wformat-truncation reports every such bounded snprintf, so it is not an error for
 # these sources. Every other warning of the shared policy (-Wall -Wextra -Wpedantic -Wformat=2 -Werror) still applies.
-set_source_files_properties(${CMAKE_SOURCE_DIR}/src/ui/bb_media_core.c ${CMAKE_SOURCE_DIR}/src/ui/bb_media_run.c
+set_source_files_properties(${CMAKE_SOURCE_DIR}/src/ui/bb_media_core.c ${CMAKE_SOURCE_DIR}/src/ui/bb_media_run.c ${CMAKE_SOURCE_DIR}/src/ui/bb_media_tref.c
   ${CMAKE_SOURCE_DIR}/src/ui/bb_shell_media.c TARGET_DIRECTORY bb_ui PROPERTIES COMPILE_OPTIONS "$<$<C_COMPILER_ID:GNU>:-Wno-format-truncation>")

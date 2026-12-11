@@ -452,18 +452,29 @@ static int do_run(const opts *o, const char *self) {
                 memset(&e, 0, sizeof e);
                 bb_ma_job_get(c.s, lj.job_id, &back, &e);
                 whole = bb_ma_transcript_load(c.s, &c.sc, &back, &e);
-                {
+                {   /* I03: the record's transcript_ref (sha256-jcs-rfc8785) verified over the exact stored revisions (R0..R12)
+                     * and reassembled (TRANSCRIPT_REF.md 4); compose digest = SHA-256(JCS(reassembled)), never stored */
                     cJSON *wx = whole ? cJSON_Parse(whole) : NULL;
-                    char sha[65] = "", w[256] = "";
-                    if (whole) bbf_sha256_hex(whole, strlen(whole), sha);
-                    char sd[65] = "";
-                    int setok = back.parts_state == BB_MA_PARTS_COMPLETE && bbf_uuid_is_canonical(back.parts_set_id) &&
-                                bb_ma_parts_set_digest(&back, sd) == BBF_OK && !strcmp(sd, back.parts_set_sha256);
-                    rep("F09b", whole && setok && !strcmp(sha, back.transcript_sha256) && cJSON_GetArraySize(cJSON_GetObjectItemCaseSensitive(wx, "words")) == back.transcript_words &&
+                    char sha[65] = "", sha2[65] = "", w[256] = "", *ref, rp[1300], hp[1300];
+                    char *again;
+                    memset(&e, 0, sizeof e);
+                    again = bb_ma_transcript_load_ex(c.s, &c.sc, &back, sha, &e);
+                    if (whole) bb_ma_jcs_sha256_text(whole, sha2, NULL);
+                    ref = bb_ma_transcript_ref_json(&back, &e);
+                    rep("F09b", whole && again && !strcmp(again, whole) && back.ref_v == 1 && ref && sha[0] && !strcmp(sha, sha2) &&
+                                    cJSON_GetArraySize(cJSON_GetObjectItemCaseSensitive(wx, "words")) == back.transcript_words &&
                                     bb_ma_transcript_check(whole, &back, w, sizeof w) == BBF_OK,
-                        "after reopen: %d parts reassembled, %d words, whole digest %s (record %s), part set %s complete=%d set digest %s, job check %s %s", back.nparts,
-                        cJSON_GetArraySize(cJSON_GetObjectItemCaseSensitive(wx, "words")), sha, back.transcript_sha256, back.parts_set_id,
-                        back.parts_state == BB_MA_PARTS_COMPLETE, setok ? "verified" : "MISMATCH", w[0] ? "failed:" : "ok", w);
+                        "after reopen: transcript_ref with %d parts (rev 1, revision + body digests, sha256-jcs-rfc8785) verified R0..R12 over the exact stored "
+                        "revisions and reassembled: %d words, compose transcript_sha256 %s (recomputed %s), job check %s %s", back.nparts,
+                        cJSON_GetArraySize(cJSON_GetObjectItemCaseSensitive(wx, "words")), sha, sha2, w[0] ? "failed:" : "ok", w);
+                    if (ref) {   /* evidence: the 60-minute transcript_ref (copied by the workflow) */
+                        snprintf(rp, sizeof rp, "%s/handoff_long.transcript_ref.json", o->root);
+                        bbf_write_file_atomic(rp, ref, strlen(ref));
+                        snprintf(hp, sizeof hp, "%s/handoff_long_ref.path", o->root);
+                        bbf_write_file_atomic(hp, rp, strlen(rp));
+                    }
+                    bbf_free(ref);
+                    bbf_free(again);
                     cJSON_Delete(wx);
                 }
                 snprintf(tmp, sizeof tmp, "%s/handoff long \xd9\x85\xd8\xaa\xd9\x86.transcript.json", o->root);

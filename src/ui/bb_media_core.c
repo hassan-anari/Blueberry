@@ -177,6 +177,34 @@ static char *print_owned(cJSON *o) {
     if (s) cJSON_free(s);
     return r;
 }
+static void add_range(cJSON *o, const char *k, int64_t a, int64_t b) {
+    if (a >= 0) {
+        cJSON *rg = cJSON_AddObjectToObject(o, k);
+        cJSON_AddNumberToObject(rg, "start_us", (double)a);
+        cJSON_AddNumberToObject(rg, "end_us", (double)b);
+    } else cJSON_AddNullToObject(o, k);
+}
+/* I03: the exact contract TranscriptRef (subtitle_project.v1.json#/$defs/TranscriptRef) of an I03 record */
+static cJSON *tref_obj(const bb_ma_job *j) {
+    cJSON *r = cJSON_CreateObject(), *a;
+    int i;
+    cJSON_AddStringToObject(r, "transcript_id", j->transcript_id);
+    cJSON_AddStringToObject(r, "content_id", j->content_id);
+    cJSON_AddStringToObject(r, "digest_basis", BB_MA_DIGEST_BASIS);
+    a = cJSON_AddArrayToObject(r, "parts");
+    for (i = 0; i < j->nparts; i++) {
+        const bb_ma_tpart *t = &j->part[i];
+        cJSON *p = cJSON_CreateObject();
+        cJSON_AddStringToObject(p, "document_id", t->doc_id);
+        cJSON_AddNumberToObject(p, "rev", (double)t->rev);
+        cJSON_AddStringToObject(p, "revision_sha256", t->revision_sha256);
+        cJSON_AddStringToObject(p, "body_sha256", t->body_sha256);
+        add_range(p, "range_us", t->range_null ? -1 : t->start_us, t->end_us);
+        cJSON_AddItemToArray(a, p);
+    }
+    return r;
+}
+static int hex64(const char *s) { size_t i; if (!s || strlen(s) != 64) return 0; for (i = 0; i < 64; i++) if (!((s[i] >= '0' && s[i] <= '9') || (s[i] >= 'a' && s[i] <= 'f'))) return 0; return 1; }
 char *bb_ma_job_to_json(const bb_ma_job *j) {
     cJSON *o = cJSON_CreateObject(), *pins;
     char *r;
@@ -202,7 +230,20 @@ char *bb_ma_job_to_json(const bb_ma_job *j) {
     add_str_or_null(o, "message", j->message);
     add_str_or_null(o, "transcript_doc_id", j->transcript_doc_id);
     add_str_or_null(o, "transcript_id", j->transcript_id);
-    if (j->nparts > 0) {   /* I02 range parts (absent in records written before I02) */
+    if (j->nparts > 0 && j->ref_v == 1) {   /* I03: the contract transcript_ref + Media-private display counts */
+        cJSON *a;
+        int i;
+        cJSON_AddItemToObject(o, "transcript_ref", tref_obj(j));
+        a = cJSON_AddArrayToObject(o, "transcript_part_counts");
+        for (i = 0; i < j->nparts; i++) {
+            cJSON *p = cJSON_CreateObject();
+            cJSON_AddNumberToObject(p, "words", j->part[i].words);
+            cJSON_AddNumberToObject(p, "segments", j->part[i].segments);
+            cJSON_AddItemToArray(a, p);
+        }
+        cJSON_AddNumberToObject(o, "transcript_words", j->transcript_words);
+        add_range(o, "transcript_range_us", j->range_start_us, j->range_end_us);
+    } else if (j->nparts > 0) {   /* records before I03 are re-written (state changes) exactly in their own form */
         cJSON *a = cJSON_AddArrayToObject(o, "transcript_parts");
         int i;
         for (i = 0; i < j->nparts; i++) {
@@ -216,15 +257,14 @@ char *bb_ma_job_to_json(const bb_ma_job *j) {
             cJSON_AddItemToArray(a, p);
         }
         add_str_or_null(o, "transcript_sha256", j->transcript_sha256);
-        add_str_or_null(o, "parts_set_id", j->parts_set_id);
-        add_str_or_null(o, "parts_set_sha256", j->parts_set_sha256);
-        cJSON_AddStringToObject(o, "parts_state", PSTATES[j->parts_state >= 0 && j->parts_state < 4 ? j->parts_state : 0]);
+        if (j->parts_set_id[0] || j->parts_set_sha256[0]) {
+            add_str_or_null(o, "parts_set_id", j->parts_set_id);
+            add_str_or_null(o, "parts_set_sha256", j->parts_set_sha256);
+        }
+        if (j->parts_state != BB_MA_PARTS_NONE || j->parts_set_id[0])
+            cJSON_AddStringToObject(o, "parts_state", PSTATES[j->parts_state >= 0 && j->parts_state < 4 ? j->parts_state : 0]);
         cJSON_AddNumberToObject(o, "transcript_words", j->transcript_words);
-        if (j->range_start_us >= 0) {
-            cJSON *rg = cJSON_AddObjectToObject(o, "transcript_range_us");
-            cJSON_AddNumberToObject(rg, "start_us", (double)j->range_start_us);
-            cJSON_AddNumberToObject(rg, "end_us", (double)j->range_end_us);
-        } else cJSON_AddNullToObject(o, "transcript_range_us");
+        add_range(o, "transcript_range_us", j->range_start_us, j->range_end_us);
     }
     cJSON_AddNumberToObject(o, "created_ms", (double)j->created_ms);
     cJSON_AddNumberToObject(o, "started_ms", (double)j->started_ms);
@@ -262,7 +302,32 @@ int bb_ma_job_from_json(const char *json, bb_ma_job *j) {
     j->range_start_us = j->range_end_us = -1;
     {
         const cJSON *a = cJSON_GetObjectItemCaseSensitive(o, "transcript_parts"), *p, *r = cJSON_GetObjectItemCaseSensitive(o, "transcript_range_us");
-        if (a) {
+        const cJSON *tr = cJSON_GetObjectItemCaseSensitive(o, "transcript_ref");
+        if (tr) {   /* I03 record: the contract transcript_ref (validated in shape; content is verified when read) */
+            const cJSON *pa = cJSON_GetObjectItemCaseSensitive(tr, "parts"), *cn = cJSON_GetObjectItemCaseSensitive(o, "transcript_part_counts");
+            j->ref_v = 1;
+            if (!cJSON_IsObject(tr) || strcmp(jstr(tr, "digest_basis"), BB_MA_DIGEST_BASIS) || strcmp(jstr(tr, "transcript_id"), j->transcript_id) ||
+                strcmp(jstr(tr, "content_id"), j->content_id) || !cJSON_IsArray(pa) || cJSON_GetArraySize(pa) < 1 || cJSON_GetArraySize(pa) > BB_MA_MAX_PARTS)
+                ok = 0;
+            else cJSON_ArrayForEach(p, pa) {
+                bb_ma_tpart *t = &j->part[j->nparts];
+                const cJSON *rg = cJSON_GetObjectItemCaseSensitive(p, "range_us"), *c = cJSON_GetArrayItem(cn, j->nparts);
+                cpy(t->doc_id, sizeof t->doc_id, jstr(p, "document_id"));
+                cpy(t->revision_sha256, sizeof t->revision_sha256, jstr(p, "revision_sha256"));
+                cpy(t->body_sha256, sizeof t->body_sha256, jstr(p, "body_sha256"));
+                t->rev = jnum(p, "rev");
+                t->range_null = cJSON_IsNull(rg);
+                if (cJSON_IsObject(rg)) { t->start_us = jnum(rg, "start_us"); t->end_us = jnum(rg, "end_us"); }
+                t->words = (int)jnum(c, "words"); t->segments = (int)jnum(c, "segments");
+                if (!bbf_uuid_is_canonical(t->doc_id) || t->rev != 1 || !hex64(t->revision_sha256) || !hex64(t->body_sha256) ||
+                    !(t->range_null || cJSON_IsObject(rg)) || t->end_us < t->start_us) ok = 0;
+                j->nparts++;
+            }
+            if (j->nparts > 1) { int q; for (q = 0; q < j->nparts; q++) if (j->part[q].range_null) ok = 0; }
+            j->parts_state = BB_MA_PARTS_NONE;
+            j->transcript_words = (int)jnum(o, "transcript_words");
+            if (cJSON_IsObject(r)) { j->range_start_us = jnum(r, "start_us"); j->range_end_us = jnum(r, "end_us"); }
+        } else if (a) {   /* records before I03: read exactly as written (no conversion, TRANSCRIPT_REF.md §8) */
             if (!cJSON_IsArray(a) || cJSON_GetArraySize(a) < 1 || cJSON_GetArraySize(a) > BB_MA_MAX_PARTS) ok = 0;
             else cJSON_ArrayForEach(p, a) {
                 bb_ma_tpart *t = &j->part[j->nparts++];
@@ -300,7 +365,8 @@ int bb_ma_job_init(bb_ma_job *j, const bb_ma_job *prev) {
         cpy(j->retry_of, sizeof j->retry_of, prev->job_id);
         j->attempt = prev->attempt + 1;
         j->stage[0] = j->result[0] = j->message[0] = j->transcript_doc_id[0] = j->transcript_id[0] = j->transcript_sha256[0] = 0;
-        j->nparts = j->transcript_words = 0;
+        j->nparts = j->transcript_words = j->ref_v = 0;
+        memset(j->part, 0, sizeof j->part);
         j->parts_state = BB_MA_PARTS_NONE; j->parts_set_id[0] = j->parts_set_sha256[0] = 0;
         j->range_start_us = j->range_end_us = -1;
         j->started_ms = j->finished_ms = 0;
@@ -462,8 +528,24 @@ char *bb_ma_provenance_json(const bb_ma_job *j) {
     cJSON_Delete(o);
     return r;
 }
-static int g_fault_after = -1, g_fault_crash;
-void bb_ma_test_parts_fault(int after_parts, int crash) { g_fault_after = after_parts; g_fault_crash = crash; }
+/* I03 B: test-only write-boundary fault (bb_ma_test_store_fault) */
+static int g_fault_which, g_fault_index, g_fault_crash, g_fired_crash;
+void bb_ma_test_store_fault(int which, int index, int crash) { g_fault_which = which; g_fault_index = index; g_fault_crash = crash; }
+static char g_id_base[37];
+void bb_ma_test_doc_ids(const char *base) { g_id_base[0] = 0; if (base && bbf_uuid_is_canonical(base)) bbf_strlcpy(g_id_base, base, sizeof g_id_base); }
+static int part_doc_id(int k, char out[37]) {
+    if (!g_id_base[0]) return bbf_uuid_v4(out);
+    bbf_strlcpy(out, g_id_base, 37);
+    snprintf(out + 32, 5, "%04x", (unsigned)(k + 1) & 0xffffu);
+    return BBF_OK;
+}
+static int fault_at(int which, int index, bbf_error *err) {
+    static const char *const W[] = { "", "before part create", "after part create", "before record write", "before index write", "commit" };
+    if (!g_fault_which || g_fault_which != which || (index >= 0 && g_fault_index != index)) return BBF_OK;
+    g_fault_which = BB_MA_FAULT_NONE;
+    g_fired_crash = g_fault_crash;
+    return bbf_err(err, g_fault_crash ? BBF_E_INTERRUPTED : BBF_E_IO, "media", "test fault: %s %d", W[which], index + 1);
+}
 /* ---- I02 F2 range parts -------------------------------------------------------------------------------------- */
 static char *doc_data_json(const char *content_id, const char *title, cJSON *body /* borrowed */) {
     cJSON *data = cJSON_CreateObject();
@@ -477,7 +559,8 @@ static char *doc_data_json(const char *content_id, const char *title, cJSON *bod
     cJSON_Delete(data);
     return dj;
 }
-static int body_sha(cJSON *body, char out[65]) {
+/* records before I03 only (read compatibility): SHA-256 of the cJSON print. Never written, never handed off. */
+static int legacy_body_sha(cJSON *body, char out[65]) {
     char *b = print_owned(body);
     if (!b) return BBF_E_INTERNAL;
     bbf_sha256_hex(b, strlen(b), out);
@@ -556,17 +639,43 @@ static int plan_parts(cJSON *body, const char *content_id, const char *name, int
     return k;
 }
 
+/* the job record and its index entry, inside the caller's transaction (I03: one transaction with the part documents) */
+static int job_put_tx(struct bbf_store *s, const bb_ma_job *j, bbf_error *err) {
+    char key[80], *v;
+    cJSON *a, *x;
+    int rc, have = 0;
+    if (!(v = bb_ma_job_to_json(j))) return bbf_err(err, BBF_E_INTERNAL, "media", "serialise job");
+    rec_key(j->job_id, key, sizeof key);
+    rc = bbf_ws_setting_set(s, key, v, err);
+    bbf_free(v);
+    if (rc == BBF_OK) rc = fault_at(BB_MA_FAULT_INDEX, -1, err);
+    if (rc != BBF_OK) return rc;
+    a = index_read(s);
+    cJSON_ArrayForEach(x, a) if (cJSON_IsString(x) && !strcmp(x->valuestring, j->job_id)) have = 1;
+    if (!have) {
+        cJSON_AddItemToArray(a, cJSON_CreateString(j->job_id));
+        v = print_owned(a);
+        rc = v ? bbf_ws_setting_set(s, IDX_KEY, v, err) : bbf_err(err, BBF_E_INTERNAL, "media", "serialise index");
+        bbf_free(v);
+    }
+    cJSON_Delete(a);
+    return rc;
+}
+
 int bb_ma_transcript_store(struct bbf_store *s, const struct bbf_scope *sc, bb_ma_job *j, const char *tjson, bbf_error *err) {
     char w[256] = "", title[400], name[300];
     cJSON *body, *segs, *words, *src, *r;
     char *dj;
-    int rc, i, nseg, nparts, first[BB_MA_MAX_PARTS + 1];
+    int rc, i, k, nseg, nparts, first[BB_MA_MAX_PARTS + 1];
     const bb_ma_pin *pins[4];
+    char *part_json[BB_MA_MAX_PARTS];
+    bb_ma_job saved;
     if (!s || !sc || !j || !tjson) return bbf_err(err, BBF_E_ARG, "media", "transcript store");
     if ((rc = bb_ma_transcript_check(tjson, j, w, sizeof w)) != BBF_OK) return bbf_err(err, rc, "media", "transcript refused: %s", w);
     if (j->transcript_doc_id[0] || j->nparts) return bbf_err(err, BBF_E_STATE, "media", "job already stored transcript %s", j->transcript_doc_id);
+    saved = *j;   /* restored on every refusal: the caller's record is unchanged when nothing was stored */
     memset(j->part, 0, sizeof j->part);
-    j->parts_state = BB_MA_PARTS_NONE; j->parts_set_id[0] = j->parts_set_sha256[0] = 0;
+    j->parts_state = BB_MA_PARTS_NONE; j->parts_set_id[0] = j->parts_set_sha256[0] = 0; j->transcript_sha256[0] = 0;
     body = cJSON_Parse(tjson);
     segs = cJSON_GetObjectItemCaseSensitive(body, "segments");
     words = cJSON_GetObjectItemCaseSensitive(body, "words");
@@ -577,28 +686,25 @@ int bb_ma_transcript_store(struct bbf_store *s, const struct bbf_scope *sc, bb_m
     j->transcript_words = cJSON_GetArraySize(words);
     nseg = cJSON_GetArraySize(segs);
     bbf_strlcpy(name, j->asset_name[0] ? j->asset_name : "transcript", sizeof name);
-    if ((rc = body_sha(body, j->transcript_sha256)) != BBF_OK) { cJSON_Delete(body); return bbf_err(err, rc, "media", "serialise"); }
     dj = doc_data_json(j->content_id, name, body);
-    if (!dj) { cJSON_Delete(body); j->transcript_sha256[0] = 0; return bbf_err(err, BBF_E_INTERNAL, "media", "serialise document"); }
+    if (!dj) { cJSON_Delete(body); *j = saved; return bbf_err(err, BBF_E_INTERNAL, "media", "serialise document"); }
     if (strlen(dj) <= BB_MA_DOC_MAX_BYTES || nseg == 0) { nparts = 1; first[0] = 0; }
     else if ((nparts = plan_parts(body, j->content_id, name, first, w, sizeof w)) <= 0) {
-        bbf_free(dj); cJSON_Delete(body); j->transcript_sha256[0] = 0;
+        bbf_free(dj); cJSON_Delete(body); *j = saved;
         return bbf_err(err, nparts == -2 ? BBF_E_FORMAT : nparts == -1 ? BBF_E_INTERNAL : BBF_E_ARG, "media", "transcript not stored: %s", w);
     }
     bbf_free(dj);
     first[nparts] = nseg;
-    {   /* build every part body first (nothing is written unless every part fits) */
-        cJSON *part_body[BB_MA_MAX_PARTS];
-        char *part_json[BB_MA_MAX_PARTS];
+    memset(part_json, 0, sizeof part_json);
+    {   /* build every part document first (nothing is written unless every part is valid and fits) */
         const cJSON *sg = segs ? segs->child : NULL, *wd = words ? words->child : NULL;
         int64_t whole_a = j->range_start_us >= 0 ? j->range_start_us : 0, last_end = 0;
-        int k;
-        memset(part_body, 0, sizeof part_body); memset(part_json, 0, sizeof part_json);
         { const cJSON *x; cJSON_ArrayForEach(x, segs) if (num(x, "end_us") > last_end) last_end = num(x, "end_us"); cJSON_ArrayForEach(x, words) if (num(x, "end_us") > last_end) last_end = num(x, "end_us"); }
         rc = BBF_OK;
         for (k = 0; k < nparts && rc == BBF_OK; k++) {
             cJSON *ps = cJSON_CreateArray(), *pw = cJSON_CreateArray(), *pb = cJSON_Duplicate(body, 1);
             int64_t a, b;
+            size_t jl = 0;
             bb_ma_tpart *t = &j->part[k];
             /* a copy of the whole body whose segments, words and range are replaced in place (key order is kept) */
             for (i = first[k]; i < first[k + 1] && sg; i++, sg = sg->next) {
@@ -613,78 +719,93 @@ int bb_ma_transcript_store(struct bbf_store *s, const struct bbf_scope *sc, bb_m
             if (b < a) b = a;
             set_arrays(pb, ps, pw);
             if (nparts > 1) set_range(pb, a, b);
+            t->rev = 1;
+            t->range_null = nparts == 1 && j->range_start_us < 0;   /* a single part keeps the engine's range (null = whole source) */
             t->start_us = nparts > 1 ? a : j->range_start_us;
             t->end_us = nparts > 1 ? b : j->range_end_us;
             if (t->start_us < 0) { t->start_us = whole_a; t->end_us = last_end; }
-            if ((rc = body_sha(pb, t->sha256)) != BBF_OK) break;
             part_title(title, sizeof title, name, k, nparts);
             part_json[k] = doc_data_json(j->content_id, title, pb);
-            part_body[k] = pb;
-            if (!part_json[k]) rc = BBF_E_INTERNAL;
-            else if (strlen(part_json[k]) > BB_MA_DOC_MAX_BYTES) rc = BBF_E_INTERNAL;   /* the plan guarantees this never happens */
+            cJSON_Delete(pb);
+            if (!part_json[k]) { rc = BBF_E_INTERNAL; break; }
+            /* the producer's own canonical digests of exactly the text storage receives (bbf_jcs, RFC 8785) */
+            if ((rc = bb_ma_data_digests(part_json[k], t->revision_sha256, t->body_sha256, &jl, err)) != BBF_OK) break;
+            if (jl > BB_MA_DOC_MAX_BYTES || strlen(part_json[k]) > BB_MA_DOC_MAX_BYTES) {   /* R10: never a part the reader refuses */
+                rc = bbf_err(err, BBF_E_ARG, "media", "part %d: canonical data %zu bytes exceeds entity.snapshot_max_bytes (nothing stored)", k + 1, jl);
+                break;
+            }
         }
-        if (rc == BBF_OK && wd) rc = BBF_E_FORMAT;   /* a word was not assigned: refuse rather than lose it */
-        if (rc != BBF_OK) {
-            for (k = 0; k < nparts; k++) { bbf_free(part_json[k]); cJSON_Delete(part_body[k]); }
-            memset(j->part, 0, sizeof j->part); j->transcript_sha256[0] = 0;
-            cJSON_Delete(body);
-            return bbf_err(err, rc, "media", "transcript parts could not be prepared (nothing stored)");
-        }
+        if (rc == BBF_OK && wd) rc = bbf_err(err, BBF_E_FORMAT, "media", "a word was not assigned to a part");   /* refuse rather than lose it */
         cJSON_Delete(body);
-        /* CONT-B durable part-set identity: ids, digests and the set digest are recorded in the job record BEFORE any
-         * part is written, so an interrupted write is discoverable and removable (reconcile / cleanup) */
-        j->nparts = nparts;
-        for (k = 0; k < nparts && rc == BBF_OK; k++) rc = bbf_uuid_v4(j->part[k].doc_id);
-        if (rc == BBF_OK) rc = bbf_uuid_v4(j->parts_set_id);
-        if (rc == BBF_OK) { j->parts_state = BB_MA_PARTS_PENDING; rc = bb_ma_parts_set_digest(j, j->parts_set_sha256); }
-        if (rc == BBF_OK) rc = bb_ma_job_put(s, j, err);
         if (rc != BBF_OK) {
-            for (k = 0; k < nparts; k++) { bbf_free(part_json[k]); cJSON_Delete(part_body[k]); }
-            memset(j->part, 0, sizeof j->part); j->nparts = 0; j->transcript_sha256[0] = 0;
-            j->parts_state = BB_MA_PARTS_NONE; j->parts_set_id[0] = j->parts_set_sha256[0] = 0;
-            return bbf_err(err, rc, "media", "part set could not be recorded before writing (nothing stored)");
+            for (k = 0; k < nparts; k++) bbf_free(part_json[k]);
+            *j = saved;
+            return err && err->code ? err->code : bbf_err(err, rc, "media", "transcript parts could not be prepared (nothing stored)");
         }
-        for (k = 0; k < nparts; k++) {   /* always NEW documents under the ids already recorded */
-            char out_id[37], op[37];
-            bbf_rev_ref ref;
-            BBF_STRUCT_INIT_HEADER(ref, bbf_rev_ref, 1);
-            if (rc == BBF_OK && g_fault_after >= 0 && k >= g_fault_after) rc = bbf_err(err, g_fault_crash ? BBF_E_INTERRUPTED : BBF_E_IO, "media", "test: part write %d stopped", k + 1);
-            if (rc == BBF_OK) rc = bbf_entity_create(s, sc, "document", j->part[k].doc_id, part_json[k], out_id, &ref, op, err);
-            if (rc == BBF_OK && strcmp(out_id, j->part[k].doc_id)) rc = bbf_err(err, BBF_E_INTERNAL, "media", "storage assigned another id");
-            bbf_free(part_json[k]);
-            cJSON_Delete(part_body[k]);
-        }
-        if (rc != BBF_OK) {   /* never a partial transcript: a crash leaves the record PENDING (reconcile on restart), an
-                                 error cleans the set now (explicitly, the listed documents only) */
-            char m[sizeof j->message];
-            int crash = g_fault_after >= 0 && g_fault_crash;
-            g_fault_after = -1;
-            if (crash) return rc;
-            {   bbf_error e2; int del; memset(&e2, 0, sizeof e2);
-                del = bb_ma_transcript_cleanup(s, sc, j, &e2);
-                snprintf(m, sizeof m, "transcript not stored: part write failed (%d of %d parts removed by cleanup)", del < 0 ? 0 : del, nparts); }
-            bbf_strlcpy(j->message, m, sizeof j->message);
-            return rc;
-        }
-        g_fault_after = -1;
-        j->parts_state = BB_MA_PARTS_COMPLETE;
     }
+    j->nparts = nparts;
+    j->ref_v = 1;
+    for (k = 0; k < nparts && rc == BBF_OK; k++) rc = part_doc_id(k, j->part[k].doc_id);
     cpy(j->transcript_doc_id, sizeof j->transcript_doc_id, j->part[0].doc_id);
-    pins[0] = &j->runtime; pins[1] = &j->media; pins[2] = &j->asr; pins[3] = &j->model;
-    for (i = 0; i < 4; i++) {   /* the transcript's content keeps exactly the versions it was made with (GC guard) */
-        char pin_id[37];
-        bbf_error e;
-        memset(&e, 0, sizeof e);
-        if (bbf_pin_add_verified(s, sc, "content", j->content_id, pins[i]->package_id, pins[i]->version, pin_id, &e) != BBF_OK)
-            { char m[sizeof j->message + sizeof e.message + 300]; snprintf(m, sizeof m, "pin %s@%s: %s", pins[i]->package_id, pins[i]->version, e.message); bbf_strlcpy(j->message, m, sizeof j->message); }
+    j->state = BB_MA_JOB_SUCCEEDED;                    /* the record that names the parts is the succeeded record */
+    cpy(j->result, sizeof j->result, "BBF_OK");
+    if (!j->finished_ms) j->finished_ms = bbf_unix_ms();
+    /* ---- ONE transaction: every part document + the job record (+ index) that names them (TRANSCRIPT_REF.md §2) */
+    if (rc == BBF_OK) rc = bbf_tx_begin(s, err);
+    if (rc != BBF_OK) {
+        for (k = 0; k < nparts; k++) bbf_free(part_json[k]);
+        *j = saved;
+        return bbf_err(err, rc, "media", "transaction could not start (nothing stored)");
     }
-    {   /* the durable COMPLETE transition (a failure here leaves PENDING: the restart reconcile completes it) */
-        bbf_error e; memset(&e, 0, sizeof e);
-        bb_ma_job_put(s, j, &e);
+    for (k = 0; k < nparts && rc == BBF_OK; k++) {   /* always NEW documents, rev 1 */
+        char out_id[37], op[37];
+        bbf_rev_ref ref;
+        BBF_STRUCT_INIT_HEADER(ref, bbf_rev_ref, 1);
+        rc = fault_at(BB_MA_FAULT_PART, k, err);
+        if (rc == BBF_OK) rc = bbf_entity_create(s, sc, "document", j->part[k].doc_id, part_json[k], out_id, &ref, op, err);
+        if (rc == BBF_OK && strcmp(out_id, j->part[k].doc_id)) rc = bbf_err(err, BBF_E_INTERNAL, "media", "storage assigned another id");
+        if (rc == BBF_OK && (ref.rev != 1 || strcmp(ref.sha256, j->part[k].revision_sha256)))
+            rc = bbf_err(err, BBF_E_VERIFY, "media", "part %d: storage revision %lld/%s differs from SHA-256(JCS(data)) %s", k + 1,
+                         (long long)ref.rev, ref.sha256, j->part[k].revision_sha256);
+        if (rc == BBF_OK) rc = fault_at(BB_MA_FAULT_AFTER_PART, k, err);
+    }
+    for (k = 0; k < nparts; k++) bbf_free(part_json[k]);
+    if (rc == BBF_OK) rc = fault_at(BB_MA_FAULT_RECORD, -1, err);
+    if (rc == BBF_OK) rc = job_put_tx(s, j, err);
+    if (rc == BBF_OK) rc = fault_at(BB_MA_FAULT_COMMIT, -1, err);
+    if (rc == BBF_OK) rc = bbf_tx_commit(s, err);
+    if (rc != BBF_OK) {
+        int crash = rc == BBF_E_INTERRUPTED && g_fired_crash;
+        if (!crash) bbf_tx_rollback(s);   /* a killed process leaves it open; SQLite discards it when the handle goes */
+        g_fired_crash = 0;
+        {   char m[sizeof j->message];
+            snprintf(m, sizeof m, "transcript not stored (%d part%s rolled back): %s", nparts, nparts == 1 ? "" : "s", err && err->message[0] ? err->message : bbf_status_name(rc));
+            *j = saved;
+            bbf_strlcpy(j->message, m, sizeof j->message); }
+        return rc;
+    }
+    /* committed: pin every package the transcript was made with (GC guard). Storage commits a pin on its own and refuses
+     * one inside an open transaction (D11-3), so this follows the commit; a failed pin is recorded, never fatal. */
+    pins[0] = &j->runtime; pins[1] = &j->media; pins[2] = &j->asr; pins[3] = &j->model;
+    {
+        int pin_fail = 0;
+        for (i = 0; i < 4; i++) {
+            char pin_id[37];
+            bbf_error e;
+            memset(&e, 0, sizeof e);
+            if (bbf_pin_add_verified(s, sc, "content", j->content_id, pins[i]->package_id, pins[i]->version, pin_id, &e) != BBF_OK) {
+                char m[sizeof j->message + sizeof e.message + 300];
+                snprintf(m, sizeof m, "pin %s@%s: %s", pins[i]->package_id, pins[i]->version, e.message);
+                bbf_strlcpy(j->message, m, sizeof j->message);
+                pin_fail = 1;
+            }
+        }
+        if (pin_fail) { bbf_error e; memset(&e, 0, sizeof e); bb_ma_job_put(s, j, &e); }   /* the message only */
     }
     return BBF_OK;
 }
 
+static int legacy_set_digest(const bb_ma_job *j, char out[65]);
 static cJSON *read_body(struct bbf_store *s, const struct bbf_scope *sc, const char *doc_id, cJSON **owner, bbf_error *err) {
     char *ej = bbf_entity_get_json(s, sc, "document", doc_id, err);
     cJSON *data, *body;
@@ -712,7 +833,8 @@ static int ids_unique(const cJSON *arr) {
     free(v);
     return ok;
 }
-char *bb_ma_transcript_load(struct bbf_store *s, const struct bbf_scope *sc, const bb_ma_job *j, bbf_error *err) {
+/* records before I03 (ref_v 0): the I01/I02 engineering reader, unchanged (read compatibility, TRANSCRIPT_REF.md §8) */
+static char *legacy_load(struct bbf_store *s, const struct bbf_scope *sc, const bb_ma_job *j, bbf_error *err) {
     cJSON *whole = NULL, *segs, *words, *owner = NULL, *body;
     char sha[65], *out;
     int k;
@@ -728,7 +850,7 @@ char *bb_ma_transcript_load(struct bbf_store *s, const struct bbf_scope *sc, con
     if (!j->transcript_sha256[0] || j->parts_state != BB_MA_PARTS_COMPLETE) { bbf_err(err, BBF_E_STATE, "media", "job %s transcript is incomplete (part set %s)", j->job_id, PSTATES[j->parts_state & 3]); return NULL; }
     if (j->parts_set_id[0]) {   /* CONT-B set-level digest: the recorded list itself (ids, order, digests, ranges, counts) */
         char d[65];
-        if (bb_ma_parts_set_digest(j, d) != BBF_OK || strcmp(d, j->parts_set_sha256)) { bbf_err(err, BBF_E_VERIFY, "media", "part set digest differs from the record"); return NULL; }
+        if (legacy_set_digest(j, d) != BBF_OK || strcmp(d, j->parts_set_sha256)) { bbf_err(err, BBF_E_VERIFY, "media", "part set digest differs from the record"); return NULL; }
     }
     segs = cJSON_CreateArray();
     words = cJSON_CreateArray();
@@ -737,7 +859,7 @@ char *bb_ma_transcript_load(struct bbf_store *s, const struct bbf_scope *sc, con
         const cJSON *src, *r, *x;
         int nw = 0, ns = 0;
         if (!(body = read_body(s, sc, t->doc_id, &owner, err))) goto fail;
-        if (body_sha(body, sha) != BBF_OK || strcmp(sha, t->sha256)) { bbf_err(err, BBF_E_VERIFY, "media", "part %d digest differs from the record", k + 1); goto fail; }
+        if (legacy_body_sha(body, sha) != BBF_OK || strcmp(sha, t->sha256)) { bbf_err(err, BBF_E_VERIFY, "media", "part %d digest differs from the record", k + 1); goto fail; }
         if (strcmp(jstr(body, "transcript_id"), j->transcript_id)) { bbf_err(err, BBF_E_VERIFY, "media", "part %d is another transcript", k + 1); goto fail; }
         src = cJSON_GetObjectItemCaseSensitive(body, "source");
         if (strcmp(jstr(src, "asset_id"), j->asset_id) || strcmp(jstr(src, "asset_sha256"), j->asset_sha256)) { bbf_err(err, BBF_E_VERIFY, "media", "part %d names another source", k + 1); goto fail; }
@@ -758,7 +880,7 @@ char *bb_ma_transcript_load(struct bbf_store *s, const struct bbf_scope *sc, con
     if (cJSON_GetArraySize(words) != j->transcript_words || !ids_unique(words) || !ids_unique(segs)) { bbf_err(err, BBF_E_VERIFY, "media", "reassembled transcript: word count or id uniqueness"); goto fail; }
     set_arrays(whole, segs, words); segs = words = NULL;
     if (j->nparts > 1) set_range(whole, j->range_start_us, j->range_end_us);
-    if (body_sha(whole, sha) != BBF_OK || strcmp(sha, j->transcript_sha256)) { bbf_err(err, BBF_E_VERIFY, "media", "reassembled transcript digest differs from the record"); cJSON_Delete(whole); return NULL; }
+    if (legacy_body_sha(whole, sha) != BBF_OK || strcmp(sha, j->transcript_sha256)) { bbf_err(err, BBF_E_VERIFY, "media", "reassembled transcript digest differs from the record"); cJSON_Delete(whole); return NULL; }
     out = print_owned(whole);
     cJSON_Delete(whole);
     return out;
@@ -767,7 +889,7 @@ fail:
     if (err && !err->code) bbf_err(err, BBF_E_VERIFY, "media", "transcript parts");
     return NULL;
 }
-int bb_ma_parts_set_digest(const bb_ma_job *j, char out[65]) {
+static int legacy_set_digest(const bb_ma_job *j, char out[65]) {
     size_t cap = 160 + (size_t)(j->nparts > 0 ? j->nparts : 0) * 200, n;
     char *b;
     int k;
@@ -782,90 +904,56 @@ int bb_ma_parts_set_digest(const bb_ma_job *j, char out[65]) {
     free(b);
     return BBF_OK;
 }
-/* a listed part: 1 present with the recorded body, 0 absent (never written, or deleted), -1 another body under the id */
-static int part_present(struct bbf_store *s, const struct bbf_scope *sc, const bb_ma_tpart *t, int64_t *rev, char esha[65]) {
-    bbf_error e;
-    char *ej, sha[65];
-    cJSON *o, *data, *body;
-    int r;
-    memset(&e, 0, sizeof e);
-    if (!(ej = bbf_entity_get_json(s, sc, "document", t->doc_id, &e))) return 0;
-    o = cJSON_Parse(ej);
-    bbf_free(ej);
-    data = cJSON_GetObjectItemCaseSensitive(o, "data");
-    body = cJSON_GetObjectItemCaseSensitive(data, "body");
-    if (cJSON_IsString(cJSON_GetObjectItemCaseSensitive(o, "deleted_at"))) r = 0;   /* a tombstone: not present */
-    else r = cJSON_IsObject(body) && !strcmp(jstr(data, "doc_kind"), "transcript") && body_sha(body, sha) == BBF_OK && !strcmp(sha, t->sha256) ? 1 : -1;
-    if (rev) *rev = jnum(o, "rev");
-    if (esha) cpy(esha, 65, jstr(o, "sha256"));
-    cJSON_Delete(o);
-    return r;
+char *bb_ma_transcript_ref_json(const bb_ma_job *j, bbf_error *err) {
+    cJSON *r;
+    char *out;
+    if (!j) { bbf_err(err, BBF_E_ARG, "media", "transcript_ref"); return NULL; }
+    if (!j->transcript_doc_id[0] || j->nparts < 1) { bbf_err(err, BBF_E_STATE, "media", "job %s has no stored transcript", j->job_id); return NULL; }
+    if (j->ref_v != 1) {
+        bbf_err(err, BBF_E_STATE, "media", "job %s is an engineering record from before PH06-MA-I03 (no transcript_ref; it is not converted: transcribe again)", j->job_id);
+        return NULL;
+    }
+    r = tref_obj(j);
+    out = print_owned(r);
+    cJSON_Delete(r);
+    if (!out) bbf_err(err, BBF_E_INTERNAL, "media", "serialise transcript_ref");
+    return out;
 }
-int bb_ma_transcript_reconcile(struct bbf_store *s, const struct bbf_scope *sc, bb_ma_job *j, int *present, bbf_error *err) {
-    int k, n = 0, foreign = 0;
-    char *t;
-    if (present) *present = 0;
-    if (!s || !sc || !j) return bbf_err(err, BBF_E_ARG, "media", "reconcile");
-    if (j->parts_state != BB_MA_PARTS_PENDING || j->nparts < 1) return bbf_err(err, BBF_E_STATE, "media", "job %s has no incomplete part set", j->job_id);
-    if (j->parts_set_id[0]) {
-        char d[65];
-        if (bb_ma_parts_set_digest(j, d) != BBF_OK || strcmp(d, j->parts_set_sha256)) return bbf_err(err, BBF_E_VERIFY, "media", "part set digest differs from the record");
+char *bb_ma_transcript_load_ex(struct bbf_store *s, const struct bbf_scope *sc, const bb_ma_job *j, char out_sha[65], bbf_error *err) {
+    bb_ma_store_ctx c;
+    bb_ma_tref_result res;
+    char *ref, w[256] = "";
+    int rc, k, words = 0, segments = 0;
+    if (out_sha) out_sha[0] = 0;
+    if (!s || !sc || !j) { bbf_err(err, BBF_E_ARG, "media", "load"); return NULL; }
+    if (j->ref_v != 1) {
+        char *t = legacy_load(s, sc, j, err);
+        if (t && out_sha) bb_ma_jcs_sha256_text(t, out_sha, NULL);
+        return t;
     }
-    for (k = 0; k < j->nparts; k++) { int r = part_present(s, sc, &j->part[k], NULL, NULL); if (r > 0) n++; else if (r < 0) foreign++; }
-    if (present) *present = n;
-    if (foreign) return bbf_err(err, BBF_E_VERIFY, "media", "%d listed part id(s) hold another body (left untouched)", foreign);
-    if (n < j->nparts) return bbf_err(err, BBF_E_STATE, "media", "part set incomplete: %d of %d parts present (clean up, then retry)", n, j->nparts);
-    j->parts_state = BB_MA_PARTS_COMPLETE;
-    cpy(j->transcript_doc_id, sizeof j->transcript_doc_id, j->part[0].doc_id);
-    if (!(t = bb_ma_transcript_load(s, sc, j, err))) { j->parts_state = BB_MA_PARTS_PENDING; j->transcript_doc_id[0] = 0; return err && err->code ? err->code : BBF_E_VERIFY; }
-    bbf_free(t);
-    if (j->state != BB_MA_JOB_SUCCEEDED) {
-        j->state = BB_MA_JOB_SUCCEEDED;
-        cpy(j->result, sizeof j->result, "BBF_OK");
-        cpy(j->message, sizeof j->message, "recovered: the complete part set was verified after a restart");
+    if (!(ref = bb_ma_transcript_ref_json(j, err))) return NULL;
+    c.s = s; c.sc = sc;
+    rc = bb_ma_tref_verify(ref, j->content_id, bb_ma_rev_read_store, &c, 1, &res, err);
+    bbf_free(ref);
+    if (rc != BBF_OK) { bb_ma_tref_result_free(&res); return NULL; }
+    for (k = 0; k < j->nparts; k++) { words += j->part[k].words; segments += j->part[k].segments; }
+    /* Media-private consistency with its own record (display counts) and the job's identity (asset, model, language) */
+    if (res.parts != j->nparts || res.words != j->transcript_words || res.words != words || res.segments != segments) {
+        bbf_err(err, BBF_E_VERIFY, "media", "reassembled transcript: %d parts / %d words / %d segments differ from the record (%d / %d / %d)",
+                res.parts, res.words, res.segments, j->nparts, j->transcript_words, segments);
+        bb_ma_tref_result_free(&res);
+        return NULL;
     }
-    return bb_ma_job_put(s, j, err);
+    if ((rc = bb_ma_transcript_check(res.reassembled, j, w, sizeof w)) != BBF_OK) {
+        bbf_err(err, BBF_E_VERIFY, "media", "reassembled transcript is not this job's: %s", w);
+        bb_ma_tref_result_free(&res);
+        return NULL;
+    }
+    if (out_sha) bbf_strlcpy(out_sha, res.transcript_sha256, 65);
+    return res.reassembled;   /* ownership passes to the caller */
 }
-int bb_ma_transcript_cleanup(struct bbf_store *s, const struct bbf_scope *sc, bb_ma_job *j, bbf_error *err) {
-    int k, del = 0, rc = BBF_OK;
-    if (!s || !sc || !j) return bbf_err(err, BBF_E_ARG, "media", "cleanup");
-    if (j->parts_state != BB_MA_PARTS_PENDING) return bbf_err(err, BBF_E_STATE, "media", "only an incomplete part set is cleaned up (set is %s)", PSTATES[j->parts_state & 3]);
-    for (k = 0; k < j->nparts; k++) {
-        int64_t rev = 0; char esha[65] = "", op[37];
-        bbf_error e;
-        if (part_present(s, sc, &j->part[k], &rev, esha) != 1) continue;   /* absent or someone else's body: not ours to delete */
-        memset(&e, 0, sizeof e);
-        if (bbf_entity_delete(s, sc, "document", j->part[k].doc_id, rev, esha, op, &e) == BBF_OK) del++;
-        else { rc = bbf_err(err, e.code ? e.code : BBF_E_DB, "media", "cleanup of part %d: %s", k + 1, e.message); break; }
-    }
-    if (rc != BBF_OK) return rc;
-    j->parts_state = BB_MA_PARTS_CLEANED;
-    j->transcript_doc_id[0] = 0; j->transcript_sha256[0] = 0;
-    if (j->state == BB_MA_JOB_SUCCEEDED || !bb_ma_job_terminal(j->state)) { j->state = BB_MA_JOB_FAILED; cpy(j->result, sizeof j->result, "BBF_E_INTERRUPTED"); }
-    snprintf(j->message, sizeof j->message, "incomplete transcript part set cleaned up: %d document(s) removed; retry to transcribe again", del);
-    if ((rc = bb_ma_job_put(s, j, err)) != BBF_OK) return rc;
-    return del;
-}
-int bb_ma_transcripts_reconcile_all(struct bbf_store *s, const struct bbf_scope *sc, int *recovered, int *cleaned, bbf_error *err) {
-    bb_ma_job *v;
-    int n, i, handled = 0;
-    if (recovered) *recovered = 0;
-    if (cleaned) *cleaned = 0;
-    if (!s || !sc) return bbf_err(err, BBF_E_ARG, "media", "reconcile");
-    if (!(v = (bb_ma_job *)calloc(BB_MA_MAX_JOBS * 4, sizeof *v))) return bbf_err(err, BBF_E_INTERNAL, "media", "oom");
-    n = bb_ma_jobs_list(s, v, BB_MA_MAX_JOBS * 4, err);
-    if (n > BB_MA_MAX_JOBS * 4) n = BB_MA_MAX_JOBS * 4;
-    for (i = 0; i < n; i++) {
-        bbf_error e;
-        if (v[i].parts_state != BB_MA_PARTS_PENDING) continue;
-        memset(&e, 0, sizeof e);
-        if (bb_ma_transcript_reconcile(s, sc, &v[i], NULL, &e) == BBF_OK) { handled++; if (recovered) (*recovered)++; continue; }
-        if (e.code == BBF_E_VERIFY) continue;   /* foreign bodies under listed ids: reported, never deleted */
-        memset(&e, 0, sizeof e);
-        if (bb_ma_transcript_cleanup(s, sc, &v[i], &e) >= 0) { handled++; if (cleaned) (*cleaned)++; }
-    }
-    free(v);
-    return n < 0 ? n : handled;
+char *bb_ma_transcript_load(struct bbf_store *s, const struct bbf_scope *sc, const bb_ma_job *j, bbf_error *err) {
+    return bb_ma_transcript_load_ex(s, sc, j, NULL, err);
 }
 typedef struct { const char *doc_id; int64_t a, b; int words; } gpart;
 static int gpart_cmp(const void *x, const void *y) { const gpart *p = x, *q = y; return p->a < q->a ? -1 : p->a > q->a; }

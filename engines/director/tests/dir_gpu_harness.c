@@ -5,6 +5,7 @@
  * no-input rendering, close while a frame is in flight, failure cleanup, render-target lifecycle and memory per cycle.
  * Every expectation is exact; the process exit code is 0 only when all of them hold. */
 #include "dir_testlib.h"
+#include "dir_testdl.h"
 #include "dir_gpu.h"
 #include "../src/core/bb3d_sys.h"
 #include <pthread.h>
@@ -45,13 +46,13 @@ int main(int argc, char **argv) {
 
     if (!strcmp(expect, "missing") || !strcmp(expect, "incompatible") || !strcmp(expect, "precheck_fail") || !strcmp(expect, "create_fail")) {
         double t0 = t_now_ms();
-        g = dir_gpu_open(dll, pack_dirs, res->n_pack_dirs, 1280, 720, timeout_ms, why, sizeof why);
+        g = dir_test_gpu_open_path(dll, pack_dirs, res->n_pack_dirs, 1280, 720, timeout_ms, why, sizeof why);
         t_case("gpu.refused_falls_back_to_cpu", g == NULL && why[0], "%s (%.1f ms)", why, t_now_ms() - t0);
         t_case("gpu.cpu_after_refusal", cpu_frame(1280, 720), NULL);
         t_case("gpu.no_thread_left", wait_threads_zero(timeout_ms), NULL);
         fprintf(J, " \"refusal\": \"%s\"\n}\n", why);
     } else if (!strcmp(expect, "render_fail")) {
-        g = dir_gpu_open(dll, pack_dirs, res->n_pack_dirs, 1280, 720, timeout_ms, why, sizeof why);
+        g = dir_test_gpu_open_path(dll, pack_dirs, res->n_pack_dirs, 1280, 720, timeout_ms, why, sizeof why);
         t_case("gpu.open", g != NULL, "%s", why);
         if (g) {
             int rc = dir_gpu_render_viewport(g, SS, 1280, 720, &f);
@@ -62,7 +63,7 @@ int main(int argc, char **argv) {
         fprintf(J, " \"ok\": true\n}\n");
     } else if (!strcmp(expect, "hang")) {
         double t0;
-        g = dir_gpu_open(dll, pack_dirs, res->n_pack_dirs, 1280, 720, timeout_ms, why, sizeof why);
+        g = dir_test_gpu_open_path(dll, pack_dirs, res->n_pack_dirs, 1280, 720, timeout_ms, why, sizeof why);
         t_case("gpu.open", g != NULL, "%s", why);
         if (g) {
             int rc = 0, n = 0;
@@ -76,7 +77,7 @@ int main(int argc, char **argv) {
             t0 = t_now_ms();
             t_case("gpu.cpu_fallback_after_stall", cpu_frame(1280, 720), "%.1f ms", t_now_ms() - t0);
             t_case("gpu.close_after_stall_immediate", dir_gpu_close(g, timeout_ms) == 0, NULL);
-            g = dir_gpu_open(dll, pack_dirs, res->n_pack_dirs, 1280, 720, timeout_ms, why, sizeof why);
+            g = dir_test_gpu_open_path(dll, pack_dirs, res->n_pack_dirs, 1280, 720, timeout_ms, why, sizeof why);
             t_case("gpu.no_reuse_after_stall", g == NULL, "%s", why);
             t0 = t_now_ms();
             t_case("gpu.abandoned_thread_cleans_up", wait_threads_zero(15000), "%.0f ms", t_now_ms() - t0);
@@ -89,7 +90,7 @@ int main(int argc, char **argv) {
         fprintf(J, " \"cycles\": [\n");
         for (i = 0; i < cycles; i++) {
             double t0 = t_now_ms(); int c_ok = 1;
-            g = dir_gpu_open(dll, pack_dirs, res->n_pack_dirs, 1280, 720, timeout_ms, why, sizeof why);       /* CPU -> GPU */
+            g = dir_test_gpu_open_path(dll, pack_dirs, res->n_pack_dirs, 1280, 720, timeout_ms, why, sizeof why);       /* CPU -> GPU */
             open_ms[i] = t_now_ms() - t0;
             if (!g) { printf("  cycle %d open failed: %s\n", i, why); c_ok = 0; }
             else {
@@ -144,7 +145,7 @@ int main(int argc, char **argv) {
                    priv[2], peak, max1, max2, min1, min2, cycles - 2, rss0, rss_end);
         }
         /* continuous rendering without input: frames keep coming, each bounded */
-        g = dir_gpu_open(dll, pack_dirs, res->n_pack_dirs, 1280, 720, timeout_ms, why, sizeof why);
+        g = dir_test_gpu_open_path(dll, pack_dirs, res->n_pack_dirs, 1280, 720, timeout_ms, why, sizeof why);
         if (t_case("gpu.reopen_for_noinput", g != NULL, "%s", why)) {
             int n = 0, fails = 0; double t0 = t_now_ms(), worst = 0;
             while (t_now_ms() - t0 < 5000.0) {

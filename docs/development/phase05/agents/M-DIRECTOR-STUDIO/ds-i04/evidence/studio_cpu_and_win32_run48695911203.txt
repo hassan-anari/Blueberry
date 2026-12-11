@@ -1,0 +1,61 @@
+INFO U166 mode cpu backend 1 stamp yaw -13.0/-13.0 gen 5/5 size 687x600 want 687x600
+CASE U166.setup_pixel_and_pose_change                 PASS A lounge_chair at 206,300; after yaw +180 the pixel shows -
+INFO U166n cpu frames: previous rule accepted 0 selected lounge_chair (displayed lounge_chair) - the CPU id buffer is the displayed frame
+CASE U166a.orbit_then_click_before_next_frame_refused PASS pick -11 selected - picks 24 -> 24 refused 0 -> 1
+CASE U166b.fresh_frame_then_click_selects_displayed_object PASS pick 0 selected - expected - stamp yaw 167.0 camera 167.0 backend 1
+CASE U166c.viewport_change_then_click_before_next_frame_refused PASS pick -11 frame 687x600 viewport asks 627x600
+CASE U166d.resized_fresh_frame_pick_accepted          PASS pick 0 selected - frame 791x600 (was 687x600)
+CASE U166e.restored_size_same_object                  PASS pick 0 selected lounge_chair expected lounge_chair
+CASE U166f.hidden_resume_no_pick_before_first_frame_then_same_object PASS parks 0 -> 0 pick before frame -11 after 0 selected lounge_chair expected lounge_chair
+CASE U167.setup_edit_moves_A_out_of_the_pixel         PASS after the move the pixel shows -; undone: lounge_chair
+INFO U167n cpu frames: previous rule accepted 0 selected lounge_chair (displayed lounge_chair)
+CASE U167a.edit_then_click_before_next_frame_refused  PASS pick -11 selected -
+CASE U167b.fresh_frame_after_edit_selects_displayed   PASS pick 0 selected - expected -
+CASE U167c.click_then_edit_before_pick_job_refused    PASS pick 0 picks 32 -> 32 selected -
+CASE U167d.click_on_a_frame_no_longer_displayed_selects_nothing PASS pick 0 picks 32 -> 32 selected -
+CASE U167e.stale_object_identity_selects_nothing      PASS pick 0 stale objects 0 -> 1 selection kept coffee_table
+CASE U167f.consistent_again_same_object               PASS pick 0 selected lounge_chair expected lounge_chair
+CASE U130.objects_and_shots_by_name_no_ids_no_diagnostics PASS sofa named 1
+CASE U131.asset_library_region_kept_unavailable       PASS 
+CASE U132.shot_strip_9x16_renders                     PASS thumbs 87 108x192
+CASE U133.strip_selects_shot_portrait_preview         PASS shot 2 preview 134x240
+CASE U134.shot_view_letterboxed_9x16_real_pixels      PASS canvas 687x600 px (asked 687x600) frame 338x600 mad 2.33 sd 57.6 colours 125 empty 0.00
+CASE U135.fa_names_localized                          PASS نمای کناری
+CASE U136.undo_restores_working_copy                  PASS undo 0 pos 0.00,0.40 (was 0.00,0.40) redo 1
+CASE U137.redo_reapplies                              PASS redo 0 pos 0.30
+CASE U138.undo_button_and_nothing_stored              PASS pos 0.00 stored 4 doc 4
+CASE U139.undo_history_cleared_on_reopen              PASS undo 0 redo 0
+CASE U140.shared_rail_and_inspector_strip_at_1280x720 PASS rail_auto 1 pref 0 side 1.00 strip at 1213,178 38x38 sheet closed 1
+CASE U141.shared_inspector_side_sheet_in_view         PASS inspector section at 961,213 (window 1280x720)
+CASE U142.names_and_fov_labels_not_truncated_at_1280  PASS 20 labels checked, 0 do not fit
+CASE U155.refusal_explained_in_fa                     PASS این محتوا برای انتشار زمان‌بندی شده است و صحنهٔ آن اینجا ذخیره نمی‌شود. چیزی ذخیره نشد. ویرایش‌های شما تا وقتی صحنه را ببندید باز می‌ماند؛ زمان‌بندی را بخش انتشار مدیریت می‌کند، نه استودیو.
+CASE U156.scheduled_refusal_truthful_en_fa            PASS en 'This content is scheduled for publishing, so its scene can't be saved here. Nothing was saved. Your edits stay open in this scene until you close it; the schedule is managed by publishing, not by the Studio.'
+CASE U155.refusal_explained_in_fa                     PASS این محتوا منتشر شده است و صحنهٔ آن اینجا تغییر نمی‌کند. چیزی ذخیره نشد. ویرایش‌های شما تا وقتی صحنه را ببندید باز می‌ماند؛ صحنهٔ منتشرشده همان‌طور که هست می‌ماند.
+CASE U157.published_refusal_truthful_en_fa            PASS en 'This content is already published, so its scene can't be changed here. Nothing was saved. Your edits stay open in this scene until you close it; the published scene is kept as it is.'
+CASE U080.real_window_created                         PASS 
+CASE U083.window_viewport_pixels_match_frame          PASS w1 DS-WIN_studio_en-dark_1600x1000.png canvas 687x600 px (asked 687x600) frame 687x600 mad 0.00 sd 35.2 colours 101 empty 0.00
+CASE U083.window_viewport_pixels_match_frame          PASS w1 DS-WIN_studio_en-light_1600x1000.png canvas 687x600 px (asked 687x600) frame 687x600 mad 0.00 sd 35.2 colours 101 empty 0.00
+CASE U083.window_viewport_pixels_match_frame          PASS w1 DS-WIN_studio_fa-dark_1600x1000.png canvas 687x600 px (asked 687x600) frame 687x600 mad 0.00 sd 35.2 colours 101 empty 0.00
+CASE U083.window_viewport_pixels_match_frame          PASS w1 DS-WIN_studio_fa-light_1600x1000.png canvas 687x600 px (asked 687x600) frame 687x600 mad 0.00 sd 35.2 colours 101 empty 0.00
+CASE U083.window_viewport_pixels_match_frame          PASS w1 DS-WIN_studio_en-dark_1280x720.png canvas 823x320 px (asked 823x320) frame 823x320 mad 0.00 sd 27.0 colours 87 empty 0.00
+CASE U083.window_viewport_pixels_match_frame          PASS w1 DS-WIN_studio_en-light_1280x720.png canvas 823x320 px (asked 823x320) frame 823x320 mad 0.00 sd 27.0 colours 87 empty 0.00
+CASE U083.window_viewport_pixels_match_frame          PASS w1 DS-WIN_studio_fa-dark_1280x720.png canvas 823x320 px (asked 823x320) frame 823x320 mad 0.00 sd 27.0 colours 87 empty 0.00
+CASE U083.window_viewport_pixels_match_frame          PASS w1 DS-WIN_studio_fa-light_1280x720.png canvas 823x320 px (asked 823x320) frame 823x320 mad 0.00 sd 27.0 colours 87 empty 0.00
+CASE U083.window_viewport_pixels_match_frame          PASS w1 DS-WIN_studio_fa-light_1920x1080_collapsed.png canvas 1191x680 px (asked 1191x680) frame 1191x680 mad 0.00 sd 30.6 colours 107 empty 0.00
+CASE U083.window_viewport_pixels_match_frame          PASS w1 DS-WIN_camera-close_en-dark_1600x1000.png canvas 687x600 px (asked 687x600) frame 338x600 mad 1.71 sd 24.7 colours 89 empty 0.00
+CASE U083.window_viewport_pixels_match_frame          PASS w1 DS-WIN_orbit_en-dark_1600x1000.png canvas 687x600 px (asked 687x600) frame 687x600 mad 0.00 sd 35.2 colours 101 empty 0.00
+CASE U083.window_viewport_pixels_match_frame          PASS w1 DS-WIN_picked_en-dark_1600x1000.png canvas 687x600 px (asked 687x600) frame 687x600 mad 0.00 sd 35.2 colours 101 empty 0.00
+CASE U083.window_viewport_pixels_match_frame          PASS w1 DS-WIN_resized-after-pick_fa-light_1280x720.png canvas 823x320 px (asked 823x320) frame 823x320 mad 0.00 sd 27.0 colours 87 empty 0.00
+CASE U083.window_viewport_pixels_match_frame          PASS w1 DS-WIN_shot-9x16_fa-light_1600x1000.png canvas 687x600 px (asked 687x600) frame 338x600 mad 2.33 sd 57.6 colours 125 empty 0.00
+CASE U083.window_viewport_pixels_match_frame          PASS w1 DS-WIN_shot-9x16_en-dark_1280x720.png canvas 823x320 px (asked 823x320) frame 180x320 mad 3.51 sd 57.9 colours 107 empty 0.00
+CASE U081.real_window_selftest                        PASS rc BBF_OK  frames 252/252 displayed 250 dir D:/a/Blueberry/Blueberry/evidence/studio/window
+CASE U084.window_every_capture_has_real_scene_pixels  PASS checked 15 failed 0
+CASE U085.window_camera_orbit_pick                    PASS camera 1 orbit 1 pick 1 (sofa)
+CASE U083.window_viewport_pixels_match_frame          PASS w2 DS-WIN2_reopened_en-dark_1600x1000.png canvas 687x600 px (asked 687x600) frame 687x600 mad 0.00 sd 35.2 colours 101 empty 0.00
+CASE U083.window_viewport_pixels_match_frame          PASS w2 DS-WIN2_reopened_fa-light_1280x720.png canvas 823x320 px (asked 823x320) frame 823x320 mad 0.00 sd 27.0 colours 87 empty 0.00
+CASE U083.window_viewport_pixels_match_frame          PASS w2 DS-WIN2_reopened_en-light_1280x720.png canvas 823x320 px (asked 823x320) frame 823x320 mad 0.00 sd 27.0 colours 87 empty 0.00
+CASE U083.window_viewport_pixels_match_frame          PASS w2 DS-WIN2_reopened_fa-dark_1600x1000.png canvas 687x600 px (asked 687x600) frame 687x600 mad 0.00 sd 35.2 colours 101 empty 0.00
+CASE U086.second_window_reopen_real_scene_pixels      PASS rc BBF_OK checked 4 failed 0 reopened 1
+CASE U082.window_teardown_released_everything         PASS asset leases 0, GPU runtime lease 0 (engine generation; released at unload U090), frames 260/260
+CASE U090.host_unloads_engine_after_studio            PASS unload 0 leases 0
+PASS ds_studio_ui: 194 passed, 0 failed

@@ -1,0 +1,7 @@
+RENDERER (none)
+dir_host_gpu mem cpu: 500 iterations, 500 fully successful, 0 operation failures
+GL_DLL (none)
+GL_ICD (none)
+OPENGL32_EVER_MAPPED 0
+
+exit=0 seconds=187

@@ -22,6 +22,9 @@
 #ifdef BB_ENG_SUBTITLE_STUDIO
 #include "bb_subtitle.h"
 #endif
+#ifdef BB_ENG_DIRECTOR_STUDIO
+#include "bb_director.h"
+#endif
 #include "bbf/bbf_net.h"
 #include <cJSON.h>
 #include <stdio.h>
@@ -178,6 +181,12 @@ int bb_ops_quiesce(int timeout_ms) {
     {   /* PH06-SS-I01: no Studio engine job runs while handles are replaced */
         int left = (int)((until - bbf_now()) * 1000.0);
         if (bb_ss_quiesce(left > 0 ? left : 0) != BBF_OK) busy = 1;
+    }
+#endif
+#ifdef BB_ENG_DIRECTOR_STUDIO
+    {   /* PH05-DS-I01: the Studio session (asset leases, frames) is closed before handles are replaced */
+        int left = (int)((until - bbf_now()) * 1000.0);
+        if (bb_ds_quiesce(left > 0 ? left : 0) != BBF_OK) busy = 1;
     }
 #endif
     bbf_free(g_pins.report);

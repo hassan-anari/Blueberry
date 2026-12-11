@@ -82,6 +82,8 @@ add_subdirectory(src/storage)    # C-STORAGE -> bb_storage
 add_subdirectory(src/packages)   # D-PACKAGES-> bb_packages
 # PH06-SS-I01: isolated Subtitle Studio engineering configuration (default OFF: the shared baseline is unchanged)
 option(BB_ENG_SUBTITLE_STUDIO "Subtitle Studio engineering build: TEST trust for the canonical bb.subtitle 1.1.0 kit (never a release)" OFF)
+# PH05-DS-I01: isolated Director Studio engineering configuration (default OFF: the shared baseline is unchanged)
+option(BB_ENG_DIRECTOR_STUDIO "Director Studio engineering build: director_view@1 admission candidate + TEST trust (never a release)" OFF)
 
 # configuration record (CI smoke and test_stubs are configuration-aware; PH02-CR-001). 1 = owner's real implementation
 # compiled in this build. Owners set: B BB_UI_NATIVE, C BB_STORAGE_REAL, D BB_PACKAGES_REAL.
@@ -98,6 +100,9 @@ file(WRITE ${BB_STAGE}/BUILD_CONFIG.txt
   "build_type=${CMAKE_BUILD_TYPE}\nsource=${BB_SOURCE_SHA}\n")
 if(BB_ENG_SUBTITLE_STUDIO)
   include(${CMAKE_SOURCE_DIR}/cmake/BBEngSubtitleStudio.cmake)   # PH06-SS-I01 (after BUILD_CONFIG.txt is written)
+endif()
+if(BB_ENG_DIRECTOR_STUDIO)
+  include(${CMAKE_SOURCE_DIR}/engines/director/studio/eng_config.cmake)   # PH05-DS-I01 (after BUILD_CONFIG.txt is written)
 endif()
 
 # ---------------------------------------------------------------- A-CORE: composition root + entrypoint

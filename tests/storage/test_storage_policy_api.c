@@ -140,7 +140,7 @@ static void test_linked(stg_env *v) {
     bbf_free(a);
     ref_init(&out);
     CHECK(bbf_content_create_staged(s, &sc, "{\"title\":\"x\",\"format\":\"reel\"}", "draft", cid, &out, &e) == BBF_E_FORBIDDEN && cid[0] == 0 && out.rev == 0);
-    CHECK(bbf_store_set_authority(s, "admin", 1, ACC, 0, &e) == BBF_OK);
+    CHECK(bb_store_set_authority(s, "admin", 1, ACC, 0, &e) == BBF_OK);
     a = bbf_store_get_authority(s, &e);
     CHECK(a && stg_contains(a, "\"basis\":\"linked_live\"") && stg_contains(a, "\"role\":\"admin\""));
     bbf_free(a);
@@ -158,7 +158,7 @@ static void test_linked(stg_env *v) {
     a = bbf_content_stage_check_json(s, &sc, cid, &base, "approved", &e);
     CHECK(a && stg_contains(a, "\"allowed\":false"));
     bbf_free(a);
-    CHECK(bbf_store_set_authority(s, NULL, 0, ACC, 0, &e) == BBF_OK);   /* clear -> unknown, read-only */
+    CHECK(bb_store_set_authority(s, NULL, 0, ACC, 0, &e) == BBF_OK);   /* clear -> unknown, read-only */
     a = bbf_store_get_authority(s, &e);
     CHECK(a && stg_contains(a, "\"basis\":\"unknown\""));
     bbf_free(a);

@@ -303,3 +303,9 @@ Windows CI: push to `phase03/calendar-w03a` (or dispatch `phase03-w03a-calendar`
 ## Next action
 
 Owner / QA acceptance review of PR #87 at `33b6946`. No merge, deployment or production activation.
+
+## Post-promotion note — BB-UX02-INT01 (2026-12-11)
+
+`phase03/integration` advanced `07efc78e → 48edf0f5ab469bc21d915116a863760da8808c48` (Shared UX foundation, PR #109).
+Calendar files unchanged; two add-only resolutions kept the Calendar sources/include. `phase03-w03a-calendar` 48685959194
+success on that exact head (calendar 268/0, calendar_pref 208/0, calendar_lifetime 60/0 under ASan; window captures + UIA PASS).

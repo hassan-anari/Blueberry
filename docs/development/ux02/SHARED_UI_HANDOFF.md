@@ -1,6 +1,7 @@
 # BB-UX02 shared UI foundation — interfaces and adoption handoff
 
-Branch: `ux/ux02-shared-foundation` (base `phase03/integration` @ `ac7f57bf`). Owner: BB-UX02 (UX/UI Quality Lead).
+**Integrated (BB-UX02-INT01): `phase03/integration` @ `48edf0f5ab469bc21d915116a863760da8808c48`** (Calendar W03-A `07efc78e` + this foundation). Feature owners rebase on / merge forward from that SHA.
+Branch (history): `ux/ux02-shared-foundation` (original base `ac7f57bf`, PR #109 closed as integrated). Owner: BB-UX02 (UX/UI Quality Lead).
 Review basis: BB-UX01 PR #106 (`qa/ux01/`), shared findings S-01…S-14, packages P1…P7.
 
 Feature owners adopt these **in their own branches** after rebasing on (or cherry-picking) the foundation commits.
@@ -71,3 +72,17 @@ All additions are append-only in `src/ui/bb_ui_kit.h`. No contract, engine, rout
 | S-01 SET-05 footer | Settings sub-navigation footer shows product name + version only; publisher placeholder and "Phase 02 engineering build — not a release" moved to Updates & diagnostics › Details (still disclosed). | none |
 
 Evidence: `test_ui_foundation` (headless, 47 checks, EN + FA) and Windows self-test shots `LIB-01-kit`, `LIB-01-kit-compact`, `DIR-03-rail`, `SET-05-footer`, `SET-02-title`.
+
+## Integration update — BB-UX02-INT01 (promoted `48edf0f5`)
+
+Owners now take the foundation from `phase03/integration` `48edf0f5ab469bc21d915116a863760da8808c48`; cherry-picking the
+UX02 commits is no longer needed. Expected conflicts are additive (i18n append zones, `src/ui/CMakeLists.txt` source list,
+`bb_shell_jobs.c` include for #101). §2 adoption rows stay open; UX-P01…UX-P09 stay proposals.
+
+Owner notes added at integration (details in `PROMOTION_RECORD.md`):
+- All consumers of `bb_capability_notice` / `bb_region_unavailable`: keep an id'd anchor before the notice until the kit
+  gives the notice its own node (L-1, accessibility naming).
+- Director #86 / Subtitle #93: `bb_thumb_tile` crops 9:16 to 1.2:1 (L-2); keep uncropped 9:16 cards until the kit option lands.
+  Split overlapping timeline blocks into separate tracks (O-2). Re-check crumb navigation timing on adoption (O-3).
+  #86 integration keeps one editor-rail mechanism (L-3, QA03-F2).
+- Calendar #87 (already integrated): the `bb_layout_calendar_month_fits` row is optional; Calendar's own equal thresholds stand (O-4).

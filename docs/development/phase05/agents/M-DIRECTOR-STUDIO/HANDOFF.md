@@ -243,3 +243,80 @@ cmake -S $R -B be -G Ninja -DBB_FETCH_DEPS=ON -DBB_BUILD_TESTS=ON -DBB_WERROR=OF
 ninja -C be ds_studio_ui ds_lifecycle dir_host_gpu    # then package with tools/director/package.py (--platform linux-arm64) and run as in §7 above
 ```
 Local (aarch64) results on the final sources: ds_studio_ui 121/0 (no runtime installed), ds_lifecycle 39/0, CPU golden identical.
+
+---
+
+# PH05-DS-I03 — Final Director product delta — READY-FOR-DIRECTOR-PRODUCT-DELTA-ACCEPTANCE
+
+Author evidence, not independent acceptance. Draft PR #86 (do not merge). Inputs: accepted executable `1a29f4cc`, QA #111 @
+`dcb32666` (QA02 ENGINEERING ACCEPT WITH CONDITIONS), BB-UX01 delta PR #106 @ `ecf568ea` (DM1–DM6), BB-UX02 shared UI PR #109 @
+`b668ae8d`, promoted baseline `phase03/integration` @ `d16969a` (**baseline record corrected**: I02 recorded `ac7f57bf`;
+the current tip merged here is `d16969a`, QA02-F3).
+
+## 1. Identities
+| | |
+|---|---|
+| Final executable SHA | `fd1316002899f9d5e387cbbfa963e08c02d54d14` (checkpoints `f89c932` → `c67aaa7` → `fd13160`; merges `c96250b` baseline d16969a, `b5a7e67` PR #109 b668ae8d, i18n union) |
+| Windows run on the final SHA | **48678341040**: engine job success (0.6.0-config 208/0, 0.8.1 reuse verified), Studio + GPU job success, shared baseline refuses `director_view@1` success |
+| Engine | bb.director **0.8.1 unchanged** — archive `0554be4d…2d28`, manifest `e96dc1e2…67ba`, sig `7b4a9df5…9a73`, TEST signature; reused from producer run 48646656304, not rebuilt, not re-declared. `engines/director/src`, `include/bbf` director headers, `src/packages` unchanged vs `1a29f4cc` |
+| GPU runtime | bb.director.gpu.r3d 0.7.0 `12d4c0a4…e10b` unchanged |
+| Artifacts (run 48678341040) | engineering-win64 16471707592 `sha256:ee191d27…8cc2`; packages-0.8.1 16471695059 `sha256:46ef4738…611d`; evidence-win64 16471252542 `sha256:65144fcf…a2af`; kit 16470184689 `sha256:5be60863…9c50`; testkit 16470872007 `sha256:a1eceb97…35c0`; studio-evidence-engine 16469604068 `sha256:aa5c9f91…9abd`; studio-evidence-baseline 16471206321 `sha256:efc17b86…56b0` |
+
+Deliverable (runnable engineering build, `director-combined-engineering-win64`) and evidence (`director-combined-evidence-win64`)
+are separate artifacts. Comparisons and functional captures in this branch: `ds-i03/evidence/compare/` (6 approved-vs-real
+Win32), `ds-i03/evidence/functional/` (7 headless state captures incl. live-GPU park/resume on the Mesa ICD).
+
+## 2. A — Product design (DM1–DM6), presentation only
+| # | Change | Evidence (run 48678341040) |
+|---|---|---|
+| DM1 | Shot views letterboxed to **9:16** with frame, action-safe 5 %, title-safe 10 %, caption band 20 %; the engine renders the shot at 9:16 (existing capability; no engine change). Portrait preview in the inspector at 9:16 with the same guides | U134 (338×600 in a 687×600 canvas, real pixels), U083 Win32 `DS-WIN_shot-9x16` EN 1280×720 + FA 1600×1000, U033 preview 9:16 |
+| DM2 | Bottom **shot strip** of 9:16 renders per shot (name, FOV, 9:16); asset library region kept in place as **unavailable** (`bb_region_unavailable`) | U132, U133, U131 |
+| DM3 | Build / admission badges, renderer chip, frame counter, units, revision hash removed from the page → `bb_details_*` ("Details"); GPU choice in a view-options menu; one status line ("Selected: …"); GPU fallback only as a one-line limitation when the user asked for GPU | U130 (a11y walk: no ids, no `BGRA8`, `director_view@1`, `bb.director`, `sha256`, engineering badge) |
+| DM4 | Objects by localized catalogue names (12 assets, EN/FA; `bb_humanize_key` fallback), shots «نمای باز / بسته / کناری» / Wide shot / Close-up / Side shot; ids only in Details; scene list shows "Saved · revision N" | U130, U135 |
+| DM5 | Distinct **orbit glyphs** (drawn orbit + travel arrow, focusable, named), separate from **scene undo / redo** (header, Ctrl+Z / Ctrl+Shift+Z) of the working copy: undo is an ordinary session edit, never touches a stored revision, cleared on open / reopen / close, refused across a save in flight. One Apply per inspector section, enabled only when the section has a change (or a field is being edited); **UX-P03 (live apply) not adopted** | U136–U139 |
+| DM6 | Below 1600 px the sidebar becomes the rail while the editor is shown (`bb_layout_editor_rail`, the user's preference is not changed); the inspector is its own scrolling column (never below the fold); left / inspector columns narrow below 1600 | U140 (1280×720: rail, inspector title in view), U083 Win32 1280×720 EN/FA |
+
+Approved structure kept (scene tree + asset library | toolbar, viewport, shot strip | preview + inspector + revisions).
+Shared components used: `bb_breadcrumb`, `bb_inspector_section`, `bb_details_*`, `bb_capability_notice`, `bb_region_unavailable`,
+`bb_status_sentence_s`, `bb_layout_editor_rail`/`bb_layout_breakpoint`, `bb_humanize_key`, `bb_looks_like_id` (tests).
+Not used, by design: `bb_thumb_tile` caps portrait frames at 1.2:1, which distorts a 9:16 render; the strip uses the same card
+conventions with an uncropped 9:16 frame (request to BB-UX02: an uncropped 9:16 option). **Kit defect reported to BB-UX02
+(#109):** `bb_capability_notice` annotates the *previous* id'd component for assistive technology (it renamed the header Save
+button); the Studio places an id'd anchor before each notice (`ds_notice`). Shell: `bb_shell.c` / `bb_shell_priv.h` gain a
+per-frame `editor_rail` request (additive, other pages unaffected).
+
+## 3. B — Content Domain compatibility (QA02-F3), canonical policy only
+Studio saves go through the unchanged storage policy of `d16969a` (`document` is a child kind). The Studio reads the content
+stage through the content service, tells the user what the policy did or refused, and never predicts or bypasses it.
+| Case | Result |
+|---|---|
+| U150 draft content | saved |
+| U151–U152 approved (reached with the policy's own edges + `bb_content_approve`) | saved **and demoted to review in the same write**; "Saved. The content went back to review" + why |
+| U153 scheduled (server-only stage, storage test fixture hook as `tests/storage` AP-10) | refused `publication_active`; **nothing written** (document head unchanged), pins unchanged, edits kept unsaved; localized EN/FA explanation |
+| U154 published | refused `published_content_protected`; same atomicity; localized EN/FA |
+| U155 | FA explanations present (both) |
+The test-hook storage variant is linked only into `ds_studio_ui` (test executable); the product links `bb_storage`.
+
+## 4. C — Targeted conditions
+- **A1 admission proposal** (`engines/director/studio/candidate/director_view_v1/ADMISSION_AMENDMENT_A1.md`): interop minor in
+  the ABI-06 / §12.14 style — feature `frame_info`, signed `table_min_size` 72, candidate row
+  `{ "director_view@1", 1, 7, { "frame_info" }, …, 0, 8, "frame_info" }`; no exemption. `frame_info` before the first
+  successful render: `BBF_E_STATE`, `*out_json` NULL (QA02-F2). 0.8.1 is conformant only with today's candidate row and stays
+  the accepted engineering package; if A1 is admitted, **bb.director 0.8.2** (same sources + the declaration + the pre-render
+  rule) is produced once by one designated run, after owner approval. Neither is made here.
+- **QA02-F4** (Mesa ICD, `ds_studio_ui … gpu`, step `t_studio_gpu`, 29/0): U160 live GPU frames; U161 hidden unsaved session
+  parked (session kept, GPU worker threads 0, pick guard on); U162 pick refused while parked; U163 resumed GPU frame displayed
+  before any pick (pick before it refused); U164 pick after the resume frame selects the same object; U165 pick on a new GPU
+  frame. Found and fixed while doing this: the engine picks on the id buffer of its **last CPU orbit render**, which GPU
+  frames never update (the park only made it worst) — a pick on a displayed GPU frame now first renders a CPU orbit
+  reference of the same view and size (not displayed, released at once). Studio-only; the engine is unchanged.
+
+## 5. D — Boundaries
+F4 GO (QA02 run 48658114679) and historical controls untouched: no runtime / teardown / GPU path change, F4 not re-run. Revalidated
+only what changed: Studio (Windows 175/0 incl. 15 Win32 captures + 4 second-window, Linux headless 149/0), lifecycle 39/0 ×2
+(ASCII / Unicode) and golden parity unchanged, GPU suites sysgl 18/0, pin 3/0, test double 21/0, hang 7/0, Mesa 21/0 ×2,
+baseline refusal. Gates kept explicit and unchanged: DS-07 (IR-10 consent / approval binding), DS-08 (lighting session-only),
+`director_view@1` + A1 admission and any 0.8.2 identity (owner), TB-012 physical GPU, physical HiDPI, IME, Narrator, TB-008
+signing, G11 / TB-023 licensing, OD-7 catalogue, production activation. No merge, admission, signing, activation, deployment.
+
+Status: **READY-FOR-DIRECTOR-PRODUCT-DELTA-ACCEPTANCE** (author evidence; independent product-delta acceptance pending).

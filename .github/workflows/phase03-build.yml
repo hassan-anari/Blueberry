@@ -30,7 +30,8 @@ on:
     # PH03-CR002-I01: its implementation branch targets phase03/integration-candidate, so it is covered on push
     # PH03-W02-I01: head-exact Windows runs of the candidate SHA (a pull_request run builds the merge ref, and
     # workflow_dispatch is unavailable while this workflow is not on the default branch)
-    branches: [phase03/integration, phase03/cr002-implementation, phase03/integration-candidate, phase03/content-domain-r01-r02, phase03/content-domain-int01]
+    # PH07-PUB-I01: head-exact native coverage of the publishing composer branch (its PR run builds the merge ref)
+    branches: [phase03/integration, phase03/cr002-implementation, phase03/integration-candidate, phase03/content-domain-r01-r02, phase03/content-domain-int01, phase07/pub-i01-publishing-composer]
     paths:
       - "CMakeLists.txt"
       - "CMakePresets.json"

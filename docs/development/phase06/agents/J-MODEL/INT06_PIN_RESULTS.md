@@ -4,6 +4,9 @@ Status: **D4 PIN APPLIED (engineering identity only). Targeted acceptance INCOMP
 the accepted `runtime.semantic-ort` 1.32.0-bb.1 package (finding F-1). Owner decision O-1/O-2 required.**
 Completion token NOT issued: `SEMANTIC-ENGINEERING-PINNED-AND-READY-FOR-INTEGRATION` is withheld until F-1 is closed.
 
+**Superseded by PH06-SEM-INT07 (owner O-1):** F-1 closed with `runtime.semantic-ort` 1.32.0-bb.2 (draft 479658993); final
+acceptance PASS (run 49001668349) — see [`INT07_PACKAGE_CORRECTION.md`](INT07_PACKAGE_CORRECTION.md).
+
 Branch `integration/semantic-fp32-int05` (draft PR #132), base `phase03/integration` @ `829e4509` (not advanced).
 
 | Item | SHA |

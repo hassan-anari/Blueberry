@@ -6,6 +6,12 @@ refusal, identity, signature, product-refusal and boundary checks PASS (runs 489
 package manager refuses the accepted `runtime.semantic-ort` 1.32.0-bb.1 (inner `runtime_id` ≠ package id, finding F-1).
 Results, deviations and owner options O-1/O-2: [`INT06_PIN_RESULTS.md`](INT06_PIN_RESULTS.md).
 
+**PH06-SEM-INT07 (owner O-1 APPROVED, 2026-12-12): F-1 CLOSED, §4 COMPLETE.** The services-route identity (D3) is now
+`runtime.semantic-ort` **1.32.0-bb.2**, manifest `83129ba3db8b24d248f6c3e23fd237bcd72dd2e66608c139624b891e1fec630d` (TEST trust),
+draft release 479658993 — the same two DLLs (D1 `2b90e559…`, D2 `67beeb1e…`) byte for byte; the path-route runtime id
+(D2) is unchanged. 1.32.0-bb.1 (`da8b6079…`) is SUPERSEDED, not installable through the package manager. Real
+package-manager import PASS (run 49001668349, executable `3119e6f1`). See [`INT07_PACKAGE_CORRECTION.md`](INT07_PACKAGE_CORRECTION.md).
+
 (Original PH06-SEM-INT05 preparation text follows unchanged.)
 
 Authority: Issue #105 §D (D1–D4), PR #131 verdict comment 7650731735 (§D "D4 owner pinning decision: OPEN (owner)"),

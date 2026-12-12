@@ -24,6 +24,8 @@ The owner approved the following direction. It is binding for this workstream an
 
 > **D4 (Semantic FP32 engineering pin): PIN — owner decision recorded 2026-12-12 (PH06-SEM-INT06).** `runtime.semantic-ort` 1.32.0-bb.1 (manifest `da8b6079…`, TEST trust) with plugin `2b90e559…` and runtime `67beeb1e…` is the pinned engineering identity (`engines/semantic/src/bbsem_pins.h`); FP32 content pin `189cd1a5…` unchanged. Not activation, not production trust, no `semantic@1`. See [D4_PIN_DECISION.md](../../phase06/agents/J-MODEL/D4_PIN_DECISION.md).
 
+> **O-1 (Semantic package identity correction): APPROVED 2026-12-12 (PH06-SEM-INT07); O-2 rejected.** The pinned services-route identity is `runtime.semantic-ort` 1.32.0-bb.2 (manifest `83129ba3…`, draft 479658993; same DLLs `2b90e559…` / `67beeb1e…`, TEST trust). 1.32.0-bb.1 is superseded and not installable through the package manager; it is kept unchanged. The package manager's runtime identity validation is unchanged. See [INT07_PACKAGE_CORRECTION.md](../../phase06/agents/J-MODEL/INT07_PACKAGE_CORRECTION.md).
+
 Technical evidence (what this task verified) is kept separate from decisions only the owner or counsel can make.
 Decisions marked APPROVED/SETTLED/DEFERRED were made by the owner (D.0). No other item is decided by this task.
 

@@ -12,11 +12,10 @@ are unrecoverable and are **not** what a user would install; they stay in `J-MOD
 | Package | Kind | Download (archive) | Installed | Identity (engineering, **TEST trust**) |
 |---|---|---|---|---|
 | `bb.semantic.shenavasanj-fp32` 1.0.0-bb.1 | data (`semantic-model`, signing class model) | 600 570 165 B (**600.6 MB** = 572.8 MiB) | 650 474 106 B (**650.5 MB** = 620.3 MiB) | manifest `afc80cf5…4763` (TEST key, never uploaded), archive `b33d6ccd…af12`; content pin `189cd1a5…f3e6c2` |
-| `runtime.semantic-ort` **1.32.0-bb.1** (static CRT, /Brepro) | runtime (native) | 8 587 311 B (**8.6 MB** = 8.2 MiB) + manifest/sig | 24 767 793 B (**24.8 MB** = 23.6 MiB) | manifest `da8b6079…e267e` (TEST key `test-j-semantic-runtime`), archive `0e40d40b…11f7`; `bb_onnxruntime_mt.dll` `67beeb1e…1b11e`, `bbss_ort.dll` `2b90e559…1b00` — **D4-pinned** in `bbsem_pins.h` |
-| **Total** | | **609 157 476 B = 609.2 MB (581.0 MiB)** | **675 241 899 B = 675.2 MB (644.0 MiB)** | |
-**Package-manager caveat (PH06-SEM-INT06 F-1):** the real package manager refuses `runtime.semantic-ort` 1.32.0-bb.1 because its inner
-`runtime_id` is not the package id; a corrected package (owner option O-1, `INT06_PIN_RESULTS.md` §3) is needed before
-any import. A production-signed runtime manifest and a production model package are **new** identities (#105 E1/E2, D4 production
+| `runtime.semantic-ort` **1.32.0-bb.2** (static CRT, /Brepro; PH06-SEM-INT07 corrected identity, supersedes 1.32.0-bb.1) | runtime (native) | 8 587 578 B (**8.6 MB** = 8.2 MiB) + manifest/sig | 24 768 339 B (**24.8 MB** = 23.6 MiB) | manifest `83129ba3…630d` (TEST key `test-j-semantic-runtime`), archive `9efc7578…5a73`, draft 479658993; `bb_onnxruntime_mt.dll` `67beeb1e…1b11e`, `bbss_ort.dll` `2b90e559…1b00` — **D4-pinned** in `bbsem_pins.h` |
+| **Total** | | **609 157 743 B = 609.2 MB (581.0 MiB)** | **675 242 445 B = 675.2 MB (644.0 MiB)** | |
+**Package manager (PH06-SEM-INT07):** 1.32.0-bb.2 imports through the real package manager (TEST trust; run 49001668349);
+the superseded 1.32.0-bb.1 (`da8b6079…`, inner `runtime_id` ≠ package id, F-1) is refused and must never be offered. A production-signed runtime manifest and a production model package are **new** identities (#105 E1/E2, D4 production
 re-issue); until they exist nothing here is installable in a product build. No VC++ runtime package is needed (static
 CRT). The ONNX weights do not compress (FP32): plan for a 609 MB (581 MiB) transfer. Units (PH06-J-MODEL-INT01
 correction, QA03 finding 3): **MB = 10^6 bytes, MiB = 2^20 bytes**. User-facing text shows either the decimal figures

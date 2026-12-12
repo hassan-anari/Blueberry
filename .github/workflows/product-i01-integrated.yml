@@ -60,6 +60,12 @@ env:
   SS_FONT_ZIP_SHA256: 6a8db242ca1a9163263ace6a044e36a44bef5c949b41e825391012696b2faa61
   SS_FONT_MANIFEST_SHA256: 0993ecd5567fa1cab7ec78bba1690c9bad04d50473466776f3652acd547c9ff3
   SS_TEST_KEY_ID: test-bb-subtitle-ci
+  # BB-PRODUCT-INT04 (PH09 boundary): every restricted package is recovered from the canonical Draft Release store INSIDE the
+  # Windows consumer job (stage_from_release.py parts canon, subtitle, media) and verified against these pins, the release
+  # record and the canonical inventory. Nothing is handed off by artifact; the run-id download of 48769611455 is retired.
+  SUBTITLE_SUMS: "d30b47065721ad31a2bf21c74aa9eb5aea2961966918a2f2ecd566229440317b bb.subtitle-1.1.0.manifest.json;709c0cc8543c6eb05c4fd7c57726af3f0b4b79101c58e97cbd015e2fe16c2f00 bb.subtitle-1.1.0.manifest.json.sig;ac5dd6362a06e67d1817166875076365976fe56e05cfaaf6e01e03bb2fe710c9 bb.subtitle-1.1.0.zip;e3a06a25001244317918fef3344483004ac248ba2c92d48fdd878f2cf204fcc3 bb.tpl.core-1.0.0.manifest.json;4ce404d2a90ba6fd82495b00d3b532964308670243113497c403c011f04a4a94 bb.tpl.core-1.0.0.manifest.json.sig;e34e7d08c07fb177e8ade83a1ed1ca55b8c1879d64eb1016a4407e39c3995fc4 bb.tpl.core-1.0.0.zip;0993ecd5567fa1cab7ec78bba1690c9bad04d50473466776f3652acd547c9ff3 font.base-1.0.0.manifest.json;d5e4db92eb58676e02d0f97cb1544cd79acfdada59411b0d7b384b7ebf9a747a font.base-1.0.0.manifest.json.sig;6a8db242ca1a9163263ace6a044e36a44bef5c949b41e825391012696b2faa61 font.base-1.0.0.zip"
+  MEDIA_SUMS: "589837560a54d20443ad09f4d2d4350a8ed37907cafd35949ea2bb628e0ccd18 packages/module.media/module.media-1.1.1.manifest.json;62d72ce3e2ceb62ad12048a89d562c81decb7136abe471d3d71b1070b613d603 packages/module.media/module.media-1.1.1.manifest.json.sig;3da78ea4d0b25781c249e17da4a8cb03fd9a2bca0fe835fb807753dfff3c5ff4 packages/module.media/module.media-1.1.1.zip;9d9eb3eef6bc64d22f837c86892b0b533f24563734ba0908f5badf251eac816f packages/runtime.ffmpeg-min/runtime.ffmpeg-min-8.1.4-bb.4.manifest.json;522bc7ed0d7c77d9ee03214bc9a155cd5d3274ddfd86ab715aa0ab8576799839 packages/runtime.ffmpeg-min/runtime.ffmpeg-min-8.1.4-bb.4.manifest.json.sig;6921126d7b7661fc7f3e318ce9a6fd3ff2e453e59c6bd03303cd5e8316893b50 packages/runtime.ffmpeg-min/runtime.ffmpeg-min-8.1.4-bb.4.zip"
+  ASR_SUMS: "6459b72e6aa3d62d704e4f63a85821885382115bc96b131fd6f9931559a7020e module.asr/module.asr-1.1.0.manifest.json;92e9cc244e16c39988c702596887aa421ef9de55cdeb76581e185c5a988f6c7d module.asr/module.asr-1.1.0.manifest.json.sig;a06bbf07dedc8f18f552d22edfd145a6b94d4f546e88efbee9d236129f5e21af module.asr/module.asr-1.1.0.zip"
 
 jobs:
   linux:
@@ -121,26 +127,16 @@ jobs:
           retention-days: 30
 
   live-kits:
-    name: "I02 accepted kits (Director designated bytes run 48769611455; Subtitle preservation 16431312166; verified, never rebuilt)"
+    name: "I02 kit evidence (Subtitle preservation 16431312166 verified; non-package members only - packages are recovered by the consumer job, BB-PRODUCT-INT04)"
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
-      - name: "Director: the designated combined bytes (as phase05-director-studio reuses them)"
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
-        with:
-          name: director-combined-packages-${{ env.DIR_VERSION }}
-          path: kits/director
-          run-id: ${{ env.DIR_CANON_RUN_ID }}
-          github-token: ${{ github.token }}
-      - name: "Director: canonical engine + packs 1.0.1 identities"
+      - name: "Director: identity pins (the bytes are recovered from the Draft Releases by the consumer job; BB-PRODUCT-INT04)"
         run: |
           set -euo pipefail
           mkdir -p kit-ev
-          { echo "$DIR_CANON_SUMS" | tr ';' '\n' | sed 's/ /  /'; echo "$DIR_PACK_SUMS" | tr ';' '\n' | sed 's/ /  /'; } > kit-ev/director_expected.txt
-          (cd kits/director && sha256sum -c ../../kit-ev/director_expected.txt && sha256sum -c SHA256SUMS.txt) | tee kit-ev/director_identity.txt
-          grep -q "\"source_sha\": \"$DIR_CANON_SOURCE\"" kits/director/bb.director-$DIR_VERSION.manifest.json
-          python3 -c "import json,sys;m=json.load(open('kits/director/bb.director-$DIR_VERSION.manifest.json',encoding='utf-8'));k=json.load(open('kits/director/packages.json',encoding='utf-8'));print('bb.director', m['version'], m['capabilities'], 'kit rows', [(r['id'], r['version']) for r in k['packages']]);sys.exit(0 if m['capabilities']==['director@1','director_view@1'] and k.get('test_key_id') else 1)" | tee -a kit-ev/director_identity.txt
+          { echo "$DIR_CANON_SUMS" | tr ';' '\n' | sed 's/ /  /'; echo "$DIR_PACK_SUMS" | tr ';' '\n' | sed 's/ /  /'; } | tee kit-ev/director_expected.txt
       - name: "Subtitle: preservation artifact 16431312166 (outer + inner digests) and the accepted package / DLL identities"
         env:
           GH_TOKEN: ${{ github.token }}
@@ -180,8 +176,10 @@ jobs:
           set -euo pipefail
           python3 -m venv .venv
           .venv/bin/pip install -q --disable-pip-version-check --no-deps --require-hashes --only-binary=:all: -r tools/contracts/requirements.txt
-          mkdir -p kits/subtitle/packages
-          cp canon/dist/packages/* kits/subtitle/packages/
+          # BB-PRODUCT-INT04: the pin set must equal the accepted run's own import/ sums (signatures included)
+          diff <(echo "$SUBTITLE_SUMS" | tr ';' '\n' | sed 's/ /  import\//' | sort) <(grep '  import/' canon/evidence/SHA256SUMS.txt | sort) | tee -a kit-ev/subtitle_identity.txt
+          echo "SUBTITLE_SUMS == accepted import/ sums (9 files)" | tee -a kit-ev/subtitle_identity.txt
+          mkdir -p kits/subtitle
           cp canon/evidence/test_key.json kits/subtitle/
           .venv/bin/python tests/subtitle_studio/make_kit_samples.py kits/subtitle/samples
           (cd kits && find . -type f | sort | xargs sha256sum) | tee kit-ev/kits_sha256.txt
@@ -203,6 +201,9 @@ jobs:
     needs: live-kits
     runs-on: windows-2025
     timeout-minutes: 120
+    permissions:
+      contents: write   # BB-PRODUCT-INT04 (PH09 boundary): Draft Release assets are served only to push access; used by ONE GET-only step
+      actions: read
     defaults:
       run:
         shell: msys2 {0}
@@ -213,6 +214,15 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
         with:
           fetch-depth: 1
+          persist-credentials: false   # BB-PRODUCT-INT04: no token in .git/config for the code under test
+      - name: Trusted release tooling (the workflow's own commit, never the code under test)
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          ref: ${{ github.sha }}
+          path: _trusted
+          fetch-depth: 1
+          persist-credentials: false
+          sparse-checkout: packaging/distribution
       - name: Source SHA
         shell: pwsh
         run: |
@@ -274,22 +284,49 @@ jobs:
           cat evidence/smoke_gui.txt; echo "gui_exit=$rc" | tee -a evidence/smoke_gui.txt
           test $rc = 0
           objdump -p $S/blueberry.exe | grep "DLL Name" | tee evidence/imports.txt
-      - name: "I02: issued runtime.ffmpeg-min 8.1.4-bb.4 + module.media 1.1.1 (16423014801) and module.asr 1.1.0 (16425675775) from the verified preservation bundle (as phase06-ma-i01), never rebuilt"
+      - name: "Restricted package recovery - Draft Releases, directly in this job (PH09 boundary; canon,subtitle,media; no hand-off artifact, cache or log)"
+        if: github.event_name != 'pull_request' && github.repository == 'hassan-anari/Blueberry'
         id: live_media
         continue-on-error: true
         shell: pwsh
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ github.token }}   # this step only; runs trusted tooling from _trusted, never the code under test
+          CANON_SUMS: ${{ env.DIR_CANON_SUMS }}
+          PACK_CANONICAL_SUMS: ${{ env.DIR_PACK_SUMS }}
         run: |
-          python integrations/media_asr/recovery/recover_from_bundle.py --cache dur_bundle.zip --artifact 16423014801=issued/media --artifact 16425675775=issued/asr --record evidence/live_media_recovery.txt 2>&1 | Tee-Object evidence\live_media_recovery_log.txt
-          if ($LASTEXITCODE -ne 0) { throw "bundle recovery failed (digest mismatch, missing inner artifact or expired bundle; renew per DUR-2 #97, never rebuild)" }
-          Remove-Item dur_bundle.zip
+          $ErrorActionPreference = 'Stop'
+          python _trusted/packaging/distribution/recovery/director/stage_from_release.py --root relpkg --parts canon,subtitle,media 2>&1 | Tee-Object relpkg_recovery.txt
+          if ($LASTEXITCODE -ne 0) { throw "restricted recovery from the Draft Releases failed" }
+          New-Item -ItemType Directory -Force issued, kits | Out-Null
+          Move-Item relpkg/media issued/media; Move-Item relpkg/asr issued/asr
+          Copy-Item relpkg_recovery.txt evidence/live_release_recovery.txt
           Get-ChildItem -Recurse issued -Filter *.manifest.json | Get-FileHash -Algorithm SHA256 | ForEach-Object { "$($_.Hash.ToLower())  $($_.Path)" } | Tee-Object evidence\live_issued_manifest_sha256.txt
-      - name: "I02: accepted Director + Subtitle kits (verified by live-kits)"
+      - name: "I02: accepted Director + Subtitle kits = the release-recovered bytes (Director identity checks as before; Subtitle TEST key + samples from live-kits)"
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
         with:
           name: product-i02-live-kits-${{ github.run_attempt }}
           path: kits
+      - name: "I02: stage and verify the live kits (Director canonical engine + packs 1.0.1; Subtitle packages)"
+        id: live_kits
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          mv relpkg/canon kits/director
+          { echo "$DIR_CANON_SUMS" | tr ';' '\n' | sed 's/ /  /'; echo "$DIR_PACK_SUMS" | tr ';' '\n' | sed 's/ /  /'; } > evidence/director_expected.txt
+          (cd kits/director && sha256sum -c ../../evidence/director_expected.txt && sha256sum -c SHA256SUMS.txt) | tee evidence/director_identity.txt
+          grep -q "\"source_sha\": \"$DIR_CANON_SOURCE\"" kits/director/bb.director-$DIR_VERSION.manifest.json
+          mkdir -p kits/subtitle/packages && cp relpkg/subtitle/packages/* kits/subtitle/packages/
+          (cd kits/subtitle/packages && echo "$SUBTITLE_SUMS" | tr ';' '\n' | sed 's/ /  /' | sha256sum -c -) | tee evidence/subtitle_identity.txt
+          dll=$(unzip -p kits/subtitle/packages/bb.subtitle-1.1.0.zip bb_subtitle.dll | sha256sum | cut -d' ' -f1)
+          echo "bb_subtitle.dll $dll expected $SS_ENGINE_DLL_SHA256" | tee -a evidence/subtitle_identity.txt
+          test "$dll" = "$SS_ENGINE_DLL_SHA256"
+      - name: "I02: Director kit manifest capabilities + kit index TEST key (as the former live-kits check)"
+        id: live_kits_index
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          python -c "import json,sys;m=json.load(open('kits/director/bb.director-$env:DIR_VERSION.manifest.json',encoding='utf-8'));k=json.load(open('kits/director/packages.json',encoding='utf-8'));print('bb.director', m['version'], m['capabilities'], 'kit rows', [(r['id'], r['version']) for r in k['packages']]);sys.exit(0 if m['capabilities']==['director@1','director_view@1'] and k.get('test_key_id') else 1)" | Tee-Object -Append evidence/director_identity.txt
+          if ($LASTEXITCODE -ne 0) { throw "Director kit identity" }
       - name: "I02 (QA01-R1): integrated paths on the accepted engines - test_ui_product_live (stored records checked)"
         id: live
         continue-on-error: true
@@ -352,7 +389,11 @@ jobs:
             echo "source $BB_SHA"
             echo "Director Studio, Media Library and Subtitle Studio side by side. Engine kits are not included: each module"
             echo "installs its existing accepted engineering package identities through its own engineering-kit action."
+            echo "The accepted packages are restricted (same-repository Draft Releases, push access): see ACQUIRE_PACKAGES.txt."
           } > dist/$NAME/ENGINEERING_BUILD.txt
+          cp docs/development/phase09/package-distribution/ACQUIRE_INTEGRATED_ENGINEERING_PACKAGES.txt dist/$NAME/ACQUIRE_PACKAGES.txt
+          if [ -f kits/subtitle/test_key.json ]; then mkdir -p dist/$NAME/engineering/subtitle && cp -r kits/subtitle/test_key.json kits/subtitle/samples dist/$NAME/engineering/subtitle/; fi
+          test ! -e dist/$NAME/engineering/subtitle/packages && test ! -e dist/$NAME/engineering/director
           (cd dist && python -c "import zipfile,os,sys;n=sys.argv[1];z=zipfile.ZipFile(n+'.zip','w',zipfile.ZIP_DEFLATED);[z.write(os.path.join(r,f),os.path.relpath(os.path.join(r,f),'.')) for r,_,fs in os.walk(n) for f in sorted(fs)];z.close()" $NAME)
           (cd dist && sha256sum $NAME.zip $NAME/blueberry.exe) | tee evidence/SHA256SUMS.txt
           echo "ARTIFACT_NAME=$NAME" >> $GITHUB_ENV
@@ -367,7 +408,7 @@ jobs:
       - name: Outcomes
         if: always()
         run: |
-          printf "suite=%s\nsmoke=%s\nlive_media=%s\nlive=%s\n" "${{ steps.suite.outcome }}" "${{ steps.smoke.outcome }}" "${{ steps.live_media.outcome }}" "${{ steps.live.outcome }}" | tee evidence/step_outcomes.txt
+          printf "suite=%s\nsmoke=%s\nlive_media=%s\nlive_kits=%s\nlive_kits_index=%s\nlive=%s\n" "${{ steps.suite.outcome }}" "${{ steps.smoke.outcome }}" "${{ steps.live_media.outcome }}" "${{ steps.live_kits.outcome }}" "${{ steps.live_kits_index.outcome }}" "${{ steps.live.outcome }}" | tee evidence/step_outcomes.txt
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
         if: always()
         with:
@@ -379,3 +420,27 @@ jobs:
         run: |
           cat evidence/step_outcomes.txt
           ! grep -v '=success$' evidence/step_outcomes.txt
+
+  # BB-PRODUCT-INT04 (PH09 boundary): every artifact THIS run produced is scanned for restricted Draft Release bytes
+  # (nested zips included) and prohibited weights; the workflow trust check runs on the tree.
+  restricted-boundary:
+    name: Restricted boundary - no Draft Release package bytes or weights in this run's artifacts; no privileged untrusted execution
+    needs: [linux, live-kits, windows-x64]
+    if: always()
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
+        with:
+          path: run-artifacts
+      - name: Scan this run's artifacts and the workflow trust boundary
+        run: |
+          set -eo pipefail
+          ls run-artifacts
+          python3 packaging/distribution/check_restricted_boundary.py artifacts run-artifacts
+          python3 packaging/distribution/check_restricted_boundary.py workflows .

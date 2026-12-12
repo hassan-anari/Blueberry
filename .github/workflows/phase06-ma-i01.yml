@@ -30,6 +30,13 @@ env:
   FFREF_URL: https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-12-03-12-48/ffmpeg-n8.1.4-win64-lgpl-shared-8.1.zip
   FFREF_SHA256: 9b5b520180e6b356a4b8d56ec350fb48d6bb648caaedc5a156dfdbba8a0b5f1f
   FFREF_DIRNAME: ffmpeg-n8.1.4-win64-lgpl-shared-8.1
+  # BB-PRODUCT-INT04 (PH09 boundary): the issued Media/ASR identities and the accepted Subtitle packages are recovered from the
+  # canonical Draft Release store INSIDE the Windows consumer job (stage_from_release.py), never handed off, cached or uploaded.
+  # MEDIA_SUMS / ASR_SUMS = the SHA256SUMS lines of issued artifacts 16423014801 / 16425675775 (bundle 16438076294 inner);
+  # SUBTITLE_SUMS = the accepted run's import/ sums of artifact 16424446582 (preservation 16431312166 inner).
+  MEDIA_SUMS: "589837560a54d20443ad09f4d2d4350a8ed37907cafd35949ea2bb628e0ccd18 packages/module.media/module.media-1.1.1.manifest.json;62d72ce3e2ceb62ad12048a89d562c81decb7136abe471d3d71b1070b613d603 packages/module.media/module.media-1.1.1.manifest.json.sig;3da78ea4d0b25781c249e17da4a8cb03fd9a2bca0fe835fb807753dfff3c5ff4 packages/module.media/module.media-1.1.1.zip;9d9eb3eef6bc64d22f837c86892b0b533f24563734ba0908f5badf251eac816f packages/runtime.ffmpeg-min/runtime.ffmpeg-min-8.1.4-bb.4.manifest.json;522bc7ed0d7c77d9ee03214bc9a155cd5d3274ddfd86ab715aa0ab8576799839 packages/runtime.ffmpeg-min/runtime.ffmpeg-min-8.1.4-bb.4.manifest.json.sig;6921126d7b7661fc7f3e318ce9a6fd3ff2e453e59c6bd03303cd5e8316893b50 packages/runtime.ffmpeg-min/runtime.ffmpeg-min-8.1.4-bb.4.zip"
+  ASR_SUMS: "6459b72e6aa3d62d704e4f63a85821885382115bc96b131fd6f9931559a7020e module.asr/module.asr-1.1.0.manifest.json;92e9cc244e16c39988c702596887aa421ef9de55cdeb76581e185c5a988f6c7d module.asr/module.asr-1.1.0.manifest.json.sig;a06bbf07dedc8f18f552d22edfd145a6b94d4f546e88efbee9d236129f5e21af module.asr/module.asr-1.1.0.zip"
+  SUBTITLE_SUMS: "d30b47065721ad31a2bf21c74aa9eb5aea2961966918a2f2ecd566229440317b bb.subtitle-1.1.0.manifest.json;709c0cc8543c6eb05c4fd7c57726af3f0b4b79101c58e97cbd015e2fe16c2f00 bb.subtitle-1.1.0.manifest.json.sig;ac5dd6362a06e67d1817166875076365976fe56e05cfaaf6e01e03bb2fe710c9 bb.subtitle-1.1.0.zip;e3a06a25001244317918fef3344483004ac248ba2c92d48fdd878f2cf204fcc3 bb.tpl.core-1.0.0.manifest.json;4ce404d2a90ba6fd82495b00d3b532964308670243113497c403c011f04a4a94 bb.tpl.core-1.0.0.manifest.json.sig;e34e7d08c07fb177e8ade83a1ed1ca55b8c1879d64eb1016a4407e39c3995fc4 bb.tpl.core-1.0.0.zip;0993ecd5567fa1cab7ec78bba1690c9bad04d50473466776f3652acd547c9ff3 font.base-1.0.0.manifest.json;d5e4db92eb58676e02d0f97cb1544cd79acfdada59411b0d7b384b7ebf9a747a font.base-1.0.0.manifest.json.sig;6a8db242ca1a9163263ace6a044e36a44bef5c949b41e825391012696b2faa61 font.base-1.0.0.zip"
 
 jobs:
   linux:
@@ -188,7 +195,16 @@ jobs:
           echo "$ENGINE_ZIP_SHA256  canon/dist/packages/bb.subtitle-1.1.0.zip" | sha256sum -c - | tee -a kit-ev/identity.txt
           test "$(unzip -p canon/dist/packages/bb.subtitle-1.1.0.zip bb_subtitle.dll | sha256sum | cut -d' ' -f1)" = "$ENGINE_DLL_SHA256"
           echo "bb_subtitle.dll $ENGINE_DLL_SHA256: OK" | tee -a kit-ev/identity.txt
-          cp canon/dist/packages/* kit/packages/ && cp canon/evidence/test_key.json kit/
+          # BB-PRODUCT-INT04: packages are recovered by the consumer job from the Draft Releases; the pin set must equal the
+          # accepted identities just verified (EXPECT_I02.json dist/packages entries, signatures included)
+          python3 - <<'PY' | tee -a kit-ev/identity.txt
+          import json, os, sys
+          exp = {os.path.basename(f): h for f, h in json.load(open("engines/subtitle/qa_validation/EXPECT_I02.json"))["files"].items() if f.startswith("dist/packages/")}
+          pin = dict((n, h) for h, n in (e.split(" ", 1) for e in os.environ["SUBTITLE_SUMS"].split(";")))
+          print("SUBTITLE_SUMS vs EXPECT_I02 dist/packages:", "EQUAL" if exp == pin else f"DIFFER {sorted(set(exp.items()) ^ set(pin.items()))}")
+          sys.exit(0 if exp == pin else 1)
+          PY
+          rmdir kit/packages && cp canon/evidence/test_key.json kit/
           python3 -m venv .venv
           .venv/bin/pip install -q --disable-pip-version-check --no-deps --require-hashes --only-binary=:all: -r tools/contracts/requirements.txt
           .venv/bin/python tests/subtitle_studio/make_kit_samples.py kit/samples
@@ -210,6 +226,9 @@ jobs:
     needs: ma06-kit
     runs-on: windows-2025
     timeout-minutes: 150
+    permissions:
+      contents: write   # BB-PRODUCT-INT04 (PH09 boundary): Draft Release assets are served only to push access; used by ONE GET-only step
+      actions: read
     defaults:
       run:
         shell: msys2 {0}
@@ -218,6 +237,16 @@ jobs:
         shell: pwsh
         run: git config --global core.autocrlf false
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          persist-credentials: false   # BB-PRODUCT-INT04: no token in .git/config for the code under test
+      - name: Trusted release tooling (the workflow's own commit, never the code under test)
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          ref: ${{ github.sha }}
+          path: _trusted
+          fetch-depth: 1
+          persist-credentials: false
+          sparse-checkout: packaging/distribution
       - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c   # v2.34.0
         with:
           msystem: UCRT64
@@ -244,14 +273,18 @@ jobs:
           set -eo pipefail
           if grep -nE '^\s*(-\s*)?run-id:' .github/workflows/phase06-ma-i01.yml; then echo "::error::run-id download present in phase06-ma-i01.yml"; exit 1; fi
           python -c "import json;p=json.load(open('integrations/media_asr/recovery/bundle.json'));i=p['inner'];assert len(p['bundle_sha256'])==64;assert i['16423014801']['sha256']=='2e0fda64609bdfb7e38c71b908bf041d99aeb2dc94e24368a4c62a9ed55ef46b' and i['16423014801']['name']=='ph06-gh02-media-packages-win64';assert i['16425675775']['sha256']=='2b04c45b91a0245af2c7dc6604493af20b2acaa86dfa3cb1420f358139b21cc9' and i['16425675775']['name']=='ph06-gh02-asr-package-win64';print('bundle', p['bundle_id'], p['bundle_sha256'], 'expires', p['expires'], 'inner', sorted(i))" | tee ev/dur5_guard.txt
-      - name: "ISSUED runtime.ffmpeg-min 8.1.4-bb.4 + module.media 1.1.1 (artifact 16423014801) and module.asr 1.1.0 (artifact 16425675775): recovered from the verified preservation bundle (outer + inner digests), never rebuilt"
+      - name: "Restricted package recovery - Draft Releases, directly in this job (PH09 boundary; media,subtitle; no hand-off artifact, cache or log)"
+        if: github.event_name != 'pull_request' && github.repository == 'hassan-anari/Blueberry'
         shell: pwsh
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ github.token }}   # this step only; runs trusted tooling from _trusted, never the code under test
         run: |
-          python integrations/media_asr/recovery/recover_from_bundle.py --cache dur_bundle.zip --artifact 16423014801=issued/media --artifact 16425675775=issued/asr --record ev/dur5_recovery.txt 2>&1 | Tee-Object ev\dur5_recovery_log.txt
-          if ($LASTEXITCODE -ne 0) { throw "bundle recovery failed (digest mismatch, missing inner artifact or expired bundle; renew per DUR-2 #97, never rebuild)" }
-          Remove-Item dur_bundle.zip
+          $ErrorActionPreference = 'Stop'
+          python _trusted/packaging/distribution/recovery/director/stage_from_release.py --root relpkg --parts media,subtitle 2>&1 | Tee-Object relpkg_recovery.txt
+          if ($LASTEXITCODE -ne 0) { throw "restricted recovery from the Draft Releases failed" }
+          New-Item -ItemType Directory -Force issued | Out-Null
+          Move-Item relpkg/media issued/media; Move-Item relpkg/asr issued/asr
+          Copy-Item relpkg_recovery.txt ev/release_recovery.txt
           Get-FileHash -Algorithm SHA256 issued/media/packages/*/*.manifest.json, issued/asr/module.asr/*.manifest.json | ForEach-Object { "$($_.Hash.ToLower())  $($_.Path)" } | Tee-Object ev\issued_manifest_sha256.txt
       - name: tinyasr licence (frozen revision, sparse) for the model packages
         shell: bash
@@ -356,17 +389,22 @@ jobs:
           if ($c -eq 2) { throw "contrast harness: a capture is not paired with its own accessibility tree" }
           if ($c -ne 0) { throw "contrast below the WCAG minimum" }
           if ($k -ne 0) { throw "keyboard traversal (Tab / Shift+Tab, names, focus ring, order) failed" }
-      - name: "I04 before/after (not a gate): the frozen I02-FINAL evidence (artifact 16474807546, executable 44994093) re-measured with this run's harnesses + side-by-side sheets"
+      - name: "I04 before/after: download the frozen evidence artifact 16474807546 (download only; the token never reaches repository code)"
         if: always()
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           BEFORE_ARTIFACT: "16474807546"
+        run: |
+          curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -o before.zip "https://api.github.com/repos/${{ github.repository }}/actions/artifacts/$BEFORE_ARTIFACT/zip" || true
+      - name: "I04 before/after (not a gate): the frozen I02-FINAL evidence (artifact 16474807546, executable 44994093) re-measured with this run's harnesses + side-by-side sheets"
+        if: always()
+        shell: bash
+        env:
           BEFORE_SHA256: b0958f5f29c4209dfa935aceeef05b13636817c2aa9679fa9b3f8a9b201c45dd
         run: |
           set +e
           mkdir -p ev/i04-before
-          curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -o before.zip "https://api.github.com/repos/${{ github.repository }}/actions/artifacts/$BEFORE_ARTIFACT/zip"
           echo "$BEFORE_SHA256  before.zip" | sha256sum -c - 2>&1 | tee ev/i04-before/identity.txt
           python -c "import zipfile,sys;zipfile.ZipFile('before.zip').extractall('before')"
           mkdir -p bshots && cp before/ui-media/MA-*.png before/ui-media/ma_a11y_*.tsv before/ui-media/ma_keyboard_*.tsv bshots/
@@ -391,6 +429,12 @@ jobs:
         with:
           name: ma06-studio-kit
           path: ma06kit
+      - name: "MA-06 kit packages = the accepted Subtitle packages recovered above from the Draft Releases (BB-PRODUCT-INT04)"
+        if: always()
+        run: |
+          set -eo pipefail
+          mkdir -p ma06kit/packages && cp relpkg/subtitle/packages/* ma06kit/packages/
+          (cd ma06kit/packages && echo "$SUBTITLE_SUMS" | tr ';' '\n' | sed 's/ /  /' | sha256sum -c -) | tee ev/ma06_kit_packages.txt
       - name: "MA-06 producer -> consumer handoff D1 (H06c positive interoperability; H06d R13a, H06e R14 and H06f duplicate-part negative controls) with PR #93 I04 final executable c711c85f (records 1a2712c5): the committed combined tree when c711c85f is an ancestor, else a throw-away merge, no consumer patch (nothing is pushed to #93)"
         if: always()
         env:
@@ -438,7 +482,7 @@ jobs:
         run: |
           mkdir -p deliver
           cp -r build/stage/Blueberry deliver/ 2>/dev/null
-          printf "PH06-MA-I01 ENGINEERING BUILD - BB_ENG_MEDIA_WORKFLOW=1, TEST trust, not a release, unsigned.\nSource %s\nInstall the issued packages runtime.ffmpeg-min 8.1.4-bb.4, module.media 1.1.1, module.asr 1.1.0 and a model through Packages.\n" "$BB_SHA" > deliver/Blueberry/README-ENGINEERING.txt
+          printf "PH06-MA-I01 ENGINEERING BUILD - BB_ENG_MEDIA_WORKFLOW=1, TEST trust, not a release, unsigned.\nSource %s\nInstall the issued packages runtime.ffmpeg-min 8.1.4-bb.4, module.media 1.1.1, module.asr 1.1.0 and a model through Packages.\nThe packages are restricted (same-repository Draft Releases): with your own GH_TOKEN and MEDIA_SUMS / ASR_SUMS as in .github/workflows/phase06-ma-i01.yml run\n  python packaging/distribution/recovery/director/stage_from_release.py --root <tmp> --parts media\n" "$BB_SHA" > deliver/Blueberry/README-ENGINEERING.txt
       - name: No model weights or packages in uploads
         if: always()
         shell: pwsh
@@ -457,3 +501,27 @@ jobs:
           name: ph06-ma-i01-evidence-win64
           path: ev
           retention-days: 30
+
+  # BB-PRODUCT-INT04 (PH09 boundary): every artifact THIS run produced is scanned for restricted Draft Release bytes
+  # (nested zips included) and prohibited weights; the workflow trust check runs on the tree.
+  restricted-boundary:
+    name: Restricted boundary - no Draft Release package bytes or weights in this run's artifacts; no privileged untrusted execution
+    needs: [linux, linux-sanitizers, ma06-kit, windows]
+    if: always()
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
+        with:
+          path: run-artifacts
+      - name: Scan this run's artifacts and the workflow trust boundary
+        run: |
+          set -eo pipefail
+          ls run-artifacts
+          python3 packaging/distribution/check_restricted_boundary.py artifacts run-artifacts
+          python3 packaging/distribution/check_restricted_boundary.py workflows .

@@ -13,6 +13,13 @@ Parts (each byte-verified against the release record, the canonical inventory AN
   hist081  DIR/hist081      historical 0.8.1 control (HIST_081_SUMS)
   packs    DIR/packs        accepted packs 1.0.1 only (PACK_CANONICAL_SUMS); --packs-into D (repeatable) copies them into
                             a locally built directory whose artifact was uploaded WITHOUT them (test kit, produced canon)
+  subtitle DIR/subtitle/packages  bb.subtitle 1.1.0 + bb.tpl.core 1.0.0 + font.base 1.0.0 (SUBTITLE_SUMS = the accepted
+                            run's own import/ sums of artifact 16424446582; BB-PRODUCT-INT04, consumers phase06-subtitle-studio,
+                            phase06-ma-i01 MA-06, product-i01-integrated)
+  media    DIR/media/packages/{runtime.ffmpeg-min,module.media} and DIR/asr/module.asr: the ISSUED runtime.ffmpeg-min
+                            8.1.4-bb.4 + module.media 1.1.1 and module.asr 1.1.0, in the exact layout of inner artifacts
+                            16423014801 / 16425675775 (MEDIA_SUMS / ASR_SUMS = those artifacts' own SHA256SUMS lines;
+                            BB-PRODUCT-INT04, consumers phase06-ma-i01, product-i01-integrated)
 
 Run it from a TRUSTED checkout of this repository (the workflow's own commit), never from the code under test, and pass
 the token only to this step. Prints file names and digests only, never a download URL or a token.
@@ -139,6 +146,21 @@ def main():
         json.dump(idx, open(os.path.join(k, "packages.json"), "w", encoding="utf-8"), indent=1)
         os.remove(os.path.join(k, "SHA256SUMS.txt")); write_sums(k)
         print("kit: canonical combined engine + packs 1.0.1 + optional runtime 0.7.0 (12d4c0a4), staged locally")
+    if "subtitle" in parts:   # BB-PRODUCT-INT04: same store, same verification; layout = kit/packages of the accepted kit
+        d = os.path.join(root, "subtitle", "packages")
+        for k in ("bb.subtitle@1.1.0", "bb.tpl.core@1.0.0", "font.base@1.0.0"):
+            recover(k, d)
+        check(d, sums_env("SUBTITLE_SUMS"), "SUBTITLE_SUMS")
+        if sorted(os.listdir(d)) != sorted(n for _, n in sums_env("SUBTITLE_SUMS")):
+            raise SystemExit(f"FAIL subtitle: staged set {sorted(os.listdir(d))} != SUBTITLE_SUMS")
+    if "media" in parts:      # BB-PRODUCT-INT04: issued Media/ASR identities in the issued-artifact layout (never rebuilt)
+        m = os.path.join(root, "media")
+        recover("runtime.ffmpeg-min@8.1.4-bb.4", os.path.join(m, "packages", "runtime.ffmpeg-min"))
+        recover("module.media@1.1.1", os.path.join(m, "packages", "module.media"))
+        check(m, sums_env("MEDIA_SUMS"), "MEDIA_SUMS")
+        a = os.path.join(root, "asr")
+        recover("module.asr@1.1.0", os.path.join(a, "module.asr"))
+        check(a, sums_env("ASR_SUMS"), "ASR_SUMS")
     if "hist081" in parts:
         h = os.path.join(root, "hist081")
         recover("bb.director@0.8.1", h)

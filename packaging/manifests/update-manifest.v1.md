@@ -35,3 +35,19 @@ v1.2.0 additions (schema stays 1; both fields are covered by the signature):
   - an update whose format is lower than the installation's is never applied (`BBF_E_INCOMPATIBLE`).
   The update state records per transition `packages_db`, `packages_root`, `packages_db_schema`, `from_registry_format`,
   `registry_format` and `data_migration`.
+
+PH09-REL-I01 (release engineering, schema stays 1): the core installer bundle carries this same document as
+`release-manifest.json` and `blueberry-setup` verifies it with the rules above (no signature: unsigned engineering
+bundles; authenticity remains a release gate). Additional fields, informational only and never used for policy by the
+updater or the installer: `build_id` (deterministic build-recipe id), `source_sha`, `core_version`,
+`contract_version`, `module_abi`, `signing` (`"unsigned-engineering"`), `release` (`false`). See
+`docs/development/phase09/release-foundation/RELEASE_ENGINEERING.md`.
+
+PH09-REL-I02 (schema stays 1): `channel` is `"stable"` or `"engineering"`, and which one a verifier accepts is trust
+policy, never assumed. Production builds of the update manager accept only `"stable"` (signed by a production root;
+none exist, PH02-DEC-009). The test-trust library additionally accepts `"engineering"` (signed by fixed-seed `test-*`
+keys only). An engineering `blueberry-setup` accepts only `"engineering"`. Every Phase 09 bundle is `"engineering"`
+and also carries `trust` (`"engineering-unsigned"` or `"engineering-test-trust"`), `production: false` and a `label`;
+none is ever presented as stable or production. bbf_update persists the exact verified manifest and signature bytes
+in `versions/<v>/update-manifest.json(.sig)` (read back and compared); setup persists the exact verified bundle
+manifest bytes in `<prefix>/manifests/<v>.json`. Both are re-verified by one verifier (`src/setup/setup_verify.c`).

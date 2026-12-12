@@ -15,8 +15,14 @@ endif()
 option(BB_ASSERTS "Compile internal assertions incl. thread-affinity checks (F-03)" ${_bb_assert_default})
 option(BB_FAULT_INJECTION "Compile fault-injection hooks (tests only, never in an artifact)" OFF)
 set(BB_SOURCE_SHA "unknown" CACHE STRING "git SHA of the source tree, injected by CI")
+# PH09-REL-I01: distribution identity. BB_RELEASE_VERSION is the installed product/distribution version (the
+# versions/<v>/ directory, update-manifest.v1 "version"), independent of BBF_CORE_VERSION (D02 independent SemVer).
+# BB_BUILD_ID is a deterministic build-recipe identity (cmake/BBReleaseIdentity.cmake); never a timestamp or run id.
+set(BB_RELEASE_VERSION "${PROJECT_VERSION}" CACHE STRING "distribution version (strict SemVer, no build metadata)")
+option(BB_REPRODUCIBLE "Deterministic Windows release binaries (path maps, no PE timestamp)" ON)
 
 include(cmake/BBToolchainPolicy.cmake)
+include(cmake/BBReleaseIdentity.cmake)   # PH09-REL-I01: release version + reproducible flags
 set(BB_STAGE ${CMAKE_BINARY_DIR}/stage/Blueberry)
 file(MAKE_DIRECTORY ${BB_STAGE}/licenses)
 configure_file(${CMAKE_CURRENT_SOURCE_DIR}/THIRD_PARTY_NOTICES.md ${BB_STAGE}/licenses/THIRD_PARTY_NOTICES.md COPYONLY)
@@ -83,6 +89,8 @@ add_subdirectory(src/packages)   # D-PACKAGES-> bb_packages
 # PH05-DS-I01: isolated Director Studio engineering configuration (default OFF: the shared baseline is unchanged)
 option(BB_ENG_DIRECTOR_STUDIO "Director Studio engineering build: director_view@1 admission candidate + TEST trust (never a release)" OFF)
 
+include(cmake/BBBuildIdentity.cmake)   # PH09-REL-I02: BB_BUILD_ID over the complete recipe (all switches known here)
+
 # configuration record (CI smoke and test_stubs are configuration-aware; PH02-CR-001). 1 = owner's real implementation
 # compiled in this build. Owners set: B BB_UI_NATIVE, C BB_STORAGE_REAL, D BB_PACKAGES_REAL.
 foreach(_v BB_UI_NATIVE BB_STORAGE_REAL BB_PACKAGES_REAL BB_FETCH_DEPS BB_ASSERTS BB_FAULT_INJECTION)
@@ -95,7 +103,8 @@ endforeach()
 file(WRITE ${BB_STAGE}/BUILD_CONFIG.txt
   "ui_native=${_BB_UI_NATIVE}\nreal_storage=${_BB_STORAGE_REAL}\nreal_packages=${_BB_PACKAGES_REAL}\n"
   "fetch_deps=${_BB_FETCH_DEPS}\nasserts=${_BB_ASSERTS}\nfault_injection=${_BB_FAULT_INJECTION}\n"
-  "build_type=${CMAKE_BUILD_TYPE}\nsource=${BB_SOURCE_SHA}\n")
+  "build_type=${CMAKE_BUILD_TYPE}\nsource=${BB_SOURCE_SHA}\nrelease_version=${BB_RELEASE_VERSION}\nbuild_id=${BB_BUILD_ID}\n"
+  "contract=${BB_CONTRACT_VERSION}\nchannel=${BB_DIST_CHANNEL}\ntrust=${BB_TRUST_MODE}\n")
 if(BB_ENG_DIRECTOR_STUDIO)
   include(${CMAKE_SOURCE_DIR}/engines/director/studio/eng_config.cmake)   # PH05-DS-I01 (after BUILD_CONFIG.txt is written)
 endif()
@@ -119,6 +128,8 @@ file(APPEND ${BB_STAGE}/BUILD_CONFIG.txt "api_origin_default=${BB_API_ORIGIN_DEF
 
 add_executable(blueberry src/app/main.c)
 target_link_libraries(blueberry PRIVATE bbf_app)
+target_compile_definitions(blueberry PRIVATE BB_RELEASE_VERSION="${BB_RELEASE_VERSION}" BB_BUILD_ID="${BB_BUILD_ID}"
+  BB_DIST_CHANNEL="${BB_DIST_CHANNEL}" BB_TRUST_MODE="${BB_TRUST_MODE}")
 bb_target_defaults(blueberry)
 set_target_properties(blueberry PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${BB_STAGE})
 
@@ -127,6 +138,20 @@ add_executable(blueberry-launcher src/app/launcher_main.c)
 target_link_libraries(blueberry-launcher PRIVATE bbf_core bbf_platform)
 bb_target_defaults(blueberry-launcher)
 set_target_properties(blueberry-launcher PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${BB_STAGE})
+
+# PH09-REL-I01: per-user installer / uninstaller / recovery tool. Like the launcher it links only Core + platform (no UI,
+# storage, package or update code); it reuses Core's versioned activation (bbf_activation.h), SHA-256 and strict JSON.
+add_executable(blueberry-setup src/setup/setup_main.c src/setup/setup_fs.c src/setup/setup_manifest.c src/setup/setup_reg.c
+  src/setup/setup_verify.c)
+target_include_directories(blueberry-setup PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src/net ${CMAKE_CURRENT_SOURCE_DIR}/src/setup)
+target_link_libraries(blueberry-setup PRIVATE bbf_core bbf_platform)
+if(WIN32)
+  target_link_libraries(blueberry-setup PRIVATE advapi32)
+endif()
+target_compile_definitions(blueberry-setup PRIVATE BB_RELEASE_VERSION="${BB_RELEASE_VERSION}" BB_BUILD_ID="${BB_BUILD_ID}"
+  BB_DIST_CHANNEL="${BB_DIST_CHANNEL}" BB_TRUST_MODE="${BB_TRUST_MODE}")
+bb_target_defaults(blueberry-setup)
+set_target_properties(blueberry-setup PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/setup)
 
 # ---------------------------------------------------------------- tests
 if(BB_BUILD_TESTS)
@@ -143,6 +168,7 @@ if(BB_BUILD_TESTS)
   add_subdirectory(tests/ui)                # B
   add_subdirectory(tests/storage)           # C
   add_subdirectory(tests/packages)          # D
+  add_subdirectory(tests/release)           # PH09-REL-I01 (test-trust tool; not a CTest case)
   if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/tests/acceptance/CMakeLists.txt)
     add_subdirectory(tests/acceptance)      # E (added by E on phase02/qa)
   endif()

@@ -85,3 +85,12 @@ Copied into the repo (small text, safe): `evidence/windows/ux03_checks_release_6
 - Consumer `ds_notice` anchors (Director #86) stay until MIGRATION §2 conditions are met.
 - Physical owner test on a real Windows desktop with a screen reader: NOT RUN (CI UIA client only).
 - The Windows evidence is from GitHub-hosted runners at 100% scale; other DPI scales NOT RUN.
+
+## 8. BB-UX03-I02 correction (focus-name lifetime)
+
+The integration checkpoint `2a6b77d8` (QA01 merge of `6a772acd` into `3c5b00ea`) was blocked by an ASan stack-use-after-return
+in `test_ui_ux03` (run [48836839604](https://github.com/hassan-anari/Blueberry/actions/runs/48836839604)). The shell now owns the
+focused control's name (bounded copy). Corrected integration checkpoint **`ae72f2ef6cf71cb6451898cbaefa6805a3aabe9c`**: phase03-cr002-linux
+[48949379276](https://github.com/hassan-anari/Blueberry/actions/runs/48949379276) PASS, phase03-build
+[48949381904](https://github.com/hassan-anari/Blueberry/actions/runs/48949381904) PASS (Windows UX03 UIA/keyboard 34/34).
+The same source change is on this branch. Full record: [I02_FOCUS_LIFETIME.md](I02_FOCUS_LIFETIME.md).

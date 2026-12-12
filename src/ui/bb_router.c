@@ -20,6 +20,9 @@ static const char *const k_available[] = { "HOME-01", "SET-01", "SET-02", "SET-0
                                            /* PH03-W05-I01: Brand profile & strategy and the manual onboarding on the
                                             * admitted brand / brand_profile entities (bb_shell_brand.c) */
                                            "BRAND-01", "AUTH-04",
+                                           /* PH04-DISC-I01: local Discovery research workspace (bb_shell_discovery.c); live sources
+                                            * are stated unavailable on the page (gate G01) */
+                                           "DISC-01", "DISC-02", "DISC-03",
                                            "AGENT-01" /* Phase 04 (L-AGENT-UI): states its own availability (OV-07) */ };
 
 int bb_router_route_needs_param(int index) {

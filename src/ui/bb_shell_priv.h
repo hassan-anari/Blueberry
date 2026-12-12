@@ -295,6 +295,7 @@ void bb_brand_labelled_text(const char *label, const char *sep, const char *user
 void bb_brand_reset_view(void);
 /* Windows engineering evidence (tests only): replace the BB_UI_SELFTEST route list for this process. route is a screen
  * id ("PLAN-01") or a route path ("work/content/<uuid>"); label (may be NULL) names the screenshot. NULL restores. */
+/* route NULL: keep the current page (a capture after an invoked action) */
 typedef struct bb_selftest_shot { const char *route; int light, fa, w, h, collapsed, jobs, uia; const char *label; } bb_selftest_shot;
 void bb_shell_selftest_shots(const bb_selftest_shot *shots, int n);
 /* Windows engineering evidence (tests only, PH05-DS-I02): observers of the BB_UI_SELFTEST loop. before(shot) runs on the
@@ -304,6 +305,10 @@ void bb_shell_selftest_shots(const bb_selftest_shot *shots, int n);
 typedef void (*bb_selftest_before_fn)(void *user, int index, void *cui);
 typedef void (*bb_selftest_after_fn)(void *user, int index, const char *file, void *cui, const unsigned char *rgba, int w, int h);
 void bb_shell_selftest_observe(bb_selftest_before_fn before, bb_selftest_after_fn after, void *user);
+/* PH03-W06-I01 opt-in: invoke[k] (NULL = none) is a UIA Name ("Name*" = prefix) the in-process UIA client invokes after
+ * shot k's capture and walk (shot k needs uia = 1); the next shot shows the result. Call after bb_shell_selftest_shots
+ * with the same n; NULL / 0 turns it off (the default, so every existing self-test is unchanged). */
+void bb_shell_selftest_invokes(const char *const *invoke, int n);
 /* PH04-AB-INT02 (IP-1): prepare(sh, index, user) runs before each shot of the caller's list settles (the Agent
  * owner-review preview's fixture states, never blueberry.exe). Cleared with the list (bb_shell_selftest_shots(NULL, 0)). */
 void bb_shell_selftest_set_prepare(void (*prepare)(bb_shell *, int, void *), void *user);

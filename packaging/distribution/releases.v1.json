@@ -1,6 +1,444 @@
 {
  "decision": "OWNER_DECISIONS.md D-ARC (2026-12-12)",
  "releases": {
+  "bb.assets.interior@1.0.1": {
+   "assets": {
+    "PROVENANCE.json": {
+     "asset_id": 869409006,
+     "bytes": 1701,
+     "sha256": "eeebd51fa7e6d9c4822662715a5e15404d740956a40b52613ef7b35aba0c16a3"
+    },
+    "SHA256SUMS.txt": {
+     "asset_id": 869409147,
+     "bytes": 391,
+     "sha256": "31b187c311d362cac2b03395e818892d33c8e56a81c494217364a83998b84197"
+    },
+    "bb.assets.interior-1.0.1.manifest.json": {
+     "asset_id": 869409344,
+     "bytes": 6281,
+     "sha256": "10c10a91168b69f717a17d77482f922af2b1b1112e116c1f791005ad4fb7640a"
+    },
+    "bb.assets.interior-1.0.1.manifest.json.sig": {
+     "asset_id": 869409509,
+     "bytes": 189,
+     "sha256": "ba0cf722554c133dcc1599e20568243800423091a439c1a0f724aef1b9025693"
+    },
+    "bb.assets.interior-1.0.1.zip": {
+     "asset_id": 869409660,
+     "bytes": 1783487,
+     "sha256": "37ef1d9c0dfdf04ff25a0de96f523f3b9dba14e864dc00550f2cc40a7473f12c"
+    }
+   },
+   "release_id": 479332595,
+   "tag": "pkg/bb.assets.interior/v1.0.1"
+  },
+  "bb.director.gpu.r3d@0.7.0": {
+   "assets": {
+    "PROVENANCE.json": {
+     "asset_id": 869409969,
+     "bytes": 1708,
+     "sha256": "5adb6f332d6a78411c7e0b71a77588bfd7791df7974d6a45f11fef9867baf216"
+    },
+    "SHA256SUMS.txt": {
+     "asset_id": 869410146,
+     "bytes": 394,
+     "sha256": "11a366a880bd986a5443e31a029514b80fb9d83b8f641e603a50d60c17c491f6"
+    },
+    "bb.director.gpu.r3d-0.7.0.manifest.json": {
+     "asset_id": 869410290,
+     "bytes": 1557,
+     "sha256": "f6de234c45c902b5e53f589a6cb65fdbafe2d39c38b3c6069f10503671af82db"
+    },
+    "bb.director.gpu.r3d-0.7.0.manifest.json.sig": {
+     "asset_id": 869410450,
+     "bytes": 189,
+     "sha256": "7902e4b8e04aca0c6c73015a00bc1192b1613cbae9712e007204e0fe225b44f8"
+    },
+    "bb.director.gpu.r3d-0.7.0.zip": {
+     "asset_id": 869410596,
+     "bytes": 1821125,
+     "sha256": "12d4c0a49ff901261af81dd147184a7d7acba899aedb1c57682bf24b51a6e10b"
+    }
+   },
+   "release_id": 479332800,
+   "tag": "pkg/bb.director.gpu.r3d/v0.7.0"
+  },
+  "bb.director@0.8.1": {
+   "assets": {
+    "PROVENANCE.json": {
+     "asset_id": 869410875,
+     "bytes": 1644,
+     "sha256": "c4faa563b544a70b439d99522059f43b0bd1da7284a99e48d08d6fa03a453529"
+    },
+    "SHA256SUMS.txt": {
+     "asset_id": 869411010,
+     "bytes": 370,
+     "sha256": "f02779f3bf45cbfee885736c2b91ca00a8ccf3dbb3e8363737c0f7c439a8c4bd"
+    },
+    "bb.director-0.8.1.manifest.json": {
+     "asset_id": 869411105,
+     "bytes": 1548,
+     "sha256": "e96dc1e2c55f0b652fc0cfdde276fe76627ce446958611aa84b1d5fc638367ba"
+    },
+    "bb.director-0.8.1.manifest.json.sig": {
+     "asset_id": 869411233,
+     "bytes": 189,
+     "sha256": "7b4a9df5718ae1ccea7480a5fed9a96adf7b8ed319663df72493338343e79a73"
+    },
+    "bb.director-0.8.1.zip": {
+     "asset_id": 869411359,
+     "bytes": 350833,
+     "sha256": "0554be4d5e70803d5c246f1a5ecf12be47fd984870c9161649a89c7772ce2d28"
+    }
+   },
+   "release_id": 479332990,
+   "tag": "pkg/bb.director/v0.8.1"
+  },
+  "bb.director@0.8.2": {
+   "assets": {
+    "PROVENANCE.json": {
+     "asset_id": 869407123,
+     "bytes": 1825,
+     "sha256": "f7a44246e090184b504910635d2d7dddb7309b440a6a03a78e27bdd39453d1ee"
+    },
+    "SHA256SUMS.txt": {
+     "asset_id": 869407271,
+     "bytes": 370,
+     "sha256": "2b035b20033b73f275a404719e4daf750fadce0b51bfd5e4b6273aaf8ffa1e14"
+    },
+    "bb.director-0.8.2.manifest.json": {
+     "asset_id": 869407470,
+     "bytes": 1550,
+     "sha256": "53c2c2ddf5b15fec7ce1221537f952c61fe244904bcc84fd301e4af4ca9c30db"
+    },
+    "bb.director-0.8.2.manifest.json.sig": {
+     "asset_id": 869407662,
+     "bytes": 189,
+     "sha256": "60ae59979b3285fda9e2a3de25bf93865344402c0fc0307e3fab36d5763fe670"
+    },
+    "bb.director-0.8.2.zip": {
+     "asset_id": 869407856,
+     "bytes": 350887,
+     "sha256": "e2aec9903598e11a9b5a60f22cd11fb32e9c0b4bf63c73b4d54184d4fc4a9485"
+    }
+   },
+   "release_id": 479332195,
+   "tag": "pkg/bb.director/v0.8.2"
+  },
+  "bb.materials.core@1.0.1": {
+   "assets": {
+    "PROVENANCE.json": {
+     "asset_id": 869408159,
+     "bytes": 1608,
+     "sha256": "bd4b9fa5f35273a2e19563b5653702fdaa5f08d493adaa0b49426970d1d662ae"
+    },
+    "SHA256SUMS.txt": {
+     "asset_id": 869408316,
+     "bytes": 388,
+     "sha256": "c44bf9889efccbff7be67a328816e76fbec2a2e0c07be8d0325abf5805541c84"
+    },
+    "bb.materials.core-1.0.1.manifest.json": {
+     "asset_id": 869408450,
+     "bytes": 6233,
+     "sha256": "796add12ca0a6136a53bc60af8a36d5a20a8df3bc172151f3c135ba33b5ba0fa"
+    },
+    "bb.materials.core-1.0.1.manifest.json.sig": {
+     "asset_id": 869408606,
+     "bytes": 189,
+     "sha256": "fb9d6d55229390251f374c9dcd086104114b9049f1039e962e183bf1da1d0ca7"
+    },
+    "bb.materials.core-1.0.1.zip": {
+     "asset_id": 869408725,
+     "bytes": 1075071,
+     "sha256": "8f97d808b2f63b9c68c9900f95ec55cd9fa855cc238b8889badfa7a9a5543e4f"
+    }
+   },
+   "release_id": 479332383,
+   "tag": "pkg/bb.materials.core/v1.0.1"
+  },
+  "bb.subtitle@1.1.0": {
+   "assets": {
+    "PROVENANCE.json": {
+     "asset_id": 869418310,
+     "bytes": 1880,
+     "sha256": "c7fe6eb2872fb5aee6f2d186feaf5c55abd1d4d935e3dae28a3d12266aa42c73"
+    },
+    "SHA256SUMS.txt": {
+     "asset_id": 869418505,
+     "bytes": 370,
+     "sha256": "c9f10ff3fc16055a21cc6e24c2d6dafa66e2f977ff10cfeb4ee4769144245e4c"
+    },
+    "bb.subtitle-1.1.0.manifest.json": {
+     "asset_id": 869418645,
+     "bytes": 2488,
+     "sha256": "d30b47065721ad31a2bf21c74aa9eb5aea2961966918a2f2ecd566229440317b"
+    },
+    "bb.subtitle-1.1.0.manifest.json.sig": {
+     "asset_id": 869418785,
+     "bytes": 190,
+     "sha256": "709c0cc8543c6eb05c4fd7c57726af3f0b4b79101c58e97cbd015e2fe16c2f00"
+    },
+    "bb.subtitle-1.1.0.zip": {
+     "asset_id": 869418919,
+     "bytes": 1212844,
+     "sha256": "ac5dd6362a06e67d1817166875076365976fe56e05cfaaf6e01e03bb2fe710c9"
+    }
+   },
+   "release_id": 479334467,
+   "tag": "pkg/bb.subtitle/v1.1.0"
+  },
+  "bb.tpl.core@1.0.0": {
+   "assets": {
+    "PROVENANCE.json": {
+     "asset_id": 869420035,
+     "bytes": 1674,
+     "sha256": "12bb16270b960c7dc3e56a485b309e7b1c2b62697c7ceff04fc4df96df47b59c"
+    },
+    "SHA256SUMS.txt": {
+     "asset_id": 869420196,
+     "bytes": 370,
+     "sha256": "bf33c5468677e0a1280b89676974994ba40227afb0c37a4ffe200e67788e40a9"
+    },
+    "bb.tpl.core-1.0.0.manifest.json": {
+     "asset_id": 869420342,
+     "bytes": 2948,
+     "sha256": "e3a06a25001244317918fef3344483004ac248ba2c92d48fdd878f2cf204fcc3"
+    },
+    "bb.tpl.core-1.0.0.manifest.json.sig": {
+     "asset_id": 869420480,
+     "bytes": 190,
+     "sha256": "4ce404d2a90ba6fd82495b00d3b532964308670243113497c403c011f04a4a94"
+    },
+    "bb.tpl.core-1.0.0.zip": {
+     "asset_id": 869420646,
+     "bytes": 19449,
+     "sha256": "e34e7d08c07fb177e8ade83a1ed1ca55b8c1879d64eb1016a4407e39c3995fc4"
+    }
+   },
+   "release_id": 479334847,
+   "tag": "pkg/bb.tpl.core/v1.0.0"
+  },
+  "evidence/semantic-fp32-measurement/run48616018911": {
+   "assets": {
+    "PROVENANCE.json": {
+     "asset_id": 869423168,
+     "bytes": 676,
+     "sha256": "73fb49a25107ccbc35d1db89f6991895d2f4e471c9aee6c51f6651e34c085ac0"
+    },
+    "SHA256SUMS.txt": {
+     "asset_id": 869423302,
+     "bytes": 193,
+     "sha256": "5977b0bfbff74e58eaf35a1db3b8dfccf63401742d7f5b2149869e50fb969d55"
+    },
+    "semantic-model-fp32.artifact-16437793813.zip": {
+     "asset_id": 869423488,
+     "bytes": 27965,
+     "sha256": "a18d7f4c19fc1491d46ac3807051b582570107984e2d9b84d2646aca8c794a12"
+    }
+   },
+   "release_id": 479335503,
+   "tag": "evidence/semantic-fp32-measurement/run48616018911"
+  },
+  "fixture/bb.director.gpu.r3d-test-doubles/r1": {
+   "assets": {
+    "PROVENANCE.json": {
+     "asset_id": 869420861,
+     "bytes": 2589,
+     "sha256": "ea4db985ec18d241573ca6067d16140fad903f688d6a2b50c3261c57c544a294"
+    },
+    "SHA256SUMS.txt": {
+     "asset_id": 869420954,
+     "bytes": 1455,
+     "sha256": "208a72d5a6034a2af9edac2c3eaf3dd707c41df63c5e2ecef3fdc7d846a574ed"
+    },
+    "fake__SHA256SUMS.txt": {
+     "asset_id": 869421078,
+     "bytes": 396,
+     "sha256": "720b3d900dac4e4a267a235768cb1df42e3670b159ee87169216adaecae8408e"
+    },
+    "fake__bb.director.gpu.r3d-0.7.0.manifest.json": {
+     "asset_id": 869421220,
+     "bytes": 1107,
+     "sha256": "ad143b99cc3e72853aa5d9c820aa39580a20d3ae87e75c6798d958d22bc54780"
+    },
+    "fake__bb.director.gpu.r3d-0.7.0.manifest.json.sig": {
+     "asset_id": 869421362,
+     "bytes": 189,
+     "sha256": "081509360f5b1ed0150c220e3893d043d5b465f1c92c3f803ab03ebb18f3b869"
+    },
+    "fake__bb.director.gpu.r3d-0.7.0.zip": {
+     "asset_id": 869421513,
+     "bytes": 289091,
+     "sha256": "d1afecf7690d61d0083810bed1cf1ecc3733543a7453a903c6043769d770b210"
+    },
+    "fake__bb.director.gpu.r3d-0.7.1-test.1.manifest.json": {
+     "asset_id": 869421679,
+     "bytes": 1571,
+     "sha256": "726d160bd49514e5d3374bf5a5125d85ae78c795ec66daa798730bf9df8e825e"
+    },
+    "fake__bb.director.gpu.r3d-0.7.1-test.1.manifest.json.sig": {
+     "asset_id": 869421824,
+     "bytes": 189,
+     "sha256": "f6f28c49875c8b72b6d3a7ad561b59bf633c17c190ad3135a48af68bb1a487a4"
+    },
+    "fake__bb.director.gpu.r3d-0.7.1-test.1.zip": {
+     "asset_id": 869422029,
+     "bytes": 1821129,
+     "sha256": "6d22755298db83c8caed79a3eb20a08457b1ec6bb6ad56f8c31539c1a8a63b84"
+    },
+    "fake__packages.json": {
+     "asset_id": 869422231,
+     "bytes": 572,
+     "sha256": "ff66a4113eb4f1d4cdba856e4fdd24ed22b23ce4f3a23a60e38b6c4c17d9dfc5"
+    },
+    "gpu__SHA256SUMS.txt": {
+     "asset_id": 869422364,
+     "bytes": 396,
+     "sha256": "466a538cad35c6755d0ad10e17e709271872fc1041c51cd592991f9672d95a88"
+    },
+    "gpu__bb.director.gpu.r3d-0.7.1-test.1.manifest.json": {
+     "asset_id": 869422479,
+     "bytes": 1571,
+     "sha256": "726d160bd49514e5d3374bf5a5125d85ae78c795ec66daa798730bf9df8e825e"
+    },
+    "gpu__bb.director.gpu.r3d-0.7.1-test.1.manifest.json.sig": {
+     "asset_id": 869422611,
+     "bytes": 189,
+     "sha256": "f6f28c49875c8b72b6d3a7ad561b59bf633c17c190ad3135a48af68bb1a487a4"
+    },
+    "gpu__bb.director.gpu.r3d-0.7.1-test.1.zip": {
+     "asset_id": 869422741,
+     "bytes": 1821129,
+     "sha256": "6d22755298db83c8caed79a3eb20a08457b1ec6bb6ad56f8c31539c1a8a63b84"
+    },
+    "gpu__packages.json": {
+     "asset_id": 869422934,
+     "bytes": 574,
+     "sha256": "ae17eb3e97f0ea64415548309eaadb8ad4d45b4aff61ff07b8dd5e22c17d3860"
+    }
+   },
+   "release_id": 479335015,
+   "tag": "fixture/bb.director.gpu.r3d-test-doubles/r1"
+  },
+  "fixture/director-combined-index/v0.8.2": {
+   "assets": {
+    "PROVENANCE.json": {
+     "asset_id": 869424346,
+     "bytes": 872,
+     "sha256": "de8ec760cd464e7f90e94aee1d7dadbf0e748a48649379e66dd438ceedd59e8e"
+    },
+    "SHA256SUMS.txt": {
+     "asset_id": 869424487,
+     "bytes": 257,
+     "sha256": "04065a48ef904d692afdf246b9d63ad34a082950bf9fa018f61430bc31b9ce49"
+    },
+    "index__SHA256SUMS.txt": {
+     "asset_id": 869424600,
+     "bytes": 993,
+     "sha256": "99d355096d4212955001100ecdb1cb00ec1006c95e707cbd522dc26da1cf4800"
+    },
+    "index__packages.json": {
+     "asset_id": 869424734,
+     "bytes": 1410,
+     "sha256": "d25a070c58dae7c95cf931451cca715447a29a44c65ca711ca9ae88f75df573d"
+    }
+   },
+   "release_id": 479335728,
+   "tag": "fixture/director-combined-index/v0.8.2"
+  },
+  "font.base@1.0.0": {
+   "assets": {
+    "PROVENANCE.json": {
+     "asset_id": 869419246,
+     "bytes": 1621,
+     "sha256": "853fb7c03909c1b89d2bbae58685fecdc2d3fd3003ddaf994bd02ed0360ff2f5"
+    },
+    "SHA256SUMS.txt": {
+     "asset_id": 869419371,
+     "bytes": 364,
+     "sha256": "e19097ce39f5bf36955b2910bc2b11e0155b0f7518399fbaa1edce7d695c8156"
+    },
+    "font.base-1.0.0.manifest.json": {
+     "asset_id": 869419495,
+     "bytes": 2526,
+     "sha256": "0993ecd5567fa1cab7ec78bba1690c9bad04d50473466776f3652acd547c9ff3"
+    },
+    "font.base-1.0.0.manifest.json.sig": {
+     "asset_id": 869419618,
+     "bytes": 190,
+     "sha256": "d5e4db92eb58676e02d0f97cb1544cd79acfdada59411b0d7b384b7ebf9a747a"
+    },
+    "font.base-1.0.0.zip": {
+     "asset_id": 869419761,
+     "bytes": 2313891,
+     "sha256": "6a8db242ca1a9163263ace6a044e36a44bef5c949b41e825391012696b2faa61"
+    }
+   },
+   "release_id": 479334674,
+   "tag": "pkg/font.base/v1.0.0"
+  },
+  "module.asr@1.1.0": {
+   "assets": {
+    "PROVENANCE.json": {
+     "asset_id": 869417403,
+     "bytes": 1746,
+     "sha256": "311d2c6274341976ca02d04f593105b505bff451aec0ef3f391e888cae6519ae"
+    },
+    "SHA256SUMS.txt": {
+     "asset_id": 869417550,
+     "bytes": 367,
+     "sha256": "e1844dba958e6cb828c5cc54a4f08eb5815106ae7764583f63464287313b5120"
+    },
+    "module.asr-1.1.0.manifest.json": {
+     "asset_id": 869417687,
+     "bytes": 1618,
+     "sha256": "6459b72e6aa3d62d704e4f63a85821885382115bc96b131fd6f9931559a7020e"
+    },
+    "module.asr-1.1.0.manifest.json.sig": {
+     "asset_id": 869417824,
+     "bytes": 189,
+     "sha256": "92e9cc244e16c39988c702596887aa421ef9de55cdeb76581e185c5a988f6c7d"
+    },
+    "module.asr-1.1.0.zip": {
+     "asset_id": 869417954,
+     "bytes": 849195,
+     "sha256": "a06bbf07dedc8f18f552d22edfd145a6b94d4f546e88efbee9d236129f5e21af"
+    }
+   },
+   "release_id": 479334286,
+   "tag": "pkg/module.asr/v1.1.0"
+  },
+  "module.media@1.1.1": {
+   "assets": {
+    "PROVENANCE.json": {
+     "asset_id": 869415529,
+     "bytes": 1821,
+     "sha256": "a4cb4840f5dc66bf48445d3bda20b6c52b1fbe2b174db4db0623744c4161e97b"
+    },
+    "SHA256SUMS.txt": {
+     "asset_id": 869415675,
+     "bytes": 373,
+     "sha256": "1bd703fa45a2c0acb9e27b7b9a1a417066ee2febe042c12e4413bfb801f472f2"
+    },
+    "module.media-1.1.1.manifest.json": {
+     "asset_id": 869415804,
+     "bytes": 2013,
+     "sha256": "589837560a54d20443ad09f4d2d4350a8ed37907cafd35949ea2bb628e0ccd18"
+    },
+    "module.media-1.1.1.manifest.json.sig": {
+     "asset_id": 869415949,
+     "bytes": 192,
+     "sha256": "62d72ce3e2ceb62ad12048a89d562c81decb7136abe471d3d71b1070b613d603"
+    },
+    "module.media-1.1.1.zip": {
+     "asset_id": 869416076,
+     "bytes": 48395,
+     "sha256": "3da78ea4d0b25781c249e17da4a8cb03fd9a2bca0fe835fb807753dfff3c5ff4"
+    }
+   },
+   "release_id": 479333955,
+   "tag": "pkg/module.media/v1.1.1"
+  },
   "probe/ph09-pkg-i02-access@r1": {
    "assets": {
     "probe.txt": {
@@ -11,6 +449,68 @@
    },
    "release_id": 479328448,
    "tag": "probe/ph09-pkg-i02-access/r1"
+  },
+  "runtime.ffmpeg-min@8.1.4-bb.3": {
+   "assets": {
+    "PROVENANCE.json": {
+     "asset_id": 869416377,
+     "bytes": 1660,
+     "sha256": "8239db2d0a701ecb94ac618cc2271636de5841365f16fb402140ad91296a84a3"
+    },
+    "SHA256SUMS.txt": {
+     "asset_id": 869416535,
+     "bytes": 406,
+     "sha256": "b3f601ca5022f5e31762e008502056586cb60af19668c83995bd02357fab8248"
+    },
+    "runtime.ffmpeg-min-8.1.4-bb.3.manifest.json": {
+     "asset_id": 869416681,
+     "bytes": 4655,
+     "sha256": "50bfd312c838aa065e5a92f89cded890ec8ed537bdee50097918339fb328c910"
+    },
+    "runtime.ffmpeg-min-8.1.4-bb.3.manifest.json.sig": {
+     "asset_id": 869416819,
+     "bytes": 192,
+     "sha256": "56f5eaca3879724b04108b9139c969853d138f7df9c15541262168b200671dec"
+    },
+    "runtime.ffmpeg-min-8.1.4-bb.3.zip": {
+     "asset_id": 869416970,
+     "bytes": 7915901,
+     "sha256": "0dd81119bffc828a67d2ce695e1b5c9bb8ba08bd7347b5dbdf8c1b5477bc8eb1"
+    }
+   },
+   "release_id": 479334109,
+   "tag": "pkg/runtime.ffmpeg-min/v8.1.4-bb.3"
+  },
+  "runtime.ffmpeg-min@8.1.4-bb.4": {
+   "assets": {
+    "PROVENANCE.json": {
+     "asset_id": 869411591,
+     "bytes": 1690,
+     "sha256": "9fc3d68ca6d955d264e0055d229555d8c16b8096d295f3a828ed6484c3975bfb"
+    },
+    "SHA256SUMS.txt": {
+     "asset_id": 869411754,
+     "bytes": 406,
+     "sha256": "99a5d874a10093994704ae694dca8fc0c45863b10d08565c8f131a34fe0064ed"
+    },
+    "runtime.ffmpeg-min-8.1.4-bb.4.manifest.json": {
+     "asset_id": 869411940,
+     "bytes": 4795,
+     "sha256": "9d9eb3eef6bc64d22f837c86892b0b533f24563734ba0908f5badf251eac816f"
+    },
+    "runtime.ffmpeg-min-8.1.4-bb.4.manifest.json.sig": {
+     "asset_id": 869415094,
+     "bytes": 192,
+     "sha256": "522bc7ed0d7c77d9ee03214bc9a155cd5d3274ddfd86ab715aa0ab8576799839"
+    },
+    "runtime.ffmpeg-min-8.1.4-bb.4.zip": {
+     "asset_id": 869415203,
+     "bytes": 7916959,
+     "sha256": "6921126d7b7661fc7f3e318ce9a6fd3ff2e453e59c6bd03303cd5e8316893b50"
+    }
+   },
+   "release_id": 479333186,
+   "tag": "pkg/runtime.ffmpeg-min/v8.1.4-bb.4"
   }
  },
  "repository": "hassan-anari/Blueberry",

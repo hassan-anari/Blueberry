@@ -34,6 +34,24 @@
  * SHA-256 aaa1d04f...d127); identity only, not trust (D4). */
 #define BBSEM_PIN_ORT_RUNTIME_ID "ort-1.32.0-cpu-win-x64"
 #define BBSEM_PIN_ORT_DLL_SHA256 "348c3d29d6995eee37e3451825eaddb7ea7400be3afda6ca2286b12bc775f042"
+#if defined(BBSEM_ENGINEERING_RUNTIME)
+/* PH06-SEM-INT06, owner decision D4 = PIN (engineering identity only; docs/development/phase06/agents/J-MODEL/
+ * D4_PIN_DECISION.md). The recovered static-CRT runtime of PR #131 (ORT 1.32.0 fab30a46, /Brepro, accepted by verdict
+ * 7650731735): a bundle or runtime package that names it must carry exactly these bytes. Compiled into engineering
+ * builds only (identical in the test-pins build so the refusal tests exercise the real values); product builds refuse
+ * every runtime plugin before these are consulted. TEST trust only: not production signing, not activation.
+ *   path route     bbsem-runtime.json runtime_id == BBSEM_PIN_ORT_STATIC_RUNTIME_ID -> plugin and runtime library digests
+ *   services route runtime package id == BBSEM_PIN_ORT_STATIC_PACKAGE_ID -> exact version + manifest digest (the package
+ *                  manager has verified every file of that manifest, so both DLL digests are bound through it). The
+ *                  package's inner runtime_id is the package id (Foundation 1.5.0); the engineering runtime id above is
+ *                  the path-route identity, kept separately (draft release 479658993, PH06-SEM-INT07). */
+#define BBSEM_PIN_ORT_STATIC_RUNTIME_ID "ort-1.32.0-cpu-win-x64-staticcrt-brepro-bb.1-engineering"
+#define BBSEM_PIN_ORT_STATIC_DLL_SHA256 "67beeb1e504c8b2ea42d5cefd60ef01d0bc3080dd9e6fac72f39e4f653d1b11e"      /* bb_onnxruntime_mt.dll, 24 392 192 B */
+#define BBSEM_PIN_ORT_STATIC_PLUGIN_SHA256 "2b90e559ed365f4208394a9d24496bcfd35d42bc9ec6ad039713fb0be6fe1b00"   /* bbss_ort.dll, 32 302 B */
+#define BBSEM_PIN_ORT_STATIC_PACKAGE_ID "runtime.semantic-ort"
+#define BBSEM_PIN_ORT_STATIC_PACKAGE_VERSION "1.32.0-bb.2"   /* PH06-SEM-INT07 (owner O-1): corrected package identity; same two DLLs */
+#define BBSEM_PIN_ORT_STATIC_MANIFEST_SHA256 "83129ba3db8b24d248f6c3e23fd237bcd72dd2e66608c139624b891e1fec630d" /* TEST key test-j-semantic-runtime; supersedes 1.32.0-bb.1 da8b6079 (not PM-installable) */
+#endif
 #define BBSEM_DESCRIPTOR_NAME "bbsem-model.json"
 #define BBSEM_DESCRIPTOR_SCHEMA "blueberry.internal.semantic_model.v1"
 /* tokenizer/window configuration (PR #8 bbsi_sem_model_score; upstream card max_length 64) */

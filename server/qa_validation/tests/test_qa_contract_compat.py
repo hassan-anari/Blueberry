@@ -4,12 +4,17 @@
   SHA-256, PH03-INT-QA02) plus the 10 CR-002 native interop files (exact SHA-256, PH03-INT03 / R-4) plus the native
   1.6.0 delta (11 files) and the shared transcript contract files (5 files), each by exact SHA-256 (owner decision on
   Issue #79, comment 7616874958, item 4), plus the 10 files of the accepted Agent 1.1.0 delta (exact SHA-256,
-  PH04-AB-INT03 E-QA adaptation) and nothing else under contracts/.
+  PH04-AB-INT03 E-QA adaptation), plus the Native 1.7.0 delta (7 new paths, 3 superseding digests; exact SHA-256,
+  BB-PRODUCT-ADMISSION-QA03, owner decisions OD-1..OD-9 / DA-1..DA-8, OD-7) and nothing else under contracts/.
 * Responses the CANDIDATE server emits for 1.1 shapes (account/workspace/brand jobs, the export intent's sibling
   getJob/listJobs, job.updated envelopes) are accepted by the BASELINE 1.0 reader profile, built from the baseline
   commit's own contract files in a separate process (BLUEBERRY_CONTRACT_DIR), so 1.0 readers keep working.
 * The 1.0 reader never sees an artificial brand: workspace jobs carry `scope: null`.
-* /capabilities advertises domain 1.1.0 (and the new retention limit value) while api_version and min_client_contract stay 1.0.0.
+* /capabilities advertises domain 1.2.0 (native 1.7.0, S-W06-1; was 1.1.0) and the new retention limit value while
+  api_version and min_client_contract stay 1.0.0.
+* Native 1.7.0 stays additive: domain.v1 1.1.0 -> 1.2.0 adds exactly the four optional S-W06-1 PlanData members,
+  compat.v1 1.0.0 -> 1.1.0 adds exactly three extensible enums, the two native mirrors equal include/bbf and declare
+  exactly the 12 admitted functions and 3 structs; OpenAPI, agent.v1 and the native operation table are unchanged.
 * The 1.0 OpenAPI has no P-1 operation, so a 1.0 client cannot call it by accident (additive). The only other new
   operations are the four accepted Agent 1.1.0 ones, each at its exact path and method; no 1.0 operation moved.
 * Negative controls: the same guard functions refuse an unadmitted file, an edited admitted file, a removed delta file,
@@ -149,7 +154,52 @@ NATIVE_OPERATIONS_1_6_0 = {
     "subtitle@1": ["compose", "export_ass", "export_srt", "export_vtt", "import_srt", "render_preview"],
     "render@1": ["export"], "director@1": ["export_shot_list", "render_preview", "validate_scene"], "director_view@1": [],
 }
-DIGESTS = {**O_OD2_AMENDMENT, **CR002_NATIVE, **NATIVE_1_6_0, **TRANSCRIPT_1_0, **AGENT_1_1_0}
+# BB-PRODUCT-ADMISSION-QA03 (E-QA, owner-approved coordinated Native 1.7.0 admission, BB-PRODUCT-INT05 OD-1..OD-9 /
+# DA-1..DA-8; QA_PIN_HANDOFF_1_7_0.md at records 3dc527f3, executable 26d6338c). Digests re-computed independently by QA
+# from the candidate tree's bytes. Seven new paths; three entries SUPERSEDE earlier pins (domain.v1.json of NATIVE_1_6_0
+# c9ac8dc9..., compat.v1.json and examples/index.json of AGENT_1_1_0 78c64d6d... / 7876b1f6...): the earlier values stay
+# recorded as history, and NATIVE_1_7_0 comes last in DIGESTS so it wins. Any other file, or any later edit of one of
+# these, fails this guard.
+NATIVE_1_7_0 = {
+    "contracts/v1/examples/invalid/entity-plan-blocked-reversed.json":
+        "42732e4d4bfae7dba410e482535d926474f5292f53ae862b80ef35f13e02287a",
+    "contracts/v1/examples/invalid/entity-plan-blocked-span.json":
+        "0f173208faf3aee5956b8a97e8ce2982f636eea181c1fcf58516441ab8224a95",
+    "contracts/v1/examples/invalid/entity-plan-days-duplicate.json":
+        "9fe88ac4bf225a2d6ecfe4664044df6a7dc41732e8f9abd3f3c70ce1320b3eb0",
+    "contracts/v1/examples/valid/entity-plan-builder.json":
+        "045fddb22c1b6554cf335273483743d5e7314d8b828c656059983c3865d76660",
+    "contracts/v1/fixtures/compat/cases.json": "5814b09ffb9b1c0fd09ac093e0f6d358ec5493e7923d810681197220e9f6cb75",
+    "contracts/v1/native/bbf_content_batch.h": "8eaea0449bae8064c6224e1664a8b8aa72a2e241c9d74eadc74b8f692e8d09cb",
+    "contracts/v1/native/bbf_storage_research.h": "210fd16d412941fcdeea0cb587493d50e8c003b752cec5b2be6a312dab101cda",
+    # superseding digests (3)
+    "contracts/v1/schemas/domain.v1.json": "377cd4eb5bcdef196858e295125210580cd14bee45f18d465793f66b241a307d",
+    "contracts/v1/policy/compat.v1.json": "61dda17a319552715e21eada255c8fb261b4b450eb8367545dddea727c4eb8b9",
+    "contracts/v1/examples/index.json": "57c5ca405a1d4a60598d374e6cb1a69d5babe2d00603a72bad6d40faf917e7e4",
+}
+# The promoted Native 1.6.0 integration baseline the 1.7.0 step is additive to (BB-PRODUCT-INT04 records).
+NATIVE_1_6_0_PROMOTED = "829e4509701991bff978d1bd4fa7e8f94f33a032"
+# S-W06-1 (OD-2): the four optional PlanData members domain.v1 1.2.0 adds, and the three extensible enums of compat 1.1.0.
+NATIVE_1_7_0_PLAN_MEMBERS = {"horizon_kind", "publishing_days", "item_format", "blocked_dates"}
+NATIVE_1_7_0_COMPAT_ENUMS = {
+    "domain.v1.json#/$defs/PlanData/properties/blocked_dates/items/properties/kind",
+    "domain.v1.json#/$defs/PlanData/properties/horizon_kind",
+    "domain.v1.json#/$defs/PlanData/properties/publishing_days/items",
+}
+# OD-1 / OD-3: the 12 admitted functions and 3 structs of the two opt-in headers (mirrored under contracts/v1/native).
+NATIVE_1_7_0_FUNCTIONS = {
+    "contracts/v1/native/bbf_content_batch.h": {"bbf_content_create_staged_batch", "bbf_plan_approve",
+                                                "bbf_plan_approval_state_json", "bbf_board_snapshot_json",
+                                                "bbf_board_digest"},
+    "contracts/v1/native/bbf_storage_research.h": {"bbf_research_create", "bbf_research_update", "bbf_research_delete",
+                                                   "bbf_research_get_json", "bbf_research_list_json",
+                                                   "bbf_research_history_json", "bbf_research_source_key"},
+}
+NATIVE_1_7_0_STRUCTS = {
+    "contracts/v1/native/bbf_content_batch.h": {"bbf_batch_expect", "bbf_content_batch", "bbf_content_batch_result"},
+    "contracts/v1/native/bbf_storage_research.h": set(),
+}
+DIGESTS = {**O_OD2_AMENDMENT, **CR002_NATIVE, **NATIVE_1_6_0, **TRANSCRIPT_1_0, **AGENT_1_1_0, **NATIVE_1_7_0}
 ADMITTED = PINNED | set(DIGESTS)
 
 pytestmark = pytest.mark.skipif(
@@ -233,7 +283,7 @@ def _agent_schema_violations(old: dict, new: dict) -> list[str]:
 def test_delta_is_exactly_the_pinned_files():
     changed = set(_git("diff", "--name-only", BASELINE, "HEAD", "--", "contracts/").split())
     assert changed == PINNED | set(O_OD2_AMENDMENT) | set(CR002_NATIVE) | set(NATIVE_1_6_0) | set(TRANSCRIPT_1_0) \
-        | set(AGENT_1_1_0)
+        | set(AGENT_1_1_0) | set(NATIVE_1_7_0)
     # exact content, independent of the F-owned pin files; later dicts supersede the amended entries of earlier ones
     for path, digest in DIGESTS.items():
         assert hashlib.sha256((REPO_ROOT / path).read_bytes()).hexdigest() == digest, path
@@ -291,7 +341,7 @@ print(json.dumps([e.message for e in writer().ref_validator("domain.v1.json#/$de
 def test_capabilities_advertisement(http):
     cap = assert_schema("getCapabilities", http.get("/capabilities"), 200)
     assert cap["api_version"] == "1.0.0" and cap["min_client_contract"] == "1.0.0"
-    assert cap["schemas"]["blueberry.domain"] == "1.1.0"
+    assert cap["schemas"]["blueberry.domain"] == "1.2.0"   # native 1.7.0, S-W06-1 (was 1.1.0)
     # Observation QA-O4 (Low): policy documents are not listed in `schemas`, so limits 1.1.0 is not advertised by
     # version; the new key itself is advertised in `limits`, which is what a client can rely on.
     assert "blueberry.limits" not in cap["schemas"]
@@ -386,3 +436,183 @@ def test_native_1_6_0_operation_table_is_additive():
     ops = json.loads((REPO_ROOT / "contracts/v1/schemas/native/operations.v1.json").read_text())
     assert ops["x-contract"]["version"] == "1.2.0"
     assert {k: sorted(v.get("operations", {})) for k, v in ops["x-operations"].items()} == NATIVE_OPERATIONS_1_6_0
+
+
+# ---- Native 1.7.0 (BB-PRODUCT-ADMISSION-QA03): additive scope of the admitted delta, and its negative controls
+import re  # noqa: E402
+
+_C_DECL = re.compile(r"\b(bbf_[a-z0-9_]+)\s*\(")
+_C_STRUCT = re.compile(r"\}\s*(bbf_[a-z0-9_]+)\s*;")
+
+
+def _promoted(path: str) -> bytes:
+    return subprocess.run(["git", "-C", str(REPO_ROOT), "show", f"{NATIVE_1_6_0_PROMOTED}:{path}"], check=True,
+                          capture_output=True).stdout
+
+
+def _strip_c_comments(src: str) -> str:
+    return re.sub(r"/\*.*?\*/|//[^\n]*", "", src, flags=re.S)
+
+
+def _native_1_7_0_header_violations(path: str, src: str) -> list[str]:
+    code = _strip_c_comments(src)
+    funcs = {m for m in _C_DECL.findall(code) if not m.isupper()}
+    structs = set(_C_STRUCT.findall(code))
+    bad = []
+    if funcs != NATIVE_1_7_0_FUNCTIONS[path]:
+        bad.append(f"{path}: functions {sorted(funcs ^ NATIVE_1_7_0_FUNCTIONS[path])}")
+    if structs != NATIVE_1_7_0_STRUCTS[path]:
+        bad.append(f"{path}: structs {sorted(structs ^ NATIVE_1_7_0_STRUCTS[path])}")
+    return bad
+
+
+def _domain_1_2_0_violations(old: dict, new: dict) -> list[str]:
+    bad = []
+    if old["x-contract"]["version"] != "1.1.0" or new["x-contract"]["version"] != "1.2.0":
+        bad.append("domain x-contract.version")
+    if set(old) != set(new) or any(old[k] != new[k] for k in old if k not in ("$defs", "x-contract")):
+        bad.append("domain top level changed")
+    if {k: v for k, v in old["x-contract"].items() if k != "version"} != \
+            {k: v for k, v in new["x-contract"].items() if k != "version"}:
+        bad.append("domain x-contract changed beyond version")
+    if set(old["$defs"]) != set(new["$defs"]):
+        bad.append(f"domain $defs set changed: {sorted(set(old['$defs']) ^ set(new['$defs']))}")
+    for k in set(old["$defs"]) & set(new["$defs"]):
+        if k != "PlanData" and old["$defs"][k] != new["$defs"][k]:
+            bad.append(f"domain $def changed: {k}")
+    op, np_ = old["$defs"].get("PlanData", {}), new["$defs"].get("PlanData", {})
+    if {k: v for k, v in op.items() if k != "properties"} != {k: v for k, v in np_.items() if k != "properties"}:
+        bad.append("PlanData changed beyond properties (required / additionalProperties)")
+    oprops, nprops = op.get("properties", {}), np_.get("properties", {})
+    if any(oprops[k] != nprops.get(k) for k in oprops):
+        bad.append("PlanData existing member changed or removed")
+    added = set(nprops) - set(oprops)
+    if added != NATIVE_1_7_0_PLAN_MEMBERS:
+        bad.append(f"PlanData added members {sorted(added)}")
+    bad += [f"PlanData.{k} not x-since 1.2.0" for k in sorted(added) if nprops[k].get("x-since") != "1.2.0"]
+    bad += [f"PlanData.{k} required" for k in sorted(added) if k in np_.get("required", [])]
+    return bad
+
+
+def _compat_1_1_0_violations(old: dict, new: dict) -> list[str]:
+    bad = []
+    if old["x-contract"]["version"] != "1.0.0" or new["x-contract"]["version"] != "1.1.0":
+        bad.append("compat x-contract.version")
+    if set(old) != set(new) or any(old[k] != new[k] for k in old if k not in ("extensible_enums", "x-contract")):
+        bad.append("compat top level changed")
+    oe, ne = old["extensible_enums"], new["extensible_enums"]
+    bad += [f"compat enum removed or changed: {e.get('pointer')}" for e in oe if e not in ne]
+    added = [e for e in ne if e not in oe]
+    if {e["pointer"] for e in added} != NATIVE_1_7_0_COMPAT_ENUMS or len(added) != len(NATIVE_1_7_0_COMPAT_ENUMS):
+        bad.append(f"compat added enums {sorted(e.get('pointer') for e in added)}")
+    return bad
+
+
+def test_native_1_7_0_headers_are_exact_admitted_mirrors():
+    for path in NATIVE_1_7_0_FUNCTIONS:
+        mirror = (REPO_ROOT / path).read_bytes()
+        assert mirror == (REPO_ROOT / "include" / "bbf" / pathlib.Path(path).name).read_bytes(), path
+        assert _native_1_7_0_header_violations(path, mirror.decode("utf-8")) == []
+    hdr = (REPO_ROOT / "include/bbf/bbf_contract.h").read_text()
+    assert '#define BBF_CONTRACT_VERSION "1.7.0"' in hdr and re.search(r"#define BBF_CONTRACT_VERSION_MINOR 7\b", hdr)
+
+
+def test_native_1_7_0_domain_and_compat_are_additive():
+    for path, check in (("contracts/v1/schemas/domain.v1.json", _domain_1_2_0_violations),
+                        ("contracts/v1/policy/compat.v1.json", _compat_1_1_0_violations)):
+        old = json.loads(_promoted(path))
+        new = json.loads((REPO_ROOT / path).read_text())
+        assert check(old, new) == [], path
+    oi = json.loads(_promoted("contracts/v1/examples/index.json"))["examples"]
+    ni = json.loads((REPO_ROOT / "contracts/v1/examples/index.json").read_text())["examples"]
+    assert all(e in ni for e in oi)
+    assert {e["file"] for e in ni if e not in oi} == {p.split("examples/", 1)[1] for p in NATIVE_1_7_0
+                                                      if "/examples/" in p and not p.endswith("index.json")}
+
+
+def test_native_1_7_0_unchanged_contract_surfaces():
+    for path in ("contracts/v1/openapi/blueberry-api.v1.yaml", "contracts/v1/schemas/agent.v1.json",
+                 "contracts/v1/schemas/native/operations.v1.json"):
+        assert (REPO_ROOT / path).read_bytes() == _promoted(path), path
+
+
+@pytest.mark.parametrize("mutation", ["edit_mirror", "edit_research_mirror", "edit_domain", "edit_compat",
+                                      "edit_examples_index", "edit_plan_example", "edit_compat_cases",
+                                      "revert_domain_to_1_6_0", "drop_new_example", "extra_native_header"])
+def test_negative_control_native_1_7_0_file_change_fails(mutation):
+    changed, content = _live_delta()
+    target = {"edit_mirror": "contracts/v1/native/bbf_content_batch.h",
+              "edit_research_mirror": "contracts/v1/native/bbf_storage_research.h",
+              "edit_domain": "contracts/v1/schemas/domain.v1.json", "edit_compat": "contracts/v1/policy/compat.v1.json",
+              "edit_examples_index": "contracts/v1/examples/index.json",
+              "edit_plan_example": "contracts/v1/examples/valid/entity-plan-builder.json",
+              "edit_compat_cases": "contracts/v1/fixtures/compat/cases.json"}.get(mutation)
+    if mutation == "revert_domain_to_1_6_0":
+        content = dict(content, **{"contracts/v1/schemas/domain.v1.json": _promoted("contracts/v1/schemas/domain.v1.json")})
+    elif mutation == "drop_new_example":
+        changed = changed - {"contracts/v1/examples/invalid/entity-plan-blocked-span.json"}
+    elif mutation == "extra_native_header":
+        changed = changed | {"contracts/v1/native/bbf_storage_unadmitted.h"}
+    else:
+        content = dict(content, **{target: content[target] + b"\n"})
+    assert _delta_violations(changed, content), mutation
+
+
+@pytest.mark.parametrize("mutation", ["extra_function", "dropped_function", "renamed_function", "extra_struct"])
+def test_negative_control_native_1_7_0_abi_change_fails(mutation):
+    path = "contracts/v1/native/bbf_content_batch.h"
+    src = (REPO_ROOT / path).read_text()
+    if mutation == "extra_function":
+        src += "\nBBF_API int bbf_plan_unapprove(bbf_ctx *ctx, const char *plan_id);\n"
+    elif mutation == "dropped_function":
+        src = re.sub(r"\bbbf_board_digest\s*\(", "bbf_board_digest_removed_(", src)
+    elif mutation == "renamed_function":
+        src = re.sub(r"\bbbf_plan_approve\s*\(", "bbf_plan_approve_v2(", src)
+    else:
+        src += "\ntypedef struct bbf_batch_extra { int x; } bbf_batch_extra;\n"
+    assert _native_1_7_0_header_violations(path, src), mutation
+
+
+@pytest.mark.parametrize("mutation", ["extra_def", "removed_def", "changed_def", "extra_plan_member", "required_member",
+                                      "existing_member_changed", "wrong_since", "version_1_3_0", "plan_closed_changed"])
+def test_negative_control_non_additive_domain_fails(mutation):
+    import copy
+    old = json.loads(_promoted("contracts/v1/schemas/domain.v1.json"))
+    new = copy.deepcopy(json.loads((REPO_ROOT / "contracts/v1/schemas/domain.v1.json").read_text()))
+    plan = new["$defs"]["PlanData"]
+    if mutation == "extra_def":
+        new["$defs"]["ResearchRecord"] = {"type": "object"}
+    elif mutation == "removed_def":
+        new["$defs"].pop(next(k for k in new["$defs"] if k != "PlanData"))
+    elif mutation == "changed_def":
+        k = next(k for k in new["$defs"] if k != "PlanData")
+        new["$defs"][k]["description"] = "changed"
+    elif mutation == "extra_plan_member":
+        plan["properties"]["auto_publish"] = {"type": "boolean", "x-since": "1.2.0"}
+    elif mutation == "required_member":
+        plan.setdefault("required", []).append("horizon_kind")
+    elif mutation == "existing_member_changed":
+        plan["properties"]["title"] = {"type": "string"}
+    elif mutation == "wrong_since":
+        plan["properties"]["item_format"]["x-since"] = "1.1.0"
+    elif mutation == "version_1_3_0":
+        new["x-contract"]["version"] = "1.3.0"
+    else:
+        plan["additionalProperties"] = not plan.get("additionalProperties", False)
+    assert _domain_1_2_0_violations(old, new), mutation
+
+
+@pytest.mark.parametrize("mutation", ["removed_enum", "changed_enum", "extra_enum", "version"])
+def test_negative_control_non_additive_compat_fails(mutation):
+    import copy
+    old = json.loads(_promoted("contracts/v1/policy/compat.v1.json"))
+    new = copy.deepcopy(json.loads((REPO_ROOT / "contracts/v1/policy/compat.v1.json").read_text()))
+    if mutation == "removed_enum":
+        new["extensible_enums"].pop(0)
+    elif mutation == "changed_enum":
+        new["extensible_enums"][0]["fallback"] = "changed"
+    elif mutation == "extra_enum":
+        new["extensible_enums"].append({"pointer": "domain.v1.json#/$defs/PlanData/properties/item_format", "fallback": "x"})
+    else:
+        new["x-contract"]["version"] = "1.2.0"
+    assert _compat_1_1_0_violations(old, new), mutation

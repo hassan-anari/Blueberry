@@ -494,7 +494,7 @@ def check_native(c, abi_path):
             ck.ok(abi["sample_formats"] == enum_at(c, "native/media.v1.json#/$defs/SampleFormat"), "C sample formats != schema")
             ck.ok(abi["outbox_states"] == enum_at(c, "sync.v1.json#/$defs/OutboxState"), "bbf_storage.h BBF_OP_* != OutboxState")
             ck.ok(abi["uuid_buffer"] == 37, "UUID buffers are char[37]")
-            ck.ok(abi["contract_version"] == "1.6.0", "native contract is the 1.6.0 admission candidate (1.5.0 + N-1..N-13 + director_view@1/A1, BB-PRODUCT-ADMISSION02)")
+            ck.ok(abi["contract_version"] == "1.7.0", "native contract is 1.7.0 (1.6.0 + PLAN-03 N-14..N-16/board + research API, BB-PRODUCT-INT05)")
             # G-2 / R-3 (PH03-INT03): authoritative 1.5.0 layouts, asserted at compile time by tools/contracts/native_abi_1_5.c
             # and re-checked here exactly (x64). Any difference is a contract change needing independent review.
             if abi.get("pointer_bits") == 64:

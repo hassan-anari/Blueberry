@@ -1,0 +1,19 @@
+mutant N1-no-write-ahead: src/ui/agent/bb_agent.c
+--- removed ---
+    a->send_posted = 1;   /* PH04-AG-DRAFT-PERSIST: durable as "not confirmed" before it can reach the server */
+    durable(a, 1);
+--- added ---
+    a->send_posted = 1;   /* NEGCTL N1: no write-ahead before the POST */
+--- run (rc=1) ---
+test_agent_recovery: 186 checks, 11 failed
+tests/ui/agent/test_agent_recovery.c:335: CHECK failed: p.stats.records == 1
+tests/ui/agent/test_agent_recovery.c:336: CHECK failed: bb_agent_unsent_count(p.a) == 1
+tests/ui/agent/test_agent_recovery.c:490: CHECK failed: p.st == BB_AGREC_LOADED && p.stats.records == 1
+tests/ui/agent/test_agent_recovery.c:493: CHECK failed: count_pending(p.a, 3, "child send text") == 1
+tests/ui/agent/test_agent_recovery.c:494: CHECK failed: bb_agent_draft(p.a)[0] == 0
+tests/ui/agent/test_agent_recovery.c:529: CHECK failed: count_pending(p.a, 3, "child send text") == 1
+tests/ui/agent/test_agent_recovery.c:747: CHECK failed: bb_agent_unsent_count(p.a) == 1
+tests/ui/agent/test_agent_recovery.c:756: CHECK failed: bb_agent_unsent_count(p.a) == 1
+tests/ui/agent/test_agent_recovery.c:761: CHECK failed: bb_agent_unsent_count(p.a) == 1
+tests/ui/agent/test_agent_recovery.c:764: CHECK failed: count_pending(p.a, 3, "R7 under") == 1
+tests/ui/agent/test_agent_recovery.c:769: CHECK failed: cid && bb_agent_unsent_resolve(p.a, cid) == BBF_OK

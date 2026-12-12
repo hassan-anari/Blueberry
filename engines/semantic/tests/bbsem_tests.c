@@ -621,9 +621,84 @@ static void t_j02_runtime_bundle(void) { /* R3/R5: runtime manifest, verified cl
     bbsem_input_release(in);
 }
 
+#ifndef BBSEM_TESTS_RULES_ONLY
+/* PH06-SEM-INT06 owner decision D4 = PIN: a bundle naming the recovered static runtime is accepted only with BOTH
+ * accepted DLL digests (plugin 2b90e559..., runtime 67beeb1e...), refused with E_INCOMPATIBLE before any library is
+ * loaded otherwise. The official ORT identity (ort-1.32.0-cpu-win-x64, 348c3d29...) keeps its own pin. REAL (optional
+ * 5th argument) is a directory holding the accepted bin/bbss_ort.dll and bin/bb_onnxruntime_mt.dll recovered from the
+ * canonical Draft Release (Windows CI only; never committed, cached or uploaded). */
+static const char *REAL;
+static int pin_bundle(const char *tag, const char *runtime_id, const char *plugin_src, const char *runtime_src, int nrt, char *plug_out, size_t cap) {
+    char rdir[1100], rt[1300], man[1300], buf[4096], hp[65], hr[65]; size_t np = 0, nr = 0; char *d;
+    snprintf(rdir, sizeof rdir, "%s/pin_%s", TMP, tag); mkdir_(rdir);
+    snprintf(plug_out, cap, "%s/bbss_ort%s", rdir, BBSEM_DLL_EXT); copyfile(plugin_src, plug_out);
+    if (!(d = readall(plug_out, &np))) return 0;
+    bbsem_sha256_hex(d, np, hp); free(d);
+    snprintf(rt, sizeof rt, "%s/bb_onnxruntime_mt%s", rdir, BBSEM_DLL_EXT); copyfile(runtime_src, rt);
+    if (!(d = readall(rt, &nr))) return 0;
+    bbsem_sha256_hex(d, nr, hr); free(d);
+    snprintf(man, sizeof man, "%s/bbsem-runtime.json", rdir);
+    if (nrt)
+        snprintf(buf, sizeof buf, "{\"schema\":\"blueberry.internal.semantic_runtime.v1\",\"runtime_id\":\"%s\",\"activation\":\"engineering-candidate-not-activated\","
+                 "\"plugin\":{\"name\":\"bbss_ort%s\",\"bytes\":%zu,\"sha256\":\"%s\"},\"load_order\":[{\"name\":\"bb_onnxruntime_mt%s\",\"bytes\":%zu,\"sha256\":\"%s\",\"role\":\"runtime\"}]}",
+                 runtime_id, BBSEM_DLL_EXT, np, hp, BBSEM_DLL_EXT, nr, hr);
+    else
+        snprintf(buf, sizeof buf, "{\"schema\":\"blueberry.internal.semantic_runtime.v1\",\"runtime_id\":\"%s\",\"activation\":\"engineering-candidate-not-activated\","
+                 "\"plugin\":{\"name\":\"bbss_ort%s\",\"bytes\":%zu,\"sha256\":\"%s\"},\"load_order\":[]}", runtime_id, BBSEM_DLL_EXT, np, hp);
+    writeall(man, buf, strlen(buf));
+    return 1;
+}
+static int pin_try(const char *tag, const char *runtime_id, const char *plugin_src, const char *runtime_src, int nrt, bbsem_err *e) {
+    char dir[1024], plug[1300]; bbsem_ctx *c; bbsem_model_spec sp; int rc, loaded;
+    make_model("m_pin", dir, sizeof dir);
+    if (!pin_bundle(tag, runtime_id, plugin_src, runtime_src, nrt, plug, sizeof plug)) { snprintf(e->msg, sizeof e->msg, "bundle not written"); return -1; }
+    c = ctx_n(1); memset(e, 0, sizeof *e); memset(&sp, 0, sizeof sp); sp.model_dir = dir; sp.plugin_path = plug; sp.threads = 1;
+    rc = bbsem_ctx_load_model(c, &sp, NULL, e); loaded = bbsem_ctx_model_loaded(c);
+    bbsem_ctx_unload_if_idle(c); bbsem_ctx_destroy(c);
+    return rc == BBSEM_E_INCOMPATIBLE && loaded ? -2 : rc;
+}
+static void t_int06_static_pin(void) {
+    char why[512] = "", rp[1200], rr[1200]; int ok = 1, rc; bbsem_err e; const char *S = BBSEM_PIN_ORT_STATIC_RUNTIME_ID;
+    /* pin constants are exactly the accepted identities */
+    CHECK(!strcmp(BBSEM_PIN_ORT_STATIC_PLUGIN_SHA256, "2b90e559ed365f4208394a9d24496bcfd35d42bc9ec6ad039713fb0be6fe1b00") &&
+          !strcmp(BBSEM_PIN_ORT_STATIC_DLL_SHA256, "67beeb1e504c8b2ea42d5cefd60ef01d0bc3080dd9e6fac72f39e4f653d1b11e") &&
+          !strcmp(BBSEM_PIN_ORT_STATIC_MANIFEST_SHA256, "83129ba3db8b24d248f6c3e23fd237bcd72dd2e66608c139624b891e1fec630d") &&
+          !strcmp(BBSEM_PIN_ORT_STATIC_PACKAGE_VERSION, "1.32.0-bb.2") && !strcmp(S, "ort-1.32.0-cpu-win-x64-staticcrt-brepro-bb.1-engineering") &&
+          !strcmp(BBSEM_PIN_ORT_DLL_SHA256, "348c3d29d6995eee37e3451825eaddb7ea7400be3afda6ca2286b12bc775f042"), "pin constants differ from the accepted identities");
+    /* wrong plugin and wrong runtime (fake bytes for both) -> plugin pin refuses first */
+    rc = pin_try("both", S, PLUGIN, PLUGIN, 1, &e);
+    CHECK(rc == BBSEM_E_INCOMPATIBLE && strstr(e.msg, "plugin") && strstr(e.msg, "D4-pinned"), "wrong plugin digest: rc %d %s", rc, e.msg);
+    /* static runtime declared without its runtime library -> refused (the runtime digest can never be skipped) */
+    rc = pin_try("nort", S, PLUGIN, PLUGIN, 0, &e);
+    CHECK(rc == BBSEM_E_INCOMPATIBLE, "static runtime without a runtime library: rc %d %s", rc, e.msg);
+    /* official ORT identity unchanged: its runtime pin still refuses other bytes */
+    rc = pin_try("official", BBSEM_PIN_ORT_RUNTIME_ID, PLUGIN, PLUGIN, 1, &e);
+    CHECK(rc == BBSEM_E_INCOMPATIBLE && strstr(e.msg, "is not the pinned ort-1.32.0-cpu-win-x64 build"), "official ORT pin: rc %d %s", rc, e.msg);
+    if (REAL) {
+        snprintf(rp, sizeof rp, "%s/bbss_ort.dll", REAL); snprintf(rr, sizeof rr, "%s/bb_onnxruntime_mt.dll", REAL);
+        /* accepted plugin + wrong runtime -> runtime pin refuses before any library is loaded */
+        rc = pin_try("rtwrong", S, rp, PLUGIN, 1, &e);
+        CHECK(rc == BBSEM_E_INCOMPATIBLE && strstr(e.msg, "runtime library") && strstr(e.msg, "D4-pinned"), "wrong runtime digest: rc %d %s", rc, e.msg);
+        /* wrong plugin + accepted runtime -> plugin pin refuses */
+        rc = pin_try("plwrong", S, PLUGIN, rr, 1, &e);
+        CHECK(rc == BBSEM_E_INCOMPATIBLE && strstr(e.msg, "plugin") && strstr(e.msg, "D4-pinned"), "wrong plugin digest (accepted runtime): rc %d %s", rc, e.msg);
+        /* both accepted digests -> the pin gate passes (the fake test model then fails in the real runtime, never at the pin) */
+        rc = pin_try("accepted", S, rp, rr, 1, &e);
+        CHECK(!strstr(e.msg, "D4") && rc != BBSEM_E_ARG, "accepted digests refused by the pin: rc %d %s", rc, e.msg);
+        printf("  T25 accepted pair past the D4 pin gate -> %s %s\n", bbsem_status_name(rc), e.msg);
+    }
+    rec("T25", REAL ? "D4 pin: static runtime requires both accepted DLL digests (wrong plugin, wrong runtime, missing runtime refused; accepted pair passes the gate); official ORT pin unchanged"
+                    : "D4 pin: static runtime refuses a wrong plugin digest and a missing runtime library; official ORT pin unchanged (accepted-pair cases need the recovered DLLs)",
+        ok, "%s", ok ? "ok" : why);
+}
+#endif
+
 int main(int argc, char **argv) {
-    if (argc < 4) { fprintf(stderr, "usage: bbsem_tests FIXTURES FAKE_PLUGIN TMP [CONTRACT_FIXTURES]\n"); return 2; }
+    if (argc < 4) { fprintf(stderr, "usage: bbsem_tests FIXTURES FAKE_PLUGIN TMP [CONTRACT_FIXTURES [RECOVERED_RUNTIME_DIR]]\n"); return 2; }
     FIX = argv[1]; PLUGIN = argv[2]; TMP = argv[3]; CFIX = argc > 4 ? argv[4] : NULL;
+#ifndef BBSEM_TESTS_RULES_ONLY
+    REAL = argc > 5 && argv[5][0] ? argv[5] : NULL;
+#endif
     mkdir_(TMP);
     if (CFIX) t_projection(); else rec("T01", "projection of the contract transcript fixture", 0, "NOT RUN: contract fixtures dir not given");
     t_invalid_inputs(); t_rules_basic(); t_rules_indicators(); t_breaks(); t_determinism(); t_asr_conf_independent(); t_timing_independent();
@@ -645,7 +720,7 @@ int main(int argc, char **argv) {
 #else
     t_model_alignment(); t_windows(); t_bad_resources(); t_model_failure(); t_cancel(); t_concurrency(); t_stale();
     t_ui_thread(); t_cycles();
-    t_j02_segments(); t_j02_nul(); t_j02_digest(); t_j02_unavailable(); t_j02_runtime_bundle();
+    t_j02_segments(); t_j02_nul(); t_j02_digest(); t_j02_unavailable(); t_j02_runtime_bundle(); t_int06_static_pin();
 #endif
     printf("bbsem_tests: %d PASS, %d FAIL\n", g_pass, g_fail);
     return g_fail ? 1 : 0;

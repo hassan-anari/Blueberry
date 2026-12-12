@@ -245,3 +245,17 @@ integration failure was found, so no fix iteration was needed.
   (`docs/development/phase09/package-distribution/ACQUIRE_INTEGRATED_ENGINEERING_PACKAGES.txt`).
 - Unchanged limits: G-OWNER physical validation, physical screen reader and non-100% DPI not run; no signing,
   activation, release or main merge.
+
+## 9. BB-PRODUCT-INT05 — Native 1.7.0 coordinated integration promoted (2026-12-12/13)
+
+- `phase03/integration` fast-forwarded from `829e4509` to the INT05 records commit over the gated executable
+  **`13effd277224b245f7a737d44ebba1bb1cf953ad`** (26/26 workflows head-exact, post-matrix custody audit 636 artifacts,
+  0 restricted bytes). Inputs: #119, #121, #123, #129, #128, Native 1.7.0 admission, E-QA pin `530ba8f5`, #120
+  Publishing (`1ef3419f`), #132 Semantic (`a88880e7`, bb.2). Record:
+  `docs/development/product/bb-product-int05/INT05_COORDINATED_INTEGRATION.md`.
+- Navigation: the content page's "Publish" entry now opens SOC-03 on the exact content id and revision; 26 available
+  routes in the product configuration.
+- Remaining Personal V1 optional-Semantic scope (no shared Resource Admission exists yet):
+  `docs/development/product/bb-product-int05/RESOURCE_ADMISSION_HANDOFF.md`.
+- Unchanged limits: G-OWNER physical validation, physical screen reader, non-100% DPI, Semantic physical 8 GB RD-A/RD-B
+  not run; no signing, activation, release or main merge.

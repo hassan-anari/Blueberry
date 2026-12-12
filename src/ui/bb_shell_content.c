@@ -1678,7 +1678,9 @@ static void restore_dialog(bb_shell *sh, const bb_content_service *s) {
 
 /* production modules (BB-PRODUCT-I01, closes W04 O-6): each entry opens its module on THIS exact content item, carried
  * as the route's content context (?cnt=<uuid>, NAVIGATION_ROUTING.md §1); the module resolves that exact id and never
- * another item. A module that is not part of this build says so; a deleted item opens no module. Publish is Phase 07. */
+ * another item. A module that is not part of this build says so; a deleted item opens no module.
+ * PH07-PUB-I01 (BB-PRODUCT-INT05): Publish opens the Post Composer (SOC-03) on this exact content id and the revision
+ * shown here (bb_publish_request); disabled for a deleted item. */
 static void module_entry(bb_shell *sh, const bb_cnt_row *it, const char *label_key, const char *icon, const char *route_id) {
     const char *p[2];
     char id[37];
@@ -1702,7 +1704,10 @@ static void module_entries(bb_shell *sh, const bb_cnt_row *it) {
 #endif
     module_entry(sh, it, "cnt.open_subtitles", CUI_ICON_TYPE, "SUB-01");   /* the item's bound projects (SUB-02 per project) */
     module_entry(sh, it, "cnt.open_media", CUI_ICON_IMAGE, "MEDIA-01");    /* the library filtered to this item */
-    disabled_action(sh, "cnt.open_publish", "cnt.publish_phase", CUI_ICON_SEND);
+    if (cui_button(sh->ui, bb_t(sh, "cnt.open_publish"), .variant = CUI_BUTTON_OUTLINE, .size = CUI_SIZE_SM, .icon = CUI_ICON_SEND,
+                   .disabled = it->deleted))
+        bb_publish_request(sh, it->id, it->rev);
+    bb_a11y(sh, 0, CUI_A11Y_BUTTON, bb_t(sh, "cnt.open_publish"), "", it->deleted ? CUI_A11Y_DISABLED : 0u);
 }
 
 static void brief_panel(bb_shell *sh, const bb_content_service *s) {

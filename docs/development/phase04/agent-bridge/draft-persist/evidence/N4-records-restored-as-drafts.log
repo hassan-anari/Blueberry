@@ -1,0 +1,19 @@
+mutant N4-records-restored-as-drafts: src/ui/agent/bb_agent.c
+--- removed ---
+        if (unsent_add_at(a, account_id, ws, br, cv, cid, tx, state) != 0) { st->rejected++; continue; }
+--- added ---
+        { bb_ag_draft *nd = draft_at(a, account_id, ws, br, cv, 1); if (nd && !nd->text[0]) scpy(nd->text, sizeof nd->text, tx); }   /* NEGCTL N4 */
+--- run (rc=1) ---
+test_agent_recovery: 186 checks, 12 failed
+tests/ui/agent/test_agent_recovery.c:336: CHECK failed: bb_agent_unsent_count(p.a) == 1
+tests/ui/agent/test_agent_recovery.c:493: CHECK failed: count_pending(p.a, 3, "child send text") == 1
+tests/ui/agent/test_agent_recovery.c:494: CHECK failed: bb_agent_draft(p.a)[0] == 0
+tests/ui/agent/test_agent_recovery.c:529: CHECK failed: count_pending(p.a, 3, "child send text") == 1
+tests/ui/agent/test_agent_recovery.c:710: CHECK failed: bb_agent_unsent_count(a) == 1
+tests/ui/agent/test_agent_recovery.c:713: CHECK failed: st.records == 0 && st.drafts == 0 && st.create_keys == 0 && st.kept == 3
+tests/ui/agent/test_agent_recovery.c:714: CHECK failed: bb_agent_unsent_count(a) == 1
+tests/ui/agent/test_agent_recovery.c:747: CHECK failed: bb_agent_unsent_count(p.a) == 1
+tests/ui/agent/test_agent_recovery.c:756: CHECK failed: bb_agent_unsent_count(p.a) == 1
+tests/ui/agent/test_agent_recovery.c:761: CHECK failed: bb_agent_unsent_count(p.a) == 1
+tests/ui/agent/test_agent_recovery.c:764: CHECK failed: count_pending(p.a, 3, "R7 under") == 1
+tests/ui/agent/test_agent_recovery.c:769: CHECK failed: cid && bb_agent_unsent_resolve(p.a, cid) == BBF_OK

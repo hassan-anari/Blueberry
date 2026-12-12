@@ -14,6 +14,7 @@
 #include "bb_ui_kit.h"
 #include "bb_workspace.h"
 #include "bb_services.h"
+#include "bb_content.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -164,7 +165,21 @@ static void sync_line(bb_shell *sh, char *out, size_t cap, int *role, const char
     *role = BB_ROLE_TEXT_MUTED;
     *icon = "hard-drive";
     if (!*s->open_ws) { snprintf(out, cap, "%s", bb_t(sh, "ws.none_open_body")); return; }
-    if (!r || strcmp(r->kind, "online")) { snprintf(out, cap, "%s", bb_t(sh, "sync.local_only")); return; }
+    if (!r || strcmp(r->kind, "online")) {
+        /* QA01 F08 (PH08-ANL-INT01): "Local only" only when the open store says so; a store linked without an online
+         * registry row is never shown as local (no "Local only" beside a "linked to a server" reason) */
+        char ls[24];
+        int uns = 0, con = 0;
+        bbf_error e;
+        memset(&e, 0, sizeof e);
+        if (bb_content_sync_state(bb_content_svc(), ls, &uns, &con, &e) == BBF_OK && ls[0] && strcmp(ls, "local")) {
+            snprintf(out, cap, "%s", bb_t(sh, "sync.linked_unknown"));
+            *icon = "cloud-off";
+            return;
+        }
+        snprintf(out, cap, "%s", bb_t(sh, "sync.local_only"));
+        return;
+    }
     *icon = "cloud-sync";
     if (!a->sync_json) { snprintf(out, cap, "%s", bb_t(sh, "sync.unavailable")); *icon = "cloud-off"; return; }
     {
@@ -309,9 +324,19 @@ static int online_status(bb_online_status *os) {
 static void bb_account_error_detail(bb_shell *sh) {
     bb_online_status os;
     if (online_status(&os) == BBF_OK && os.last_error[0]) {
-        char l[240];
+        char l[400];
+        /* PH07-PUB-I02: storage refused the link because synced data would reference a local-only publication record */
+        if (strstr(os.last_error, "publication_asset_unresolved")) {   /* PH07-PUB-INT02: a legacy export waits for the user */
+            bb_status_line(sh, "circle-alert", BB_ROLE_WARNING, bb_t(sh, "sync.link_refused_publication_unresolved"));
+            return;
+        }
+        if (strstr(os.last_error, "publication_local_dependency")) {
+            bb_status_line(sh, "circle-alert", BB_ROLE_WARNING, bb_t(sh, "sync.link_refused_publication"));
+            return;
+        }
         snprintf(l, sizeof l, "%s %s", bb_t(sh, "acct.server_said"), os.last_error);
-        bb_status_line(sh, "circle-alert", BB_ROLE_WARNING, l);
+        /* PH03-W06-I03 AC-2: a link refused by the plan emission gate is said in the UI language */
+        bb_status_line(sh, "circle-alert", BB_ROLE_WARNING, strstr(os.last_error, "plan_schema_unsupported") ? bb_t(sh, "pb.compat.link_refused") : l);
     }
 }
 
@@ -377,7 +402,7 @@ static void bb_ws_online_controls(bb_shell *sh) {
     }
     if (os.last_error[0]) {
         snprintf(l, sizeof l, "%s %s", bb_t(sh, "acct.server_said"), os.last_error);
-        bb_status_line(sh, "circle-alert", BB_ROLE_WARNING, l);
+        bb_status_line(sh, "circle-alert", BB_ROLE_WARNING, strstr(os.last_error, "plan_schema_unsupported") ? bb_t(sh, "pb.compat.link_refused") : l);   /* I03 AC-2 */
     }
 }
 

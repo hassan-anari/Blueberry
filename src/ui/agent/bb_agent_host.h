@@ -31,6 +31,9 @@ typedef struct bb_agent_host {
     int (*pump)(void *user);
     /* registers the UI wake (any thread may call fn); NULL fn removes it */
     int (*set_wakeup)(void *user, void (*fn)(void *u), void *u);
+    /* PH04-AG-DRAFT-PERSIST: device-local directory for the Agent's protected recovery files (drafts, Not-sent /
+     * Not-confirmed records, uncertain-create identities; bb_agent_recovery.h). NULL / "": memory only. */
+    const char *recovery_dir;
 } bb_agent_host;
 
 /* composition root, main thread; NULL withdraws (before the client it wraps is freed) */

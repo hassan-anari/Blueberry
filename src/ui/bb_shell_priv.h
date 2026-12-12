@@ -331,10 +331,82 @@ void bb_brand_reload(void);
 void bb_brand_date_text(bb_shell *sh, const char *ymd, char *out, size_t cap);
 void bb_brand_labelled_text(const char *label, const char *sep, const char *user, char *out, size_t cap);
 void bb_brand_reset_view(void);
+/* PH08-ANL-I01 local Analytics workspace (bb_shell_analytics.c): ANL-01 overview, ANL-02 content insights on the exact
+ * content id, ANL-03 review (structured findings). Model: bb_analytics.h. */
+void bb_view_analytics(bb_shell *sh);           /* ANL-01 analytics */
+void bb_view_content_insights(bb_shell *sh);    /* ANL-02 analytics/content/:id */
+void bb_view_analytics_review(bb_shell *sh);    /* ANL-03 analytics/review */
+int bb_analytics_header(bb_shell *sh, int screen, char *title, size_t tcap);   /* "Analytics / <title>" */
+/* tests */
+struct bb_anl_summary;
+struct bb_anl_entry;
+struct bb_anl_finding;
+void bb_analytics_reset_view(void);
+void bb_analytics_set_range(long long from_day, long long to_day);   /* explicit inclusive range (days since epoch) */
+void bb_analytics_set_metric(int m);
+const struct bb_anl_summary *bb_analytics_summary(void);
+int bb_analytics_entries(const struct bb_anl_entry **out);
+int bb_analytics_findings(const struct bb_anl_finding **out);
+int bb_analytics_new_record(void);
+int bb_analytics_select_record(const char *id);
+/* field: metric index (BB_ANL_M_*), or -1 start, -2 end, -3 observed, -4 published, -5 remote id, -6 reference */
+void bb_analytics_set_text(int field, const char *text);
+void bb_analytics_set_verified(int on);
+int bb_analytics_save_now(bb_shell *sh);
+const char *bb_analytics_message(void);
+int bb_analytics_dirty(void);
+int bb_analytics_stale(void);
+int bb_analytics_recovery_offered(void);
+void bb_analytics_restore_now(void);
+const char *bb_analytics_record_id(void);
+long long bb_analytics_record_rev(void);
+int bb_analytics_copy_findings(bb_shell *sh);
+const char *bb_analytics_findings_text(void);
+unsigned bb_analytics_count(int which);   /* 0 saves 1 refusals 2 conflicts 3 autosaves 4 recovered 5 copies */
+/* PH07-PUB-I01 local Publishing workspace (SOC-02) and Post Composer (SOC-03) (bb_shell_publish.c) */
+void bb_view_publishing(bb_shell *sh);      /* SOC-02 publish: local drafts of the open brand */
+void bb_view_composer(bb_shell *sh);        /* SOC-03 publish/:id on the exact content id */
+/* open SOC-03 on an exact content id; rev > 0 = the revision the opener displayed (a mismatch is reported) */
+void bb_publish_request(bb_shell *sh, const char *id, long long rev);
+int bb_publish_header(bb_shell *sh, int screen, char *title, size_t tcap);   /* "Publishing / <title>" */
+/* tests */
+void bb_publish_reset_view(void);
+int bb_publish_save_now(bb_shell *sh, int confirmed);
+void bb_publish_set_caption(const char *text);
+void bb_publish_set_tags(const char *tags);
+void bb_publish_set_format(int fmt);
+int bb_publish_select(const char *asset_id);
+void bb_publish_attach_path(bb_shell *sh, const char *path);
+void bb_publish_verify_now(void);   /* "Verify files again" (the button may be scrolled out of a test's viewport) */
+int bb_publish_manual_copy(bb_shell *sh);
+int bb_publish_manual_open(bb_shell *sh);
+int bb_publish_ready(void);
+int bb_publish_check_state(int chk);
+const char *bb_publish_message(void);
+int bb_publish_dirty(void);
+int bb_publish_stale(void);
+int bb_publish_confirm_pending(void);
+int bb_publish_recovery_offered(void);
+void bb_publish_restore_now(void);
+unsigned bb_publish_count(int which);   /* 0 saves 1 refusals 2 copies 3 opens 4 attaches 5 autosaves 6 recovered */
+int bb_publish_asset_state(const char *asset_id);
+int bb_publish_dup_count(void);                      /* QA-M1: live drafts listed for resolution (0 when one or none) */
+int bb_publish_recovery_examined(void);              /* INT01 C: rows the last bounded recovery scan examined (-1 failed) */
+int bb_publish_keep_draft(bb_shell *sh, int idx);    /* QA-M1: the "Keep this draft" action of row idx */
+int bb_publish_unresolved_count(void);               /* INT02: exports of the open content waiting for the user's ownership choice */
+int bb_publish_resolve_export(bb_shell *sh, int idx, int choice);   /* INT02: the Keep-on-device (1) / Allow-sync (2) action of row idx */
+const char *bb_publish_draft_id(void);
+long long bb_publish_draft_rev(void);
+int bb_publish_list_rows(void);
 /* Windows engineering evidence (tests only): replace the BB_UI_SELFTEST route list for this process. route is a screen
  * id ("PLAN-01") or a route path ("work/content/<uuid>"); label (may be NULL) names the screenshot. NULL restores. */
+/* route NULL: keep the current page (a capture after an invoked action) */
 typedef struct bb_selftest_shot { const char *route; int light, fa, w, h, collapsed, jobs, uia; const char *label; } bb_selftest_shot;
 void bb_shell_selftest_shots(const bb_selftest_shot *shots, int n);
+/* PH03-W06-I01 opt-in: invoke[k] (NULL = none) is a UIA Name ("Name*" = prefix) the in-process UIA client invokes after
+ * shot k's capture and walk (shot k needs uia = 1); the next shot shows the result. Call after bb_shell_selftest_shots
+ * with the same n; NULL / 0 turns it off (the default, so every existing self-test is unchanged). */
+void bb_shell_selftest_invokes(const char *const *invoke, int n);
 /* Windows engineering evidence (tests only, PH05-DS-I02): observers of the BB_UI_SELFTEST loop. before(shot) runs on the
  * UI thread when shot `index` is set up (a test may act on the page: change the camera, pick ...); after(shot) receives
  * the pixels the Win32 backend presented for it (RGBA, device pixels) with the live cui_ctx, so a test can check what was
@@ -342,6 +414,10 @@ void bb_shell_selftest_shots(const bb_selftest_shot *shots, int n);
 typedef void (*bb_selftest_before_fn)(void *user, int index, void *cui);
 typedef void (*bb_selftest_after_fn)(void *user, int index, const char *file, void *cui, const unsigned char *rgba, int w, int h);
 void bb_shell_selftest_observe(bb_selftest_before_fn before, bb_selftest_after_fn after, void *user);
+/* PH03-W06-I01 opt-in: invoke[k] (NULL = none) is a UIA Name ("Name*" = prefix) the in-process UIA client invokes after
+ * shot k's capture and walk (shot k needs uia = 1); the next shot shows the result. Call after bb_shell_selftest_shots
+ * with the same n; NULL / 0 turns it off (the default, so every existing self-test is unchanged). */
+void bb_shell_selftest_invokes(const char *const *invoke, int n);
 /* PH04-AB-INT02 (IP-1): prepare(sh, index, user) runs before each shot of the caller's list settles (the Agent
  * owner-review preview's fixture states, never blueberry.exe). Cleared with the list (bb_shell_selftest_shots(NULL, 0)). */
 void bb_shell_selftest_set_prepare(void (*prepare)(bb_shell *, int, void *), void *user);
@@ -362,6 +438,9 @@ struct bb_brc *bb_shell_agent_bridge(bb_shell *sh);   /* PH04-AB-M1 R5: the brid
 void bb_shell_agent_test_dialog(bb_shell *sh, int which);   /* preview: 0 none, 1 OV-04, 2 OV-06, 3 OV-09 */
 /* R03 test hook (labelled fixture binding only): the account switch host_bind performs for the product transport */
 void bb_shell_agent_test_account(bb_shell *sh, const char *account_id);
+/* PH04-AG-DRAFT-PERSIST: attach the device-local Agent recovery store (tests: test_protector = 1, labelled) */
+int bb_shell_agent_test_recovery(bb_shell *sh, const char *dir, int test_protector);
+int bb_shell_agent_test_recovery_reason(bb_shell *sh);   /* I02: bb_agrs_reason of the current account, -1 none */
 /* F-22 local-path guidance; returns 1 when "Try again" was pressed (the caller classifies again) */
 int bb_path_guidance(bb_shell *sh, int verdict);
 #endif

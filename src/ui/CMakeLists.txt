@@ -51,7 +51,7 @@ add_custom_command(
   DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/tools/bb_help_embed.py ${CMAKE_SOURCE_DIR}/assets/help/core.v1.json
   COMMENT "PH04-AB-M1: embedding the help index"
   VERBATIM)
-add_library(bb_agent STATIC ${BB_UI_GEN_DIR}/bb_help_core.c agent/bb_agent.c agent/bb_agent_model.c agent/bb_agent_jcs.c agent/bb_bridge.c agent/bb_bridge_ws.c agent/bb_bridge_ctl.c agent/bb_agent_host.c)
+add_library(bb_agent STATIC ${BB_UI_GEN_DIR}/bb_help_core.c agent/bb_agent.c agent/bb_agent_model.c agent/bb_agent_jcs.c agent/bb_bridge.c agent/bb_bridge_ws.c agent/bb_bridge_ctl.c agent/bb_agent_host.c agent/bb_agent_recovery.c agent/bb_agent_recsess.c)
 target_include_directories(bb_agent PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/agent)
 # the ledger adapter uses the existing workspace store (bbf_ws_setting_*, bbf_tx_*): bb_storage (stub or real)
 target_link_libraries(bb_agent PUBLIC bbf_api bbf_json_internal bb_storage bbf_core bbf_platform)
@@ -186,7 +186,7 @@ file(WRITE ${BB_STAGE}/licenses/LICENSE-stb-PublicDomain-or-MIT.txt
 configure_file(${BB_UI_ICON_DIR}/hugeicons-glyphs.tsv ${BB_STAGE}/licenses/Hugeicons-4.4.0-icon-map.tsv COPYONLY)
 configure_file(${BB_UI_ICON_DIR}/HUGEICONS.lock ${BB_STAGE}/licenses/HUGEICONS.lock.txt COPYONLY)
 
-add_library(bb_ui STATIC bbf_ui.c bb_shell.c bb_shell_views.c bb_shell_settings.c bb_shell_showcase.c bb_shell_jobs.c bb_shell_paths.c bb_shell_skeleton.c bb_ui_kit.c bb_shell_packages.c bb_shell_chrome.c bb_shell_workspace.c bb_workspace.c bb_services.c bb_shell_content.c bb_content.c bb_content_policy.c bb_shell_calendar.c bb_calendar.c bb_brand.c bb_shell_brand.c bb_uia_selftest_win32.c
+add_library(bb_ui STATIC bbf_ui.c bb_shell.c bb_shell_views.c bb_shell_settings.c bb_shell_showcase.c bb_shell_jobs.c bb_shell_paths.c bb_shell_skeleton.c bb_ui_kit.c bb_shell_packages.c bb_shell_chrome.c bb_shell_workspace.c bb_workspace.c bb_services.c bb_shell_content.c bb_content.c bb_content_policy.c bb_shell_calendar.c bb_calendar.c bb_shell_plan.c bb_plan.c bb_brand.c bb_shell_brand.c bb_shell_discovery.c bb_discovery.c bb_shell_analytics.c bb_analytics.c bb_shell_publish.c bb_publish.c bb_uia_selftest_win32.c
   bb_shell_agent.c bb_shell_nav.c
   ${BB_UI_GEN_DIR}/bb_fonts.gen.c ${BB_UI_GEN_DIR}/bb_icon_glyphs.gen.c)
 # cJSON (accepted shared dependency, already linked and licensed for C/D) reads the services' JSON documents

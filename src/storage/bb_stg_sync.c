@@ -5,6 +5,7 @@
  * New for Phase 03. */
 #include "bb_stg_sync_internal.h"
 #include "bb_stg_policy.h"
+#include "bb_stg_emit.h"    /* BB-SYNC-I01 canonical emission boundary */
 #include <stdlib.h>
 #include <string.h>
 
@@ -234,14 +235,26 @@ int bb_sync_link(bbf_store *s, const char *account_id, const char *tenant_id, co
     st = bb_stg_prep(s->db, "SELECT id FROM brand WHERE workspace_id=? ORDER BY created_ms, id LIMIT 1", "s", s->id);
     if (st && sqlite3_step(st) == SQLITE_ROW) bbf_strlcpy(first_brand, bb_stg_col(st, 0), sizeof first_brand);
     sqlite3_finalize(st);
+    st = NULL;   /* a refusal below must not finalize it twice */
     if (!first_brand[0] && s->schema < BB_STG_SCHEMA_SCOPE)   /* schema 6: workspace ops have their own (workspace) scope */
         return bb_stg_wend(s, bbf_err(err, BBF_E_STATE, "storage", "linking needs a brand (outbox rows are brand-scoped)"), err);
+    /* BB-SYNC-I01: the canonical emission boundary decides before anything is updated or queued: version-gated members
+     * need compatible capability evidence for THIS account/tenant (A-D1/A-D2; replaces the I03 setting gate), and no
+     * never-acknowledged entity may reference a local-only one. Local-only entities are then excluded from the queue. */
+    if ((rc = bb_stg_emit_link_check(s, account_id, tenant_id, err))) return bb_stg_wend(s, rc, err);
     rc = bb_stg_step_done(bb_stg_prep(s->db, "UPDATE sync_state SET link_state='linked', account_id=?, tenant_id=?, device_id=?, linked_ms=?, paused_reason=NULL,"
                                              " updated_ms=? WHERE workspace_id=?", "sssIIs", account_id, tenant_id, device_id, bbf_unix_ms(), bbf_unix_ms(), s->id));
     if (rc) rc = bb_stg_map(s->db, rc, err, "link");
     if (!rc) rc = bb_stg_authority_on_link(s, err);   /* PH03-W02-I02 P-01 (bb_stg_policy.c) */
-    /* queue every never-acknowledged live entity: workspace, brands, profiles, then the rest by creation */
+    /* PH07-PUB-INT03: references to local-only publication drafts / exports and unresolved legacy exports are refused by
+     * bb_stg_emit_link_check above (registered classes publication_draft / publication_asset / publication_asset_unresolved,
+     * bb_stg_emit_classes.c; tokens publication_local_dependency / publication_asset_unresolved). The Publishing product
+     * guard stays as a second check (same leading token, never reached when the boundary refused). */
+    if (!rc) rc = bb_stg_pub_unresolved_check(s, err);
+    /* queue every never-acknowledged live entity: workspace, brands, profiles, then the rest by creation; local-only
+     * entities (temp.bb_emit_lo, filled by the boundary) are never queued */
     if (!rc) st = bb_stg_prep(s->db, "SELECT kind, id, brand_id, rev, sha256 FROM entity_head WHERE workspace_id=? AND synced_rev IS NULL AND deleted_ms IS NULL"
+                                     " AND NOT EXISTS (SELECT 1 FROM temp.bb_emit_lo l WHERE l.kind=entity_head.kind AND l.id=entity_head.id)"   /* BB-SYNC-I01 */
                                      " ORDER BY CASE kind WHEN 'workspace' THEN 0 WHEN 'brand' THEN 1 WHEN 'brand_profile' THEN 2 ELSE 3 END, created_ms, id", "s", s->id);
     while (!rc && st && sqlite3_step(st) == SQLITE_ROW) {
         char kind[32], id[37], brand[37], sha[65];
@@ -326,7 +339,10 @@ int bb_sync_logout(bbf_store *s, bbf_error *err) {
                                                       " cursor=CASE WHEN ?>0 THEN NULL ELSE cursor END, updated_ms=? WHERE workspace_id=?",
                                                "iIs", purged_q, bbf_unix_ms(), s->id));
     if (rc) rc = bb_stg_map(s->db, rc, err, "logout");
-    return bb_stg_wend(s, rc, err);
+    rc = bb_stg_wend(s, rc, err);
+    /* BB-SYNC-I01 A-D2: the signed-out identity's capability evidence never survives into another session */
+    if (!rc) rc = bb_sync_capability_invalidate(s, "signed_out", err);
+    return rc;
 }
 
 /* ---------------------------------------------------------------- push */
@@ -338,6 +354,9 @@ static const char *CLAIM_SYNC_SQL =
     "        OR (p.state='blocked' AND p.resolution IS NOT 'obsolete')"
     "        OR (p.state='conflict' AND (NOT EXISTS (SELECT 1 FROM conflict c WHERE c.op_id=p.op_id)"
     "                                    OR EXISTS (SELECT 1 FROM conflict c WHERE c.op_id=p.op_id AND c.resolved_ms IS NULL)))))"
+    /* BB-SYNC-I01: an op the canonical emission boundary holds (local_only / version_gated / dependency) is never sent;
+     * it stays pending, durable and counted (bb_stg_emit_prepare fills temp.bb_emit_held in this transaction) */
+    BB_STG_EMIT_NOT_HELD("o")
     " ORDER BY o.seq LIMIT 1";
 
 char *bb_sync_push_begin(bbf_store *s, const bbf_scope *sc, int64_t now_ms, int max_ops, bbf_error *err) {
@@ -349,6 +368,8 @@ char *bb_sync_push_begin(bbf_store *s, const bbf_scope *sc, int64_t now_ms, int 
     load_meta(s, &m);
     if (strcmp(m.link, "linked")) { bbf_err(err, BBF_E_STATE, "storage", "workspace is %s: nothing is pushed", m.link[0] ? m.link : "local"); return NULL; }
     if (bb_stg_wbegin(s, err)) return NULL;
+    /* BB-SYNC-I01 A-D1: the held set of THIS round, on the capability evidence of THIS session; failure = nothing sent */
+    if ((rc = bb_stg_emit_prepare(s, err))) { bb_stg_wend(s, rc, err); return NULL; }
     memset(&b, 0, sizeof b);
     bb_stg_buf_add(&b, "{\"device_id\":"); bb_stg_buf_json_str(&b, m.device);
     bb_stg_buf_add(&b, ",\"workspace_id\":"); bb_stg_buf_json_str(&b, sc->workspace_id);

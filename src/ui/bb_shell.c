@@ -15,6 +15,8 @@
 #include "bb_director.h"
 #endif
 #include "bb_shell_calendar.h"   /* PH03-W03-A PLAN-02 */
+#include "bb_shell_plan.h"       /* PH03-W06-I01 PLAN-03 */
+#include "bb_shell_discovery.h"  /* PH04-DISC-I01 DISC-01..03 */
 #include "bb_ui_kit.h"
 #include <cui/cui_render.h>
 #if defined(BB_UI_WIN32)
@@ -514,6 +516,13 @@ static void topbar(bb_shell *sh) {
         }
 #endif
         if (avail && bb_calendar_header(sh, loc->index, cs, sizeof cs) && cs[0]) sub = cs;   /* PH03-W03-A */
+        if (avail && bb_analytics_header(sh, loc->index, ct, sizeof ct) && ct[0]) title = ct;   /* PH08-ANL-I01 */
+        if (avail && bb_publish_header(sh, loc->index, ct, sizeof ct) && ct[0]) title = ct;   /* PH07-PUB-I01 */
+        if (avail && bb_plan_header(sh, loc->index, cs, sizeof cs) && cs[0]) sub = cs;       /* PH03-W06-I01 */
+        if (avail && bb_discovery_header(sh, loc->index, ct, sizeof ct, cs, sizeof cs)) {   /* PH04-DISC-I01 */
+            if (ct[0]) title = ct;
+            sub = cs[0] ? cs : NULL;
+        }
     }
     cui_row(ui, .height = CUI_PX(74), .width = CUI_FILL, .pad_x = 22, .gap = 10, .align = CUI_ALIGN_CENTER, .id = "topbar") {
         bb_back_control(sh);
@@ -557,6 +566,7 @@ static void topbar(bb_shell *sh) {
 #endif
             bb_calendar_header_actions(sh, loc->index);
             bb_brand_header_actions(sh, loc->index);   /* PH03-W05-I01 BRAND-01: Agent review (unavailable), History, Edit */
+            bb_discovery_header_actions(sh, loc->index);   /* PH04-DISC-I01 DISC-01..03: Import link / Add reference */
         }
         cui_row(ui, .gap = 4, .align = CUI_ALIGN_CENTER, .id = "topbar-actions") {
             if (bb_icon_btn(sh, "hdr-search", CUI_ICON_SEARCH, bb_t(sh, "shell.search_short"), "Ctrl K", false, sh->search_open))
@@ -589,6 +599,8 @@ static void tab_rail(bb_shell *sh) {
 #ifdef BB_ENG_SUBTITLE_STUDIO
     if (!strncmp(bb_router_id(loc->index), "SUB-0", 5) && sh->st->router.state[loc->index] == BBF_ROUTE_AVAILABLE) return;   /* the Studio draws its own tab row (SUB-01..04 design) */
 #endif
+    if (!strcmp(bb_router_id(loc->index), "DISC-03")) return;   /* PH04-DISC-I01: the reference detail is a detail page */
+    if (!strcmp(bb_router_id(loc->index), "SOC-03")) return;    /* PH07-PUB-I01: composer is a detail (breadcrumb, no tab strip) */
     n = bb_router_tabs(loc->index, tabs, 16);
     if (n < 2) return;
     for (i = 0; i < n; i++) {
@@ -725,8 +737,15 @@ static void content(bb_shell *sh) {
             else if (sh->st->router.state[i] == BBF_ROUTE_AVAILABLE && !strcmp(bb_router_id(i), "DIR-03")) bb_view_director(sh);
 #endif
             else if (sh->st->router.state[i] == BBF_ROUTE_AVAILABLE && !strcmp(bb_router_id(i), "PLAN-02")) bb_view_calendar(sh);
+            else if (sh->st->router.state[i] == BBF_ROUTE_AVAILABLE && !strcmp(bb_router_id(i), "PLAN-03")) bb_view_plan(sh);
             else if (sh->st->router.state[i] == BBF_ROUTE_AVAILABLE && !strcmp(bb_router_id(i), "BRAND-01")) bb_view_brand(sh);
             else if (sh->st->router.state[i] == BBF_ROUTE_AVAILABLE && !strcmp(bb_router_id(i), "AUTH-04")) bb_view_onboarding(sh);
+            else if (sh->st->router.state[i] == BBF_ROUTE_AVAILABLE && bb_discovery_is_screen(i)) bb_view_discovery(sh, i);   /* PH04-DISC-I01 */
+            else if (sh->st->router.state[i] == BBF_ROUTE_AVAILABLE && !strcmp(bb_router_id(i), "ANL-01")) bb_view_analytics(sh);          /* PH08-ANL-I01 */
+            else if (sh->st->router.state[i] == BBF_ROUTE_AVAILABLE && !strcmp(bb_router_id(i), "ANL-02")) bb_view_content_insights(sh);   /* PH08-ANL-I01 */
+            else if (sh->st->router.state[i] == BBF_ROUTE_AVAILABLE && !strcmp(bb_router_id(i), "ANL-03")) bb_view_analytics_review(sh);   /* PH08-ANL-I01 */
+            else if (sh->st->router.state[i] == BBF_ROUTE_AVAILABLE && !strcmp(bb_router_id(i), "SOC-02")) bb_view_publishing(sh);   /* PH07-PUB-I01 */
+            else if (sh->st->router.state[i] == BBF_ROUTE_AVAILABLE && !strcmp(bb_router_id(i), "SOC-03")) bb_view_composer(sh);     /* PH07-PUB-I01 */
             else if (sh->st->router.state[i] == BBF_ROUTE_AVAILABLE && !strcmp(bb_router_id(i), "AUTH-01")) bb_view_account(sh);
             else if (sh->st->router.state[i] == BBF_ROUTE_AVAILABLE && !strcmp(bb_router_id(i), "AUTH-02")) bb_view_recovery(sh);
             else if (sh->st->router.state[i] == BBF_ROUTE_AVAILABLE && !strncmp(bb_router_id(i), "SET-0", 5)) bb_view_settings(sh);
@@ -1087,7 +1106,12 @@ typedef struct selftest_cap {
     FILE *ux03; int kphase, kpress, kwait, kti, ux03_run, ux03_pass; long kvp[4]; char ext[520];
 } selftest_cap;
 int bb_uia_walk_start(void *hwnd, const char *tsv_path);   /* bb_uia_selftest_win32.c */
-int bb_uia_walk_start_ex(void *hwnd, const char *tsv_path, const char *ext_path);
+int bb_uia_walk_start_full(void *hwnd, const char *tsv_path, const char *ext_path, const char *invoke_name);   /* BB-PRODUCT-INT05: UX03 bounds + W06 invoke */
+/* PH04-DISC-I01 adopts the PH03-W06-I01 opt-in UIA invoke unchanged (same names, same semantics; PR #119 is not yet on the
+ * baseline): invoke[k] is the UIA Name the in-process client invokes after shot k (needs uia = 1) */
+static const char *const *selftest_invoke;   /* PH03-W06-I01 opt-in, parallel to selftest_shots; NULL = off */
+static int selftest_ninvoke;
+static const char *shot_invoke(int k) { return selftest_invoke && k >= 0 && k < selftest_ninvoke ? selftest_invoke[k] : NULL; }
 int bb_uia_walk_poll(char *summary, size_t cap);
 
 /* One window subclass for every mode.
@@ -1349,7 +1373,8 @@ static void selftest_step(bb_shell *sh, cui_app *app, selftest_cap *c, int frame
     if (!c->dir[0] || c->shot >= SELFTEST_SHOTS || c->frame != 0) return;
     s = st_shot(c->shot);
     cui_app_set_size(app, s->w, s->h);
-    if (strchr(s->route, '/')) bb_router_navigate_path(&sh->st->router, s->route, &e);
+    if (!s->route) { /* keep the current page: the result of the previous shot's invoked action */ }
+    else if (strchr(s->route, '/')) bb_router_navigate_path(&sh->st->router, s->route, &e);
     else bb_router_navigate_id(&sh->st->router, s->route, NULL, 0, &e);
     bb_theme_cancel(&sh->st->theme);
     bb_theme_set_mode(&sh->st->theme, s->light ? BBF_THEME_LIGHT : BBF_THEME_DARK);
@@ -1448,9 +1473,9 @@ static int selftest_after(bb_shell *sh, cui_app *app, selftest_cap *c) {
                  s->jobs ? "_OV-03" : "", dk);
         if (ux03_is(s, "UX03-")) snprintf(c->ext, sizeof c->ext, "%s/uia-bounds_%s_%s-%s_%dx%d.tsv", c->dir, s->label, s->fa ? "fa" : "en",
                                           s->light ? "light" : "dark", s->w, s->h);
-        if (bb_uia_walk_start_ex(cui_app_native_window(app), tsv, c->ext[0] ? c->ext : NULL)) { c->walking = 1; c->walk_frames = 0; return 0; }
+        if (bb_uia_walk_start_full(cui_app_native_window(app), tsv, c->ext[0] ? c->ext : NULL, shot_invoke(c->shot))) { c->walking = 1; c->walk_frames = 0; return 0; }
         c->uia_run++;
-        fprintf(stdout, "ui selftest uia: %s could not start the client thread FAIL\n", s->route);
+        fprintf(stdout, "ui selftest uia: %s could not start the client thread FAIL\n", s->label ? s->label : s->route ? s->route : "(current)");
     }
     bb_overlay_set(sh, BB_OV_NONE, 0);
     c->shot++;
@@ -1458,6 +1483,15 @@ static int selftest_after(bb_shell *sh, cui_app *app, selftest_cap *c) {
     return c->shot >= SELFTEST_SHOTS;
 }
 #endif
+
+void bb_shell_selftest_invokes(const char *const *invoke, int n) {
+#if defined(BB_UI_WIN32)
+    selftest_invoke = invoke && n > 0 ? invoke : NULL;
+    selftest_ninvoke = invoke && n > 0 ? n : 0;
+#else
+    (void)invoke; (void)n;
+#endif
+}
 
 void bb_shell_selftest_observe(bb_selftest_before_fn before, bb_selftest_after_fn after, void *user) {
 #if defined(BB_UI_WIN32)

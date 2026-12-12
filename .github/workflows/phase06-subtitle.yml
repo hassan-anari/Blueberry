@@ -371,7 +371,11 @@ jobs:
             echo "dll_closure=${{ steps.closure.outcome }}"; echo "clean_extraction=${{ steps.clean.outcome }}"; echo "immutable_versions=${{ steps.immutable.outcome }}"
             echo "product_host=${{ steps.producthost.outcome }}"; echo "semantic=${{ steps.semantic.outcome }}"; echo "negative_control=${{ steps.negctl.outcome }}"
           } | tee evidence/step_outcomes.txt
-          mkdir -p dist; cp -r pkg/import dist/packages 2>/dev/null || true; cp build-sub/bbsub_harness.exe dist/ 2>/dev/null || true
+          # BB-PRODUCT-INT05 (restricted boundary): no package bytes enter an Actions artifact; the restricted asset packages
+          # (font.base, bb.tpl.core; packaging/distribution/releases.v1.json) leaked through dist/packages in runs 49011049345,
+          # 49013427059 and 49016604268 (artifacts deleted, recorded in artifact_custody.v1.json). Package identities stay in
+          # evidence/ as digests only.
+          mkdir -p dist; cp build-sub/bbsub_harness.exe dist/ 2>/dev/null || true
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
         if: always()
         with:

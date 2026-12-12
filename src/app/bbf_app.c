@@ -74,6 +74,7 @@ struct bbf_app {
     bbf_ui_recovery_ops rcops;
     bb_online *online;
     bb_agent_host agent_host;  /* PH04-AB-M1 R4: published to the Agent view (composition-internal, no public ABI) */
+    char agent_rec_dir[1100];  /* PH04-AG-DRAFT-PERSIST: <user root>/agent-recovery (device-local, never synced) */
     char exports_dir[1100];
     char report[4096];
     size_t rlen;
@@ -670,6 +671,7 @@ int bbf_app_workspace_open(bbf_app *a, const char *workspace_id, const char *bra
     if (a->settings) bbf_settings_set(a->settings, "app.workspace", sel, NULL);
     reconcile(a);
     ctx_sync(a);
+    bb_online_workspace_opened(a->online);   /* BB-SYNC-I01: the switched-to workspace's evidence is re-read */
     bbf_err_clear(err);
     return BBF_OK;
 }
@@ -1007,6 +1009,8 @@ static void install_ops(bbf_app *a) {
         a->agent_host.account_state = ag_account_state;
         a->agent_host.pump = ag_pump;
         a->agent_host.set_wakeup = ag_set_wakeup;
+        if (a->scfg.user_root && bbf_path_join(a->agent_rec_dir, sizeof a->agent_rec_dir, a->scfg.user_root, "agent-recovery") == BBF_OK)
+            a->agent_host.recovery_dir = a->agent_rec_dir;
         bb_agent_host_publish(&a->agent_host);
     }
 

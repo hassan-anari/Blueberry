@@ -3,6 +3,7 @@
 #ifndef BB_STG_POLICY_H
 #define BB_STG_POLICY_H
 #include "bb_storage_sync.h"
+#include "bb_stg_emit.h"   /* INT03: canonical emission boundary (structural reference definition, classification) */
 
 /* permission_cache_max_age: owner decision D-1 APPROVED (2026-12-10, OWNER_DECISION_D1.md): a cached linked-workspace
  * authority is valid for at most seven days (604800 s) after its last server confirmation; older -> unknown/read-only
@@ -56,6 +57,62 @@ int bb_content_approve(bbf_store *s, const bbf_scope *sc, const char *content_id
                        const char *approver, bb_rev_ref *out, char out_approval_id[37], char out_op_id[37], bbf_error *err);
 char *bb_content_approval_state_json(bbf_store *s, const bbf_scope *sc, const char *content_id, bbf_error *err);
 char *bb_brief_duplicates_json(bbf_store *s, const bbf_scope *sc, bbf_error *err);
+
+/* PH07-PUB-I02 / INT01 publication local-only boundary (QA-B1/B2/M1; proposals PUB-CR-01/02, NOT admitted).
+ * A LOCAL-ONLY entity is one whose body no admitted contract describes yet, so it must never reach the outbox:
+ *   - a `document` any revision of which carries data.schema == BB_STG_PUB_DRAFT_SCHEMA (a local publication draft);
+ *   - an `asset` that carries the PUBLICATION OWNERSHIP MARKER (workspace_setting "pubown/asset/<id>", bb_storage_pub.h),
+ *     written only by the publication attach (bb_stg_pub_attach) for the new row it creates (an unmarked row is never
+ *     adopted, also not by the recovery scan). INT01: a registry row alone no longer makes an asset local-only;
+ *     admitted bbf_asset_register rows and asset entities keep their baseline behaviour exactly.
+ * The classification is stable: the schema cannot be changed into or out of the draft schema; markers are never
+ * removed and their namespace is reserved to storage. Enforced at the canonical layer: bb_sync_link never queues them,
+ * the push / Phase 02 claim predicates never send an op of theirs (ops a pre-I02 build queued stay held, visible, never
+ * discarded), and while a workspace is linked (or paused) every local write of them is refused ("publication_local_only").
+ * A synchronisable write (or link) whose data REFERENCES a local-only id through a reference field of the domain /
+ * native schemas (BB_STG_REFS_LOCAL_ONLY_SQL: *_id reference members, depends_on items, RevisionRef ids) is refused
+ * ("publication_local_dependency"); the same UUID in free text, an escaped JSON string or any other member is not a
+ * reference and is accepted. */
+#define BB_STG_PUB_DRAFT_SCHEMA "blueberry.publication_draft.v1"
+#define BB_STG_LOCAL_ONLY_SQL(K, I, W) \
+    "((" K "='document' AND EXISTS (SELECT 1 FROM entity_revision lo_r WHERE lo_r.kind='document' AND lo_r.id=" I \
+    " AND json_extract(lo_r.data,'$.schema')='" BB_STG_PUB_DRAFT_SCHEMA "')) OR (" K "='asset' AND EXISTS (SELECT 1 FROM workspace_setting lo_m" \
+    " WHERE lo_m.k='pubown/asset/'||" I ")))"
+/* structural references of a revision body D (SQL expression of a JSON object): the string atoms that ARE references by
+ * the schemas (contracts/v1/schemas/domain.v1.json and the native schemas): members asset_id, document_id, transcript_id,
+ * content_id (BriefData.references[], Transcript.source, SubtitleDocument.media/transcript, RenderRequest.source /
+ * subtitle, Shot.script_ref, ...), the items of depends_on (CalendarEntryData), and the id of a RevisionRef-shaped
+ * object (members kind + rev beside id: ApprovalData.target, PlanData.derived_from, Scene.script, RenderRequest.content).
+ * BB_STG_REF_TREE(D, T) is the json_tree table to join as T; BB_STG_REF_COND(D, T) selects its reference atoms (T.atom).
+ * Matching is by exact equality of the whole atom with an entity id; json_tree never parses a string, so an escaped
+ * JSON document inside a string is text. */
+#define BB_STG_REF_TREE(D, T) BB_STG_EMIT_REF_TREE(D, T)   /* INT03: aliases of the canonical definition (byte-identical) */
+#define BB_STG_REF_COND(D, T) BB_STG_EMIT_REF_COND(D, T)
+/* PH07-PUB-INT02 legacy ownership boundary. An asset whose publication ownership is UNRESOLVED: it carries neither the
+ * ownership marker nor an explicit resolution record ("pubown/resolution/<id>", written only by bb_stg_pub_resolve_asset
+ * on the user's choice), no server ever acknowledged it, and a revision of a local publication draft of the same
+ * workspace references it through a reference field (BB_STG_REF_COND: media[].asset_id). Typically an I02-era composer
+ * attach that an I02-era draft uses; storage cannot tell it from an admitted caller's asset, so it is neither adopted
+ * (marked local-only) nor transmitted: bb_sync_link refuses ("publication_asset_unresolved") until the user resolves
+ * it, and the emission predicates hold its ops (never sent, never discarded). Every other asset keeps its baseline
+ * behaviour exactly. */
+#define BB_STG_PUB_UNRESOLVED_SQL(K, I, W) \
+    "(" K "='asset' AND NOT EXISTS (SELECT 1 FROM workspace_setting un_m WHERE un_m.k IN ('pubown/asset/'||" I ",'pubown/resolution/'||" I "))" \
+    " AND NOT EXISTS (SELECT 1 FROM entity_head un_h WHERE un_h.kind='asset' AND un_h.id=" I " AND un_h.synced_rev IS NOT NULL)" \
+    " AND EXISTS (SELECT 1 FROM entity_revision un_r JOIN json_tree(un_r.data) un_t WHERE un_r.workspace_id=" W " AND un_r.kind='document'" \
+    " AND un_r.data IS NOT NULL AND json_extract(un_r.data,'$.schema')='" BB_STG_PUB_DRAFT_SCHEMA "' AND un_t.atom=" I \
+    " AND " BB_STG_REF_COND("un_r.data", "un_t") "))"
+/* PH07-PUB-INT03: emission is enforced by the canonical boundary (bb_stg_emit.h): BB_STG_PUB_DRAFT_SCHEMA, the marker
+ * "pubown/asset/" and BB_STG_PUB_UNRESOLVED_SQL are registered as the classes publication_draft, publication_asset and
+ * publication_asset_unresolved (bb_stg_emit_classes.c). BB_STG_LOCAL_ONLY_SQL remains the product-side classification
+ * for the linked-write and reference guards (pub_boundary) and the diagnostics list; it is the disjunction of rows 1-2. */
+/* 1 when (kind, id) is local-only by its stored history / ownership marker, or (document) data_json carries the schema */
+int bb_stg_local_only(bbf_store *s, const char *kind, const char *id, const char *data_json);
+/* [{"kind","id","content_id"|null,"deleted":bool,"held_ops":N}, ...] local-only entities of the scope (diagnostics/tests) */
+char *bb_stg_local_only_json(bbf_store *s, const bbf_scope *sc, bbf_error *err);
+/* PH07-PUB-INT02 link guard (INT03: a second guard after bb_stg_emit_link_check, same token): BBF_OK, or BBF_E_STATE "publication_asset_unresolved: asset <id>" when a live asset matches
+ * BB_STG_PUB_UNRESOLVED_SQL (BBF_E_DB when the check cannot run: fail closed) */
+int bb_stg_pub_unresolved_check(bbf_store *s, bbf_error *err);
 
 /* internal hooks */
 struct bb_stg_head;

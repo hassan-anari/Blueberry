@@ -192,7 +192,11 @@ int main(void) {
     entry(sh, &st, x, "cnt.open_subtitles", "SUB-01", sub_in, "Chalus road tea houses", "Newest item on the board");
     snprintf(path, sizeof path, "work/content/%s", x);
     go(sh, &st, path);
-    CHECK(state_of(sh, bb_t(sh, "cnt.open_publish")) & CUI_A11Y_DISABLED);   /* Phase 07 */
+    {   /* BB-PRODUCT-INT05: Publishing (#120) is part of the product; "Publish" opens the Post Composer (SOC-03) on this
+         * exact live item (bb_publish_request), so it is enabled here (it was the disabled Phase 07 entry before) */
+        unsigned sp = state_of(sh, bb_t(sh, "cnt.open_publish"));
+        CHECK(sp != 0xFFFFFFFFu && !(sp & CUI_A11Y_DISABLED));
+    }
     snap(sh, "PLAN-04_entries");
     if (media_in) {
         snprintf(path, sizeof path, "media?cnt=%s", x);

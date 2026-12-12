@@ -128,12 +128,23 @@ if(BB_UI_NATIVE)
     if(BB_ENG_DIRECTOR_STUDIO AND BB_ENG_MEDIA_WORKFLOW AND BB_ENG_SUBTITLE_STUDIO)
       cmake_language(DEFER DIRECTORY ${CMAKE_SOURCE_DIR} CALL include ${CMAKE_SOURCE_DIR}/tests/ui/product_live_targets.cmake)
     endif()
+    # PH03-W06-I01 PLAN-03 Plan Builder on the engineering-candidate batch form N-14..N-16 (real storage, pointer + hooks)
+    bb_add_test(test_ui_plan_w06 ui test_ui_plan_w06.c)
+    target_compile_definitions(test_ui_plan_w06 PRIVATE BB_TEST_WORK_DIR="${CMAKE_BINARY_DIR}/test-work" BB_UI_EVIDENCE="${BB_UI_EVIDENCE}")
+    target_link_libraries(test_ui_plan_w06 PRIVATE cui::cui bb_dep_cjson ${BB_STORAGE_SQLITE_TARGET})   # I02: P10 fixture fill
+    set_tests_properties(test_ui_plan_w06 PROPERTIES TIMEOUT 300)
     bb_add_test(test_ui_content_bounds ui test_ui_content_bounds.c)
     target_compile_definitions(test_ui_content_bounds PRIVATE BB_TEST_WORK_DIR="${CMAKE_BINARY_DIR}/test-work" BB_UI_EVIDENCE="${BB_UI_EVIDENCE}")
     target_link_libraries(test_ui_content_bounds PRIVATE cui::cui bb_dep_cjson)
     set_tests_properties(test_ui_content_bounds PROPERTIES TIMEOUT 600)
     # PH03-W03-A PLAN-02 Calendar on the REAL C storage through bbf_ui_context (no fixture): views, create / move /
     # delete with exact base, depends_on warnings, Jalali / Gregorian, isolation, persistence, linked read-only
+    # PH04-DISC-I01 Discovery research workspace (DISC-01..03) on the real storage (schema step 10): sessions, references,
+    # findings, source identity, isolation, exact-base conflicts, missing data, planning handoff, restart; EN/FA captures
+    bb_add_test(test_ui_discovery ui test_ui_discovery.c)
+    target_compile_definitions(test_ui_discovery PRIVATE BB_TEST_WORK_DIR="${CMAKE_BINARY_DIR}/test-work" BB_UI_EVIDENCE="${BB_UI_EVIDENCE}")
+    target_link_libraries(test_ui_discovery PRIVATE cui::cui bb_dep_cjson)
+    set_tests_properties(test_ui_discovery PROPERTIES TIMEOUT 600)
     bb_add_test(test_ui_calendar ui test_ui_calendar.c)
     target_compile_definitions(test_ui_calendar PRIVATE BB_TEST_WORK_DIR="${CMAKE_BINARY_DIR}/test-work" BB_UI_EVIDENCE="${BB_UI_EVIDENCE}")
     target_link_libraries(test_ui_calendar PRIVATE cui::cui bb_dep_cjson)
@@ -151,6 +162,43 @@ if(BB_UI_NATIVE)
     target_compile_definitions(test_ui_calendar_lifetime PRIVATE BB_TEST_WORK_DIR="${CMAKE_BINARY_DIR}/test-work")
     target_link_libraries(test_ui_calendar_lifetime PRIVATE cui::cui bb_dep_cjson)
     set_tests_properties(test_ui_calendar_lifetime PROPERTIES TIMEOUT 600)
+    # PH08-ANL-I01 local Analytics workspace (ANL-01/02/03) on the REAL C storage (no provider, no network): deterministic
+    # calculations, zero denominators, missing metrics, date boundaries, exact content identity, persistence, revision
+    # conflicts, workspace isolation, restart recovery, findings; EN/FA x dark/light snapshots
+    bb_add_test(test_ui_analytics ui test_ui_analytics.c)
+    target_compile_definitions(test_ui_analytics PRIVATE BB_TEST_WORK_DIR="${CMAKE_BINARY_DIR}/test-work" BB_UI_EVIDENCE="${BB_UI_EVIDENCE}")
+    target_link_libraries(test_ui_analytics PRIVATE cui::cui bb_dep_cjson)
+    set_tests_properties(test_ui_analytics PROPERTIES TIMEOUT 600)
+    # PH08-ANL-I02 metric correctness (F03..F07): inclusion rules, exact arithmetic, cohort member identities
+    bb_add_test(test_anl_metrics ui test_anl_metrics.c)
+    target_link_libraries(test_anl_metrics PRIVATE cui::cui bb_dep_cjson)
+    target_compile_definitions(test_anl_metrics PRIVATE BB_ANL_EXAMPLES="${CMAKE_SOURCE_DIR}/docs/development/phase08/anl-i02/examples")
+    # PH07-PUB-I01 SOC-02 local Publishing workspace + SOC-03 Post Composer on the REAL C storage (no provider, no network):
+    # exact identity, media verification, caption limits, formats, persistence, stale revisions, authority / stage
+    # refusals, unavailable assets, restart recovery, manual fallback, EN/FA x dark/light snapshots
+    bb_add_test(test_ui_publish ui test_ui_publish.c)
+    target_compile_definitions(test_ui_publish PRIVATE BB_TEST_WORK_DIR="${CMAKE_BINARY_DIR}/test-work" BB_UI_EVIDENCE="${BB_UI_EVIDENCE}")
+    target_link_libraries(test_ui_publish PRIVATE cui::cui bb_dep_cjson)
+    set_tests_properties(test_ui_publish PROPERTIES TIMEOUT 600)
+    # PH07-PUB-I02 final boundary closure: sync exclusion of local-only publication records (link, reconnect, restart,
+    # push), atomic attach (refusals, duplicates, orphan adoption, injected failures, crashes, disk full), one live draft
+    # per content (two handles, two processes, explicit resolution), per-paragraph preview direction, bounded tile names.
+    # Links the storage test hooks as objects (raw counts, fault VFS, pre-I02 writer fixture) exactly as tests/storage.
+    if(BB_STORAGE_REAL)
+      bb_add_test(test_pub_boundary ui test_pub_boundary.c ${CMAKE_SOURCE_DIR}/tests/storage/stg_test_util.c)
+      target_include_directories(test_pub_boundary PRIVATE ${CMAKE_SOURCE_DIR}/src/storage ${CMAKE_SOURCE_DIR}/tests/storage)
+      target_link_libraries(test_pub_boundary PRIVATE bb_storage_testhooks ${BB_STORAGE_SQLITE_TARGET} cui::cui bb_dep_cjson)
+      if(BB_FAULT_INJECTION)
+        target_compile_definitions(test_pub_boundary PRIVATE BBF_FAULT_INJECTION=1)
+      endif()
+      if(WIN32)
+        target_link_libraries(test_pub_boundary PRIVATE shell32)
+      else()
+        find_package(Threads REQUIRED)
+        target_link_libraries(test_pub_boundary PRIVATE Threads::Threads)
+      endif()
+      set_tests_properties(test_pub_boundary PROPERTIES TIMEOUT 600)
+    endif()
     if(WIN32)
       # populated PLAN-01 / PLAN-04 on the REAL Win32 window (engineering evidence: screenshots + UIA, not G-OWNER)
       set(BB_UI_WINDOW_EVIDENCE ${CMAKE_BINARY_DIR}/ui-window-w01)
@@ -172,6 +220,41 @@ if(BB_UI_NATIVE)
         BB_UI_WINDOW_EVIDENCE="${BB_UI_WINDOW_EVIDENCE_W04}")
       target_link_libraries(test_ui_plan_w04_window PRIVATE cui::cui bb_dep_cjson)
       set_tests_properties(test_ui_plan_w04_window PROPERTIES TIMEOUT 900)
+      # PH08-ANL-I01 populated ANL-01 / ANL-02 / ANL-03 on the REAL Win32 window (engineering evidence: screenshots + UIA,
+      # not G-OWNER); synthetic, labelled metric fixtures only
+      set(BB_UI_WINDOW_EVIDENCE_ANL ${CMAKE_BINARY_DIR}/ui-window-anl)
+      if(EXISTS ${CMAKE_SOURCE_DIR}/evidence)
+        set(BB_UI_WINDOW_EVIDENCE_ANL ${CMAKE_SOURCE_DIR}/evidence/ui-window-anl)
+      endif()
+      bb_add_test(test_ui_analytics_window ui test_ui_analytics_window.c)
+      target_compile_definitions(test_ui_analytics_window PRIVATE BB_TEST_WORK_DIR="${CMAKE_BINARY_DIR}/test-work"
+        BB_UI_WINDOW_EVIDENCE="${BB_UI_WINDOW_EVIDENCE_ANL}")
+      target_link_libraries(test_ui_analytics_window PRIVATE cui::cui bb_dep_cjson)
+      set_tests_properties(test_ui_analytics_window PROPERTIES TIMEOUT 900)
+      # PH07-PUB-I01 populated SOC-02 / SOC-03 on the REAL Win32 window (engineering evidence: screenshots + UIA, not G-OWNER)
+      set(BB_UI_WINDOW_EVIDENCE_PUB ${CMAKE_BINARY_DIR}/ui-window-pub)
+      if(EXISTS ${CMAKE_SOURCE_DIR}/evidence)
+        set(BB_UI_WINDOW_EVIDENCE_PUB ${CMAKE_SOURCE_DIR}/evidence/ui-window-pub)
+      endif()
+      bb_add_test(test_ui_publish_window ui test_ui_publish_window.c)
+      target_compile_definitions(test_ui_publish_window PRIVATE BB_TEST_WORK_DIR="${CMAKE_BINARY_DIR}/test-work"
+        BB_UI_WINDOW_EVIDENCE="${BB_UI_WINDOW_EVIDENCE_PUB}")
+      # PH07-PUB-INT01: the duplicate-resolution capture needs pre-I02 duplicate drafts, written through the labelled
+      # storage test hook (bb_stg_test_legacy_stage_writes), exactly as test_pub_boundary does
+      target_include_directories(test_ui_publish_window PRIVATE ${CMAKE_SOURCE_DIR}/src/storage)
+      target_link_libraries(test_ui_publish_window PRIVATE bb_storage_testhooks ${BB_STORAGE_SQLITE_TARGET} cui::cui bb_dep_cjson bb_dep_miniz)
+      set_tests_properties(test_ui_publish_window PROPERTIES TIMEOUT 900)
+      # PH03-W06-I01 PLAN-03 on the REAL Win32 window: "Apply plan" and the created item's link invoked through UIA,
+      # storage checked directly afterwards (engineering evidence: screenshots + UIA, not G-OWNER)
+      set(BB_UI_WINDOW_EVIDENCE_W06 ${CMAKE_BINARY_DIR}/ui-window-w06)
+      if(EXISTS ${CMAKE_SOURCE_DIR}/evidence)
+        set(BB_UI_WINDOW_EVIDENCE_W06 ${CMAKE_SOURCE_DIR}/evidence/ui-window-w06)
+      endif()
+      bb_add_test(test_ui_plan_w06_window ui test_ui_plan_w06_window.c)
+      target_compile_definitions(test_ui_plan_w06_window PRIVATE BB_TEST_WORK_DIR="${CMAKE_BINARY_DIR}/test-work"
+        BB_UI_WINDOW_EVIDENCE="${BB_UI_WINDOW_EVIDENCE_W06}")
+      target_link_libraries(test_ui_plan_w06_window PRIVATE cui::cui bb_dep_cjson)
+      set_tests_properties(test_ui_plan_w06_window PROPERTIES TIMEOUT 900)
       # PH03-W03-A populated PLAN-02 on the REAL Win32 window (engineering evidence: screenshots + UIA, not G-OWNER)
       set(BB_UI_WINDOW_EVIDENCE_W03A ${CMAKE_BINARY_DIR}/ui-window-w03a)
       if(EXISTS ${CMAKE_SOURCE_DIR}/evidence)
@@ -182,6 +265,18 @@ if(BB_UI_NATIVE)
         BB_UI_WINDOW_EVIDENCE="${BB_UI_WINDOW_EVIDENCE_W03A}")
       target_link_libraries(test_ui_calendar_window PRIVATE cui::cui bb_dep_cjson)
       set_tests_properties(test_ui_calendar_window PROPERTIES TIMEOUT 900)
+      # PH04-DISC-I01 Discovery DISC-01..03 on the REAL Win32 window: EN/FA x dark/light at 1600x1000, 1280x800, 1280x720
+      # (+ collapsed sidebar) and UIA interaction (Invoke of Prepare brief / Apply to brief / Archive / Reopen (FA) /
+      # Mark verified) with the durable results read back from storage (engineering evidence, not G-OWNER)
+      set(BB_UI_WINDOW_EVIDENCE_DISC ${CMAKE_BINARY_DIR}/ui-window-disc)
+      if(EXISTS ${CMAKE_SOURCE_DIR}/evidence)
+        set(BB_UI_WINDOW_EVIDENCE_DISC ${CMAKE_SOURCE_DIR}/evidence/ui-window-disc)
+      endif()
+      bb_add_test(test_ui_discovery_window ui test_ui_discovery_window.c)
+      target_compile_definitions(test_ui_discovery_window PRIVATE BB_TEST_WORK_DIR="${CMAKE_BINARY_DIR}/test-work"
+        BB_UI_WINDOW_EVIDENCE="${BB_UI_WINDOW_EVIDENCE_DISC}")
+      target_link_libraries(test_ui_discovery_window PRIVATE cui::cui bb_dep_cjson)
+      set_tests_properties(test_ui_discovery_window PROPERTIES TIMEOUT 1500)
       # PH03-W03-A-R01 CAL-06 on the REAL Win32 window: populated PLAN-02 before / after switching the calendar
       # preference, every look, Month / Week / List, process restarts over the real settings file
       bb_add_test(test_ui_calendar_pref_window ui test_ui_calendar_pref_window.c)

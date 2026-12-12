@@ -1,0 +1,148 @@
+PASS J00  measure process: packages prepared by a separate process (runtime.semantic-ort = bbss_ort + static-CRT ORT, NO VC++ package; FP32 model data package; engineering host module) found in the real PM root — model bb.semantic.shenavasanj-fp32 manifest e048c6e1427f9b90e299fc78ef5c36a1ebcb9801e8a87cb7ffb585c79a53cf3a, runtime library bb_onnxruntime_mt.dll, unload_policy process
+  ctl mem -> OK total_mib=16378 available_mib=13426
+  ctl state -> OK loaded=0 active=0 leases=0
+PASS J01  R1 on-demand: host + component up, no model loaded, no model memory — OK loaded=0 active=0 leases=0 | H0 ws 7.2 MiB, private 2.4 MiB, peak 7.3 MiB
+  ctl run model 8 -> E_UNAVAILABLE result=none ms=0.1 semantic model not loaded (Rules remains available) cancel_latency_ms=-1.0
+PASS J02  F1 explicit model request with no model: error, no result object (no silent Rules) — E_UNAVAILABLE result=none ms=0.1 semantic model not loaded (Rules remains available) cancel_latency_ms=-1.0
+  ctl run auto 8 -> OK provider=rules variant=- fallback=model not loaded ms=0.0 words=8 model_scored=0 digest=29b66619fbb4eff1 cancel_latency_ms=-1.0
+PASS J03  F3 AUTO (host-internal): Rules with a visible fallback reason — OK provider=rules variant=- fallback=model not loaded ms=0.0 words=8 model_scored=0 digest=29b66619fbb4eff1 cancel_latency_ms=-1.0
+  ctl run rules 8 -> OK provider=rules variant=- fallback=- ms=0.0 words=8 model_scored=0 digest=66198f8c1a1ee3a7 cancel_latency_ms=-1.0
+PASS J04  F2 explicit Rules: provider rules, no fallback reason — OK provider=rules variant=- fallback=- ms=0.0 words=8 model_scored=0 digest=66198f8c1a1ee3a7 cancel_latency_ms=-1.0
+  ctl loadc bb.semantic.shenavasanj-fp32 1.0.0 e048c6e1427f9b90e299fc78ef5c36a1ebcb9801e8a87cb7ffb585c79a53cf3a runtime.semant -> E_CANCELLED cancelled before load
+  ctl state -> OK loaded=0 active=0 leases=0
+PASS J05  C1 cancel before load: E_CANCELLED, nothing loaded — OK loaded=0 active=0 leases=0
+  ctl load bb.semantic.shenavasanj-fp32 1.0.0 e048c6e1427f9b90e299fc78ef5c36a1ebcb9801e8a87cb7ffb585c79a53cf3a runtime.semanti -> E_NOMEM insufficient memory for the optional semantic model: 13426 MiB available < 1073741824 MiB required; Rules remains available
+  ctl state -> OK loaded=0 active=0 leases=0
+PASS J06  E2 load-time admission (forced: required available memory above this machine's): E_NOMEM before any byte read, Rules-capable — OK loaded=0 active=0 leases=0
+  ctl run model 8 -> E_UNAVAILABLE result=none ms=0.0 semantic model not loaded (Rules remains available) cancel_latency_ms=-1.0
+PASS J07  F1 after a refusal: explicit model request still errors with no result — E_UNAVAILABLE result=none ms=0.0 semantic model not loaded (Rules remains available) cancel_latency_ms=-1.0
+  ctl run rules 8 -> OK provider=rules variant=- fallback=- ms=0.0 words=8 model_scored=0 digest=66198f8c1a1ee3a7 cancel_latency_ms=-1.0
+PASS J08  after the refusal an explicit Rules request is served (provider rules) — OK provider=rules variant=- fallback=- ms=0.0 words=8 model_scored=0 digest=66198f8c1a1ee3a7 cancel_latency_ms=-1.0
+  ctl load bb.semantic.shenavasanj-fp32 1.0.0 e048c6e1427f9b90e299fc78ef5c36a1ebcb9801e8a87cb7ffb585c79a53cf3a runtime.semanti -> E_NOMEM device not suitable for the optional semantic model: 16378 MiB physical memory < 1073741824 MiB required; Rules remains available
+  ctl state -> OK loaded=0 active=0 leases=0
+PASS J09  E1 device suitability (forced: required total memory above this machine's): E_NOMEM — OK loaded=0 active=0 leases=0
+  ctl load bb.semantic.shenavasanj-fp32 1.0.0 e048c6e1427f9b90e299fc78ef5c36a1ebcb9801e8a87cb7ffb585c79a53cf3a runtime.semanti -> OK loaded load_ms=8950.4 wall_ms=8950.4
+PASS J10  load with the product admission values (2048 MiB available, 7168 MiB total): FP32 loads through exact pin + leased static runtime — OK loaded load_ms=8950.4 wall_ms=8950.4
+  ctl run model 220 -> OK provider=shenavasanj variant=fp32 fallback=- ms=378.8 words=220 model_scored=220 digest=48c26d79e2418993 cancel_latency_ms=-1.0
+PASS J11  first 220-word analysis: model output (provider shenavasanj, fp32, every word model-scored) — OK provider=shenavasanj variant=fp32 fallback=- ms=378.8 words=220 model_scored=220 digest=48c26d79e2418993 cancel_latency_ms=-1.0
+PASS M1   model-attributable peak (process peak after load + first 220-word analysis - WS before load) <= 1700 MiB — 1563.7 MiB (peak 1571.1, before load 7.3)
+  ctl run model 8 -> OK provider=shenavasanj variant=fp32 fallback=- ms=23.4 words=8 model_scored=8 digest=ced84be1fdbdef0b cancel_latency_ms=-1.0
+  ctl run model 8 -> OK provider=shenavasanj variant=fp32 fallback=- ms=14.2 words=8 model_scored=8 digest=ced84be1fdbdef0b cancel_latency_ms=-1.0
+  ctl run model 8 -> OK provider=shenavasanj variant=fp32 fallback=- ms=23.1 words=8 model_scored=8 digest=ced84be1fdbdef0b cancel_latency_ms=-1.0
+  ctl run model 8 -> OK provider=shenavasanj variant=fp32 fallback=- ms=14.2 words=8 model_scored=8 digest=ced84be1fdbdef0b cancel_latency_ms=-1.0
+  ctl run model 8 -> OK provider=shenavasanj variant=fp32 fallback=- ms=19.2 words=8 model_scored=8 digest=ced84be1fdbdef0b cancel_latency_ms=-1.0
+  ctl run model 8 -> OK provider=shenavasanj variant=fp32 fallback=- ms=14.1 words=8 model_scored=8 digest=ced84be1fdbdef0b cancel_latency_ms=-1.0
+  ctl run model 8 -> OK provider=shenavasanj variant=fp32 fallback=- ms=22.9 words=8 model_scored=8 digest=ced84be1fdbdef0b cancel_latency_ms=-1.0
+  ctl run model 8 -> OK provider=shenavasanj variant=fp32 fallback=- ms=14.1 words=8 model_scored=8 digest=ced84be1fdbdef0b cancel_latency_ms=-1.0
+  ctl run model 8 -> OK provider=shenavasanj variant=fp32 fallback=- ms=14.4 words=8 model_scored=8 digest=ced84be1fdbdef0b cancel_latency_ms=-1.0
+  ctl run model 220 -> OK provider=shenavasanj variant=fp32 fallback=- ms=367.7 words=220 model_scored=220 digest=48c26d79e2418993 cancel_latency_ms=-1.0
+  ctl run model 220 -> OK provider=shenavasanj variant=fp32 fallback=- ms=333.9 words=220 model_scored=220 digest=48c26d79e2418993 cancel_latency_ms=-1.0
+  ctl run model 220 -> OK provider=shenavasanj variant=fp32 fallback=- ms=365.3 words=220 model_scored=220 digest=48c26d79e2418993 cancel_latency_ms=-1.0
+  ctl run model 220 -> OK provider=shenavasanj variant=fp32 fallback=- ms=375.9 words=220 model_scored=220 digest=48c26d79e2418993 cancel_latency_ms=-1.0
+  ctl run model 220 -> OK provider=shenavasanj variant=fp32 fallback=- ms=338.9 words=220 model_scored=220 digest=48c26d79e2418993 cancel_latency_ms=-1.0
+  ctl run model 220 -> OK provider=shenavasanj variant=fp32 fallback=- ms=378.2 words=220 model_scored=220 digest=48c26d79e2418993 cancel_latency_ms=-1.0
+  ctl run model 220 -> OK provider=shenavasanj variant=fp32 fallback=- ms=365.8 words=220 model_scored=220 digest=48c26d79e2418993 cancel_latency_ms=-1.0
+  ctl run model 220 -> OK provider=shenavasanj variant=fp32 fallback=- ms=339.5 words=220 model_scored=220 digest=48c26d79e2418993 cancel_latency_ms=-1.0
+  ctl run model 220 -> OK provider=shenavasanj variant=fp32 fallback=- ms=365.3 words=220 model_scored=220 digest=48c26d79e2418993 cancel_latency_ms=-1.0
+PASS L1   8-word analysis p50 < 100 ms (services route, 4 threads, warm, 9 runs) — p50 14.40 ms, p95 23.40 ms
+PASS L2   220-word analysis p50 < 2000 ms (same) — p50 365.30 ms, p95 378.20 ms
+PASS M2   loaded steady state: WS increment after settle <= 800 MiB — 660.2 MiB (ws 667.5, before load 7.3)
+  ctl scores -> OK fp32 0.077961415 0.826134086 0.891517997 0.641045094 0.120232344 0.823731780 0.738467216 0.028564572 0.748574078 0.320921540 0.899912119 0.408670455
+PASS J12  Q2 input: fa001 model scores through the services route (compared with the path route by the workflow) — OK fp32 0.077961415 0.826134086 0.891517997 0.641045094 0.120232344 0.823731780 0.738467216 0.028564572 0.748574078 0.320921540 0.899912119 0.408670455
+  ctl par2 220 -> OK OK provider=shenavasanj variant=fp32 fallback=- ms=655.4 words=220 model_scored=220 digest=48c26d79e2418993 | B: OK provider=shenavasanj variant=fp32 fallback=- ms=702.8 words=220 model_scored=220 digest=48c26d79e2418993 | wall_ms=717.3
+PASS J13  P2 two concurrent 220-word model analyses on one loaded session: both model output — OK OK provider=shenavasanj variant=fp32 fallback=- ms=655.4 words=220 model_scored=220 digest=48c26d79e2418993 | B: OK provider=shenavasanj variant=fp32 fallback=- ms=702.8 words=220 model_scored=220 digest=48c26d79e2418993 | wall_ms=717.3
+  ctl run model 2200 50 -> E_CANCELLED result=none ms=53.5 analysis cancelled cancel_latency_ms=0.1
+PASS C2   cancel 50 ms into a 2200-word analysis: E_CANCELLED, no result, within 1000 ms of the request — E_CANCELLED result=none ms=53.5 analysis cancelled cancel_latency_ms=0.1
+  ctl run model 8 -> OK provider=shenavasanj variant=fp32 fallback=- ms=14.1 words=8 model_scored=8 digest=ced84be1fdbdef0b cancel_latency_ms=-1.0
+PASS J14  after cancellation the loaded model serves the next request — OK provider=shenavasanj variant=fp32 fallback=- ms=14.1 words=8 model_scored=8 digest=ced84be1fdbdef0b cancel_latency_ms=-1.0
+  ctl cancelunload 2200 50 5000 -> OK unload_ms=29.1 analysis=[E_CANCELLED result=none ms=48.3 analysis cancelled] loaded=0
+PASS C3   cancel-and-unload with an analysis in flight: OK, unloaded, analysis cancelled — OK unload_ms=29.1 analysis=[E_CANCELLED result=none ms=48.3 analysis cancelled] loaded=0
+  ctl load bb.semantic.shenavasanj-fp32 1.0.0 e048c6e1427f9b90e299fc78ef5c36a1ebcb9801e8a87cb7ffb585c79a53cf3a runtime.semanti -> OK loaded load_ms=8864.6 wall_ms=8864.6
+  ctl unload -> OK
+PASS L4   unload (session + runtime lease) <= 2000 ms — OK in 25.7 ms
+PASS M5   release: private bytes after unload <= private before first load + 64 MiB — 19.9 MiB after unload vs 2.4 before load (+17.5)
+  ctl load bb.semantic.shenavasanj-fp32 1.0.0 e048c6e1427f9b90e299fc78ef5c36a1ebcb9801e8a87cb7ffb585c79a53cf3a runtime.semanti -> OK loaded load_ms=8924.4 wall_ms=8924.4
+  ctl run model 8 -> OK provider=shenavasanj variant=fp32 fallback=- ms=22.4 words=8 model_scored=8 digest=ced84be1fdbdef0b cancel_latency_ms=-1.0
+  ctl unload -> OK
+R2 cycle 1 private_after_unload 21.1 MiB ws 15.7 MiB
+  ctl load bb.semantic.shenavasanj-fp32 1.0.0 e048c6e1427f9b90e299fc78ef5c36a1ebcb9801e8a87cb7ffb585c79a53cf3a runtime.semanti -> OK loaded load_ms=8973.4 wall_ms=8973.4
+  ctl run model 8 -> OK provider=shenavasanj variant=fp32 fallback=- ms=15.2 words=8 model_scored=8 digest=ced84be1fdbdef0b cancel_latency_ms=-1.0
+  ctl unload -> OK
+R2 cycle 2 private_after_unload 20.8 MiB ws 15.1 MiB
+  ctl load bb.semantic.shenavasanj-fp32 1.0.0 e048c6e1427f9b90e299fc78ef5c36a1ebcb9801e8a87cb7ffb585c79a53cf3a runtime.semanti -> OK loaded load_ms=8879.1 wall_ms=8879.1
+  ctl run model 8 -> OK provider=shenavasanj variant=fp32 fallback=- ms=15.0 words=8 model_scored=8 digest=ced84be1fdbdef0b cancel_latency_ms=-1.0
+  ctl unload -> OK
+R2 cycle 3 private_after_unload 21.5 MiB ws 15.1 MiB
+  ctl load bb.semantic.shenavasanj-fp32 1.0.0 e048c6e1427f9b90e299fc78ef5c36a1ebcb9801e8a87cb7ffb585c79a53cf3a runtime.semanti -> OK loaded load_ms=8937.4 wall_ms=8937.4
+  ctl run model 8 -> OK provider=shenavasanj variant=fp32 fallback=- ms=15.4 words=8 model_scored=8 digest=ced84be1fdbdef0b cancel_latency_ms=-1.0
+  ctl unload -> OK
+R2 cycle 4 private_after_unload 22.4 MiB ws 15.1 MiB
+  ctl load bb.semantic.shenavasanj-fp32 1.0.0 e048c6e1427f9b90e299fc78ef5c36a1ebcb9801e8a87cb7ffb585c79a53cf3a runtime.semanti -> OK loaded load_ms=8893.8 wall_ms=8893.8
+  ctl run model 8 -> OK provider=shenavasanj variant=fp32 fallback=- ms=15.5 words=8 model_scored=8 digest=ced84be1fdbdef0b cancel_latency_ms=-1.0
+  ctl unload -> OK
+R2 cycle 5 private_after_unload 21.0 MiB ws 15.0 MiB
+  ctl load bb.semantic.shenavasanj-fp32 1.0.0 e048c6e1427f9b90e299fc78ef5c36a1ebcb9801e8a87cb7ffb585c79a53cf3a runtime.semanti -> OK loaded load_ms=8883.6 wall_ms=8883.6
+  ctl run model 8 -> OK provider=shenavasanj variant=fp32 fallback=- ms=19.7 words=8 model_scored=8 digest=ced84be1fdbdef0b cancel_latency_ms=-1.0
+  ctl unload -> OK
+R2 cycle 6 private_after_unload 21.4 MiB ws 15.3 MiB
+  ctl load bb.semantic.shenavasanj-fp32 1.0.0 e048c6e1427f9b90e299fc78ef5c36a1ebcb9801e8a87cb7ffb585c79a53cf3a runtime.semanti -> OK loaded load_ms=8894.3 wall_ms=8894.3
+  ctl run model 8 -> OK provider=shenavasanj variant=fp32 fallback=- ms=21.5 words=8 model_scored=8 digest=ced84be1fdbdef0b cancel_latency_ms=-1.0
+  ctl unload -> OK
+R2 cycle 7 private_after_unload 21.6 MiB ws 15.4 MiB
+  ctl load bb.semantic.shenavasanj-fp32 1.0.0 e048c6e1427f9b90e299fc78ef5c36a1ebcb9801e8a87cb7ffb585c79a53cf3a runtime.semanti -> OK loaded load_ms=8878.4 wall_ms=8878.5
+  ctl run model 8 -> OK provider=shenavasanj variant=fp32 fallback=- ms=15.4 words=8 model_scored=8 digest=ced84be1fdbdef0b cancel_latency_ms=-1.0
+  ctl unload -> OK
+R2 cycle 8 private_after_unload 21.4 MiB ws 14.9 MiB
+  ctl load bb.semantic.shenavasanj-fp32 1.0.0 e048c6e1427f9b90e299fc78ef5c36a1ebcb9801e8a87cb7ffb585c79a53cf3a runtime.semanti -> OK loaded load_ms=8873.2 wall_ms=8873.2
+  ctl run model 8 -> OK provider=shenavasanj variant=fp32 fallback=- ms=15.6 words=8 model_scored=8 digest=ced84be1fdbdef0b cancel_latency_ms=-1.0
+  ctl unload -> OK
+R2 cycle 9 private_after_unload 22.4 MiB ws 16.2 MiB
+  ctl load bb.semantic.shenavasanj-fp32 1.0.0 e048c6e1427f9b90e299fc78ef5c36a1ebcb9801e8a87cb7ffb585c79a53cf3a runtime.semanti -> OK loaded load_ms=8893.3 wall_ms=8893.3
+  ctl run model 8 -> OK provider=shenavasanj variant=fp32 fallback=- ms=15.7 words=8 model_scored=8 digest=ced84be1fdbdef0b cancel_latency_ms=-1.0
+  ctl unload -> OK
+R2 cycle 10 private_after_unload 22.4 MiB ws 17.7 MiB
+  ctl load bb.semantic.shenavasanj-fp32 1.0.0 e048c6e1427f9b90e299fc78ef5c36a1ebcb9801e8a87cb7ffb585c79a53cf3a runtime.semanti -> OK loaded load_ms=8899.7 wall_ms=8899.7
+  ctl run model 8 -> OK provider=shenavasanj variant=fp32 fallback=- ms=15.3 words=8 model_scored=8 digest=ced84be1fdbdef0b cancel_latency_ms=-1.0
+  ctl unload -> OK
+R2 cycle 11 private_after_unload 25.0 MiB ws 18.6 MiB
+  ctl load bb.semantic.shenavasanj-fp32 1.0.0 e048c6e1427f9b90e299fc78ef5c36a1ebcb9801e8a87cb7ffb585c79a53cf3a runtime.semanti -> OK loaded load_ms=8874.2 wall_ms=8874.2
+  ctl run model 8 -> OK provider=shenavasanj variant=fp32 fallback=- ms=15.7 words=8 model_scored=8 digest=ced84be1fdbdef0b cancel_latency_ms=-1.0
+  ctl unload -> OK
+R2 cycle 12 private_after_unload 25.5 MiB ws 17.3 MiB
+  ctl load bb.semantic.shenavasanj-fp32 1.0.0 e048c6e1427f9b90e299fc78ef5c36a1ebcb9801e8a87cb7ffb585c79a53cf3a runtime.semanti -> OK loaded load_ms=8919.5 wall_ms=8919.5
+  ctl run model 8 -> OK provider=shenavasanj variant=fp32 fallback=- ms=15.4 words=8 model_scored=8 digest=ced84be1fdbdef0b cancel_latency_ms=-1.0
+  ctl unload -> OK
+R2 cycle 13 private_after_unload 25.0 MiB ws 17.1 MiB
+  ctl load bb.semantic.shenavasanj-fp32 1.0.0 e048c6e1427f9b90e299fc78ef5c36a1ebcb9801e8a87cb7ffb585c79a53cf3a runtime.semanti -> OK loaded load_ms=8910.6 wall_ms=8910.6
+  ctl run model 8 -> OK provider=shenavasanj variant=fp32 fallback=- ms=15.6 words=8 model_scored=8 digest=ced84be1fdbdef0b cancel_latency_ms=-1.0
+  ctl unload -> OK
+R2 cycle 14 private_after_unload 22.7 MiB ws 16.2 MiB
+  ctl load bb.semantic.shenavasanj-fp32 1.0.0 e048c6e1427f9b90e299fc78ef5c36a1ebcb9801e8a87cb7ffb585c79a53cf3a runtime.semanti -> OK loaded load_ms=8868.1 wall_ms=8868.1
+  ctl run model 8 -> OK provider=shenavasanj variant=fp32 fallback=- ms=15.7 words=8 model_scored=8 digest=ced84be1fdbdef0b cancel_latency_ms=-1.0
+  ctl unload -> OK
+R2 cycle 15 private_after_unload 25.2 MiB ws 17.1 MiB
+  ctl load bb.semantic.shenavasanj-fp32 1.0.0 e048c6e1427f9b90e299fc78ef5c36a1ebcb9801e8a87cb7ffb585c79a53cf3a runtime.semanti -> OK loaded load_ms=8872.0 wall_ms=8872.0
+  ctl run model 8 -> OK provider=shenavasanj variant=fp32 fallback=- ms=15.1 words=8 model_scored=8 digest=ced84be1fdbdef0b cancel_latency_ms=-1.0
+  ctl unload -> OK
+R2 cycle 16 private_after_unload 26.2 MiB ws 17.4 MiB
+  ctl load bb.semantic.shenavasanj-fp32 1.0.0 e048c6e1427f9b90e299fc78ef5c36a1ebcb9801e8a87cb7ffb585c79a53cf3a runtime.semanti -> OK loaded load_ms=8892.7 wall_ms=8892.7
+  ctl run model 8 -> OK provider=shenavasanj variant=fp32 fallback=- ms=34.3 words=8 model_scored=8 digest=ced84be1fdbdef0b cancel_latency_ms=-1.0
+  ctl unload -> OK
+R2 cycle 17 private_after_unload 24.9 MiB ws 17.4 MiB
+  ctl load bb.semantic.shenavasanj-fp32 1.0.0 e048c6e1427f9b90e299fc78ef5c36a1ebcb9801e8a87cb7ffb585c79a53cf3a runtime.semanti -> OK loaded load_ms=9414.6 wall_ms=9414.6
+  ctl run model 8 -> OK provider=shenavasanj variant=fp32 fallback=- ms=22.3 words=8 model_scored=8 digest=ced84be1fdbdef0b cancel_latency_ms=-1.0
+  ctl unload -> OK
+R2 cycle 18 private_after_unload 25.5 MiB ws 17.6 MiB
+  ctl load bb.semantic.shenavasanj-fp32 1.0.0 e048c6e1427f9b90e299fc78ef5c36a1ebcb9801e8a87cb7ffb585c79a53cf3a runtime.semanti -> OK loaded load_ms=9126.9 wall_ms=9127.0
+  ctl run model 8 -> OK provider=shenavasanj variant=fp32 fallback=- ms=60.8 words=8 model_scored=8 digest=ced84be1fdbdef0b cancel_latency_ms=-1.0
+  ctl unload -> OK
+R2 cycle 19 private_after_unload 26.1 MiB ws 17.4 MiB
+  ctl load bb.semantic.shenavasanj-fp32 1.0.0 e048c6e1427f9b90e299fc78ef5c36a1ebcb9801e8a87cb7ffb585c79a53cf3a runtime.semanti -> OK loaded load_ms=9871.8 wall_ms=9871.8
+  ctl run model 8 -> OK provider=shenavasanj variant=fp32 fallback=- ms=15.2 words=8 model_scored=8 digest=ced84be1fdbdef0b cancel_latency_ms=-1.0
+  ctl unload -> OK
+R2 cycle 20 private_after_unload 25.8 MiB ws 17.7 MiB
+PASS R2   bounded retention: 20 FP32 load/analyse/unload cycles, every call OK, private growth cycle 10 -> 20 < 8 MiB — policy process, 20 cycles: cycle 1 21.1, cycle 10 22.4, cycle 20 25.8, max 26.2 MiB (growth 3.4)
+PASS M3   full host-process peak over the whole sequence (incl. two concurrent analyses) <= 1900 MiB — 1571.1 MiB
+PASS M4   combined machine budget M3 + 50 MiB UI + 128 MiB concurrent ASR <= 2100 MiB (arithmetic) — 1749.1 MiB
+J3 host diag (runtime ownership): {"core_api":1,"module_abi":1,"trust_gate":true,"gate_verifies_descriptor":true,"gate_verifies_tables":true,"modules":[{"id":"bb.test.semhost.eng","package":"bb.test.semhost.eng","version":"1.0.0","state":"READY","builtin":false,"loads":1,"unloads":0,"jobs_active":0,"threads":0,"bytes_reserved":0,"mapped":true}]}
+sem_svc_probe j3: 26 PASS, 0 FAIL

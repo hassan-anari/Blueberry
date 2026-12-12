@@ -13,8 +13,8 @@
 void native_abi_1_5_print(void);
 
 #define CT15(name, cond) typedef char ct15_assert_##name[(cond) ? 1 : -1]
-/* 1.6.0 candidate: every 1.5.0 layout below is carried unchanged (additive step); the guard now pins 1.5.0 OR 1.6.0 */
-CT15(version, BBF_CONTRACT_VERSION_MAJOR == 1 && (BBF_CONTRACT_VERSION_MINOR == 5 || BBF_CONTRACT_VERSION_MINOR == 6) && BBF_CONTRACT_VERSION_PATCH == 0);
+/* 1.6.0 and 1.7.0 (additive steps): every 1.5.0 layout below is carried unchanged; the guard pins 1.5.0, 1.6.0 or 1.7.0 */
+CT15(version, BBF_CONTRACT_VERSION_MAJOR == 1 && (BBF_CONTRACT_VERSION_MINOR >= 5 && BBF_CONTRACT_VERSION_MINOR <= 7) && BBF_CONTRACT_VERSION_PATCH == 0);
 #if defined(__SIZEOF_POINTER__) ? (__SIZEOF_POINTER__ == 8) : (defined(_WIN64) || defined(__x86_64__) || defined(__aarch64__))
 /* CR-002 host API (OD-1): v1 prefix 56 unchanged, module_ctx/services appended */
 CT15(host_api_v1_prefix, BBF_HOST_API_V1_SIZE == 56 && offsetof(bbf_host_api, module_ctx) == BBF_HOST_API_V1_SIZE);

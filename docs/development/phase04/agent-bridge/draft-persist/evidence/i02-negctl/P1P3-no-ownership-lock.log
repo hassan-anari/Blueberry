@@ -1,0 +1,47 @@
+mutant P1P3-no-ownership-lock: src/ui/agent/bb_agent_recovery.c
+--- removed ---
+    rc = bbf_file_lock_acquire(p, 0, &l, &e);   /* exclusive, never waits: another owner -> BBF_E_BUSY */
+    if (rc != BBF_OK) return rc;
+--- added ---
+    rc = bbf_file_lock_acquire(p, 1, &l, &e);   /* NEGCTL P1P3: shared lock: every window "owns" the account */
+    if (rc != BBF_OK) return rc;
+--- run (rc=1) ---
+test_agent_recovery: 481 checks, 38 failed
+/workspace/work/Blueberry/tests/ui/agent/test_agent_recovery.c:552: CHECK failed: bb_agrs_reason_now(p2.rs) == BB_AGRS_BUSY
+/workspace/work/Blueberry/tests/ui/agent/test_agent_recovery.c:553: CHECK failed: !bb_agrs_available(p2.rs)
+/workspace/work/Blueberry/tests/ui/agent/test_agent_recovery.c:554: CHECK failed: bb_agent_unsent_count(p2.a) == 0
+/workspace/work/Blueberry/tests/ui/agent/test_agent_recovery.c:559: CHECK failed: p_save(&p2) == BBF_E_UNAVAILABLE
+/workspace/work/Blueberry/tests/ui/agent/test_agent_recovery.c:576: CHECK failed: p_save(&p2) == BBF_E_UNAVAILABLE
+/workspace/work/Blueberry/tests/ui/agent/test_agent_recovery.c:579: CHECK failed: p_save(&p1) == BBF_OK
+/workspace/work/Blueberry/tests/ui/agent/test_agent_recovery.c:583: CHECK failed: read_records(ACC_A) == 0
+/workspace/work/Blueberry/tests/ui/agent/test_agent_recovery.c:597: CHECK failed: p_save(&p2) == BBF_E_UNAVAILABLE
+/workspace/work/Blueberry/tests/ui/agent/test_agent_recovery.c:600: CHECK failed: bb_agent_send(p1.a, "send me once", NULL) == BBF_OK
+/workspace/work/Blueberry/tests/ui/agent/test_agent_recovery.c:602: CHECK failed: fx_get_stats(s)->sends == s0 + 1
+/workspace/work/Blueberry/tests/ui/agent/test_agent_recovery.c:603: CHECK failed: server_msgs_with(p1.a, "send me once") == 1
+/workspace/work/Blueberry/tests/ui/agent/test_agent_recovery.c:604: CHECK failed: bb_agent_draft(p1.a)[0] == 0
+/workspace/work/Blueberry/tests/ui/agent/test_agent_recovery.c:605: CHECK failed: bb_agrs_check(p1.rs) == BBF_OK
+/workspace/work/Blueberry/tests/ui/agent/test_agent_recovery.c:606: CHECK failed: bb_agent_draft(p1.a)[0] == 0
+/workspace/work/Blueberry/tests/ui/agent/test_agent_recovery.c:126: CHECK failed: bb_agrs_available(p->rs)
+/workspace/work/Blueberry/tests/ui/agent/test_agent_recovery.c:615: CHECK failed: bb_agent_draft(p2.a)[0] == 0
+/workspace/work/Blueberry/tests/ui/agent/test_agent_recovery.c:617: CHECK failed: fx_get_stats(s)->sends == s0 + 1
+/workspace/work/Blueberry/tests/ui/agent/test_agent_recovery.c:622: CHECK failed: bb_agent_draft(p1.a)[0] == 0
+/workspace/work/Blueberry/tests/ui/agent/test_agent_recovery.c:677: CHECK failed: !bb_agrs_available(p->rs)
+/workspace/work/Blueberry/tests/ui/agent/test_agent_recovery.c:678: CHECK failed: bb_agrs_reason_now(p->rs) == why
+/workspace/work/Blueberry/tests/ui/agent/test_agent_recovery.c:681: CHECK failed: bb_agent_send(p->a, "WA send must persist", NULL) == BBF_E_UNAVAILABLE
+/workspace/work/Blueberry/tests/ui/agent/test_agent_recovery.c:682: CHECK failed: fx_get_stats(s)->sends == sends0
+/workspace/work/Blueberry/tests/ui/agent/test_agent_recovery.c:683: CHECK failed: !strcmp(bb_agent_draft(p->a), "WA send must persist")
+/workspace/work/Blueberry/tests/ui/agent/test_agent_recovery.c:684: CHECK failed: bb_agent_notice(p->a, NULL) == BB_AGN_RECOVERY_UNAVAILABLE
+/workspace/work/Blueberry/tests/ui/agent/test_agent_recovery.c:685: CHECK failed: count_pending(p->a, 1, "WA send") == 0 && !any_msg_contains(p->a, "WA send")
+/workspace/work/Blueberry/tests/ui/agent/test_agent_recovery.c:686: CHECK failed: !bb_agent_busy(p->a)
+/workspace/work/Blueberry/tests/ui/agent/test_agent_recovery.c:688: CHECK failed: bb_agent_edit(p->a, edit_id, "WA edit must persist") == BBF_E_UNAVAILABLE
+/workspace/work/Blueberry/tests/ui/agent/test_agent_recovery.c:689: CHECK failed: fx_get_stats(s)->sends == sends0
+/workspace/work/Blueberry/tests/ui/agent/test_agent_recovery.c:690: CHECK failed: !bb_agent_busy(p->a)
+/workspace/work/Blueberry/tests/ui/agent/test_agent_recovery.c:693: CHECK failed: bb_agent_send(p->a, "WA create must persist", NULL) == BBF_E_UNAVAILABLE
+/workspace/work/Blueberry/tests/ui/agent/test_agent_recovery.c:695: CHECK failed: !strcmp(bb_agent_draft(p->a), "WA create must persist")
+/workspace/work/Blueberry/tests/ui/agent/test_agent_recovery.c:696: CHECK failed: bb_agent_notice(p->a, NULL) == BB_AGN_RECOVERY_UNAVAILABLE
+/workspace/work/Blueberry/tests/ui/agent/test_agent_recovery.c:708: CHECK failed: bb_agent_send(p->a, text, NULL) == BBF_OK
+/workspace/work/Blueberry/tests/ui/agent/test_agent_recovery.c:710: CHECK failed: fx_get_stats(s)->sends == sends0 + 1
+/workspace/work/Blueberry/tests/ui/agent/test_agent_recovery.c:685: CHECK failed: count_pending(p->a, 1, "WA send") == 0 && !any_msg_contains(p->a, "WA send")
+/workspace/work/Blueberry/tests/ui/agent/test_agent_recovery.c:685: CHECK failed: count_pending(p->a, 1, "WA send") == 0 && !any_msg_contains(p->a, "WA send")
+/workspace/work/Blueberry/tests/ui/agent/test_agent_recovery.c:685: CHECK failed: count_pending(p->a, 1, "WA send") == 0 && !any_msg_contains(p->a, "WA send")
+/workspace/work/Blueberry/tests/ui/agent/test_agent_recovery.c:685: CHECK failed: count_pending(p->a, 1, "WA send") == 0 && !any_msg_contains(p->a, "WA send")

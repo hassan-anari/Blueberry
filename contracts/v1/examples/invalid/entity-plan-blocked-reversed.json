@@ -1,0 +1,46 @@
+{
+ "kind": "plan",
+ "id": "4d5e6f7a-8b9c-4d4e-9f5a-6b7c8d9e0f1a",
+ "workspace_id": "6f1c2a4e-8b7d-4c3e-9a21-5d4e3f2a1b0c",
+ "brand_id": "1a2b3c4d-5e6f-4a1b-8c2d-3e4f5a6b7c8d",
+ "rev": 1,
+ "parent_rev": null,
+ "sha256": "ac44430af8196fac05622e81c1d68a85f5f0a616d579160b67656d5116622187",
+ "created_at": "2026-12-09T05:30:00Z",
+ "updated_at": "2026-12-09T06:00:00.250Z",
+ "deleted_at": null,
+ "origin_device_id": "0d1e2f3a-4b5c-4d0e-8f1a-2b3c4d5e6f7a",
+ "data": {
+  "title": "Plan builder week",
+  "status": "draft",
+  "horizon": {
+   "start_date": "2026-12-12",
+   "end_date": "2026-12-18",
+   "time_zone": "Asia/Tehran"
+  },
+  "cadence": {
+   "posts_per_week": 3
+  },
+  "items": [
+   {
+    "content_id": "9c8b7a6d-5e4f-4d3c-8b2a-1f0e9d8c7b6a",
+    "slot_date": "2026-12-12"
+   }
+  ],
+  "derived_from": null,
+  "horizon_kind": "week",
+  "publishing_days": [
+   "mon",
+   "wed",
+   "sat"
+  ],
+  "item_format": "reel",
+  "blocked_dates": [
+   {
+    "start_date": "2026-12-17",
+    "end_date": "2026-12-16",
+    "kind": "day_off"
+   }
+  ]
+ }
+}

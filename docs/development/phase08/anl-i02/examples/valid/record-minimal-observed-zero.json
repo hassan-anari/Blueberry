@@ -1,0 +1,42 @@
+{
+  "content_id": "c0ffee00-0000-4000-8000-000000000001",
+  "doc_kind": "note",
+  "schema": "blueberry.performance_record.v1",
+  "title": null,
+  "body": {
+    "platform": "instagram",
+    "content": {
+      "id": "c0ffee00-0000-4000-8000-000000000001",
+      "rev": 1,
+      "sha256": "7843489e7b413b191212c5642ecdd4d1b28c4e8f378eae02579cff67a1574ee5"
+    },
+    "period": {
+      "start": "2026-11-01",
+      "end": "2026-11-07",
+      "inclusive": true
+    },
+    "observed_on": "2026-11-08",
+    "publication": {
+      "published_on": null,
+      "remote_media_id": null,
+      "user_provided": true
+    },
+    "provenance": {
+      "source": "manual_entry",
+      "verified_by_user": true,
+      "reference": null,
+      "entered_at": null,
+      "provider_fetched": false
+    },
+    "metrics": {
+      "views": 0,
+      "reach": null,
+      "likes": null,
+      "comments": null,
+      "shares": null,
+      "saves": null,
+      "profile_visits": null,
+      "follows": null
+    }
+  }
+}

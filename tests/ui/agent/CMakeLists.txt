@@ -8,6 +8,12 @@ bb_add_test(test_agent_core ui test_agent_core.c)
 target_link_libraries(test_agent_core PRIVATE bb_agent_fixture bb_agent)
 target_compile_definitions(test_agent_core PRIVATE BB_SOURCE_DIR="${CMAKE_SOURCE_DIR}" BB_TEST_WORK_DIR="${CMAKE_BINARY_DIR}/test-work/agent")
 set_tests_properties(test_agent_core PROPERTIES TIMEOUT 120)
+# PH04-AG-DRAFT-PERSIST: durable local recovery (restart, real child-process death, stale revisions, account / workspace
+# isolation, corrupted records, authority changes). Portable: runs in every configuration, stubs included.
+bb_add_test(test_agent_recovery ui test_agent_recovery.c)
+target_link_libraries(test_agent_recovery PRIVATE bb_agent_fixture bb_agent)
+target_compile_definitions(test_agent_recovery PRIVATE BB_TEST_WORK_DIR="${CMAKE_BINARY_DIR}/test-work/agent_recovery")
+set_tests_properties(test_agent_recovery PROPERTIES TIMEOUT 180)
 
 # PH04-AB-M1 R2/R3: the desktop half of the Agent Capability Bridge (catalogue, digest agreement with the server's
 # golden vectors, gate, ledger in the real workspace store, fixture job through the Job Center, B0..B5 interruption by
@@ -66,6 +72,12 @@ if(BB_UI_NATIVE)
   target_include_directories(test_agent_lifetime PRIVATE ${CMAKE_SOURCE_DIR}/tests/ui)
   target_compile_definitions(test_agent_lifetime PRIVATE BB_BIN_DIR="${CMAKE_BINARY_DIR}")
   set_tests_properties(test_agent_lifetime PROPERTIES TIMEOUT 300)
+  # PH04-AG-DRAFT-PERSIST: the shell's recovery wiring (typing, periodic write, shutdown, restart, account switch)
+  bb_add_test(test_ui_agent_recovery ui test_ui_agent_recovery.c)
+  target_link_libraries(test_ui_agent_recovery PRIVATE bb_agent_fixture cui::cui)
+  target_include_directories(test_ui_agent_recovery PRIVATE ${CMAKE_SOURCE_DIR}/tests/ui)
+  target_compile_definitions(test_ui_agent_recovery PRIVATE BB_TEST_WORK_DIR="${CMAKE_BINARY_DIR}/test-work/ui_agent_recovery")
+  set_tests_properties(test_ui_agent_recovery PROPERTIES TIMEOUT 300)
 endif()
 
 # owner-review preview (Windows, native shell + labelled fixture). A test artifact: never staged as blueberry.exe.

@@ -357,6 +357,126 @@
    },
    "reader_valid": false,
    "writer_valid": false
+  },
+  {
+   "name": "plan-blocked-kind-future-token",
+   "schema": "domain.v1.json#/$defs/PlanData",
+   "doc": {
+    "title": "Plan builder week",
+    "status": "draft",
+    "horizon": {
+     "start_date": "2026-12-12",
+     "end_date": "2026-12-18",
+     "time_zone": "Asia/Tehran"
+    },
+    "cadence": {
+     "posts_per_week": 3
+    },
+    "items": [
+     {
+      "content_id": "9c8b7a6d-5e4f-4d3c-8b2a-1f0e9d8c7b6a",
+      "slot_date": "2026-12-12"
+     }
+    ],
+    "derived_from": null,
+    "horizon_kind": "week",
+    "publishing_days": [
+     "mon",
+     "wed",
+     "sat"
+    ],
+    "item_format": "reel",
+    "blocked_dates": [
+     {
+      "start_date": "2026-12-16",
+      "end_date": "2026-12-17",
+      "kind": "festival.week",
+      "note": "Yalda"
+     }
+    ]
+   },
+   "reader_valid": true,
+   "writer_valid": false
+  },
+  {
+   "name": "plan-blocked-kind-not-a-token",
+   "schema": "domain.v1.json#/$defs/PlanData",
+   "doc": {
+    "title": "Plan builder week",
+    "status": "draft",
+    "horizon": {
+     "start_date": "2026-12-12",
+     "end_date": "2026-12-18",
+     "time_zone": "Asia/Tehran"
+    },
+    "cadence": {
+     "posts_per_week": 3
+    },
+    "items": [
+     {
+      "content_id": "9c8b7a6d-5e4f-4d3c-8b2a-1f0e9d8c7b6a",
+      "slot_date": "2026-12-12"
+     }
+    ],
+    "derived_from": null,
+    "horizon_kind": "week",
+    "publishing_days": [
+     "mon",
+     "wed",
+     "sat"
+    ],
+    "item_format": "reel",
+    "blocked_dates": [
+     {
+      "start_date": "2026-12-16",
+      "end_date": "2026-12-17",
+      "kind": "Bad Kind!",
+      "note": "Yalda"
+     }
+    ]
+   },
+   "reader_valid": false,
+   "writer_valid": false
+  },
+  {
+   "name": "plan-builder-members-known",
+   "schema": "domain.v1.json#/$defs/PlanData",
+   "doc": {
+    "title": "Plan builder week",
+    "status": "draft",
+    "horizon": {
+     "start_date": "2026-12-12",
+     "end_date": "2026-12-18",
+     "time_zone": "Asia/Tehran"
+    },
+    "cadence": {
+     "posts_per_week": 3
+    },
+    "items": [
+     {
+      "content_id": "9c8b7a6d-5e4f-4d3c-8b2a-1f0e9d8c7b6a",
+      "slot_date": "2026-12-12"
+     }
+    ],
+    "derived_from": null,
+    "horizon_kind": "week",
+    "publishing_days": [
+     "mon",
+     "wed",
+     "sat"
+    ],
+    "item_format": "reel",
+    "blocked_dates": [
+     {
+      "start_date": "2026-12-16",
+      "end_date": "2026-12-17",
+      "kind": "holiday",
+      "note": "Yalda"
+     }
+    ]
+   },
+   "reader_valid": true,
+   "writer_valid": true
   }
  ],
  "emission": [
@@ -375,6 +495,18 @@
   {
    "name": "server-ahead",
    "x_since": "1.1.0",
+   "advertised": "1.2.0",
+   "may_emit": true
+  },
+  {
+   "name": "plan-builder-members-to-1.1-server",
+   "x_since": "1.2.0",
+   "advertised": "1.1.0",
+   "may_emit": false
+  },
+  {
+   "name": "plan-builder-members-to-1.2-server",
+   "x_since": "1.2.0",
    "advertised": "1.2.0",
    "may_emit": true
   }

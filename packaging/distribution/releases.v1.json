@@ -543,6 +543,42 @@
    },
    "release_id": 479430840,
    "tag": "pkg/runtime.semantic-ort/v1.32.0-bb.1"
+  },
+  "runtime.semantic-ort@1.32.0-bb.2": {
+   "assets": {
+    "PROVENANCE.json": {
+     "asset_id": 870982919,
+     "bytes": 1817,
+     "sha256": "e7d5736447f2a4cdb3fba5d7badcde79a7ff946995b096c70be92e07bf883ee0"
+    },
+    "SHA256SUMS.txt": {
+     "asset_id": 870982994,
+     "bytes": 333,
+     "sha256": "bd4e18bc2e502b55f1f4dfd6b82962e140f2bff11fc2a5a6cde458ea286ed030"
+    },
+    "runtime.semantic-ort-1.32.0-bb.2.manifest.json": {
+     "asset_id": 870983111,
+     "bytes": 1861,
+     "sha256": "83129ba3db8b24d248f6c3e23fd237bcd72dd2e66608c139624b891e1fec630d"
+    },
+    "runtime.semantic-ort-1.32.0-bb.2.manifest.json.sig": {
+     "asset_id": 870983190,
+     "bytes": 195,
+     "sha256": "77d508a281b802490c5fb307d0b47444574957b60a3c66a0e6c382d7327e107b"
+    },
+    "runtime.semantic-ort-1.32.0-bb.2.zip": {
+     "asset_id": 870983271,
+     "bytes": 8587578,
+     "sha256": "9efc7578fdd4d26838fda2fe84531b51fecca209e360a16e63b7047af3715a73"
+    }
+   },
+   "issued_by": {
+    "from_package": "runtime.semantic-ort@1.32.0-bb.1 (release 479430840, unchanged)",
+    "source_sha": "82693450a90af91deb5548aa597e6f3379a6ffc4",
+    "workflow_run": 49001315860
+   },
+   "release_id": 479658993,
+   "tag": "pkg/runtime.semantic-ort/v1.32.0-bb.2"
   }
  },
  "repository": "hassan-anari/Blueberry",

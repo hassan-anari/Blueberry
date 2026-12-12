@@ -430,6 +430,24 @@ int bb_stg_local_dependency_check(bbf_store *s, bbf_error *err) {
     if (rc != SQLITE_ROW) return refuse(err, BBF_E_DB, "publication_local_dependency", "the reference check could not run");
     return refuse(err, BBF_E_STATE, "publication_local_dependency", hit);
 }
+/* PH07-PUB-INT02: a live asset whose publication ownership is unresolved (bb_stg_policy.h) is neither transmitted nor
+ * adopted: the link waits for the user's explicit resolution (bb_stg_pub_resolve_asset) */
+int bb_stg_pub_unresolved_check(bbf_store *s, bbf_error *err) {
+    sqlite3_stmt *st;
+    char hit[200];
+    int rc;
+    if (!s || s->schema < BB_STG_SCHEMA_SYNC) return BBF_OK;
+    st = bb_stg_prep(s->db, "SELECT 'asset '||x.id||' is referenced by a local publication draft' FROM entity_head x"
+                            " WHERE x.workspace_id=?1 AND x.kind='asset' AND x.deleted_ms IS NULL AND "
+                            BB_STG_PUB_UNRESOLVED_SQL("x.kind", "x.id", "x.workspace_id") " ORDER BY x.created_ms, x.id LIMIT 1", "s", s->id);
+    rc = st ? sqlite3_step(st) : SQLITE_ERROR;
+    hit[0] = 0;
+    if (rc == SQLITE_ROW) bbf_strlcpy(hit, bb_stg_col(st, 0), sizeof hit);
+    sqlite3_finalize(st);
+    if (rc == SQLITE_DONE) return BBF_OK;
+    if (rc != SQLITE_ROW) return refuse(err, BBF_E_DB, "publication_asset_unresolved", "the ownership check could not run");
+    return refuse(err, BBF_E_STATE, "publication_asset_unresolved", hit);
+}
 char *bb_stg_local_only_json(bbf_store *s, const bbf_scope *sc, bbf_error *err) {
     char *out;
     if (!s) { bbf_err(err, BBF_E_ARG, "storage", "NULL handle"); return NULL; }

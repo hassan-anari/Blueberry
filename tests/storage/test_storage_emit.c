@@ -314,7 +314,7 @@ static void test_identity(stg_env *v) {
 }
 
 /* ---------------------------------------------------------------- EM-09 local-only class */
-static const bb_emit_class TEST_CLASS = { "test_local_note", "BB-SYNC-I01-TEST", "document", "blueberry.test_local.v1", NULL, "test_local_dependency" };
+static const bb_emit_class TEST_CLASS = { "test_local_note", "BB-SYNC-I01-TEST", "document", "blueberry.test_local.v1", NULL, "test_local_dependency", NULL };
 static void test_local_only(stg_env *v) {
     w_t w;
     bbf_error e;

@@ -10,26 +10,35 @@
 #include <string.h>
 
 #ifdef BB_STG_TEST_HOOKS
-static const bb_emit_class *g_test_class;
-void bb_stg_test_emit_class(const bb_emit_class *extra) { g_test_class = extra; }
+#define TEST_SLOTS 4
+static const bb_emit_class *g_test_class[TEST_SLOTS];
+void bb_stg_test_emit_class(const bb_emit_class *extra) {
+    size_t i;
+    for (i = 0; i < TEST_SLOTS; i++) g_test_class[i] = i ? NULL : extra;
+}
+void bb_stg_test_emit_classes(const bb_emit_class *const *extra, size_t n) {
+    size_t i;
+    for (i = 0; i < TEST_SLOTS; i++) g_test_class[i] = extra && i < n ? extra[i] : NULL;
+}
 void bb_stg_test_emit_forget_session(bbf_store *s) {
     if (!s) return;
     s->emit_session = 0;
     s->emit_origin[0] = s->emit_version[0] = 0;
     s->emit_read_ms = 0;
 }
-#define TEST_CLASS() g_test_class
+#define TEST_CLASS(k) g_test_class[k]
 #else
-#define TEST_CLASS() ((const bb_emit_class *)0)
+#define TEST_SLOTS 1
+#define TEST_CLASS(k) ((void)(k), (const bb_emit_class *)0)
 #endif
 
-/* every registered class, then the test class (tests only) */
+/* every registered class, then the test classes (tests only) */
 static const bb_emit_class *class_at(size_t i) {
     if (i < BB_STG_EMIT_NCLASSES) return &BB_STG_EMIT_CLASSES[i];
-    if (i == BB_STG_EMIT_NCLASSES) return TEST_CLASS();
+    if (i < BB_STG_EMIT_NCLASSES + TEST_SLOTS) return TEST_CLASS(i - BB_STG_EMIT_NCLASSES);
     return NULL;
 }
-#define NCLASS_SLOTS (BB_STG_EMIT_NCLASSES + 1)
+#define NCLASS_SLOTS (BB_STG_EMIT_NCLASSES + TEST_SLOTS)
 
 /* ------------------------------------------------------------------ versions */
 static int parse3(const char *v, long p[3]) {
@@ -289,6 +298,8 @@ static int fill_local_only(bbf_store *s) {
     size_t i;
     int rc = x(s, "CREATE TEMP TABLE IF NOT EXISTS bb_emit_lo(kind TEXT NOT NULL, id TEXT NOT NULL, cls TEXT NOT NULL, PRIMARY KEY(kind, id))");
     if (!rc) rc = x(s, "DELETE FROM temp.bb_emit_lo");
+    if (!rc) rc = x(s, "CREATE TEMP TABLE IF NOT EXISTS bb_emit_pend(kind TEXT NOT NULL, id TEXT NOT NULL, cls TEXT NOT NULL, PRIMARY KEY(kind, id))");
+    if (!rc) rc = x(s, "DELETE FROM temp.bb_emit_pend");
     if (rc || s->schema < BB_STG_SCHEMA_SYNC) return rc;
     for (i = 0; i < NCLASS_SLOTS && !rc; i++) {
         const bb_emit_class *k = class_at(i);
@@ -302,6 +313,16 @@ static int fill_local_only(bbf_store *s) {
             rc = bb_stg_step_done(bb_stg_prep(s->db,
                 "INSERT OR IGNORE INTO temp.bb_emit_lo SELECT h.kind, h.id, ?1 FROM entity_head h WHERE h.workspace_id=?2 AND h.kind=?3"
                 " AND EXISTS (SELECT 1 FROM workspace_setting m WHERE m.k=?4||h.id)", "ssss", k->name, s->id, k->kind, k->marker_prefix));
+    }
+    /* held-pending classes, after every local-only class: explicit local ownership wins over unresolved */
+    for (i = 0; i < NCLASS_SLOTS && !rc; i++) {
+        const bb_emit_class *k = class_at(i);
+        char sql[4096];
+        if (!k || !k->kind || !k->hold_cond) continue;
+        if ((size_t)snprintf(sql, sizeof sql, "INSERT OR IGNORE INTO temp.bb_emit_pend SELECT h.kind, h.id, ?1 FROM entity_head h WHERE h.workspace_id=?2"
+                             " AND h.kind=?3 AND NOT EXISTS (SELECT 1 FROM temp.bb_emit_lo l WHERE l.kind=h.kind AND l.id=h.id) AND (%s)", k->hold_cond) >= sizeof sql)
+            return SQLITE_TOOBIG;
+        rc = bb_stg_step_done(bb_stg_prep(s->db, sql, "sss", k->name, s->id, k->kind));
     }
     return rc;
 }
@@ -332,6 +353,10 @@ int bb_stg_emit_prepare(bbf_store *s, bbf_error *err) {
         if (!rc) rc = bb_stg_step_done(bb_stg_prep(s->db,
             "INSERT OR IGNORE INTO temp.bb_emit_held SELECT o.op_id, '" BB_EMIT_LOCAL_ONLY "', l.cls FROM pending_operation o"
             " JOIN temp.bb_emit_lo l ON l.kind=o.entity AND l.id=o.entity_id WHERE o.workspace_id=?1 AND " OPEN_UNSENT, "s", s->id));
+        /* seed 1b: ops of entities held pending the user's ownership decision (never local-only, never refused) */
+        if (!rc) rc = bb_stg_step_done(bb_stg_prep(s->db,
+            "INSERT OR IGNORE INTO temp.bb_emit_held SELECT o.op_id, '" BB_EMIT_UNRESOLVED "', p.cls FROM pending_operation o"
+            " JOIN temp.bb_emit_pend p ON p.kind=o.entity AND p.id=o.entity_id WHERE o.workspace_id=?1 AND " OPEN_UNSENT, "s", s->id));
         /* seed 2: ops whose body carries version-gated members the evidence does not establish */
         for (i = 0; i < BB_STG_EMIT_NGATES && !rc; i++) {
             const bb_emit_gate *g = &BB_STG_EMIT_GATES[i];
@@ -346,6 +371,12 @@ int bb_stg_emit_prepare(bbf_store *s, bbf_error *err) {
         if (!rc) rc = bb_stg_step_done(bb_stg_prep(s->db,
             "INSERT OR IGNORE INTO temp.bb_emit_held SELECT f.op_id, '" BB_EMIT_DEPENDENCY "', min(l.id) FROM temp.bb_emit_refs f"
             " JOIN temp.bb_emit_lo l ON l.id=f.atom GROUP BY f.op_id", NULL));
+        /* seed 3b (QA01-C1): ops that structurally reference a never-acknowledged entity held pending the user's ownership
+         * decision, also when that entity has no open op of its own to propagate from */
+        if (!rc) rc = bb_stg_step_done(bb_stg_prep(s->db,
+            "INSERT OR IGNORE INTO temp.bb_emit_held SELECT f.op_id, '" BB_EMIT_DEPENDENCY "', min(p.id) FROM temp.bb_emit_refs f"
+            " JOIN temp.bb_emit_pend p ON p.id=f.atom JOIN entity_head e ON e.kind=p.kind AND e.id=p.id AND e.synced_rev IS NULL"
+            " GROUP BY f.op_id", NULL));
         /* propagation to a fixed point: a later op of a held entity, and an op referencing an entity whose held op is
          * earlier in the queue or that the server never acknowledged at all */
         while (!rc) {
@@ -410,6 +441,25 @@ int bb_stg_emit_link_check(bbf_store *s, const char *account_id, const char *ten
     }
     sqlite3_finalize(st);
     if (rc != SQLITE_DONE) return bbf_err(err, BBF_E_DB, "storage", "link: the dependency check could not run (nothing linked)");
+    /* a live never-acknowledged entity held pending the user's decision: link would queue it */
+    st = bb_stg_prep(s->db, "SELECT p.kind||' '||p.id, p.cls FROM temp.bb_emit_pend p JOIN entity_head h ON h.kind=p.kind AND h.id=p.id"
+                            " WHERE h.workspace_id=?1 AND h.synced_rev IS NULL AND h.deleted_ms IS NULL ORDER BY p.id LIMIT 1", "s", s->id);
+    rc = st ? sqlite3_step(st) : SQLITE_ERROR;
+    if (rc == SQLITE_ROW) {
+        char hit[120], cls[64];
+        const char *tok = BB_EMIT_UNRESOLVED;
+        size_t k;
+        bbf_strlcpy(hit, bb_stg_col(st, 0), sizeof hit);
+        bbf_strlcpy(cls, bb_stg_col(st, 1), sizeof cls);
+        sqlite3_finalize(st);
+        for (k = 0; k < NCLASS_SLOTS; k++) {
+            const bb_emit_class *c = class_at(k);
+            if (c && c->name && !strcmp(c->name, cls) && c->dependency_refusal) tok = c->dependency_refusal;
+        }
+        return bbf_err(err, BBF_E_STATE, "storage", "%s: %s (" BB_EMIT_UNRESOLVED ", class %s); the workspace stays local and nothing was queued", tok, hit, cls);
+    }
+    sqlite3_finalize(st);
+    if (rc != SQLITE_DONE) return bbf_err(err, BBF_E_DB, "storage", "link: the ownership check could not run (nothing linked)");
     /* version-gated members of a never-acknowledged live entity: link queues its whole history */
     for (i = 0; i < BB_STG_EMIT_NGATES; i++) {
         const bb_emit_gate *g = &BB_STG_EMIT_GATES[i];
@@ -459,7 +509,9 @@ char *bb_stg_emit_summary_json(bbf_store *s, bbf_error *err) {
         "'" BB_EMIT_LOCAL_ONLY "',(SELECT count(*) FROM temp.bb_emit_held WHERE reason='" BB_EMIT_LOCAL_ONLY "'),"
         "'" BB_EMIT_VERSION_GATED "',(SELECT count(*) FROM temp.bb_emit_held WHERE reason='" BB_EMIT_VERSION_GATED "'),"
         "'" BB_EMIT_DEPENDENCY "',(SELECT count(*) FROM temp.bb_emit_held WHERE reason='" BB_EMIT_DEPENDENCY "'),"
-        "'local_only_entities',(SELECT count(*) FROM temp.bb_emit_lo))", NULL);
+        "'" BB_EMIT_UNRESOLVED "',(SELECT count(*) FROM temp.bb_emit_held WHERE reason='" BB_EMIT_UNRESOLVED "'),"
+        "'local_only_entities',(SELECT count(*) FROM temp.bb_emit_lo),"
+        "'ownership_unresolved_entities',(SELECT count(*) FROM temp.bb_emit_pend))", NULL);
     cap = bb_sync_capability_json(s, err);
     if (!counts || !cap) { bbf_free(counts); bbf_free(cap); if (!err || !err->code) bbf_err(err, BBF_E_DB, "storage", "emission summary"); return NULL; }
     n = strlen(counts) + strlen(cap) + 64;

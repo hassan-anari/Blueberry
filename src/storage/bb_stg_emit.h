@@ -13,6 +13,14 @@
  *      workspace_setting (ownership classification). A local-only entity is never queued by link, never enqueued by a
  *      local write (refused fail-closed, BBF_E_UNSUPPORTED "local_only"), and an op of it that an older build queued is
  *      held (reason local_only).
+ *    - held-pending classes (BB-SYNC-I02, QA01-C1: bb_emit_class with hold_cond set, schema_id and marker_prefix NULL): an
+ *      entity whose entity_head row h satisfies hold_cond and that no local-only class claims is UNRESOLVED: it is NOT
+ *      local-only. Its local writes are enqueued normally (never refused by the boundary); its ops are held (reason
+ *      ownership_unresolved) and every op that structurally references it or follows it on the same entity is held
+ *      (reason dependency); link is refused "<dependency_refusal>: ... (ownership_unresolved, class <name>)" while a
+ *      live never-acknowledged one exists. Explicit local ownership (a local-only class) takes precedence. When hold_cond
+ *      stops matching (the user allowed it to sync) its ops are sendable in their original order, unchanged.
+ *      Three ownership states result: unresolved (ownership_unresolved) / explicit local (local_only) / allowed (ordinary).
  *    - version-gated members (bb_emit_gate, BB_STG_EMIT_GATES): an op whose revision data carries any listed member of
  *      its kind is emitted only when the capability evidence (2.) establishes blueberry.domain >= since. Otherwise it is
  *      held (reason version_gated): kept exactly as stored, counted, never sent, never rewritten.
@@ -64,8 +72,12 @@
 #define BB_EMIT_LOCAL_ONLY "local_only"
 #define BB_EMIT_VERSION_GATED "version_gated"
 #define BB_EMIT_DEPENDENCY "dependency"
+#define BB_EMIT_UNRESOLVED "ownership_unresolved"
 
-/* a local-only class. Exactly one of schema_id / marker_prefix is set. */
+/* a class row. Exactly one of schema_id / marker_prefix / hold_cond is set. hold_cond is appended (BB-SYNC-I02): a row
+ * written with the six earlier fields leaves it NULL (C zero-initialisation) and keeps its meaning exactly; the storage
+ * target compiles bb_stg_emit_classes.c with -Wno-missing-field-initializers (src/storage/CMakeLists.txt) so such rows
+ * (PH08-ANL #123 on d57530f8) are accepted under -Wall -Wextra -Werror. New rows spell all seven fields. */
 typedef struct bb_emit_class {
     const char *name;            /* stable token, e.g. "publication_draft" */
     const char *owner;           /* owning workstream, e.g. "PH07-PUB" (diagnostics) */
@@ -75,6 +87,13 @@ typedef struct bb_emit_class {
     const char *dependency_refusal;  /* reason token leading a link refused for a reference to this class (NULL:
                                       * "local_dependency"), so a consumer keeps its EN/FA reason, e.g.
                                       * "publication_local_dependency"; the message always also names local_dependency */
+    const char *hold_cond;       /* BB-SYNC-QA01 C-1 (optional, appended: existing 6-field rows are unchanged): a
+                                  * "held pending the user" class, NOT local-only. SQL boolean over the entity_head row
+                                  * aliased h (h.kind, h.id, h.workspace_id); schema_id and marker_prefix are NULL. A
+                                  * matching entity's ops are enqueued normally and HELD (reason ownership_unresolved),
+                                  * dependants held as for any held op, link refused with dependency_refusal; a local
+                                  * write is never refused by the boundary. When the condition stops matching (the user
+                                  * resolved it) the ops become sendable in their original order. */
 } bb_emit_class;
 
 /* version-gated members of one kind */
@@ -142,7 +161,8 @@ int bb_stg_emit_prepare(bbf_store *s, bbf_error *err);
 /* [{"op_id","seq","entity","entity_id","rev","op","reason","blocker"}...] held ops of the scope (brand "" = workspace
  * scope ops); owned */
 char *bb_stg_emit_held_json(bbf_store *s, const bbf_scope *sc, bbf_error *err);
-/* {"format":"bb.emit.v1","held":N,"local_only":a,"version_gated":b,"dependency":c,"local_only_entities":k,
+/* {"format":"bb.emit.v1","held":N,"local_only":a,"version_gated":b,"dependency":c,"ownership_unresolved":u,
+ *  "local_only_entities":k,"ownership_unresolved_entities":p,
  *  "capability":<bb_sync_capability_json>} for the whole workspace; owned */
 char *bb_stg_emit_summary_json(bbf_store *s, bbf_error *err);
 
@@ -153,6 +173,9 @@ int bb_stg_emit_version_ge(const char *v, const char *since);
 /* tests only: an extra local-only class (NULL removes it), so the mechanism is proven on #119 where no product class is
  * registered yet (Publishing and Analytics register theirs in bb_stg_emit_classes.c on adoption) */
 void bb_stg_test_emit_class(const bb_emit_class *extra);
+/* tests only (BB-SYNC-I02): up to 4 extra classes at once (NULL / 0 removes them), after the registered rows, so the three
+ * ownership states (schema class, marker class, hold_cond class) are proven together as a consumer registers them */
+void bb_stg_test_emit_classes(const bb_emit_class *const *extra, size_t n);
 /* tests only: drop this handle's session evidence as a process restart would (the durable record stays) */
 void bb_stg_test_emit_forget_session(bbf_store *s);
 #endif

@@ -19,6 +19,13 @@ set(BB_STG_SOURCES
   bb_stg_batch.c bbf_content_batch.c   # PH03-W06-I01 engineering candidate N-14..N-16 (include/bbf/bbf_content_batch.h), not admitted
   bb_stg_emit.c bb_stg_emit_classes.c)   # BB-SYNC-I01 canonical private emission boundary (bb_stg_emit.h), storage-private
 
+# BB-SYNC-I02 (QA01-C1): bb_emit_class gained the appended optional member hold_cond. Rows written with the six earlier
+# fields (the d57530f8 sentinel, PH08-ANL #123's adopted rows) leave it NULL by C zero-initialisation and keep their exact
+# meaning; this one registry file accepts them under -Wall -Wextra -Werror. No other source is exempted.
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+  set_source_files_properties(bb_stg_emit_classes.c PROPERTIES COMPILE_OPTIONS "-Wno-missing-field-initializers")
+endif()
+
 set(BB_STG_SQLITE_TARGET "")
 if(TARGET bbf_sqlite3)
   set(BB_STG_SQLITE_TARGET bbf_sqlite3)

@@ -682,6 +682,15 @@ int main(void) {
             CHECK(found);
         }
         CHECK(bb_online_sync_now(g_on, &e) == BBF_OK && idle(60000));
+        /* BB-SYNC-I02 (PR #119 observation 7650374543): /sync/reconcile settles the unknown op exactly, one of two ways
+         * depending on whether the cancel landed before or after the batch left the client: applied (succeeded) or proven
+         * not applied (revision_history, server head below the op's rev) -> pending with its idempotency key, never resent
+         * inside the round that proved it (a round runs push before reconcile); the next round sends it. */
+        CHECK(outbox_count(g_ctx->workspace, "unknown") == 0);
+        if (outbox_count(g_ctx->workspace, "pending") > 0) {
+            printf("  reconcile: proven not applied (the cancel preceded transmission); the next round sends it\n");
+            CHECK(bb_online_sync_now(g_on, &e) == BBF_OK && idle(60000));
+        } else printf("  reconcile: applied (the batch reached the server before the cancel)\n");
         CHECK(outbox_count(g_ctx->workspace, "unknown") == 0 && outbox_count(g_ctx->workspace, "pending") == 0);
         local_head(g_ctx->workspace, &sc2, "content_item", c2, &rev, sha, &srev, ssha);
         CHECK(srev == rev && !strcmp(sha, ssha));

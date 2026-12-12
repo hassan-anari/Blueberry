@@ -58,6 +58,8 @@ bb_storage_test(test_storage_i02r01)      # PH03-W02-I02-R01: QA02 B-1..B-3 regr
 target_compile_definitions(test_storage_i02r01 PRIVATE BB_STG_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures" BB_REPO_ROOT="${CMAKE_SOURCE_DIR}")
 bb_storage_test(test_storage_policy_api)  # native 1.6.0 candidate: N-7..N-13 wrappers == storage-private forms (parity, guards)
 bb_storage_test(test_storage_emit)        # BB-SYNC-I01: canonical emission boundary (held ops, gates, classes, dependencies, evidence)
+bb_storage_test(test_storage_emit_conc)   # BB-SYNC-I02: adopted QA01 probes QB-1..QB-5, QC-1 (concurrency, fail closed; NC1..NC4)
+bb_storage_test(test_storage_emit_hold)   # BB-SYNC-I02: QA01-C1 held-pending ownership class on a real asset, three states (NC-X1)
 bb_storage_test(test_storage_batch)       # PH03-W06-I01: N-14..N-16 atomic plan application (k-of-n injection), exact local plan approval
 bb_storage_test(test_storage_d1)          # PH03-W02-INT01: owner decision D-1 7-day authority ceiling, local-first boundary, live restore
 target_compile_definitions(test_storage_d1 PRIVATE BB_REPO_ROOT="${CMAKE_SOURCE_DIR}")

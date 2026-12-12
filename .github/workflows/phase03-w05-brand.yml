@@ -14,8 +14,7 @@ on:
   push:
     # PH03-W05-INT02: targeted Brand / bounds / real-window / sanitizer gate on the adoption head only (no full gate set)
     # PH05-DS-INT03: also head-exact on the final Native 1.6.0 + Director candidate (Planning + Brand forward-integrated)
-    # BB-PRODUCT-I01: also head-exact on the integrated navigation candidate (trigger only)
-    branches: [phase03/brand-profile-w05, integration/brand-profile-int01, integration/brand-profile-int02-targeted, integration/plan-brand-int01, phase05/director-admission-candidate, bb-product-i01-integrated-navigation]
+    branches: [phase03/brand-profile-w05, integration/brand-profile-int01, integration/brand-profile-int02-targeted, integration/plan-brand-int01, phase05/director-admission-candidate, ph06-ms-int02-media-subtitle]
     paths:
       - "src/**"
       - "include/**"

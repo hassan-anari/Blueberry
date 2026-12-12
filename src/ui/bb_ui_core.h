@@ -138,6 +138,10 @@ typedef struct bb_location {
     int nparams;
     char key[BB_PARAM_MAX][16], val[BB_PARAM_MAX][64];
     int missing_context;                 /* a ":param" had no value: placeholder states it, nothing is guessed */
+    /* BB-PRODUCT-I01: originating content item of a cross-module link (NAVIGATION_ROUTING.md §1 "cross-module links
+     * carry the canonical content ID"), written "?cnt=<uuid>" after the path. "" = none. It is the EXACT item the user
+     * chose; a view resolves it in the current scope and never substitutes another item for it. */
+    char cnt[37];
 } bb_location;
 
 typedef struct bb_router {
@@ -158,6 +162,10 @@ int bb_router_route_needs_param(int index);
 int bb_router_match(const char *path, bb_location *out);     /* 0 ok, BBF_E_NOT_FOUND */
 int bb_router_navigate_path(bb_router *r, const char *path, bbf_error *err);
 int bb_router_navigate_id(bb_router *r, const char *id, const char *const *params, int nparams, bbf_error *err);
+/* BB-PRODUCT-I01: as bb_router_navigate_id with the originating content item (canonical lowercase UUID) carried as
+ * "?cnt=<uuid>"; cnt NULL/"" = none. BBF_E_ARG for a cnt that is not a canonical UUID (nothing is guessed). */
+int bb_router_navigate_ctx(bb_router *r, const char *id, const char *const *params, int nparams, const char *cnt, bbf_error *err);
+int bb_router_uuid_ok(const char *s);                         /* canonical lowercase 8-4-4-4-12 */
 int bb_router_back(bb_router *r);                            /* 1 moved, 0 at start */
 int bb_router_forward(bb_router *r);
 int bb_router_drop_scoped(bb_router *r, const bb_location *keep);   /* workspace switch: drop entity entries */

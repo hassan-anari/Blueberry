@@ -229,7 +229,7 @@ static void preserve_context(bb_shell *sh) {
     bb_location keep = *cur;
     int auth03 = bb_router_find_id("AUTH-03");
     if (cur->index == auth03) bb_router_match("home", &keep);
-    else if (cur->nparams > 0) {
+    else if (cur->nparams > 0 || cur->cnt[0]) {   /* BB-PRODUCT-I01: a carried content item is scoped too */
         const char *nav = bb_router_active_nav(r);
         int i, found = 0;
         for (i = 0; i < BB_SIDEBAR_COUNT; i++)

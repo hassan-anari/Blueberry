@@ -21,6 +21,7 @@
  * inspector pane (bb_inspector_pane_begin/end: a column >= 1366 px, an edge strip + side sheet below). The Studio keeps
  * no rail or pane mechanism of its own. */
 #include "bb_shell_priv.h"
+#include "bb_nav.h"
 #include "bb_director.h"
 #include "bb_content.h"
 #include "bb_ui_kit.h"
@@ -29,6 +30,8 @@
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
+
+static void close_scene(bb_shell *sh);   /* BB-PRODUCT-I01 */
 
 typedef struct ds_view {
     /* object / shot / light drafts bound to what they were loaded from */
@@ -120,7 +123,7 @@ static void open_refused(bb_shell *sh, const bb_ds *d) {
         packs_panel(sh, d);
         bb_panel_end(sh);
         cui_row(sh->ui, .gap = 8) {
-            if (cui_button(sh->ui, bb_t(sh, "ds.back_to_scenes"), .icon = CUI_ICON_ARROW_LEFT)) bb_ds_close();
+            if (cui_button(sh->ui, bb_t(sh, "ds.back_to_scenes"), .icon = CUI_ICON_ARROW_LEFT)) close_scene(sh);
         }
     }
 }
@@ -159,28 +162,76 @@ static const char *scene_title(bb_shell *sh, const bb_ds *d) {
     return d->title[0] ? d->title : bb_t(sh, "ds.untitled_scene");
 }
 
+/* BB-PRODUCT-I01: Director's route carries its content key (director/:id/scene/:scene, NAVIGATION_ROUTING.md §2).
+ * Entered FROM a content item (the route carries ?cnt=<uuid>, the origin): the scene list is that item's scenes, a new
+ * scene is bound to that item (no new item is created), a scene opens only when it is bound to that item, and the page
+ * names the item with "Back to content". Without an origin (sidebar) the accepted standalone behaviour is unchanged.
+ * In both, a stored open scene becomes the route, so a restart (or Back) reopens exactly that scene. */
+static const char *route_content(bb_shell *sh) {
+    const bb_location *loc = bb_router_current(&sh->st->router);
+    return !strcmp(bb_router_id(loc->index), "DIR-03") && loc->nparams > 0 && bb_router_uuid_ok(loc->val[0]) ? loc->val[0] : "";
+}
+static const char *route_scene(bb_shell *sh) {
+    const bb_location *loc = bb_router_current(&sh->st->router);
+    return !strcmp(bb_router_id(loc->index), "DIR-03") && loc->nparams > 1 && bb_router_uuid_ok(loc->val[1]) ? loc->val[1] : "";
+}
+static const char *route_origin(bb_shell *sh) {   /* the content item Director was opened for ("" = standalone) */
+    const bb_location *loc = bb_router_current(&sh->st->router);
+    return !strcmp(bb_router_id(loc->index), "DIR-03") ? loc->cnt : "";
+}
+static int g_open_rc;   /* the last exact open of a route's scene (0 none) */
+static char g_open_for[80];   /* the route (content/scene) already opened or written by this page: never reopened */
+/* the route names the open scene once it is stored (doc_rev > 0); the list route has no scene */
+static void route_to(bb_shell *sh, const char *content_id, const char *scene_id) {
+    const char *p[2];
+    char c[37], sc[37];
+    snprintf(c, sizeof c, "%s", content_id ? content_id : "");
+    snprintf(sc, sizeof sc, "%s", scene_id ? scene_id : "");
+    snprintf(g_open_for, sizeof g_open_for, "%s/%s", c, sc);   /* a route this page wrote is not an open request */
+    if (!strcmp(route_content(sh), c) && !strcmp(route_scene(sh), sc)) return;
+    p[0] = c[0] ? c : NULL; p[1] = sc[0] ? sc : NULL;
+    bb_nav_go(sh, "DIR-03", p, 2);
+}
+
+static void close_scene(bb_shell *sh) {   /* BB-PRODUCT-I01: back to the list of the route's origin (or all scenes) */
+    char origin[37];
+    snprintf(origin, sizeof origin, "%s", route_origin(sh));
+    bb_ds_close();
+    g_open_rc = 0;
+    route_to(sh, origin, NULL);
+}
+
 static void scene_list(bb_shell *sh, const bb_ds *d) {
-    char b[240]; int i;
+    char b[240]; int i, shown = 0;
+    char cid[37];
+    snprintf(cid, sizeof cid, "%s", route_origin(sh));   /* standalone: every scene (unchanged) */
     bb_panel_begin_id(sh, "ds-scenes", bb_t(sh, "ds.scenes"), NULL);
     if (d->scenes_status != BBF_OK && d->scenes_status != 0) muted(sh, bb_t(sh, bb_ds_status_key(d->scenes_status)));
-    if (!d->nscenes) {
+    if (route_scene(sh)[0] && g_open_rc && g_open_rc != BBF_OK)
+        cui_alert(sh->ui, bb_t(sh, "ds.ctx.scene_not_found"), .tone = CUI_TONE_WARNING, .icon = CUI_ICON_CIRCLE_ALERT);
+    for (i = 0; i < d->nscenes; i++) if (!cid[0] || !strcmp(d->scenes[i].content_id, cid)) shown++;
+    if (!shown) {
         int hit = 0;
-        state_page(sh, CUI_ICON_LAYERS, bb_t(sh, "ds.empty.title"), bb_t(sh, "ds.empty.desc"), bb_t(sh, "ds.new_scene"), &hit);
-        if (hit) bb_ds_new_scene(bb_t(sh, "ds.new_scene_title"));
+        state_page(sh, CUI_ICON_LAYERS, bb_t(sh, "ds.empty.title"), bb_t(sh, cid[0] ? "ds.ctx.empty" : "ds.empty.desc"), bb_t(sh, "ds.new_scene"), &hit);
+        if (hit) bb_ds_new_scene_for(cid, bb_t(sh, "ds.new_scene_title"));
     } else {
         for (i = 0; i < d->nscenes; i++) {
             const bb_ds_scene_row *r = &d->scenes[i];
+            if (cid[0] && strcmp(r->content_id, cid)) continue;   /* only the exact item's scenes */
             cui_id_scope(sh->ui, r->id) {
                 const char *nm = r->title[0] ? r->title : bb_t(sh, "ds.untitled_scene");
                 if (cui_list_item(sh->ui, nm, .icon = CUI_ICON_LAYERS,
                                   .subtitle = fmt(b, sizeof b, bb_t(sh, "ds.saved_rev_fmt"), r->rev),
-                                  .trailing = bb_t(sh, "ds.open")))
-                    bb_ds_open_scene(r->id);
+                                  .trailing = bb_t(sh, "ds.open"))) {
+                    char rid[37], rc[37];
+                    snprintf(rid, sizeof rid, "%s", r->id); snprintf(rc, sizeof rc, "%s", r->content_id);
+                    if (bb_ds_open_scene_of(rid, cid) == BBF_OK) route_to(sh, rc, rid);
+                }
                 bb_a11y(sh, 0, CUI_A11Y_BUTTON, nm, "", 0);
             }
         }
         cui_row(sh->ui, .gap = 8) {
-            if (cui_button(sh->ui, bb_t(sh, "ds.new_scene"), .variant = CUI_BUTTON_PRIMARY, .icon = CUI_ICON_PLUS)) bb_ds_new_scene(bb_t(sh, "ds.new_scene_title"));
+            if (cui_button(sh->ui, bb_t(sh, "ds.new_scene"), .variant = CUI_BUTTON_PRIMARY, .icon = CUI_ICON_PLUS)) bb_ds_new_scene_for(cid, bb_t(sh, "ds.new_scene_title"));
         }
     }
     bb_panel_end(sh);
@@ -594,7 +645,7 @@ static void scene_header(bb_shell *sh, const bb_ds *d) {
     int ready = d->state == BB_DS_READY;   /* requests queue behind a running job (thumbnails never block Save / Undo) */
     crumbs[0] = bb_t(sh, "nav.director"); crumbs[1] = scene_title(sh, d);
     cui_row(sh->ui, .gap = 10, .width = CUI_FILL, .align = CUI_ALIGN_CENTER, .wrap = true) {
-        if (bb_breadcrumb(sh, "ds-crumbs", crumbs, 2) == 0 && !d->dirty) bb_ds_close();   /* back to the scenes (never over unsaved edits) */
+        if (bb_breadcrumb(sh, "ds-crumbs", crumbs, 2) == 0 && !d->dirty) close_scene(sh);   /* back to the scenes (never over unsaved edits) */
         if (d->dirty) cui_badge(sh->ui, bb_t(sh, "ds.unsaved"), .tone = CUI_TONE_WARNING, .dot = true);
         else if (d->doc_rev > 0) cui_badge(sh->ui, fmt(b, sizeof b, bb_t(sh, "ds.saved_rev_fmt"), d->doc_rev), .tone = CUI_TONE_SUCCESS, .dot = true);   /* number placed by the locale's format (FA order) */
         else cui_badge(sh->ui, bb_t(sh, "ds.never_saved"), .tone = CUI_TONE_NEUTRAL);
@@ -608,7 +659,7 @@ static void scene_header(bb_shell *sh, const bb_ds *d) {
         bb_a11y(sh, 0, CUI_A11Y_BUTTON, bb_t(sh, "ds.redo"), "", 0);
         if (d->pin_cleanup_pending > 0 && cui_button(sh->ui, bb_t(sh, "ds.pin_cleanup_retry"), .size = CUI_SIZE_SM)) bb_ds_retry_pin_cleanup();
         if (cui_button(sh->ui, bb_t(sh, "ds.reopen"), .icon = CUI_ICON_REFRESH_CW, .disabled = d->doc_rev <= 0)) bb_ds_reopen();
-        if (cui_button(sh->ui, bb_t(sh, "ds.close_scene"), .icon = CUI_ICON_X)) bb_ds_close();
+        if (cui_button(sh->ui, bb_t(sh, "ds.close_scene"), .icon = CUI_ICON_X)) close_scene(sh);
         if (cui_button(sh->ui, bb_t(sh, "ds.save"), .variant = CUI_BUTTON_PRIMARY, .icon = CUI_ICON_SAVE, .disabled = d->state != BB_DS_READY, .shortcut = "Ctrl S")) bb_ds_save();
     }
     if (d->state == BB_DS_READY && cui_shortcut(sh->ui, CUI_MOD_PRIMARY, CUI_KEY_S)) bb_ds_save();
@@ -619,11 +670,37 @@ static void scene_header(bb_shell *sh, const bb_ds *d) {
 /* ------------------------------------------------------------------ page */
 void bb_view_director(bb_shell *sh) {
     const bb_ds *d;
-    float vh, side, insp;
-    int bp;
+    float vh, side, insp, ctx_h = 0.0f;
+    int bp, nav = BB_NAV_NONE;
+    char cnt[37], scn[37], org[37], key[80];
     bb_ds_poll(sh->ui, sh->st->svc.host, sh->st->svc.jobs);
     d = bb_ds_get();
     if (d->busy || d->install_running) sh->pending_wake = sh->pending_wake > 0 && sh->pending_wake < 0.05f ? sh->pending_wake : 0.05f;
+    /* BB-PRODUCT-I01: the exact content item (and scene) the route names, and the item Director was opened for */
+    snprintf(cnt, sizeof cnt, "%s", route_content(sh));
+    snprintf(scn, sizeof scn, "%s", route_scene(sh));
+    snprintf(org, sizeof org, "%s", route_origin(sh));
+    if (org[0]) {
+        nav = bb_nav_context_bar(sh, org);
+        ctx_h = 52.0f;
+        if (nav != BB_NAV_LIVE && d->state != BB_DS_READY && d->state != BB_DS_OPENING) return;   /* nothing is created or opened for it */
+        if ((d->state == BB_DS_READY || d->state == BB_DS_OPENING) && d->content_id[0] && strcmp(d->content_id, org)) {
+            /* a scene of ANOTHER content item is still open from an earlier visit: never shown as this item's scene */
+            if (!d->dirty && d->state == BB_DS_READY) { bb_ds_close(); d = bb_ds_get(); }
+            else {
+                cui_alert(sh->ui, bb_t(sh, "ds.ctx.other_open"), .tone = CUI_TONE_WARNING, .icon = CUI_ICON_CIRCLE_ALERT);
+                return;
+            }
+        }
+    }
+    snprintf(key, sizeof key, "%s/%s", cnt, scn);
+    if (d->state == BB_DS_NO_SCENE && scn[0] && strcmp(g_open_for, key) && d->scenes_status == BBF_OK) {
+        /* a route that arrived from outside (restart, Back, a link): open exactly its scene, once */
+        snprintf(g_open_for, sizeof g_open_for, "%s", key);
+        g_open_rc = bb_ds_open_scene_of(scn, org[0] ? org : cnt);
+    } else if (!scn[0]) g_open_rc = 0;
+    if (d->state == BB_DS_READY && d->doc_rev > 0 && d->scene_id[0] && (!org[0] || !strcmp(d->content_id, org)))
+        route_to(sh, d->content_id, d->scene_id);   /* the open, stored scene is the route (restart reopens it exactly) */
     switch (d->state) {
     case BB_DS_NO_HOST: state_page(sh, CUI_ICON_CPU, bb_t(sh, "ds.nohost.title"), bb_t(sh, "ds.nohost.desc"), NULL, NULL); return;
     case BB_DS_NOT_INSTALLED: {
@@ -653,7 +730,7 @@ void bb_view_director(bb_shell *sh) {
     insp = bp == BB_BP_WIDE ? 330.0f : 296.0f;
     /* page chrome above the editor row (top bar, tabs, scene header) is ~176 pt; under the viewport: the status line and
      * the shot strip (~200 pt). The row fits the window; the side columns scroll on their own. */
-    vh = (float)sh->height - 176.0f - 200.0f - 24.0f - outcome_height(d);
+    vh = (float)sh->height - 176.0f - 200.0f - 24.0f - outcome_height(d) - ctx_h;
     if (vh < 260) vh = 260;
     cui_row(sh->ui, .gap = 14, .width = CUI_FILL, .align = CUI_ALIGN_START) {
         cui_column(sh->ui, .gap = 0, .width = CUI_PX(side)) {

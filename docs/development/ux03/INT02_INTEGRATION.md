@@ -83,3 +83,14 @@ cancelled; it is not part of the promoted history. The gated line is `integratio
 - Not done (out of scope): merge to main, production activation, signing, public release, package issuance.
 - Branches left in place as evidence: `ux/ux03-shared-corrections`, `ux/ux03-negctl`, `phase06/subtitle-studio`,
   `integration/ux03-final-delta-int01` (see §5), `integration/ux03-final-delta-int02`.
+
+## 7. Disposition of `integration/ux03-final-delta-int01` (BB-PRODUCT-INT03, 2026-12-12)
+Deleted by owner authorization (branch deletion only; never reset or force-pushed). Checked immediately before deletion:
+- head = `fd979ed1551f1686b7d411fd034e212127a5fc4c` (expected);
+- no open PR with that head; no queued or in-progress run; no workflow trigger in the promoted tree names it;
+- no unique implementation or acceptance evidence: its accepted commits `2a6b77d8`, `ae72f2ef`, `d5e43e59` are ancestors of
+  the promoted `phase03/integration` (`bbbab5af`); its other 96 commits are the §5 replication copies, whose head tree differs
+  from the gated `4308e5bb` only by the int01 trigger line and the absence of INT02-F1;
+- int02 history and records preserved (`integration/ux03-final-delta-int02`, promoted head `bbbab5af`).
+Workflow run history is kept by GitHub (e.g. I02 gates 48949379276, 48949381904; blocking run 48836839604; cancelled
+48960494367/-379/-421 on `fd979ed1`).

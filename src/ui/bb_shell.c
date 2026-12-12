@@ -528,7 +528,10 @@ static void topbar(bb_shell *sh) {
             if (hit >= 0 && sh->ctx.route_id[hit][0]) {
                 bbf_error e;
                 const char *param = sh->ctx.param[hit];
-                bb_router_navigate_id(&sh->st->router, sh->ctx.route_id[hit], param[0] ? &param : NULL, param[0] ? 1 : 0, &e);
+                char cnt[37];
+                /* BB-PRODUCT-I01: a page crumb stays in the page's module, so it keeps the route's content context */
+                bbf_strlcpy(cnt, loc->cnt, sizeof cnt);
+                bb_router_navigate_ctx(&sh->st->router, sh->ctx.route_id[hit], param[0] ? &param : NULL, param[0] ? 1 : 0, cnt, &e);
             }
         } else bb_page_title(sh, title, sub);
         cui_spacer(ui);
@@ -602,7 +605,9 @@ static void tab_rail(bb_shell *sh) {
         cui_segmented(sh->ui, "module-tabs", items, n, &sel, .size = CUI_SIZE_MD);
         if (sel != before) {
             bbf_error e;
-            bb_router_navigate_id(&sh->st->router, bb_router_id(tabs[sel]), NULL, 0, &e);
+            char cnt[37];
+            bbf_strlcpy(cnt, loc->cnt, sizeof cnt);   /* BB-PRODUCT-I01: a module tab keeps the route's content context */
+            bb_router_navigate_ctx(&sh->st->router, bb_router_id(tabs[sel]), NULL, 0, cnt, &e);
         }
         if (sh->st->router.state[loc->index] == BBF_ROUTE_AVAILABLE && loc->index == bb_router_find_id("PLAN-02")) {
             cui_spacer(sh->ui);

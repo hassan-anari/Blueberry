@@ -24,6 +24,7 @@
 #include "bbf/bbf_platform.h"
 #include "bbf/bbf_storage.h"
 #include "bbf/bbf_storage_ext.h"
+#include "bbf/bbf_storage_sync.h"   /* BB-PRODUCT-I01: exact content item read */
 #include "cJSON.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -71,6 +72,7 @@ typedef struct ijob {
     uint64_t size;
     char sha[65], reg_sha[65], asset_id[37], content_id[37];
     char relink_id[37], expect_sha[65];   /* relink mode: the asset and the fingerprint it must keep */
+    char target_cnt[37];             /* BB-PRODUCT-I01: attach to EXACTLY this live content item ("" = a new item) */
     int registered;
     char err[300];
 } ijob;
@@ -277,7 +279,21 @@ static int import_fn(bbf_job *hj, void *arg) {
         int64_t rev;
         char *aj;
         cJSON *o;
-        rc = bbf_content_create(s, &t->sc, t->name, t->content_id, &rev, &e);
+        if (t->target_cnt[0]) {
+            /* BB-PRODUCT-I01: the import was started from a content item: the asset is attached to that exact item, read
+             * on the job's own handle in the job's scope. Deleted, another brand's or unknown: refused, never another item
+             * and never a new one in its place. */
+            char *cj = bbf_entity_get_json(s, &t->sc, "content_item", t->target_cnt, &e);
+            cJSON *co = cj ? cJSON_Parse(cj) : NULL;
+            const char *cid = co ? cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(co, "id")) : NULL;
+            const cJSON *del = co ? cJSON_GetObjectItemCaseSensitive(co, "deleted_at") : NULL;
+            if (!cj) rc = e.code ? e.code : BBF_E_IO;
+            else if (!cid || strcmp(cid, t->target_cnt)) { rc = BBF_E_FORMAT; bbf_strlcpy(e.message, "content item read returned another id", sizeof e.message); }
+            else if (cJSON_IsString(del)) { rc = BBF_E_STATE; bbf_strlcpy(e.message, "the content item is deleted", sizeof e.message); }
+            else { rc = BBF_OK; bbf_strlcpy(t->content_id, t->target_cnt, sizeof t->content_id); }
+            cJSON_Delete(co);
+            bbf_free(cj);
+        } else rc = bbf_content_create(s, &t->sc, t->name, t->content_id, &rev, &e);
         if (rc == BBF_OK) rc = bbf_asset_register(s, &t->sc, t->content_id, t->kind, t->path, t->asset_id, &e);
         if (rc != BBF_OK) { bbf_strlcpy(t->err, e.message, sizeof t->err); bbf_store_close(s); return rc; }
         t->registered = 1;
@@ -482,7 +498,7 @@ static int start_probe(const bb_ma_rt *rt, const bb_ma_asset *a, bbf_error *err)
 }
 
 static int import_start(const bb_ma_rt *rt, const char *path, char out_asset_id[37], bb_ma_dep deps[BB_MA_DEP_COUNT], const char *relink_id,
-                        const char *expect_sha, bbf_error *err) {
+                        const char *expect_sha, const char *target_cnt, bbf_error *err) {
     bb_ma_asset a;
     live *l;
     ijob *t;
@@ -498,6 +514,7 @@ static int import_start(const bb_ma_rt *rt, const char *path, char out_asset_id[
     t->l = l;
     l->kind = 3;
     if (relink_id) { bbf_strlcpy(t->relink_id, relink_id, sizeof t->relink_id); bbf_strlcpy(t->expect_sha, expect_sha ? expect_sha : "", sizeof t->expect_sha); }
+    if (target_cnt && target_cnt[0]) bbf_strlcpy(t->target_cnt, target_cnt, sizeof t->target_cnt);
     bbf_strlcpy(t->path, path, sizeof t->path);
     bbf_strlcpy(t->name, base_name(path), sizeof t->name);
     bbf_strlcpy(t->kind, asset_kind(path), sizeof t->kind);
@@ -525,6 +542,7 @@ static int import_start(const bb_ma_rt *rt, const char *path, char out_asset_id[
     a.duration_us = a.size = -1;
     a.imported_ms = bbf_unix_ms();
     a.probe_rc = 1000;
+    bbf_strlcpy(a.content_id, t->target_cnt, sizeof a.content_id);   /* I01: shown under the item it is for while it imports */
     if ((rc = bb_ma_asset_put(rt->store, &a, err)) != BBF_OK) { l->used = 0; return rc; }
     l->hj = bbf_job_submit((bbf_jobs *)rt->jobs, "module.media", "ma.job.import", import_fn, t, err);
     if (!l->hj) {
@@ -540,7 +558,13 @@ static int import_start(const bb_ma_rt *rt, const char *path, char out_asset_id[
     return BBF_OK;
 }
 int bb_ma_import(const bb_ma_rt *rt, const char *path, char out_asset_id[37], bb_ma_dep deps[BB_MA_DEP_COUNT], bbf_error *err) {
-    return import_start(rt, path, out_asset_id, deps, NULL, NULL, err);
+    return import_start(rt, path, out_asset_id, deps, NULL, NULL, NULL, err);
+}
+int bb_ma_import_into(const bb_ma_rt *rt, const char *path, const char *content_id, char out_asset_id[37], bb_ma_dep deps[BB_MA_DEP_COUNT], bbf_error *err) {
+    if (out_asset_id) out_asset_id[0] = 0;
+    if (!content_id || !content_id[0]) return bb_ma_import(rt, path, out_asset_id, deps, err);
+    if (strlen(content_id) != 36) return bbf_err(err, BBF_E_ARG, "media", "content id is not a canonical UUID");
+    return import_start(rt, path, out_asset_id, deps, NULL, NULL, content_id, err);
 }
 static struct { char prov[37], real[37]; } g_resolved[16];
 static int g_resolved_n;
@@ -568,7 +592,7 @@ int bb_ma_relink(const bb_ma_rt *rt, const char *asset_id, const char *new_path,
     if (bb_ma_asset_is_import(a.state)) return bbf_err(err, BBF_E_STATE, "media", "not an imported asset");
     (void)l; (void)t;
     g_relink_rc = 1000; g_relink_msg[0] = 0;
-    return import_start(rt, new_path, pid, d, asset_id, a.sha256, err);   /* the import job in relink mode */
+    return import_start(rt, new_path, pid, d, asset_id, a.sha256, NULL, err);   /* the import job in relink mode */
 }
 static live *slot_import(const char *prov) { int i; for (i = 0; i < MAX_LIVE; i++) if (g_live[i].used && g_live[i].kind == 3 && !strcmp(g_live[i].asset_id, prov)) return &g_live[i]; return NULL; }
 double bb_ma_import_progress(const char *prov, char *stage, size_t cap) {

@@ -116,6 +116,18 @@ if(BB_UI_NATIVE)
     target_compile_definitions(test_ui_plan_w04 PRIVATE BB_TEST_WORK_DIR="${CMAKE_BINARY_DIR}/test-work" BB_UI_EVIDENCE="${BB_UI_EVIDENCE}")
     target_link_libraries(test_ui_plan_w04 PRIVATE cui::cui bb_dep_cjson)
     set_tests_properties(test_ui_plan_w04 PROPERTIES TIMEOUT 300)
+    # BB-PRODUCT-I01: integrated content workflow navigation (exact UUID entries, return paths, deleted / other-scope
+    # items, restart recovery, scope switch) in whichever module configuration this build has
+    bb_add_test(test_ui_product_nav ui test_ui_product_nav.c)
+    target_compile_definitions(test_ui_product_nav PRIVATE BB_TEST_WORK_DIR="${CMAKE_BINARY_DIR}/test-work" BB_UI_EVIDENCE="${BB_UI_EVIDENCE}")
+    target_link_libraries(test_ui_product_nav PRIVATE cui::cui bb_dep_cjson)
+    set_tests_properties(test_ui_product_nav PROPERTIES TIMEOUT 300)
+    # BB-PRODUCT-I02 (QA01-R1 + live QA01-F1): the same integrated workflow on the ACCEPTED engines (Director, Media,
+    # Subtitle Studio; stored records checked). Integrated configuration only; needs the engineering kits, so it is not a
+    # ctest: product-i01-integrated runs it on Windows x64 (tests/ui/product_live_targets.cmake)
+    if(BB_ENG_DIRECTOR_STUDIO AND BB_ENG_MEDIA_WORKFLOW AND BB_ENG_SUBTITLE_STUDIO)
+      cmake_language(DEFER DIRECTORY ${CMAKE_SOURCE_DIR} CALL include ${CMAKE_SOURCE_DIR}/tests/ui/product_live_targets.cmake)
+    endif()
     bb_add_test(test_ui_content_bounds ui test_ui_content_bounds.c)
     target_compile_definitions(test_ui_content_bounds PRIVATE BB_TEST_WORK_DIR="${CMAKE_BINARY_DIR}/test-work" BB_UI_EVIDENCE="${BB_UI_EVIDENCE}")
     target_link_libraries(test_ui_content_bounds PRIVATE cui::cui bb_dep_cjson)

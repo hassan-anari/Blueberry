@@ -8,6 +8,7 @@
  * kind icon; an unknown length or download size is said to be unknown; progress without a known length is
  * indeterminate. Refusals are the MA-07 states (bb_ma_refusal_*): a distinct title, body, action and icon each. */
 #include "bb_shell_priv.h"
+#include "bb_nav.h"
 #include "bb_services.h"
 #include "bb_media.h"
 #include "bbf/bbf_jobs.h"
@@ -133,6 +134,15 @@ static int rt_get(bb_shell *sh, bb_ma_rt *rt) {
     return rt->store && rt->sc;
 }
 
+/* BB-PRODUCT-I01: the route's content item (MEDIA-01/02 "?cnt=<uuid>", NAVIGATION_ROUTING.md §4 "ws (+ cnt filter)"):
+ * the library shows exactly that item's assets and an import attaches to it. "" = the whole library (unchanged). */
+static char g_cnt[37];
+static void cnt_filter(bb_ma_asset *a, int *n) {
+    int i, k = 0;
+    if (!g_cnt[0]) return;
+    for (i = 0; i < *n; i++) if (!strcmp(a[i].content_id, g_cnt)) { if (k != i) a[k] = a[i]; k++; }
+    *n = k;
+}
 static void refresh(bb_shell *sh, const bb_ma_rt *rt, int force) {
     double now = bbf_now();
     bbf_error e;
@@ -150,6 +160,7 @@ static void refresh(bb_shell *sh, const bb_ma_rt *rt, int force) {
     if (rt->store && (force || now - g.list_at > 0.5)) {
         int n = bb_ma_assets_list(rt->store, g.asset, BB_MA_MAX_ASSETS, &e);
         g.nassets = n < 0 ? 0 : n > BB_MA_MAX_ASSETS ? BB_MA_MAX_ASSETS : n;
+        cnt_filter(g.asset, &g.nassets);
         n = bb_ma_jobs_list(rt->store, g.job, BB_MA_MAX_JOBS, &e);
         g.njobs = n < 0 ? 0 : n > BB_MA_MAX_JOBS ? BB_MA_MAX_JOBS : n;
         g.list_at = now;
@@ -228,7 +239,12 @@ static void handoff(bb_shell *sh, const bb_ma_rt *rt, const bb_ma_job *j) {
     if (g.handoff_rc == BBF_OK) {   /* PR #93: the Studio imports blueberry.transcript.v1 into a NEW project (its own copy) */
         bbf_error e2;
         g.handoff_rc = bb_ss_import_file(g.handoff_path);
-        if (g.handoff_rc == BBF_OK) bb_router_navigate_id(&sh->st->router, "SUB-01", NULL, 0, &e2);
+        /* I01: Subtitle Studio opens on the processed asset's exact content item (its projects), not on a guess */
+        if (g.handoff_rc == BBF_OK) {
+            char cid[37];
+            bbf_strlcpy(cid, j->content_id, sizeof cid);
+            bb_router_navigate_ctx(&sh->st->router, "SUB-01", NULL, 0, bb_router_uuid_ok(cid) ? cid : NULL, &e2);
+        }
     }
 #else
     (void)sh;
@@ -428,7 +444,8 @@ static void open_detail(bb_shell *sh, const char *asset_id) {
     const char *p[1];
     bbf_error e;
     p[0] = asset_id;
-    bb_router_navigate_id(&sh->st->router, "MEDIA-02", p, 1, &e);
+    (void)e;
+    bb_nav_go(sh, "MEDIA-02", p, 1);   /* I01: keeps the route's content item */
 }
 static const bb_ma_asset *current_detail(bb_shell *sh) {
     const bb_location *loc = bb_router_current(&sh->st->router);
@@ -898,7 +915,7 @@ static void import_dialog(bb_shell *sh, const bb_ma_rt *rt) {
                     bb_ma_dep d2[BB_MA_DEP_COUNT];
                     bbf_error e;
                     memset(&e, 0, sizeof e);
-                    g.last_rc = bb_ma_import(rt, g.q[i].path, aid, d2, &e);
+                    g.last_rc = bb_ma_import_into(rt, g.q[i].path, g_cnt, aid, d2, &e);   /* I01: "" = a new item (unchanged) */
                     bbf_strlcpy(g.last_what, "import", sizeof g.last_what);
                     bbf_strlcpy(g.last_msg, e.message, sizeof g.last_msg);
                     g.last_refusal = bb_ma_refusal_of(g.last_rc, -1);
@@ -1440,7 +1457,7 @@ void bb_media_header_actions(bb_shell *sh, int screen) {
     int have = rt_get(sh, &rt), compact = header_compact(sh);
     cui_badge(ui, bb_t(sh, compact ? "ma.engineering_short" : "ma.engineering"), .tone = CUI_TONE_VIOLET, .size = CUI_SIZE_SM);
     if (screen == bb_router_find_id("MEDIA-01")) {
-        if (header_btn(sh, bb_t(sh, "ma.import"), bb_t(sh, "ma.import"), CUI_BUTTON_PRIMARY, CUI_ICON_UPLOAD, !have || g.deps_bad != 0))
+        if (header_btn(sh, bb_t(sh, "ma.import"), bb_t(sh, "ma.import"), CUI_BUTTON_PRIMARY, CUI_ICON_UPLOAD, !have || g.deps_bad != 0 || (bb_router_current(&sh->st->router)->cnt[0] && bb_nav_resolve(bb_router_current(&sh->st->router)->cnt, 0, NULL) != BB_NAV_LIVE)))   /* I01: no import for an unusable item */
             { g.import_open = true; g.last_refusal = BB_MA_R_NONE; g.rights = false; }
     } else if (screen == bb_router_find_id("MEDIA-02")) {
         const bb_ma_asset *a = current_detail(sh);
@@ -1463,7 +1480,8 @@ void bb_view_media(bb_shell *sh) {
     bb_ma_rt rt;
     const bbf_ui_context *c = bb_services_context();
     const bb_location *loc = bb_router_current(&sh->st->router);
-    int have = rt_get(sh, &rt), detail = loc->index == bb_router_find_id("MEDIA-02"), i;
+    int have = rt_get(sh, &rt), detail = loc->index == bb_router_find_id("MEDIA-02"), i, nav = BB_NAV_NONE;
+    if (strcmp(g_cnt, loc->cnt)) { bbf_strlcpy(g_cnt, loc->cnt, sizeof g_cnt); g.list_at = 0; g.sel[0] = 0; g.nsel = 0; }   /* I01 */
     if (c && (c->generation != g.gen || strcmp(g.ws, c->scope.workspace_id) || strcmp(g.brand, c->scope.brand_id)) && !bb_ma_pending()) {
         g.gen = c->generation;
         bbf_strlcpy(g.ws, c->scope.workspace_id, sizeof g.ws);
@@ -1488,6 +1506,11 @@ void bb_view_media(bb_shell *sh) {
     g.poster_busy = 0;
     for (i = 0; i < g.nassets; i++) { const bb_ma_preview *pv = bb_ma_preview_get(g.asset[i].asset_id); if (pv && pv->frame_state == 1) g.poster_busy = 1; }
     if (bb_ma_pending()) sh->pending_wake = sh->pending_wake > 0 && sh->pending_wake < 0.1f ? sh->pending_wake : 0.1f;
+    if (g_cnt[0]) {   /* I01: the content item this page is for, before any availability state (stated with it);
+                       * a deleted / other-scope / unknown item gets no page, no import */
+        nav = bb_nav_context_bar(sh, g_cnt);
+        if (nav != BB_NAV_LIVE) return;
+    }
     if (!rt.host || !rt.jobs) {
         cui_box(ui, .width = CUI_FILL, .pad = 32, .bg = bb_c(sh, BB_ROLE_SURFACE), .border = 1, .border_color = bb_c(sh, BB_ROLE_BORDER), .radius = 12) {
             cui_empty_state(ui, bb_t(sh, "ma.nohost.title"), .icon = CUI_ICON_CPU, .description = bb_t(sh, "ma.nohost.desc"));
@@ -1499,6 +1522,17 @@ void bb_view_media(bb_shell *sh) {
             cui_empty_state(ui, bb_t(sh, "ma.nows.title"), .icon = CUI_ICON_FOLDER_OPEN, .description = bb_t(sh, "ma.nows.desc"));
         }
         return;
+    }
+    if (g_cnt[0]) {   /* I01: this item's media only; the whole library is one step away */
+        if (!detail && !g.nassets) cui_text(ui, bb_t(sh, "ma.ctx.empty"), .size = 12.5f, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY), .width = CUI_FILL);
+        if (!detail) {
+            if (cui_button(ui, bb_t(sh, "ma.ctx.all"), .variant = CUI_BUTTON_GHOST, .size = CUI_SIZE_SM)) {
+                bbf_error e;
+                bb_router_navigate_id(&sh->st->router, "MEDIA-01", NULL, 0, &e);
+            }
+            bb_a11y(sh, 0, CUI_A11Y_BUTTON, bb_t(sh, "ma.ctx.all"), "", 0u);
+        }
+        cui_gap(ui, 6);
     }
     {   /* the page's own room, as the Content Board computes it (sidebar expanded 252 / collapsed 68, dock, 26 px pads) */
         float room = (float)sh->width - (sh->st->sidebar_collapsed ? 68.0f : 252.0f) - (sh->dock_open ? 341.0f : 0.0f) - 52.0f - 1.0f;

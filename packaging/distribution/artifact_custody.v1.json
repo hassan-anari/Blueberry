@@ -1835,5 +1835,41 @@
     "contents": "FP32 weights (pinned ONNX 189cd1a5...)"
    }
   ]
+ },
+ "legacy_cache_register": {
+  "note": "PH09-PKG-I04 ratchet: cache uses that pre-date the boundary and belong to other workstreams. Registered uses are REPORTED (FP32/semantic weights and built runtimes as BLOCKERS: never re-run as is); any new cache use outside the toolchain allowlist FAILS. Deletion of these caches or edits to these workflows were not authorised in I04.",
+  "workflow_paths": {
+   "phase06-asr.yml:fixtures:fxcache": "public FLEURS fa_ir test audio fixtures (upstream dataset)",
+   "phase06-asr.yml:windows-x64:mcache": "ASR model weights fetched from pinned upstream (models.lock.json; G11: redistribution not authorised) - owner decision",
+   "phase06-ma-i01.yml:windows:mcache": "ASR model weights fetched from pinned upstream (models.lock.json; G11: redistribution not authorised) - owner decision",
+   "phase06-ma-i01.yml:windows:fxcache": "public FLEURS fa_ir test audio fixtures (upstream dataset)",
+   "phase06-media-asr-adoption.yml:linux:fxcache": "public FLEURS fa_ir test audio fixtures (upstream dataset)",
+   "phase06-media-asr-adoption.yml:windows-media:fxcache": "public FLEURS fa_ir test audio fixtures (upstream dataset)",
+   "phase06-media-asr-adoption.yml:windows-asr:fxcache": "public FLEURS fa_ir test audio fixtures (upstream dataset)",
+   "phase06-media-asr-adoption.yml:windows-asr:mcache": "ASR model weights fetched from pinned upstream (models.lock.json; G11: redistribution not authorised) - owner decision",
+   "phase06-media-asr.yml:windows:mcache": "ASR model weights fetched from pinned upstream (models.lock.json; G11: redistribution not authorised) - owner decision",
+   "phase06-media.yml:windows:ffmpeg-min": "BUILT runtime.ffmpeg-min tree (restricted-class build output) - Media workstream must retire before re-run",
+   "phase06-media.yml:windows:C:\\ffref": "reference FFmpeg (upstream public build)",
+   "phase06-semantic-model-eval.yml:eval:model-cache": "Semantic ONNX model weights (FP32/INT8) - Semantic workstream must retire before re-run (PR #131 C-1 class)",
+   "phase06-semantic-model-fp32.yml:fp32:ort-static-out": "BUILT static ONNX Runtime (historical semantic runtime) - Semantic workstream must retire before re-run",
+   "phase06-semantic-model-fp32.yml:fp32:model-cache": "Semantic ONNX model weights (FP32/INT8) - Semantic workstream must retire before re-run (PR #131 C-1 class)",
+   "phase06-semantic-model-fp32.yml:ortrebuild:ort-static-out": "BUILT static ONNX Runtime (historical semantic runtime) - Semantic workstream must retire before re-run",
+   "phase06-semantic-model-ortstatic.yml:ortstatic:ort-static-out": "BUILT static ONNX Runtime (historical semantic runtime) - Semantic workstream must retire before re-run",
+   "phase06-semantic-model-ortstatic.yml:ortstatic:model-cache": "Semantic ONNX model weights (FP32/INT8) - Semantic workstream must retire before re-run (PR #131 C-1 class)",
+   "phase06-semantic-model-runtime.yml:windows:model-cache": "Semantic ONNX model weights (FP32/INT8) - Semantic workstream must retire before re-run (PR #131 C-1 class)",
+   "phase06-semantic-model.yml:convert:model-cache": "Semantic ONNX model weights (FP32/INT8) - Semantic workstream must retire before re-run (PR #131 C-1 class)",
+   "phase06-semantic-validation.yml:refs:model-cache": "Semantic ONNX model weights (FP32/INT8) - Semantic workstream must retire before re-run (PR #131 C-1 class)",
+   "phase06-semantic-validation.yml:windows:model-cache": "Semantic ONNX model weights (FP32/INT8) - Semantic workstream must retire before re-run (PR #131 C-1 class)",
+   "phase06-semantic.yml:convert:model-cache": "Semantic ONNX model weights (FP32/INT8) - Semantic workstream must retire before re-run (PR #131 C-1 class)",
+   "phase06-semantic.yml:windows:model-cache": "Semantic ONNX model weights (FP32/INT8) - Semantic workstream must retire before re-run (PR #131 C-1 class)",
+   "phase06-subtitle.yml:windows-x64:textdeps": "third-party text-shaping dependency build (FriBidi/HarfBuzz; toolchain class)"
+  },
+  "key_prefixes_reported": {
+   "asr-models-": "ASR upstream weights (G11 class; owner decision pending)",
+   "fleurs-": "public dataset fixtures",
+   "bb-sub-textdeps-": "third-party text deps",
+   "ffref-": "upstream reference FFmpeg",
+   "asr-fx-": "public FLEURS fixtures (ASR bench)"
+  }
  }
 }

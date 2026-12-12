@@ -47,7 +47,9 @@ MODEL_PINS = {"189cd1a588b9c7c18bb564a51638d0a5c65646d6d3aa4342a75e3eee89e3f6c2"
 WEIGHT_EXT = (".onnx", ".ort", ".safetensors", ".pt", ".pth", ".gguf", ".ckpt")
 # the only cache contents allowed anywhere: toolchain and dependency mirrors, never packages, kits or models
 CACHE_PATH_ALLOW = ["msys2-pkg-cache", "deps-cache", "~/.cargo/registry", "~/.cargo/git", "~/.cache/pip", "~/.npm", "~/.rustup", "target"]
-CACHE_KEY_ALLOW = [r"^msys2-ucrt64-", r"^bb-deps-", r"^bb-deps-linux-", r"^cargo-", r"^pip-", r"^npm-", r"^setup-python-", r"^node-cache-", r"^go-", r"^rustup-"]
+# keys that may never exist (restricted package recoveries, FP32/semantic weights, built semantic runtimes): FAIL even if registered
+CACHE_KEY_DENY = [r"^sem-fp32", r"^ffmpeg-min-", r"^sem-model-f2", r"^av-sem-onnx", r"^sem-onnx", r"^ort-static-", r"fp32", r"relpkg", r"restricted"]
+CACHE_KEY_ALLOW = [r"^msys2-pkgs-", r"^msys2-ucrt64-", r"^bb-deps-", r"^bb-deps-linux-", r"^cargo-", r"^pip-", r"^npm-", r"^setup-python-", r"^node-cache-", r"^go-", r"^rustup-"]
 DENY_TOKENS = ["relpkg", "rtsrc", "rtkit", "dist/canon", "dist/kit", "dist/rt", "dist/fake", "issued/", ".onnx", "weights", "/model"]
 
 
@@ -86,10 +88,20 @@ def _paths(v):
     return [x.strip() for x in str(v or "").replace(",", "\n").splitlines() if x.strip() and not x.strip().startswith("#")]
 
 
+REG = {}
+
+
+def _register():
+    p = os.path.join(HERE, "artifact_custody.v1.json")
+    return json.load(open(p, encoding="utf-8")).get("legacy_cache_register", {}) if os.path.exists(p) else {}
+
+
 def workflow_storage_findings(wdir):
     """I04: caches may hold toolchain/dependency mirrors only; artifacts and caches may never name restricted staging
     dirs (Draft Release recoveries) or model weights. Applies to every workflow in the tree."""
     bad = []
+    global REG
+    REG = _register()
     for f in sorted(os.listdir(wdir)):
         if not f.endswith((".yml", ".yaml")):
             continue
@@ -99,9 +111,17 @@ def workflow_storage_findings(wdir):
             for s in j.get("steps", []) or []:
                 u = str(s.get("uses", "")); w = s.get("with") or {}
                 if u.startswith("actions/cache"):
+                    key = str(w.get("key", ""))
+                    denied = any(re.search(d, key) for d in CACHE_KEY_DENY)
                     for p in _paths(w.get("path")):
-                        if not any(p == a or p.startswith(a + "/") for a in CACHE_PATH_ALLOW):
-                            bad.append(f"{f}:{jn} caches '{p}' (outside the toolchain/dependency allowlist)")
+                        if any(p == a or p.startswith(a + "/") for a in CACHE_PATH_ALLOW):
+                            continue
+                        ref = f"{f}:{jn}:{p}"
+                        if ref in REG.get("workflow_paths", {}):
+                            tag = "BLOCKER (FP32/semantic weights or built runtime; never re-run as is)" if denied else "REPORT"
+                            print(f"{tag} registered legacy cache {ref} key '{key}': {REG['workflow_paths'][ref]}")
+                        else:
+                            bad.append(f"{f}:{jn} caches '{p}' (outside the toolchain/dependency allowlist and not in the legacy register)")
                 if u.startswith("actions/cache") or u.startswith("actions/upload-artifact"):
                     for p in _paths(w.get("path")):
                         if p.startswith("!"):
@@ -129,6 +149,8 @@ def _api(url, token, raw=False):
 
 
 def cmd_audit(ledger_path):
+    global REG
+    REG = _register()
     tok = os.environ.get("GH_TOKEN", "")
     L = json.load(open(ledger_path, encoding="utf-8"))
     repo = L["repository"]; A = f"https://api.github.com/repos/{repo}"
@@ -168,10 +190,13 @@ def cmd_audit(ledger_path):
             bad.append(f"cache list HTTP {st}"); break
         for c in r["actions_caches"]:
             ids.add(c["id"])
+            deny = any(re.search(k, c["key"]) for k in CACHE_KEY_DENY)
             ok = any(re.match(k, c["key"]) for k in CACHE_KEY_ALLOW)
-            print(f"cache {c['id']} {c['key']} {c['ref']} {c['size_in_bytes']} B -> {'allowlisted' if ok else 'NOT ALLOWLISTED'}")
-            if not ok:
-                bad.append(f"cache {c['id']} key '{c['key']}' ({c['ref']}) outside the toolchain/dependency allowlist")
+            rep = [v for k, v in REG.get("key_prefixes_reported", {}).items() if c["key"].startswith(k)]
+            verdict = "DENIED" if deny else ("allowlisted" if ok else (f"REPORTED ({rep[0]})" if rep else "NOT ALLOWLISTED"))
+            print(f"cache {c['id']} {c['key']} {c['ref']} {c['size_in_bytes']} B -> {verdict}")
+            if deny or not (ok or rep):
+                bad.append(f"cache {c['id']} key '{c['key']}' ({c['ref']}) -> {verdict}")
         if len(r["actions_caches"]) < 100:
             break
         page += 1

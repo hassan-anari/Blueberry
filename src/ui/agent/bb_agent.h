@@ -437,6 +437,26 @@ typedef void (*bb_agent_owner_gone_fn)(void *user, bb_agent *a);
 void bb_agent_raw_owner(bb_agent *a, void *user, bb_agent_owner_gone_fn gone);
 int bb_agent_raw_release(bb_agent *a, void *user, int notify);
 
+/* ---------------------------------------------------------------- PH04-AG-DRAFT-PERSIST (durable local recovery) */
+/* One account's recoverable state (drafts, scope-less draft, Not-sent / Not-confirmed records with their exact origin,
+ * uncertain-create identities, and the current account's work in flight as it would settle now) as JSON
+ * blueberry.agent.recovery.v1. No credential, token or secret is part of it. The model does no I/O: the owner stores it
+ * device-locally (bb_agent_recovery.h). Returns a malloc'd string (caller frees) or NULL (out of memory). */
+char *bb_agent_recovery_export(bb_agent *a, const char *account_id, size_t *out_len);
+typedef struct bb_ag_recovery_stats { int drafts, records, create_keys, kept, rejected; } bb_ag_recovery_stats;
+/* Restores into the CURRENT account only: BBF_E_FORBIDDEN when account_id is not the current account or the state names
+ * another account; BBF_E_FORMAT when it is not a v1 state (nothing restored). An invalid entry is skipped (rejected);
+ * an identity this process already holds keeps its in-memory value (kept). Drafts obey the BB_AG_DRAFTS policy. Nothing
+ * is sent: records are shown only in their origin and reconciled by client id; a create identity is reused only by the
+ * user's next send in that workspace + brand. */
+int bb_agent_recovery_import(bb_agent *a, const char *account_id, const char *json, size_t n, bb_ag_recovery_stats *st);
+/* durability hook: fn(user, urgent) after durable state changed; urgent = 1 before a send, edit or conversation create is
+ * submitted (write-ahead) and when a retained record changes: the owner writes synchronously. Drafts typed into the
+ * buffer of bb_agent_draft() change without a call: the owner compares exports (bb_agent_recovery_gen helps). */
+void bb_agent_set_durable_fn(bb_agent *a, void (*fn)(void *user, int urgent), void *user);
+unsigned bb_agent_recovery_gen(const bb_agent *a);
+const char *bb_agent_account(const bb_agent *a);   /* the current account ("" none) */
+
 /* test hooks (never called by the product) */
 void bb_agent_test_inject_frame(bb_agent *a, const bbf_api_event *ev);
 

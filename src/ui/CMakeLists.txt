@@ -51,12 +51,15 @@ add_custom_command(
   DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/tools/bb_help_embed.py ${CMAKE_SOURCE_DIR}/assets/help/core.v1.json
   COMMENT "PH04-AB-M1: embedding the help index"
   VERBATIM)
-add_library(bb_agent STATIC ${BB_UI_GEN_DIR}/bb_help_core.c agent/bb_agent.c agent/bb_agent_model.c agent/bb_agent_jcs.c agent/bb_bridge.c agent/bb_bridge_ws.c agent/bb_bridge_ctl.c agent/bb_agent_host.c)
+add_library(bb_agent STATIC ${BB_UI_GEN_DIR}/bb_help_core.c agent/bb_agent.c agent/bb_agent_model.c agent/bb_agent_jcs.c agent/bb_bridge.c agent/bb_bridge_ws.c agent/bb_bridge_ctl.c agent/bb_agent_host.c agent/bb_agent_recovery.c)
 target_include_directories(bb_agent PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/agent)
 # the ledger adapter uses the existing workspace store (bbf_ws_setting_*, bbf_tx_*): bb_storage (stub or real)
 target_link_libraries(bb_agent PUBLIC bbf_api bbf_json_internal bb_storage bbf_core bbf_platform)
 if(NOT WIN32)
   target_link_libraries(bb_agent PUBLIC m)
+else()
+  # PH04-AG-DRAFT-PERSIST: device-local Agent recovery is protected with DPAPI (CryptProtectData), current user only
+  target_link_libraries(bb_agent PUBLIC crypt32)
 endif()
 bb_target_defaults(bb_agent)
 

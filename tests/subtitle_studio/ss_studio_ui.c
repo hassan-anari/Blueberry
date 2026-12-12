@@ -574,6 +574,16 @@ int main(int argc, char **argv) {
         tk_frames(g_sh, 3);
         STEP("U022e.failed_import_reason_shown_localized", found("ss.import_failed") && found(d->import_reason_key), "%s", d->import_reason_key);
         snap("SS03b_import-rolled-back_en-dark_1600x1000"); }
+    /* ---- PH06-SEM-ACT02 (B1): the Optional card's state row is its own accessibility node and never absorbs the Import
+     * card. Run 49035165554: the row was annotated with id 0 (cui last_id = the Import card box closed just before), so
+     * the tree folded the Import card into one TEXT node named after the model and U023 found no "Import sample
+     * transcript". Both nodes are located and their rects logged (SS_DEBUG dumps the whole tree). */
+    {   const cui_a11y_tree *t = cui_a11y_tree_get(tk_ui(g_sh)); int i, mi = -1, ii = tk_find(g_sh, bb_t(g_sh, "ss.import_sample"), NULL);
+        for (i = 0; t && i < t->count; i++) if (t->nodes[i].name && !strcmp(t->nodes[i].name, bb_t(g_sh, "ss.model_title"))) { mi = i; break; }
+        if (getenv("SS_DEBUG")) dump_tree("U022f");
+        if (mi >= 0) logf_("INFO U022f model row node %d rect %.0f,%.0f %.0fx%.0f; import sample node %d\n", mi, t->nodes[mi].rect.x, t->nodes[mi].rect.y, t->nodes[mi].rect.w, t->nodes[mi].rect.h, ii);
+        STEP("U022f.optional_state_row_own_node_import_controls_reachable", mi >= 0 && ii >= 0 && ii != mi && t->nodes[mi].rect.h < 60,
+             "model row node %d h %.0f, import sample node %d", mi, mi >= 0 ? t->nodes[mi].rect.h : -1.0f, ii); }
     /* ---- SS-01 import a real transcript.v1 fixture (mixed Persian / Latin) through the page's own action */
     STEP("U023.import_sample_clicked", click("ss.import_sample"), "");
     settle(120);
@@ -606,8 +616,15 @@ int main(int argc, char **argv) {
         p0 = d->previews; bb_ss_refresh_catalog(); settle(60);
         {   int ok2 = 0; for (k = 0; k < d->ntpl; k++) ok2 += bb_ss_tpl_preview_status(k) == BBF_OK && bb_ss_tpl_preview(k);
             STEP("U029b.template_sample_frames_cached_by_identity", ok2 == ok && !bb_ss_pending(), "%d of %d previews %u->%u", ok2, ok, p0, d->previews); } }
-    STEP("U028.mixed_direction_rtl_transcript_in_ltr_ui", !bb_rtl(g_sh) && d->rtl && d->cue[0].rtl, "ui rtl %d transcript rtl %d", bb_rtl(g_sh), d->rtl);
+    STEP("U028.mixed_direction_rtl_transcript_in_ltr_ui", !bb_rtl(g_sh) && d->rtl && d->ncues > 0 && d->cue[0].rtl, "ui rtl %d transcript rtl %d", bb_rtl(g_sh), d->rtl);
 
+    /* PH06-SEM-ACT02 (B1): every case below edits the project imported by U023/U024. Without it (run 49035165554) the
+     * suite read d->w[2] of an empty document and ended in an ASan SEGV that hid the real failure; it now stops with
+     * the failure already recorded (U024 FAIL) and this explicit FAIL, never a pass. */
+    if (d->state != BB_SS_READY || d->nwords < 3 || !d->w || d->ncues < 1 || !d->cue) {
+        STEP("U029z.imported_project_required_by_the_remaining_cases", 0, "state %d words %d cues %d: stopping, nothing below can run", d->state, d->nwords, d->ncues);
+        return CHECK_DONE("ss_studio_ui");
+    }
     /* ---- SS-01 text edit through the word inspector keeps the word id and re-runs Rules */
     {   int i = 2; char wid[16], newt[64]; unsigned c0 = d->composes; cJSON *dc;
         bbf_strlcpy(wid, d->w[i].id, sizeof wid);

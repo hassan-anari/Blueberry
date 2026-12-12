@@ -55,6 +55,22 @@ static FILE *g_log;
 static bb_shell *g_sh;
 static bb_ui_state g_st;
 static bbf_pkgmgr *g_pm;
+/* SS-INT-1 discriminating control: another thread owns the package manager (as a preview render or catalog read does
+ * while it takes its template-pack lease). Package-private owner calls, test fixture only (as bb_stg_policy.h above). */
+int pkg_owner_enter_wait(bbf_pkgmgr *pm, bbf_error *err);
+void pkg_owner_leave(bbf_pkgmgr *pm);
+static struct { bbf_mutex *mu; bbf_cond *cv; int held, release; } g_hold;
+static void hold_owner(void *arg) {
+    bbf_error e; int st;
+    memset(&e, 0, sizeof e);
+    st = pkg_owner_enter_wait((bbf_pkgmgr *)arg, &e);
+    bbf_mutex_lock(g_hold.mu);
+    g_hold.held = st == BBF_OK ? 1 : -1;
+    bbf_cond_broadcast(g_hold.cv);
+    while (!g_hold.release) bbf_cond_wait(g_hold.cv, g_hold.mu, 1000);
+    bbf_mutex_unlock(g_hold.mu);
+    if (st == BBF_OK) pkg_owner_leave((bbf_pkgmgr *)arg);
+}
 
 static void logf_(const char *fmt, ...) {
     va_list ap; va_start(ap, fmt); vprintf(fmt, ap); va_end(ap);
@@ -1328,6 +1344,28 @@ int main(int argc, char **argv) {
             bb_ss_apply_word(4, d->w[4].text, a, b); settle(60);
             bb_ss_select(4); tk_frames(g_sh, 4);
             STEP("U185.user_timing_edit_marked_as_edited", d->w[4].timing_edited && d->timing_edited == 1 && found("ss.timing_edited"), "edited %d", d->timing_edited);
+            {   /* SS-INT-1: a save while another thread owns the package manager is BUSY (the template is not verified now),
+                 * never "template missing"; nothing is written, the pin state and the edit are kept. Before the fix this
+                 * case reported BBF_E_NOT_FOUND ss.reason.template_missing and set the pin state to NOT_FOUND. */
+                bbf_thread *th; int sv, pin0 = d->pin_state, held;
+                settle(60);   /* the preview the selection queued has finished: the owner below is the only one */
+                g_hold.mu = bbf_mutex_new(); g_hold.cv = bbf_cond_new(); g_hold.held = 0; g_hold.release = 0;
+                th = bbf_thread_start(hold_owner, g_pm);
+                bbf_mutex_lock(g_hold.mu);
+                while (th && !g_hold.held) bbf_cond_wait(g_hold.cv, g_hold.mu, 1000);
+                held = g_hold.held;
+                bbf_mutex_unlock(g_hold.mu);
+                footprint(ws, f0);
+                sv = bb_ss_save();
+                footprint(ws, f1);
+                STEP("U185c.save_while_packages_busy_refused_busy_not_template_missing_nothing_written",
+                     held == 1 && sv == BBF_E_BUSY && !strcmp(d->save_reason_key, "ss.reason.packages_busy") && d->pin_state == pin0 &&
+                     d->pin_state != BB_PIN_NOT_FOUND && d->dirty && d->w[4].timing_edited && same_footprint(f0, f1),
+                     "held %d save %s reason %s pin %d->%d dirty %d footprint %d", held, bbf_status_name(sv), d->save_reason_key, pin0,
+                     d->pin_state, d->dirty, same_footprint(f0, f1));
+                bbf_mutex_lock(g_hold.mu); g_hold.release = 1; bbf_cond_broadcast(g_hold.cv); bbf_mutex_unlock(g_hold.mu);
+                if (th) bbf_thread_join(th);
+                bbf_cond_free(g_hold.cv); bbf_mutex_free(g_hold.mu); }
             {   int sv = bb_ss_save(); settle(30);
                 if (sv != BBF_OK) logf_("INFO U186 save %s reason %s err %s stage %s pins %s\n", bbf_status_name(sv), d->save_reason_key, d->err, d->content_stage, bbf_status_name(d->pins_status));
                 STEP("U185b.edited_project_saved", sv == BBF_OK, "save %s reason %s", bbf_status_name(sv), d->save_reason_key); }

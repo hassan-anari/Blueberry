@@ -8,7 +8,8 @@ Checkpoints (all remote-verified):
 - `6cabdf88` forward-integrate promoted `phase03/integration` `3e6a2517` (clean merge).
 - `69df5c16` single-writer ownership, recovery session, write-ahead status gating, EN/FA banner, InitOnce DPAPI.
 - `a078b228` permanent negative controls `tools/agent/recovery_negctl.py` (14 mutants) gated in phase04-m1-r01.
-- this commit: executable candidate marker (code identical to `a078b228`).
+- `1e30fc78` first I02 candidate: all gates green except phase04-m1-r01 Linux connected Agent UI E2E (run 48970917371): on Linux (no protector by design) the shell showed recovery unavailable and blocked every send.
+- this commit: D-7 (recovery offered only where the platform has protected storage by design; Windows DPAPI failing at run time still blocks) — executable candidate.
 
 Local (Linux aarch64, gcc 14.2, Debug, asserts, fault injection, -Werror): `test_agent_recovery` 481/0 plain and
 ASan+UBSan+LSan; `test_ui_agent_recovery` 44/0 plain and ASan; Agent suites unchanged counts; negctl 14/14 detected,

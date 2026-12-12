@@ -150,8 +150,10 @@ static int dpapi_unprotect(void *u, const char *acc, const unsigned char *in, si
 }
 static const bb_agrec_protector k_dpapi = { "dpapi", NULL, dpapi_protect, dpapi_unprotect };
 const bb_agrec_protector *bb_agrec_platform_protector(void) { return dpapi_resolve() ? &k_dpapi : NULL; }
+int bb_agrec_platform_supported(void) { return 1; }
 #else
 const bb_agrec_protector *bb_agrec_platform_protector(void) { return NULL; }
+int bb_agrec_platform_supported(void) { return 0; }
 #endif
 
 /* TEST ONLY: "TST1" + bytes XOR a SHA-256 keystream of the account. Reversible by anyone: no confidentiality. It binds

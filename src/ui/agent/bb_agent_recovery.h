@@ -63,6 +63,9 @@ typedef struct bb_agrec bb_agrec;
 
 /* the platform protector (Windows DPAPI), or NULL where none exists */
 const bb_agrec_protector *bb_agrec_platform_protector(void);
+/* 1 where the platform has protected storage by design (Windows: DPAPI, even when it fails to load at run time, which
+ * is then "recovery unavailable"); 0 where it has none (recovery is not offered there: I02 D-7) */
+int bb_agrec_platform_supported(void);
 /* LABELLED test protector: reversible, account-bound, NO confidentiality. Tests only. */
 const bb_agrec_protector *bb_agrec_test_protector(void);
 

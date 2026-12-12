@@ -300,7 +300,10 @@ static void host_bind(bb_shell *sh, bb_agent_view *v) {
     }
     if (bb_agent_host_generation() != v->host_gen) { v->host_gen = bb_agent_host_generation(); v->wake_registered = 0; }
     if (!v->wake_registered && h->set_wakeup) { h->set_wakeup(h->user, ag_ui_wake, sh->app); v->wake_registered = 1; }
-    if (!v->rec && h->recovery_dir && h->recovery_dir[0]) rec_attach(v, h->recovery_dir, NULL);   /* PH04-AG-DRAFT-PERSIST */
+    /* PH04-AG-DRAFT-PERSIST. I02 D-7: recovery is offered only where the platform has protected storage by design
+     * (Windows DPAPI). There, DPAPI failing at run time is "recovery unavailable" and blocks submission. A host with no
+     * protector at all (Linux / macOS engineering builds) offers no recovery and claims none: memory only, as I01. */
+    if (!v->rec && h->recovery_dir && h->recovery_dir[0] && bb_agrec_platform_supported()) rec_attach(v, h->recovery_dir, NULL);
     if (h->pump) h->pump(h->user);   /* main thread: routes Agent events by request id, advances the composition */
     g_ag_wake_pending = 0;
     signed_in = h->identity && h->identity(h->user, acc, dev);

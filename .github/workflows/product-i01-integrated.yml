@@ -308,13 +308,36 @@ jobs:
           cp live/root/product_live.json evidence/ 2>/dev/null || true
           echo "product_live_exit=$rc pass=$(grep -c '^CASE .* PASS' evidence/product_live.txt) fail=$(grep -c '^CASE .* FAIL' evidence/product_live.txt)" | tee evidence/product_live_summary.txt
           grep -E "^CASE .* FAIL|^FAIL |^NOTE " evidence/product_live.txt | cut -c1-900 | head -10 | sed "s/^/::error::/" || true
-          grep -E "^(CASE .* PASS|IDENTITY)" evidence/product_live.txt | cut -c1-900 | head -40 | sed "s/^/::notice::/" || true
           test $rc -eq 0
           grep -qE "^PASS test_ui_product_live: [0-9]+ passed, 0 failed" evidence/product_live.txt
           ! grep -q "^CASE .* FAIL" evidence/product_live.txt
           for c in L01 L02 L03a L03b L03c L04 L05a L05b L05c L05d L06a L06b L06d L06e L06f L06g L06h L06i L06k L06l L06m L06n L07a L07b L07c; do
             grep -qE "^CASE $c\.[A-Za-z0-9_]+ PASS" evidence/product_live.txt || { echo "::error::case $c missing"; exit 1; }
           done
+      - name: "I02 evidence: live cases 1-10 as annotations (readable without the artifact)"
+        if: always()
+        run: |
+          grep -E "^CASE " evidence/product_live.txt 2>/dev/null | cut -c1-420 | sed -n '1,10p' | sed "s/^/::notice::/" || true
+      - name: "I02 evidence: live cases 11-20 as annotations (readable without the artifact)"
+        if: always()
+        run: |
+          grep -E "^CASE " evidence/product_live.txt 2>/dev/null | cut -c1-420 | sed -n '11,20p' | sed "s/^/::notice::/" || true
+      - name: "I02 evidence: live cases 21-30 as annotations (readable without the artifact)"
+        if: always()
+        run: |
+          grep -E "^CASE " evidence/product_live.txt 2>/dev/null | cut -c1-420 | sed -n '21,30p' | sed "s/^/::notice::/" || true
+      - name: "I02 evidence: live cases 31-40 as annotations (readable without the artifact)"
+        if: always()
+        run: |
+          grep -E "^CASE " evidence/product_live.txt 2>/dev/null | cut -c1-420 | sed -n '31,40p' | sed "s/^/::notice::/" || true
+      - name: "I02 evidence: stored identities of the live run as annotations"
+        if: always()
+        run: |
+          grep -E "^IDENTITY " evidence/product_live.txt 2>/dev/null | head -10 | sed "s/^/::notice::/" || true
+      - name: "I02 evidence: stored identities 11-20"
+        if: always()
+        run: |
+          grep -E "^IDENTITY " evidence/product_live.txt 2>/dev/null | sed -n '11,20p' | sed "s/^/::notice::/" || true
       - name: Package the engineering build (exe + licences + SHA256SUMS only)
         if: steps.suite.outcome == 'success' && steps.smoke.outcome == 'success'
         run: |

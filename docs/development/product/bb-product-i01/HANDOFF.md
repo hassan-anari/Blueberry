@@ -97,7 +97,73 @@ On the first gated head `d7ffd5a6`:
 
 Long-transcript editing (gated), production activation / signing / release / main, PLAN-03, W-5 linked approval,
 Publish (Phase 07), DIR-01/02/04/05 (not in the build; Director tabs other than Scene editor stay not implemented),
-G-OWNER physical GUI test, live-engine product walk of the integrated build.
+G-OWNER physical GUI test. (The live-engine product walk is closed by I02, §7.)
+
+## 7. BB-PRODUCT-I02 — QA01-F1 / QA01-R1 closure checkpoint (2026-12-12)
+
+Ticket BB-PRODUCT-I02 over the accepted executable `468e377e` (QA01 verdict ACCEPTED, PR #127 comment 7647490713).
+Nothing promoted, merged, issued, signed or activated; no contract, schema, engine, package pin or `65a7bc2b` change.
+
+**QA01-F1 closed** (`src/ui/bb_shell_subtitle.c`, one i18n key `ss.ctx.other_open` EN/FA). With `?cnt=X` the Subtitle
+Studio / Export tabs (SUB-02 / SUB-04) never show a project bound to another item, as Director's origin mode:
+- the origin is resolved before the route opens anything; a deleted, unknown, other-brand or invalid origin stops the
+  page on every tab (context bar only: no project opened, listed or shown);
+- a clean, stored project of another item left open is closed (`bb_ss_close`, nothing lost); one with unsaved changes is
+  stated (`ss.ctx.other_open`) and not shown, and is kept: never discarded (it is saved or closed from the standalone page);
+- a `?cnt` route naming another item's project (restart, Back, link) is refused: the stored project is opened read-only to
+  learn its binding and closed at once (`ss.ctx.other_project`); the tabs never put another item's project into a `?cnt`
+  route; the header actions (Save, Undo, Export ...) are hidden while it is not shown;
+- a file import started from `SUB-01?cnt=X` (it creates its own item) opens on the standalone route, not under X;
+- standalone navigation (no `?cnt`) is unchanged by construction (every new branch requires `?cnt`); restart reopens the
+  item's own project on `SUB-02/<p>?cnt=X`; *Back to content* unchanged.
+Regression: `test_ui_product_nav` **N09** (headless, all four configurations: non-live origins on SUB-02/SUB-04 stop the
+page, live and standalone unchanged, restart round trip) and the live cases L06d–L06o below.
+
+**QA01-R1 closed** (`tests/ui/test_ui_product_live.c`, `tests/ui/product_live_targets.cmake`, workflow
+`product-i01-integrated.yml` jobs `live-kits` + `windows-x64`). The shipped shell (integrated configuration, headless) on the
+real package manager / trust gate / native host / jobs / workspace storage of a Windows x64 runner, with the ACCEPTED
+identities installed by each module's own path and recovered by the existing mechanisms (never rebuilt or reissued):
+bb.director 0.8.2 + packs 1.0.1 = designated bytes of run 48769611455 (CANON_SUMS verified); bb.subtitle 1.1.0 +
+bb.tpl.core 1.0.0 + font.base 1.0.0 = preservation artifact 16431312166 / inner 16424446582 (package, manifest and DLL
+digests verified); runtime.ffmpeg-min 8.1.4-bb.4 + module.media 1.1.1 + module.asr 1.1.0 = preservation bundle inner
+16423014801 / 16425675775 (`recover_from_bundle.py`). Every case checks stored records:
+
+| Case | Path (ticket B) | Stored evidence checked |
+|---|---|---|
+| L01 | 1 PLAN-04 -> Director exact UUID | route `cnt` and DIR-03 content key = X; resolver LIVE X; newest item absent |
+| L02 | 2 scene creation bound to X | saved `document` (doc_kind director_scene) `data.content_id` = `body.content_id` = X; content items unchanged; scenes of X +1 |
+| L03a-c | 3 refusal of another item's scene | `bb_ds_open_scene_of(scene of Y, X)` = VERIFY; route naming it stated, nothing opened; clean Y scene closed under X |
+| L04 | 4 Media import into X | registry asset `content_id` = X, `sha256` = the file's; Media record bound to X; content items unchanged |
+| L05a-e | 5 deleted / other brand / unknown target | Media import job refused (STATE / FORBIDDEN / NOT_FOUND), nothing registered, no content item; Director creation refused, no scene document |
+| L06a-o | 6 Subtitle filtering on persisted projects + F1 | project `data.content_id` per item; SUB-01?cnt lists only that item's projects; F1 clean / dirty / route / Export / non-live / standalone / restart cases; dirty edits saved afterwards (rev +1) |
+| L07a-c | 7 Back to the exact origin | Director, Media, Subtitle -> `work/content/<X>` |
+
+### 7.1 Gates on the F1/R1 code head `a81488ce60f31fa3a2cc2281f2fe98a6f11764ab`
+
+| Workflow | Run | Result |
+|---|---|---|
+| product-i01-integrated (live-kits, Linux 4 configurations + N09, Windows x64 suites + smoke + **test_ui_product_live**) | 48952272207 | success (attempt 1) |
+| phase03-w05-brand | 48952272218 | success (attempt 1) |
+| contracts-v1 | 48952276458 | success (attempt 1) |
+| server-ci | 48952276480 | success (attempt 1) |
+| phase03-build | 48952276430 | success (attempt 1) |
+| phase03-e2e | 48952276400 | success (attempt 1) |
+| phase03-win-e2e | 48952276394 | success (attempt 1) |
+| qa-phase03-backend-validation | 48952276428 | success (attempt 1) |
+
+Artifacts of 48952272207: Windows evidence `b0c4476c…` (16606839476), Linux evidence `8b5d7388…` (16607612998), kit
+evidence `dbe8090a…` (16607322722), engineering build `blueberry-product-i01-integrated-eng-win64-a81488ce60f3` `e6f8e7ca…`
+(16606774700). The first push `8a581771` failed to build (N09 `snap()` arity, fixed in `a81488ce`).
+Not re-run here: the ten workflow_dispatch-only gates of the I01 table (phase05-director-studio, phase06-ma-i01,
+phase06-subtitle-studio, phase03-cr002-linux, -w01-content, -w03a-calendar, phase04-agent-ui, -m1-r01, -win-agent-e2e,
+qa-phase04-agent-backend-validation): dispatch needs the owner's credentials. They run on the forward-integrated head.
+
+### 7.2 Stop rule (ticket C)
+
+PR #125 is not promoted (open draft, head `d91312a2`; `phase03/integration` still `3c5b00ea`). Per the ticket, F1/R1 are
+recorded here and work stops: no forward integration, no re-test of obsolete baselines. Next, after #125's promotion:
+forward-integrate its promoted head without force (trigger union in `phase03-w05-brand.yml`; #125 already carries the
+`65a7bc2b` crash fix), re-run the applicable gates on that exact combined head, then the I01/I02 promotion record.
 
 ## Checkpoints
 
@@ -109,4 +175,7 @@ G-OWNER physical GUI test, live-engine product walk of the integrated build.
 | 3 | `ce2ca615` | records |
 | 4 | `e2e6e112` | product-i01-integrated on every push |
 | 5 | `d7ffd5a6` | w05-brand trigger on this branch; first gated head (§5.1) |
-| 6 | this commit | self-test fix + records; final gated head (run ids on PR #127) |
+| 6 | `468e377e` | self-test fix + records; accepted executable (QA01 ACCEPTED) |
+| 7 | `8a581771` | I02: QA01-F1 Subtitle scoping + N09, QA01-R1 live suite + workflow (build failed: N09 `snap()`) |
+| 8 | `a81488ce` | I02: N09 fix + failure annotations; F1/R1 code head, gated (§7.1) |
+| 9 | this commit | I02 records + live-case annotations; final gated head (run ids on PR #127) |

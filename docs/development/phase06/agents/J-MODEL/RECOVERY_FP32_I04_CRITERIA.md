@@ -72,3 +72,14 @@ before any measurement step and is recorded with its reason; no result is picked
 ## 7. Explicitly open (not addressed by I04)
 Physical 8 GB RD-A/RD-B measurements (#105 A1–A10), Persian human-quality review (#58, B1), licensing/redistribution
 (C1–C3; commercial distribution review deferred, not approved), production pins/signing/trust (D/E), activation.
+
+## Amendment A1 (appended after the recorded run; staging only, no measurement change)
+Recorded run [48957649165](https://github.com/hassan-anari/Blueberry/actions/runs/48957649165) (attempt 1) completed
+convert, both build legs, the comparison and the fp32 verification; its `stage` job then failed **before any upload**
+because its output directory `assets/` collided with the repository's own `assets/` folder (`IsADirectoryError:
+assets/help`). Nothing was staged. Its Linux-built runtime package also differed from the Windows I1 build only through
+the zip "create system" header byte (Python writes 0 on Windows, 3 elsewhere; same 8 587 311 B). Remedy, without
+rebuilding or re-measuring anything: `phase06-semantic-fp32-recovery-stage.yml` restores the run's exact leg-a and
+leg-b cache entries, requires them to equal the recorded identities, rebuilds the runtime package on Windows (the OS of
+the recorded I1) and requires the recorded I1 package identity, then stages the draft release.
+`make_recovery_runtime_package.py` now pins `create_system = 0` (no effect on Windows output; makes Linux output equal).

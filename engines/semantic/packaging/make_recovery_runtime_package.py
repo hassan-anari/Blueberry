@@ -40,6 +40,7 @@ def zip_payload(files):
             zi = zipfile.ZipInfo(rel, date_time=(2026, 12, 12, 0, 0, 0))
             zi.compress_type = zipfile.ZIP_DEFLATED
             zi.external_attr = 0o644 << 16
+            zi.create_system = 0  # same header bytes on every OS (Python's default is 0 on Windows, 3 elsewhere)
             z.writestr(zi, files[rel])
     return buf.getvalue()
 

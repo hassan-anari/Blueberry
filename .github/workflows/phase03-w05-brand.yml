@@ -16,6 +16,7 @@ on:
     # PH05-DS-INT03: also head-exact on the final Native 1.6.0 + Director candidate (Planning + Brand forward-integrated)
     # BB-PRODUCT-I01: also head-exact on the integrated navigation candidate (trigger only); PH06-MS-INT02 branch kept from #125
     # BB-UX03-INT02: also head-exact on the final Shared UX integration candidate integration/ux03-final-delta-int02 (trigger only)
+    # BB-PRODUCT-INT04: this line makes the combined Package Distribution + Product Navigation candidate a w05 push (paths filter)
     branches: [phase03/brand-profile-w05, integration/brand-profile-int01, integration/brand-profile-int02-targeted, integration/plan-brand-int01, phase05/director-admission-candidate, ph06-ms-int02-media-subtitle, bb-product-i01-integrated-navigation, integration/ux03-final-delta-int02]
     paths:
       - "src/**"

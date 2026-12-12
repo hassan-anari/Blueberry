@@ -31,7 +31,9 @@ The same review found three more downstream copies of the same class in that wor
 - **No persisted credentials.** Every checkout in the privileged workflows uses `persist-credentials: false`, so `.git/config` holds no token.
 - **No credentials in products.** The application, manifests, packages, deliverable and release assets hold no credential. Acquisition stays owner-side; see section 5.
 
-## 4. Retained plaintext package artifacts (historical; nothing deleted)
+## 4. Retained plaintext package artifacts (I03 inventory)
+
+> **PH09-PKG-I04 (D-CLEAN executed 2026-12-12):** 13 of these 19 are deleted; 16514246940, 16514311812 and 16456518930 are BLOCKED by run-id consumers until PR #130 promotion; 16429669848, 16438076294 and 16431312166 are retained as irreplaceable. A further 39 restricted-only copies were deleted and 159 are retained. Ledger: `packaging/distribution/artifact_custody.v1.json`; record: [I04_CUSTODY_CLOSURE.md](I04_CUSTODY_CLOSURE.md). Caches are now covered too (section 4 of that file).
 **Method.** I downloaded each artifact created by the PH09 preservation and recovery workflows and by the two I02 Director gate runs, plus the accepted source artifacts. I scanned every file, including members of nested zips, against the restricted asset digests. Expiry times are GitHub's.
 
 | Artifact ID | Name | Role | Restricted content | Expires |

@@ -1,5 +1,23 @@
 # PH09 package distribution: HANDOFF
 
+**PH09-PKG-I04 status: READY-FOR-FINAL-RESTRICTED-PACKAGE-PROMOTION** (2026-12-12, +03:30). Record: [I04_CUSTODY_CLOSURE.md](I04_CUSTODY_CLOSURE.md).
+
+## I04 checkpoint and verification
+- **Final executable/workflow checkpoint:** `de05a8835ed92214634b9fb0079498ff406ca4a4` (first I04 checkpoint `95e69400`: release-only Director recovery, produce mode fails closed, Semantic adoption, storage checks, custody ledger; `de05a883`: cache ratchet and final ledger). Later commits are records only.
+- D-CLEAN executed: 52 artifacts deleted (13 of the 19 + 39 bounded-inventory copies), 6 of the 19 retained/blocked, 159 other restricted-bearing artifacts retained (ledger `packaging/distribution/artifact_custody.v1.json`). C-1 caches 12012081031, 12011506507, 12010710666 deleted and absent.
+- Semantic: `runtime.semantic-ort` 1.32.0-bb.1 adopted byte-for-byte into `pkg/runtime.semantic-ort/v1.32.0-bb.1` (draft 479430840); authoritative plugin `2b90e559ed365f42…1b00` (the brief's `…ed365e42…` is refused). Not D4, not activation.
+
+| Run | What | Result |
+|---|---|---|
+| **48973941499** | ph09-pkg-release-access @ harness of `de05a883` | **success, 4/4 jobs.** Anonymous and read-only: 17/17 drafts hidden; push: 17/17 visible. VERIFY-ALL 17 drafts / 88 assets. Media drill (tampered and wrong-digest REFUSED), Director drill, FP32 evidence text-only, **Semantic runtime recovered from 479430840: digests, members, TEST signature valid, tampered manifest REFUSED, no weights.** Workflow check PASS (legacy caches reported). **custody-audit PASS**: 52 deleted artifacts 404, 35 artifacts created after the cutoff scanned clean, all caches allowlisted or reported, C-1 caches ABSENT |
+| 48973941567 | ph09-pkg-preserve @ same harness | success (media bundle drill, FP32 evidence; Director job removed) |
+| **48973924089** | phase05-director-studio @ `de05a883` (dispatch) | **success, all 6 jobs.** Engine: `RESTRICTED RECOVERY OK (canon,rt)`, artifact fallbacks gone (Draft Release only source), dir_tests 208/0, test_packaging 20/0. Studio: recovery `packs,canon,rt,kit,hist081`, ds_lifecycle 42/0, dir_host_gpu suites 0 failures. Baseline: `canon,hist081`, ds_lifecycle 4/0. All GATE PASS. Linux ASan+UBSan success. **restricted-boundary: 1858 files, 48 restricted digests (now incl. Semantic DLLs and FP32 pin), 0 hits; workflow check PASS.** Artifacts: evidence, engineering deliverable without packages, 350 KB TEST testkit only |
+
+- Reused from I03 unchanged: run 48967828394 acceptance for the executable paths (no engine, Studio or package code changed in I04).
+- Baseline `phase03/integration` moved to `bbbab5af` (UX promotion; no PH09 path touched). Not merged here, not advanced.
+
+---
+
 **PH09-PKG-I03 status: RESTRICTED-PACKAGE-DISTRIBUTION-READY-FOR-PROMOTION** (2026-12-12 15:15 +03:30).
 PH09-PKG-I02 (READY-FOR-SAME-REPOSITORY-PACKAGE-DISTRIBUTION-PROMOTION) is superseded on the access boundary by I03. See [RESTRICTED_BOUNDARY.md](RESTRICTED_BOUNDARY.md).
 

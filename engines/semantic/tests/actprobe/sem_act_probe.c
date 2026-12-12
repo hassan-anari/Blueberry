@@ -9,7 +9,10 @@
  *                                      (DIST = flat folder recovered from draft 479658993) installed through the
  *                                      activation installer with the 112 B FAKE test model: real runtime acquisition
  *                                      and symbol resolution on first use, truthful ERROR when the real ONNX Runtime
- *                                      rejects the fake model. NEVER FP32 inference acceptance.
+ *                                      rejects the fake model. NEVER FP32 inference acceptance. With RESTART_STATE the
+ *                                      base folder and pid are handed to:
+ *   sem_act_probe real-restart STATE   a separate, genuinely fresh process: the package manager's open-time recovery
+ *                                      finishes the committed removal of the process-lifetime runtime (R30-R33).
  * Fake model fixtures prove routing, identity, lifecycle and refusal only. */
 #if !defined(_WIN32) && !defined(_POSIX_C_SOURCE)
 #define _POSIX_C_SOURCE 200809L
@@ -37,6 +40,13 @@ static void rec(const char *id, const char *title, int ok, const char *fmt, ...)
     printf("%s %-4s %s — %s\n", ok ? "PASS" : "FAIL", id, title, d); fflush(stdout);
     if (ok) g_pass++; else g_fail++;
 }
+#ifdef _WIN32
+#include <process.h>
+#define bbf_getpid_probe() _getpid()
+#else
+#include <unistd.h>
+#define bbf_getpid_probe() getpid()
+#endif
 static double now_s(void) { return (double)bbf_unix_ms() / 1000.0; }
 
 /* ------------------------------------------------------------------ settings (in memory, persisted across "launches") */
@@ -435,7 +445,7 @@ static int run_host(void) {
 
 /* ================================================================== real engineering runtime (Windows) */
 static int copy_file(const char *src, const char *dst) { size_t n; char *d = fx_read(src, &n); int r; if (!d) return BBF_E_IO; r = fx_write(dst, d, n); free(d); return r; }
-static int run_real(const char *dist) {
+static int run_real(const char *dist, const char *state) {
     static const char *const MOD = "bb.test.semhost";
     static const char *const V = "1.32.0-bb.2";
     char m_model[65], err[600], s1[1200], s2[1200]; bbsem_install_plan pl; bbsem_install_pins pins; host_be hb; int r; const char *ext[3] = { ".zip", ".manifest.json", ".manifest.json.sig" };
@@ -464,19 +474,62 @@ static int run_real(const char *dist) {
         rec("R20", "removal while the process still holds the process-lifetime runtime: the model is removed, the runtime removal is refused truthfully (finish after restart); state Not Installed",
             rr == BBF_E_BUSY && !active(pins.model_id) && active(pins.runtime_id) && strstr(err, "restart") && bbsem_act_get_state(a, NULL, 0) == BBSEM_ACT_NOT_INSTALLED, "%s %s", bbf_status_name(rr), err);
         bbsem_act_free(a); }
-    bbf_host_free(g_h); g_h = NULL;   /* "restart": the host releases the process-lifetime runtime lease */
-    {   int rr = bbsem_install_remove(g_pm, NULL, &pins, err, sizeof err);
-        rec("R21", "after the restart the runtime package is removed through the package manager (nothing left installed or leased)",
-            rr == BBF_OK && !active(pins.runtime_id) && bbf_pkg_lease_count(g_pm, pins.runtime_id) == 0, "%s %s", bbf_status_name(rr), err); }
+    /* end of the host's ownership. NOT a restart: the process-lifetime runtime images stay mapped in this process
+     * (bbf_host_interop.c host_interop_free: "images stay mapped until process exit"), only the package-manager lease
+     * is given back. On Windows a mapped DLL cannot be deleted, so the package manager commits the removal (version
+     * unregistered, never selected again) and keeps the files for its own recovery at the next open. */
+    bbf_host_free(g_h); g_h = NULL;
+    {   int rr = bbsem_install_remove(g_pm, NULL, &pins, err, sizeof err); char sd[1200];
+        snprintf(sd, sizeof sd, "%s/packages/store/%s/%s", g_root, pins.runtime_id, pins.runtime_version);
+        rec("R21", "same process after the host is freed: runtime lease released, library still mapped (process lifetime); the removal is committed (not active) and its file deletion is left to the package manager's recovery at the next start - reported truthfully, nothing claimed removed from disk",
+            bbf_pkg_lease_count(g_pm, pins.runtime_id) == 0 && bbf_dl_is_loaded("bb_onnxruntime_mt.dll") && rr == BBF_E_BUSY && !active(pins.runtime_id) && bbf_exists(sd) && strstr(err, "next starts"),
+            "leases %d, mapped %d, %s, active %d, store dir present %d: %s", bbf_pkg_lease_count(g_pm, pins.runtime_id), bbf_dl_is_loaded("bb_onnxruntime_mt.dll"), bbf_status_name(rr), active(pins.runtime_id), bbf_exists(sd), err); }
     bbf_jobs_free(g_js); bbf_pkg_close(g_pm);
+    if (state && *state) {   /* hand-off to the genuine restart: a separate process (sem_act_probe real-restart) */
+        char line[1400]; snprintf(line, sizeof line, "%d\n%s\n", (int)bbf_getpid_probe(), g_base);
+        rec("R22", "restart hand-off written (base folder and this process id) for the fresh-process phase", fx_write(state, line, strlen(line)) == BBF_OK, "%s", state);
+    }
     printf("sem_act_probe real: %d PASS, %d FAIL\n", g_pass, g_fail);
+    return g_fail ? 1 : 0;
+}
+
+/* genuine restart: a NEW process opens the same packages root. bbf_pkg_open runs the package manager's own crash/
+ * pending-removal recovery (pkg_registry.c: a "removing:committed" journal entry is finished, R4), with no host, no
+ * lease and no runtime image mapped. Nothing is removed by the probe itself. */
+static int run_restart(const char *state) {
+    char *d; size_t n; int ppid = 0; char base[700] = "", sd[1200]; bbf_error e; const char *rep; int rr; char err[600];
+    static const char *const RT = "runtime.semantic-ort", *const V = "1.32.0-bb.2";
+    bbf_platform_init(&e);
+    if (!(d = fx_read(state, &n))) { rec("R30", "restart hand-off readable", 0, "%s", state); return 1; }
+    sscanf(d, "%d\n%699[^\n]", &ppid, base); free(d);
+    snprintf(g_base, sizeof g_base, "%s", base); snprintf(g_root, sizeof g_root, "%s/root", g_base);
+    snprintf(sd, sizeof sd, "%s/packages/store/%s/%s", g_root, RT, V);
+    rec("R30", "genuine fresh process: a different process id, and neither runtime library is mapped before anything is opened",
+        ppid > 0 && ppid != (int)bbf_getpid_probe() && !bbf_dl_is_loaded("bb_onnxruntime_mt.dll") && !bbf_dl_is_loaded("bbss_ort.dll"),
+        "previous pid %d, this pid %d, mapped ort %d bbss %d", ppid, (int)bbf_getpid_probe(), bbf_dl_is_loaded("bb_onnxruntime_mt.dll"), bbf_dl_is_loaded("bbss_ort.dll"));
+    rec("R31", "before the open the committed removal is still pending on disk (the previous process could not delete the mapped files)", bbf_exists(sd), "store dir %s", sd);
+    memset(&e, 0, sizeof e);
+    if (!(g_pm = fx_open(g_root, &e))) { rec("R32", "package manager opens on the same root", 0, "%s", e.message); return 1; }
+    rep = bbf_pkg_recovery_report(g_pm);
+    rec("R32", "the package manager's open-time recovery finished the pending removal of runtime.semantic-ort 1.32.0-bb.2 (files deleted, journal retired)",
+        rep && strstr(rep, "completed removal of runtime.semantic-ort@1.32.0-bb.2") && !bbf_exists(sd), "store dir present %d; report: %.600s", bbf_exists(sd), rep ? rep : "(none)");
+    {   bbsem_install_pins pins; memset(&pins, 0, sizeof pins);
+        pins.runtime_id = RT; pins.runtime_version = V; pins.model_id = "bb.semantic.model.fake"; pins.model_version = "1.0.0";
+        rr = bbsem_install_remove(g_pm, NULL, &pins, err, sizeof err);
+        rec("R33", "final state: neither package installed, active or leased; a further removal has nothing to do (BBF_OK, no error)",
+            rr == BBF_OK && !active(RT) && !active(pins.model_id) && bbf_pkg_lease_count(g_pm, RT) == 0 && bbf_pkg_lease_count(g_pm, pins.model_id) == 0 && bbsem_install_status(g_pm, &pins, NULL, 0) != 1,
+            "%s %s", bbf_status_name(rr), err); }
+    bbf_pkg_close(g_pm);
+    bbf_rmtree(g_base);
+    printf("sem_act_probe real-restart: %d PASS, %d FAIL\n", g_pass, g_fail);
     return g_fail ? 1 : 0;
 }
 
 int main(int argc, char **argv) {
     if (argc >= 2 && !strcmp(argv[1], "unit")) return run_unit();
     if (argc >= 2 && !strcmp(argv[1], "host")) return run_host();
-    if (argc >= 3 && !strcmp(argv[1], "real")) return run_real(argv[2]);
-    fprintf(stderr, "usage: sem_act_probe unit | host | real DIST_DIR\n");
+    if (argc >= 3 && !strcmp(argv[1], "real")) return run_real(argv[2], argc >= 4 ? argv[3] : NULL);
+    if (argc >= 3 && !strcmp(argv[1], "real-restart")) return run_restart(argv[2]);
+    fprintf(stderr, "usage: sem_act_probe unit | host | real DIST_DIR [RESTART_STATE] | real-restart RESTART_STATE\n");
     return 2;
 }

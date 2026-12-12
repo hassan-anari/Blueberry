@@ -140,14 +140,17 @@ jobs:
           T=$(cygpath -m "$RUNNER_TEMP")
           ./fb/sem_act_probe.exe unit > ev/act_unit_windows.txt 2>&1; a=$?
           ./fb/sem_act_probe.exe host > ev/act_host_windows.txt 2>&1; b=$?
-          ./fb/sem_act_probe.exe real "$T/semrel" > ev/act_real_windows.txt 2>&1; c=$?
-          cat ev/act_unit_windows.txt ev/act_host_windows.txt ev/act_real_windows.txt
-          echo "exit unit=$a host=$b real=$c" | tee ev/act_exit_windows.txt
+          ./fb/sem_act_probe.exe real "$T/semrel" "$T/semact_restart.txt" > ev/act_real_windows.txt 2>&1; c=$?
+          # genuine restart: the first process has exited; a NEW process opens the same packages root
+          ./fb/sem_act_probe.exe real-restart "$T/semact_restart.txt" > ev/act_restart_windows.txt 2>&1; d=$?
+          cat ev/act_unit_windows.txt ev/act_host_windows.txt ev/act_real_windows.txt ev/act_restart_windows.txt
+          echo "exit unit=$a host=$b real=$c restart=$d" | tee ev/act_exit_windows.txt
           set -e
-          ! grep -q '^FAIL' ev/act_unit_windows.txt ev/act_host_windows.txt ev/act_real_windows.txt
+          ! grep -q '^FAIL' ev/act_unit_windows.txt ev/act_host_windows.txt ev/act_real_windows.txt ev/act_restart_windows.txt
           grep -q 'sem_act_probe unit: 17 PASS, 0 FAIL' ev/act_unit_windows.txt
           grep -q 'sem_act_probe host: .* PASS, 0 FAIL' ev/act_host_windows.txt
-          grep -q 'sem_act_probe real: .* PASS, 0 FAIL' ev/act_real_windows.txt
+          grep -q 'sem_act_probe real: 10 PASS, 0 FAIL' ev/act_real_windows.txt
+          grep -q 'sem_act_probe real-restart: 4 PASS, 0 FAIL' ev/act_restart_windows.txt
       - name: Remove every recovered byte; evidence is text only
         if: always()
         run: |

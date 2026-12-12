@@ -160,8 +160,18 @@ int bbsem_install_remove(bbf_pkgmgr *pm, bbsem_act *act, const bbsem_install_pin
     memset(&e, 0, sizeof e);
     rc = bbf_pkg_remove(pm, p->runtime_id, p->runtime_version, 0, NULL, 0, &e);
     if (act) bbsem_act_refresh(act);
-    if (rc == BBF_E_BUSY)   /* runtime manifest unload_policy "process": the library stays mapped for this process */
-        return fail(err, cap, rc, "the model was removed; the runtime library stays loaded until Blueberry restarts (process-lifetime runtime), remove again after a restart to finish (%s)", e.message);
+    if (rc == BBF_E_BUSY) {
+        /* runtime manifest unload_policy "process". Two truthful outcomes, told apart by the registry, never guessed:
+         *  - still active: this process still holds the runtime lease (a host keeps process-lifetime runtimes leased
+         *    until it is freed): nothing changed for the runtime;
+         *  - no longer active: the package manager committed the removal but could not delete the library files that
+         *    stay mapped in this process (Windows); the committed removal is finished by the package manager's own
+         *    recovery when it next opens (next start), nothing for the user to repeat. */
+        char v[64], d[1024];
+        if (bbf_pkg_active(pm, p->runtime_id, v, sizeof v, d, sizeof d) == 1)
+            return fail(err, cap, rc, "the model was removed; the runtime library stays loaded until Blueberry restarts (process-lifetime runtime), remove again after a restart to finish (%s)", e.message);
+        return fail(err, cap, rc, "the model and the runtime were removed; the runtime library files are still mapped by this process (process-lifetime runtime) and are deleted when Blueberry next starts (%s)", e.message);
+    }
     if (rc != BBF_OK && rc != BBF_E_NOT_FOUND) return fail(err, cap, rc, "runtime package not removed: %s", e.message);
     return BBF_OK;
 }

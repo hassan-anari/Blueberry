@@ -205,7 +205,7 @@ jobs:
         run: |
           set -uo pipefail
           ROOT="$RUNNER_TEMP/ss-root پوشه"; rm -rf "$ROOT"; mkdir -p ss-ev
-          ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=1 \
+          SS_DEBUG=1 ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=1 \
             ./build/ss_studio_ui "$ROOT" "$PWD/kit" "$PWD/ss-ev" > san-ev/ss_studio_ui_sanitizers.txt 2>&1
           rc=$?
           echo "exit=$rc pass=$(grep -c '^CASE .* PASS' san-ev/ss_studio_ui_sanitizers.txt) fail=$(grep -c '^CASE .* FAIL' san-ev/ss_studio_ui_sanitizers.txt) asan=$(grep -c 'ERROR: AddressSanitizer' san-ev/ss_studio_ui_sanitizers.txt) ubsan=$(grep -c 'runtime error:' san-ev/ss_studio_ui_sanitizers.txt) lsan=$(grep -c 'ERROR: LeakSanitizer' san-ev/ss_studio_ui_sanitizers.txt)" | tee san-ev/summary.txt
@@ -316,7 +316,7 @@ jobs:
           ROOT="$RUNNER_TEMP/ss-root پوشه"
           rm -rf "$ROOT" ss-ev; mkdir -p ss-ev
           set +e
-          ./build/ss_studio_ui.exe "$(cygpath -w "$ROOT")" "$(cygpath -w "$PWD/kit")" "$(cygpath -w "$PWD/ss-ev")" 2>&1 | tee evidence/ss_studio_ui_console.txt
+          SS_DEBUG=1 ./build/ss_studio_ui.exe "$(cygpath -w "$ROOT")" "$(cygpath -w "$PWD/kit")" "$(cygpath -w "$PWD/ss-ev")" 2>&1 | tee evidence/ss_studio_ui_console.txt
           rc=${PIPESTATUS[0]}
           set -e
           echo "ss_studio_ui_exit=$rc" | tee -a evidence/ss_studio_ui_console.txt

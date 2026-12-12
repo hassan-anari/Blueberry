@@ -511,6 +511,38 @@
    },
    "release_id": 479333186,
    "tag": "pkg/runtime.ffmpeg-min/v8.1.4-bb.4"
+  },
+  "runtime.semantic-ort@1.32.0-bb.1": {
+   "adopted_from_release": 479392646,
+   "assets": {
+    "PROVENANCE.json": {
+     "asset_id": 869905955,
+     "bytes": 1805,
+     "sha256": "9c087e7d5db3bb1b47807d550e47e8a07fcc2141709ef860a5756d0c1c78f25f"
+    },
+    "SHA256SUMS.txt": {
+     "asset_id": 869906161,
+     "bytes": 333,
+     "sha256": "91bb32a47d888de7ee0132cc38c2315f31f6b9821865f377b225a783d578223c"
+    },
+    "runtime.semantic-ort-1.32.0-bb.1.manifest.json": {
+     "asset_id": 869906311,
+     "bytes": 1614,
+     "sha256": "da8b607938b32e507bf552e9ba5989c630043a5d1afdea0d294123d2440e267e"
+    },
+    "runtime.semantic-ort-1.32.0-bb.1.manifest.json.sig": {
+     "asset_id": 869906484,
+     "bytes": 195,
+     "sha256": "0559c35ef6f18cb10a5e5bf862c1ad24fafffd6acc9d81c9c663a89b714d43a6"
+    },
+    "runtime.semantic-ort-1.32.0-bb.1.zip": {
+     "asset_id": 869906695,
+     "bytes": 8587311,
+     "sha256": "0e40d40bb3bbae7ee06e906ba515cbee41b3b2c8d2d57985c3683efe1fe111f7"
+    }
+   },
+   "release_id": 479430840,
+   "tag": "pkg/runtime.semantic-ort/v1.32.0-bb.1"
   }
  },
  "repository": "hassan-anari/Blueberry",

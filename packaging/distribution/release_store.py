@@ -368,18 +368,74 @@ def cmd_access_check(a):
     sys.exit(1 if fails else 0)
 
 
+
+def cmd_adopt(a):
+    """PH09-PKG-I04: adopt an ACCEPTED package that another workstream already holds in a restricted draft of this
+    repository into the canonical layout pkg/<id>/v<version>: the archive, manifest and signature are transferred
+    byte-for-byte by asset id (no rebuild, no re-sign), checked against --expect digests copied from the acceptance
+    record, the manifest's archive digest and every zip member's manifest digest. The source draft is never modified."""
+    import zipfile, io
+    pid, ver = a.package.split("@")
+    st, src = api("GET", f"/releases/{a.from_release}")
+    if st != 200 or not src.get("draft"):
+        raise SystemExit(f"source release {a.from_release}: HTTP {st} or not a draft")
+    names = [f"{pid}-{ver}.zip", f"{pid}-{ver}.manifest.json", f"{pid}-{ver}.manifest.json.sig"]
+    byname = {x["name"]: x for x in src["assets"]}
+    exp = dict(e.split("=", 1) for e in a.expect)
+    files, prov_assets = {}, {}
+    for n in names:
+        x = byname[n]
+        st, b = asset_bytes(x["id"])
+        if st != 200 or sha(b) != exp[n] or (x.get("digest") and x["digest"] != "sha256:" + sha(b)):
+            raise SystemExit(f"FAIL adopt {n}: digest does not equal the accepted identity")
+        files[n] = b
+        prov_assets[n] = {"source_asset_id": x["id"], "sha256": sha(b), "bytes": len(b)}
+    m = json.loads(files[names[1]])
+    if m["id"] != pid or m["version"] != ver or m["archive"]["sha256"] != sha(files[names[0]]):
+        raise SystemExit("FAIL adopt: manifest does not bind the archive")
+    z = zipfile.ZipFile(io.BytesIO(files[names[0]]))
+    members = {i.filename: sha(z.read(i)) for i in z.infolist() if not i.filename.endswith("/")}
+    if members != {f["path"]: f["sha256"] for f in m["files"]}:
+        raise SystemExit("FAIL adopt: zip members differ from the manifest file list")
+    for k, v in exp.items():
+        if k.startswith("member:") and members.get(k[7:]) != v:
+            raise SystemExit(f"FAIL adopt: {k} differs from the accepted identity")
+    prov = {"schema": "blueberry.package-provenance.v1", "package": pid, "version": ver,
+            "adopted_from": {"release_id": src["id"], "tag": src["tag_name"], "target_commitish": src["target_commitish"], "assets": prov_assets},
+            "acceptance": a.acceptance, "members": members, "transfer": "byte-for-byte by asset id; no rebuild, no re-sign",
+            "trust": "engineering TEST signature; not production; not activated (no D4 pinning implied)"}
+    assets = dict(files)
+    assets["SHA256SUMS.txt"] = "".join(f"{sha(files[n])}  {n}\n" for n in names).encode()
+    assets["PROVENANCE.json"] = (json.dumps(prov, indent=1, sort_keys=True) + "\n").encode()
+    spec = {"tag": f"pkg/{pid}/v{ver}", "name": f"ENGINEERING DRAFT - {pid} {ver} (restricted, never published)",
+            "body": f"Restricted engineering package store (OWNER_DECISIONS D-ARC). Adopted byte-for-byte from draft {src['id']} "
+                    f"({src['tag_name']}); acceptance: {a.acceptance}. TEST signature, not production, not activated. Never publish.",
+            "assets": assets}
+    rec = upload_spec(spec, list_releases(), a.commitish)
+    rec["adopted_from_release"] = src["id"]
+    store = _store(); key = f"{pid}@{ver}"
+    old = store["releases"].get(key)
+    if old and (old["release_id"] != rec["release_id"] or old["assets"] != rec["assets"]):
+        raise SystemExit(f"FAIL {key}: recorded identity differs; refusing to rewrite")
+    store["releases"][key] = rec
+    json.dump(store, open(RELEASES, "w", encoding="utf-8"), indent=1, sort_keys=True)
+    print(f"ADOPT OK {key}: release {rec['release_id']} ({len(rec['assets'])} assets) from draft {src['id']}")
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sp = ap.add_subparsers(dest="cmd", required=True)
     u = sp.add_parser("upload"); u.add_argument("--cache-dir", required=True); u.add_argument("--only", action="append", default=[])
     u.add_argument("--commitish", default="phase03/integration")
+    ad = sp.add_parser("adopt"); ad.add_argument("--package", required=True); ad.add_argument("--from-release", type=int, required=True)
+    ad.add_argument("--expect", action="append", default=[], help="NAME=sha256 or member:PATH=sha256 from the acceptance record")
+    ad.add_argument("--acceptance", required=True); ad.add_argument("--commitish", default="phase03/integration")
     r = sp.add_parser("recover"); r.add_argument("--package", required=True); r.add_argument("--dest", required=True)
     r.add_argument("--files-only", action="store_true"); r.add_argument("--unflatten", action="store_true")
     c = sp.add_parser("access-check"); c.add_argument("--expect", choices=["hidden", "visible"], required=True); c.add_argument("--as", dest="as_", default="caller")
     c.add_argument("--light", action="store_true", help="release + asset download only (anonymous rate budget)")
     sp.add_parser("verify-all")
     a = ap.parse_args()
-    {"upload": cmd_upload, "recover": cmd_recover, "access-check": cmd_access_check, "verify-all": cmd_verify_all}[a.cmd](a)
+    {"upload": cmd_upload, "adopt": cmd_adopt, "recover": cmd_recover, "access-check": cmd_access_check, "verify-all": cmd_verify_all}[a.cmd](a)
 
 
 if __name__ == "__main__":

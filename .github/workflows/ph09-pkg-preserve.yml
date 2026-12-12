@@ -3,7 +3,8 @@
 #    16431669912 from bundle 16438076294 by id, check_issued.py against pins.json, tamper / wrong-pin refusals.
 #  - fp32-evidence: D-EV, preserve the text-only FP32 measurement artifact 16437793813 unchanged (digest-verified),
 #    then recover the preserved copy by artifact id and re-verify.
-#  - director-preserve: T-3, preserve Director source artifacts that are within the renewal window (default 30 days;
+#  - director-preserve: REMOVED in PH09-PKG-I04 (D-CLEAN deleted its bundle 16608567293; Director packages are recovered
+#    only from the restricted Draft Releases, see ph09-pkg-release-access.yml). Historical text follows: T-3, preserve Director source artifacts that are within the renewal window (default 30 days;
 #    input all=true for a full renewal), then recover the bundle by id and re-verify every accepted package file.
 # Downloads only by ARTIFACT ID. No rebuild, no reissue, no signing, no Release, no external transfer, no model weights.
 # Push runs (CI-only branch ci/ph09-pkg-i02-harness, tree = PR head) and default dispatches are DRILL-ONLY against the
@@ -147,60 +148,5 @@ jobs:
         with:
           name: ph09-evidence-fp32-recovery-drill
           path: drill_fp32.txt
-          retention-days: 90
-          if-no-files-found: warn
-
-  director-preserve:
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
-        with:
-          persist-credentials: false
-      - name: "T-3: preserve Director sources inside the renewal window (download by id, verify, unchanged)"
-        if: inputs.preserve_director == true
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -eo pipefail
-          # PH09-PKG-I03: Director packages are restricted (same-repository Draft Releases, D-ARC). A new plaintext
-          # preservation bundle would be a readable Actions artifact, so new Director preservation is disabled.
-          echo "Director preservation superseded by Draft Releases (PH09-PKG-I03); refusing to create a plaintext package artifact"; exit 1
-          P=packaging/distribution/recovery/director/preserve_director.py
-          if [ "${{ inputs.all }}" = "true" ]; then python3 $P preserve --out bundle --all; else python3 $P preserve --out bundle --within-days "${{ inputs.within_days || '30' }}"; fi
-          ls -la bundle
-      - id: up
-        if: inputs.preserve_director == true && hashFiles('bundle/EMPTY') == ''
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
-        with:
-          name: ph09-director-preservation-bundle
-          path: bundle/
-          retention-days: 90
-          if-no-files-found: error
-          compression-level: 0
-      - name: "Recovery drill: pinned Director bundle by artifact id -> recover_from_bundle.py -> every accepted file"
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -eo pipefail
-          PIN=packaging/distribution/recovery/director/bundle.json
-          args=$(python3 -c "import json;print(' '.join(f'--artifact {i}=rec/{i}' for i in json.load(open('$PIN'))['inner']))")
-          python3 integrations/media_asr/recovery/recover_from_bundle.py --pin $PIN --cache /tmp/db.zip $args | tee drill.txt
-          rm -rf /tmp/dz && mkdir /tmp/dz && (cd /tmp/dz && unzip -q /tmp/db.zip)
-          python3 -c "import json;[print(i, v['name']) for i, v in json.load(open('$PIN'))['inner'].items()]" | while read -r i n; do
-            python3 packaging/distribution/recovery/director/preserve_director.py verify-zip $i /tmp/dz/${i}_${n}.zip | tee -a drill.txt; done
-          cp $PIN drill_pin.json
-          cp /tmp/db.zip /tmp/t.zip; printf 'X' | dd of=/tmp/t.zip bs=1 seek=1000 conv=notrunc status=none
-          if python3 integrations/media_asr/recovery/recover_from_bundle.py --pin $PIN --cache /tmp/t.zip; then echo "tampered bundle accepted"; exit 1; fi
-          echo "tampered Director bundle REFUSED" | tee -a drill.txt
-          echo "DIRECTOR RECOVERY DRILL PASS" | tee -a drill.txt
-
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
-        if: always()
-        with:
-          name: ph09-evidence-director-preservation-drill
-          path: |
-            bundle/SELECTION.txt
-            drill.txt
-            drill_pin.json
           retention-days: 90
           if-no-files-found: warn

@@ -1473,6 +1473,84 @@
    "trust": "none",
    "reproducible": "no (MinGW rebuilds differ)",
    "distribution": "NOT authorized"
+  },
+  {
+   "id": "runtime.semantic-ort",
+   "version": "1.32.0-bb.1",
+   "group": "Semantic FP32 recovery (new identity; PR #131 C-1 custody adoption, PH09-PKG-I04)",
+   "class": "runtime",
+   "license_declared": "MIT AND LicenseRef-Blueberry-Engineering",
+   "files": [
+    {
+     "name": "runtime.semantic-ort-1.32.0-bb.1.zip",
+     "sha256": "0e40d40bb3bbae7ee06e906ba515cbee41b3b2c8d2d57985c3683efe1fe111f7",
+     "bytes": 8587311
+    },
+    {
+     "name": "runtime.semantic-ort-1.32.0-bb.1.manifest.json",
+     "sha256": "da8b607938b32e507bf552e9ba5989c630043a5d1afdea0d294123d2440e267e",
+     "bytes": 1614
+    },
+    {
+     "name": "runtime.semantic-ort-1.32.0-bb.1.manifest.json.sig",
+     "sha256": "0559c35ef6f18cb10a5e5bf862c1ad24fafffd6acc9d81c9c663a89b714d43a6",
+     "bytes": 195
+    }
+   ],
+   "members": {
+    "bin/bb_onnxruntime_mt.dll": "67beeb1e504c8b2ea42d5cefd60ef01d0bc3080dd9e6fac72f39e4f653d1b11e",
+    "bin/bbss_ort.dll": "2b90e559ed365f4208394a9d24496bcfd35d42bc9ec6ad039713fb0be6fe1b00",
+    "runtime.manifest.json": "2005ec0eb448c396e617bb6dc0a988be50fb06429996fb995c16e0d8c638379d"
+   },
+   "source_sha": "4454b6961e99e106ef7422f908bea1c60da64842",
+   "producing_run": 48957649165,
+   "staging_run": 48965209455,
+   "authority": "PR #131 FINAL-SEMANTIC-FP32-RECOVERY-ACCEPTANCE-VERDICT (comment 7650731735, head 598e9679); RECOVERY_FP32_I04_RESULTS.md",
+   "locations": [
+    {
+     "release_id": 479392646,
+     "tag": "staging/semantic-fp32-recovery-r1-run48957649165",
+     "role": "accepted custody copy (PR #131 staging draft; untouched)"
+    }
+   ],
+   "status": "VERIFIED-RECOVERABLE (restricted Draft Release)",
+   "trust": "engineering TEST signature (test-j-semantic-runtime; verified, tamper refused)",
+   "activation": "NOT pinned (D4 open), NOT activated; inventory adoption only",
+   "model": "weights NOT stored anywhere in GitHub (model content pin 189cd1a588b9c7c18bb564a51638d0a5c65646d6d3aa4342a75e3eee89e3f6c2; upstream acquisition only)",
+   "historical_identity_not_substituted": "runtime.semantic-ort 1.32.0 (5ce3f3fa / e9cb84df / 84a0486d) stays UNAVAILABLE; historical QA4 FAIL unchanged",
+   "release_store": {
+    "kind": "same-repository GitHub Draft Release (never published; push access required)",
+    "tag": "pkg/runtime.semantic-ort/v1.32.0-bb.1",
+    "release_id": 479430840,
+    "assets": {
+     "PROVENANCE.json": {
+      "asset_id": 869905955,
+      "bytes": 1805,
+      "sha256": "9c087e7d5db3bb1b47807d550e47e8a07fcc2141709ef860a5756d0c1c78f25f"
+     },
+     "SHA256SUMS.txt": {
+      "asset_id": 869906161,
+      "bytes": 333,
+      "sha256": "91bb32a47d888de7ee0132cc38c2315f31f6b9821865f377b225a783d578223c"
+     },
+     "runtime.semantic-ort-1.32.0-bb.1.manifest.json": {
+      "asset_id": 869906311,
+      "bytes": 1614,
+      "sha256": "da8b607938b32e507bf552e9ba5989c630043a5d1afdea0d294123d2440e267e"
+     },
+     "runtime.semantic-ort-1.32.0-bb.1.manifest.json.sig": {
+      "asset_id": 869906484,
+      "bytes": 195,
+      "sha256": "0559c35ef6f18cb10a5e5bf862c1ad24fafffd6acc9d81c9c663a89b714d43a6"
+     },
+     "runtime.semantic-ort-1.32.0-bb.1.zip": {
+      "asset_id": 869906695,
+      "bytes": 8587311,
+      "sha256": "0e40d40bb3bbae7ee06e906ba515cbee41b3b2c8d2d57985c3683efe1fe111f7"
+     }
+    },
+    "adopted_from_release": 479392646
+   }
   }
  ],
  "evidence_preservation": [

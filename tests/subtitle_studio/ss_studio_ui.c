@@ -1097,7 +1097,9 @@ int main(int argc, char **argv) {
     /* ---- PH06-SEM-ACT01: the optional Semantic FP32 module (not installed here): truthful state, lazy controller,
      * no FP32 provider offered, no job, no download; a folder without the pinned packages is refused, nothing installed */
     {   int created_before = bb_semopt_created();
-        go(1); tk_frames(g_sh, 4);
+        /* ACT02: the Optional card is drawn on the Projects page (SUB-01, beside the Import card), not on the Studio
+         * page; U119 looked for it on SUB-02 (run 49037819508). The Studio page's own model row is checked by U119d. */
+        go(0); tk_frames(g_sh, 4);
         {   const cui_a11y_tree *t = cui_a11y_tree_get(tk_ui(g_sh)); int i, shown = 0;   /* the model row: named, value = state */
             for (i = 0; t && i < t->count; i++) if (t->nodes[i].name && !strcmp(t->nodes[i].name, bb_t(g_sh, "ss.model_title")) && t->nodes[i].value && !strcmp(t->nodes[i].value, "NOT_INSTALLED")) shown = 1;
             STEP("U119.semantic_model_state_not_installed_fp32_not_offered", shown && !bb_semopt_fp32_selectable(), "token %s", bb_semopt_state_token()); }
@@ -1106,7 +1108,11 @@ int main(int argc, char **argv) {
             for (i = 0; i < n && i < 40; i++) if (!strcmp(in[i].owner, "bb.semantic")) sem_jobs++;
             STEP("U119b.semantic_controller_lazy_metadata_only_no_job", bb_semopt_created() && sem_jobs == 0 && !sem_rt_active(),
                  "created before the card %d, after %d, semantic jobs %d", created_before, bb_semopt_created(), sem_jobs); }
-        STEP("U119c.fp32_request_refused_without_opt_in_never_rules", bb_semopt_request_fp32(g_sh) == BBF_E_STATE, "%s", bb_semopt_state_token()); }
+        STEP("U119c.fp32_request_refused_without_opt_in_never_rules", bb_semopt_request_fp32(g_sh) == BBF_E_STATE, "%s", bb_semopt_state_token());
+        go(1); tk_frames(g_sh, 4);   /* existing Studio behaviour kept: the inspector's model row is shown, never enabled */
+        {   const cui_a11y_tree *t = cui_a11y_tree_get(tk_ui(g_sh)); int i, shown = 0;
+            for (i = 0; t && i < t->count; i++) if (t->nodes[i].name && !strcmp(t->nodes[i].name, bb_t(g_sh, "ss.model_title")) && t->nodes[i].value && !strcmp(t->nodes[i].value, "UNAVAILABLE")) shown = 1;
+            STEP("U119d.studio_inspector_model_row_shown_unavailable_never_enabled", shown && !bb_semopt_fp32_selectable(), "token %s", bb_semopt_state_token()); } }
     {   char *b = bb_ss_body_json(); STEP("U120.requests_name_rules_only", b && !strstr(b, "\"model\""), ""); free(b); }
 
 

@@ -86,6 +86,8 @@ struct bbf_host {
     struct host_hent *hent;
     int nhent, chent;
     uint64_t hseq;
+    /* ---- BB-CORE-RA01: shared heavy-job admission + per-module running slots (bbf_admission.c) */
+    struct bbf_adm *adm;
 };
 typedef struct host_hent { uint64_t tok; int kind; int busy; int dead; void *p; } host_hent;
 
@@ -125,5 +127,8 @@ int bbf_host__diag_violations(void);                         /* contract violati
 int bbf_host__diag_quarantine_refusals(void);                /* new acquisitions refused because the module is quarantined */
 /* TMP-03 harness: called between the package manager's verified runtime lease and the host's mapping (NULL: none) */
 void bbf_host__set_premap_hook(void (*fn)(void *user, const char *runtime_id), void *user);
+/* BB-CORE-RA01: signed threading of a verified binding (pkg binding_json "threading"); 0 = found, -1 = absent */
+int host_binding_threading(const char *binding, int *max_concurrent_jobs, int *uses_gpu);
+int bbf_adm__diag(struct bbf_host *h, char *out, size_t cap);
 int bbf_host__diag_gate(const char *binding, const char *cap, const char *op, const char *where, const char *obj_json);
 #endif

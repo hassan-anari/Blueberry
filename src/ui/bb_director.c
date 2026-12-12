@@ -5,6 +5,8 @@
 #include "bbf/bbf_interop.h"       /* director_view@1: native 1.6.0 (A1), section "native 1.6.0: director_view@1" */
 #include "bbf/bbf_host.h"
 #include "bbf/bbf_jobs.h"
+#include "../core/bbf_admission.h"             /* BB-CORE-RA01: shared heavy-job admission (internal) */
+#include "../core/bbf_admission_estimates.h"
 #include "bbf/bbf_pkg.h"
 #include "bbf/bbf_crypto.h"
 #include "bbf/bbf_platform.h"
@@ -354,6 +356,25 @@ static int submit(int op, const char *title) {
     bbf_error e; memset(&e, 0, sizeof e);
     J.op = op; J.st = -999; J.out = NULL; J.err[0] = 0; J.cancel = 0;
     if (op == J_INSTALL) J.j = g_jobs ? bbf_job_submit(g_jobs, "director-studio", title, job_fn, &J, &e) : NULL;
+    else if (op == J_OPEN) {
+        /* BB-CORE-RA01 (RA-1): opening a scene creates the engine's heavy session (GPU backend when selected); it is
+         * admitted against OS memory and every other in-flight heavy job BEFORE the engine is asked, and on success it
+         * stays accounted as a retained session until close (complete J_CLOSE) or the module's hidden unload. Render,
+         * pick, edit and commit run inside that session and stay light. Refusal: OPEN_FAILED with the admission
+         * message, plus a Job Center row - never a silent queue. */
+        bbf_adm_request aq;
+        bbf_adm_ticket *tk = NULL;
+        int why = 0;
+        memset(&aq, 0, sizeof aq);
+        aq.abi = 1; aq.size = (uint32_t)sizeof aq;
+        aq.klass = "director";
+        aq.mem_mib = BBF_ADM_EST_DIRECTOR_SESSION_MIB;
+        aq.retain_module = DS_MODULE;
+        aq.retain_key = BBF_ADM_KEY_DIRECTOR_SESSION;
+        aq.refusal_title = title;
+        J.j = bbf_adm_reserve(g_host, DS_MODULE, &aq, &tk, &why, &e) == BBF_OK
+                  ? bbf_host_submit_admitted(g_host, &tk, title, job_fn, &J, &e) : NULL;   /* consumes tk */
+    }
     else J.j = bbf_host_submit(g_host, DS_MODULE, title, job_fn, &J, &e);
     if (!J.j) {
         g.last_status = e.code ? e.code : BBF_E_STATE;
@@ -800,6 +821,7 @@ static void complete(void *ui) {
     case J_CLOSE:
         g.closes++;
         g_sess = NULL;
+        bbf_adm_retain_release(g_host, DS_MODULE, BBF_ADM_KEY_DIRECTOR_SESSION);   /* BB-CORE-RA01: session released */
         break;
     case J_INSTALL:
         g.install_running = 0;

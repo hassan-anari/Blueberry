@@ -30,14 +30,20 @@ rebuild instead of preserving; never upload weights.
 
 | ID | Change | Why | Where / owner | By |
 |---|---|---|---|---|
-| T-1 | Point the Director reuse gate's GPU runtime source at a non-expiring-first copy: either a Director preservation bundle (T-3) or the kit artifact 16514311812 by **artifact id**, verifying `RT_SUMS` unchanged | G-2: gate breaks 2027-01-09 | `.github/workflows/phase05-director-studio.yml` (M-DIRECTOR-STUDIO), through the normal gate | 2026-12-26 |
-| T-2 | Add inner pins for 16423014801 (`2e0fda64…f46b`) and 16431669912 (`3e66e8cc…aa2b`) to `integrations/media_asr/recovery/bundle.json` (additive; inner identities never change) | G-1: recover issued bb.4 / 1.1.1 bytes by digest | GH-MEDIA-ASR via promotion gate (DUR_RECOVERY_I01 §1 already anticipates it for #101) | with next DUR-2 renewal or earlier |
-| T-3 | Director preservation bundle reusing the GH-INT01 preserve-job pattern (download by id → verify → re-upload unchanged, `retention-days: 90`) + a `bundle.json`-style pin + a tracking issue (DUR-2 analogue) | G-3: no durable Director recovery | M-DIRECTOR-STUDIO; run only when owner approves (it creates a new Actions artifact) | 2027-02-25 |
+| T-1 (**DONE, I02**) | Point the Director reuse gate's GPU runtime source at a non-expiring-first copy: either a Director preservation bundle (T-3) or the kit artifact 16514311812 by **artifact id**, verifying `RT_SUMS` unchanged | G-2: gate breaks 2027-01-09 | `.github/workflows/phase05-director-studio.yml` (M-DIRECTOR-STUDIO), through the normal gate | 2026-12-26 |
+| T-2 (**DONE, I02**; 16423014801 came with PR #125) | Add inner pins for 16423014801 (`2e0fda64…f46b`) and 16431669912 (`3e66e8cc…aa2b`) to `integrations/media_asr/recovery/bundle.json` (additive; inner identities never change) | G-1: recover issued bb.4 / 1.1.1 bytes by digest | GH-MEDIA-ASR via promotion gate (DUR_RECOVERY_I01 §1 already anticipates it for #101) | with next DUR-2 renewal or earlier |
+| T-3 (**PREPARED, I02**; near-expiry 16429669848 preserved in 16608567293) | Director preservation bundle reusing the GH-INT01 preserve-job pattern (download by id → verify → re-upload unchanged, `retention-days: 90`) + a `bundle.json`-style pin + a tracking issue (DUR-2 analogue) | G-3: no durable Director recovery | M-DIRECTOR-STUDIO; run only when owner approves (it creates a new Actions artifact) | 2027-02-25 |
 | T-4 | Run `tools/release/verify_package_inventory.py --download` on a schedule (e.g. weekly, `workflow_dispatch` + cron) and fail on any digest mismatch or a `WARN expires in < 30 d` for a sole copy | single cross-package check; early warning | new workflow under PH09 ownership — **not added in this task** (owner may approve) | optional |
-| T-5 | Future static-ORT / plugin route: upload the produced DLLs as a digest-pinned artifact in the same run that measures them; never rely on an Actions cache as the only copy | G-4 root cause | J-MODEL, only after #105 D2 decision | at re-issue |
+| T-5 (**PLANNED, I02**: SEMANTIC_FP32_REBUILD_PLAN.md) | Future static-ORT / plugin route: upload the produced DLLs as a digest-pinned artifact in the same run that measures them; never rely on an Actions cache as the only copy | G-4 root cause | J-MODEL, only after #105 D2 decision | at re-issue |
 | T-6 | Future versions: package-level notice completeness check (winpthreads text, per-crate licence bundle via `cargo about`/equivalent, ORT ThirdPartyNotices) | B gaps | per engine owner, new versions only | before any release |
 
-## C.4 Private durable archive plan (for owner approval — nothing created)
+## C.4 Durable store: SETTLED (D-ARC, 2026-12-12) — same-repository Draft Releases
+
+The owner chose GitHub Draft Releases in `hassan-anari/Blueberry`. The private-repository plan (options S1 and S2 below) is **superseded** and no other repository was created. The implementation, access verification and recovery procedure are in [RELEASE_STORE_AND_ACQUISITION.md](RELEASE_STORE_AND_ACQUISITION.md). Its record is `packaging/distribution/releases.v1.json`, and each release ID is mirrored in `package-inventory.v1.json` under `release_store`.
+
+Recovery order from now on is: (1) the Draft Release asset by asset ID, digest-verified; (2) **fallback** to the Actions artifacts and preservation bundles below. The fallback stays until the owner promotes the release source. Retention renewals in C.2 are needed only while the fallback is kept. With the drafts verified, letting the fallback lapse loses no package.
+
+### Superseded proposal (kept for the record)
 
 Purpose: hold the exact accepted bytes beyond 90-day Actions retention, closing #98 (DUR-3) and #89 RS-1, and
 optionally Director (G-3). Interim Actions retention stays the authorized location until the owner approves this plan.

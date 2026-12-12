@@ -109,12 +109,13 @@ jobs:
           def bid(p):
               t = open(p, encoding="utf-8").read()
               return dict(re.findall(r"^(build_id|trust|channel|contract)=(.*)$", t, re.M))
+          hdr = re.search(r'#define BBF_CONTRACT_VERSION "([^"]+)"', open("include/bbf/bbf_contract.h", encoding="utf-8").read()).group(1)
           a, b, t = bid("build/stage/Blueberry/BUILD_CONFIG.txt"), bid(sys.argv[1]), bid("build-t/stage/Blueberry/BUILD_CONFIG.txt")
-          r = {"A": a, "B_same_recipe_other_path": b, "T_test_build": t,
+          r = {"A": a, "B_same_recipe_other_path": b, "T_test_build": t, "source_contract": hdr,
                "A_equals_B": a["build_id"] == b["build_id"], "A_differs_from_T": a["build_id"] != t["build_id"],
-               "contract_1_6_0": a.get("contract") == "1.6.0", "channel_engineering": a.get("channel") == "engineering"}
+               "contract_1_7_0": a.get("contract") == "1.7.0" == hdr, "channel_engineering": a.get("channel") == "engineering"}
           json.dump(r, open("evidence/build-identity.json", "w"), indent=2); print(json.dumps(r, indent=2))
-          assert r["A_equals_B"] and r["A_differs_from_T"] and r["contract_1_6_0"] and r["channel_engineering"], "build identity check failed"
+          assert r["A_equals_B"] and r["A_differs_from_T"] and r["contract_1_7_0"] and r["channel_engineering"], "build identity check failed"
           EOF
       - name: Identity + bundle N (A and B) + reproducibility comparison
         run: |

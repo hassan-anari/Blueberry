@@ -25,6 +25,7 @@
 #if defined(_WIN32)
 #include <windows.h>
 #else
+#include <dirent.h>
 #include <signal.h>
 #include <sys/types.h>
 #include <sys/wait.h>
@@ -205,6 +206,27 @@ static void spit(const char *path, const char *data, size_t n) {
     fclose(f);
 }
 static int exists(const char *path) { FILE *f = fopen(path, "rb"); if (f) fclose(f); return f != NULL; }
+/* set-aside copies in g_dir (corrupt / foreign files are renamed beside themselves, never deleted) */
+static int count_set_aside(void) {
+    int n = 0;
+#if defined(_WIN32)
+    char pat[800];
+    WIN32_FIND_DATAA fd;
+    HANDLE h;
+    snprintf(pat, sizeof pat, "%s\\*.set-aside-*", g_dir);
+    h = FindFirstFileA(pat, &fd);
+    if (h == INVALID_HANDLE_VALUE) return 0;
+    do n++; while (FindNextFileA(h, &fd));
+    FindClose(h);
+#else
+    DIR *d = opendir(g_dir);
+    struct dirent *e;
+    if (!d) return 0;
+    while ((e = readdir(d)) != NULL) if (strstr(e->d_name, ".set-aside-")) n++;
+    closedir(d);
+#endif
+    return n;
+}
 static char g_path[1100];
 static const char *acc_path(const char *acc) {
     bbf_error e;
@@ -575,6 +597,7 @@ static void t_corrupt(void) {
     fx_server *s = fx_new();
     proc p;
     char path[1100], aside[1200];
+    int asides0;
     char *good;
     size_t gn = 0;
     fresh_dir("rec-corrupt");
@@ -588,11 +611,13 @@ static void t_corrupt(void) {
     CHECK(good != NULL);
     /* (a) truncated: set aside (kept, not deleted), nothing restored, the next save starts over */
     spit(path, good, gn / 2);
+    asides0 = count_set_aside();
     p_start(&p, s, ACC_A, FX_WS, FX_BRAND);
     CHECK(p.st == BB_AGREC_CORRUPT);
     CHECK(bb_agent_new_chat(p.a) == BBF_OK);
     CHECK(bb_agent_draft(p.a)[0] == 0);
     CHECK(!exists(path));
+    CHECK(count_set_aside() == asides0 + 1);   /* kept beside it for diagnosis, not deleted */
     p_die(&p);
     /* (b) one flipped byte in the protected payload: digest refuses it */
     {

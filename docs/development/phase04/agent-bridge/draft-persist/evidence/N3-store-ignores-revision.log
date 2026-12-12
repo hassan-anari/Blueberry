@@ -1,0 +1,10 @@
+mutant N3-store-ignores-revision: src/ui/agent/bb_agent_recovery.c
+--- removed ---
+        if (*slot < 0 ? disk_rev != 0 : disk_rev != *slot) {
+--- added ---
+        if (0) {   /* NEGCTL N3: stale writers overwrite */
+--- run (rc=1) ---
+test_agent_recovery: 186 checks, 3 failed
+tests/ui/agent/test_agent_recovery.c:570: CHECK failed: bb_agrec_save(p1.rec, ACC_A, j, n) == BBF_E_CONFLICT
+tests/ui/agent/test_agent_recovery.c:574: CHECK failed: p1.conflicts >= 1
+tests/ui/agent/test_agent_recovery.c:583: CHECK failed: !strcmp(bb_agent_draft(p1.a), "writer 2 in Y")

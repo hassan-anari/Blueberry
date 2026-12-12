@@ -64,7 +64,7 @@ jobs:
       - name: Build (ASan+UBSan, Debug, asserts, fault injection, QA probes mounted)
         run: |
           sudo apt-get install -y -q ninja-build > /dev/null
-          T="test_bridge test_bridge_ctl test_bridge_lifetime test_agent_core qa_m1_bridge qa_ctl_teardown_asis qa_ctl_teardown_defer"
+          T="test_bridge test_bridge_ctl test_bridge_lifetime test_agent_core test_agent_recovery qa_m1_bridge qa_ctl_teardown_asis qa_ctl_teardown_defer"
           cmake -S . -B build-asan -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBB_FETCH_DEPS=ON -DBB_ASSERTS=ON -DBB_FAULT_INJECTION=ON \
             -DBB_BUILD_TESTS=ON -DBB_WERROR=OFF -DBB_SOURCE_SHA=$GITHUB_SHA \
             -DCMAKE_C_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=undefined" \
@@ -79,7 +79,7 @@ jobs:
         run: |
           set +e
           fail=0
-          for b in tests/ui/agent/test_bridge tests/ui/agent/test_bridge_ctl tests/ui/agent/test_bridge_lifetime tests/ui/agent/test_agent_core; do
+          for b in tests/ui/agent/test_bridge tests/ui/agent/test_bridge_ctl tests/ui/agent/test_bridge_lifetime tests/ui/agent/test_agent_core tests/ui/agent/test_agent_recovery; do
             ./build/$b > out/$(basename $b).log 2>&1; rc=$?
             echo "SUITE $(basename $b) rc=$rc $(grep -E 'checks|passed' out/$(basename $b).log | tail -1)" | tee -a out/suites.txt
             [ $rc = 0 ] || fail=1
@@ -120,6 +120,11 @@ jobs:
           for i in $(seq 1 $TB_LOOPS); do GLIBC_TUNABLES=glibc.malloc.tcache_count=0 MALLOC_PERTURB_=165 ./build/tests/ui/agent/test_bridge > /dev/null 2>&1 || bad=$((bad+1)); done
           echo "LOOP perturb165+notcache test_bridge runs=$TB_LOOPS nonzero=$bad" | tee -a out/loops.txt; [ $bad = 0 ] || fail=1
           (ASAN_OPTIONS=detect_leaks=1 ./build-asan/tests/ui/agent/test_bridge_lifetime > out/lsan-lifetime.log 2>&1; echo "INFO lsan test_bridge_lifetime rc=$?") | tee -a out/loops.txt
+          # PH04-AG-DRAFT-PERSIST: durable recovery (incl. real child-process death) under ASan+UBSan+LSan, gating
+          ASAN_OPTIONS=detect_leaks=1:halt_on_error=1:abort_on_error=1 UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=1 MALLOC_PERTURB_=165 \
+            ./build-asan/tests/ui/agent/test_agent_recovery > out/asan-test_agent_recovery.log 2>&1; rc=$?
+          echo "SUITE asan+lsan test_agent_recovery rc=$rc $(tail -1 out/asan-test_agent_recovery.log)" | tee -a out/loops.txt
+          [ $rc = 0 ] || fail=1
           exit $fail
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
         if: always()
@@ -170,7 +175,7 @@ jobs:
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBB_WERROR=ON -DBB_FETCH_DEPS=ON -DBB_ASSERTS=ON -DBB_FAULT_INJECTION=ON \
             -DBB_DEPS_DIR="$PWD/deps-cache" -DBB_SOURCE_SHA=$BB_SHA -DCMAKE_EXE_LINKER_FLAGS="-static" \
             -DCMAKE_PROJECT_INCLUDE="$PWD/qa-ref/qa/phase04/agent-bridge-m1/qa_hook.cmake" > out/configure.log 2>&1 || { tail -30 out/configure.log; exit 1; }
-          cmake --build build -j4 --target test_bridge test_bridge_ctl test_bridge_lifetime test_agent_core qa_m1_bridge qa_ctl_teardown_asis qa_ctl_teardown_defer 2>&1 | tail -3
+          cmake --build build -j4 --target test_bridge test_bridge_ctl test_bridge_lifetime test_agent_core test_agent_recovery qa_m1_bridge qa_ctl_teardown_asis qa_ctl_teardown_defer 2>&1 | tail -3
       - name: Suites once, then bounded repeats under full page heap (Image File Execution Options; 0xC0000005 = AV)
         shell: pwsh
         run: |
@@ -178,14 +183,15 @@ jobs:
           $fail = 0
           $exes = @{ "test_bridge" = "build\tests\ui\agent\test_bridge.exe"; "test_bridge_ctl" = "build\tests\ui\agent\test_bridge_ctl.exe";
                      "test_bridge_lifetime" = "build\tests\ui\agent\test_bridge_lifetime.exe"; "test_agent_core" = "build\tests\ui\agent\test_agent_core.exe";
+                     "test_agent_recovery" = "build\tests\ui\agent\test_agent_recovery.exe";
                      "qa_m1_bridge" = "build\qa_m1_bridge.exe"; "qa_ctl_teardown_asis" = "build\qa_ctl_teardown_asis.exe"; "qa_ctl_teardown_defer" = "build\qa_ctl_teardown_defer.exe" }
-          foreach ($n in @("test_bridge", "test_bridge_ctl", "test_bridge_lifetime", "test_agent_core", "qa_m1_bridge")) {
+          foreach ($n in @("test_bridge", "test_bridge_ctl", "test_bridge_lifetime", "test_agent_core", "test_agent_recovery", "qa_m1_bridge")) {
             & $exes[$n] *> "out\$n.log"; $rc = $LASTEXITCODE
             $last = (Get-Content "out\$n.log" | Select-String -Pattern "checks|passed|QA-SUMMARY" | Select-Object -Last 1)
             "SUITE $n rc=$rc $last" | Tee-Object -Append out\suites.txt
             if ($rc -ne 0) { $fail = 1 }
           }
-          foreach ($n in @("test_bridge_ctl", "test_bridge_lifetime", "qa_ctl_teardown_asis", "qa_ctl_teardown_defer", "test_bridge")) {
+          foreach ($n in @("test_bridge_ctl", "test_bridge_lifetime", "qa_ctl_teardown_asis", "qa_ctl_teardown_defer", "test_bridge", "test_agent_recovery")) {
             $k = "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\$n.exe"
             New-Item -Force -Path $k | Out-Null
             New-ItemProperty -Force -Path $k -Name GlobalFlag -PropertyType DWord -Value 0x02000000 | Out-Null
@@ -216,7 +222,7 @@ jobs:
         if: always()
         shell: pwsh
         run: |
-          foreach ($n in @("test_bridge_ctl", "test_bridge_lifetime", "qa_ctl_teardown_asis", "qa_ctl_teardown_defer", "test_bridge")) {
+          foreach ($n in @("test_bridge_ctl", "test_bridge_lifetime", "qa_ctl_teardown_asis", "qa_ctl_teardown_defer", "test_bridge", "test_agent_recovery")) {
             Remove-Item -Force -ErrorAction SilentlyContinue -Path "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\$n.exe" }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
         if: always()

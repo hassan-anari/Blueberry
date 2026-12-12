@@ -9,7 +9,7 @@
 enum { PH_IDLE = 0, PH_LOADING = 1, PH_PROCESSING = 2 };
 enum { ER_NONE = 0, ER_INSUFFICIENT = 1, ER_ERROR = 2 };
 
-typedef struct act_job { bbsem_act *a; void *request; } act_job;
+typedef struct act_job { bbsem_act *a; void *request; volatile int ran; } act_job;
 
 struct bbsem_act {
     bbsem_act_config cfg;
@@ -101,6 +101,7 @@ static void finish(bbsem_act *a, int phase_err, const char *msg, int rc) {
 static int job_fn(bbf_job *job, void *arg) {
     act_job *j = (act_job *)arg; bbsem_act *a = j->a;
     volatile int *cancel = bbf_job_cancel_flag(job);
+    j->ran = 1;
     char msg[512] = ""; int rc, session, memref = 0, keep;
     bbf_mutex_lock(a->m); session = a->session; a->phase = session ? PH_PROCESSING : PH_LOADING; a->err = ER_NONE; a->msg[0] = 0; bbf_mutex_unlock(a->m);
     if (!session) {
@@ -141,7 +142,13 @@ static int job_fn(bbf_job *job, void *arg) {
 }
 
 static void reap_locked(bbsem_act *a) {   /* drops the finished job handle */
-    if (a->job && bbf_job_done(a->job)) { bbf_job_release(a->job); a->job = NULL; free(a->jarg); a->jarg = NULL; }
+    if (a->job && bbf_job_done(a->job)) {
+        if (!a->jarg->ran) {   /* cancelled while queued: the job function never ran (Job Center contract) */
+            a->phase = PH_IDLE; a->err = ER_NONE; a->msg[0] = 0;
+            a->last_result = bbf_job_result(a->job); cpy(a->last_msg, sizeof a->last_msg, "cancelled before it started"); a->have_last = 1;
+        }
+        bbf_job_release(a->job); a->job = NULL; free(a->jarg); a->jarg = NULL;
+    }
 }
 
 int bbsem_act_request(bbsem_act *a, void *request, char *err, size_t cap) {
@@ -191,9 +198,9 @@ int bbsem_act_wait(bbsem_act *a, int timeout_ms, int *result, char *msg, size_t 
     }
     if (!bbf_job_wait(job, timeout_ms)) return 0;
     bbf_mutex_lock(a->m);
+    reap_locked(a);
     if (result) *result = a->last_result;
     cpy(msg, cap, a->last_msg);
-    reap_locked(a);
     bbf_mutex_unlock(a->m);
     return 1;
 }
@@ -217,6 +224,7 @@ bbsem_act_state bbsem_act_get_state(bbsem_act *a, char *detail, size_t cap) {
     bbsem_act_state s;
     if (!a) return BBSEM_ACT_ERROR;
     bbf_mutex_lock(a->m);
+    if (a->job && a->jarg && !a->jarg->ran && bbf_job_done(a->job)) { a->phase = PH_IDLE; }   /* cancelled while queued; reaped by the main thread */
     if (a->phase == PH_LOADING) s = BBSEM_ACT_LOADING;
     else if (a->phase == PH_PROCESSING) s = BBSEM_ACT_PROCESSING;
     else if (a->err == ER_INSUFFICIENT) s = BBSEM_ACT_INSUFFICIENT_RESOURCES;

@@ -65,9 +65,12 @@ jobs:
           cmake -S . -B fb -G Ninja -DCMAKE_BUILD_TYPE=Release -DBB_FETCH_DEPS=ON -DBB_BUILD_TESTS=ON -DBB_WERROR=OFF \
             -DCMAKE_PROJECT_INCLUDE="$PWD/$SEM/tests/actprobe/act_inject.cmake" > ev/configure_linux.txt 2>&1 || { tail -40 ev/configure_linux.txt; exit 1; }
           cmake --build fb --target sem_act_probe sem_svc_probe -j4 2>&1 | grep -E 'warning|error|Linking' | tail -20
-          fb/sem_act_probe unit 2>&1 | tee ev/act_unit_linux.txt
-          fb/sem_act_probe host 2>&1 | tee ev/act_host_linux.txt
-          fb/sem_svc_probe fake 2>&1 | tee ev/svc_fake_linux.txt
+          set +e
+          fb/sem_act_probe unit > ev/act_unit_linux.txt 2>&1
+          fb/sem_act_probe host > ev/act_host_linux.txt 2>&1
+          fb/sem_svc_probe fake > ev/svc_fake_linux.txt 2>&1
+          cat ev/act_unit_linux.txt ev/act_host_linux.txt ev/svc_fake_linux.txt
+          set -e
           ! grep -q '^FAIL' ev/act_unit_linux.txt ev/act_host_linux.txt ev/svc_fake_linux.txt
           grep -q 'sem_act_probe unit: 17 PASS, 0 FAIL' ev/act_unit_linux.txt
           grep -q 'sem_act_probe host: .* PASS, 0 FAIL' ev/act_host_linux.txt

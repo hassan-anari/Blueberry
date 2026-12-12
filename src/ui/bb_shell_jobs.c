@@ -13,6 +13,9 @@
  * Accessibility: the summary line ("2 running, 1 queued") is the text a UIA live region announces (BB-CUI-003). */
 #include "bb_shell_priv.h"
 #include "bb_ui_kit.h"
+#ifdef BB_ENG_MEDIA_WORKFLOW
+#include "bb_media.h"
+#endif
 #include "bbf/bbf_jobs.h"
 #include <stdio.h>
 #include <string.h>
@@ -41,6 +44,11 @@ int bb_jobs_snapshot(bb_shell *sh) {
 }
 
 static int visible(bb_shell *sh, const bbf_job_info *j) {
+#ifdef BB_ENG_MEDIA_WORKFLOW
+    /* PH06-MA-I02: finished preview/pre-check jobs (frame, waveform) are momentary reads, not work the user started;
+     * they are listed while they run (cancellable) and leave the list when done */
+    if (j->state == BBF_JOB_DONE && (!strcmp(j->title, "ma.job.frame") || !strcmp(j->title, "ma.job.waveform"))) return 0;
+#endif
     return !(j->state == BBF_JOB_DONE && j->id <= sh->jobs_hidden_upto);
 }
 
@@ -76,11 +84,55 @@ static const char *cancel_note_key(int rc) {
     return "jobs.cancel_failed";
 }
 
-static void job_row(bb_shell *sh, const bbf_job_info *j) {
+/* PH06-MA-I04 B2: the drawer's secondary text is resolved against the drawer surface (elevated) and the page surfaces
+ * so the RENDERED text stays >= 4.5:1 (the theme's muted role measured 4.28-4.35:1 on the captured drawer pixels in
+ * run 48684191228). The shared theme roles are unchanged. */
+/* a colour drawn at alpha a over bg, blended in sRGB as the kit composites */
+static uint32_t srgb_over(uint32_t bg, uint32_t fg, double a) {
+    uint32_t o = 0;
+    int sh_;
+    for (sh_ = 0; sh_ <= 16; sh_ += 8) {
+        double v = (double)((bg >> sh_) & 255u) * (1.0 - a) + (double)((fg >> sh_) & 255u) * a;
+        o |= ((uint32_t)(v + 0.5) & 255u) << sh_;
+    }
+    return o | (bg & 0xFF000000u);
+}
+
+static cui_color jc_sec(bb_shell *sh) {
+    const uint32_t *c = bb_theme_colors(&sh->st->theme, 1);
+    uint32_t f = c[BB_ROLE_TEXT_SECONDARY];
+    f = bb_color_fix_contrast(f, c[BB_ROLE_ELEVATED], 5.6);
+    f = bb_color_fix_contrast(f, c[BB_ROLE_SURFACE], 5.6);
+    return bb_rgb(f);
+}
+
+/* the row's displayed title (also the base of its accessible names) */
+static void job_title(bb_shell *sh, const bbf_job_info *j, char *tt, size_t n) {
+#ifdef BB_ENG_MEDIA_WORKFLOW
+    {   /* PH06-MA-I01/I02: media jobs are submitted with an i18n key as title ("ma.job.*"), shown localised; a
+         * transcription row names its file (OV-03 design: "Transcribe <name> (local)") */
+        char nm[256];
+        if (!strcmp(j->title, "ma.job.transcribe") && bb_ma_host_job_name(j->id, nm, sizeof nm)) snprintf(tt, n, "%s \xe2\x80\x9c%s\xe2\x80\x9d", bb_t(sh, "ma.job.transcribe_named"), nm);
+        else bbf_strlcpy(tt, !strncmp(j->title, "ma.job.", 7) ? bb_t(sh, j->title) : j->title[0] ? j->title : j->owner, n);
+    }
+#else
+    bbf_strlcpy(tt, j->title[0] ? j->title : j->owner, n);
+#endif
+}
+
+/* one row (frozen OV-03 design: state icon, title, progress, one status line, the row action at the end). Returns
+ * the row's id so the list can scroll a focused row into view. ordinal > 0 when other visible rows have the same
+ * title: it is added to the row's accessible names so each Cancel stop has its own name (PH06-MA-I04 K8, run
+ * 48760447252: seven queued transcriptions of one file were all "Cancel: Transcribe <file>"). */
+static cui_id job_row(bb_shell *sh, const bbf_job_info *j, int ordinal) {
     cui_ctx *ui = sh->ui;
     const char *icon = "loader";
     int role = BB_ROLE_TEXT_MUTED;
-    char line[256], pct[24], p2[32];
+    char line[256], pct[24], p2[32], tt[400], detail[160];
+    cui_id row_id, focus_in_row = 0;
+    detail[0] = 0;
+    p2[0] = 0;
+    job_title(sh, j, tt, sizeof tt);
     if (j->state == BBF_JOB_QUEUED) {
         icon = "clock";
         snprintf(line, sizeof line, "%s", bb_t(sh, j->cancel_requested ? "jobs.cancelling" : "jobs.queued_one"));
@@ -89,6 +141,9 @@ static void job_row(bb_shell *sh, const bbf_job_info *j) {
         num(sh, (int)(j->fraction * 100.0 + 0.5), pct, sizeof pct);
         snprintf(p2, sizeof p2, "%s%%", pct);
         if (j->cancel_requested) snprintf(line, sizeof line, "%s \xc2\xb7 %s", p2, bb_t(sh, "jobs.cancelling"));
+#ifdef BB_ENG_MEDIA_WORKFLOW
+        else if (!strncmp(j->stage, "ma.", 3)) snprintf(line, sizeof line, "%s \xc2\xb7 %s \xc2\xb7 %s", p2, bb_t(sh, j->stage), bb_t(sh, "ma.job.local_no_upload"));   /* PH06-MA-I01/I02 i18n stage keys */
+#endif
         else if (j->stage[0]) snprintf(line, sizeof line, "%s \xc2\xb7 %s", p2, j->stage);
         else snprintf(line, sizeof line, "%s", p2);
         role = BB_ROLE_ACCENT;
@@ -99,29 +154,51 @@ static void job_row(bb_shell *sh, const bbf_job_info *j) {
         icon = "circle-x"; snprintf(line, sizeof line, "%s", bb_t(sh, "jobs.cancelled"));
     } else {
         icon = "circle-x"; role = BB_ROLE_ERROR;
+#ifdef BB_ENG_MEDIA_WORKFLOW
+        /* PH06-MA-I04 B: the engineering status code is not the primary text of a Media row; it moves to a Details line */
+        if (!strncmp(j->title, "ma.job.", 7)) {
+            snprintf(line, sizeof line, "%s", bb_t(sh, "jobs.failed"));
+            snprintf(detail, sizeof detail, "%s \xc2\xb7 %s", bb_t(sh, "ma.deps.details"), bbf_status_name(j->result));
+        } else
+#endif
         snprintf(line, sizeof line, "%s. %s", bb_t(sh, "jobs.failed"), bb_status_text(sh->st->locale, j->result));
     }
-    cui_row(ui, .gap = 12, .pad_y = 10, .width = CUI_FILL) {
+    cui_push_id_int(ui, (int)(j->id & 0x7FFFFFFF));
+    row_id = cui_make_id(ui, "jc-row");
+    cui_row(ui, .gap = 12, .pad_y = 8, .width = CUI_FILL, .id = "jc-row") {
         bb_icon(sh, icon, 16, bb_c(sh, role));
-        cui_column(ui, .gap = 6, .width = CUI_FILL) {
-            cui_text(ui, j->title[0] ? j->title : j->owner, .font = sh->f_medium, .size = 13.5f, .color = bb_c(sh, BB_ROLE_TEXT));
-            if (j->state == BBF_JOB_RUNNING)
-                cui_progress(ui, (float)j->fraction, .height = 3);
-            cui_text(ui, line, .size = 12.5f, .color = bb_c(sh, BB_ROLE_TEXT_MUTED));
+        cui_column(ui, .gap = 4, .width = CUI_FILL) {
+            cui_text(ui, tt, .font = sh->f_medium, .size = 13.5f, .color = bb_c(sh, BB_ROLE_TEXT), .nowrap = true, .direction = CUI_DIRECTION_AUTO);
+            if (j->state == BBF_JOB_RUNNING) {
+                char pn[480];
+                cui_box(ui, .width = CUI_FILL, .id = "jc-progress") { cui_progress(ui, (float)j->fraction, .height = 4); }
+                /* PH06-MA-I04 B: the bar is a named progress element (its job and value), not an anonymous shape */
+                if (ordinal > 0) { char on[24]; num(sh, ordinal, on, sizeof on); snprintf(pn, sizeof pn, "%.440s (%s)", tt, on); }
+                else snprintf(pn, sizeof pn, "%s", tt);
+                bb_a11y(sh, cui_make_id(ui, "jc-progress"), CUI_A11Y_PROGRESS, pn, p2, 0u);
+            }
+            cui_text(ui, line, .size = 12.5f, .color = jc_sec(sh));
+            if (detail[0]) cui_text(ui, detail, .size = 11.5f, .color = jc_sec(sh));
             if (sh->cancel_note_id == j->id && cancel_note_key(sh->cancel_note_rc))
-                cui_text(ui, bb_t(sh, cancel_note_key(sh->cancel_note_rc)), .size = 12.5f, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY));
+                cui_text(ui, bb_t(sh, cancel_note_key(sh->cancel_note_rc)), .size = 12.5f, .color = jc_sec(sh));
         }
         if ((j->state == BBF_JOB_QUEUED || j->state == BBF_JOB_RUNNING) && !j->cancel_requested) {
-            char nm[200];
+            char nm[460];
             bool hit;
-            cui_push_id_int(ui, (int)(j->id & 0x7FFFFFFF));
             hit = cui_button(ui, bb_t(sh, "jobs.cancel"), .variant = CUI_BUTTON_GHOST, .size = CUI_SIZE_SM);
-            snprintf(nm, sizeof nm, "%.40s: %.127s", bb_t(sh, "jobs.cancel"), j->title[0] ? j->title : j->owner);
+            if (cui_focused_id(ui) && cui_focused_id(ui) == cui_last_id(ui)) focus_in_row = cui_last_id(ui);
+            /* PH06-MA-I04 B: a unique accessible name per row, from the localised title (never the raw i18n key) */
+            if (ordinal > 0) {
+                char on[24];
+                num(sh, ordinal, on, sizeof on);
+                snprintf(nm, sizeof nm, "%.40s: %.380s (%s)", bb_t(sh, "jobs.cancel"), tt, on);
+            } else snprintf(nm, sizeof nm, "%.40s: %.400s", bb_t(sh, "jobs.cancel"), tt);
             bb_a11y(sh, 0, CUI_A11Y_BUTTON, nm, "", 0);
-            cui_pop_id(ui);
             if (hit) bb_jobs_cancel_row(sh, j->id);
         }
     }
+    cui_pop_id(ui);
+    return focus_in_row ? row_id : 0;
 }
 
 /* ------------------------------------------------------------------ OV-03 overlay state (one source of truth)
@@ -186,7 +263,9 @@ void bb_job_center(bb_shell *sh) {
     bool esc = want && !sh->search_open && cui_key_pressed(ui, CUI_KEY_ESCAPE);
     bool began, down = cui_mouse_down(ui, CUI_MOUSE_LEFT) || cui_mouse_down(ui, CUI_MOUSE_RIGHT);
     bool press = down && !sh->ov_mouse_down;
-    cui_id panel_id;
+    cui_id panel_id, rows_id, reveal;
+    float rows_max;
+    cui_rect footer;
     sh->ov_mouse_down = down;
     /* outside press, decided here from the panel's own rectangle (CUI's popup stack did not see presses on the content
      * scroll area as outside, so the popover stayed open): a press neither on the panel nor on a trigger dismisses */
@@ -219,63 +298,139 @@ void bb_job_center(bb_shell *sh) {
     if (want && !cui_popover_is_open(ui, "ov-03")) cui_popover_open(ui, "ov-03");
     if (!began) { sh->ov_panel.w = sh->ov_panel.h = 0; return; }
     tab = bb_overlay_tab(sh);
+    memset(&footer, 0, sizeof footer);
     panel_id = cui_make_id(ui, "job-center");
     total = bb_jobs_snapshot(sh);
     for (i = 0; i < sh->jobs_count; i++) if (sh->jobs_view[i].state == BBF_JOB_DONE && visible(sh, &sh->jobs_view[i])) done++;
-    cui_column(ui, .gap = 8, .width = CUI_FILL, .id = "job-center") {
-        char t0[64], t1[64], a[24];
-        const char *tabs[2];
-        cui_row(ui, .gap = 8, .width = CUI_FILL) {
-            int vis = 0;
-            for (i = 0; i < sh->jobs_count; i++) vis += visible(sh, &sh->jobs_view[i]);
-            num(sh, vis, a, sizeof a);
-            snprintf(t0, sizeof t0, "%s %s", bb_t(sh, "jobs.tab_jobs"), a);
-            num(sh, 0, a, sizeof a);
-            snprintf(t1, sizeof t1, "%s %s", bb_t(sh, "notif.title"), a);
-            tabs[0] = t0; tabs[1] = t1;
-            cui_segmented(ui, "ov-03-tabs", tabs, 2, &tab, .size = CUI_SIZE_SM);
-            if (tab != bb_overlay_tab(sh) && sh->overlay != BB_OV_NONE) bb_overlay_set(sh, tab ? BB_OV_NOTIF : BB_OV_JOBS, 0);
-            cui_spacer(ui);
-            if (tab == 0 &&
-                cui_button(ui, bb_t(sh, "jobs.clear_done"), .variant = CUI_BUTTON_GHOST, .size = CUI_SIZE_SM, .disabled = done == 0)) {
-                for (i = 0; i < sh->jobs_count; i++)
-                    if (sh->jobs_view[i].state == BBF_JOB_DONE && sh->jobs_view[i].id > sh->jobs_hidden_upto)
-                        sh->jobs_hidden_upto = sh->jobs_view[i].id;
+    {   /* PH06-MA-I04 B1: the job list scrolls inside the drawer. CUI caps a popover at 420 px (its panel max height) and
+         * does not clip it, so in run 48684191228 a fifth row and the footer were drawn below the drawer at 1280x720
+         * (MA-RUN_en-light_1280x720_OV-03). The list is now a scroll area that takes the room the cap leaves; the footer
+         * stays inside. The list's maximum is also bounded by the window (its height less the drawer's top and fixed
+         * parts, measured on the previous frame; first frame: a conservative estimate) for windows shorter than the cap. */
+        static float s_rows_h = -1.0f;
+        float vh = cui_viewport_size(ui).y, top = 64.0f, chrome = 150.0f;
+        cui_rect pr = sh->ov_panel;
+        if (pr.h > 0 && s_rows_h >= 0) { top = pr.y; chrome = pr.h - s_rows_h; if (chrome < 60.0f) chrome = 60.0f; }
+        rows_max = vh - top - chrome - 16.0f;
+        if (rows_max < 96.0f) rows_max = 96.0f;
+        rows_id = cui_make_id(ui, "jc-rows");
+        reveal = 0;
+        cui_column(ui, .gap = 8, .width = CUI_FILL, .id = "job-center") {
+            char t0[64], t1[64], a[24];
+            const char *tabs[2];
+            cui_row(ui, .gap = 8, .width = CUI_FILL) {
+                int vis = 0;
+                for (i = 0; i < sh->jobs_count; i++) vis += visible(sh, &sh->jobs_view[i]);
+                num(sh, vis, a, sizeof a);
+                snprintf(t0, sizeof t0, "%s %s", bb_t(sh, "jobs.tab_jobs"), a);
+                num(sh, 0, a, sizeof a);
+                snprintf(t1, sizeof t1, "%s %s", bb_t(sh, "notif.title"), a);
+                tabs[0] = t0; tabs[1] = t1;
+                {
+                    /* PH06-MA-I04 B2 (run 48760447252): the inactive tab label is the kit's secondary text on the
+                     * segmented track (foreground at 6 % over the drawer, blended in sRGB) and measured 4.39:1 in light.
+                     * For this control only, the secondary token is raised to >= 5:1 against that track (dark already
+                     * has 6.4:1 and is unchanged); the shared theme is unchanged. */
+                    cui_theme *th = cui_theme_get(ui);
+                    const uint32_t *c = bb_theme_colors(&sh->st->theme, 1);
+                    cui_color keep = th->colors[CUI_TOKEN_TEXT_SECONDARY];
+                    uint32_t f = c[BB_ROLE_TEXT_SECONDARY];
+                    f = bb_color_fix_contrast(f, srgb_over(c[BB_ROLE_ELEVATED], c[BB_ROLE_TEXT], 0.06), 5.0);
+                    f = bb_color_fix_contrast(f, srgb_over(c[BB_ROLE_SURFACE], c[BB_ROLE_TEXT], 0.06), 5.0);
+                    th->colors[CUI_TOKEN_TEXT_SECONDARY] = bb_rgb(f);
+                    cui_segmented(ui, "ov-03-tabs", tabs, 2, &tab, .size = CUI_SIZE_SM);
+                    th->colors[CUI_TOKEN_TEXT_SECONDARY] = keep;
+                }
+                if (tab != bb_overlay_tab(sh) && sh->overlay != BB_OV_NONE) bb_overlay_set(sh, tab ? BB_OV_NOTIF : BB_OV_JOBS, 0);
+                cui_spacer(ui);
+                if (tab == 0 &&
+                    cui_button(ui, bb_t(sh, "jobs.clear_done"), .variant = CUI_BUTTON_GHOST, .size = CUI_SIZE_SM, .disabled = done == 0)) {
+                    for (i = 0; i < sh->jobs_count; i++)
+                        if (sh->jobs_view[i].state == BBF_JOB_DONE && sh->jobs_view[i].id > sh->jobs_hidden_upto)
+                            sh->jobs_hidden_upto = sh->jobs_view[i].id;
+                }
             }
+            if (tab == 1) {
+                cui_empty_state(ui, bb_t(sh, "notif.empty"), .icon = CUI_ICON_BELL, .description = bb_t(sh, "notif.unavailable"));
+            } else if (sh->st->jobs_status != BBF_OK) {
+                cui_empty_state(ui, bb_t(sh, "home.jobs_unavailable"), .icon = CUI_ICON_LIST_CHECKS,
+                                .description = bb_status_sentence_s(sh, sh->st->jobs_status));
+            } else if (sh->jobs_list_status != BBF_OK) {
+                cui_empty_state(ui, bb_t(sh, "jobs.list_failed"), .icon = CUI_ICON_LIST_CHECKS,
+                                .description = bb_status_sentence_s(sh, sh->jobs_list_status));
+            } else {
+                char sum[128];
+                bb_jobs_summary(sh, sum, sizeof sum);
+                /* live region (BB-CUI-003): Narrator announces when the running/queued summary changes */
+                cui_box(ui, .width = CUI_FILL, .id = "job-center-live") {
+                    if (sh->jobs_count > 0) cui_text(ui, sum, .size = 12.5f, .color = jc_sec(sh));
+                }
+                bb_a11y(sh, sh->jobs_live_id = cui_make_id(ui, "job-center-live"), CUI_A11Y_STATUS, sum, "", CUI_A11Y_LIVE_POLITE);
+                cui_a11y_live(ui, sh->jobs_live_id, sum, false);
+                cui_box(ui, .id = "jc-rows", .scroll_y = true, .width = CUI_FILL, .height = CUI_FIT, .max_height = rows_max) {
+                    cui_column(ui, .width = CUI_FILL, .gap = 0, .id = "jc-rows-content") {
+                        for (i = 0; i < sh->jobs_count; i++) {
+                            cui_id f;
+                            if (!visible(sh, &sh->jobs_view[i])) continue;
+                            if (shown++) cui_box(ui, .width = CUI_FILL, .height = CUI_PX(1), .bg = bb_c(sh, BB_ROLE_BORDER)) {}
+                            {
+                                char ti[400], tk[400];
+                                int k, same = 0, ord = 0;
+                                job_title(sh, &sh->jobs_view[i], ti, sizeof ti);
+                                for (k = 0; k < sh->jobs_count; k++) {
+                                    if (!visible(sh, &sh->jobs_view[k])) continue;
+                                    job_title(sh, &sh->jobs_view[k], tk, sizeof tk);
+                                    if (!strcmp(ti, tk)) { same++; if (k <= i) ord++; }
+                                }
+                                if ((f = job_row(sh, &sh->jobs_view[i], same > 1 ? ord : 0)) != 0) reveal = f;
+                            }
+                        }
+                        if (!shown) cui_empty_state(ui, bb_t(sh, "jobs.empty"), .icon = CUI_ICON_LIST_CHECKS);
+                        if (total > sh->jobs_count) {
+                            char more[96], n2[24];
+                            num(sh, total - sh->jobs_count, n2, sizeof n2);
+                            snprintf(more, sizeof more, "%s %s", n2, bb_t(sh, "jobs.more"));
+                            cui_text(ui, more, .size = 12.5f, .color = jc_sec(sh));
+                        }
+                    }
+                }
+                bb_a11y(sh, rows_id, CUI_A11Y_LIST, bb_t(sh, "jobs.tab_jobs"), "", 0u);
+                /* keyboard: a focused row's control is scrolled into view (CUI does not follow the focus by itself) */
+                if (reveal) cui_scroll_reveal(ui, "jc-rows", reveal);
+#ifdef BB_ENG_MEDIA_WORKFLOW
+                if (bb_media_selftest_jc_end()) cui_scroll_to(ui, "jc-rows", 100000.0f);
+#endif
+                {
+                    cui_rect rr = cui_get_rect(ui, rows_id);
+                    s_rows_h = rr.h > 0 ? rr.h : -1.0f;
+                }
+            }
+            /* the footer is its own box so its rectangle is the footer's (cui_last_rect after a text returned the last
+             * row's icon, which made the B1 geometry record report a 16x16 footer inside the list) */
+            cui_box(ui, .id = "jc-footer", .width = CUI_FILL) {
+                cui_text(ui, bb_t(sh, "jobs.footer"), .size = 12, .color = jc_sec(sh));
+            }
+            footer = cui_get_rect(ui, cui_make_id(ui, "jc-footer"));
         }
-        if (tab == 1) {
-            cui_empty_state(ui, bb_t(sh, "notif.empty"), .icon = CUI_ICON_BELL, .description = bb_t(sh, "notif.unavailable"));
-        } else if (sh->st->jobs_status != BBF_OK) {
-            cui_empty_state(ui, bb_t(sh, "home.jobs_unavailable"), .icon = CUI_ICON_LIST_CHECKS,
-                            .description = bb_status_sentence_s(sh, sh->st->jobs_status));
-        } else if (sh->jobs_list_status != BBF_OK) {
-            cui_empty_state(ui, bb_t(sh, "jobs.list_failed"), .icon = CUI_ICON_LIST_CHECKS,
-                            .description = bb_status_sentence_s(sh, sh->jobs_list_status));
-        } else {
-            char sum[128];
-            bb_jobs_summary(sh, sum, sizeof sum);
-            /* live region (BB-CUI-003): Narrator announces when the running/queued summary changes */
-            cui_box(ui, .width = CUI_FILL, .id = "job-center-live") {
-                if (sh->jobs_count > 0) cui_text(ui, sum, .size = 12.5f, .color = bb_c(sh, BB_ROLE_TEXT_MUTED));
-            }
-            bb_a11y(sh, sh->jobs_live_id = cui_make_id(ui, "job-center-live"), CUI_A11Y_STATUS, sum, "", CUI_A11Y_LIVE_POLITE);
-            cui_a11y_live(ui, sh->jobs_live_id, sum, false);
-            for (i = 0; i < sh->jobs_count; i++) {
-                if (!visible(sh, &sh->jobs_view[i])) continue;
-                if (shown++) cui_box(ui, .width = CUI_FILL, .height = CUI_PX(1), .bg = bb_c(sh, BB_ROLE_BORDER)) {}
-                job_row(sh, &sh->jobs_view[i]);
-            }
-            if (!shown) cui_empty_state(ui, bb_t(sh, "jobs.empty"), .icon = CUI_ICON_LIST_CHECKS);
-            if (total > sh->jobs_count) {
-                char more[96], n2[24];
-                num(sh, total - sh->jobs_count, n2, sizeof n2);
-                snprintf(more, sizeof more, "%s %s", n2, bb_t(sh, "jobs.more"));
-                cui_text(ui, more, .size = 12.5f, .color = bb_c(sh, BB_ROLE_TEXT_MUTED));
-            }
-        }
-        cui_text(ui, bb_t(sh, "jobs.footer"), .size = 12, .color = bb_c(sh, BB_ROLE_TEXT_MUTED));
+        if (tab == 1 || sh->st->jobs_status != BBF_OK || sh->jobs_list_status != BBF_OK) s_rows_h = 0.0f;
     }
+    /* the drawer is a named group: its own nodes are distinguishable from the page it covers (B2 measurement) */
+    bb_a11y(sh, panel_id, CUI_A11Y_GROUP, bb_t(sh, "jobs.title"), "", 0u);
     sh->ov_panel = cui_get_rect(ui, panel_id);   /* content box; the panel adds its 16 px padding around it */
     sh->ov_panel.x -= 16; sh->ov_panel.y -= 16; sh->ov_panel.w += 32; sh->ov_panel.h += 32;
+#ifdef BB_ENG_MEDIA_WORKFLOW
+    {
+        char v[48];
+        int vis = 0;
+        for (i = 0; i < sh->jobs_count; i++) vis += visible(sh, &sh->jobs_view[i]);
+        bb_media_selftest_drawer_ids(panel_id, rows_id);
+        bb_media_selftest_geom("jc_panel", sh->ov_panel, "");
+        bb_media_selftest_geom("jc_rows", cui_get_rect(ui, rows_id), "");
+        bb_media_selftest_geom("jc_rows_content", cui_get_rect(ui, cui_make_id(ui, "jc-rows-content")), "");
+        bb_media_selftest_geom("jc_footer", footer, "");
+        snprintf(v, sizeof v, "%d", vis);
+        bb_media_selftest_geom("jc_jobs", sh->ov_panel, v);
+    }
+#endif
     cui_popover_end(ui);
 }

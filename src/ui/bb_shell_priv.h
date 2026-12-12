@@ -228,6 +228,38 @@ int bb_ws_dirty(bb_shell *sh);              /* drafts in the workspace / account
 /* PH03-W01 Content Workspace (bb_shell_content.c): PLAN-01 board, PLAN-04 detail on the canonical content model */
 void bb_view_board(bb_shell *sh);           /* PLAN-01 work/board */
 void bb_view_content(bb_shell *sh);         /* PLAN-04 work/content/:id */
+#ifdef BB_ENG_MEDIA_WORKFLOW
+void bb_view_media(bb_shell *sh);           /* PH06-MA-I01 MEDIA-01/02 + OV-06 + OV-10 + media jobs (engineering configuration only) */
+void bb_media_view_select(const char *asset_id, int open_tx);
+/* PH06-MA-I02: the shared header's title/breadcrumb and actions for MEDIA-01/02 (like bb_content_header) */
+int bb_media_header(bb_shell *sh, int screen, char *title, size_t tcap, char *sub, size_t scap);
+void bb_media_header_actions(bb_shell *sh, int screen);
+void bb_media_view_provenance(const char *job_id);
+int bb_media_view_quiesce(bb_shell *sh, int timeout_ms);
+void bb_media_selftest_begin(bb_shell *sh);                       /* BB_MA_SELFTEST: open the last workspace, install the shot list */
+void bb_media_selftest_prepare(bb_shell *sh, const char *label);   /* per shot: selection, dialog, provenance, a live job */
+/* I02-CONT A: the shell finished a frame of an MA- shot (keyboard traversal keys go in BETWEEN frames); the shell captured
+ * <png_name> from that frame (its accessibility tree is written under the same name for the contrast measurement) */
+void bb_media_selftest_before_build(bb_shell *sh);   /* CONT: after cui_begin_frame, before the shell builds the frame */
+int bb_media_selftest_holding(void);                   /* 1 while a keyboard traversal runs: the shot is not captured yet */
+void bb_media_selftest_captured(bb_shell *sh, const char *dir, const char *png_name, int frame_w, int frame_h);
+/* PH06-MA-I04 (self-test evidence only; no effect unless BB_MA_SELFTEST=1): geometry of non-text indicators and of the
+ * OV-03 drawer written beside each capture (ma_geom_<shot>.tsv), the drawer's accessibility ids (so the contrast harness
+ * measures the drawer's own nodes and skips page nodes it covers), and the "drawer scrolled to its end" shot state */
+void bb_media_selftest_geom(const char *kind, cui_rect r, const char *value);
+void bb_media_selftest_drawer_ids(cui_id panel, cui_id rows);
+int bb_media_selftest_jc_end(void);
+/* PH06-MA-I05 Q2-B1: called by the shell right after the page's "content" scroll is closed, in the id scope that made it.
+ * On MEDIA-02 a control that receives keyboard focus (focus ring showing) is scrolled into the content viewport with a
+ * margin for its ring; CUI does not follow the focus. Pointer focus, other pages and open dialogs/drawers are left alone. */
+void bb_media_content_after(bb_shell *sh);
+#endif
+#ifdef BB_ENG_SUBTITLE_STUDIO
+int bb_ss_header_actions(bb_shell *sh);      /* PH06-SS-I03: Studio header actions in the foundation top bar */
+void bb_view_subtitles(bb_shell *sh);       /* PH06-SS-I01 SUB-01/02/04 Subtitle Studio (engineering configuration only) */
+int bb_ss_view_tab(void);
+void bb_ss_view_set_tab(int tab);
+#endif
 #ifdef BB_ENG_DIRECTOR_STUDIO
 void bb_view_director(bb_shell *sh);        /* PH05-DS-I01 DIR-03 Director Studio (engineering configuration only) */
 #endif

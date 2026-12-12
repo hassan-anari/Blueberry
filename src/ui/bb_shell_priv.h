@@ -323,6 +323,8 @@ int bb_publish_asset_state(const char *asset_id);
 int bb_publish_dup_count(void);                      /* QA-M1: live drafts listed for resolution (0 when one or none) */
 int bb_publish_recovery_examined(void);              /* INT01 C: rows the last bounded recovery scan examined (-1 failed) */
 int bb_publish_keep_draft(bb_shell *sh, int idx);    /* QA-M1: the "Keep this draft" action of row idx */
+int bb_publish_unresolved_count(void);               /* INT02: exports of the open content waiting for the user's ownership choice */
+int bb_publish_resolve_export(bb_shell *sh, int idx, int choice);   /* INT02: the Keep-on-device (1) / Allow-sync (2) action of row idx */
 const char *bb_publish_draft_id(void);
 long long bb_publish_draft_rev(void);
 int bb_publish_list_rows(void);

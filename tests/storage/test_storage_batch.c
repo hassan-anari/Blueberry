@@ -42,10 +42,12 @@
 #include "bb_stg_sync_internal.h"
 #include "bb_stg_policy.h"
 #include "bb_stg_batch.h"
+#include "bb_stg_emit.h"
 #include "bbf/bbf_storage_sync.h"
 #include "bbf/bbf_content_policy.h"
 #include "bbf/bbf_content_batch.h"
 #include "bbf/bbf_crypto.h"
+#include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -288,9 +290,9 @@ static void test_local(stg_env *v) {
             CHECK(unchanged(s, &s0));
             {
                 snap s1 = take(s);
-                printf("EVIDENCE BA-05 inject k=%ld of n=6%s: rc=BBF_E_IO failed_index=%ld created=%lu content_items %lld->%lld revisions %lld->%lld"
+                printf("EVIDENCE BA-05 inject k=%ld of n=6%s: rc=BBF_E_IO failed_index=%lld created=%lu content_items %lld->%lld revisions %lld->%lld"
                        " plan_revisions %lld->%lld ops %lld->%lld\n", ks[k], ks[k] == 6 ? " (plan record write)" : ks[k] == 5 ? " (last item)" :
-                       ks[k] == 0 ? " (first item)" : "", r.failed_index, (unsigned long)r.created, s0.items, s1.items, s0.revs, s1.revs, s0.plan_revs,
+                       ks[k] == 0 ? " (first item)" : "", (long long)r.failed_index, (unsigned long)r.created, s0.items, s1.items, s0.revs, s1.revs, s0.plan_revs,
                        s1.plan_revs, s0.ops, s1.ops);
             }
         }
@@ -309,7 +311,7 @@ static void test_local(stg_env *v) {
         b.n = 4; b.data_json = bad; b.to_stage = "planned"; b.board_digest = digest_now(s, &sc, g_dg);
         CHECK(bbf_content_create_staged_batch(s, &sc, &b, ids, &r, &e) != BBF_OK && r.failed_index == 2);
         CHECK(unchanged(s, &s0) && ids_cleared(ids, 4));
-        printf("EVIDENCE BA-06 invalid item 2 of 4: %s failed_index=%ld\n", e.message, r.failed_index);
+        printf("EVIDENCE BA-06 invalid item 2 of 4: %s failed_index=%lld\n", e.message, (long long)r.failed_index);
         batch_init(&b, 3, 0);
         b.to_stage = "filming";   /* not reachable from draft by one user transition: the per-item policy refuses item 0 */
         CHECK(bbf_content_create_staged_batch(s, &sc, &b, ids, &r, &e) == BBF_E_STATE && r.failed_index == 0);
@@ -410,11 +412,11 @@ static void test_linked(stg_env *v) {
     CHECK(bbf_content_create_staged_batch(s, &sc, &b, ids, &r, &e) == BBF_E_FORBIDDEN && stg_contains(e.message, "permission_unknown"));
     CHECK(unchanged(s, &s0) && ids_cleared(ids, 3));
     printf("EVIDENCE BA-07 linked unknown: %s\n", e.message);
-    CHECK(bbf_store_set_authority(s, "viewer", 1, ACC, 0, &e) == BBF_OK);
+    CHECK(bb_store_set_authority(s, "viewer", 1, ACC, 0, &e) == BBF_OK);
     CHECK(bbf_content_create_staged_batch(s, &sc, &b, ids, &r, &e) == BBF_E_FORBIDDEN && stg_contains(e.message, "forbidden"));
     CHECK(unchanged(s, &s0));
     printf("EVIDENCE BA-07 linked viewer: %s\n", e.message);
-    CHECK(bbf_store_set_authority(s, "editor", 1, ACC, 0, &e) == BBF_OK);
+    CHECK(bb_store_set_authority(s, "editor", 1, ACC, 0, &e) == BBF_OK);
     {   /* BA-07L (I02, QA01): every k = 0..n on a LINKED verified-editor store, where every write also queues sync ops */
         long k;
         for (k = 0; k <= 3; k++) {
@@ -435,7 +437,7 @@ static void test_linked(stg_env *v) {
     CHECK_EQ_INT(bbf_content_create_staged_batch(s, &sc, &b, ids, &r, &e), BBF_OK);
     CHECK(items(s) == s0.items + 3 && ops(s) > s0.ops);
     head_of(s, "plan", r.plan_id, &pref);
-    CHECK(bbf_store_set_authority(s, "admin", 1, ACC, 0, &e) == BBF_OK);
+    CHECK(bb_store_set_authority(s, "admin", 1, ACC, 0, &e) == BBF_OK);
     CHECK(bbf_plan_approve(s, &sc, r.plan_id, &pref, "admin", appr, &e) == BBF_E_UNSUPPORTED && stg_contains(e.message, "linked_approval_unavailable"));
     t = bbf_plan_approval_state_json(s, &sc, r.plan_id, &e);
     CHECK(t && stg_contains(t, "\"linked\":true") && stg_contains(t, "\"effective\":false"));
@@ -756,8 +758,8 @@ static void test_full(stg_env *v) {
                 refused++;
                 CHECK(rc == BBF_E_DISK_FULL && r.created == 0 && ids_cleared(ids, 6));
                 CHECK(unchanged(s, &s0));
-                printf("EVIDENCE BA-14 SQLITE_FULL max_page_count=page_count+%d: rc=%s failed_index=%ld (%s); items %lld revisions %lld plan_revisions %lld"
-                       " ops %lld unchanged\n", k, bbf_status_name(rc), r.failed_index, e.message, s0.items, s0.revs, s0.plan_revs, s0.ops);
+                printf("EVIDENCE BA-14 SQLITE_FULL max_page_count=page_count+%d: rc=%s failed_index=%lld (%s); items %lld revisions %lld plan_revisions %lld"
+                       " ops %lld unchanged\n", k, bbf_status_name(rc), (long long)r.failed_index, e.message, s0.items, s0.revs, s0.plan_revs, s0.ops);
             }
         }
         CHECK(refused >= 2 && committed);
@@ -971,10 +973,13 @@ static void test_snapshot(stg_env *v) {
     bbf_store_close(s);
 }
 
-/* ---- BA-18 PH03-W06-I03 (QA02 AC-2, later linking): storage's link gate for never-acknowledged plans that carry the
- *      PLAN-03 members (domain.v1 x-since 1.2.0) */
+/* ---- BA-18 PH03-W06-I03 (QA02 AC-2) as closed by BB-SYNC-I01 (A-D2): the link of never-acknowledged plans that carry
+ *      the PLAN-03 members is decided by the canonical emission boundary on capability evidence bound to origin, account
+ *      and tenant, recorded through storage's own entry point (never a setting a caller can write). */
 static long long linked_rows(bbf_store *s) { return stg_sql_int(s, "SELECT count(*) FROM sync_state WHERE link_state <> 'local'"); }
 static long long auth_rows(bbf_store *s) { return stg_sql_int(s, "SELECT count(*) FROM workspace_setting WHERE substr(k,1,10)='authority/'"); }
+#define ORIGIN_A "https://a.blueberry.test"
+#define TEN_B "3a4b5c6d-7e8f-4a3b-9c4d-5e6f7a8b9c0d"
 static void test_link_gate(stg_env *v) {
     bbf_error e;
     char b1[37], pid[37], op[37], *d0, *d1;
@@ -982,34 +987,67 @@ static void test_link_gate(stg_env *v) {
     bbf_rev_ref r;
     snap s0;
     long long a0;
-    static const char *const OLD[] = { NULL, "", "1.1.0", "1.1.9", "1.2", "v1.2.0", "1.2.0-rc1" };
-    size_t k;
+    /* every evidence that must NOT establish 1.2.0: none, unbound, no/old/unparsable version, another tenant/account,
+     * invalidated, superseded by an older server, and a restart (session lost) */
+    enum { NONE, UNBOUND, EMPTY, OLD, OLD9, SHORT, VPFX, RC, OTHER_TENANT, OTHER_ACC, INVALIDATED, DOWNGRADED, RESTART, NCASE };
+    static const char *const NAMES[NCASE] = { "none", "unbound", "\"\"", "1.1.0", "1.1.9", "1.2", "v1.2.0", "1.2.0-rc1", "other tenant",
+                                               "other account", "invalidated", "1.2.0 then 1.1.0", "restart" };
+    int k;
     bbf_store *s = fresh(v, "link gate", b1, &sc);
-    CHECK(!strcmp(BB_STG_DOMAIN_VERSION_KEY, "sync.server.domain_version") && !strcmp(BB_STG_PLAN_MEMBERS_SINCE, "1.2.0"));
+    CHECK(!strcmp(BB_STG_PLAN_MEMBERS_SINCE, "1.2.0"));
     CHECK(s != NULL);
     if (!s) return;
+    /* A-D3: no caller can set compatibility by writing a setting (the I03 key and the evidence key are reserved) */
+    CHECK(bbf_ws_setting_set(s, BB_STG_EMIT_LEGACY_VERSION_KEY, "1.2.0", &e) == BBF_E_FORBIDDEN && stg_contains(e.message, "reserved_setting"));
+    CHECK(bbf_ws_setting_set(s, BB_STG_EMIT_CAP_KEY, "{\"state\":\"bound\",\"domain_version\":\"1.2.0\"}", &e) == BBF_E_FORBIDDEN);
+    printf("EVIDENCE BA-18 settings cannot establish compatibility: %s\n", e.message);
     ref_init(&r);
     CHECK(bbf_entity_create(s, &sc, "plan", NULL, PLAN0, pid, &r, op, &e) == BBF_OK);   /* local: blocked_dates member */
     d0 = plan_data(s, pid);
-    for (k = 0; k < sizeof OLD / sizeof OLD[0]; k++) {   /* never recorded, empty, older, or not a version: fail closed */
-        if (OLD[k]) CHECK(bbf_ws_setting_set(s, BB_STG_DOMAIN_VERSION_KEY, OLD[k], &e) == BBF_OK);
+    for (k = 0; k < NCASE; k++) {
+        bb_sync_capability_invalidate(s, "test_reset", NULL);
+        switch (k) {
+        case NONE: break;
+        case UNBOUND: CHECK(bb_sync_capability_record(s, ORIGIN_A, "1.2.0", NULL, NULL, &e) == BBF_OK); break;
+        case EMPTY: CHECK(bb_sync_capability_record(s, ORIGIN_A, "", ACC, TEN, &e) == BBF_OK); break;
+        case OLD: CHECK(bb_sync_capability_record(s, ORIGIN_A, "1.1.0", ACC, TEN, &e) == BBF_OK); break;
+        case OLD9: CHECK(bb_sync_capability_record(s, ORIGIN_A, "1.1.9", ACC, TEN, &e) == BBF_OK); break;
+        case SHORT: CHECK(bb_sync_capability_record(s, ORIGIN_A, "1.2", ACC, TEN, &e) == BBF_OK); break;
+        case VPFX: CHECK(bb_sync_capability_record(s, ORIGIN_A, "v1.2.0", ACC, TEN, &e) == BBF_OK); break;
+        case RC: CHECK(bb_sync_capability_record(s, ORIGIN_A, "1.2.0-rc1", ACC, TEN, &e) == BBF_OK); break;
+        case OTHER_TENANT: CHECK(bb_sync_capability_record(s, ORIGIN_A, "1.2.0", ACC, TEN_B, &e) == BBF_OK); break;
+        case OTHER_ACC: CHECK(bb_sync_capability_record(s, ORIGIN_A, "1.2.0", DEV, TEN, &e) == BBF_OK); break;
+        case INVALIDATED:
+            CHECK(bb_sync_capability_record(s, ORIGIN_A, "1.2.0", ACC, TEN, &e) == BBF_OK);
+            CHECK(bb_sync_capability_invalidate(s, "capabilities_failed", &e) == BBF_OK);
+            break;
+        case DOWNGRADED:
+            CHECK(bb_sync_capability_record(s, ORIGIN_A, "1.2.0", ACC, TEN, &e) == BBF_OK);
+            CHECK(bb_sync_capability_record(s, ORIGIN_A, "1.1.0", ACC, TEN, &e) == BBF_OK);
+            break;
+        case RESTART:
+            CHECK(bb_sync_capability_record(s, ORIGIN_A, "1.2.0", ACC, TEN, &e) == BBF_OK);
+            bb_stg_test_emit_forget_session(s);   /* a process restart: the durable record stays, the session is gone */
+            break;
+        }
         s0 = take(s);
         a0 = auth_rows(s);
         memset(&e, 0, sizeof e);
-        CHECK(bbf_sync_link(s, ACC, TEN, DEV, &e) == BBF_E_INCOMPATIBLE && stg_contains(e.message, "plan_schema_unsupported"));
+        CHECK(bbf_sync_link(s, ACC, TEN, DEV, &e) == BBF_E_INCOMPATIBLE && stg_contains(e.message, "plan_schema_unsupported") &&
+              stg_contains(e.message, BB_EMIT_VERSION_GATED));
         CHECK(unchanged(s, &s0) && ops(s) == 0 && linked_rows(s) == 0 && auth_rows(s) == a0);   /* nothing linked or queued */
         d1 = plan_data(s, pid);
         CHECK(d0 && d1 && !strcmp(d0, d1));
         bbf_free(d1);
-        printf("EVIDENCE BA-18 link refused (recorded %s): %s\n", OLD[k] ? (OLD[k][0] ? OLD[k] : "\"\"") : "none", e.message);
+        printf("EVIDENCE BA-18 link refused (evidence %s): %s\n", NAMES[k], e.message);
     }
-    CHECK(bbf_ws_setting_set(s, BB_STG_DOMAIN_VERSION_KEY, "1.2.0", &e) == BBF_OK);
+    CHECK(bb_sync_capability_record(s, ORIGIN_A, "1.2.0", ACC, TEN, &e) == BBF_OK);
     CHECK(bbf_sync_link(s, ACC, TEN, DEV, &e) == BBF_OK);
     CHECK(linked_rows(s) == 1 && stg_sql_int(s, "SELECT count(*) FROM pending_operation WHERE entity='plan'") == 1);
-    printf("EVIDENCE BA-18 link to a 1.2.0 server: linked, plan op queued (ops %lld)\n", ops(s));
+    printf("EVIDENCE BA-18 link with 1.2.0 evidence bound to this account/tenant: linked, plan op queued (ops %lld)\n", ops(s));
     bbf_free(d0);
     bbf_store_close(s);
-    {   /* no behaviour change for a workspace without such a plan: a 1.1 plan, and a deleted PLAN-03 plan, link with no version */
+    {   /* no behaviour change for a workspace without such a plan: a 1.1 plan, and a deleted PLAN-03 plan, link with no evidence */
         char p2[37], p3[37];
         bbf_rev_ref r3;
         s = fresh(v, "link gate control", b1, &sc);
@@ -1023,10 +1061,34 @@ static void test_link_gate(stg_env *v) {
         CHECK(bbf_entity_delete(s, &sc, "plan", p3, r3.rev, r3.sha256, op, &e) == BBF_OK);
         CHECK(bbf_sync_link(s, ACC, TEN, DEV, &e) == BBF_OK);
         CHECK(linked_rows(s) == 1);
-        printf("EVIDENCE BA-18 control: 1.1 plan + deleted PLAN-03 plan, no recorded version: linked as before\n");
+        printf("EVIDENCE BA-18 control: 1.1 plan + deleted PLAN-03 plan, no capability evidence: linked as before\n");
         bbf_store_close(s);
     }
     printf("BA-18 done\n");
+}
+
+/* ---- BA-ABI BB-SYNC-I01 (ADMISSION04 A-C1/A-C2): the candidate layout as THIS compiler lays it out, at run time (MSVC
+ *      on windows-2022, clang/gcc + sanitizers on Linux). The compile-time twin is tools/contracts/native_abi_test.c. */
+static void test_abi(void) {
+    CHECK(sizeof(void *) == 8);   /* the built targets */
+    CHECK(sizeof(bbf_batch_expect) == 32 && offsetof(bbf_batch_expect, rev) == 16 && offsetof(bbf_batch_expect, sha256) == 24);
+    CHECK(sizeof(bbf_content_batch) == 96 && offsetof(bbf_content_batch, nexpect) == 40 && offsetof(bbf_content_batch, plan_base) == 64 &&
+          offsetof(bbf_content_batch, board_digest) == 88);
+    CHECK(sizeof(bbf_content_batch_result) == 152 && offsetof(bbf_content_batch_result, created) == 8 &&
+          offsetof(bbf_content_batch_result, failed_index) == 16 && sizeof(((bbf_content_batch_result *)0)->failed_index) == 8 &&
+          offsetof(bbf_content_batch_result, plan_id) == 24 && offsetof(bbf_content_batch_result, plan_ref) == 64);
+    CHECK(sizeof(bbf_rev_ref) == 88);
+    {   /* a value past 32 bits survives the member (int64_t, not a platform-width long) */
+        bbf_content_batch_result r;
+        memset(&r, 0, sizeof r);
+        r.failed_index = (int64_t)1 << 40;
+        CHECK(r.failed_index == ((int64_t)1 << 40));
+    }
+    printf("EVIDENCE BA-ABI sizeof expect=%u batch=%u result=%u rev_ref=%u; result.failed_index @%u (%u B), plan_id @%u, plan_ref @%u;"
+           " batch.board_digest @%u\n", (unsigned)sizeof(bbf_batch_expect), (unsigned)sizeof(bbf_content_batch), (unsigned)sizeof(bbf_content_batch_result),
+           (unsigned)sizeof(bbf_rev_ref), (unsigned)offsetof(bbf_content_batch_result, failed_index),
+           (unsigned)sizeof(((bbf_content_batch_result *)0)->failed_index), (unsigned)offsetof(bbf_content_batch_result, plan_id),
+           (unsigned)offsetof(bbf_content_batch_result, plan_ref), (unsigned)offsetof(bbf_content_batch, board_digest));
 }
 
 int main(int argc, char **argv) {
@@ -1036,6 +1098,7 @@ int main(int argc, char **argv) {
     g_self = stg_arg(argc, argv, 0) ? stg_arg(argc, argv, 0) : argv[0];
     if (argc == 3) return child(argv[1], stg_arg(argc, argv, 2));
     stg_env_init(&v, "plan_batch");
+    test_abi();
     test_local(&v);
     test_linked(&v);
     test_digest(&v);

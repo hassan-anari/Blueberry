@@ -70,6 +70,8 @@ int bb_online_account(bb_online *o, char account_id[37], char tenant_id[37]);   
 /* ---- workspace (composition; explicit user actions) */
 /* the workspace is about to close/switch: stops its stream and cancels its sync round (ops stay durable) */
 void bb_online_workspace_closing(bb_online *o);
+/* BB-SYNC-I01: after a workspace was opened or switched to: when signed in, its capability evidence is re-read now */
+void bb_online_workspace_opened(bb_online *o);
 /* links the OPEN local workspace to the signed-in account (PUT /workspaces/{id}/link, then bbf_sync_link). Async. */
 int bb_online_link(bb_online *o, bbf_error *err);
 /* one sync round of the OPEN linked workspace: push every scope, reconcile unknown ops, pull (snapshot on 409

@@ -57,6 +57,16 @@
 #include "bbf/bbf_content_batch.h"
 #include "bbf/bbf_storage_ext.h"
 #include <cJSON.h>
+/* Native 1.6.0 (forward integration, BB-SYNC-I01): N-12 set_authority is storage-private; the composition root's writer */
+int bb_store_set_authority(bbf_store *s, const char *role, int live, const char *account_id, int64_t as_of_ms, bbf_error *err);
+#include "../../src/storage/bb_stg_emit.h"   /* BB-SYNC-I01: capability evidence through storage's own entry point */
+/* BB-SYNC-I01 (A-D3): the page's gate is driven by capability evidence recorded the way the composition root records a
+ * real GET /capabilities answer (bound to the origin and this account/tenant), never by writing a setting. The real
+ * connection paths themselves are exercised against real servers in tests/e2e/test_e2e_sync_emit.c. */
+static int cap_rec(bbf_store *ws, const char *ver, bbf_error *e) {
+    return bb_sync_capability_record(ws, "https://plan03.blueberry.test", ver, "1e2f3a4b-5c6d-4e1f-9a2b-3c4d5e6f7a8b",
+                                     "2f3a4b5c-6d7e-4f2a-8b3c-4d5e6f7a8b9c", e);
+}
 #include <sqlite3.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -665,7 +675,7 @@ int main(void) {
                 bb_cnt_row *big = (bb_cnt_row *)calloc(BB_PLAN_BOARD_MAX + 1, sizeof *big);
                 char ids1[BB_PLAN_APPLY_MAX][37], pid[37];
                 int nc1 = 0;
-                long fi = 0;
+                int64_t fi = 0;
                 long long pr = 0;
                 memset(&in, 0, sizeof in);
                 memset(&row, 0, sizeof row);
@@ -699,7 +709,7 @@ int main(void) {
         bb_plan_settings set;
         bb_plan_row *rows = NULL;
         int nrows, skp, nc1 = 0;
-        long fi = 0;
+        int64_t fi = 0;
         long long pr = 0;
         double t;
         CHECK_EQ_INT(bbf_store_create_workspace(&sc, "Boundary Board", wsx, &e), BBF_OK);
@@ -798,7 +808,7 @@ int main(void) {
         bb_plan_settings set;
         bb_plan_row *rows = NULL;
         int nrows, skp, nc1 = 0;
-        long fi = 0;
+        int64_t fi = 0;
         long long pr = 0;
         char dg[65];
         int64_t hd = 0;
@@ -914,7 +924,7 @@ int main(void) {
     CHECK_EQ_INT(bbf_brand_create(wl, "Shared Brand", "en", l1, &e), BBF_OK);
     CHECK_EQ_INT(bbf_scope_for(wl, l1, &sl, &e), BBF_OK);
     CHECK_EQ_INT(bbf_sync_link(wl, ACC, TEN, DEV, &e), BBF_OK);
-    CHECK_EQ_INT(bbf_ws_setting_set(wl, BB_PLAN_DOMAIN_VERSION_KEY, "1.2.0", &e), BBF_OK);   /* I03: a 1.2.0 server (/capabilities) */
+    CHECK_EQ_INT(cap_rec(wl, "1.2.0", &e), BBF_OK);   /* I03: a 1.2.0 server (/capabilities) */
     ctx.workspace = wl;
     ctx.scope = sl;
     ws_ops(&ctx, &sc, wl);
@@ -930,7 +940,7 @@ int main(void) {
     CHECK(bb_plan_t_apply(sh) == BBF_E_FORBIDDEN && !strcmp(bb_plan_t_refusal(), "permission_unknown"));   /* storage refuses */
     CHECK(count_kind(wl, &sl, "content_item") == 0 && count_kind(wl, &sl, "plan") == 0);
     snap(sh, "PLAN-03_linked-awaiting_en-dark_1600x1000");
-    CHECK_EQ_INT(bbf_store_set_authority(wl, "editor", 1, ACC, 0, &e), BBF_OK);   /* the composition root's verified /me */
+    CHECK_EQ_INT(bb_store_set_authority(wl, "editor", 1, ACC, 0, &e), BBF_OK);   /* the composition root's verified /me */
     go(sh, &st, "home");
     go(sh, &st, "work/plan");
     bb_plan_t_horizon(BB_HZ_WEEK, "2026-12-09", NULL);
@@ -942,7 +952,7 @@ int main(void) {
     tk_frames(sh, 3);
     CHECK(tree_has(sh, bb_t(sh, "pb.appr.linked")));
     CHECK(state_of(sh, bb_t(sh, "pb.approve")) & CUI_A11Y_DISABLED);
-    CHECK_EQ_INT(bbf_store_set_authority(wl, "admin", 1, ACC, 0, &e), BBF_OK);   /* a role that may approve: still unavailable */
+    CHECK_EQ_INT(bb_store_set_authority(wl, "admin", 1, ACC, 0, &e), BBF_OK);   /* a role that may approve: still unavailable */
     go(sh, &st, "home");
     go(sh, &st, "work/plan");
     CHECK(tree_has(sh, bb_t(sh, "pb.appr.linked")));
@@ -950,11 +960,12 @@ int main(void) {
     CHECK(bb_plan_t_approve(sh) == BBF_E_UNSUPPORTED && !strcmp(bb_plan_t_refusal(), "linked_approval_unavailable"));
     CHECK(count_kind(wl, &sl, "approval") == 0);
     snap(sh, "PLAN-03_linked_en-dark_1600x1000");
+    CHECK(bbf_ws_setting_set(wl, BB_STG_EMIT_LEGACY_VERSION_KEY, "1.2.0", &e) == BBF_E_FORBIDDEN);   /* A-D3: no setting sets compatibility */
     bbf_store_close(wl);
     printf("W06-P08 done\n");
 
     /* ---- P14 PH03-W06-I03 emission gate of the PLAN-03 members (QA02 AC-2) */
-    CHECK(!strcmp(BB_PLAN_DOMAIN_VERSION_KEY, "sync.server.domain_version") && !strcmp(BB_PLAN_MEMBERS_SINCE, "1.2.0"));
+    CHECK(!strcmp(BB_PLAN_MEMBERS_SINCE, "1.2.0"));
     {
         int v3[3];
         CHECK(bb_semver_parse("1.2.0", v3) == 0 && v3[0] == 1 && v3[1] == 2 && v3[2] == 0);
@@ -975,12 +986,12 @@ int main(void) {
             CHECK_EQ_INT(bbf_brand_create(wo, "Old Server Brand", "en", o1, &e), BBF_OK);
             CHECK_EQ_INT(bbf_scope_for(wo, o1, &so, &e), BBF_OK);
             CHECK_EQ_INT(bbf_sync_link(wo, ACC, TEN, DEV, &e), BBF_OK);
-            CHECK_EQ_INT(bbf_store_set_authority(wo, "editor", 1, ACC, 0, &e), BBF_OK);
+            CHECK_EQ_INT(bb_store_set_authority(wo, "editor", 1, ACC, 0, &e), BBF_OK);
             ctx.workspace = wo;
             ctx.scope = so;
             ws_ops(&ctx, &sc, wo);
             for (k = 0; k < 2; k++) {   /* k 0: version never recorded (unknown: fail closed); k 1: the server advertises 1.1.0 */
-                if (k == 1) CHECK_EQ_INT(bbf_ws_setting_set(wo, BB_PLAN_DOMAIN_VERSION_KEY, "1.1.0", &e), BBF_OK);
+                if (k == 1) CHECK_EQ_INT(cap_rec(wo, "1.1.0", &e), BBF_OK);
                 bump(&ctx);
                 bb_plan_t_reset();
                 go(sh, &st, "home");
@@ -1017,7 +1028,7 @@ int main(void) {
             tk_frames(sh, 2);
             snap(sh, "PLAN-03_old-server_en-dark_1600x1000");
             /* b) + c) the same workspace reconnects to a 1.2.0 server: accepted; then to 1.1.0 again: refused; 1.3.0: accepted */
-            CHECK_EQ_INT(bbf_ws_setting_set(wo, BB_PLAN_DOMAIN_VERSION_KEY, "1.2.0", &e), BBF_OK);
+            CHECK_EQ_INT(cap_rec(wo, "1.2.0", &e), BBF_OK);
             bump(&ctx);
             go(sh, &st, "home");
             go(sh, &st, "work/plan");
@@ -1033,7 +1044,7 @@ int main(void) {
             ops1 = ops_count(wo, "plan");
             CHECK(ops1 >= 1 && ops_count(wo, "content_item") >= 4);                            /* queued for the 1.2.0 server */
             printf("EVIDENCE W06-P14b 1.2.0 server: applied, plan ops %lld content ops %lld\n", ops1, ops_count(wo, "content_item"));
-            CHECK_EQ_INT(bbf_ws_setting_set(wo, BB_PLAN_DOMAIN_VERSION_KEY, "1.1.0", &e), BBF_OK);   /* reconnect: an older server */
+            CHECK_EQ_INT(cap_rec(wo, "1.1.0", &e), BBF_OK);   /* reconnect: an older server */
             bump(&ctx);
             go(sh, &st, "home");
             go(sh, &st, "work/plan");
@@ -1046,7 +1057,7 @@ int main(void) {
             CHECK(d0 && d1 && !strcmp(d0, d1) && ops_count(wo, NULL) == ops0);                  /* plan unchanged, nothing queued */
             CHECK(bb_plan_t_dirty());                                                           /* the unsaved settings are kept */
             bbf_free(d1);
-            CHECK_EQ_INT(bbf_ws_setting_set(wo, BB_PLAN_DOMAIN_VERSION_KEY, "1.3.0", &e), BBF_OK);   /* reconnect: a newer server */
+            CHECK_EQ_INT(cap_rec(wo, "1.3.0", &e), BBF_OK);   /* reconnect: a newer server */
             bump(&ctx);
             go(sh, &st, "home");
             go(sh, &st, "work/plan");
@@ -1088,7 +1099,7 @@ int main(void) {
             printf("EVIDENCE W06-P14d local: plan + 4 items persisted, ops 0\n");
             /* e) later linking to an old server (recorded 1.1.0), then to an unknown version: refused, nothing queued */
             for (k = 0; k < 2; k++) {
-                CHECK_EQ_INT(bbf_ws_setting_set(wn, BB_PLAN_DOMAIN_VERSION_KEY, k ? "" : "1.1.0", &e), BBF_OK);
+                CHECK_EQ_INT(cap_rec(wn, k ? "" : "1.1.0", &e), BBF_OK);
                 memset(&e, 0, sizeof e);
                 CHECK(bbf_sync_link(wn, ACC, TEN, DEV, &e) == BBF_E_INCOMPATIBLE && stg_has(e.message, "plan_schema_unsupported"));
                 printf("EVIDENCE W06-P14e link to %s server refused: %s\n", k ? "unknown-version" : "1.1.0", e.message);
@@ -1110,7 +1121,7 @@ int main(void) {
             tk_frames(sh, 2);
             CHECK(bb_plan_t_compat_rc() == BBF_OK);
             /* ... and linking to a 1.2.0 server succeeds: the plan (with its members) is queued */
-            CHECK_EQ_INT(bbf_ws_setting_set(wn, BB_PLAN_DOMAIN_VERSION_KEY, "1.2.0", &e), BBF_OK);
+            CHECK_EQ_INT(cap_rec(wn, "1.2.0", &e), BBF_OK);
             CHECK_EQ_INT(bbf_sync_link(wn, ACC, TEN, DEV, &e), BBF_OK);
             ls = link_state_of(wn);
             CHECK(ls && !strcmp(ls, "linked"));

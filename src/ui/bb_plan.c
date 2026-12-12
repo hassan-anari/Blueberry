@@ -8,6 +8,7 @@
 #include "bb_ui_core.h"
 #include "bbf/bbf_storage_sync.h"
 #include "bbf/bbf_content_batch.h"
+#include "../storage/bb_stg_emit.h"   /* BB-SYNC-I01: capability decision of the canonical emission boundary */
 #include <cJSON.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -62,26 +63,26 @@ int bb_semver_parse(const char *v, int out[3]) {
     }
     return *v ? -1 : 0;
 }
-static int semver_ge(const char *a, const char *b) {
-    int x[3], y[3], i;
-    if (bb_semver_parse(a, x) || bb_semver_parse(b, y)) return 0;
-    for (i = 0; i < 3; i++) if (x[i] != y[i]) return x[i] > y[i];
-    return 1;
-}
 int bb_plan_emit_check(const bb_content_service *s, char *advertised, size_t cap, bbf_error *err) {
-    char ls[24] = "", *v;
+    char ls[24] = "";
+    const char *v;
     int unsettled = 0, conflicts = 0, rc, ok;
     if (advertised && cap) advertised[0] = 0;
     if (!s || !s->available || !s->store) return bbf_err(err, BBF_E_UNAVAILABLE, "ui", "no workspace is open");
     if ((rc = bb_content_sync_state(s, ls, &unsettled, &conflicts, err))) return rc;   /* unknown link state: fail closed */
     if (!strcmp(ls, "local")) return BBF_OK;                                          /* never linked: kept on this device */
-    v = bbf_ws_setting_get((bbf_store *)s->store, BB_PLAN_DOMAIN_VERSION_KEY, "");
-    if (advertised && cap && v) cpy(advertised, cap, v);
-    ok = v && semver_ge(v, BB_PLAN_MEMBERS_SINCE);
-    rc = ok ? BBF_OK
-            : bbf_err(err, BBF_E_INCOMPATIBLE, "ui", "plan_schema_unsupported: the linked server advertises blueberry.domain %s; plan settings need %s"
-                      " (nothing was written or queued)", v && v[0] ? v : "(unknown)", BB_PLAN_MEMBERS_SINCE);
-    bbf_free(v);
+    /* BB-SYNC-I01 (A-D2): the decision of the canonical emission boundary on capability evidence bound to this
+     * workspace's server origin, account and tenant and read in this session; never a setting a caller could write */
+    {
+        char why[96], ver[24];
+        int cs = bb_sync_capability_check((bbf_store *)s->store, BB_PLAN_MEMBERS_SINCE, NULL, NULL, why, ver);
+        v = ver;
+        if (advertised && cap) cpy(advertised, cap, v);
+        ok = cs == BB_EMIT_CAP_COMPATIBLE;
+        rc = ok ? BBF_OK
+                : bbf_err(err, BBF_E_INCOMPATIBLE, "ui", "plan_schema_unsupported: the linked server's blueberry.domain is %s (%s); plan settings"
+                          " need %s (nothing was written or queued)", v[0] ? v : "(unknown)", why[0] ? why : "unknown", BB_PLAN_MEMBERS_SINCE);
+    }
     return rc;
 }
 
@@ -620,7 +621,7 @@ void bb_plan_snapshot_free(bb_plan_snapshot *x) {
     memset(x, 0, sizeof *x);
 }
 
-int bb_plan_apply(const bb_content_service *s, const bb_plan_apply_in *in, char (*out_ids)[37], int *ncreated, long *failed_index,
+int bb_plan_apply(const bb_content_service *s, const bb_plan_apply_in *in, char (*out_ids)[37], int *ncreated, int64_t *failed_index,
                   char out_plan_id[37], long long *plan_rev, bbf_error *err) {
     bbf_scope sc;
     bbf_content_batch b;

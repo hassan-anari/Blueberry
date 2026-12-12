@@ -94,11 +94,11 @@ jobs:
       - name: W06 suites (N-14..N-16 candidate, PLAN-03 headless + real Win32 window with UIA invoke, W04 regression, router, i18n)
         run: |
           set +e
-          ctest --test-dir build --output-on-failure -V -R "^(test_storage_batch|test_ui_plan_w06|test_ui_plan_w06_window|test_ui_plan_w04|test_ui_plan_w04_window|test_storage_policy_api|test_ui_router|test_ui_i18n)$" \
+          ctest --test-dir build --output-on-failure -V -R "^(test_storage_batch|test_storage_emit|test_storage_sync|test_storage_outbox|test_ui_plan_w06|test_ui_plan_w06_window|test_ui_plan_w04|test_ui_plan_w04_window|test_storage_policy_api|test_ui_router|test_ui_i18n)$" \
             --output-junit "$PWD/evidence/ctest-w06-junit.xml" 2>&1 | tee evidence/ctest-w06.log
           rc=${PIPESTATUS[0]}
           set -e
-          grep -E "PASS test_|FAIL test_|ui selftest|ui_plan_w0|W06-|EVIDENCE BA-|tests passed" evidence/ctest-w06.log | sed 's/^[0-9]*: //' | tee evidence/w06_summary.txt
+          grep -E "PASS test_|FAIL test_|ui selftest|ui_plan_w0|W06-|EVIDENCE BA-|EVIDENCE EM-|tests passed" evidence/ctest-w06.log | sed 's/^[0-9]*: //' | tee evidence/w06_summary.txt
           n=$(grep -c '<testcase' evidence/ctest-w06-junit.xml || true); echo "w06_testcases=$n" | tee -a evidence/w06_summary.txt
           test "$n" = 8 || { echo "::error::expected 8 W06 suites, got $n"; exit 1; }
           ls evidence/ui-window-w06/*.png | wc -l | sed 's/^/ui_window_w06_png=/' | tee -a evidence/w06_summary.txt

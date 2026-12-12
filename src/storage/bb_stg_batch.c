@@ -25,51 +25,9 @@ void bb_stg_test_snapshot_hook(void (*fn)(void *), void *user) { g_snap_fn = fn;
 #define SNAP_HOOK() do { } while (0)
 #endif
 
-/* ---------------------------------------------------------------- PH03-W06-I03 link gate (bb_stg_batch.h, QA02 AC-2) */
-static int ver_ge_1_2_0(const char *v) {
-    long p[3] = { 0, 0, 0 };
-    int k;
-    if (!v) return 0;
-    for (k = 0; k < 3; k++) {
-        int d = 0;
-        while (*v >= '0' && *v <= '9') { p[k] = p[k] * 10 + (*v - '0'); v++; if (++d > 6) return 0; }
-        if (!d) return 0;
-        if (k < 2) { if (*v != '.') return 0; v++; }
-    }
-    if (*v) return 0;
-    return p[0] != 1 ? p[0] > 1 : p[1] != 2 ? p[1] > 2 : 1;   /* >= 1.2.0 (BB_STG_PLAN_MEMBERS_SINCE) */
-}
-
-int bb_stg_plan_link_gate(bbf_store *s, bbf_error *err) {
-    sqlite3_stmt *st;
-    char *v;
-    long long n = 0;
-    char first[37] = "";
-    int rc;
-    if (!s || s->schema < BB_STG_SCHEMA_SYNC) return BBF_OK;
-    v = bb_stg_query_json(s->db, "SELECT v FROM workspace_setting WHERE k=?", "s", BB_STG_DOMAIN_VERSION_KEY);
-    if (ver_ge_1_2_0(v)) { bbf_free(v); return BBF_OK; }
-    /* never-acknowledged live plans (exactly what bb_sync_link queues) with a revision that carries a PLAN-03 member */
-    st = bb_stg_prep(s->db, "SELECT count(*), min(h.id) FROM entity_head h WHERE h.workspace_id=? AND h.kind='plan' AND h.synced_rev IS NULL"
-                            " AND h.deleted_ms IS NULL AND EXISTS (SELECT 1 FROM entity_revision r WHERE r.kind='plan' AND r.id=h.id AND r.data IS NOT NULL"
-                            " AND (json_type(r.data,'$.horizon_kind') IS NOT NULL OR json_type(r.data,'$.publishing_days') IS NOT NULL"
-                            " OR json_type(r.data,'$.item_format') IS NOT NULL OR json_type(r.data,'$.blocked_dates') IS NOT NULL))", "s", s->id);
-    if (!st || sqlite3_step(st) != SQLITE_ROW) {
-        rc = bbf_err(err, BBF_E_DB, "storage", "link: plan compatibility check failed");
-        sqlite3_finalize(st);
-        bbf_free(v);
-        return rc;
-    }
-    n = sqlite3_column_int64(st, 0);
-    bbf_strlcpy(first, bb_stg_col(st, 1), sizeof first);
-    sqlite3_finalize(st);
-    rc = n == 0 ? BBF_OK
-                : bbf_err(err, BBF_E_INCOMPATIBLE, "storage", "plan_schema_unsupported: %lld local plan(s) (first %s) carry plan settings of domain.v1 %s and"
-                          " the server advertises blueberry.domain %s; the workspace stays local and nothing was queued",
-                          n, first, BB_STG_PLAN_MEMBERS_SINCE, v && v[0] ? v : "(unknown)");
-    bbf_free(v);
-    return rc;
-}
+/* PH03-W06-I03's setting-based link gate (bb_stg_plan_link_gate) is replaced by the canonical emission boundary
+ * (BB-SYNC-I01, bb_stg_emit.h): the plan members are the "plan.s_w06_1" gate of bb_stg_emit_classes.c, enforced at link,
+ * claim and push on capability evidence bound to origin, account and tenant (ADMISSION04 A-D1/A-D2). */
 
 /* ---------------------------------------------------------------- PH03-W06-I02 board digest (bb_stg_batch.h) */
 int bb_board_digest(bbf_store *s, const bbf_scope *sc, char out[65], int64_t *heads, bbf_error *err) {
@@ -268,7 +226,7 @@ int bb_content_create_staged_batch(bbf_store *s, const bbf_scope *sc, const bb_b
                                    bbf_error *err) {
     size_t i;
     int rc;
-    long failed = -1;
+    int64_t failed = -1;
     bb_batch_out o;
     memset(&o, 0, sizeof o);
     o.failed_index = -1;
@@ -296,16 +254,16 @@ int bb_content_create_staged_batch(bbf_store *s, const bbf_scope *sc, const bb_b
     if (!rc) bbf_crash_point("storage.create_staged_batch.after_preconditions");
     for (i = 0; !rc && i < in->n; i++) {
         bb_rev_ref r;
-        if (INJECT(i)) { rc = bbf_err(err, BBF_E_IO, "storage", "injected_failure: item %ld of %ld (test hook)", (long)i, (long)in->n); failed = (long)i; break; }
+        if (INJECT(i)) { rc = bbf_err(err, BBF_E_IO, "storage", "injected_failure: item %ld of %ld (test hook)", (long)i, (long)in->n); failed = (int64_t)i; break; }
         memset(&r, 0, sizeof r);
         rc = bb_content_create_staged(s, sc, in->data_json[i], in->to_stage, out_ids[i], &r, err);
-        if (rc) failed = (long)i;
+        if (rc) failed = (int64_t)i;
         else bbf_crash_point("storage.create_staged_batch.after_item");
     }
     if (!rc && in->plan_data_json) {
         char *doc = NULL;
-        if (INJECT(in->n)) { rc = bbf_err(err, BBF_E_IO, "storage", "injected_failure: plan record write (test hook)"); failed = (long)in->n; }
-        else if (!(doc = plan_doc(s, in, out_ids, err))) { rc = err && err->code ? err->code : BBF_E_DB; failed = (long)in->n; }
+        if (INJECT(in->n)) { rc = bbf_err(err, BBF_E_IO, "storage", "injected_failure: plan record write (test hook)"); failed = (int64_t)in->n; }
+        else if (!(doc = plan_doc(s, in, out_ids, err))) { rc = err && err->code ? err->code : BBF_E_DB; failed = (int64_t)in->n; }
         else if (in->plan_id && in->plan_id[0]) {
             char op[37];
             rc = bb_entity_update(s, sc, "plan", in->plan_id, in->plan_base_rev, in->plan_base_sha256, doc, &o.plan_ref, op, err);
@@ -314,7 +272,7 @@ int bb_content_create_staged_batch(bbf_store *s, const bbf_scope *sc, const bb_b
             char op[37];
             rc = bb_entity_create(s, sc, "plan", NULL, doc, o.plan_id, &o.plan_ref, op, err);
         }
-        if (rc && failed < 0) failed = (long)in->n;
+        if (rc && failed < 0) failed = (int64_t)in->n;
         bbf_free(doc);
         if (!rc) bbf_crash_point("storage.create_staged_batch.after_plan");
     }

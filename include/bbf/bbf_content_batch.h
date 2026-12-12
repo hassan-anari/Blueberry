@@ -41,7 +41,15 @@ BBF_EXTERN_C_BEGIN
  * a larger inventory is refused as a whole with "board_too_large" (BBF_E_STATE), never truncated. */
 #define BBF_BATCH_EXPECT_MAX (BBF_BOARD_MAX + 500)
 
-/* ABI layout for admission (PH03-W06-I03, QA02): the candidate v1 layout of bbf_content_batch is EXACTLY the I02 layout
+/* Exact candidate layout (BB-SYNC-I01, A-C1/A-C2; identical on LP64 Linux x64 and LLP64 Windows x64, maintained probe
+ * tools/contracts/native_abi_test.c section "PLAN-03 candidate" and tests/storage/test_storage_batch.c BA-ABI):
+ *   bbf_batch_expect          32: kind @0, id @8, rev @16, sha256 @24
+ *   bbf_content_batch         96: abi @0, size @4, n @8, data_json @16, slot_dates @24, to_stage @32, nexpect @40,
+ *                                 expect @48, plan_id @56, plan_base @64, plan_data_json @72, plan_approval_id @80,
+ *                                 board_digest @88
+ *   bbf_content_batch_result 152: abi @0, size @4, created @8, failed_index @16 (int64_t), plan_id @24 (37 B),
+ *                                 plan_ref @64 (bbf_rev_ref, 88)
+ * ABI layout for admission (PH03-W06-I03, QA02): the candidate v1 layout of bbf_content_batch is EXACTLY the I02 layout
  * below (board_digest last, required). It is the only layout to be admitted: the size gate (size >= sizeof) refuses an
  * I01-layout caller (no board_digest) with BBF_E_ARG, which is correct for this unadmitted candidate and must not become a
  * second admitted layout. */
@@ -71,7 +79,8 @@ typedef struct bbf_content_batch {
 typedef struct bbf_content_batch_result {
     uint32_t abi, size;                 /* abi = 1, size = sizeof(bbf_content_batch_result) */
     size_t created;                     /* n on success, 0 on every refusal */
-    long failed_index;                  /* -1 none / precondition; k item k; n the plan record write */
+    int64_t failed_index;               /* -1 none / precondition; k item k; n the plan record write. BB-SYNC-I01 (A-C1):
+                                         * fixed width, so the layout is 152 bytes, failed_index @16 (8 B), on LP64 and LLP64 */
     char plan_id[37];
     bbf_rev_ref plan_ref;               /* abi/size set by the callee */
 } bbf_content_batch_result;

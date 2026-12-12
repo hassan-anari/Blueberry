@@ -12,6 +12,7 @@
 #include "../../contracts/v1/native/bbf_api_client_v1.h"
 #include "../../contracts/v1/native/bbf_interop_v1.h"
 #include "../../contracts/v1/native/bbf_director_view_v1.h"   /* native 1.6.0 candidate fixture */
+#include "bbf/bbf_content_batch.h"   /* BB-SYNC-I01 A-C2: PLAN-03 N-14..N-16 candidate (opt-in, NOT admitted) */
 
 #define CT_ASSERT(name, cond) typedef char ct_assert_##name[(cond) ? 1 : -1]
 
@@ -55,6 +56,30 @@ CT_ASSERT(pcm_rate, BBF_ASR_PCM_SAMPLE_RATE == 16000 && BBF_ASR_PCM_CHANNELS == 
 /* response text fields can hold the wire values */
 CT_ASSERT(trace_id, sizeof(((bbf_api_response *)0)->trace_id) == 33);
 CT_ASSERT(sha_hex, sizeof(((bbf_api_response *)0)->sha256) == 65);
+
+/* BB-SYNC-I01 (ADMISSION04 A-C1/A-C2): the exact PLAN-03 candidate layout, identical on LP64 (Linux x64) and LLP64
+ * (Windows x64; this file is also compiled by x86_64-w64-mingw32-gcc in contracts-v1). Only fixed-width or
+ * pointer-sized members: no platform-width `long`. A layout change of the unadmitted candidate fails here. The runtime
+ * counterpart (MSVC, clang, sanitizers) is test_storage_batch BA-ABI. Applies to 64-bit targets (the only ones built). */
+#if defined(__SIZEOF_POINTER__) ? (__SIZEOF_POINTER__ == 8) : (defined(_WIN64) || defined(__x86_64__) || defined(__aarch64__))
+CT_ASSERT(p03_expect_size, sizeof(bbf_batch_expect) == 32);
+CT_ASSERT(p03_expect_off, offsetof(bbf_batch_expect, kind) == 0 && offsetof(bbf_batch_expect, id) == 8 && offsetof(bbf_batch_expect, rev) == 16 &&
+                          offsetof(bbf_batch_expect, sha256) == 24);
+HDR(bbf_content_batch); HDR(bbf_content_batch_result);
+CT_ASSERT(p03_batch_size, sizeof(bbf_content_batch) == 96);
+CT_ASSERT(p03_batch_off, offsetof(bbf_content_batch, n) == 8 && offsetof(bbf_content_batch, data_json) == 16 &&
+                         offsetof(bbf_content_batch, slot_dates) == 24 && offsetof(bbf_content_batch, to_stage) == 32 &&
+                         offsetof(bbf_content_batch, nexpect) == 40 && offsetof(bbf_content_batch, expect) == 48 &&
+                         offsetof(bbf_content_batch, plan_id) == 56 && offsetof(bbf_content_batch, plan_base) == 64 &&
+                         offsetof(bbf_content_batch, plan_data_json) == 72 && offsetof(bbf_content_batch, plan_approval_id) == 80 &&
+                         offsetof(bbf_content_batch, board_digest) == 88);
+CT_ASSERT(p03_result_size, sizeof(bbf_content_batch_result) == 152);
+CT_ASSERT(p03_result_off, offsetof(bbf_content_batch_result, created) == 8 && offsetof(bbf_content_batch_result, failed_index) == 16 &&
+                          sizeof(((bbf_content_batch_result *)0)->failed_index) == 8 && offsetof(bbf_content_batch_result, plan_id) == 24 &&
+                          sizeof(((bbf_content_batch_result *)0)->plan_id) == 37 && offsetof(bbf_content_batch_result, plan_ref) == 64);
+CT_ASSERT(p03_rev_ref_size, sizeof(bbf_rev_ref) == 88);   /* admitted, unchanged */
+CT_ASSERT(p03_consts, BBF_CONTENT_BATCH_MAX == 200 && BBF_BOARD_MAX == 10000 && BBF_BATCH_EXPECT_MAX == 10500);
+#endif
 
 static void list(const char *key, const char *const *v, int n, int first, int comma) {
     int i;

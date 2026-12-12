@@ -403,7 +403,7 @@ static int act_apply(bb_shell *sh) {
     bb_plan_apply_in in;
     char ids[BB_PLAN_APPLY_MAX][37], plan_id[37], *doc;
     int i, k, n = 0, rc, pv = bb_plan_validate(&v->set);
-    long failed = -1;
+    int64_t failed = -1;
     long long prev = 0;
     memset(&e, 0, sizeof e);
     v->refusal[0] = 0;

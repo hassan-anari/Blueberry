@@ -32,11 +32,11 @@
 #define BB_BLK_KIND_MAX_CP 64        /* S-W06-1 blocked_dates[].kind: reader token, 1..64 code points */
 /* PH03-W06-I03 (QA02 AC-2): the four PLAN-03 PlanData members (horizon_kind, publishing_days, item_format, blocked_dates)
  * are domain.v1 members with x-since 1.2.0. contracts/v1/policy/compat.v1.json "emission": a client emits them only when
- * the server advertises blueberry.domain >= 1.2.0 (GET /capabilities "schemas"). The composition root records the
- * advertised version of the open workspace's server under BB_PLAN_DOMAIN_VERSION_KEY (bbf_ws_setting_set) on every
- * capabilities answer (connect, reconnect) and before linking; storage's bb_sync_link reads the same key. */
+ * the server advertises blueberry.domain >= 1.2.0 (GET /capabilities "schemas"). BB-SYNC-I01: the decision is the
+ * canonical storage emission boundary's (bb_sync_capability_check, src/storage/bb_stg_emit.h) on capability evidence the
+ * composition root records from real capabilities reads (sign-in, every sync round, link, stream reconnect), bound to
+ * the server origin, account and tenant and to this session. The former setting key is reserved and never read. */
 #define BB_PLAN_MEMBERS_SINCE "1.2.0"
-#define BB_PLAN_DOMAIN_VERSION_KEY "sync.server.domain_version"
 #define BB_BLK_KIND_BUF (BB_BLK_KIND_MAX_CP * 4 + 8)
 
 enum { BB_HZ_WEEK = 0, BB_HZ_30 = 1, BB_HZ_CUSTOM = 2, BB_HZ_COUNT };
@@ -179,6 +179,6 @@ typedef struct bb_plan_snapshot {
 } bb_plan_snapshot;
 int bb_plan_snapshot_load(const bb_content_service *s, bb_plan_snapshot *out, bbf_error *err);
 void bb_plan_snapshot_free(bb_plan_snapshot *x);
-int bb_plan_apply(const bb_content_service *s, const bb_plan_apply_in *in, char (*out_ids)[37], int *ncreated, long *failed_index,
+int bb_plan_apply(const bb_content_service *s, const bb_plan_apply_in *in, char (*out_ids)[37], int *ncreated, int64_t *failed_index,
                   char out_plan_id[37], long long *plan_rev, bbf_error *err);
 #endif

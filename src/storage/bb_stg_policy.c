@@ -11,6 +11,7 @@
  * there: bbf_entity_create/update/delete, the Phase 02 bbf_content_* bridge, autosave commit, restore, undo and conflict
  * resolution. Nothing is written and no op is queued when it refuses (the caller's transaction rolls back). */
 #include "bb_stg_sync_internal.h"
+#include "bb_stg_emit.h"
 #include "bb_stg_policy.h"
 #include "bbf/bbf_platform.h"
 #include <stdio.h>
@@ -126,7 +127,12 @@ static int setting_put(bbf_store *s, const char *k, const char *v, bbf_error *er
 #define AUTH_KEY BB_AUTHORITY_NS "v1"
 #define CLOCK_KEY BB_AUTHORITY_NS "clock"   /* R01 B-2: highest device time seen with a cached authority (rollback detection) */
 
-int bb_stg_setting_reserved(const char *key) { return key && !strncmp(key, BB_AUTHORITY_NS, strlen(BB_AUTHORITY_NS)); }
+/* "authority/" (R01 B-2); BB-SYNC-I01: the capability evidence "syncap/" and the former I03 version key, which is no
+ * longer authoritative, so no caller can establish server compatibility by writing a setting */
+int bb_stg_setting_reserved(const char *key) {
+    return key && (!strncmp(key, BB_AUTHORITY_NS, strlen(BB_AUTHORITY_NS)) || !strncmp(key, BB_STG_EMIT_CAP_NS, strlen(BB_STG_EMIT_CAP_NS)) ||
+                   !strcmp(key, BB_STG_EMIT_LEGACY_VERSION_KEY));
+}
 
 static void jstr(sqlite3 *db, const char *json, const char *path, char *out, size_t cap) {
     char *v = bb_stg_query_json(db, "SELECT json_extract(?1, ?2)", "ss", json, path);

@@ -648,6 +648,12 @@ int main(void) {
         /* the Job Center cancel (the user's action) while the batch is in flight */
         for (i = 0; i < 64; i++) BBF_STRUCT_INIT_HEADER(ji[i], bbf_job_info, 1);
         bb_online_pump(g_on);
+        {   /* BB-SYNC-I01: a round first re-reads the server's capabilities; the batch is in flight once its ops are durably
+             * in_flight (claimed before the request leaves). A push result is never applied in the pump that submitted it. */
+            double until = bbf_now() + 20;
+            while (outbox_count(g_ctx->workspace, "in_flight") < 1 && bbf_now() < until) { bbf_sleep_ms(1); bb_online_pump(g_on); }
+            CHECK(outbox_count(g_ctx->workspace, "in_flight") >= 1);
+        }
         {
             /* cancel through the jobs API exactly as the Job Center does */
             bbf_jobs *js = bbf_app__jobs(g_app);

@@ -33,6 +33,7 @@
  * product gate verifies: DIR_CANON_SUMS / DIR_PACK_SUMS / MEDIA_SUMS / ASR_SUMS / SUBTITLE_SUMS). Import order follows the
  * manifests' dependencies. TEST keys are PUBLIC keys of fixed-seed engineering signers (accepted only by a test-trust
  * package manager): Director kit index, src/ui/bb_media_run.c (Media/ASR), the Subtitle kit's test_key.json. */
+#define DIRECTOR_SIG_SHA "60ae59979b3285fda9e2a3de25bf93865344402c0fc0307e3fab36d5763fe670"   /* bb.director-0.8.2.manifest.json.sig */
 typedef struct pkg_row { const char *id, *ver, *sub, *zip, *manifest, *key, *pub, *allow; } pkg_row;
 static const pkg_row k_accepted[] = {
     { "bb.director", "0.8.2", "director", "e2aec9903598e11a9b5a60f22cd11fb32e9c0b4bf63c73b4d54184d4fc4a9485", "53c2c2ddf5b15fec7ce1221537f952c61fe244904bcc84fd301e4af4ca9c30db", "test-director-ci", "93f18842e485e68041a5f1bde914f98daf8396b5f305f7a9d8ce17109a037e00", "native,asset" },

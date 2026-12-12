@@ -17,6 +17,14 @@ Completed here = engineering foundations with CI evidence (see HANDOFF.md). NOT 
 | Data-migration rollback with real workspaces | D-PACKAGES/C-STORAGE + pilot | first release with `data_migration:true` must exercise backup/restore on real workspaces |
 
 
+## PH09-REL-INT02 update (2026-12-12)
+- **UNIFIED-INSTALLER-READY-FOR-FINAL-BASELINE.** The branch carries promoted baseline `829e4509`. Optional packages come only from the restricted Draft Releases (owner acquisition), and no legacy artifact dependency is left.
+- **Verified checkpoint `c3dbc484`:**
+  - Core lifecycle 127/0/0, reproducible.
+  - Prep checks P1–P5 PASS.
+  - Restricted boundary: 0 hits.
+- **Still open:** the final full unified matrix (dispatch, on the Native 1.7.0 baseline) and every production gate listed below.
+
 ## PH09-REL-INT01 update (2026-12-12)
 The QA02 pilot condition on R0–R6 is addressed on `7e32ecc8` (HANDOFF.md §3): setup now refuses install / recover /
 rollback while a pre-I02 (lock-unaware) launcher, app or updater is active, replaces a legacy launcher before any trial,

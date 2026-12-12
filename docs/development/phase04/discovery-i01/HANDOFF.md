@@ -13,6 +13,49 @@ no provider activation, research API **not admitted** (PROPOSED), migration step
 | Later commits | docs only (this HANDOFF, PLAN, INTERFACE_DELTA) — no executable change after `e6953cc6` |
 | Plan / interface | [PLAN.md](PLAN.md) · [INTERFACE_DELTA.md](INTERFACE_DELTA.md) |
 
+## PH04-DISC-I02 — final bounded research admission surface (2026-12-12)
+
+Status: **READY-FOR-BOUNDED-RESEARCH-ADMISSION**. Foundation and integration not reopened; research API **not admitted**,
+native 1.6.0 unchanged, no provider activated, baseline not promoted.
+
+| Item | Value |
+|---|---|
+| **Executable source SHA** | **`a584f02bf2005527a23cd5f5553f05ea39766c43`** (parent `bb5eceb7`; 0 behind `3c5b00ea`) |
+| CI | run [48951312905](https://github.com/hassan-anari/Blueberry/actions/runs/48951312905) phase04-discovery-i01 **SUCCESS** (5/5 jobs: linux-native full regression, ASan+UBSan, linux-stub, Windows x64 release + debug-asserts); phase03-build 48951317566, phase03-win-e2e 48951317586, phase03-e2e 48951317601, server-ci 48951317573, qa-phase03-backend-validation 48951317639, contracts-v1 48951317567 / 48951312862, all success |
+| Admission preparation | PR #128 `docs/bb-product-admission04` updated (DISCOVERY_ADMISSION_PACKAGE §1/§2/§5/§7/§9, ADMISSION04_RECORD) |
+| Interface | [INTERFACE_DELTA.md](INTERFACE_DELTA.md) §1 (prototypes) and **§1a (bounded retrieval)** |
+
+**DA-1 settled as option L-B** (no creation cap, tombstones not counted): R-5 `bbf_research_list_json(s, sc, kind,
+include_deleted, cursor, max_items, err)` and R-6 `bbf_research_history_json(s, sc, kind, id, cursor, max_items, err)`
+answer one page `{"items":[...],"next_cursor":...|null}`; `BBF_RESEARCH_PAGE_MAX 100`, `BBF_RESEARCH_PAGE_BYTES_MAX
+1048576`, `BBF_RESEARCH_CURSOR_MAX 96`. List order is last change first by the dense per-(workspace, brand, kind) revision
+sequence `scope_seq` (m0010; still step 10, still provisional); the first page fixes a snapshot, so concurrent writes
+never move, duplicate or hide a record of a traversal. History pages by `rev` (append-only). Cursors are bound by a
+SHA-256 tag to their scope, kind, include_deleted / record and the revisions they stand on; anything else is
+`BBF_E_ARG` `invalid_cursor`. Nothing is truncated: an item remaining always yields a cursor.
+
+**DA-5 settled:** `bbf_research_source_key` moved to `src/storage/bb_stg_research_key.c`, compiled in the real and the
+stub configuration; the stub `bbf_rev_ref` gate now refuses `BBF_E_ARG` like the real build.
+
+**Preserved unchanged:** exact-base tombstones with the deterministic ref `(base_rev+1, SHA-256 of JCS null)` (now stated
+in the R-3 header comment); storage-derived source identity and the partial unique index; duplicate-source
+`BBF_E_CONFLICT` with the existing `out_id`; local-only research tables (no outbox, no wire); migration step 10 number,
+registry row and down / restore behaviour; full-workspace restore documentation (INTERFACE_DELTA §7, RS-X).
+
+**Local UI:** `bb_rs_list_json` follows `next_cursor` in pages of 100 and parses one snapshot array (a page error refuses
+the whole list); `test_ui_discovery_window` reads history as a bounded page. No screen, string or route changed.
+
+**Verification.** New: RS-L / RS-H in `test_storage_research` (empty pages, page-size refusals, boundaries at max
+1/2/5/22/23/24/100, byte-bounded pages via test hook, 11 invalid cursors and cross-scope / kind / include_deleted /
+listing / workspace cursors, tombstones, equal and stepped-back timestamps, sequence trigger, snapshot under second-handle
+mutations and a concurrent writer thread, history boundaries and cursor binding) and RS-K `test_storage_research_key`
+(same 40 key vectors in real and stub builds). Local (zig cc, Debug + asserts + fault injection): every `storage`-label
+suite 28/28; `test_ui_discovery`, `test_ui_content`, `test_ui_content_bounds`, `test_ui_brand`, `test_ui_brand_bounds`,
+`test_ui_plan_w04`, `test_ui_router`, `test_ui_i18n`, `test_storage_revision`, `test_qa_w02_r01r02`,
+`test_storage_policy_api` pass; stub build storage suites 5/5. Accepted Discovery evidence (RS-P/W/B/I/C/M/A/R/D/X/AB,
+DT-*, DW-*) is reused and re-run unchanged in the CI above. Workflow: new `linux-stub` job; `test_storage_research_key`
+required by name.
+
 ## Commits of PH04-DISC-INT01 (oldest first, fast-forward, no force-push)
 
 | SHA | Content |

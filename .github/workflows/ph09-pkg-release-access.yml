@@ -31,28 +31,30 @@ jobs:
           name: ph09-evidence-release-access-denied
           path: access_*.txt
           retention-days: 90
-  historical-artifact-access:
-    # PH09-PKG-I03 (D): the access property of retained plaintext package ARTIFACTS (historical engineering storage),
-    # measured with a read-only token (actions: read, no push) and anonymously. Status codes only, no URL is printed.
+  custody-audit:
+    # PH09-PKG-I04 (D-CLEAN / C-1): repository-wide custody audit against the committed ledger
+    # packaging/distribution/artifact_custody.v1.json - artifacts recorded deleted are gone, every artifact created
+    # after the cutoff carries no restricted package bytes or model weights, every Actions cache key is a
+    # toolchain/dependency key, and the C-1 cache entries are gone. Read-only token; status codes and digests only.
     runs-on: ubuntu-24.04
     permissions:
       actions: read
+      contents: read
     steps:
-      - name: Artifact zip endpoints - anonymous vs read-only token
-        env:
-          RO_TOKEN: ${{ github.token }}
-        run: |
-          A=https://api.github.com/repos/${{ github.repository }}/actions/artifacts
-          for id in 16609918024 16514311812 16429669848 16608567293; do
-            an=$(curl -s -o /dev/null -w '%{http_code}' "$A/$id/zip")
-            ro=$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $RO_TOKEN" "$A/$id/zip")
-            echo "artifact $id zip: anonymous=$an read-only-token=$ro (302 = downloadable)"
-          done | tee artifact_access.txt
-          grep -q "read-only-token=302" artifact_access.txt && echo "RESULT: retained plaintext artifacts are downloadable WITHOUT push access (less restricted than Draft Releases)" | tee -a artifact_access.txt
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
         with:
-          name: ph09-evidence-historical-artifact-access
-          path: artifact_access.txt
+          persist-credentials: false
+      - name: Custody audit (artifacts + caches)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eo pipefail
+          python3 packaging/distribution/check_restricted_boundary.py audit --ledger packaging/distribution/artifact_custody.v1.json | tee custody_audit.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: ph09-evidence-custody-audit
+          path: custody_audit.txt
           retention-days: 90
   push-access:
     runs-on: ubuntu-24.04
@@ -152,6 +154,37 @@ jobs:
               except UnicodeDecodeError: return False
           assert all(text(z.read(n)) for n in names), "non-text member"
           print(f"FP32 EVIDENCE: {len(names)} members, all UTF-8 text/JSON (no binaries, no weights); artifact zip a18d7f4c... unchanged")
+          PY
+      - name: "Semantic runtime.semantic-ort 1.32.0-bb.1 from its canonical Draft Release (PR #131 C-1 adoption; no weights)"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eo pipefail
+          python3 packaging/distribution/release_store.py recover --package runtime.semantic-ort@1.32.0-bb.1 --dest sem --files-only | tee ev/semantic_release_recovery.txt
+          pip install --quiet cryptography==44.0.0
+          python3 - <<'PY' | tee -a ev/semantic_release_recovery.txt
+          import hashlib, io, json, zipfile
+          from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+          inv = [p for p in json.load(open("packaging/distribution/package-inventory.v1.json"))["packages"] if p["id"] == "runtime.semantic-ort" and p["version"] == "1.32.0-bb.1"][0]
+          h = lambda b: hashlib.sha256(b).hexdigest()
+          f = {x["name"]: open("sem/" + x["name"], "rb").read() for x in inv["files"]}
+          for x in inv["files"]:
+              assert h(f[x["name"]]) == x["sha256"], x["name"]
+          m = f["runtime.semantic-ort-1.32.0-bb.1.manifest.json"]; mj = json.loads(m)
+          z = zipfile.ZipFile(io.BytesIO(f["runtime.semantic-ort-1.32.0-bb.1.zip"]))
+          mem = {i.filename: h(z.read(i)) for i in z.infolist() if not i.filename.endswith("/")}
+          assert mem == {x["path"]: x["sha256"] for x in mj["files"]} and mj["archive"]["sha256"] == h(f["runtime.semantic-ort-1.32.0-bb.1.zip"])
+          for k, v in inv["members"].items():
+              assert mem[k] == v, k
+          assert not any(n.lower().endswith((".onnx", ".ort", ".safetensors", ".pt")) for n in mem), "weights in package"
+          sig = json.loads(f["runtime.semantic-ort-1.32.0-bb.1.manifest.json.sig"])
+          pk = Ed25519PublicKey.from_public_bytes(bytes.fromhex("7b9eb51f1a40781728ccb5e606bec1b11b4af0dba7acaf25e13ac2a70142a5c2"))
+          pk.verify(bytes.fromhex(sig["sig"]), b"blueberry.package-manifest.v1\n" + m)
+          try:
+              pk.verify(bytes.fromhex(sig["sig"]), b"blueberry.package-manifest.v1\n" + m.replace(b"1.32.0-bb.1", b"1.32.0-bb.2", 1)); raise SystemExit("tampered manifest ACCEPTED")
+          except Exception as e:
+              if isinstance(e, SystemExit): raise
+          print("SEMANTIC RUNTIME OK: archive 0e40d40b / manifest da8b6079 / sig 0559c35e; runtime 67beeb1e, plugin 2b90e559ed365f42; TEST signature valid (test-j-semantic-runtime), tampered manifest REFUSED; no weights")
           PY
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
         if: always()

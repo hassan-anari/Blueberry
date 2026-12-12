@@ -12,12 +12,12 @@ The same review found three more downstream copies of the same class in that wor
 
 `director-combined-packages-0.8.2` also re-uploaded the reused canon bytes in reuse mode.
 
-## 2. Correction (`{CODE}`)
+## 2. Correction (final checkpoint `a5a566d1`)
 - **No hand-off artifact.** The job `package-release-recovery` is removed. Each job that consumes restricted bytes recovers them itself, directly from the Draft Releases. This covers windows-engine (canon and runtime), windows-studio (canon, runtime, doubles, kit, 0.8.1) and windows-baseline (canon, 0.8.1). The tool is `packaging/distribution/recovery/director/stage_from_release.py`. It verifies each asset against the release record, the inventory and the workflow pins (`CANON_SUMS`, `PACK_CANONICAL_SUMS`, `RT_SUMS`, `FAKE_SUMS`, `HIST_081_SUMS`). It builds the kit locally from the same rules as the engine job, and its file bytes are identical to the I02 kit. It prints names and digests only.
 - **No restricted bytes in any artifact:**
   - `director-combined-kit` is no longer uploaded.
-  - `director-combined-testkit` carries only this run's freshly built TEST identity (`dist/test`).
-  - `director-combined-packages-0.8.2` is uploaded only for a **newly produced** candidate (produce mode, `CANON_RUN_ID` empty). The reused accepted bytes never travel.
+  - `director-combined-testkit` carries only this run's freshly built TEST identity (`dist/test`). The accepted packs 1.0.1 that `package.py` places beside it are excluded; consumers restore them from the drafts (`--parts packs --packs-into tk/test`). The first I03 gate run, 48966011546, caught exactly this: its `restricted-boundary` job FAILED on 6 pack files in the testkit. That proves the gate fires, and the fix followed.
+  - `director-combined-packages-0.8.2` is uploaded only for a **newly produced** candidate (produce mode, `CANON_RUN_ID` empty), without the accepted packs. The reused accepted bytes never travel.
   - The engineering deliverable carries `engineering/director/ACQUIRE_PACKAGES.txt` instead of packages.
   - `ph09-pkg-preserve.yml` refuses `preserve_director`, because a new plaintext Director bundle would be a readable artifact. The FP32 text-only preservation stays.
 - **Gate.** The new job `restricted-boundary` downloads every artifact of the run. It fails if any file, including members of nested zips, equals a restricted asset digest. It also runs the workflow trust check below. Its tool is `packaging/distribution/check_restricted_boundary.py`, which uses only the public digests in `releases.v1.json` and needs no token.
@@ -63,7 +63,7 @@ The same review found three more downstream copies of the same class in that wor
 
 The Linux sanitizer evidence artifacts (about 117 MB) build only a local engineering identity that is never issued. They were not scanned.
 
-**Access property (verified).** Run `{ACCESS_RUN}`, job `historical-artifact-access`: anonymous zip download is refused, and a read-only token (`actions: read`, no push access) is served the zip (302). So these artifacts are **less restricted than the Draft Releases**, as the owner's cited GitHub documentation states.
+**Access property (verified).** Run 48966260350, job `historical-artifact-access`: anonymous zip download is refused, and a read-only token (`actions: read`, no push access) is served the zip (302). So these artifacts are **less restricted than the Draft Releases**, as the owner's cited GitHub documentation states.
 
 **Classification:**
 - **Historical engineering artifacts:** the nine accepted source artifacts. They predate the D-ARC decision and are the evidence the drafts were transferred from.

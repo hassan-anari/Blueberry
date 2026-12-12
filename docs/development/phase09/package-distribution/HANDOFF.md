@@ -1,6 +1,27 @@
 # PH09 package distribution: HANDOFF
 
-**PH09-PKG-I02 status: READY-FOR-SAME-REPOSITORY-PACKAGE-DISTRIBUTION-PROMOTION** (2026-12-12 13:40 +03:30).
+**PH09-PKG-I03 status: RESTRICTED-PACKAGE-DISTRIBUTION-READY-FOR-PROMOTION** (2026-12-12 15:15 +03:30).
+PH09-PKG-I02 (READY-FOR-SAME-REPOSITORY-PACKAGE-DISTRIBUTION-PROMOTION) is superseded on the access boundary by I03. See [RESTRICTED_BOUNDARY.md](RESTRICTED_BOUNDARY.md).
+
+## I03 checkpoint and verification
+- **Final executable/workflow checkpoint:** `a5a566d1bac9c251a2fc4d5b5bc2c6d1d080861a`. It holds `phase05-director-studio.yml`, `stage_from_release.py` and `check_restricted_boundary.py`. `ph09-pkg-release-access.yml` and `ph09-pkg-preserve.yml` were last changed in `d4ba5adb` and `a29b11a7`. Later commits are records only.
+- I03 commits:
+  - `a29b11a7`: per-job recovery, trusted tooling checkout, no persisted credentials, boundary gate, Director preservation disabled.
+  - `d4ba5adb`: historical artifact access probe and records.
+  - `a5a566d1`: packs kept out of the testkit and produced-canon artifacts.
+
+| Run | What | Result |
+|---|---|---|
+| 48966011546 | phase05-director-studio @ `a29b11a7` | Windows and Linux jobs **success**. `restricted-boundary` **FAILURE**: 6 accepted pack files found in `director-combined-testkit`. The gate fired as designed, and `a5a566d1` fixed the leak |
+| **48967828394** | phase05-director-studio @ `a5a566d1` (dispatch) | **success, all 6 jobs.** Engine: `RESTRICTED RECOVERY OK (canon,rt)`, CANON+PACK 9/9, RT 3/3, FAKE 2/2, fallback steps skipped, dir_tests 208/0, test_packaging 20/0. Studio: recovery `packs,canon,rt,kit,hist081`, ds_lifecycle 42/0, ds_studio_ui 194/0 and 45/0 (GPU park). Baseline: `canon,hist081`, ds_lifecycle 4/0. All three GATE PASS. **restricted-boundary: 1858 files scanned, 0 hits; workflow check PASS** |
+| 48966011641 / **48966260350** | ph09-pkg-release-access @ harness of `a29b11a7` / `d4ba5adb` | **success**: drafts hidden from anonymous and read-only callers, visible with push. VERIFY-ALL 16 drafts / 83 assets. Media drill PASS (tampered and wrong-digest REFUSED). Director pinned digests OK. 0.8.1 control and FP32 text-only checks PASS. Workflow check PASS. Historical artifacts: anonymous zip 401, read-only token 302 (downloadable) |
+| 48966011610 / 48966260360 | ph09-pkg-preserve drills | success |
+
+- The artifacts of run 48967828394 are evidence and logs, the engineering deliverable without packages, and the 350 KB TEST-identity testkit. There is no `director-combined-kit` and no `director-combined-packages-0.8.2`.
+- **No publication:** the repository holds 17 releases, all drafts (16 store drafts plus the probe). No tag was created.
+- `phase03/integration` is still `3e6a2517`, so no forward-merge was needed. It was not advanced.
+
+**Earlier PH09-PKG-I02 status:** READY-FOR-SAME-REPOSITORY-PACKAGE-DISTRIBUTION-PROMOTION (2026-12-12 13:40 +03:30).
 PH09-PKG-I01 (READY-FOR-PACKAGE-DISTRIBUTION-DECISIONS) records remain below in the linked files.
 Engineering records and engineering Draft Releases only. Nothing was published, signed for production, activated, rebuilt or merged.
 
@@ -60,7 +81,8 @@ These stay until the owner promotes the release source:
 With the drafts verified, letting these artifacts lapse loses no package. **No renewal is required.** Renew only to keep the fallback alive.
 
 ## Pending / next action
-1. Owner review and promotion of PR #130.
+1. Owner review and promotion of PR #130 (I03).
+1a. D-CLEAN: the owner decides on deleting the retained plaintext package artifacts (RESTRICTED_BOUNDARY.md section 4).
 2. Optionally remove the artifact fallbacks after promotion, in a separate change.
 3. D-FP32 rebuild workstream ([SEMANTIC_FP32_REBUILD_PLAN.md](SEMANTIC_FP32_REBUILD_PLAN.md)); its outputs go to new `pkg/` drafts in the same run.
 4. Deferred owner and counsel items: D-SRC, D-ASR-GPL, D-CRT, D-FRIBIDI, D-LIC, D-PAT, D-WEIGHTS, D-SIGN.

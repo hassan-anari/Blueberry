@@ -1,0 +1,1875 @@
+{
+ "schema": "blueberry.restricted-artifact-custody.v1",
+ "repository": "hassan-anari/Blueberry",
+ "task": "PH09-PKG-I04 (D-CLEAN, C-1)",
+ "decision": "OWNER_DECISIONS.md D-CLEAN (approved 2026-12-12, restricted scope)",
+ "cutoff_utc": "2026-12-12T12:20:00Z",
+ "restricted_digest_source": "packaging/distribution/releases.v1.json + package-inventory.v1.json members + model content pin",
+ "artifacts": {
+  "deleted": [
+   {
+    "id": 16609918024,
+    "name": "director-release-recovered-packages",
+    "run_id": 48957813238,
+    "zip_sha256": "c43ff4f9707d8dccb0377b61c258a5d3c8f7d9ce7fbee27a433a4e14cf04a87e",
+    "zip_bytes": 8842718,
+    "class": "I02-leakage",
+    "restricted_identities": [
+     "bb.assets.interior@1.0.1",
+     "bb.director.gpu.r3d@0.7.0",
+     "bb.director@0.8.2",
+     "bb.materials.core@1.0.1",
+     "fixture/bb.director.gpu.r3d-test-doubles/r1",
+     "fixture/director-combined-index/v0.8.2"
+    ],
+    "restricted_files": 24,
+    "other_files": 3
+   },
+   {
+    "id": 16608567293,
+    "name": "ph09-director-preservation-bundle",
+    "run_id": 48954964663,
+    "zip_sha256": "31248ed2f3a1f290bb5414424704fb907a2c4e9ce752a39ee348173d65102934",
+    "zip_bytes": 13797793,
+    "class": "I02-leakage",
+    "restricted_identities": [
+     "bb.assets.interior@1.0.1",
+     "bb.director.gpu.r3d@0.7.0",
+     "bb.materials.core@1.0.1",
+     "fixture/bb.director.gpu.r3d-test-doubles/r1"
+    ],
+    "restricted_files": 29,
+    "other_files": 28
+   },
+   {
+    "id": 16608254165,
+    "name": "director-combined-kit",
+    "run_id": 48955623139,
+    "zip_sha256": "d52791ed795e3115eb8b25e97d2a46dc0d8629a04ee8a35ecd07fd817560d8d3",
+    "zip_bytes": 4956295,
+    "class": "I02-leakage",
+    "restricted_identities": [
+     "bb.assets.interior@1.0.1",
+     "bb.director.gpu.r3d@0.7.0",
+     "bb.director@0.8.2",
+     "bb.materials.core@1.0.1"
+    ],
+    "restricted_files": 12,
+    "other_files": 2
+   },
+   {
+    "id": 16608209334,
+    "name": "director-combined-packages-0.8.2",
+    "run_id": 48955623139,
+    "zip_sha256": "ba6b875fffed8809e7e27ec8d2273d9e16505fb34170675f69cba0722e87ddab",
+    "zip_bytes": 3158799,
+    "class": "I02-leakage",
+    "restricted_identities": [
+     "bb.assets.interior@1.0.1",
+     "bb.director@0.8.2",
+     "bb.materials.core@1.0.1",
+     "fixture/director-combined-index/v0.8.2"
+    ],
+    "restricted_files": 10,
+    "other_files": 1
+   },
+   {
+    "id": 16608333959,
+    "name": "director-combined-testkit",
+    "run_id": 48955623139,
+    "zip_sha256": "0b68775ec0a64c55c7cdef1d56073f7a127619c95cda0c77769fac5358a1a981",
+    "zip_bytes": 8839653,
+    "class": "I02-leakage",
+    "restricted_identities": [
+     "bb.assets.interior@1.0.1",
+     "bb.director.gpu.r3d@0.7.0",
+     "bb.materials.core@1.0.1",
+     "fixture/bb.director.gpu.r3d-test-doubles/r1"
+    ],
+    "restricted_files": 18,
+    "other_files": 11
+   },
+   {
+    "id": 16609174321,
+    "name": "director-combined-engineering-win64",
+    "run_id": 48955623139,
+    "zip_sha256": "3b70cb1066888b8e7c71454e6fd8b1d5a6935e60df40a06cfb7e09f1dd602a0f",
+    "zip_bytes": 8038965,
+    "class": "I02-leakage",
+    "restricted_identities": [
+     "bb.assets.interior@1.0.1",
+     "bb.director.gpu.r3d@0.7.0",
+     "bb.director@0.8.2",
+     "bb.materials.core@1.0.1"
+    ],
+    "restricted_files": 12,
+    "other_files": 20
+   },
+   {
+    "id": 16610536104,
+    "name": "director-combined-kit",
+    "run_id": 48957813238,
+    "zip_sha256": "f5cb75138442ae10c21e6588a0333074f7498286eedb13d2505fbb5149527ee1",
+    "zip_bytes": 4956295,
+    "class": "I02-leakage",
+    "restricted_identities": [
+     "bb.assets.interior@1.0.1",
+     "bb.director.gpu.r3d@0.7.0",
+     "bb.director@0.8.2",
+     "bb.materials.core@1.0.1"
+    ],
+    "restricted_files": 12,
+    "other_files": 2
+   },
+   {
+    "id": 16610705708,
+    "name": "director-combined-packages-0.8.2",
+    "run_id": 48957813238,
+    "zip_sha256": "ca8bc223e0d516887f1bd9d6a6f8aaa55154071b4bff1d97289dc6d1e8a7f642",
+    "zip_bytes": 3158799,
+    "class": "I02-leakage",
+    "restricted_identities": [
+     "bb.assets.interior@1.0.1",
+     "bb.director@0.8.2",
+     "bb.materials.core@1.0.1",
+     "fixture/director-combined-index/v0.8.2"
+    ],
+    "restricted_files": 10,
+    "other_files": 1
+   },
+   {
+    "id": 16610456603,
+    "name": "director-combined-testkit",
+    "run_id": 48957813238,
+    "zip_sha256": "cf7686c114c016980e4a09d693e079e5aa9d3a6f60bac02a1fb7c0250181d3c8",
+    "zip_bytes": 8839664,
+    "class": "I02-leakage",
+    "restricted_identities": [
+     "bb.assets.interior@1.0.1",
+     "bb.director.gpu.r3d@0.7.0",
+     "bb.materials.core@1.0.1",
+     "fixture/bb.director.gpu.r3d-test-doubles/r1"
+    ],
+    "restricted_files": 18,
+    "other_files": 11
+   },
+   {
+    "id": 16610960984,
+    "name": "director-combined-engineering-win64",
+    "run_id": 48957813238,
+    "zip_sha256": "9612e72d9a28c329d263e268955f30c1353c6699a506bcb01e0916e725bc1765",
+    "zip_bytes": 8038967,
+    "class": "I02-leakage",
+    "restricted_identities": [
+     "bb.assets.interior@1.0.1",
+     "bb.director.gpu.r3d@0.7.0",
+     "bb.director@0.8.2",
+     "bb.materials.core@1.0.1"
+    ],
+    "restricted_files": 12,
+    "other_files": 20
+   },
+   {
+    "id": 16423014801,
+    "name": "ph06-gh02-media-packages-win64",
+    "run_id": 48585386164,
+    "zip_sha256": "2e0fda64609bdfb7e38c71b908bf041d99aeb2dc94e24368a4c62a9ed55ef46b",
+    "zip_bytes": 9160693,
+    "class": "I01/I02-inner-original (byte-identical inside bundle 16438076294)",
+    "restricted_identities": [
+     "module.media@1.1.1",
+     "runtime.ffmpeg-min@8.1.4-bb.4"
+    ],
+    "restricted_files": 6,
+    "other_files": 6
+   },
+   {
+    "id": 16431669912,
+    "name": "ph06-gh02-media-packages-win64",
+    "run_id": 48604879717,
+    "zip_sha256": "3e66e8ccab6ce41c87242c5501dd6b1bdd5cc5867ad27b91c9ab34fc5ca9aa2b",
+    "zip_bytes": 9176212,
+    "class": "I01/I02-inner-original (byte-identical inside bundle 16438076294)",
+    "restricted_identities": [
+     "module.media@1.1.1",
+     "runtime.ffmpeg-min@8.1.4-bb.4"
+    ],
+    "restricted_files": 6,
+    "other_files": 6
+   },
+   {
+    "id": 16425675775,
+    "name": "ph06-gh02-asr-package-win64",
+    "run_id": 48585386164,
+    "zip_sha256": "2b04c45b91a0245af2c7dc6604493af20b2acaa86dfa3cb1420f358139b21cc9",
+    "zip_bytes": 858652,
+    "class": "I01/I02-inner-original (byte-identical inside bundle 16438076294)",
+    "restricted_identities": [
+     "module.asr@1.1.0"
+    ],
+    "restricted_files": 3,
+    "other_files": 3
+   },
+   {
+    "id": 16612318271,
+    "name": "director-combined-kit",
+    "run_id": 48964405838,
+    "zip_sha256": "425e0582f2ae387874400e6d9036a52ba684806db2f69c657e7fc83a64dd4e2a",
+    "zip_bytes": 4956295,
+    "class": "bounded-inventory restricted-only kit/package copy",
+    "restricted_identities": [
+     "bb.assets.interior@1.0.1",
+     "bb.director.gpu.r3d@0.7.0",
+     "bb.director@0.8.2",
+     "bb.materials.core@1.0.1"
+    ],
+    "restricted_files": 12,
+    "other_files": 2
+   },
+   {
+    "id": 16612193724,
+    "name": "director-combined-packages-0.8.2",
+    "run_id": 48964405838,
+    "zip_sha256": "d4be0a40c88044ba89105749b4fe2025c59aae1b24814dbc0d189a9da0f60eb8",
+    "zip_bytes": 3158799,
+    "class": "bounded-inventory restricted-only kit/package copy",
+    "restricted_identities": [
+     "bb.assets.interior@1.0.1",
+     "bb.director@0.8.2",
+     "bb.materials.core@1.0.1",
+     "fixture/director-combined-index/v0.8.2"
+    ],
+    "restricted_files": 10,
+    "other_files": 1
+   },
+   {
+    "id": 16611260961,
+    "name": "director-combined-kit",
+    "run_id": 48960720346,
+    "zip_sha256": "13656611786aced7a72250abf3c766b50c993266fdf35ccb52f9fe95ce13e78f",
+    "zip_bytes": 4956295,
+    "class": "bounded-inventory restricted-only kit/package copy",
+    "restricted_identities": [
+     "bb.assets.interior@1.0.1",
+     "bb.director.gpu.r3d@0.7.0",
+     "bb.director@0.8.2",
+     "bb.materials.core@1.0.1"
+    ],
+    "restricted_files": 12,
+    "other_files": 2
+   },
+   {
+    "id": 16611006461,
+    "name": "director-combined-packages-0.8.2",
+    "run_id": 48960720346,
+    "zip_sha256": "a7e450ac008ff6bb69c1e7b67e56ffd4e8770673e1c28517e0f1486b520aa2be",
+    "zip_bytes": 3158799,
+    "class": "bounded-inventory restricted-only kit/package copy",
+    "restricted_identities": [
+     "bb.assets.interior@1.0.1",
+     "bb.director@0.8.2",
+     "bb.materials.core@1.0.1",
+     "fixture/director-combined-index/v0.8.2"
+    ],
+    "restricted_files": 10,
+    "other_files": 1
+   },
+   {
+    "id": 16561124113,
+    "name": "director-combined-kit",
+    "run_id": 48859232147,
+    "zip_sha256": "f6dbc5b360519b6955216be92b06afd269aca9231bad88ed8c74a36eeee423e5",
+    "zip_bytes": 4956295,
+    "class": "bounded-inventory restricted-only kit/package copy",
+    "restricted_identities": [
+     "bb.assets.interior@1.0.1",
+     "bb.director.gpu.r3d@0.7.0",
+     "bb.director@0.8.2",
+     "bb.materials.core@1.0.1"
+    ],
+    "restricted_files": 12,
+    "other_files": 2
+   },
+   {
+    "id": 16561049203,
+    "name": "director-combined-packages-0.8.2",
+    "run_id": 48859232147,
+    "zip_sha256": "6696182a57f6081324fc205d50ce84b36289d299d1f309bd2eba890264bf2af3",
+    "zip_bytes": 3158799,
+    "class": "bounded-inventory restricted-only kit/package copy",
+    "restricted_identities": [
+     "bb.assets.interior@1.0.1",
+     "bb.director@0.8.2",
+     "bb.materials.core@1.0.1",
+     "fixture/director-combined-index/v0.8.2"
+    ],
+    "restricted_files": 10,
+    "other_files": 1
+   },
+   {
+    "id": 16559032558,
+    "name": "director-combined-packages-0.8.2",
+    "run_id": 48848773225,
+    "zip_sha256": "7b06deb8aeb062a1b0d27a9ce9f282e248823a21833713c281e8422fb20372ef",
+    "zip_bytes": 3158799,
+    "class": "bounded-inventory restricted-only kit/package copy",
+    "restricted_identities": [
+     "bb.assets.interior@1.0.1",
+     "bb.director@0.8.2",
+     "bb.materials.core@1.0.1",
+     "fixture/director-combined-index/v0.8.2"
+    ],
+    "restricted_files": 10,
+    "other_files": 1
+   },
+   {
+    "id": 16558814191,
+    "name": "director-combined-kit",
+    "run_id": 48848773225,
+    "zip_sha256": "261cd3d8280939769a64993939ca68a2487bf87cf9d2172a413dbd18c7097589",
+    "zip_bytes": 4956295,
+    "class": "bounded-inventory restricted-only kit/package copy",
+    "restricted_identities": [
+     "bb.assets.interior@1.0.1",
+     "bb.director.gpu.r3d@0.7.0",
+     "bb.director@0.8.2",
+     "bb.materials.core@1.0.1"
+    ],
+    "restricted_files": 12,
+    "other_files": 2
+   },
+   {
+    "id": 16555210616,
+    "name": "director-combined-packages-0.8.2",
+    "run_id": 48836827699,
+    "zip_sha256": "ef633612a4e64ecc75e7476de534bfea232dae677190182d6ad7b2335f7616be",
+    "zip_bytes": 3158799,
+    "class": "bounded-inventory restricted-only kit/package copy",
+    "restricted_identities": [
+     "bb.assets.interior@1.0.1",
+     "bb.director@0.8.2",
+     "bb.materials.core@1.0.1",
+     "fixture/director-combined-index/v0.8.2"
+    ],
+    "restricted_files": 10,
+    "other_files": 1
+   },
+   {
+    "id": 16553966971,
+    "name": "director-combined-kit",
+    "run_id": 48839091655,
+    "zip_sha256": "083d8b8ddcca05e2a07edc19ac35991db0bda507fb4f344d2fbe70e8ae8ddf9c",
+    "zip_bytes": 4956295,
+    "class": "bounded-inventory restricted-only kit/package copy",
+    "restricted_identities": [
+     "bb.assets.interior@1.0.1",
+     "bb.director.gpu.r3d@0.7.0",
+     "bb.director@0.8.2",
+     "bb.materials.core@1.0.1"
+    ],
+    "restricted_files": 12,
+    "other_files": 2
+   },
+   {
+    "id": 16553902186,
+    "name": "director-combined-packages-0.8.2",
+    "run_id": 48839091655,
+    "zip_sha256": "8032eb6cc7aa2fdebfc1642795907100be8bff1476ea43dc75b2a3bf83ad50a4",
+    "zip_bytes": 3158799,
+    "class": "bounded-inventory restricted-only kit/package copy",
+    "restricted_identities": [
+     "bb.assets.interior@1.0.1",
+     "bb.director@0.8.2",
+     "bb.materials.core@1.0.1",
+     "fixture/director-combined-index/v0.8.2"
+    ],
+    "restricted_files": 10,
+    "other_files": 1
+   },
+   {
+    "id": 16552939980,
+    "name": "director-combined-kit",
+    "run_id": 48836827699,
+    "zip_sha256": "6f80cf30a5c3729e7fcb8c3c21779bc9a827472485fd2f72f9e7ada6e53a3e54",
+    "zip_bytes": 4956295,
+    "class": "bounded-inventory restricted-only kit/package copy",
+    "restricted_identities": [
+     "bb.assets.interior@1.0.1",
+     "bb.director.gpu.r3d@0.7.0",
+     "bb.director@0.8.2",
+     "bb.materials.core@1.0.1"
+    ],
+    "restricted_files": 12,
+    "other_files": 2
+   },
+   {
+    "id": 16517607076,
+    "name": "director-combined-kit",
+    "run_id": 48773737799,
+    "zip_sha256": "3c1e93abeee840da01eeb962364a48aa1fe658820264b3097008cf408758bbd3",
+    "zip_bytes": 4956295,
+    "class": "bounded-inventory restricted-only kit/package copy",
+    "restricted_identities": [
+     "bb.assets.interior@1.0.1",
+     "bb.director.gpu.r3d@0.7.0",
+     "bb.director@0.8.2",
+     "bb.materials.core@1.0.1"
+    ],
+    "restricted_files": 12,
+    "other_files": 2
+   },
+   {
+    "id": 16517493838,
+    "name": "director-combined-packages-0.8.2",
+    "run_id": 48773737799,
+    "zip_sha256": "7e582ab86bd74e3e1cc171ac242d2350392e29eed0115ee75ec1003aae99deb2",
+    "zip_bytes": 3158799,
+    "class": "bounded-inventory restricted-only kit/package copy",
+    "restricted_identities": [
+     "bb.assets.interior@1.0.1",
+     "bb.director@0.8.2",
+     "bb.materials.core@1.0.1",
+     "fixture/director-combined-index/v0.8.2"
+    ],
+    "restricted_files": 10,
+    "other_files": 1
+   },
+   {
+    "id": 16468925292,
+    "name": "director-combined-kit",
+    "run_id": 48671886729,
+    "zip_sha256": "f26e6458030eabd69c7ba71060ecc5ee6c81c38b79290d5116d7d46692bb0def",
+    "zip_bytes": 4956235,
+    "class": "bounded-inventory restricted-only kit/package copy",
+    "restricted_identities": [
+     "bb.assets.interior@1.0.1",
+     "bb.director.gpu.r3d@0.7.0",
+     "bb.director@0.8.1",
+     "bb.materials.core@1.0.1"
+    ],
+    "restricted_files": 12,
+    "other_files": 2
+   },
+   {
+    "id": 16468415095,
+    "name": "director-combined-packages-0.8.1",
+    "run_id": 48671886729,
+    "zip_sha256": "b28a57aa3b0ac5c35dca1a4c90483457336be63e6a6b850e5e8b6db87053ea73",
+    "zip_bytes": 3158731,
+    "class": "bounded-inventory restricted-only kit/package copy",
+    "restricted_identities": [
+     "bb.assets.interior@1.0.1",
+     "bb.director@0.8.1",
+     "bb.materials.core@1.0.1"
+    ],
+    "restricted_files": 9,
+    "other_files": 2
+   },
+   {
+    "id": 16460895175,
+    "name": "director-combined-kit",
+    "run_id": 48655413749,
+    "zip_sha256": "e270ea5fa648b7013be2b4222f3e013127ad37a4ba75513b5e45e7235a36519b",
+    "zip_bytes": 4956235,
+    "class": "bounded-inventory restricted-only kit/package copy",
+    "restricted_identities": [
+     "bb.assets.interior@1.0.1",
+     "bb.director.gpu.r3d@0.7.0",
+     "bb.director@0.8.1",
+     "bb.materials.core@1.0.1"
+    ],
+    "restricted_files": 12,
+    "other_files": 2
+   },
+   {
+    "id": 16460295271,
+    "name": "director-combined-kit",
+    "run_id": 48654893554,
+    "zip_sha256": "7c3d3e9473444137e9e3d7408d2374908cf6ef0da9cb14747e51e7e1ca9ac6d4",
+    "zip_bytes": 4956235,
+    "class": "bounded-inventory restricted-only kit/package copy",
+    "restricted_identities": [
+     "bb.assets.interior@1.0.1",
+     "bb.director.gpu.r3d@0.7.0",
+     "bb.director@0.8.1",
+     "bb.materials.core@1.0.1"
+    ],
+    "restricted_files": 12,
+    "other_files": 2
+   },
+   {
+    "id": 16459683648,
+    "name": "director-combined-packages-0.8.1",
+    "run_id": 48655413749,
+    "zip_sha256": "c53d2d97c7a0a5d6c6482df1e1954bc1f4fb8b24587db4336e41a86652ea6b6c",
+    "zip_bytes": 3158731,
+    "class": "bounded-inventory restricted-only kit/package copy",
+    "restricted_identities": [
+     "bb.assets.interior@1.0.1",
+     "bb.director@0.8.1",
+     "bb.materials.core@1.0.1"
+    ],
+    "restricted_files": 9,
+    "other_files": 2
+   },
+   {
+    "id": 16458244804,
+    "name": "director-combined-packages-0.8.1",
+    "run_id": 48654893554,
+    "zip_sha256": "6d72f11910625694b75c9b2bbb8b9b9f4d421327dd3a72ae6f2cb7e7e88a0d1c",
+    "zip_bytes": 3158731,
+    "class": "bounded-inventory restricted-only kit/package copy",
+    "restricted_identities": [
+     "bb.assets.interior@1.0.1",
+     "bb.director@0.8.1",
+     "bb.materials.core@1.0.1"
+    ],
+    "restricted_files": 9,
+    "other_files": 2
+   },
+   {
+    "id": 16605403771,
+    "name": "director-combined-kit",
+    "run_id": 48948432152,
+    "zip_sha256": "4757906921b3e6c3148074bb8cbcfa85a03425df6a9cba3745933c1bbb89c923",
+    "zip_bytes": 4956295,
+    "class": "bounded-inventory restricted-only kit/package copy",
+    "restricted_identities": [
+     "bb.assets.interior@1.0.1",
+     "bb.director.gpu.r3d@0.7.0",
+     "bb.director@0.8.2",
+     "bb.materials.core@1.0.1"
+    ],
+    "restricted_files": 12,
+    "other_files": 2
+   },
+   {
+    "id": 16604889346,
+    "name": "director-combined-packages-0.8.2",
+    "run_id": 48948432152,
+    "zip_sha256": "51e589f061565a18ad9dd72c998a1384104d45649a999a7636a2bb2ce1b71e49",
+    "zip_bytes": 3158799,
+    "class": "bounded-inventory restricted-only kit/package copy",
+    "restricted_identities": [
+     "bb.assets.interior@1.0.1",
+     "bb.director@0.8.2",
+     "bb.materials.core@1.0.1",
+     "fixture/director-combined-index/v0.8.2"
+    ],
+    "restricted_files": 10,
+    "other_files": 1
+   },
+   {
+    "id": 16550686871,
+    "name": "director-combined-packages-0.8.2",
+    "run_id": 48832447510,
+    "zip_sha256": "766dd44deea32b88e5712398ac604607236bcdb06feed01d2423321f7fe70cf3",
+    "zip_bytes": 3158799,
+    "class": "bounded-inventory restricted-only kit/package copy",
+    "restricted_identities": [
+     "bb.assets.interior@1.0.1",
+     "bb.director@0.8.2",
+     "bb.materials.core@1.0.1",
+     "fixture/director-combined-index/v0.8.2"
+    ],
+    "restricted_files": 10,
+    "other_files": 1
+   },
+   {
+    "id": 16549852781,
+    "name": "director-combined-kit",
+    "run_id": 48832447510,
+    "zip_sha256": "181f51434662a3044963ae22c62f8a0ef06a00a5343420e1fbac4d9fee2ad376",
+    "zip_bytes": 4956295,
+    "class": "bounded-inventory restricted-only kit/package copy",
+    "restricted_identities": [
+     "bb.assets.interior@1.0.1",
+     "bb.director.gpu.r3d@0.7.0",
+     "bb.director@0.8.2",
+     "bb.materials.core@1.0.1"
+    ],
+    "restricted_files": 12,
+    "other_files": 2
+   },
+   {
+    "id": 16535019432,
+    "name": "director-combined-packages-0.8.2",
+    "run_id": 48807704387,
+    "zip_sha256": "9b6b20d366d36e14b5f7985855c5469d2e0439ab65152d69525dd598d1c67530",
+    "zip_bytes": 3158799,
+    "class": "bounded-inventory restricted-only kit/package copy",
+    "restricted_identities": [
+     "bb.assets.interior@1.0.1",
+     "bb.director@0.8.2",
+     "bb.materials.core@1.0.1",
+     "fixture/director-combined-index/v0.8.2"
+    ],
+    "restricted_files": 10,
+    "other_files": 1
+   },
+   {
+    "id": 16532929424,
+    "name": "director-combined-kit",
+    "run_id": 48807704387,
+    "zip_sha256": "9fdc36a1458d52cf5434cbdb63d2756da6d287a7febf49a941a9d7d6fa3bdada",
+    "zip_bytes": 4956295,
+    "class": "bounded-inventory restricted-only kit/package copy",
+    "restricted_identities": [
+     "bb.assets.interior@1.0.1",
+     "bb.director.gpu.r3d@0.7.0",
+     "bb.director@0.8.2",
+     "bb.materials.core@1.0.1"
+    ],
+    "restricted_files": 12,
+    "other_files": 2
+   },
+   {
+    "id": 16521876679,
+    "name": "director-combined-kit",
+    "run_id": 48781724945,
+    "zip_sha256": "f85c33ea0e2788e42f933a5bf6bfa4a38d5dabe586a25f081ffb2c7b9eafeb3a",
+    "zip_bytes": 4956295,
+    "class": "bounded-inventory restricted-only kit/package copy",
+    "restricted_identities": [
+     "bb.assets.interior@1.0.1",
+     "bb.director.gpu.r3d@0.7.0",
+     "bb.director@0.8.2",
+     "bb.materials.core@1.0.1"
+    ],
+    "restricted_files": 12,
+    "other_files": 2
+   },
+   {
+    "id": 16520607346,
+    "name": "director-combined-packages-0.8.2",
+    "run_id": 48781724945,
+    "zip_sha256": "88c472a42eaba09d64a87ab7523c05bb58d585e7517f279fc2567b578b75c0e1",
+    "zip_bytes": 3158799,
+    "class": "bounded-inventory restricted-only kit/package copy",
+    "restricted_identities": [
+     "bb.assets.interior@1.0.1",
+     "bb.director@0.8.2",
+     "bb.materials.core@1.0.1",
+     "fixture/director-combined-index/v0.8.2"
+    ],
+    "restricted_files": 10,
+    "other_files": 1
+   },
+   {
+    "id": 16480005177,
+    "name": "director-combined-kit",
+    "run_id": 48695545411,
+    "zip_sha256": "03377dc3768100a1ff50f93c5e531365b5dd82b7da26316b5df2266dd26a0a56",
+    "zip_bytes": 4956235,
+    "class": "bounded-inventory restricted-only kit/package copy",
+    "restricted_identities": [
+     "bb.assets.interior@1.0.1",
+     "bb.director.gpu.r3d@0.7.0",
+     "bb.director@0.8.1",
+     "bb.materials.core@1.0.1"
+    ],
+    "restricted_files": 12,
+    "other_files": 2
+   },
+   {
+    "id": 16479825000,
+    "name": "director-combined-packages-0.8.1",
+    "run_id": 48695545411,
+    "zip_sha256": "0f1476449ffcb7c651dee695a856ef7ea4f7b461896657b91198ab9138a18aee",
+    "zip_bytes": 3158731,
+    "class": "bounded-inventory restricted-only kit/package copy",
+    "restricted_identities": [
+     "bb.assets.interior@1.0.1",
+     "bb.director@0.8.1",
+     "bb.materials.core@1.0.1"
+    ],
+    "restricted_files": 9,
+    "other_files": 2
+   },
+   {
+    "id": 16479236551,
+    "name": "director-combined-packages-0.8.1",
+    "run_id": 48695911203,
+    "zip_sha256": "3acf4def49fd7ce6e3ebb4f9590ea80727b9796bda598580074f31a4d77cbe4f",
+    "zip_bytes": 3158731,
+    "class": "bounded-inventory restricted-only kit/package copy",
+    "restricted_identities": [
+     "bb.assets.interior@1.0.1",
+     "bb.director@0.8.1",
+     "bb.materials.core@1.0.1"
+    ],
+    "restricted_files": 9,
+    "other_files": 2
+   },
+   {
+    "id": 16478982002,
+    "name": "director-combined-engineering-win64",
+    "run_id": 48695545411,
+    "zip_sha256": "4fb8c25bba216d9d3605b7267b30ffc1cf26a7124c6db3c1c76aa1b87701bd8f",
+    "zip_bytes": 4959892,
+    "class": "bounded-inventory restricted-only kit/package copy",
+    "restricted_identities": [
+     "bb.assets.interior@1.0.1",
+     "bb.director.gpu.r3d@0.7.0",
+     "bb.director@0.8.1",
+     "bb.materials.core@1.0.1"
+    ],
+    "restricted_files": 12,
+    "other_files": 4
+   },
+   {
+    "id": 16478743612,
+    "name": "director-combined-kit",
+    "run_id": 48695911203,
+    "zip_sha256": "f851525acad6d092161be54ffc1a44ff75d0f4fc1b57222194903d7bc1d18fd5",
+    "zip_bytes": 4956235,
+    "class": "bounded-inventory restricted-only kit/package copy",
+    "restricted_identities": [
+     "bb.assets.interior@1.0.1",
+     "bb.director.gpu.r3d@0.7.0",
+     "bb.director@0.8.1",
+     "bb.materials.core@1.0.1"
+    ],
+    "restricted_files": 12,
+    "other_files": 2
+   },
+   {
+    "id": 16478160195,
+    "name": "director-combined-packages-0.8.1",
+    "run_id": 48691820907,
+    "zip_sha256": "70b66106e9656616fa35565b5628c2deeaae3cd4c8f1c4b7ca12e96b091142db",
+    "zip_bytes": 3158731,
+    "class": "bounded-inventory restricted-only kit/package copy",
+    "restricted_identities": [
+     "bb.assets.interior@1.0.1",
+     "bb.director@0.8.1",
+     "bb.materials.core@1.0.1"
+    ],
+    "restricted_files": 9,
+    "other_files": 2
+   },
+   {
+    "id": 16478135303,
+    "name": "director-combined-kit",
+    "run_id": 48691820907,
+    "zip_sha256": "b2d05f073d4f254e4041f265201adaf72fbce2fa6da701140d1a16912af42048",
+    "zip_bytes": 4956235,
+    "class": "bounded-inventory restricted-only kit/package copy",
+    "restricted_identities": [
+     "bb.assets.interior@1.0.1",
+     "bb.director.gpu.r3d@0.7.0",
+     "bb.director@0.8.1",
+     "bb.materials.core@1.0.1"
+    ],
+    "restricted_files": 12,
+    "other_files": 2
+   },
+   {
+    "id": 16471695059,
+    "name": "director-combined-packages-0.8.1",
+    "run_id": 48678341040,
+    "zip_sha256": "46ef47387131993b6c51a1874877a69aa7ee970a6343dcff6ff7c14028b9611d",
+    "zip_bytes": 3158731,
+    "class": "bounded-inventory restricted-only kit/package copy",
+    "restricted_identities": [
+     "bb.assets.interior@1.0.1",
+     "bb.director@0.8.1",
+     "bb.materials.core@1.0.1"
+    ],
+    "restricted_files": 9,
+    "other_files": 2
+   },
+   {
+    "id": 16470184689,
+    "name": "director-combined-kit",
+    "run_id": 48678341040,
+    "zip_sha256": "5be60863e38413d5d8ebbcc950ceb96b4a1e033dc400d59397d72aa2e9129c50",
+    "zip_bytes": 4956235,
+    "class": "bounded-inventory restricted-only kit/package copy",
+    "restricted_identities": [
+     "bb.assets.interior@1.0.1",
+     "bb.director.gpu.r3d@0.7.0",
+     "bb.director@0.8.1",
+     "bb.materials.core@1.0.1"
+    ],
+    "restricted_files": 12,
+    "other_files": 2
+   },
+   {
+    "id": 16458166833,
+    "name": "director-combined-kit",
+    "run_id": 48649791949,
+    "zip_sha256": "07a02c8ba447a110ba5be0e3b8b5674c5d7a9b63638412f7ed8b2bcb6050e920",
+    "zip_bytes": 4956235,
+    "class": "bounded-inventory restricted-only kit/package copy",
+    "restricted_identities": [
+     "bb.assets.interior@1.0.1",
+     "bb.director.gpu.r3d@0.7.0",
+     "bb.director@0.8.1",
+     "bb.materials.core@1.0.1"
+    ],
+    "restricted_files": 12,
+    "other_files": 2
+   },
+   {
+    "id": 16457997022,
+    "name": "director-combined-packages-0.8.1",
+    "run_id": 48649791949,
+    "zip_sha256": "1bc3787455ee6ee23c15d5ee1a78a448cdf3bf445b5b7636395c6b4292b462cb",
+    "zip_bytes": 3158731,
+    "class": "bounded-inventory restricted-only kit/package copy",
+    "restricted_identities": [
+     "bb.assets.interior@1.0.1",
+     "bb.director@0.8.1",
+     "bb.materials.core@1.0.1"
+    ],
+    "restricted_files": 9,
+    "other_files": 2
+   }
+  ],
+  "retained": [
+   {
+    "id": 16514246940,
+    "name": "director-combined-packages-0.8.2",
+    "disposition": "BLOCKED-CONSUMER: accepted 0.8.2 source; read by run-id 48769611455 in phase05-director-studio.yml (baseline 3e6a2517 + phase05/*, ph06-ms-int02, product branches) and product-i01-integrated.yml (DIR_CANON_RUN_ID). Contents fully held in Draft Releases; delete after PR #130 promotion and consumer branches adopt release-only recovery."
+   },
+   {
+    "id": 16514311812,
+    "name": "director-combined-kit",
+    "disposition": "BLOCKED-CONSUMER: kit 0.8.2 (+GPU 0.7.0); run 48769611455 read by baseline Director/product workflows (T-1 by-ID fallback in baseline copy). Contents fully held in Draft Releases; delete after PR #130 promotion."
+   },
+   {
+    "id": 16456518930,
+    "name": "director-combined-packages-0.8.1",
+    "disposition": "BLOCKED-CONSUMER: 0.8.1 control source; HIST_081_RUN_ID 48646656304 read by baseline Director workflow. Contents fully held in Draft Releases; delete after PR #130 promotion."
+   },
+   {
+    "id": 16429669848,
+    "name": "director-gpu-packages",
+    "disposition": "RETAINED-IRREPLACEABLE: holds bb.director 0.7.0 (cpu) and 0.7.0-gpueng.1 engineering packages that are in NO Draft Release; also the T-1/T-3 doubles source of the baseline Director workflow. Expires 2027-01-09 20:25 +0330: owner decision needed (preserve those identities or let them lapse)."
+   },
+   {
+    "id": 16438076294,
+    "name": "ph06-issued-engineering-bundle-gh-int01",
+    "disposition": "RETAINED-IRREPLACEABLE + CONSUMER: Media/ASR preservation bundle (DUR-5) read by phase06-ma-i01, phase06-media-asr-adoption and product-i01-integrated on active branches; holds non-package drivers (ph_e2e.exe, pins, REISSUE.json), module.media 1.0.2 and ASR 1.0.1 test artifacts that are in no Draft Release."
+   },
+   {
+    "id": 16431312166,
+    "name": "int01-subtitle-rules-accepted-bb.subtitle-1.1.0",
+    "disposition": "RETAINED-IRREPLACEABLE + CONSUMER: Subtitle preservation (RS-1 #89) read by phase06-subtitle-studio, phase06-ma-i01 (MA-06) and product-i01-integrated; holds 690+ QA/acceptance evidence files that are in no Draft Release."
+   },
+   {
+    "id": 16456417253,
+    "name": "director-combined-kit",
+    "run_id": 48646656304,
+    "disposition": "BLOCKED-CONSUMER: restricted-only kit, but its run 48646656304 (HIST_081_RUN_ID) is downloaded by phase05-director-studio.yml on baseline and 5 other branches; delete after PR #130 promotion."
+   },
+   {
+    "id": 16612736040,
+    "name": "ma06-studio-kit",
+    "run_id": 48964435908,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (9 accepted files) mixed with 21 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16612363889,
+    "name": "blueberry-subtitle-studio-eng-win64-4308e5bba0ae",
+    "run_id": 48964442677,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (9 accepted files) mixed with 22 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16612258472,
+    "name": "director-combined-testkit",
+    "run_id": 48964405838,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (15 accepted files) mixed with 4 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16612183844,
+    "name": "phase06-subtitle-studio-kit-1",
+    "run_id": 48964442677,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (9 accepted files) mixed with 21 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16612175849,
+    "name": "blueberry-subtitle-studio-eng-win64-bc389d818859",
+    "run_id": 48960764141,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (9 accepted files) mixed with 22 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16612076991,
+    "name": "director-combined-engineering-win64",
+    "run_id": 48960720346,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (12 accepted files) mixed with 1 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16611516348,
+    "name": "phase06-subtitle-studio-kit-1",
+    "run_id": 48960764141,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (9 accepted files) mixed with 21 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16611430972,
+    "name": "ma06-studio-kit",
+    "run_id": 48960755390,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (9 accepted files) mixed with 21 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16610464334,
+    "name": "director-combined-testkit",
+    "run_id": 48960720346,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (15 accepted files) mixed with 4 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16610054944,
+    "name": "product-i02-live-kits-1",
+    "run_id": 48960352897,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (19 accepted files) mixed with 21 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16609767381,
+    "name": "product-i02-live-kits-1",
+    "run_id": 48957002409,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (19 accepted files) mixed with 21 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16609665772,
+    "name": "product-i02-live-kits-1",
+    "run_id": 48956914511,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (19 accepted files) mixed with 21 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16609288188,
+    "name": "product-i02-live-kits-1",
+    "run_id": 48956937822,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (19 accepted files) mixed with 21 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16608552324,
+    "name": "product-i02-live-kits-1",
+    "run_id": 48954746489,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (19 accepted files) mixed with 21 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16608224466,
+    "name": "product-i02-live-kits-1",
+    "run_id": 48956151976,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (19 accepted files) mixed with 21 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16607377593,
+    "name": "product-i02-live-kits-1",
+    "run_id": 48952272207,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (19 accepted files) mixed with 21 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16607130465,
+    "name": "director-combined-engineering-win64",
+    "run_id": 48948432152,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (12 accepted files) mixed with 1 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16606339494,
+    "name": "product-i02-live-kits-1",
+    "run_id": 48951307489,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (19 accepted files) mixed with 21 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16606126616,
+    "name": "blueberry-subtitle-studio-eng-win64-d91312a23166",
+    "run_id": 48948421689,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (9 accepted files) mixed with 22 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16605447717,
+    "name": "phase06-subtitle-studio-kit-1",
+    "run_id": 48948291569,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (9 accepted files) mixed with 21 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16605393776,
+    "name": "director-combined-testkit",
+    "run_id": 48948432152,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (15 accepted files) mixed with 4 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16605143486,
+    "name": "ma06-studio-kit",
+    "run_id": 48948421665,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (9 accepted files) mixed with 21 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16605049887,
+    "name": "phase06-subtitle-studio-kit-1",
+    "run_id": 48948421689,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (9 accepted files) mixed with 21 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16563386427,
+    "name": "director-combined-engineering-win64",
+    "run_id": 48859232147,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (12 accepted files) mixed with 1 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16562203961,
+    "name": "director-combined-testkit",
+    "run_id": 48859232147,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (15 accepted files) mixed with 4 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16562147173,
+    "name": "phase06-subtitle-studio-kit-1",
+    "run_id": 48859243796,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (9 accepted files) mixed with 21 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16561528258,
+    "name": "blueberry-subtitle-studio-eng-win64-468e377ed21e",
+    "run_id": 48859243796,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (9 accepted files) mixed with 22 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16561458192,
+    "name": "ma06-studio-kit",
+    "run_id": 48859238047,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (9 accepted files) mixed with 21 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16559867889,
+    "name": "director-combined-engineering-win64",
+    "run_id": 48848773225,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (12 accepted files) mixed with 1 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16559168985,
+    "name": "director-combined-testkit",
+    "run_id": 48848773225,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (15 accepted files) mixed with 4 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16558915822,
+    "name": "phase06-subtitle-studio-kit-1",
+    "run_id": 48848785814,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (9 accepted files) mixed with 21 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16558156876,
+    "name": "blueberry-subtitle-studio-eng-win64-65a7bc2b6dfe",
+    "run_id": 48848785814,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (9 accepted files) mixed with 22 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16556767290,
+    "name": "director-combined-engineering-win64",
+    "run_id": 48836827699,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (12 accepted files) mixed with 1 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16556554223,
+    "name": "ma06-studio-kit",
+    "run_id": 48848779017,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (9 accepted files) mixed with 21 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16555640234,
+    "name": "director-combined-testkit",
+    "run_id": 48836827699,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (15 accepted files) mixed with 4 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16555206599,
+    "name": "blueberry-subtitle-studio-eng-win64-d7ffd5a6b9ad",
+    "run_id": 48839103712,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (9 accepted files) mixed with 22 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16554786444,
+    "name": "phase06-subtitle-studio-kit-1",
+    "run_id": 48839103712,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (9 accepted files) mixed with 21 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16553514345,
+    "name": "director-combined-testkit",
+    "run_id": 48839091655,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (15 accepted files) mixed with 4 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16552663052,
+    "name": "ma06-studio-kit",
+    "run_id": 48839097379,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (9 accepted files) mixed with 21 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16551776655,
+    "name": "blueberry-subtitle-studio-eng-win64-3933bb15a8cd",
+    "run_id": 48832753661,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (9 accepted files) mixed with 22 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16551727844,
+    "name": "director-combined-engineering-win64",
+    "run_id": 48832447510,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (12 accepted files) mixed with 1 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16550467112,
+    "name": "director-combined-testkit",
+    "run_id": 48832447510,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (15 accepted files) mixed with 4 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16549001852,
+    "name": "phase06-subtitle-studio-kit-1",
+    "run_id": 48832753661,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (9 accepted files) mixed with 21 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16548845776,
+    "name": "ma06-studio-kit",
+    "run_id": 48832423579,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (9 accepted files) mixed with 21 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16546155278,
+    "name": "ma06-studio-kit",
+    "run_id": 48826617097,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (9 accepted files) mixed with 21 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16545870461,
+    "name": "phase06-subtitle-studio-kit-1",
+    "run_id": 48826616821,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (9 accepted files) mixed with 21 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16544604651,
+    "name": "blueberry-subtitle-studio-eng-win64-538d4db202f9",
+    "run_id": 48826616821,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (9 accepted files) mixed with 22 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16540845513,
+    "name": "blueberry-subtitle-studio-eng-win64-6d2383c9246a",
+    "run_id": 48819025184,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (9 accepted files) mixed with 22 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16539712453,
+    "name": "ma06-studio-kit",
+    "run_id": 48819025173,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (9 accepted files) mixed with 21 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16538983087,
+    "name": "phase06-subtitle-studio-kit-1",
+    "run_id": 48819025184,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (9 accepted files) mixed with 21 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16535612953,
+    "name": "director-combined-engineering-win64",
+    "run_id": 48807704387,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (12 accepted files) mixed with 1 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16534427979,
+    "name": "blueberry-subtitle-studio-eng-win64-0b5ca339d37c",
+    "run_id": 48804604122,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (9 accepted files) mixed with 22 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16533865972,
+    "name": "phase06-subtitle-studio-kit-1",
+    "run_id": 48804604122,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (9 accepted files) mixed with 21 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16533710893,
+    "name": "ma06-studio-kit",
+    "run_id": 48804604063,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (9 accepted files) mixed with 21 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16531834939,
+    "name": "director-combined-testkit",
+    "run_id": 48807704387,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (15 accepted files) mixed with 4 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16526717327,
+    "name": "ma06-studio-kit",
+    "run_id": 48792608930,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (9 accepted files) mixed with 21 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16524377652,
+    "name": "ma06-studio-kit",
+    "run_id": 48786462527,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (9 accepted files) mixed with 21 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16522458390,
+    "name": "ma06-studio-kit",
+    "run_id": 48784382835,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (9 accepted files) mixed with 21 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16521830059,
+    "name": "ma06-studio-kit",
+    "run_id": 48780022102,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (9 accepted files) mixed with 21 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16520919621,
+    "name": "director-combined-engineering-win64",
+    "run_id": 48781724945,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (12 accepted files) mixed with 1 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16520888203,
+    "name": "ma06-studio-kit",
+    "run_id": 48781934693,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (9 accepted files) mixed with 21 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16520885503,
+    "name": "blueberry-subtitle-studio-eng-win64-c711c85f8411",
+    "run_id": 48778222638,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (9 accepted files) mixed with 22 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16520492328,
+    "name": "director-combined-testkit",
+    "run_id": 48781724945,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (15 accepted files) mixed with 4 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16520332929,
+    "name": "ma06-studio-kit",
+    "run_id": 48781930110,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (9 accepted files) mixed with 21 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16519489437,
+    "name": "phase06-subtitle-studio-kit-1",
+    "run_id": 48778222638,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (9 accepted files) mixed with 21 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16519441049,
+    "name": "director-combined-engineering-win64",
+    "run_id": 48773737799,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (12 accepted files) mixed with 1 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16519368556,
+    "name": "ma06-studio-kit",
+    "run_id": 48776822819,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (9 accepted files) mixed with 21 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16518980011,
+    "name": "phase06-subtitle-studio-kit-1",
+    "run_id": 48774815763,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (9 accepted files) mixed with 21 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16518717661,
+    "name": "ma06-studio-kit",
+    "run_id": 48776818120,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (9 accepted files) mixed with 21 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16518068481,
+    "name": "blueberry-subtitle-studio-eng-win64-f5b59ed982de",
+    "run_id": 48774815763,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (9 accepted files) mixed with 22 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16517801600,
+    "name": "director-combined-testkit",
+    "run_id": 48773737799,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (15 accepted files) mixed with 4 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16517687152,
+    "name": "phase06-subtitle-studio-kit-1",
+    "run_id": 48774273651,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (9 accepted files) mixed with 21 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16517089608,
+    "name": "phase06-subtitle-studio-kit-1",
+    "run_id": 48773109859,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (9 accepted files) mixed with 21 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16516901517,
+    "name": "director-combined-engineering-win64",
+    "run_id": 48769611455,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (12 accepted files) mixed with 1 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16513998409,
+    "name": "ma06-studio-kit",
+    "run_id": 48769549191,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (9 accepted files) mixed with 21 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16513977157,
+    "name": "director-combined-testkit",
+    "run_id": 48769611455,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (15 accepted files) mixed with 4 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16513065522,
+    "name": "ma06-studio-kit",
+    "run_id": 48765164806,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (9 accepted files) mixed with 21 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16512601012,
+    "name": "ma06-studio-kit",
+    "run_id": 48765182433,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (9 accepted files) mixed with 21 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16509427661,
+    "name": "ma06-studio-kit",
+    "run_id": 48760447252,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (9 accepted files) mixed with 21 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16507525289,
+    "name": "ma06-studio-kit",
+    "run_id": 48755713484,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (9 accepted files) mixed with 21 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16505027971,
+    "name": "phase06-subtitle-studio-kit-1",
+    "run_id": 48754236215,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (9 accepted files) mixed with 21 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16504621897,
+    "name": "ma06-studio-kit",
+    "run_id": 48752864521,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (9 accepted files) mixed with 21 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16504009711,
+    "name": "blueberry-subtitle-studio-eng-win64-5981aa85a83b",
+    "run_id": 48754236215,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (9 accepted files) mixed with 22 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16503267389,
+    "name": "phase06-subtitle-studio-kit-1",
+    "run_id": 48750823493,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (9 accepted files) mixed with 21 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16503247662,
+    "name": "phase06-subtitle-studio-kit-1",
+    "run_id": 48752607135,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (9 accepted files) mixed with 21 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16480700389,
+    "name": "director-combined-engineering-win64",
+    "run_id": 48695911203,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (12 accepted files) mixed with 1 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16479580217,
+    "name": "director-combined-testkit",
+    "run_id": 48695545411,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (15 accepted files) mixed with 4 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16479166577,
+    "name": "director-combined-testkit",
+    "run_id": 48695911203,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (15 accepted files) mixed with 4 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16478115297,
+    "name": "director-combined-testkit",
+    "run_id": 48691820907,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (15 accepted files) mixed with 4 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16477724170,
+    "name": "director-combined-engineering-win64",
+    "run_id": 48691820907,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (12 accepted files) mixed with 1 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16474210199,
+    "name": "ma06-studio-kit",
+    "run_id": 48684191228,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (9 accepted files) mixed with 21 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16471707592,
+    "name": "director-combined-engineering-win64",
+    "run_id": 48678341040,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (12 accepted files) mixed with 1 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16470872007,
+    "name": "director-combined-testkit",
+    "run_id": 48678341040,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (15 accepted files) mixed with 4 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16470764037,
+    "name": "ma06-studio-kit",
+    "run_id": 48681545520,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (9 accepted files) mixed with 21 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16470652999,
+    "name": "ma06-studio-kit",
+    "run_id": 48679362747,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (9 accepted files) mixed with 21 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16470195897,
+    "name": "blueberry-subtitle-studio-eng-win64-82f1c41ea676",
+    "run_id": 48675524214,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (9 accepted files) mixed with 22 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16469511730,
+    "name": "phase06-subtitle-studio-kit-1",
+    "run_id": 48675524214,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (9 accepted files) mixed with 21 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16469058271,
+    "name": "director-combined-engineering-win64",
+    "run_id": 48671886729,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (12 accepted files) mixed with 1 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16468001510,
+    "name": "ma06-studio-kit",
+    "run_id": 48672926040,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (9 accepted files) mixed with 21 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16467709561,
+    "name": "director-combined-testkit",
+    "run_id": 48671886729,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (15 accepted files) mixed with 4 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16466895577,
+    "name": "ma06-studio-kit",
+    "run_id": 48667587183,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (9 accepted files) mixed with 21 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16461336940,
+    "name": "director-combined-engineering-win64",
+    "run_id": 48655413749,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (12 accepted files) mixed with 1 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16461193038,
+    "name": "ma06-studio-kit",
+    "run_id": 48659067517,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (9 accepted files) mixed with 21 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16460886123,
+    "name": "director-combined-engineering-win64",
+    "run_id": 48654893554,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (12 accepted files) mixed with 1 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16460755280,
+    "name": "director-combined-testkit",
+    "run_id": 48655413749,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (15 accepted files) mixed with 4 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16458514173,
+    "name": "ma06-studio-kit",
+    "run_id": 48655685729,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (9 accepted files) mixed with 21 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16458442335,
+    "name": "director-combined-engineering-win64",
+    "run_id": 48649791949,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (12 accepted files) mixed with 1 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16458340630,
+    "name": "director-combined-testkit",
+    "run_id": 48649791949,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (15 accepted files) mixed with 4 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16458244817,
+    "name": "director-combined-testkit",
+    "run_id": 48654893554,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (15 accepted files) mixed with 4 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16457312094,
+    "name": "ph06-gh02-media-packages-win64",
+    "run_id": 48649447916,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (6 accepted files) mixed with 4 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16457245442,
+    "name": "ph06-gh02-media-packages-win64",
+    "run_id": 48647069988,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (6 accepted files) mixed with 4 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16457182853,
+    "name": "ph06-gh02-asr-package-win64",
+    "run_id": 48649447916,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (3 accepted files) mixed with 1 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16456543806,
+    "name": "phase06-subtitle-studio-kit-1",
+    "run_id": 48647396636,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (9 accepted files) mixed with 21 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16456186543,
+    "name": "ph06-gh02-media-packages-win64",
+    "run_id": 48645130378,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (6 accepted files) mixed with 4 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16456049503,
+    "name": "director-combined-testkit",
+    "run_id": 48646656304,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (15 accepted files) mixed with 4 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16455761990,
+    "name": "director-combined-engineering-win64",
+    "run_id": 48643086342,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (9 accepted files) mixed with 6 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16455744044,
+    "name": "ph06-gh02-asr-package-win64",
+    "run_id": 48645130378,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (3 accepted files) mixed with 1 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16455690844,
+    "name": "phase06-subtitle-studio-kit-1",
+    "run_id": 48644886904,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (9 accepted files) mixed with 21 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16455239442,
+    "name": "director-combined-engineering-win64",
+    "run_id": 48646656304,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (12 accepted files) mixed with 1 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16455144919,
+    "name": "ph06-gh02-asr-package-win64",
+    "run_id": 48647069988,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (3 accepted files) mixed with 1 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16454837543,
+    "name": "blueberry-subtitle-studio-eng-win64-d5361e452afa",
+    "run_id": 48644886904,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (9 accepted files) mixed with 22 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16454610933,
+    "name": "director-combined-testkit",
+    "run_id": 48643086342,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (15 accepted files) mixed with 4 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16454546105,
+    "name": "director-combined-packages-0.8.0",
+    "run_id": 48643086342,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (6 accepted files) mixed with 5 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16454486181,
+    "name": "director-combined-kit",
+    "run_id": 48643086342,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (9 accepted files) mixed with 5 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16454299786,
+    "name": "blueberry-subtitle-studio-eng-win64-08eb3b8779d2",
+    "run_id": 48647396636,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (9 accepted files) mixed with 22 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16451326181,
+    "name": "blueberry-subtitle-studio-eng-win64-0f41f4624f73",
+    "run_id": 48636033732,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (9 accepted files) mixed with 22 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16449869465,
+    "name": "blueberry-subtitle-studio-eng-win64-ac052126cb62",
+    "run_id": 48634547380,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (9 accepted files) mixed with 22 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16449489563,
+    "name": "phase06-subtitle-studio-kit-1",
+    "run_id": 48636033732,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (9 accepted files) mixed with 21 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16449468254,
+    "name": "phase06-subtitle-studio-kit-1",
+    "run_id": 48634547380,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (9 accepted files) mixed with 21 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16447245159,
+    "name": "phase06-subtitle-studio-kit-1",
+    "run_id": 48628412539,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (9 accepted files) mixed with 21 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16445697248,
+    "name": "phase06-subtitle-studio-kit-1",
+    "run_id": 48627819988,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (9 accepted files) mixed with 21 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16439996156,
+    "name": "ph06-issued-engineering-bundle-gh-int01",
+    "run_id": 48619392018,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (12 accepted files) mixed with 197 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16438634000,
+    "name": "ph06-gh02-asr-package-win64",
+    "run_id": 48613986063,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (3 accepted files) mixed with 1 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16436679175,
+    "name": "ph06-gh02-media-packages-win64",
+    "run_id": 48613986063,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (6 accepted files) mixed with 4 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16433806619,
+    "name": "director-gpu-packages",
+    "run_id": 48602844271,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (6 accepted files) mixed with 38 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16433357505,
+    "name": "director-gpu-engineering-kit-win64",
+    "run_id": 48602844271,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (6 accepted files) mixed with 25 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16433029875,
+    "name": "ph06-gh02-asr-package-win64",
+    "run_id": 48604879717,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (3 accepted files) mixed with 1 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16432462668,
+    "name": "ph06-gh02-asr-package-win64",
+    "run_id": 48602652701,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (3 accepted files) mixed with 1 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16432242570,
+    "name": "ph06-gh02-media-packages-win64",
+    "run_id": 48602652701,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (6 accepted files) mixed with 4 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16429981915,
+    "name": "director-gpu-evidence-build",
+    "run_id": 48598081727,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (2 accepted files) mixed with 609 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16429419607,
+    "name": "ph06-gh02-media-packages-win64",
+    "run_id": 48599159398,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (3 accepted files) mixed with 8 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16429299031,
+    "name": "director-gpu-engineering-kit-win64",
+    "run_id": 48598081727,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (13 accepted files) mixed with 13 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16428634606,
+    "name": "director-gpu-engineering-kit-win64",
+    "run_id": 48595036298,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (6 accepted files) mixed with 25 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16427438052,
+    "name": "director-gpu-packages",
+    "run_id": 48595036298,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (6 accepted files) mixed with 32 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16427217342,
+    "name": "director-gpu-packages",
+    "run_id": 48591720667,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (6 accepted files) mixed with 32 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16426808970,
+    "name": "director-gpu-engineering-kit-win64",
+    "run_id": 48591720667,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (6 accepted files) mixed with 25 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16423592588,
+    "name": "ph06-gh02-media-packages-win64",
+    "run_id": 48582858417,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (1 accepted files) mixed with 10 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16423516060,
+    "name": "ph06-gh02-media-packages-win64",
+    "run_id": 48581677922,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (1 accepted files) mixed with 10 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16419172523,
+    "name": "ph06-gh02-media-packages-win64",
+    "run_id": 48575872079,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (1 accepted files) mixed with 10 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16418479840,
+    "name": "ph06-gh02-media-packages-win64",
+    "run_id": 48577091070,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (1 accepted files) mixed with 10 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16417892839,
+    "name": "ph06-gh02-media-packages-win64",
+    "run_id": 48573437112,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (3 accepted files) mixed with 8 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16416872695,
+    "name": "ph06-gh02-media-packages-win64",
+    "run_id": 48570388865,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (1 accepted files) mixed with 10 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16416858929,
+    "name": "ph06-gh02-media-packages-win64",
+    "run_id": 48571934612,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (1 accepted files) mixed with 10 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16415401433,
+    "name": "ph06-gh02-media-packages-win64",
+    "run_id": 48565820744,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (1 accepted files) mixed with 10 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16415084414,
+    "name": "ph06-gh02-media-packages-win64",
+    "run_id": 48568889333,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (1 accepted files) mixed with 10 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16414400645,
+    "name": "ph06-gh02-media-packages-win64",
+    "run_id": 48562545456,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (1 accepted files) mixed with 10 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16414202267,
+    "name": "ph06-gh02-media-packages-win64",
+    "run_id": 48564380853,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (1 accepted files) mixed with 10 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   },
+   {
+    "id": 16414134887,
+    "name": "ph06-gh02-media-packages-win64",
+    "run_id": 48567141103,
+    "disposition": "AMBIGUOUS-RETAINED: restricted bytes (1 accepted files) mixed with 10 non-release files (builds, test identities, evidence or other package versions); not deleted (I04 rule)"
+   }
+  ]
+ },
+ "caches": {
+  "deleted": [
+   {
+    "id": 12012081031,
+    "key": "sem-fp32-rec-bin-a-48957649165-1",
+    "bytes": 8179537,
+    "contents": "runtime+plugin leg a"
+   },
+   {
+    "id": 12011506507,
+    "key": "sem-fp32-rec-bin-b-48957649165-1",
+    "bytes": 8179538,
+    "contents": "runtime+plugin leg b"
+   },
+   {
+    "id": 12010710666,
+    "key": "sem-fp32-rec-model-48957649165-1",
+    "bytes": 599789277,
+    "contents": "FP32 weights (pinned ONNX 189cd1a5...)"
+   }
+  ]
+ },
+ "legacy_cache_register": {
+  "note": "PH09-PKG-I04 ratchet: cache uses that pre-date the boundary and belong to other workstreams. Registered uses are REPORTED (FP32/semantic weights and built runtimes as BLOCKERS: never re-run as is); any new cache use outside the toolchain allowlist FAILS. Deletion of these caches or edits to these workflows were not authorised in I04.",
+  "workflow_paths": {
+   "phase06-asr.yml:fixtures:fxcache": "public FLEURS fa_ir test audio fixtures (upstream dataset)",
+   "phase06-asr.yml:windows-x64:mcache": "ASR model weights fetched from pinned upstream (models.lock.json; G11: redistribution not authorised) - owner decision",
+   "phase06-ma-i01.yml:windows:mcache": "ASR model weights fetched from pinned upstream (models.lock.json; G11: redistribution not authorised) - owner decision",
+   "phase06-ma-i01.yml:windows:fxcache": "public FLEURS fa_ir test audio fixtures (upstream dataset)",
+   "phase06-media-asr-adoption.yml:linux:fxcache": "public FLEURS fa_ir test audio fixtures (upstream dataset)",
+   "phase06-media-asr-adoption.yml:windows-media:fxcache": "public FLEURS fa_ir test audio fixtures (upstream dataset)",
+   "phase06-media-asr-adoption.yml:windows-asr:fxcache": "public FLEURS fa_ir test audio fixtures (upstream dataset)",
+   "phase06-media-asr-adoption.yml:windows-asr:mcache": "ASR model weights fetched from pinned upstream (models.lock.json; G11: redistribution not authorised) - owner decision",
+   "phase06-media-asr.yml:windows:mcache": "ASR model weights fetched from pinned upstream (models.lock.json; G11: redistribution not authorised) - owner decision",
+   "phase06-media.yml:windows:ffmpeg-min": "BUILT runtime.ffmpeg-min tree (restricted-class build output) - Media workstream must retire before re-run",
+   "phase06-media.yml:windows:C:\\ffref": "reference FFmpeg (upstream public build)",
+   "phase06-semantic-model-eval.yml:eval:model-cache": "Semantic ONNX model weights (FP32/INT8) - Semantic workstream must retire before re-run (PR #131 C-1 class)",
+   "phase06-semantic-model-fp32.yml:fp32:ort-static-out": "BUILT static ONNX Runtime (historical semantic runtime) - Semantic workstream must retire before re-run",
+   "phase06-semantic-model-fp32.yml:fp32:model-cache": "Semantic ONNX model weights (FP32/INT8) - Semantic workstream must retire before re-run (PR #131 C-1 class)",
+   "phase06-semantic-model-fp32.yml:ortrebuild:ort-static-out": "BUILT static ONNX Runtime (historical semantic runtime) - Semantic workstream must retire before re-run",
+   "phase06-semantic-model-ortstatic.yml:ortstatic:ort-static-out": "BUILT static ONNX Runtime (historical semantic runtime) - Semantic workstream must retire before re-run",
+   "phase06-semantic-model-ortstatic.yml:ortstatic:model-cache": "Semantic ONNX model weights (FP32/INT8) - Semantic workstream must retire before re-run (PR #131 C-1 class)",
+   "phase06-semantic-model-runtime.yml:windows:model-cache": "Semantic ONNX model weights (FP32/INT8) - Semantic workstream must retire before re-run (PR #131 C-1 class)",
+   "phase06-semantic-model.yml:convert:model-cache": "Semantic ONNX model weights (FP32/INT8) - Semantic workstream must retire before re-run (PR #131 C-1 class)",
+   "phase06-semantic-validation.yml:refs:model-cache": "Semantic ONNX model weights (FP32/INT8) - Semantic workstream must retire before re-run (PR #131 C-1 class)",
+   "phase06-semantic-validation.yml:windows:model-cache": "Semantic ONNX model weights (FP32/INT8) - Semantic workstream must retire before re-run (PR #131 C-1 class)",
+   "phase06-semantic.yml:convert:model-cache": "Semantic ONNX model weights (FP32/INT8) - Semantic workstream must retire before re-run (PR #131 C-1 class)",
+   "phase06-semantic.yml:windows:model-cache": "Semantic ONNX model weights (FP32/INT8) - Semantic workstream must retire before re-run (PR #131 C-1 class)",
+   "phase06-subtitle.yml:windows-x64:textdeps": "third-party text-shaping dependency build (FriBidi/HarfBuzz; toolchain class)"
+  },
+  "key_prefixes_reported": {
+   "asr-models-": "ASR upstream weights (G11 class; owner decision pending)",
+   "fleurs-": "public dataset fixtures",
+   "bb-sub-textdeps-": "third-party text deps",
+   "ffref-": "upstream reference FFmpeg",
+   "asr-fx-": "public FLEURS fixtures (ASR bench)"
+  }
+ }
+}

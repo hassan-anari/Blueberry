@@ -1,4 +1,118 @@
-# PH07-PUB-I01 / I02 / INT01 / INT02 — acceptance matrix (self-verification; the independent acceptance is separate)
+# PH07-PUB-I01 / I02 / INT01 / INT02 / INT03 — acceptance matrix (self-verification; the independent acceptance is separate)
+
+## PH07-PUB-INT03 — canonical emission adoption (status READY-FOR-PUBLISHING-FINAL-ADMISSION)
+
+Final executable: `42023cadc4310af705a77b7b0c446cc28433f40e` = adoption merge `5977244cd68d79e620ed1aca4dcfd49675b14343`
+(parents `720f08e9` Publishing INT02 records, `416fc06f` BB-SYNC-I02 records over corrected checkpoint `44df926b`) plus a
+workflow-only commit (Publishing workflow suite count 7 → 10). Both commits were created through the git data API with
+the local SHAs reproduced exactly (`same_sha=True`, tree equality checked). Change description: EMISSION_ADOPTION.md.
+
+### 1. Product behaviour on the canonical boundary (three ownership states)
+
+`tests/ui/test_pub_boundary.c` INT03-C, on the real registration rows (no test classes), diagnostics read from
+`bb_stg_emit_held_json` / `bb_stg_emit_summary_json`:
+
+| Marker | Checks |
+|---|---|
+| `INT03-C registry rows ... done` | exactly three `PH07-PUB` rows; one classification each; schema / marker / `hold_cond` byte-equal to `BB_STG_PUB_DRAFT_SCHEMA`, `pubown/asset/`, `BB_STG_PUB_UNRESOLVED_SQL("h.kind","h.id","h.workspace_id")`; refusal tokens |
+| `INT03-C unresolved held ownership_unresolved, dependants held, link refused done` | unlinked: link refused `publication_asset_unresolved: asset <id> (ownership_unresolved, class publication_asset_unresolved)`, nothing queued, still local, only the referenced export counted unresolved, nothing adopted. Linked before the upgrade: export op held `ownership_unresolved`, draft op `local_only`, an ordinary brief written afterwards accepted, durable and held `dependency`; push and Phase 02 claim send nothing of them; all three ops stay `pending` |
+| `INT03-C Allow it to sync released unchanged in original order done` | the resolution rewrites no op (snapshot of op_id, seq, entity, rev, kind, sha256, idempotency key, payload, base, changed_fields identical); the export and the dependent brief are released, sent in `seq` order, byte-identical; the draft stays `local_only` |
+| `INT03-C Keep on this device local_only precedence done` | marker `by: user_resolution`; held reason becomes `local_only` (explicit local wins over unresolved); never sent; op not rewritten or discarded |
+
+All earlier markers (PUB-T01..T13, PB-B1/B2/M1/F01/F02, INT01-A/A2/C, INT02-L ×4) pass unchanged in outcome; PB-B1 04
+also asserts the canonical reason `local_only`. Reused unchanged INT02 evidence: composer UI and localization captures,
+INT01 attach/recovery/duplicate/hashtag behaviour (same code, same markers green on the new executable).
+
+### 2. Local verification (aarch64 Linux, gcc, ASan/UBSan/LSan debug; release `-O3 -Werror`)
+- `test_pub_boundary` 736/0 (release 707/0); `test_storage_emit` 65/0, `test_storage_emit_hold` 108/0,
+  `test_storage_emit_conc` 51/0 (debug and release).
+- Storage label 30/30 suites (incl. `qa_int02_storage_boundary_copy`, `test_storage_batch`, `test_storage_policy_api`).
+- UI label 45/45 suites (incl. `test_ui_router` with the 20-route available set, `test_ui_plan_w06`, `test_ui_publish`,
+  `test_ui_i18n`); `test_ui_overlay` 113/0 run directly (its ctest timeout is too short under sanitizers on this host).
+
+### 3. Negative controls (each applied alone to `5977244c` sources, `test_pub_boundary` rebuilt under ASan/UBSan; restored source 736/0)
+
+**45/45 detected.** Re-targeted per CONSUMER_ADOPTION §2.5: NC-B1a → row `publication_draft` (R1), NC-B1b → row
+`publication_asset` (R2), NC-L2 → row `publication_asset_unresolved` (R3); NC-L3, NC-L1, NC-B1d, NC-L0 → rows R4, R5,
+R6, R8; new R7 (marker prefix) and E1–E3 (the canonical sites, to show the maintained regressions discriminate them).
+NC-A2/A3/B5–B8 re-anchored where the code moved (`bb_stg_local_only`, reserved namespaces, `BB_STG_EMIT_REF_*`). The
+other 27 INT01/INT02 controls are unchanged. The INT02 second guard alone (`bb_stg_pub_unresolved_check` removed) is no
+longer a control: the canonical link check refuses first by design.
+
+| # | Control | Result | Failed checks | Sanitizer |
+|---|---|---|---|---|
+| 0 | NC-B1a/R1 publication_draft row removed (link queues and push sends the local draft) | detected (rc=1) | 26 | 0 |
+| 1 | NC-B1b/R2 publication_asset row removed (marked exports synchronise) | detected (rc=1) | 23 | 0 |
+| 2 | NC-L2/R3 publication_asset_unresolved row removed (unresolved ops of a linked-before workspace sent) | detected (rc=1) | 12 | 0 |
+| 3 | NC-L3/R4 unresolved predicate never matches (silent reclassification to ordinary) | detected (rc=1) | 12 | 0 |
+| 4 | NC-L1/R5 unresolved row loses the Publishing refusal token (EN/FA reason mapping) | detected (rc=1) | 2 | 0 |
+| 5 | NC-B1d/R6 local-only rows lose the Publishing dependency token | detected (rc=1) | 3 | 0 |
+| 6 | NC-R7 marker row keyed on a forgeable prefix (pubown/ namespace mismatch) | detected (rc=1) | 23 | 0 |
+| 7 | NC-L0/R8 bb431339 behaviour (unresolved row and Publishing guard both removed) | detected (rc=1) | 34 | 0 |
+| 8 | NC-E1 link queue no longer excludes local-only (canonical E1 site) | detected (rc=1) | 46 | 0 |
+| 9 | NC-E2 push claim ignores held ops (canonical E2 site) | detected (rc=1) | 12 | 0 |
+| 10 | NC-E3 Phase 02 claim ignores held ops (canonical E3 site) | detected (rc=1) | 6 | 0 |
+| 11 | NC-A2 every registry-backed asset classified publication-local (I02 classification) | detected (rc=1) | 17 | 0 |
+| 12 | NC-A3 ownership namespace not reserved (a caller can forge the marker) | detected (rc=1) | 14 | 0 |
+| 13 | NC-B5 substring reference detection restored (link + write) | detected (rc=1) | 12 | 0 |
+| 14 | NC-B6 field-agnostic exact match (any string member is a reference) | detected (rc=1) | 12 | 0 |
+| 15 | NC-B7 RevisionRef ids not treated as references | detected (rc=1) | 1 | 0 |
+| 16 | NC-B8 reference check fails open on a query error | detected (rc=1) | 24 | 0 |
+| 17 | NC-B1c local-only writes allowed while linked | detected (rc=1) | 2 | 0 |
+| 18 | NC-B2a attach in two commits (registry row committed before the entity) | detected (rc=1) | 15 | 0 |
+| 19 | NC-B2b publication attach not idempotent (case a removed) | detected (rc=1) | 12 | 0 |
+| 20 | NC-B2c deleted content not refused (UI + storage checks removed) | detected (rc=1) | 7 | 0 |
+| 21 | NC-M1a uniqueness check removed | detected (rc=1) | 6 | 0 |
+| 22 | NC-M1b resolution ignores what the user saw | detected (rc=1) | 5 | 0 |
+| 23 | NC-F01 preview as one paragraph (pre-I02) | detected (rc=1) | 11 | 0 |
+| 24 | NC-F02 tile title not bounded | detected (rc=1) | 2 | 0 |
+| 25 | NC-A1 bbf_asset_register returns the existing record for a content id (I02 behaviour restored) | detected (rc=1) | 3 | 0 |
+| 26 | NC-C1 file hashed inside the workspace write lock | detected (rc=1) | 1 | 0 |
+| 27 | NC-C2 identity not re-verified inside the transaction | detected (rc=1) | 7 | 0 |
+| 28 | NC-C3 recovery scan never stats (missing files reported recoverable) | detected (rc=1) | 2 | 0 |
+| 29 | NC-C4 recovery scan unbounded (max_rows ignored) | detected (rc=1) | 2 | 0 |
+| 30 | NC-C5 duplicate list capped at 16 (I02 cap restored) | detected (rc=1) | 6 | 0 |
+| 31 | NC-C6 Keep buttons share one control id (no per-row scope) | detected (rc=1) | 1 | 0 |
+| 32 | NC-D1 hashtag paragraph laid out as one UAX#9 paragraph (I02) | detected (rc=1) | 14 | 0 |
+| 33 | NC-D2 hashtag paragraph forced LTR | detected (rc=1) | 4 | 0 |
+| 34 | NC-D3 isolates written into the published/clipboard bytes | detected (rc=1) | 12 | 0 |
+| 35 | NC-A4 publication attach adopts an unmarked registry row (pre-correction case b restored) | detected (rc=1) | 24 | 0 |
+| 36 | NC-A5 recovery scan marks unowned entities publication-owned (adoption by scan) | detected (rc=1) | 16 | 0 |
+| 37 | NC-C7 duplicate rows show the raw ISO timestamp (reorders in an RTL row) | detected (rc=1) | 4 | 0 |
+| 38 | NC-L4 Keep-on-device ignores synchronisable references | detected (rc=1) | 11 | 0 |
+| 39 | NC-L5 Keep-on-device ignores a possibly sent op | detected (rc=1) | 4 | 0 |
+| 40 | NC-L6 substring detection (a free-text mention makes an asset unresolved) | detected (rc=1) | 10 | 0 |
+| 41 | NC-L7 resolution record ignored (Allow sync never releases) | detected (rc=1) | 8 | 0 |
+| 42 | NC-L8 Keep-on-device writes no ownership marker | detected (rc=1) | 10 | 0 |
+| 43 | NC-L9 composer does not list unresolved exports | detected (rc=1) | 6 | 0 |
+| 44 | NC-L10 a deleted draft no longer protects the export it used | detected (rc=1) | 7 | 0 |
+
+### 4. CI on the final executable `42023cad` (attempt 1, all success)
+
+| Workflow | Run | Result |
+|---|---|---|
+| phase07-pub-i01 (push) | 49000326332 | success: Windows x64 release + debug-asserts, 10 suites incl. canonical emission/hold/concurrency, every PUB/PB/INT01/INT02-L/INT03-C marker, 21+ window captures |
+| phase03-build (workflow_dispatch, ref = `42023cad`; a workflow-only push does not match its paths filter) | 49000471343 | success: stubs 76/76, release 186/186, debug-asserts 186/186 (MinGW-w64, `-Werror`) |
+| phase03-win-e2e (push) | 49000326317 | success (desktop ↔ real backend over TLS) |
+| phase03-e2e (push; Linux E2E incl. `test_e2e_sync_emit`) | 49000326289 | success |
+| contracts-v1 (push) | 49000326282 | success |
+
+On the adoption merge `5977244c` (same `src/`, `tests/`): phase03-build 48997980031 success (stubs, release,
+debug-asserts), phase03-win-e2e 48997980094, phase03-e2e 48997980150, contracts-v1 48997980134 success;
+phase07-pub-i01 48997980071 passed every suite and marker and failed only the suite-count assertion (7 expected, 10 run),
+corrected in `42023cad`. server-ci is not affected (no server change by Publishing) and is not re-run.
+
+Artifacts (run 49000326332): `blueberry-pub-i01-win64-42023cadc431` `sha256:ef69026ae822192edff96f3bc0352fd273402a025b03d386a6b5709f51aa620c`;
+`blueberry-pub-i01-evidence-release-1` `sha256:20fd1a27f2c570fd3802efe7c6e334b60407bac400cbf24a04c593a8a3a807fb`;
+`blueberry-pub-i01-evidence-debug-asserts-1` `sha256:50cbb7199d0e151e753c94b563a0489b3dd51fbc4ff9211258aa1a34609a0e66`.
+
+### 5. Boundaries kept
+- `git diff 416fc06f 42023cad -- src/storage/bb_stg_emit.h src/storage/bb_stg_emit.c src/storage/bb_stg_emit_stub.c contracts server include` is empty: no canonical-interface, contract, pin, server or provider change.
+- No Native 1.7.0, Analytics, Discovery or promoted-baseline change; no forward integration onto `phase03/integration`.
+- PUB-CR-01/02 remain NOT ADMITTED.
+
+### Disposition (INT03)
+READY-FOR-PUBLISHING-FINAL-ADMISSION. Remaining genuine blockers are owner steps outside this work package (HANDOFF.md).
 
 ## PH07-PUB-INT02 — legacy ownership boundary, INT01 records, shared emission adoption (status PUBLISHING-MODULE-CLOSURE-COMPLETE)
 

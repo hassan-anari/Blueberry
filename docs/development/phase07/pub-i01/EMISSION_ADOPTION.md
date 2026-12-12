@@ -1,4 +1,60 @@
-# PH07-PUB-INT02 — Publishing adoption of the canonical private emission filter (requirements; NOT adopted)
+# PH07-PUB-INT03 — Publishing adoption of the canonical emission boundary (ADOPTED)
+
+Status: **adopted.** Final executable `42023cadc4310af705a77b7b0c446cc28433f40e` = the adoption merge
+`5977244cd68d79e620ed1aca4dcfd49675b14343` plus one workflow-only commit (the Publishing workflow's suite count). The
+merge is a genuine merge commit with parents
+`720f08e9b145053ad14dbade7ee882e0812b4e5f` (Publishing INT02 records) and `416fc06f12cd718a710794c8e62d211682a2c0e7`
+(BB-SYNC-I02 records over the corrected checkpoint `44df926b630b9ad04a6e5afcebf2adc280bc746b`, PR #119; independent
+acceptance comment 7650373473). Followed `docs/development/phase03/workstreams/W06-I04-canonical-sync/CONSUMER_ADOPTION.md`
+§2 exactly. The canonical interface (`bb_stg_emit.h`, `bb_stg_emit.c`) is unchanged: `git diff 416fc06f 5977244c --
+src/storage/bb_stg_emit.h src/storage/bb_stg_emit.c src/storage/bb_stg_emit_stub.c` is empty; the only canonical-owned
+file Publishing edits is the registration table, as §1 prescribes. Nothing here is a contract or an admission.
+
+## 1. Registration (`src/storage/bb_stg_emit_classes.c`, the empty sentinel replaced)
+
+| Class | Kind | Classification | `dependency_refusal` | Meaning |
+|---|---|---|---|---|
+| `publication_draft` | document | schema `BB_STG_PUB_DRAFT_SCHEMA` | `publication_local_dependency` | local-only: the local publication draft |
+| `publication_asset` | asset | marker `pubown/asset/` | `publication_local_dependency` | local-only: explicit ownership (attach or the user's Keep on this device); a registry row alone never classifies |
+| `publication_asset_unresolved` | asset | `hold_cond` `BB_STG_PUB_UNRESOLVED_SQL("h.kind","h.id","h.workspace_id")` (INT02 predicate, byte for byte) | `publication_asset_unresolved` | held pending the user's decision |
+
+## 2. Emission sites replaced (INT02 → INT03)
+
+| # | Site | INT02 (`688ee431`) | INT03 (`5977244c`) |
+|---|---|---|---|
+| E1 | `bb_sync_link` queue | `AND NOT BB_STG_PUB_EMIT_HOLD_SQL("entity_head.…")` + `bb_stg_local_dependency_check` | `bb_stg_emit_link_check` (before any update; refuses `publication_local_dependency` / `publication_asset_unresolved`) and `NOT EXISTS temp.bb_emit_lo` |
+| E2 | `CLAIM_SYNC_SQL` (push) | `AND NOT BB_STG_PUB_EMIT_HOLD_SQL("o.…")` | `bb_stg_emit_prepare` + `BB_STG_EMIT_NOT_HELD("o")` |
+| E3 | `bbf_outbox_claim` (Phase 02) | `%s` term with the macro | `bb_stg_emit_prepare` + `BB_STG_EMIT_NOT_HELD("o")` |
+
+Removed: `BB_STG_PUB_EMIT_HOLD_SQL`, `bb_stg_local_dependency_check`. `git grep -n "BB_STG_PUB_EMIT_HOLD_SQL\|LOCAL_ONLY_SQL(\"o\.\|LOCAL_ONLY_SQL(\"entity_head" src/`
+returns nothing; `BB_STG_PUB_UNRESOLVED_SQL` appears only in the registration, `bb_stg_pub_unresolved_check`
+(`bb_stg_policy.c`) and `bb_stg_assets.c` (listing, resolution).
+
+Re-implemented: `bb_stg_local_only` = `bb_stg_emit_local_only` restricted to the `PH07-PUB` rows (so another
+workstream's local-only class never takes Publishing's linked-write path); `BB_STG_REF_TREE/COND` are aliases of
+`BB_STG_EMIT_REF_TREE/COND` (verified byte-identical before aliasing).
+
+Kept (product policy, not emission): reserved `pubown/` (beside `authority/`, `syncap/` and the I03 key in
+`bb_stg_setting_reserved`), `bb_stg_pub_resolve_asset` (Keep on this device → marker `by: user_resolution`; Allow it to
+sync → `pubown/resolution/<id>`; written once), `bb_stg_pub_unresolved_check` as a second guard after the canonical link
+check (same leading token; EN/FA reason mapping unchanged), atomic idempotent `bb_stg_pub_attach`, admitted
+`bbf_asset_register`, `pub_boundary` in `bb_stg_policy_write` (schema immutability, one draft per content item, scope and
+binding checks, linked-write refusals, reference refusals), recovery dispositions, duplicate resolution, hashtag units.
+
+## 3. Merge conflicts (resolved by union; no behaviour of either side dropped)
+
+`bb_stg_sync.c`, `bb_stg_outbox.c` (canonical side + Publishing's `bb_stg_policy.h` include), `bb_stg_policy.c`
+(reserved namespaces unioned), `src/storage/CMakeLists.txt` (stubs unioned), `src/ui/CMakeLists.txt` (Plan Builder +
+Publishing sources), `bb_router.c` / `test_ui_router.c` (available set SOC-02, SOC-03 + PLAN-03 = 20), `bb_shell.c`
+(both headers), `tests/ui/CMakeLists.txt` (both window tests), `phase03-build.yml` / `phase03-win-e2e.yml` (branch lists).
+`phase03-e2e.yml` additionally lists this branch for a head-exact E2E run (it carries `test_e2e_sync_emit`).
+
+## 4. Verification
+
+See ACCEPTANCE.md, PH07-PUB-INT03.
+
+---
+# (record) PH07-PUB-INT02 — Publishing adoption of the canonical private emission filter (requirements; superseded by INT03 above)
 
 Status: **not adopted — the shared implementation checkpoint is not available.** Publishing stops at
 PUBLISHING-MODULE-CLOSURE-COMPLETE. This file is the exact adoption specification for the storage owner and for the

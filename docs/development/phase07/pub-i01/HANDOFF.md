@@ -1,10 +1,37 @@
-# PH07-PUB-I01 / I02 / INT01 / INT02 — HANDOFF
+# PH07-PUB-I01 / I02 / INT01 / INT02 / INT03 — HANDOFF
 
-Status: **PUBLISHING-MODULE-CLOSURE-COMPLETE** (PH07-PUB-INT02). Final executable source
-`688ee4310c7c9036811e220150333b44661dc18d`; INT01 executable `bb431339d3d24245bff4ec8c2848cc9d277ba8d6` (its ten CI
-runs reused, recorded in ACCEPTANCE.md §4). Not READY-FOR-PUBLISHING-FINAL-ADMISSION: the canonical storage emission
-filter (PR #119 / ADMISSION04 B.4) does not exist yet, so it was not adopted. Draft PR
+Status: **READY-FOR-PUBLISHING-FINAL-ADMISSION** (PH07-PUB-INT03). Final executable
+`42023cadc4310af705a77b7b0c446cc28433f40e` (adoption merge `5977244cd68d79e620ed1aca4dcfd49675b14343`, parents
+`720f08e9` + `416fc06f`, plus a workflow-only commit). Records: the docs-only `[skip ci]` commit after it. Draft PR
 [#120](https://github.com/hassan-anari/Blueberry/pull/120) into `phase03/integration`, still Draft, not merged.
+
+## PH07-PUB-INT03 summary
+- **Adopted** the canonical emission boundary of PR #119 at the corrected checkpoint `44df926b` (records `416fc06f`,
+  acceptance comment 7650373473) by a genuine merge, following CONSUMER_ADOPTION.md §2: three rows in
+  `bb_stg_emit_classes.c` (`publication_draft`, `publication_asset`, `publication_asset_unresolved`); E1/E2/E3 Publishing
+  predicates, `BB_STG_PUB_EMIT_HOLD_SQL` and `bb_stg_local_dependency_check` removed; canonical interface untouched.
+  EMISSION_ADOPTION.md.
+- **Product behaviour preserved:** unresolved (writes durable, ops held `ownership_unresolved`, link refused with
+  `publication_asset_unresolved`), Keep on this device (marker wins, held `local_only`, never sent), Allow it to sync
+  (held ops released unchanged in `seq` order); resolution, reserved `pubown/`, atomic attach, structural references,
+  linked-write guards, schema immutability, duplicates, hashtags, ordinary assets and free text unchanged.
+- **Verification:** test_pub_boundary 736/0 (release 707/0) with INT03-C; canonical emit suites 65/0, 108/0, 51/0;
+  storage 30/30, UI 45/45 under ASan/UBSan/LSan; negative controls 45/45 detected. CI on `42023cad` all success:
+  phase07-pub-i01 49000326332, phase03-build 49000471343 (76/76, 186/186, 186/186), phase03-win-e2e 49000326317, phase03-e2e 49000326289,
+  contracts-v1 49000326282. ACCEPTANCE.md, PH07-PUB-INT03.
+- **Contracts:** PUB-CR-01/02 NOT ADMITTED. No contract, pin, server, provider, Native 1.7.0, Analytics, Discovery or
+  baseline change.
+
+## Remaining blockers (owner steps, not Publishing defects)
+1. Final combined consumer integration onto `phase03/integration` (coordinated after this handoff; PR #120 is `dirty`
+   against the moved base; not forward-integrated here by instruction). The pull_request runs will build that merge ref.
+2. Publishing final admission decision, including PUB-CR-01/02 (NOT ADMITTED) and G-OWNER (owner visual sign-off).
+3. Known limitations carried: PUB-F01 residual (Persian-first hashtag paragraph under UAX #9), local sanitizer host is
+   aarch64 Linux (Windows covered by CI), CI artifacts expire 30 days after the runs (about 2027-01-11).
+
+---
+## (record) PH07-PUB-INT02 status
+PUBLISHING-MODULE-CLOSURE-COMPLETE on `688ee4310c7c9036811e220150333b44661dc18d`; superseded by INT03 above.
 
 ## PH07-PUB-INT02 summary
 - **Legacy ownership boundary.** Verified on `bb431339`: a pre-INT01 unmarked export used by an existing local draft was

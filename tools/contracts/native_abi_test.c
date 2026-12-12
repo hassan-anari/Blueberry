@@ -12,7 +12,8 @@
 #include "../../contracts/v1/native/bbf_api_client_v1.h"
 #include "../../contracts/v1/native/bbf_interop_v1.h"
 #include "../../contracts/v1/native/bbf_director_view_v1.h"   /* native 1.6.0 candidate fixture */
-#include "bbf/bbf_content_batch.h"   /* BB-SYNC-I01 A-C2: PLAN-03 N-14..N-16 candidate (opt-in, NOT admitted) */
+#include "../../contracts/v1/native/bbf_content_batch.h"     /* native 1.7.0 (OD-1): PLAN-03 N-14..N-16 + board, admitted mirror */
+#include "../../contracts/v1/native/bbf_storage_research.h"  /* native 1.7.0 (OD-3, DA-8): research API, no new struct */
 
 #define CT_ASSERT(name, cond) typedef char ct_assert_##name[(cond) ? 1 : -1]
 
@@ -39,7 +40,7 @@ CT_ASSERT(scope_uuid, sizeof(((bbf_scope *)0)->workspace_id) == 37 && sizeof(((b
 CT_ASSERT(module_abi, BBF_MODULE_ABI == 1);
 CT_ASSERT(core_api, BBF_CORE_API_VERSION == 1);
 /* native 1.6.0 admission candidate (BB-PRODUCT-ADMISSION02): 1.5.0 + N-1..N-13 + director_view@1/A1; ABI numbers unchanged */
-CT_ASSERT(contract_major, BBF_CONTRACT_VERSION_MAJOR == 1 && BBF_CONTRACT_VERSION_MINOR == 6);
+CT_ASSERT(contract_major, BBF_CONTRACT_VERSION_MAJOR == 1 && BBF_CONTRACT_VERSION_MINOR == 7);   /* native 1.7.0 (BB-PRODUCT-INT05) */
 CT_ASSERT(dview_min, BBF_DIRECTOR_VIEW_V1_MIN_SIZE == offsetof(bbf_director_view_v1, free_mem) + sizeof(void (*)(void)));
 CT_ASSERT(dview_a1, BBF_DIRECTOR_VIEW_V1_INFO_SIZE == offsetof(bbf_director_view_v1, frame_info) + sizeof(void (*)(void)) && BBF_DIRECTOR_VIEW_V1_INFO_SIZE == sizeof(bbf_director_view_v1));
 HDR(bbf_director_view_v1);
@@ -59,7 +60,7 @@ CT_ASSERT(sha_hex, sizeof(((bbf_api_response *)0)->sha256) == 65);
 
 /* BB-SYNC-I01 (ADMISSION04 A-C1/A-C2): the exact PLAN-03 candidate layout, identical on LP64 (Linux x64) and LLP64
  * (Windows x64; this file is also compiled by x86_64-w64-mingw32-gcc in contracts-v1). Only fixed-width or
- * pointer-sized members: no platform-width `long`. A layout change of the unadmitted candidate fails here. The runtime
+ * pointer-sized members: no platform-width `long`. Admitted in native 1.7.0 (OD-1): a layout change fails here. The runtime
  * counterpart (MSVC, clang, sanitizers) is test_storage_batch BA-ABI. Applies to 64-bit targets (the only ones built). */
 #if defined(__SIZEOF_POINTER__) ? (__SIZEOF_POINTER__ == 8) : (defined(_WIN64) || defined(__x86_64__) || defined(__aarch64__))
 CT_ASSERT(p03_expect_size, sizeof(bbf_batch_expect) == 32);

@@ -1,10 +1,14 @@
-/* Blueberry atomic plan application + exact local plan approval — ENGINEERING CANDIDATE, NOT ADMITTED (PH03-W06-I01,
- * proposals N-14..N-16).
+/* Blueberry atomic plan application + exact local plan approval — ADMITTED in native contract 1.7.0 (BB-PRODUCT-INT05,
+ * owner decision OD-1 of BB-PRODUCT-ADMISSION04; engineering origin PH03-W06-I01..I03, proposals N-14..N-16).
  *
- * Status: a separately tracked additive proposal for the native-contract owner:
- * docs/development/phase03/workstreams/W06-I01-plan-builder/BATCH_ADMISSION_PROPOSAL.md. It is NOT part of native contract
- * 1.5.0: BBF_CONTRACT_VERSION, BBF_STORAGE_SYNC_ABI (1), bbf_rev_ref and every admitted signature are unchanged, no other
- * public header includes it and contracts/v1/native does not mirror it. A consumer opts in by including this header.
+ * Status: part of native contract 1.7.0 (BBF_CONTRACT_VERSION "1.7.0"). Additive: BBF_STORAGE_SYNC_ABI (1), bbf_rev_ref
+ * and every 1.6.0 signature are unchanged; no other public header includes this one (a consumer opts in) and
+ * contracts/v1/native mirrors it byte for byte (test_native_mirror_bbf_content_batch.h). Layouts are pinned by
+ * tools/contracts/native_abi_test.c (A-C2) and are identical on LP64 and LLP64 (int64_t failed_index, A-C1). Capacity
+ * bounds (OD-5, OD-8): BBF_CONTENT_BATCH_MAX 200 items per application, 500 PlanData.items, BBF_BOARD_MAX 10000 heads,
+ * BBF_BATCH_EXPECT_MAX 10500; the storage test hook exists only under BB_STG_TEST_HOOKS. Background record:
+ * docs/development/phase03/workstreams/W06-I01-plan-builder/BATCH_ADMISSION_PROPOSAL.md; admission record:
+ * docs/development/phase03/contracts/native-1.7.0/CONTRACT_DELTA_1_7_0.md.
  *
  * N-14 bbf_content_create_staged_batch: one canonical storage transaction for one plan application, all or nothing.
  *   Every precondition is checked BEFORE any write, on the state the caller's preview read: store authority lists "write";
@@ -33,7 +37,6 @@
 #include "bbf/bbf_storage_sync.h"
 BBF_EXTERN_C_BEGIN
 
-#define BBF_CONTENT_BATCH_CANDIDATE 1   /* engineering-candidate marker, not a contract version */
 #define BBF_CONTENT_BATCH_MAX 200       /* items per plan application */
 #define BBF_BOARD_MAX 10000             /* PH03-W06-I02 provisional owner bound: content_item + plan heads of one scope */
 /* PH03-W06-I03 (QA02 admission note): expected-head inventory bound enforced by storage (BB_BATCH_EXPECT_MAX):
@@ -41,18 +44,17 @@ BBF_EXTERN_C_BEGIN
  * a larger inventory is refused as a whole with "board_too_large" (BBF_E_STATE), never truncated. */
 #define BBF_BATCH_EXPECT_MAX (BBF_BOARD_MAX + 500)
 
-/* Exact candidate layout (BB-SYNC-I01, A-C1/A-C2; identical on LP64 Linux x64 and LLP64 Windows x64, maintained probe
- * tools/contracts/native_abi_test.c section "PLAN-03 candidate" and tests/storage/test_storage_batch.c BA-ABI):
+/* Exact admitted v1 layout (native 1.7.0; BB-SYNC-I01, A-C1/A-C2; identical on LP64 Linux x64 and LLP64 Windows x64, maintained probe
+ * tools/contracts/native_abi_test.c section "PLAN-03" and tests/storage/test_storage_batch.c BA-ABI):
  *   bbf_batch_expect          32: kind @0, id @8, rev @16, sha256 @24
  *   bbf_content_batch         96: abi @0, size @4, n @8, data_json @16, slot_dates @24, to_stage @32, nexpect @40,
  *                                 expect @48, plan_id @56, plan_base @64, plan_data_json @72, plan_approval_id @80,
  *                                 board_digest @88
  *   bbf_content_batch_result 152: abi @0, size @4, created @8, failed_index @16 (int64_t), plan_id @24 (37 B),
  *                                 plan_ref @64 (bbf_rev_ref, 88)
- * ABI layout for admission (PH03-W06-I03, QA02): the candidate v1 layout of bbf_content_batch is EXACTLY the I02 layout
- * below (board_digest last, required). It is the only layout to be admitted: the size gate (size >= sizeof) refuses an
- * I01-layout caller (no board_digest) with BBF_E_ARG, which is correct for this unadmitted candidate and must not become a
- * second admitted layout. */
+ * Admitted ABI layout (PH03-W06-I03, QA02; native 1.7.0): the v1 layout of bbf_content_batch is EXACTLY the I02 layout
+ * below (board_digest last, required). It is the only admitted layout: the size gate (size >= sizeof) refuses an
+ * I01-layout caller (no board_digest) with BBF_E_ARG; there is no second admitted layout. */
 
 typedef struct bbf_batch_expect {
     const char *kind;                   /* entity kind ("content_item", "plan", ...) */
@@ -91,7 +93,7 @@ BBF_API int   bbf_content_create_staged_batch(bbf_store *s, const bbf_scope *sc,
 BBF_API int   bbf_plan_approve(bbf_store *s, const bbf_scope *sc, const char *plan_id, const bbf_rev_ref *displayed, const char *approver,
                                char out_approval_id[37], bbf_error *err);
 BBF_API char *bbf_plan_approval_state_json(bbf_store *s, const bbf_scope *sc, const char *plan_id, bbf_error *err);
-/* PH03-W06-I02 (part of candidate N-14): the preview snapshot and its board digest, from ONE storage read snapshot:
+/* PH03-W06-I02 (part of N-14): the preview snapshot and its board digest, from ONE storage read snapshot:
  * {"format":"bb.board_digest.v1","board_digest","heads","content_items":[...],"plans":[...]} (live envelopes, as
  * bbf_entity_list_json). The digest is SHA-256 over every content_item and plan head of the scope (kind, id, rev,
  * revision sha256, deleted) in (kind, id) order plus their count (canonical form: src/storage/bb_stg_batch.h).

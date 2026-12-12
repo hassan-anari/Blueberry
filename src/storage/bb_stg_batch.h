@@ -31,7 +31,7 @@
 
 #define BB_BATCH_MAX 200          /* items per plan application */
 #define BB_PLAN_ITEMS_MAX 500     /* domain.v1 PlanData.items maxItems */
-#define BB_BATCH_BOARD_MAX 10000  /* PH03-W06-I02 provisional owner bound: content_item + plan heads (live AND deleted) of
+#define BB_BATCH_BOARD_MAX 10000  /* PH03-W06-I02 owner bound, retained by native 1.7.0 (OD-5): content_item + plan heads (live AND deleted) of
                                    * one workspace + brand scope a plan application may be preconditioned on; above it the
                                    * preview and the application refuse "board_too_large" (nothing is ever omitted) */
 #define BB_BATCH_EXPECT_MAX (BB_BATCH_BOARD_MAX + BB_PLAN_ITEMS_MAX)   /* diagnostic per-row heads: every board head + rows */

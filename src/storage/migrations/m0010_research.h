@@ -1,4 +1,5 @@
-/* C-STORAGE workspace schema step 10 (PH04-DISC-I01, Discovery and research workspace; DISC-01 / DISC-02 / DISC-03).
+/* C-STORAGE workspace schema step 10 = 0010_research (PH04-DISC-I01, Discovery and research workspace; DISC-01 / DISC-02 /
+ * DISC-03). Number fixed by native 1.7.0 (BB-PRODUCT-INT05, OD-4 / DA-7); the next claimant takes step 11.
  *
  * Adds the LOCAL-ONLY research records of a brand: research sessions, user-provided sources (references) and findings.
  * They are not an admitted common.v1 EntityKind (entity_head CHECKs the admitted kinds), never enter the sync outbox and

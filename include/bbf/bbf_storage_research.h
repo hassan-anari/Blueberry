@@ -1,9 +1,12 @@
-/* Blueberry local research storage API — PROPOSED, NOT ADOPTED (PH04-DISC-I01, Discovery DISC-01 / DISC-02 / DISC-03).
+/* Blueberry local research storage API — ADMITTED in native contract 1.7.0 (BB-PRODUCT-INT05, owner decisions OD-3..OD-6
+ * and DA-1..DA-8 of BB-PRODUCT-ADMISSION04; engineering origin PH04-DISC-I01 / I02, Discovery DISC-01 / DISC-02 / DISC-03).
  *
- * Status: candidate for the next coordinated native contract change. It is NOT part of native contract 1.5.0, does not
- * change BBF_STORAGE_SYNC_ABI (1), bbf_rev_ref, any 1.5.0 function, contracts/v1 or the wire, and is not included by any
- * other public header: a consumer opts in by including this header. Delta and rationale:
- * docs/development/phase04/discovery-i01/INTERFACE_DELTA.md.
+ * Status: part of native contract 1.7.0 (BBF_CONTRACT_VERSION "1.7.0"). Additive: BBF_STORAGE_SYNC_ABI (1), bbf_rev_ref,
+ * every 1.6.0 function, the contracts/v1 wire and the EntityKind set are unchanged; no other public header includes this
+ * one (a consumer opts in); contracts/v1/native mirrors it byte for byte (test_native_mirror_bbf_storage_research.h).
+ * No new struct (DA-8). Workspace schema step 10 = 0010_research (OD-4, DA-7). Listings and histories are bounded keyset
+ * pages (DA-1, L-B; OD-5): at most BBF_RESEARCH_PAGE_MAX items and BBF_RESEARCH_PAGE_BYTES_MAX bytes, no creation cap.
+ * Delta and rationale: docs/development/phase04/discovery-i01/INTERFACE_DELTA.md, DISCOVERY_ADMISSION_PACKAGE.md.
  *
  * What it stores: the user's own research records of ONE brand of ONE workspace, on this device only (workspace schema
  * step 10). They never enter the sync outbox and are never sent anywhere. Nothing here fetches a URL, calls a provider or
@@ -36,7 +39,6 @@
 #include "bbf/bbf_storage_sync.h"
 BBF_EXTERN_C_BEGIN
 
-#define BBF_STORAGE_RESEARCH_PROPOSAL 1   /* proposal marker, not a contract version */
 #define BBF_STORAGE_SCHEMA_RESEARCH 10    /* workspace schema step m0010 */
 #define BBF_RESEARCH_KEY_MAX 2049         /* canonical source key buffer (<= 2048 bytes + NUL) */
 /* PH04-DISC-I02 (admission point DA-1, option L-B): bounded keyset retrieval of listings and histories */

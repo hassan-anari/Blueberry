@@ -136,10 +136,23 @@
  *       (frame_info, BBF_DIRECTOR_VIEW_V1_INFO_SIZE 72 iff feature frame_info, ABI-06); operations.v1.json 1.2.0.
  *       BBF_STORAGE_SYNC_ABI (1), bbf_rev_ref, module ABI (1), core API (1), every earlier layout, prototype and status
  *       value unchanged. No new local schema step (workspace schema 9 = m0009 is already on the baseline) and no server
- *       migration. Engine activation stays disabled; production trust roots stay empty. */
-#define BBF_CONTRACT_VERSION "1.6.0"
+ *       migration. Engine activation stays disabled; production trust roots stay empty.
+ * 1.7.0 (BB-PRODUCT-INT05, owner decisions OD-1..OD-9 and DA-1..DA-8 of BB-PRODUCT-ADMISSION04): additive only, ONE
+ *       coordinated step containing (a) PLAN-03 N-14..N-16 + board snapshot / digest (include/bbf/bbf_content_batch.h:
+ *       bbf_content_create_staged_batch, bbf_plan_approve, bbf_plan_approval_state_json, bbf_board_snapshot_json,
+ *       bbf_board_digest; structs bbf_batch_expect 32, bbf_content_batch 96, bbf_content_batch_result 152 with
+ *       int64_t failed_index, identical on LP64 and LLP64) and (b) the local research storage API
+ *       (include/bbf/bbf_storage_research.h: bbf_research_create, _update, _delete, _get_json, _list_json and
+ *       _history_json as bounded keyset pages of at most 100 items / 1 MiB, _source_key; workspace schema step 10 =
+ *       0010_research). 12 functions, 3 structs; both headers are opt-in (no other public header includes them).
+ *       domain.v1 1.2.0 / compat.v1 1.1.0 carry S-W06-1 only (PlanData members, emitted only when the server
+ *       advertises >= 1.2.0). BBF_STORAGE_SYNC_ABI (1), bbf_rev_ref, module ABI (1), core API (1), every 1.6.0 layout,
+ *       prototype, status value and admitted behaviour (bbf_asset_register included) unchanged. Research records are
+ *       local-only (no EntityKind, never in the outbox); no new DocumentKind, no server migration, no linked plan
+ *       approval. Engine activation stays disabled; production trust roots stay empty. */
+#define BBF_CONTRACT_VERSION "1.7.0"
 #define BBF_CONTRACT_VERSION_MAJOR 1
-#define BBF_CONTRACT_VERSION_MINOR 6
+#define BBF_CONTRACT_VERSION_MINOR 7
 #define BBF_CONTRACT_VERSION_PATCH 0
 
 /* Host-facing core API version (PR #9 value retained; bumped only on an incompatible host contract change). */

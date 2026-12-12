@@ -6,7 +6,11 @@ P03-D-15, applied by PH03-INT02 R3), which is pinned file-by-file by SHA-256 in
 docs/development/phase03/agents/F-BACKEND/CONTRACT_DELTA_P1_P2.sha256. PH03-W06-I03 re-pinned it for the PREPARED (not
 admitted) S-W06-1 candidate on PR #119 (domain.v1 1.1.0 -> 1.2.0: the four PLAN-03 PlanData members, x-since 1.2.0;
 compat.v1.json extensible enums; examples and compat cases), so server and schema stay on one head for the coordinated
-additive admission (QA02 AC-1). Any other change, or any later edit of a pinned file, fails the job.
+additive admission (QA02 AC-1). BB-PRODUCT-INT05 (native 1.7.0, owner decision OD-7): the single coordinated re-pin
+of this file on the integrated candidate; it adds the two admitted native mirrors (contracts/v1/native/
+bbf_content_batch.h, bbf_storage_research.h) and records every file at its integrated digest, so this file alone now
+matches the tree (the Agent 1.1.0 entries below stay byte-identical history). Any other change, or any later edit of a
+pinned file, fails the job.
 
 PH04-AB-M1 (owner-approved direction "Agent contract 1.1.0", 2026-12-10): the additive Agent 1.1.0 CANDIDATE delta
 (C1/C2 + CP-K6/CP-K8) is pinned separately, file-by-file, in

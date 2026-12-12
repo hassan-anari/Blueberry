@@ -21,5 +21,14 @@ char *bb_stg_pub_recovery_json(bbf_store *s, const bbf_scope *sc, bbf_error *err
     bbf_err(err, BBF_E_NOT_IMPLEMENTED, "storage", "bb_stg_pub_recovery_json: storage is not built (stub configuration)");
     return NULL;
 }
+int bb_stg_pub_resolve_asset(bbf_store *s, const bbf_scope *sc, const char *asset_id, int choice, bbf_error *err) {
+    (void)s; (void)sc; (void)asset_id; (void)choice;
+    return bbf_err(err, BBF_E_NOT_IMPLEMENTED, "storage", "bb_stg_pub_resolve_asset: storage is not built (stub configuration)");
+}
+char *bb_stg_pub_unresolved_json(bbf_store *s, const bbf_scope *sc, bbf_error *err) {
+    (void)s; (void)sc;
+    bbf_err(err, BBF_E_NOT_IMPLEMENTED, "storage", "bb_stg_pub_unresolved_json: storage is not built (stub configuration)");
+    return NULL;
+}
 void bb_stg_pub_test_fail_at(const char *point) { (void)point; }
 void bb_stg_pub_test_after_hash(void (*fn)(const char *, void *), void *user) { (void)fn; (void)user; }

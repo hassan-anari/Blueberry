@@ -90,6 +90,24 @@ char *bb_brief_duplicates_json(bbf_store *s, const bbf_scope *sc, bbf_error *err
     "(" T ".type='text' AND (" T ".key IN ('asset_id','document_id','transcript_id','content_id')" \
     " OR (" T ".key='id' AND " T ".path<>'$' AND json_type(" D ", " T ".path||'.kind')='text' AND json_type(" D ", " T ".path||'.rev')='integer')" \
     " OR (json_type(" D ", " T ".path)='array' AND " T ".path LIKE '%.depends_on')))"
+/* PH07-PUB-INT02 legacy ownership boundary. An asset whose publication ownership is UNRESOLVED: it carries neither the
+ * ownership marker nor an explicit resolution record ("pubown/resolution/<id>", written only by bb_stg_pub_resolve_asset
+ * on the user's choice), no server ever acknowledged it, and a revision of a local publication draft of the same
+ * workspace references it through a reference field (BB_STG_REF_COND: media[].asset_id). Typically an I02-era composer
+ * attach that an I02-era draft uses; storage cannot tell it from an admitted caller's asset, so it is neither adopted
+ * (marked local-only) nor transmitted: bb_sync_link refuses ("publication_asset_unresolved") until the user resolves
+ * it, and the emission predicates hold its ops (never sent, never discarded). Every other asset keeps its baseline
+ * behaviour exactly. */
+#define BB_STG_PUB_UNRESOLVED_SQL(K, I, W) \
+    "(" K "='asset' AND NOT EXISTS (SELECT 1 FROM workspace_setting un_m WHERE un_m.k IN ('pubown/asset/'||" I ",'pubown/resolution/'||" I "))" \
+    " AND NOT EXISTS (SELECT 1 FROM entity_head un_h WHERE un_h.kind='asset' AND un_h.id=" I " AND un_h.synced_rev IS NOT NULL)" \
+    " AND EXISTS (SELECT 1 FROM entity_revision un_r JOIN json_tree(un_r.data) un_t WHERE un_r.workspace_id=" W " AND un_r.kind='document'" \
+    " AND un_r.data IS NOT NULL AND json_extract(un_r.data,'$.schema')='" BB_STG_PUB_DRAFT_SCHEMA "' AND un_t.atom=" I \
+    " AND " BB_STG_REF_COND("un_r.data", "un_t") "))"
+/* THE Publishing emission predicate (one filter, two reasons: local_only, unresolved): an entity / op matching it is
+ * never queued by bb_sync_link and never selected by the push or Phase 02 claim. It is the single call-site expression
+ * the canonical storage emission filter (ADMISSION04 B.4 / overlapping responsibilities) replaces on adoption. */
+#define BB_STG_PUB_EMIT_HOLD_SQL(K, I, W) "(" BB_STG_LOCAL_ONLY_SQL(K, I, W) " OR " BB_STG_PUB_UNRESOLVED_SQL(K, I, W) ")"
 /* 1 when (kind, id) is local-only by its stored history / ownership marker, or (document) data_json carries the schema */
 int bb_stg_local_only(bbf_store *s, const char *kind, const char *id, const char *data_json);
 /* link guard: BBF_OK, or BBF_E_STATE "publication_local_dependency: ..." when a never-synchronised live entity's revision
@@ -97,6 +115,9 @@ int bb_stg_local_only(bbf_store *s, const char *kind, const char *id, const char
 int bb_stg_local_dependency_check(bbf_store *s, bbf_error *err);
 /* [{"kind","id","content_id"|null,"deleted":bool,"held_ops":N}, ...] local-only entities of the scope (diagnostics/tests) */
 char *bb_stg_local_only_json(bbf_store *s, const bbf_scope *sc, bbf_error *err);
+/* PH07-PUB-INT02 link guard: BBF_OK, or BBF_E_STATE "publication_asset_unresolved: asset <id>" when a live asset matches
+ * BB_STG_PUB_UNRESOLVED_SQL (BBF_E_DB when the check cannot run: fail closed) */
+int bb_stg_pub_unresolved_check(bbf_store *s, bbf_error *err);
 
 /* internal hooks */
 struct bb_stg_head;

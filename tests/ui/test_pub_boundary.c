@@ -32,6 +32,14 @@
  *     the short transaction (one change: re-hashed; continuous change: refused, nothing written); bounded recovery of
  *     pre-I02 rows (unowned / foreign / recoverable / changed / unavailable; nothing adopted, marked or deleted); 40 duplicate drafts listed
  *     and resolvable (no cap), one Keep control per row
+ * PH07-PUB-INT02 legacy ownership boundary:
+ *  INT02-L an existing local draft (written as the I02 composer did) uses an export a pre-INT01 attach left unmarked
+ *     (registry row + entity, no ownership marker: indistinguishable from an admitted caller's asset). Linking later is
+ *     refused (publication_asset_unresolved, EN/FA reason), nothing queued or sent, nothing adopted, deleted or changed
+ *     (also after a restart and after the draft is deleted); unrelated unmarked assets and a free-text mention keep the
+ *     admitted behaviour; explicit resolution only: Keep on device (marker by user_resolution, never sent; refused when
+ *     synchronisable data references it) or Allow sync (synchronised as on baseline); a workspace linked before the
+ *     upgrade holds the queued op until resolved; the composer lists the export and offers both choices
  *  PB-F01 (INT01-D) hashtag lines as isolated units in their own first-strong direction (Persian-first and English-first,
  *     FA and EN UI); the published / clipboard bytes carry no isolate or mark */
 #include "bb_ui_testkit.h"
@@ -1057,6 +1065,261 @@ static void int01_contract(stg_env *v, const char *media) {
     printf("INT01-C recovery disposition done\n");
 }
 
+/* ------------------------------------------------------------------ INT02-L legacy ownership */
+/* labelled fixture: what a pre-INT01 composer attach left (exactly what an admitted caller can write): the registry row
+ * (bbf_asset_register, content id) and the asset entity with its id; no ownership marker */
+static int legacy_attach(bbf_store *s, const bbf_scope *sc, const char *cid, const char *path, const char *name, char out[37], char fsha[65]) {
+    char d[900], nid[37], op[37], *j;
+    bbf_rev_ref ref;
+    bbf_error e;
+    cJSON *o;
+    const cJSON *h;
+    int rc;
+    memset(&e, 0, sizeof e);
+    if ((rc = bbf_asset_register(s, sc, cid, "video", path, out, &e)) != BBF_OK) return rc;
+    j = bbf_asset_get_json(s, sc, out, &e);
+    o = j ? cJSON_Parse(j) : NULL;
+    h = cJSON_GetObjectItem(o, "sha256");
+    bbf_strlcpy(fsha, cJSON_IsString(h) ? h->valuestring : "", 65);
+    cJSON_Delete(o);
+    bbf_free(j);
+    snprintf(d, sizeof d, "{\"content_id\":\"%s\",\"kind\":\"video\",\"display_name\":\"%s\",\"sha256\":\"%s\",\"size\":3,"
+             "\"mime\":\"video/mp4\",\"media_info\":null,\"object_id\":null}", cid, name, fsha);
+    BBF_STRUCT_INIT_HEADER(ref, bbf_rev_ref, 1);
+    bb_stg_test_legacy_stage_writes(s, 1);
+    rc = bbf_entity_create(s, sc, "asset", out, d, nid, &ref, op, &e);
+    bb_stg_test_legacy_stage_writes(s, 0);
+    return rc;
+}
+/* labelled fixture: a draft as the I02 composer wrote it, its media[0] the exact revision of asset `aid` */
+static int legacy_media_draft(bbf_store *s, const bbf_scope *sc, const char *cid, const char *aid, const char *fsha, const char *caption,
+                              char out[37]) {
+    bb_pub_fields f;
+    bbf_rev_ref ref;
+    bbf_error e;
+    char *d, op[37];
+    int rc;
+    memset(&f, 0, sizeof f);
+    f.format = BB_PUB_FMT_REEL;
+    bbf_strlcpy(f.caption, caption, sizeof f.caption);
+    f.nmedia = 1;
+    bbf_strlcpy(f.media[0].asset_id, aid, sizeof f.media[0].asset_id);
+    f.media[0].asset_rev = head(s, sc, "asset", aid, f.media[0].asset_sha256, NULL, 0);
+    bbf_strlcpy(f.media[0].file_sha256, fsha, sizeof f.media[0].file_sha256);
+    memset(&e, 0, sizeof e);
+    if (!(d = bb_pub_draft_build(NULL, cid, &f, NULL, &e))) return e.code ? e.code : BBF_E_ARG;
+    BBF_STRUCT_INIT_HEADER(ref, bbf_rev_ref, 1);
+    bb_stg_test_legacy_stage_writes(s, 1);
+    rc = bbf_entity_create(s, sc, "document", NULL, d, out, &ref, op, &e);
+    bb_stg_test_legacy_stage_writes(s, 0);
+    bbf_free(d);
+    return rc;
+}
+typedef struct l_ws { char ws[37], b[37], c1[37], c2[37], pre[37], draft[37], adm[37], txt[37], txtdraft_c[37], txtdraft[37], fsha[65]; } l_ws;
+/* an unlinked workspace with: the ambiguous export `pre` used by a local draft, an unrelated unmarked admitted asset
+ * `adm`, and an unmarked asset `txt` that a draft only mentions in its caption (free text, not a reference) */
+static bbf_store *l_setup(stg_env *v, const char *media, const char *name, l_ws *w, bbf_scope *sc) {
+    bbf_error e;
+    bbf_store *s;
+    char path[1600], p2[1600], tsha[65], cap[200];
+    memset(&e, 0, sizeof e);
+    memset(w, 0, sizeof *w);
+    CHECK_EQ_INT(bbf_store_create_workspace(&v->cfg, name, w->ws, &e), BBF_OK);
+    s = bbf_store_open(&v->cfg, w->ws, &e);
+    CHECK(s != NULL);
+    if (!s) return NULL;
+    CHECK_EQ_INT(bbf_brand_create(s, "Kooch", "fa", w->b, &e), BBF_OK);
+    stg_scope(s, w->b, sc);
+    CHECK_EQ_INT(item(s, sc, "legacy export", w->c1), BBF_OK);
+    CHECK_EQ_INT(item(s, sc, "admitted", w->c2), BBF_OK);
+    CHECK_EQ_INT(item(s, sc, "free text", w->txtdraft_c), BBF_OK);
+    snprintf(path, sizeof path, "%s/%s-export.mp4", media, name);
+    snprintf(p2, sizeof p2, "%s/%s-other.mp4", media, name);
+    CHECK_EQ_INT(write_bytes(path, "SYNTHETIC-FIXTURE INT02-L pre-INT01 export"), 0);
+    CHECK_EQ_INT(write_bytes(p2, "SYNTHETIC-FIXTURE INT02-L other export"), 0);
+    CHECK_EQ_INT(legacy_attach(s, sc, w->c1, path, "spring-tour-final.mp4", w->pre, w->fsha), BBF_OK);
+    CHECK_EQ_INT(legacy_media_draft(s, sc, w->c1, w->pre, w->fsha, FA_LINE "\nSpring tours.", w->draft), BBF_OK);
+    CHECK_EQ_INT(plain_asset(s, sc, w->c2, w->adm), BBF_OK);
+    CHECK_EQ_INT(legacy_attach(s, sc, w->txtdraft_c, p2, "mentioned.mp4", w->txt, tsha), BBF_OK);
+    snprintf(cap, sizeof cap, "see %s", w->txt);
+    CHECK_EQ_INT(legacy_draft(s, sc, w->txtdraft_c, cap, w->txtdraft), BBF_OK);
+    CHECK(!bb_stg_pub_owned(s, w->pre) && !bb_stg_pub_owned(s, w->adm) && !bb_stg_pub_owned(s, w->txt));
+    return s;
+}
+static void int02_legacy(stg_env *v, const char *media, int fa_differs) {
+    bbf_error e;
+    bbf_store *s;
+    bbf_scope sc;
+    bb_content_service svc;
+    l_ws w;
+    char ls[24], *j, *body, sha0[65], dsha0[65], rsha0[200], k[300];
+    long long rows0, ev0, rv;
+    int uns = 0, con = 0;
+    memset(&e, 0, sizeof e);
+
+    /* ---- 1 the ambiguous export is listed, the link is refused, nothing is queued, adopted or changed */
+    s = l_setup(v, media, "INT02-L1", &w, &sc);
+    if (!s) return;
+    svc_of(&svc, s, &sc);
+    j = bb_stg_pub_unresolved_json(s, &sc, &e);
+    CHECK(j && strstr(j, w.pre) && !strstr(j, w.adm) && !strstr(j, w.txt) && strstr(j, "spring-tour-final.mp4"));
+    bbf_free(j);
+    CHECK_EQ_INT(bb_pub_unresolved_of(&svc, w.c1, NULL, 0, &e), 1);
+    CHECK_EQ_INT(bb_pub_unresolved_of(&svc, w.c2, NULL, 0, &e), 0);
+    rv = head(s, &sc, "asset", w.pre, sha0, NULL, 0);
+    CHECK_EQ_INT(head(s, &sc, "document", w.draft, dsha0, NULL, 0), 1);
+    rows0 = reg_rows(s);
+    ev0 = stg_sql_int(s, "SELECT count(*) FROM asset_event");
+    { char *r = qtext(s, "SELECT sha256||status||path FROM asset WHERE id='%s'", w.pre); bbf_strlcpy(rsha0, r ? r : "", sizeof rsha0); bbf_free(r); }
+    memset(&e, 0, sizeof e);
+    CHECK_EQ_INT(bbf_sync_link(s, ACC, TEN, DEV, &e), BBF_E_STATE);
+    CHECK(strstr(e.message, "publication_asset_unresolved") != NULL && strstr(e.message, w.pre) != NULL);
+    CHECK_EQ_INT(bb_content_sync_state(&svc, ls, &uns, &con, &e), BBF_OK);
+    CHECK(!strcmp(ls, "local"));
+    CHECK_EQ_INT(q(s, "SELECT count(*) FROM pending_operation%s", ""), 0);
+    CHECK(fa_differs);
+    /* restart: same */
+    bbf_store_close(s);
+    s = bbf_store_open(&v->cfg, w.ws, &e);
+    CHECK(s != NULL);
+    if (!s) return;
+    svc_of(&svc, s, &sc);
+    memset(&e, 0, sizeof e);
+    CHECK_EQ_INT(bbf_sync_link(s, ACC, TEN, DEV, &e), BBF_E_STATE);
+    CHECK(strstr(e.message, "publication_asset_unresolved") != NULL);
+    CHECK_EQ_INT(q(s, "SELECT count(*) FROM pending_operation%s", ""), 0);
+    /* nothing adopted, deleted or changed by the refusal, the recovery scan or the listing */
+    {
+        int n = 0;
+        CHECK_EQ_INT(bb_stg_pub_recovery_scan(s, &sc, 32, &n, &e), BBF_OK);
+    }
+    CHECK(!bb_stg_pub_owned(s, w.pre));
+    { char sh[65]; CHECK_EQ_INT(head(s, &sc, "asset", w.pre, sh, NULL, 0), rv); CHECK(!strcmp(sh, sha0)); }
+    { char sh[65]; CHECK_EQ_INT(head(s, &sc, "document", w.draft, sh, NULL, 0), 1); CHECK(!strcmp(sh, dsha0)); }
+    CHECK_EQ_INT(reg_rows(s), rows0);
+    CHECK_EQ_INT(stg_sql_int(s, "SELECT count(*) FROM asset_event"), ev0);
+    { char *r = qtext(s, "SELECT sha256||status||path FROM asset WHERE id='%s'", w.pre); CHECK(r && !strcmp(r, rsha0)); bbf_free(r); }
+    CHECK_EQ_INT(q(s, "SELECT count(*) FROM workspace_setting WHERE k='pubown/resolution/%s'", w.pre), 0);
+    /* the resolution is storage's alone: the namespace stays reserved; invalid or unneeded resolutions change nothing */
+    snprintf(k, sizeof k, "pubown/resolution/%s", w.pre);
+    memset(&e, 0, sizeof e);
+    CHECK(bbf_ws_setting_set(s, k, "{\"choice\":\"shared\"}", &e) != BBF_OK);
+    CHECK_EQ_INT(bb_stg_pub_resolve_asset(s, &sc, w.pre, 7, &e), BBF_E_ARG);
+    memset(&e, 0, sizeof e);
+    CHECK_EQ_INT(bb_stg_pub_resolve_asset(s, &sc, w.adm, BB_STG_PUB_RESOLVE_LOCAL, &e), BBF_E_STATE);   /* not used by a draft */
+    CHECK(strstr(e.message, "publication_asset_resolved") != NULL);
+    CHECK_EQ_INT(bb_stg_pub_resolve_asset(s, &sc, w.txt, BB_STG_PUB_RESOLVE_LOCAL, &e), BBF_E_STATE);   /* free text only */
+    CHECK_EQ_INT(bb_stg_pub_resolve_asset(s, &sc, w.c1, BB_STG_PUB_RESOLVE_SHARED, &e), BBF_E_NOT_FOUND);
+    CHECK(!bb_stg_pub_owned(s, w.adm) && !bb_stg_pub_owned(s, w.txt));
+    CHECK_EQ_INT(stg_sql_int(s, "SELECT count(*) FROM workspace_setting WHERE k LIKE 'pubown/resolution/%'"), 0);
+    /* the draft deleted: the export it used is still unresolved (its history references it), the link still waits */
+    {
+        char dsh[65], op[37];
+        long long dr = head(s, &sc, "document", w.draft, dsh, NULL, 0);
+        bb_stg_test_legacy_stage_writes(s, 1);
+        CHECK_EQ_INT(bbf_entity_delete(s, &sc, "document", w.draft, dr, dsh, op, &e), BBF_OK);
+        bb_stg_test_legacy_stage_writes(s, 0);
+        memset(&e, 0, sizeof e);
+        CHECK_EQ_INT(bbf_sync_link(s, ACC, TEN, DEV, &e), BBF_E_STATE);
+        CHECK(strstr(e.message, "publication_asset_unresolved") != NULL);
+        CHECK(bbf_exists(media) && head(s, &sc, "asset", w.pre, NULL, NULL, 0) == rv);
+    }
+    /* Keep on this device: refused while synchronisable data references the export (it would dangle elsewhere) */
+    {
+        char bid[37];
+        CHECK_EQ_INT(brief_ref(s, &sc, w.c2, w.pre, bid, &e), BBF_OK);
+        memset(&e, 0, sizeof e);
+        CHECK_EQ_INT(bb_stg_pub_resolve_asset(s, &sc, w.pre, BB_STG_PUB_RESOLVE_LOCAL, &e), BBF_E_STATE);
+        CHECK(strstr(e.message, "publication_local_dependency") != NULL && strstr(e.message, bid) != NULL);
+        CHECK(!bb_stg_pub_owned(s, w.pre));
+        CHECK_EQ_INT(q(s, "SELECT count(*) FROM workspace_setting WHERE k='pubown/resolution/%s'", w.pre), 0);
+        /* then Allow sync: recorded, the link proceeds and the export synchronises exactly as an admitted asset */
+        CHECK_EQ_INT(bb_pub_asset_resolve(&svc, w.pre, BB_PUB_RESOLVE_SHARED, &e), BBF_OK);
+        CHECK(!bb_stg_pub_owned(s, w.pre));
+        CHECK_EQ_INT(q(s, "SELECT count(*) FROM workspace_setting WHERE k='pubown/resolution/%s' AND json_extract(v,'$.choice')='shared'", w.pre), 1);
+        memset(&e, 0, sizeof e);
+        CHECK_EQ_INT(bb_stg_pub_resolve_asset(s, &sc, w.pre, BB_STG_PUB_RESOLVE_LOCAL, &e), BBF_E_STATE);   /* once */
+        CHECK_EQ_INT(bbf_sync_link(s, ACC, TEN, DEV, &e), BBF_OK);
+        CHECK_EQ_INT(bb_store_set_authority(s, "admin", 1, ACC, 0, &e), BBF_OK);
+        CHECK_EQ_INT(q(s, "SELECT count(*) FROM pending_operation WHERE entity_id='%s'", w.pre), 1);
+        CHECK_EQ_INT(q(s, "SELECT count(*) FROM pending_operation WHERE entity_id='%s'", w.draft), 0);
+        body = push_all(s, &sc);
+        CHECK(body && strstr(body, w.pre) && strstr(body, bid) && strstr(body, w.adm) && strstr(body, w.txt) && !strstr(body, w.draft) &&
+              !strstr(body, w.txtdraft) && !strstr(body, BB_PUB_SCHEMA));
+        bbf_free(body);
+    }
+    bbf_store_close(s);
+    printf("INT02-L link refused until resolved, Allow sync done\n");
+
+    /* ---- 2 Keep on this device: the marker by the user's choice; the link proceeds and the export is never sent */
+    s = l_setup(v, media, "INT02-L2", &w, &sc);
+    if (!s) return;
+    svc_of(&svc, s, &sc);
+    rows0 = reg_rows(s);
+    rv = head(s, &sc, "asset", w.pre, sha0, NULL, 0);
+    CHECK_EQ_INT(bb_pub_asset_resolve(&svc, w.pre, BB_PUB_RESOLVE_LOCAL, &e), BBF_OK);
+    CHECK(bb_stg_pub_owned(s, w.pre));
+    CHECK_EQ_INT(q(s, "SELECT count(*) FROM workspace_setting WHERE k='pubown/asset/%s' AND json_extract(v,'$.by')='user_resolution'", w.pre), 1);
+    CHECK_EQ_INT(bb_pub_unresolved_of(&svc, w.c1, NULL, 0, &e), 0);
+    j = bb_stg_local_only_json(s, &sc, &e);
+    CHECK(j && strstr(j, w.pre) && !strstr(j, w.adm) && !strstr(j, w.txt));
+    bbf_free(j);
+    { char sh[65]; CHECK_EQ_INT(head(s, &sc, "asset", w.pre, sh, NULL, 0), rv); CHECK(!strcmp(sh, sha0)); }
+    CHECK_EQ_INT(reg_rows(s), rows0);
+    CHECK_EQ_INT(bbf_sync_link(s, ACC, TEN, DEV, &e), BBF_OK);
+    CHECK_EQ_INT(bb_store_set_authority(s, "admin", 1, ACC, 0, &e), BBF_OK);
+    CHECK_EQ_INT(q(s, "SELECT count(*) FROM pending_operation WHERE entity_id='%s'", w.pre), 0);
+    body = push_all(s, &sc);
+    CHECK(body && !strstr(body, w.pre) && !strstr(body, w.draft) && strstr(body, w.adm) && strstr(body, w.txt) && strstr(body, w.c1));
+    bbf_free(body);
+    CHECK(bbf_exists(media));
+    bbf_store_close(s);
+    printf("INT02-L Keep on this device done\n");
+
+    /* ---- 3 a workspace linked BEFORE the upgrade: the op queued for the export is held until the user resolves */
+    {
+        char ws[37], b[37], c1[37], pre[37], fsha[65], d1[37], path[1600];
+        bbf_outbox_op op;
+        CHECK_EQ_INT(bbf_store_create_workspace(&v->cfg, "INT02-L3", ws, &e), BBF_OK);
+        s = bbf_store_open(&v->cfg, ws, &e);
+        if (!s) { CHECK(0); return; }
+        CHECK_EQ_INT(bbf_brand_create(s, "Kooch", "fa", b, &e), BBF_OK);
+        stg_scope(s, b, &sc);
+        svc_of(&svc, s, &sc);
+        CHECK_EQ_INT(item(s, &sc, "linked earlier", c1), BBF_OK);
+        CHECK_EQ_INT(bbf_sync_link(s, ACC, TEN, DEV, &e), BBF_OK);
+        CHECK_EQ_INT(bb_store_set_authority(s, "admin", 1, ACC, 0, &e), BBF_OK);
+        snprintf(path, sizeof path, "%s/int02-l3.mp4", media);
+        CHECK_EQ_INT(write_bytes(path, "SYNTHETIC-FIXTURE INT02-L3"), 0);
+        CHECK_EQ_INT(legacy_attach(s, &sc, c1, path, "linked-export.mp4", pre, fsha), BBF_OK);   /* queued by that build */
+        CHECK_EQ_INT(legacy_media_draft(s, &sc, c1, pre, fsha, "queued draft", d1), BBF_OK);
+        CHECK_EQ_INT(q(s, "SELECT count(*) FROM pending_operation WHERE entity_id='%s'", pre), 1);
+        body = push_all(s, &sc);
+        CHECK(body && strstr(body, c1) && !strstr(body, pre) && !strstr(body, d1));
+        bbf_free(body);
+        body = push_all(s, &sc);
+        CHECK(body == NULL);   /* held, not sendable */
+        bbf_free(body);
+        BBF_STRUCT_INIT_HEADER(op, bbf_outbox_op, 1);
+        memset(&e, 0, sizeof e);
+        CHECK_EQ_INT(bbf_outbox_claim(s, &sc, bbf_unix_ms(), &op, &e), BBF_E_NOT_FOUND);   /* Phase 02 claim too */
+        CHECK_EQ_INT(q(s, "SELECT count(*) FROM pending_operation WHERE entity_id='%s' AND state='pending'", pre), 1);   /* not discarded */
+        /* an op that may have reached a server makes "Keep on this device" untruthful: refused */
+        CHECK_EQ_INT(stg_sql_exec(s, "UPDATE pending_operation SET state='unknown' WHERE entity='asset'"), 0);
+        memset(&e, 0, sizeof e);
+        CHECK_EQ_INT(bb_stg_pub_resolve_asset(s, &sc, pre, BB_STG_PUB_RESOLVE_LOCAL, &e), BBF_E_STATE);
+        CHECK(strstr(e.message, "publication_asset_possibly_sent") != NULL);
+        CHECK_EQ_INT(stg_sql_exec(s, "UPDATE pending_operation SET state='pending' WHERE entity='asset'"), 0);
+        /* Allow sync: the held op becomes sendable, as on baseline */
+        CHECK_EQ_INT(bb_pub_asset_resolve(&svc, pre, BB_PUB_RESOLVE_SHARED, &e), BBF_OK);
+        body = push_all(s, &sc);
+        CHECK(body && strstr(body, pre) && !strstr(body, d1) && !strstr(body, BB_PUB_SCHEMA));
+        bbf_free(body);
+        bbf_store_close(s);
+    }
+    printf("INT02-L linked before the upgrade held until resolved done\n");
+}
+
 /* ------------------------------------------------------------------ PB-M1 */
 static void m1_race(stg_env *v) {
     bbf_error e;
@@ -1493,6 +1756,34 @@ static void shell_part(stg_env *v, const char *media) {
     }
     printf("PB-F02 done\n");
 
+    /* ---- INT02-L the composer lists an export whose ownership waits for the user and offers both choices */
+    {
+        char cu[37], pre[37], fsha[65], du[37];
+        cui_rect r;
+        memset(&r, 0, sizeof r);
+        CHECK_EQ_INT(item(s, &sc, "Legacy export", cu), BBF_OK);
+        snprintf(path, sizeof path, "%s/int02-ui.mp4", media);
+        CHECK_EQ_INT(write_bytes(path, "SYNTHETIC-FIXTURE INT02-L composer"), 0);
+        CHECK_EQ_INT(legacy_attach(s, &sc, cu, path, "spring-tour-final.mp4", pre, fsha), BBF_OK);   /* labelled fixtures */
+        CHECK_EQ_INT(legacy_media_draft(s, &sc, cu, pre, fsha, "Spring tours.", du), BBF_OK);
+        go_pub(sh, &st, cu);
+        tk_frames(sh, 2);
+        CHECK_EQ_INT(bb_publish_unresolved_count(), 1);
+        CHECK(tree_has(sh, bb_t(sh, "pub.unres.title")) && tree_has(sh, bb_t(sh, "pub.unres.body")));
+        CHECK(tree_has(sh, "spring-tour-final.mp4"));
+        CHECK(button_named(sh, bb_t(sh, "pub.unres.local"), &r) && button_named(sh, bb_t(sh, "pub.unres.shared"), &r));
+        CHECK(!bb_stg_pub_owned(s, pre));                       /* showing it adopts nothing */
+        CHECK_EQ_INT(bb_publish_resolve_export(sh, 5, BB_PUB_RESOLVE_LOCAL), BBF_E_ARG);
+        CHECK_EQ_INT(bb_publish_resolve_export(sh, 0, BB_PUB_RESOLVE_LOCAL), BBF_OK);
+        tk_frames(sh, 2);
+        CHECK(bb_stg_pub_owned(s, pre));
+        CHECK_EQ_INT(bb_publish_unresolved_count(), 0);
+        CHECK(!tree_has(sh, bb_t(sh, "pub.unres.title")));
+        CHECK(!strcmp(bb_publish_message(), bb_t(sh, "pub.unres.done_local")));
+        CHECK_EQ_INT(head(s, &sc, "document", du, NULL, NULL, 0), 1);   /* the draft is unchanged */
+    }
+    printf("INT02-L composer resolution done\n");
+
     bb_services_bind(NULL);
     bb_shell_destroy(sh);
     bb_publish_reset_view();
@@ -1515,7 +1806,10 @@ int main(int argc, char **argv) {
     {   /* the localized link refusal (EN and FA catalogs) */
         const char *en = bb_tr(BBF_LOCALE_EN, "sync.link_refused_publication");
         const char *fa = bb_tr(BBF_LOCALE_FA, "sync.link_refused_publication");
-        fa_differs = en && fa && en[0] && fa[0] && strcmp(en, fa) != 0 && strcmp(en, "sync.link_refused_publication") != 0;
+        const char *en2 = bb_tr(BBF_LOCALE_EN, "sync.link_refused_publication_unresolved");
+        const char *fa2 = bb_tr(BBF_LOCALE_FA, "sync.link_refused_publication_unresolved");
+        fa_differs = en && fa && en[0] && fa[0] && strcmp(en, fa) != 0 && strcmp(en, "sync.link_refused_publication") != 0 &&
+                     en2 && fa2 && en2[0] && fa2[0] && strcmp(en2, fa2) != 0 && strcmp(en2, "sync.link_refused_publication_unresolved") != 0;
     }
     b1_sync(&v, media);
     b1_legacy_held(&v);
@@ -1524,6 +1818,7 @@ int main(int argc, char **argv) {
     b2_crash_and_full(&v, media);
     m1_race(&v);
     int01_contract(&v, media);
+    int02_legacy(&v, media, fa_differs);
     shell_part(&v, media);
     stg_rmtree(v.root);
     printf("pub_boundary=checked real_storage=1 provider=none network=none\n");

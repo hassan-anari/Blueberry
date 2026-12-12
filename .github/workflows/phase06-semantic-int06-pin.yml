@@ -15,7 +15,8 @@
 name: phase06-semantic-int06-pin
 on:
   push:
-    branches: [integration/semantic-fp32-int05]
+    # BB-PRODUCT-INT05: also head-exact on the final Native 1.7.0 coordinated integration candidate (trigger only; bb.2)
+    branches: [integration/semantic-fp32-int05, integration/native-1.7.0-int05]
     paths:
       - engines/semantic/ci/int06_pin.trigger
       - .github/workflows/phase06-semantic-int06-pin.yml

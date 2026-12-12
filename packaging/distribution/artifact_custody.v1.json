@@ -1891,6 +1891,13 @@
     "phase06-semantic-validation.yml:windows:model-cache": "Semantic ONNX model weights (FP32/INT8) - Semantic workstream must retire before re-run (PR #131 C-1 class)",
     "phase06-semantic.yml:convert:model-cache": "Semantic ONNX model weights (FP32/INT8) - Semantic workstream must retire before re-run (PR #131 C-1 class)",
     "phase06-semantic.yml:windows:model-cache": "Semantic ONNX model weights (FP32/INT8) - Semantic workstream must retire before re-run (PR #131 C-1 class)"
+   },
+   "retired_one_shot_issuance": {
+    "note": "BB-PRODUCT-INT05: the one-shot issuance workflow of runtime.semantic-ort 1.32.0-bb.2 (PH06-SEM-INT07, owner O-1) ran exactly once (run 49001315860, source 82693450; canonical restricted Draft Release 479658993, manifest sha256 83129ba3db8b24d248f6c3e23fd237bcd72dd2e66608c139624b891e1fec630d) and is REMOVED from the integration tree so it cannot issue replacement bytes. Git history keeps it; release_store.upload_spec also refuses to replace an existing asset. bb.1 (Draft Release 479430840) stays immutable historical evidence, superseded and refused by the package manager. Re-adding this workflow needs a new owner decision.",
+    "removed_files": [
+     ".github/workflows/phase06-semantic-int07-issue.yml",
+     "engines/semantic/ci/int07_issue.trigger"
+    ]
    }
   }
  }

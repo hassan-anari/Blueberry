@@ -248,7 +248,8 @@ typedef enum bb_ag_avail {
 typedef enum bb_ag_notice {
     BB_AGN_NONE = 0, BB_AGN_CAPABILITY_UNAVAILABLE, BB_AGN_BLOCKED, BB_AGN_QUOTA_EXCEEDED, BB_AGN_RATE_LIMITED,
     BB_AGN_UNKNOWN_OUTCOME, BB_AGN_OFFLINE, BB_AGN_ACTIVE_RUN, BB_AGN_CONFLICT, BB_AGN_PROVIDER_ERROR, BB_AGN_FAILED,
-    BB_AGN_NOT_FOUND, BB_AGN_CONSENT_REQUIRED, BB_AGN_INVALID
+    BB_AGN_NOT_FOUND, BB_AGN_CONSENT_REQUIRED, BB_AGN_INVALID,
+    BB_AGN_RECOVERY_UNAVAILABLE   /* PH04-AG-DRAFT-PERSIST-I02: not sent because it could not be made durable first */
 } bb_ag_notice;
 
 /* R03: a draft belongs to its account (bb_agent_set_account; "" = no signed-in account), workspace, brand and
@@ -451,9 +452,12 @@ typedef struct bb_ag_recovery_stats { int drafts, records, create_keys, kept, re
  * user's next send in that workspace + brand. */
 int bb_agent_recovery_import(bb_agent *a, const char *account_id, const char *json, size_t n, bb_ag_recovery_stats *st);
 /* durability hook: fn(user, urgent) after durable state changed; urgent = 1 before a send, edit or conversation create is
- * submitted (write-ahead) and when a retained record changes: the owner writes synchronously. Drafts typed into the
- * buffer of bb_agent_draft() change without a call: the owner compares exports (bb_agent_recovery_gen helps). */
-void bb_agent_set_durable_fn(bb_agent *a, void (*fn)(void *user, int urgent), void *user);
+ * submitted (write-ahead) and when a retained record changes: the owner writes synchronously and returns BBF_OK only
+ * when the state is now on the device. I02 B-2: a write-ahead that returns anything else stops that submission: nothing
+ * is POSTed, the send's text goes back to its draft (the edit's stays in the editor), the call returns
+ * BBF_E_UNAVAILABLE and the notice is BB_AGN_RECOVERY_UNAVAILABLE. Drafts typed into the buffer of bb_agent_draft()
+ * change without a call: the owner compares exports (bb_agent_recovery_gen helps). */
+void bb_agent_set_durable_fn(bb_agent *a, int (*fn)(void *user, int urgent), void *user);
 unsigned bb_agent_recovery_gen(const bb_agent *a);
 const char *bb_agent_account(const bb_agent *a);   /* the current account ("" none) */
 

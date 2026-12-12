@@ -17,6 +17,7 @@
 #include "bb_agent.h"
 #include "bb_agent_fixture.h"
 #include "bb_agent_recovery.h"
+#include "bb_agent_recsess.h"
 #include "bbf/bbf_crypto.h"
 #include "bbf/bbf_platform.h"
 #include <stdio.h>
@@ -82,57 +83,34 @@ static int server_msgs_with(const bb_agent *a, const char *needle) {   /* server
     return n;
 }
 
-/* ------------------------------------------------------------------ one "process": model + store (the shell's glue) */
+/* ------------------------------------------------------------------ one "process": model + recovery session
+ * PH04-AG-DRAFT-PERSIST-I02: the glue is the product's own recovery session (bb_agent_recsess.c), the code the shell
+ * runs, so these checks exercise the product path and not a copy of it. */
 typedef struct proc {
     bb_agent *a;
-    bb_agrec *rec;
+    bb_agrs *rs;
     bb_agent_transport t;
-    int loading, saves, conflicts;
     bb_agrec_status st;
     int import_rc;
     bb_ag_recovery_stats stats;
 } proc;
 static char g_dir[700];
+static const char *acc_path(const char *acc);
+static char *slurp(const char *path, size_t *n);
 
-static void p_load(proc *p) {
-    char *j = NULL;
-    size_t n = 0;
-    int rc = bb_agrec_load(p->rec, bb_agent_account(p->a), &j, &n, &p->st);
-    p->import_rc = rc;
-    if (rc == BBF_OK) {
-        p->loading = 1;
-        p->import_rc = bb_agent_recovery_import(p->a, bb_agent_account(p->a), j, n, &p->stats);
-        p->loading = 0;
-        if (p->import_rc == BBF_E_FORMAT || p->import_rc == BBF_E_FORBIDDEN) bb_agrec_set_aside(p->rec, bb_agent_account(p->a));
-    }
-    free(j);
+static void p_snap(proc *p) {
+    p->st = bb_agrs_last_status(p->rs);
+    p->import_rc = bb_agrs_last_import_rc(p->rs);
+    p->stats = *bb_agrs_last_stats(p->rs);
 }
-static int p_save(proc *p) {
-    int tries, rc = BBF_OK;
-    for (tries = 0; tries < 2; tries++) {
-        size_t n = 0;
-        char *j = bb_agent_recovery_export(p->a, bb_agent_account(p->a), &n);
-        if (!j) return BBF_E_INTERNAL;
-        rc = bb_agrec_save(p->rec, bb_agent_account(p->a), j, n);
-        free(j);
-        p->saves++;
-        if (rc != BBF_E_CONFLICT) return rc;
-        p->conflicts++;
-        p_load(p);   /* merge the other writer's state first */
-    }
-    return rc;
-}
-static void p_durable(void *u, int urgent) { proc *p = (proc *)u; (void)urgent; if (!p->loading) p_save(p); }
-
-static void p_start(proc *p, fx_server *s, const char *acc, const char *ws, const char *brand) {
-    bbf_error e;
+static int p_save(proc *p) { return bb_agrs_save_now(p->rs); }   /* the shell's periodic write, now */
+static void p_start_with(proc *p, fx_server *s, const char *acc, const char *ws, const char *brand, const bb_agrec_protector *pr) {
     memset(p, 0, sizeof *p);
     p->a = bb_agent_new();
     bb_agent_set_account(p->a, acc);
-    p->rec = bb_agrec_open(g_dir, bb_agrec_test_protector(), &e);
-    CHECK(p->rec != NULL);
-    bb_agent_set_durable_fn(p->a, p_durable, p);
-    p_load(p);
+    p->rs = bb_agrs_new(p->a, g_dir, pr);
+    CHECK(p->rs != NULL);
+    p_snap(p);
     if (s) {
         p->t = fx_transport(s);
         bb_agent_set_transport(p->a, &p->t);
@@ -140,19 +118,20 @@ static void p_start(proc *p, fx_server *s, const char *acc, const char *ws, cons
     bb_agent_set_scope(p->a, ws, brand);
     pump(p->a, 6);
 }
-/* normal shutdown: the final state is written (work in flight as it would settle), then everything is freed */
+static void p_start(proc *p, fx_server *s, const char *acc, const char *ws, const char *brand) {
+    p_start_with(p, s, acc, ws, brand, bb_agrec_test_protector());
+}
+/* normal shutdown: the final state is written (work in flight as it would settle), ownership released */
 static void p_shutdown(proc *p) {
-    CHECK(p_save(p) == BBF_OK);
-    bb_agent_set_durable_fn(p->a, NULL, NULL);
+    CHECK(bb_agrs_available(p->rs));
+    bb_agrs_free(p->rs);
     bb_agent_free(p->a);
-    bb_agrec_close(p->rec);
     memset(p, 0, sizeof *p);
 }
-/* in-process stand-in for a crash: nothing more is written (the write-ahead points already ran) */
+/* in-process stand-in for a crash: nothing more is written (the write-ahead points already ran); the OS releases locks */
 static void p_die(proc *p) {
-    bb_agent_set_durable_fn(p->a, NULL, NULL);
+    bb_agrs_abandon(p->rs);
     bb_agent_free(p->a);
-    bb_agrec_close(p->rec);
     memset(p, 0, sizeof *p);
 }
 static void p_switch_account(proc *p, const char *acc) {   /* the shell's order: settle under old, write old, load new */
@@ -160,16 +139,18 @@ static void p_switch_account(proc *p, const char *acc) {   /* the shell's order:
     snprintf(old, sizeof old, "%s", bb_agent_account(p->a));
     bb_agent_set_transport(p->a, NULL);
     bb_agent_set_account(p->a, acc);
-    {   /* write the old account's final state */
-        size_t n = 0;
-        char *j = bb_agent_recovery_export(p->a, old, &n);
-        int rc = j ? bb_agrec_save(p->rec, old, j, n) : BBF_E_INTERNAL;
-        CHECK(rc == BBF_OK);
-        free(j);
-    }
-    p_load(p);
+    bb_agrs_account_changed(p->rs, old);
+    p_snap(p);
     bb_agent_set_transport(p->a, &p->t);
     pump(p->a, 6);
+}
+static int read_records(const char *acc) {   /* records in the file, read by a fresh owner (no other owner alive) */
+    proc q;
+    int n;
+    p_start(&q, NULL, acc, FX_WS, FX_BRAND);
+    n = bb_agrs_available(q.rs) ? bb_agent_unsent_count(q.a) : -1;
+    p_die(&q);
+    return n;
 }
 
 static void fresh_dir(const char *name) {
@@ -180,7 +161,8 @@ static void fresh_dir(const char *name) {
         bb_agrec *r = bb_agrec_open(g_dir, bb_agrec_test_protector(), &e);
         const char *accs[] = { ACC_A, ACC_B, "" };
         size_t i;
-        for (i = 0; r && i < sizeof accs / sizeof accs[0]; i++) bb_agrec_purge(r, accs[i]);
+        for (i = 0; r && i < sizeof accs / sizeof accs[0]; i++)
+            if (accs[i][0] && bb_agrec_acquire(r, accs[i]) == BBF_OK) bb_agrec_purge(r, accs[i]);
         bb_agrec_close(r);
     }
 }
@@ -470,7 +452,7 @@ static int child_main(char **argv) {
         CHECK(bb_agent_select(p.a, conv_at(p.a, 0)) == BBF_OK);
         pump(p.a, 6);
         snprintf(bb_agent_draft(p.a), BB_AG_TEXT_MAX + 1, "%s", "child typed draft");
-        p_save(&p);                                      /* the shell's periodic write; ends at agent.recovery.after_write */
+        bb_agrs_check(p.rs);                             /* the shell's periodic write; ends at agent.recovery.after_write */
     }
     return 0;   /* reached only when the crash point did not fire */
 }
@@ -544,55 +526,299 @@ static void t_process_death(void) {
     fx_free(s);
 }
 
-/* ------------------------------------------------------------------ 5. stale revisions (two writers) */
-static void t_stale_revision(void) {
+/* ------------------------------------------------------------------ 5. single writer (I02 B-1: P1, P2, P3) */
+static const char *k_plant =
+    "{\"schema\":\"blueberry.agent.recovery.v1\",\"account_id\":\"acc-A\",\"drafts\":[],"
+    "\"records\":[{\"ws\":\"%s\",\"brand\":\"%s\",\"conv\":\"\",\"client_id\":\"cid-R1\",\"state\":\"not_confirmed\",\"text\":\"R1 text\"}],\"create_keys\":[]}";
+static void plant_record(proc *p) {
+    char j[1024];
+    snprintf(j, sizeof j, k_plant, FX_WS, FX_BRAND);
+    CHECK(bb_agent_recovery_import(p->a, ACC_A, j, strlen(j), NULL) == BBF_OK);
+    CHECK(p_save(p) == BBF_OK);
+}
+static void t_single_writer(void) {
     fx_server *s = fx_new();
     proc p1, p2;
-    char x[BB_AG_ID], y[BB_AG_ID];
-    fresh_dir("rec-stale");
+    char x[BB_AG_ID], y[BB_AG_ID], *before, *after;
+    int s0, i;
     fx_seed(s);
+    /* P1: the owner dismisses record R; a second writer (another window on the same account) types and saves: it never
+     * read R, it cannot write, R is not resurrected */
+    fresh_dir("rec-p1");
+    p_start(&p1, s, ACC_A, FX_WS, FX_BRAND);
+    CHECK(bb_agrs_reason_now(p1.rs) == BB_AGRS_OK);
+    plant_record(&p1);
+    p_start(&p2, s, ACC_A, FX_WS, FX_BRAND);
+    CHECK(bb_agrs_reason_now(p2.rs) == BB_AGRS_BUSY);   /* owned by p1: nothing read, nothing writable */
+    CHECK(!bb_agrs_available(p2.rs));
+    CHECK(bb_agent_unsent_count(p2.a) == 0);
+    CHECK(bb_agent_unsent_resolve(p1.a, "cid-R1") == BBF_OK);
+    before = slurp(acc_path(ACC_A), NULL);
+    CHECK(bb_agent_new_chat(p2.a) == BBF_OK);
+    snprintf(bb_agent_draft(p2.a), BB_AG_TEXT_MAX + 1, "%s", "unrelated typing in writer 2");
+    CHECK(p_save(&p2) == BBF_E_UNAVAILABLE);
+    CHECK(bb_agrs_check(p2.rs) != BBF_OK);
+    after = slurp(acc_path(ACC_A), NULL);
+    CHECK(before && after && !strcmp(before, after));   /* the second writer wrote nothing */
+    free(before);
+    free(after);
+    p_die(&p2);
+    snprintf(bb_agent_draft(p1.a), BB_AG_TEXT_MAX + 1, "%s", "owner keeps typing");
+    CHECK(p_save(&p1) == BBF_OK);
+    p_die(&p1);
+    CHECK(read_records(ACC_A) == 0);                     /* P1: no resurrection */
+    /* P2: a second writer exists while the owner dismisses: the dismissal holds in memory and on disk */
+    fresh_dir("rec-p2");
+    p_start(&p1, s, ACC_A, FX_WS, FX_BRAND);
+    plant_record(&p1);
+    p_start(&p2, s, ACC_A, FX_WS, FX_BRAND);
+    snprintf(bb_agent_draft(p2.a), BB_AG_TEXT_MAX + 1, "%s", "writer 2 typing");
+    CHECK(p_save(&p2) == BBF_E_UNAVAILABLE);
+    CHECK(bb_agent_unsent_resolve(p1.a, "cid-R1") == BBF_OK);
+    CHECK(bb_agent_unsent_count(p1.a) == 0);
+    CHECK(p_save(&p1) == BBF_OK);
+    CHECK(bb_agent_unsent_count(p1.a) == 0);             /* P2: not undone by any merge */
+    p_die(&p2);
+    p_die(&p1);
+    CHECK(read_records(ACC_A) == 0);
+    /* P3: a sent draft never comes back into the composer */
+    fresh_dir("rec-p3");
     p_start(&p1, s, ACC_A, FX_WS, FX_BRAND);
     snprintf(x, sizeof x, "%s", conv_at(p1.a, 0));
     snprintf(y, sizeof y, "%s", conv_at(p1.a, 1));
     CHECK(bb_agent_select(p1.a, x) == BBF_OK);
     pump(p1.a, 6);
-    snprintf(bb_agent_draft(p1.a), BB_AG_TEXT_MAX + 1, "%s", "writer 1 in X");
+    snprintf(bb_agent_draft(p1.a), BB_AG_TEXT_MAX + 1, "%s", "send me once");
     CHECK(p_save(&p1) == BBF_OK);
-    p_start(&p2, s, ACC_A, FX_WS, FX_BRAND);   /* a second process reads revision 1 */
-    CHECK(bb_agrec_rev(p2.rec, ACC_A) == bb_agrec_rev(p1.rec, ACC_A));
+    p_start(&p2, s, ACC_A, FX_WS, FX_BRAND);
     CHECK(bb_agent_select(p2.a, y) == BBF_OK);
     pump(p2.a, 6);
     snprintf(bb_agent_draft(p2.a), BB_AG_TEXT_MAX + 1, "%s", "writer 2 in Y");
-    CHECK(p_save(&p2) == BBF_OK);              /* revision 2 */
-    {   /* writer 1 is now stale: a raw save is refused, nothing is clobbered */
-        size_t n = 0;
-        char *j = bb_agent_recovery_export(p1.a, ACC_A, &n);
-        CHECK(bb_agrec_save(p1.rec, ACC_A, j, n) == BBF_E_CONFLICT);
-        free(j);
-    }
-    CHECK(p_save(&p1) == BBF_OK);              /* merged, then revision 3 */
-    CHECK(p1.conflicts >= 1);
-    p_die(&p1);
-    p_die(&p2);
+    CHECK(p_save(&p2) == BBF_E_UNAVAILABLE);
+    fx_set_script(s, FX_SCRIPT_SHORT);
+    s0 = fx_get_stats(s)->sends;
+    CHECK(bb_agent_send(p1.a, "send me once", NULL) == BBF_OK);
+    pump_until_idle(p1.a, s);
+    CHECK(fx_get_stats(s)->sends == s0 + 1);
+    CHECK(server_msgs_with(p1.a, "send me once") == 1);
+    CHECK(bb_agent_draft(p1.a)[0] == 0);                  /* P3: the composer stays empty */
+    CHECK(bb_agrs_check(p1.rs) == BBF_OK);
+    CHECK(bb_agent_draft(p1.a)[0] == 0);
+    /* ownership hand-over: the owner ends; the second window retries and restores the owner's final state additively
+     * (its own unsaved typing is kept, nothing the owner removed comes back) */
+    p_shutdown(&p1);
+    CHECK(bb_agrs_retry(p2.rs) == BBF_OK);
+    CHECK(bb_agrs_reason_now(p2.rs) == BB_AGRS_OK);
+    CHECK(!strcmp(bb_agent_draft(p2.a), "writer 2 in Y"));
+    CHECK(bb_agent_select(p2.a, x) == BBF_OK);
+    pump(p2.a, 6);
+    CHECK(bb_agent_draft(p2.a)[0] == 0);                  /* the sent text is not a draft anywhere */
+    CHECK(bb_agent_unsent_count(p2.a) == 0);
+    CHECK(fx_get_stats(s)->sends == s0 + 1);              /* nothing re-sent by the hand-over */
+    p_shutdown(&p2);
     p_start(&p1, s, ACC_A, FX_WS, FX_BRAND);
     CHECK(bb_agent_select(p1.a, x) == BBF_OK);
     pump(p1.a, 6);
-    CHECK(!strcmp(bb_agent_draft(p1.a), "writer 1 in X"));
+    CHECK(bb_agent_draft(p1.a)[0] == 0);
     CHECK(bb_agent_select(p1.a, y) == BBF_OK);
     pump(p1.a, 6);
-    CHECK(!strcmp(bb_agent_draft(p1.a), "writer 2 in Y"));   /* the newer writer's state survived */
-    /* an older copy of the file put back (stale revision on disk): refused, the current file is not overwritten */
-    {
-        char *cur = slurp(acc_path(ACC_A), NULL);
-        int64_t r = bb_agrec_rev(p1.rec, ACC_A);
-        CHECK(cur != NULL && r >= 3);
-        free(cur);
+    CHECK(!strcmp(bb_agent_draft(p1.a), "writer 2 in Y"));
+    p_die(&p1);
+    /* more than 16 accounts in one process: ownership is never evicted, no conflict, a dismissal stays dismissed */
+    fresh_dir("rec-many");
+    p_start(&p1, s, ACC_A, FX_WS, FX_BRAND);
+    plant_record(&p1);
+    for (i = 0; i < 20; i++) {
+        char acc[40];
+        snprintf(acc, sizeof acc, "acc-%02d", i);
+        p_switch_account(&p1, acc);
+        CHECK(bb_agrs_reason_now(p1.rs) == BB_AGRS_OK);
+        CHECK(bb_agent_new_chat(p1.a) == BBF_OK);
+        snprintf(bb_agent_draft(p1.a), BB_AG_TEXT_MAX + 1, "draft of %s", acc);
+        CHECK(p_save(&p1) == BBF_OK);
     }
+    p_switch_account(&p1, ACC_A);
+    CHECK(bb_agrs_reason_now(p1.rs) == BB_AGRS_OK);
+    CHECK(bb_agrec_owns(bb_agrs_store(p1.rs), ACC_A) && bb_agrec_owns(bb_agrs_store(p1.rs), "acc-00"));
+    CHECK(bb_agent_unsent_count(p1.a) == 1);
+    CHECK(bb_agent_unsent_resolve(p1.a, "cid-R1") == BBF_OK);
+    for (i = 0; i < 20; i++) {
+        char acc[40];
+        snprintf(acc, sizeof acc, "acc-%02d", i);
+        p_switch_account(&p1, acc);
+        CHECK(bb_agrs_reason_now(p1.rs) == BB_AGRS_OK);   /* drafts follow BB_AG_DRAFTS (16, shared): not checked here */
+    }
+    p_switch_account(&p1, ACC_A);
+    CHECK(bb_agent_unsent_count(p1.a) == 0);
+    p_shutdown(&p1);
+    CHECK(read_records(ACC_A) == 0);
+    p_start(&p1, s, "acc-17", FX_WS, FX_BRAND);
+    CHECK(bb_agent_new_chat(p1.a) == BBF_OK);
+    CHECK(!strcmp(bb_agent_draft(p1.a), "draft of acc-17"));
     p_die(&p1);
     fx_free(s);
 }
 
-/* ------------------------------------------------------------------ 6. corrupted, foreign, newer, partially invalid */
+/* ------------------------------------------------------------------ 6. failed write-ahead (I02 B-2: P4, P5) */
+static int user_msg_with(const bb_agent *a, const char *needle, char *id, size_t cap) {
+    int i;
+    for (i = 0; i < bb_agent_msg_count(a); i++) {
+        const bb_ag_message *m = bb_agent_msg(a, i);
+        int k;
+        if (m->role != BB_AGR_USER || m->local_pending) continue;
+        for (k = 0; k < m->nblocks; k++)
+            if (m->blocks[k].text && strstr(m->blocks[k].text, needle)) { snprintf(id, cap, "%s", m->id); return 1; }
+    }
+    return 0;
+}
+/* every external submission is refused with nothing POSTed, the text kept and the reason shown */
+static void expect_blocked(proc *p, fx_server *s, const char *x, bb_agrs_reason why, const char *edit_id) {
+    int sends0 = fx_get_stats(s)->sends, posts0 = fx_get_stats(s)->conv_posts;
+    CHECK(!bb_agrs_available(p->rs));
+    CHECK(bb_agrs_reason_now(p->rs) == why);
+    CHECK(bb_agent_select(p->a, x) == BBF_OK);
+    pump(p->a, 6);
+    CHECK(bb_agent_send(p->a, "WA send must persist", NULL) == BBF_E_UNAVAILABLE);
+    CHECK(fx_get_stats(s)->sends == sends0);                           /* zero POSTs */
+    CHECK(!strcmp(bb_agent_draft(p->a), "WA send must persist"));      /* the text stays with the user... */
+    CHECK(bb_agent_notice(p->a, NULL) == BB_AGN_RECOVERY_UNAVAILABLE);  /* ...and the reason is said */
+    CHECK(count_pending(p->a, 1, "WA send") == 0 && !any_msg_contains(p->a, "WA send"));   /* never shown as sending */
+    CHECK(!bb_agent_busy(p->a));
+    if (edit_id) {
+        CHECK(bb_agent_edit(p->a, edit_id, "WA edit must persist") == BBF_E_UNAVAILABLE);
+        CHECK(fx_get_stats(s)->sends == sends0);
+        CHECK(!bb_agent_busy(p->a));
+    }
+    CHECK(bb_agent_new_chat(p->a) == BBF_OK);
+    CHECK(bb_agent_send(p->a, "WA create must persist", NULL) == BBF_E_UNAVAILABLE);
+    CHECK(fx_get_stats(s)->conv_posts == posts0);                      /* no conversation create */
+    CHECK(!strcmp(bb_agent_draft(p->a), "WA create must persist"));
+    CHECK(bb_agent_notice(p->a, NULL) == BB_AGN_RECOVERY_UNAVAILABLE);
+    snprintf(bb_agent_draft(p->a), BB_AG_TEXT_MAX + 1, "%s", "");
+    CHECK(bb_agent_select(p->a, x) == BBF_OK);
+    pump(p->a, 6);
+    snprintf(bb_agent_draft(p->a), BB_AG_TEXT_MAX + 1, "%s", "");
+}
+static void expect_sends(proc *p, fx_server *s, const char *x, const char *text) {
+    int sends0 = fx_get_stats(s)->sends;
+    CHECK(bb_agrs_available(p->rs));
+    CHECK(bb_agent_select(p->a, x) == BBF_OK);
+    pump(p->a, 6);
+    fx_set_script(s, FX_SCRIPT_SHORT);
+    CHECK(bb_agent_send(p->a, text, NULL) == BBF_OK);
+    pump_until_idle(p->a, s);
+    CHECK(fx_get_stats(s)->sends == sends0 + 1);
+}
+static void t_write_ahead_failure(void) {
+    fx_server *s = fx_new();
+    proc p, q;
+    char x[BB_AG_ID], mid[BB_AG_ID] = "", keep[700];
+    const char *nf = "{\"format\":\"blueberry.agent.recovery.v2\",\"rev\":9}";
+    char *raw;
+    fx_seed(s);
+    /* P5: a newer-format file: saves refused, the file untouched, nothing submitted; removing it (the user's action)
+     * and retrying makes recovery available again */
+    fresh_dir("rec-p5");
+    spit(acc_path(ACC_A), nf, strlen(nf));
+    p_start(&p, s, ACC_A, FX_WS, FX_BRAND);
+    snprintf(x, sizeof x, "%s", conv_at(p.a, 0));
+    expect_blocked(&p, s, x, BB_AGRS_NEWER, NULL);
+    raw = slurp(acc_path(ACC_A), NULL);
+    CHECK(raw && !strcmp(raw, nf));
+    free(raw);
+    CHECK(bb_agrs_retry(p.rs) == BBF_E_UNAVAILABLE);   /* still newer: still unavailable */
+    remove(acc_path(ACC_A));
+    CHECK(bb_agrs_retry(p.rs) == BBF_OK);
+    expect_sends(&p, s, x, "after the newer file was removed");
+    CHECK(user_msg_with(p.a, "after the newer file", mid, sizeof mid));
+    p_shutdown(&p);
+    /* another window owns the account: nothing submitted until it ends and the user retries */
+    p_start(&q, s, ACC_A, FX_WS, FX_BRAND);
+    p_start(&p, s, ACC_A, FX_WS, FX_BRAND);
+    expect_blocked(&p, s, x, BB_AGRS_BUSY, mid);
+    p_shutdown(&q);
+    CHECK(bb_agrs_retry(p.rs) == BBF_OK);
+    expect_sends(&p, s, x, "after the other window closed");
+    /* changed outside the ownership protocol (an older copy put back): not overwritten, nothing submitted */
+    raw = slurp(acc_path(ACC_A), NULL);
+    CHECK(p_save(&p) == BBF_OK);
+    bb_agent_new_chat(p.a);
+    snprintf(bb_agent_draft(p.a), BB_AG_TEXT_MAX + 1, "%s", "newer typing");
+    CHECK(p_save(&p) == BBF_OK);
+    spit(acc_path(ACC_A), raw, strlen(raw));
+    snprintf(bb_agent_draft(p.a), BB_AG_TEXT_MAX + 1, "%s", "newer typing 2");
+    CHECK(p_save(&p) == BBF_E_CONFLICT);
+    {
+        char *now = slurp(acc_path(ACC_A), NULL);
+        CHECK(now && !strcmp(now, raw));                  /* refused, never clobbered */
+        free(now);
+    }
+    free(raw);
+    expect_blocked(&p, s, x, BB_AGRS_CHANGED, mid);
+    CHECK(bb_agrs_retry(p.rs) == BBF_OK);
+    expect_sends(&p, s, x, "after re-reading the changed file");
+    p_die(&p);
+    /* P4: the atomic write fails at send time (fault injection builds), then the process dies: the send was never
+     * POSTed, so nothing is lost and nothing is unrecoverable */
+    if (bbf_fault_set(BBF_FAULT_IO, g_dir, 0) == BBF_OK) {
+        bbf_fault_clear_all();
+        fresh_dir("rec-p4");
+        p_start(&p, s, ACC_A, FX_WS, FX_BRAND);
+        expect_sends(&p, s, x, "edit target p4");
+        CHECK(user_msg_with(p.a, "edit target p4", mid, sizeof mid));
+        CHECK(bb_agrs_check(p.rs) == BBF_OK);
+        bbf_fault_set(BBF_FAULT_IO, g_dir, 0);
+        CHECK(bb_agrs_check(p.rs) == BBF_OK);              /* nothing changed: nothing written */
+        {
+            int sends0 = fx_get_stats(s)->sends;
+            CHECK(bb_agent_send(p.a, "P4 must not go", NULL) == BBF_E_UNAVAILABLE);
+            CHECK(fx_get_stats(s)->sends == sends0);
+            CHECK(bb_agrs_reason_now(p.rs) == BB_AGRS_WRITE_FAILED);
+            snprintf(bb_agent_draft(p.a), BB_AG_TEXT_MAX + 1, "%s", "");
+        }
+        expect_blocked(&p, s, x, BB_AGRS_WRITE_FAILED, mid);
+        p_die(&p);
+        bbf_fault_clear_all();
+        p_start(&p, s, ACC_A, FX_WS, FX_BRAND);
+        CHECK(bb_agent_unsent_count(p.a) == 0);
+        pump(p.a, 20);
+        CHECK(server_msgs_with(p.a, "P4 must not go") == 0 && server_msgs_with(p.a, "WA send") == 0);
+        p_die(&p);
+        /* write fails, then recovers: retry */
+        p_start(&p, s, ACC_A, FX_WS, FX_BRAND);
+        bbf_fault_set(BBF_FAULT_IO, g_dir, 0);
+        CHECK(bb_agent_send(p.a, "P4b must not go", NULL) == BBF_E_UNAVAILABLE);
+        bbf_fault_clear_all();
+        CHECK(bb_agrs_retry(p.rs) == BBF_OK);
+        expect_sends(&p, s, x, "P4b after the disk recovered");
+        p_die(&p);
+    } else {
+        printf("INFO P4 atomic-write fault: not a fault-injection build (covered by the unwritable directory below)\n");
+    }
+    /* P4 (portable): the recovery directory cannot be created (a file is in its place) */
+    fresh_dir("rec-p4-unwritable");
+    snprintf(keep, sizeof keep, "%s", g_dir);
+    {
+        size_t L = strlen(g_dir);
+        if (L + 12 < sizeof g_dir) memcpy(g_dir + L, "/not-a-dir", 11);
+        spit(g_dir, "x", 1);
+    }
+    p_start(&p, s, ACC_A, FX_WS, FX_BRAND);
+    expect_blocked(&p, s, x, BB_AGRS_UNWRITABLE, NULL);
+    p_die(&p);
+    snprintf(g_dir, sizeof g_dir, "%s", keep);
+    /* no protected storage on this host (no DPAPI): memory only, nothing submitted, no plaintext fallback */
+    if (!bb_agrec_platform_protector()) {
+        fresh_dir("rec-no-protector");
+        p_start_with(&p, s, ACC_A, FX_WS, FX_BRAND, NULL);
+        expect_blocked(&p, s, x, BB_AGRS_NO_PROTECTION, NULL);
+        CHECK(!exists(acc_path(ACC_A)));
+        p_die(&p);
+    }
+    fx_free(s);
+}
+
+/* ------------------------------------------------------------------ 7. corrupted, foreign, newer, partially invalid */
 static void t_corrupt(void) {
     fx_server *s = fx_new();
     proc p;
@@ -649,7 +875,8 @@ static void t_corrupt(void) {
         CHECK(p.st == BB_AGREC_NEWER);
         CHECK(bb_agent_new_chat(p.a) == BBF_OK);
         snprintf(bb_agent_draft(p.a), BB_AG_TEXT_MAX + 1, "%s", "typed under a newer file");
-        CHECK(p_save(&p) == BBF_E_INCOMPATIBLE);
+        CHECK(p_save(&p) == BBF_E_UNAVAILABLE);
+        CHECK(bb_agrs_reason_now(p.rs) == BB_AGRS_NEWER);
         p_die(&p);
         after = slurp(path, &n2);
         CHECK(after && n2 == strlen(nf) && !memcmp(after, nf, n2));
@@ -662,6 +889,7 @@ static void t_corrupt(void) {
         const char *bogus = "{\"schema\":\"blueberry.agent.recovery.v1\",\"account_id\":\"acc-B\",\"drafts\":[],\"records\":[],\"create_keys\":[]}";
         remove(path);
         r = bb_agrec_open(g_dir, bb_agrec_test_protector(), &e);
+        CHECK(bb_agrec_acquire(r, ACC_A) == BBF_OK);
         { char *j = NULL; size_t n = 0; bb_agrec_load(r, ACC_A, &j, &n, NULL); free(j); }
         CHECK(bb_agrec_save(r, ACC_A, bogus, strlen(bogus)) == BBF_OK);   /* the store does not judge content */
         bb_agrec_close(r);
@@ -828,6 +1056,9 @@ static void t_capacity_secrets_purge(void) {
         bb_agrec *r;
         fresh_dir("rec-purge");
         r = bb_agrec_open(g_dir, bb_agrec_test_protector(), &e);
+        CHECK(bb_agrec_save(r, ACC_A, "{}", 2) == BBF_E_BUSY);   /* not the owner: nothing written */
+        CHECK(bb_agrec_acquire(r, ACC_A) == BBF_OK && bb_agrec_acquire(r, ACC_B) == BBF_OK);
+        CHECK(bb_agrec_save(r, ACC_A, "{}", 2) == BBF_E_STATE);  /* owner, but never written before it was read */
         { char *x = NULL; bb_agrec_load(r, ACC_A, &x, NULL, NULL); free(x); bb_agrec_load(r, ACC_B, &x, NULL, NULL); free(x); }
         CHECK(bb_agrec_save(r, ACC_A, "{}", 2) == BBF_OK);
         CHECK(bb_agrec_save(r, ACC_B, "{}", 2) == BBF_OK);
@@ -860,6 +1091,7 @@ static void t_capacity_secrets_purge(void) {
             r = bb_agrec_open(g_dir, NULL, &e);
             CHECK(r != NULL);
             if (r) {
+                CHECK(bb_agrec_acquire(r, ACC_A) == BBF_OK);
                 bb_agrec_load(r, ACC_A, &x, NULL, NULL);
                 free(x);
                 x = NULL;
@@ -890,7 +1122,8 @@ int main(int argc, char **argv) {
     t_send_applied_then_death();
     t_uncertain_create();
     t_process_death();
-    t_stale_revision();
+    t_single_writer();
+    t_write_ahead_failure();
     t_corrupt();
     t_authority();
     t_capacity_secrets_purge();

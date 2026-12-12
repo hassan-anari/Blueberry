@@ -15,14 +15,18 @@
 #include <wincrypt.h>
 #endif
 
-#define REVS 16
 #define ENVELOPE_MAX ((size_t)12 << 20)   /* base64 of BB_AGREC_MAX_PAYLOAD + protection overhead + envelope */
+
+/* an account this store owns: its <h>.lock is held exclusively from bb_agrec_acquire until bb_agrec_close (or the
+ * process ends). rev: -1 not read yet (no save allowed), -2 newer format (no save ever), otherwise the revision on disk
+ * that this store last read or wrote. No cache, no eviction: an owned account is never forgotten. */
+typedef struct owned { char h[33]; int64_t rev; bbf_file_lock *lock; } owned;
 
 struct bb_agrec {
     char dir[1024];
     bb_agrec_protector p;
-    struct { char h[33]; int64_t rev; } revs[REVS];
-    int nrevs;
+    owned *own;
+    int nown, cap;
 };
 
 /* ------------------------------------------------------------------ helpers */
@@ -32,14 +36,10 @@ static void acc_hash(const char *account_id, char full[65], char shortn[33]) {
     if (full) memcpy(full, h, 65);
     if (shortn) { memcpy(shortn, h, 32); shortn[32] = 0; }
 }
-static int64_t *rev_slot(bb_agrec *s, const char *h, int create) {
+static owned *own_find(const bb_agrec *s, const char *h) {
     int i;
-    for (i = 0; i < s->nrevs; i++) if (!strcmp(s->revs[i].h, h)) return &s->revs[i].rev;
-    if (!create) return NULL;
-    if (s->nrevs == REVS) { memmove(&s->revs[0], &s->revs[1], (REVS - 1) * sizeof s->revs[0]); s->nrevs--; }
-    snprintf(s->revs[s->nrevs].h, sizeof s->revs[0].h, "%s", h);
-    s->revs[s->nrevs].rev = -1;
-    return &s->revs[s->nrevs++].rev;
+    for (i = 0; i < s->nown; i++) if (!strcmp(s->own[i].h, h)) return &s->own[i];
+    return NULL;
 }
 static const char B64[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 static char *b64_enc(const unsigned char *in, size_t n) {
@@ -92,18 +92,22 @@ typedef BOOL (WINAPI *dpapi_fn)(DATA_BLOB *, LPCWSTR, DATA_BLOB *, PVOID, CRYPTP
 typedef BOOL (WINAPI *undpapi_fn)(DATA_BLOB *, LPWSTR *, DATA_BLOB *, PVOID, CRYPTPROTECT_PROMPTSTRUCT *, DWORD, DATA_BLOB *);
 static dpapi_fn g_protect;
 static undpapi_fn g_unprotect;
-static int dpapi_resolve(void) {
-    static int done;
-    if (!done) {
-        HMODULE m = LoadLibraryExW(L"crypt32.dll", NULL, LOAD_LIBRARY_SEARCH_SYSTEM32);
-        done = 1;
-        if (m) {
-            g_protect = (dpapi_fn)(void (*)(void))GetProcAddress(m, "CryptProtectData");
-            g_unprotect = (undpapi_fn)(void (*)(void))GetProcAddress(m, "CryptUnprotectData");
-        }
-        if (!g_protect || !g_unprotect) g_protect = NULL, g_unprotect = NULL;
+/* R-1: one-time, thread-safe initialisation (InitOnceExecuteOnce): a caller on any thread sees either both entry points
+ * or neither, never a partially published resolution */
+static BOOL CALLBACK dpapi_init(PINIT_ONCE once, PVOID param, PVOID *ctx) {
+    HMODULE m = LoadLibraryExW(L"crypt32.dll", NULL, LOAD_LIBRARY_SEARCH_SYSTEM32);
+    (void)once; (void)param; (void)ctx;
+    if (m) {
+        dpapi_fn pr = (dpapi_fn)(void (*)(void))GetProcAddress(m, "CryptProtectData");
+        undpapi_fn un = (undpapi_fn)(void (*)(void))GetProcAddress(m, "CryptUnprotectData");
+        if (pr && un) { g_protect = pr; g_unprotect = un; }
     }
-    return g_protect != NULL;
+    return TRUE;
+}
+static int dpapi_resolve(void) {
+    static INIT_ONCE once = INIT_ONCE_STATIC_INIT;
+    InitOnceExecuteOnce(&once, dpapi_init, NULL, NULL);
+    return g_protect != NULL && g_unprotect != NULL;
 }
 static int dpapi_entropy(const char *account_id, char *buf, size_t cap) {
     int n = snprintf(buf, cap, "%s|%s", BB_AGREC_FORMAT, account_id);
@@ -208,7 +212,13 @@ bb_agrec *bb_agrec_open(const char *dir, const bb_agrec_protector *protector, bb
     s->p = *protector;
     return s;
 }
-void bb_agrec_close(bb_agrec *s) { free(s); }
+void bb_agrec_close(bb_agrec *s) {
+    int i;
+    if (!s) return;
+    for (i = 0; i < s->nown; i++) bbf_file_unlock(s->own[i].lock);   /* ownership ends here (or at process exit) */
+    free(s->own);
+    free(s);
+}
 
 static int file_for(const bb_agrec *s, const char *account_id, const char *ext, char *out, size_t cap) {
     char h[33], name[48];
@@ -222,18 +232,47 @@ int bb_agrec_path(const bb_agrec *s, const char *account_id, char *out, size_t c
 }
 int64_t bb_agrec_rev(const bb_agrec *s, const char *account_id) {
     char h[33];
-    int64_t *r;
+    const owned *o;
     if (!s || !account_id) return -1;
     acc_hash(account_id, NULL, h);
-    r = rev_slot((bb_agrec *)s, h, 0);
-    return r ? *r : -1;
+    o = own_find(s, h);
+    return o ? o->rev : -1;
 }
 
-static int lock_account(bb_agrec *s, const char *account_id, bbf_file_lock **l) {
-    char p[1100];
+int bb_agrec_acquire(bb_agrec *s, const char *account_id) {
+    char p[1100], h[33];
     bbf_error e;
+    bbf_file_lock *l = NULL;
+    int rc;
+    if (!s || !account_id || !account_id[0]) return BBF_E_ARG;
+    acc_hash(account_id, NULL, h);
+    if (own_find(s, h)) return BBF_OK;
     if (file_for(s, account_id, "lock", p, sizeof p) != BBF_OK) return BBF_E_ARG;
-    return bbf_file_lock_acquire(p, 0, l, &e);
+    if (s->nown == s->cap) {
+        int nc = s->cap ? s->cap * 2 : 8;
+        owned *no = (owned *)realloc(s->own, (size_t)nc * sizeof *no);
+        if (!no) return BBF_E_INTERNAL;
+        s->own = no;
+        s->cap = nc;
+    }
+    rc = bbf_file_lock_acquire(p, 0, &l, &e);   /* exclusive, never waits: another owner -> BBF_E_BUSY */
+    if (rc != BBF_OK) return rc;
+    snprintf(s->own[s->nown].h, sizeof s->own[0].h, "%s", h);
+    s->own[s->nown].rev = -1;
+    s->own[s->nown].lock = l;
+    s->nown++;
+    return BBF_OK;
+}
+int bb_agrec_owns(const bb_agrec *s, const char *account_id) {
+    char h[33];
+    if (!s || !account_id || !account_id[0]) return 0;
+    acc_hash(account_id, NULL, h);
+    return own_find(s, h) != NULL;
+}
+static owned *owner_of(bb_agrec *s, const char *account_id) {
+    char h[33];
+    acc_hash(account_id, NULL, h);
+    return own_find(s, h);
 }
 
 /* sets a file aside beside itself; never deletes it */
@@ -312,36 +351,31 @@ static int read_verified(bb_agrec *s, const char *account_id, const char *path, 
 }
 
 int bb_agrec_load(bb_agrec *s, const char *account_id, char **json, size_t *len, bb_agrec_status *status) {
-    char path[1100], h[33];
+    char path[1100];
     unsigned char *pt;
     size_t pn;
-    int64_t rev, *slot;
+    int64_t rev;
     int foreign, rc;
-    bbf_file_lock *l = NULL;
+    owned *o;
     bb_agrec_status z;
     if (!status) status = &z;
     *status = BB_AGREC_NONE;
     if (json) *json = NULL;
     if (len) *len = 0;
     if (!s || !account_id || !json) return BBF_E_ARG;
+    if (!(o = owner_of(s, account_id))) return BBF_E_BUSY;   /* never read without owning the account */
     if (file_for(s, account_id, "agrec", path, sizeof path) != BBF_OK) return BBF_E_ARG;
-    acc_hash(account_id, NULL, h);
-    rc = lock_account(s, account_id, &l);
-    if (rc != BBF_OK) return rc == BBF_E_BUSY ? BBF_E_BUSY : rc;
     rc = read_verified(s, account_id, path, &pt, &pn, &rev, &foreign);
-    slot = rev_slot(s, h, 1);
-    if (rc == 1) { *slot = -2; bbf_file_unlock(l); *status = BB_AGREC_NEWER; return BBF_E_INCOMPATIBLE; }
-    if (rc == BBF_E_NOT_FOUND) { *slot = 0; bbf_file_unlock(l); return BBF_E_NOT_FOUND; }
+    if (rc == 1) { o->rev = -2; *status = BB_AGREC_NEWER; return BBF_E_INCOMPATIBLE; }
+    if (rc == BBF_E_NOT_FOUND) { o->rev = 0; return BBF_E_NOT_FOUND; }
     if (rc == BBF_E_VERIFY) {
         set_aside(path);   /* kept beside, never deleted; the account starts with nothing restored */
-        *slot = 0;
-        bbf_file_unlock(l);
+        o->rev = 0;
         *status = foreign ? BB_AGREC_FOREIGN : BB_AGREC_CORRUPT;
         return BBF_E_VERIFY;
     }
-    if (rc != 0) { bbf_file_unlock(l); return rc; }
-    *slot = rev;
-    bbf_file_unlock(l);
+    if (rc != 0) return rc;
+    o->rev = rev;
     *json = (char *)pt;
     if (len) *len = pn;
     *status = BB_AGREC_LOADED;
@@ -349,48 +383,45 @@ int bb_agrec_load(bb_agrec *s, const char *account_id, char **json, size_t *len,
 }
 
 int bb_agrec_save(bb_agrec *s, const char *account_id, const char *json, size_t len) {
-    char path[1100], h[33], full[65], dig[65], head[512];
+    char path[1100], full[65], dig[65], head[512];
     unsigned char *blob = NULL;
     size_t bn = 0, hn;
     char *b64 = NULL, *out = NULL;
-    int64_t *slot, disk_rev = 0;
+    int64_t disk_rev = 0;
     int rc;
-    bbf_file_lock *l = NULL;
+    owned *o;
     if (!s || !account_id || !json) return BBF_E_ARG;
     if (len > BB_AGREC_MAX_PAYLOAD) return BBF_E_ARG;
+    if (!(o = owner_of(s, account_id))) return BBF_E_BUSY;   /* only the owner writes */
+    if (o->rev == -2) return BBF_E_INCOMPATIBLE;              /* a newer build's file: never overwritten */
+    if (o->rev < 0) return BBF_E_STATE;                       /* never written before it was read */
     if (file_for(s, account_id, "agrec", path, sizeof path) != BBF_OK) return BBF_E_ARG;
-    acc_hash(account_id, full, h);
-    slot = rev_slot(s, h, 1);
-    if (*slot == -2) return BBF_E_INCOMPATIBLE;   /* a newer build's file: never overwritten */
-    rc = lock_account(s, account_id, &l);
-    if (rc != BBF_OK) return rc == BBF_E_BUSY ? BBF_E_BUSY : rc;
-    {   /* the revision on disk now (stale-writer check) */
+    acc_hash(account_id, full, NULL);
+    {   /* defence in depth: the file must still be the revision this owner last read or wrote. A difference means
+         * something outside the ownership protocol wrote it: refused, never merged or clobbered. */
         unsigned char *pt = NULL;
         size_t pn = 0;
         int foreign = 0;
         int64_t r = -1;
         int vr = read_verified(s, account_id, path, &pt, &pn, &r, &foreign);
         if (pt) { memset(pt, 0, pn); free(pt); }
-        if (vr == 1) { *slot = -2; bbf_file_unlock(l); return BBF_E_INCOMPATIBLE; }
+        if (vr == 1) { o->rev = -2; return BBF_E_INCOMPATIBLE; }
         if (vr == 0) disk_rev = r;
-        else if (vr == BBF_E_VERIFY) { set_aside(path); disk_rev = 0; }
-        else if (vr != BBF_E_NOT_FOUND) { bbf_file_unlock(l); return vr; }
-        if (*slot < 0 ? disk_rev != 0 : disk_rev != *slot) {
-            bbf_file_unlock(l);
-            return BBF_E_CONFLICT;   /* another writer moved it on (or this store never read it): merge first */
-        }
+        else if (vr == BBF_E_VERIFY) disk_rev = -1;
+        else if (vr != BBF_E_NOT_FOUND) return vr;
+        if (disk_rev != o->rev) return BBF_E_CONFLICT;
     }
     rc = s->p.protect(s->p.user, account_id, (const unsigned char *)json, len, &blob, &bn);
-    if (rc != BBF_OK) { bbf_file_unlock(l); return rc; }
+    if (rc != BBF_OK) return rc;
     b64 = b64_enc(blob, bn);
     free(blob);
-    if (!b64) { bbf_file_unlock(l); return BBF_E_INTERNAL; }
+    if (!b64) return BBF_E_INTERNAL;
     bbf_sha256_hex(json, len, dig);
     hn = (size_t)snprintf(head, sizeof head,
                           "{\"format\":\"%s\",\"rev\":%lld,\"account\":\"%s\",\"protection\":\"%s\",\"payload_sha256\":\"%s\",\"payload\":\"",
                           BB_AGREC_FORMAT, (long long)(disk_rev + 1), full, s->p.name, dig);
     out = (char *)malloc(hn + strlen(b64) + 4);
-    if (!out) { free(b64); bbf_file_unlock(l); return BBF_E_INTERNAL; }
+    if (!out) { free(b64); return BBF_E_INTERNAL; }
     memcpy(out, head, hn);
     memcpy(out + hn, b64, strlen(b64));
     memcpy(out + hn + strlen(b64), "\"}\n", 4);
@@ -398,40 +429,30 @@ int bb_agrec_save(bb_agrec *s, const char *account_id, const char *json, size_t 
     rc = bbf_write_file_atomic(path, out, strlen(out));
     free(b64);
     free(out);
-    if (rc == BBF_OK) *slot = disk_rev + 1;
-    bbf_file_unlock(l);
+    if (rc == BBF_OK) o->rev = disk_rev + 1;
     bbf_crash_point("agent.recovery.after_write");
     return rc;
 }
 
 int bb_agrec_set_aside(bb_agrec *s, const char *account_id) {
-    char path[1100], h[33];
-    bbf_file_lock *l = NULL;
-    int rc;
+    char path[1100];
+    owned *o;
     if (!s || !account_id) return BBF_E_ARG;
+    if (!(o = owner_of(s, account_id))) return BBF_E_BUSY;
     if (file_for(s, account_id, "agrec", path, sizeof path) != BBF_OK) return BBF_E_ARG;
-    rc = lock_account(s, account_id, &l);
-    if (rc != BBF_OK) return rc;
     if (bbf_path_is_link(path) != BBF_E_NOT_FOUND) set_aside(path);
-    bbf_file_unlock(l);
-    acc_hash(account_id, NULL, h);
-    *rev_slot(s, h, 1) = 0;
+    o->rev = 0;
     return BBF_OK;
 }
 
 int bb_agrec_purge(bb_agrec *s, const char *account_id) {
-    char path[1100], h[33];
+    char path[1100];
     int rc;
-    bbf_file_lock *l = NULL;
-    int64_t *slot;
+    owned *o;
     if (!s || !account_id) return BBF_E_ARG;
+    if (!(o = owner_of(s, account_id))) return BBF_E_BUSY;
     if (file_for(s, account_id, "agrec", path, sizeof path) != BBF_OK) return BBF_E_ARG;
-    rc = lock_account(s, account_id, &l);
-    if (rc != BBF_OK) return rc;
     rc = bbf_remove(path);
-    bbf_file_unlock(l);
-    acc_hash(account_id, NULL, h);
-    slot = rev_slot(s, h, 1);
-    *slot = 0;
+    if (rc == BBF_OK || rc == BBF_E_NOT_FOUND) o->rev = 0;
     return rc == BBF_E_NOT_FOUND ? BBF_OK : rc;
 }

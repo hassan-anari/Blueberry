@@ -38,7 +38,8 @@ static int focus_composer(bb_shell *sh) {
 
 static char g_dir[700];
 
-/* what another process would read for account acc right now (a separate store on the same directory) */
+/* what another process could read for account acc right now (a separate store on the same directory): -2 when the
+ * account is owned (I02 single writer: a second reader gets nothing) */
 static int peek(const char *acc, const char *needle) {
     bbf_error e;
     bb_agrec *r = bb_agrec_open(g_dir, bb_agrec_test_protector(), &e);
@@ -46,10 +47,34 @@ static int peek(const char *acc, const char *needle) {
     size_t n = 0;
     int hit = 0;
     if (!r) return -1;
+    if (bb_agrec_acquire(r, acc) == BBF_E_BUSY) { bb_agrec_close(r); return -2; }
     if (bb_agrec_load(r, acc, &j, &n, NULL) == BBF_OK && j) hit = strstr(j, needle) != NULL;
     free(j);
     bb_agrec_close(r);
     return hit;
+}
+
+static char *raw_file(const char *acc) {
+    bbf_error e;
+    bb_agrec *r = bb_agrec_open(g_dir, bb_agrec_test_protector(), &e);
+    char path[1100], *d = NULL;
+    size_t n = 0;
+    if (!r) return NULL;
+    bb_agrec_path(r, acc, path, sizeof path);
+    bb_agrec_close(r);
+    if (bbf_read_file(path, &d, &n) != BBF_OK) return NULL;
+    return d;
+}
+static int press_named(bb_shell *sh, const char *name) {
+    const cui_a11y_tree *t = cui_a11y_tree_get(tk_ui(sh));
+    int i;
+    for (i = 0; t && i < t->count; i++)
+        if (t->nodes[i].rect.w > 0 && t->nodes[i].name && !strcmp(t->nodes[i].name, name)) {
+            cui_a11y_request(tk_ui(sh), t->nodes[i].id, CUI_A11Y_ACT_INVOKE);
+            tk_frames(sh, 4);
+            return 1;
+        }
+    return 0;
 }
 
 static bb_shell *start(bb_ui_state *st, fx_server *s, const char *acc) {
@@ -87,7 +112,12 @@ int main(void) {
     bbf_mkdirs(g_dir);
     {
         bb_agrec *r = bb_agrec_open(g_dir, bb_agrec_test_protector(), &e);
-        if (r) { bb_agrec_purge(r, "acc-A"); bb_agrec_purge(r, "acc-B"); bb_agrec_close(r); }
+        if (r) {
+            if (bb_agrec_acquire(r, "acc-A") == BBF_OK) bb_agrec_purge(r, "acc-A");
+            if (bb_agrec_acquire(r, "acc-B") == BBF_OK) bb_agrec_purge(r, "acc-B");
+            if (bb_agrec_acquire(r, "acc-C") == BBF_OK) bb_agrec_purge(r, "acc-C");
+            bb_agrec_close(r);
+        }
     }
 
     /* 1. A types into the composer; the periodic write lands about a second later, without a shutdown */
@@ -102,9 +132,17 @@ int main(void) {
     cui_input_text(tk_ui(sh), "UI typed draft \xd9\x81\xd8\xa7\xd8\xb1\xd8\xb3\xdb\x8c");
     tk_frames(sh, 4);
     CHECK(!strcmp(bb_agent_draft(m), "UI typed draft \xd9\x81\xd8\xa7\xd8\xb1\xd8\xb3\xdb\x8c"));
-    tk_frames(sh, 90);   /* > 1 s of UI time */
-    CHECK(peek("acc-A", "UI typed draft") == 1);
-    CHECK(peek("acc-B", "UI typed draft") == 0);
+    {
+        char *before = raw_file("acc-A"), *after;
+        tk_frames(sh, 90);   /* > 1 s of UI time */
+        after = raw_file("acc-A");
+        CHECK(after != NULL && (!before || strcmp(before, after)));   /* written without a shutdown */
+        bbf_free(before);
+        bbf_free(after);
+    }
+    CHECK(peek("acc-A", "UI typed draft") == -2);   /* owned by this window: no second reader or writer */
+    CHECK(bb_shell_agent_test_recovery_reason(sh) == 0);
+    CHECK(!find_text(sh, "Draft recovery is unavailable"));
 
     /* 2. account switch through the shell: B sees an empty composer; A's state is on disk under A only */
     bb_shell_agent_test_account(sh, "acc-B");
@@ -116,9 +154,10 @@ int main(void) {
     CHECK(focus_composer(sh));
     cui_input_text(tk_ui(sh), "B composer text");
     tk_frames(sh, 4);
-    stop(sh);   /* normal shutdown while B is signed in */
+    stop(sh);   /* normal shutdown while B is signed in: ownership released */
     CHECK(peek("acc-B", "B composer text") == 1);
     CHECK(peek("acc-A", "B composer text") == 0);
+    CHECK(peek("acc-A", "UI typed draft") == 1);
 
     /* 3. restart as A: A's draft is back in the composer, B's is not */
     sh = start(&st, s, "acc-A");
@@ -136,6 +175,45 @@ int main(void) {
     tk_frames(sh, 4);
     CHECK(!strcmp(bb_agent_draft(m), "B composer text"));
     CHECK(!find_text(sh, "UI typed draft"));
+    /* 4. I02: another window owns acc-C: recovery unavailable is shown persistently (EN, FA), nothing is sent, the
+     * text stays; once the other window ends, Retry makes it available and the send goes out once */
+    {
+        bbf_error e2;
+        bb_agrec *other = bb_agrec_open(g_dir, bb_agrec_test_protector(), &e2);
+        int sends0;
+        CHECK(other && bb_agrec_acquire(other, "acc-C") == BBF_OK);
+        bb_shell_agent_test_account(sh, "acc-C");
+        tk_frames(sh, 8);
+        CHECK(bb_shell_agent_test_recovery_reason(sh) == 2);   /* BB_AGRS_BUSY */
+        CHECK(bb_agent_select(m, bb_agent_conv(m, 0)->id) == BBF_OK);
+        tk_frames(sh, 8);
+        CHECK(find_text(sh, "Draft recovery is unavailable on this device"));
+        CHECK(find_text(sh, "Another Blueberry window is using this account"));
+        sends0 = fx_get_stats(s)->sends;
+        CHECK(focus_composer(sh));
+        cui_input_text(tk_ui(sh), "C must wait");
+        tk_frames(sh, 4);
+        CHECK(bb_agent_send(m, bb_agent_draft(m), NULL) == BBF_E_UNAVAILABLE);
+        tk_frames(sh, 6);
+        CHECK(fx_get_stats(s)->sends == sends0);                 /* zero POSTs */
+        CHECK(!strcmp(bb_agent_draft(m), "C must wait"));       /* the text stays in the composer */
+        CHECK(find_text(sh, "Not sent: this message could not be saved"));
+        bb_ui_state_set_locale(&st, BBF_LOCALE_FA);
+        tk_frames(sh, 8);
+        CHECK(find_text(sh, "\xD8\xA8\xD8\xA7\xD8\xB2\xDB\x8C\xD8\xA7\xD8\xA8\xDB\x8C \xD9\xBE\xDB\x8C\xD8\xB4"));   /* FA banner */
+        bb_ui_state_set_locale(&st, BBF_LOCALE_EN);
+        tk_frames(sh, 8);
+        CHECK(press_named(sh, "Try again"));
+        CHECK(bb_shell_agent_test_recovery_reason(sh) == 2);     /* still owned elsewhere */
+        bb_agrec_close(other);                                   /* the other window ends */
+        CHECK(press_named(sh, "Try again"));
+        CHECK(bb_shell_agent_test_recovery_reason(sh) == 0);
+        CHECK(!find_text(sh, "Draft recovery is unavailable"));
+        fx_set_script(s, FX_SCRIPT_SHORT);
+        CHECK(bb_agent_send(m, bb_agent_draft(m), NULL) == BBF_OK);
+        { int i; for (i = 0; i < 300 && bb_agent_busy(m); i++) { fx_advance(s, 1); tk_frames(sh, 2); } }
+        CHECK(fx_get_stats(s)->sends == sends0 + 1);
+    }
     /* idle: no recovery work requested while nothing happens (one deferred check after activity only) */
     stop(sh);
     fx_free(s);

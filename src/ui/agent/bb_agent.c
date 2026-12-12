@@ -136,7 +136,7 @@ struct bb_agent {
      * told once when the model goes away (after its raw requests ended), so it never keeps a dangling model pointer */
     struct { void *user; bb_agent_owner_gone_fn gone; } owners[BB_AG_RAW_OWNERS];
     /* PH04-AG-DRAFT-PERSIST: durability hook (bb_agent_set_durable_fn) and the state it needs */
-    void (*dur_fn)(void *user, int urgent);
+    int (*dur_fn)(void *user, int urgent);
     void *dur_user;
     unsigned rec_gen;          /* bumped whenever durable state changed (drafts are read by the owner's dirty check) */
     int send_posted;           /* the pending send's POST is (about to be) submitted: its outcome may become unknown */
@@ -199,10 +199,12 @@ static int rq_pending(const bb_agent *a, int kind) {
 
 static void set_notice_problem(bb_agent *a, const bb_ag_problem *p);
 /* PH04-AG-DRAFT-PERSIST: durable state changed. urgent = 1: before a request that may take effect remotely is submitted
- * (write-ahead), or a retained record changed; the owner writes synchronously. No hook: nothing happens (unchanged). */
-static void durable(bb_agent *a, int urgent) {
+ * (write-ahead), or a retained record changed; the owner writes synchronously and returns whether it is now durable.
+ * No hook: BBF_OK, nothing happens (unchanged behaviour). I02 B-2: a write-ahead that did not reach the device stops the
+ * submission (write_ahead_refused): nothing is POSTed, the text stays with the user as not sent. */
+static int durable(bb_agent *a, int urgent) {
     a->rec_gen++;
-    if (a->dur_fn) a->dur_fn(a->dur_user, urgent);
+    return a->dur_fn ? a->dur_fn(a->dur_user, urgent) : BBF_OK;
 }
 
 /* submit a request; returns BBF_OK or an error (BBF_E_STATE when no transport) */
@@ -1729,7 +1731,15 @@ static int do_send(bb_agent *a) {
     }
     snprintf(path, sizeof path, "/conversations/%s/messages", a->sel);
     a->send_posted = 1;   /* PH04-AG-DRAFT-PERSIST: durable as "not confirmed" before it can reach the server */
-    durable(a, 1);
+    if (durable(a, 1) != BBF_OK) {   /* I02 B-2: not durable -> never POSTed; the text goes back to its draft */
+        free(txt);
+        free(body);
+        a->inflight_mut = 0;
+        a->send_posted = 0;
+        echo_restore(a);
+        a->notice = BB_AGN_RECOVERY_UNAVAILABLE;
+        return BBF_E_UNAVAILABLE;
+    }
     bbf_crash_point("agent.send.after_persist");
     rc = post(a, RQ_SEND, a->sel, 0, path, body, NULL, 0);
     free(txt);
@@ -1825,7 +1835,14 @@ static int send_after_uploads(bb_agent *a) {
             r.body_len = strlen(body);
             r.idempotency_key = key;
             r.if_none_match = "*";
-            durable(a, 1);   /* PH04-AG-DRAFT-PERSIST: the create identity is durable before the create can take effect */
+            /* PH04-AG-DRAFT-PERSIST: the create identity is durable before the create can take effect. I02 B-2: when it is
+             * not, nothing is POSTed; the identity stays in memory for the user's next attempt, the text goes back. */
+            if (durable(a, 1) != BBF_OK) {
+                a->inflight_mut = 0;
+                echo_restore(a);
+                a->notice = BB_AGN_RECOVERY_UNAVAILABLE;
+                return BBF_E_UNAVAILABLE;
+            }
             bbf_crash_point("agent.create.after_persist");
             if (submit(a, RQ_CONV_CREATE, "", 0, &r, NULL) != BBF_OK) { a->inflight_mut = 0; echo_restore(a); return BBF_E_STATE; }
         }
@@ -1858,7 +1875,16 @@ int bb_agent_edit(bb_agent *a, const char *message_id, const char *text) {
         scpy(a->pend_edit_cid, sizeof a->pend_edit_cid, cid);
         scpy(a->pend_edit_conv, sizeof a->pend_edit_conv, a->sel);
         a->edit_posted = 1;
-        durable(a, 1);
+        if (durable(a, 1) != BBF_OK) {   /* I02 B-2: not durable -> never POSTed; the editor keeps the text */
+            a->inflight_mut = 0;
+            a->edit_posted = 0;
+            free(a->pend_edit_text);
+            a->pend_edit_text = NULL;
+            free(txt);
+            free(body);
+            a->notice = BB_AGN_RECOVERY_UNAVAILABLE;
+            return BBF_E_UNAVAILABLE;
+        }
     }
     rc = post(a, RQ_EDIT, a->sel, 0, path, body, NULL, 0);
     if (rc != BBF_OK) {
@@ -2468,7 +2494,7 @@ int bb_agent_recovery_import(bb_agent *a, const char *account_id, const char *js
     return BBF_OK;
 }
 
-void bb_agent_set_durable_fn(bb_agent *a, void (*fn)(void *user, int urgent), void *user) {
+void bb_agent_set_durable_fn(bb_agent *a, int (*fn)(void *user, int urgent), void *user) {
     if (!a) return;
     a->dur_fn = fn;
     a->dur_user = fn ? user : NULL;

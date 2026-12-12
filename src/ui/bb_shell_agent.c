@@ -15,6 +15,7 @@
 #include "bb_agent.h"
 #include "bb_agent_host.h"
 #include "bb_agent_recovery.h"
+#include "bb_agent_recsess.h"
 #include "bbf/bbf_crypto.h"
 #include "bb_bridge_ctl.h"
 #include "bb_services.h"
@@ -92,13 +93,9 @@ typedef struct bb_agent_view {
     char pending_branch[BB_AG_ID]; /* QA-L-01: version chosen this frame, switched at the next tick */
     unsigned long opener_seen;     /* QA-L-06: frame + 1 in which the opener (or the restore target) was last built */
     /* PH04-AG-DRAFT-PERSIST: device-local recovery of the signed-in account's drafts and retained records */
-    bb_agrec *rec;                 /* NULL: memory only (no directory published, or no protector on this platform) */
-    int rec_loading;               /* an import is running: its own changes are not written back */
-    char rec_saved_acc[37];        /* account whose state rec_saved_sha describes */
-    char rec_saved_sha[65];        /* SHA-256 of the export last written (dirty check) */
+    bb_agrs *rec;                  /* the recovery session (bb_agent_recsess.h); NULL: no directory published */
     double rec_check_at;           /* next periodic dirty check (UI clock) */
-    int rec_last_status;           /* last bb_agrec_status loaded for the current account (diagnostics, tests) */
-    int rec_last_rc;               /* last save result */
+    double rec_retry_at;           /* I02: next automatic retry while recovery is unavailable (on user activity only) */
     int rec_wake;                  /* a deferred dirty check is requested */
 } bb_agent_view;
 
@@ -152,73 +149,16 @@ static const char *ctl_surface(void *u) {
 static void focus_restore_tick(bb_shell *sh, bb_agent_view *v);
 
 /* ------------------------------------------------------------------ PH04-AG-DRAFT-PERSIST: device-local recovery */
-static void rec_load(bb_agent_view *v, const char *acc);
-/* writes the account's state when it changed since the last write. A file another writer moved on is merged first
- * (load + import into the current account, export again): a stale writer never clobbers newer state. */
-static int rec_save(bb_agent_view *v, const char *acc) {
-    char *j;
-    size_t n = 0;
-    char sha[65];
-    int rc, tries;
-    if (!v->rec || v->rec_loading || !v->m || !acc) return BBF_OK;
-    for (tries = 0; tries < 2; tries++) {
-        j = bb_agent_recovery_export(v->m, acc, &n);
-        if (!j) return v->rec_last_rc = BBF_E_INTERNAL;
-        bbf_sha256_hex(j, n, sha);
-        if (!strcmp(acc, v->rec_saved_acc) && !strcmp(sha, v->rec_saved_sha)) { memset(j, 0, n); free(j); return BBF_OK; }
-        rc = bb_agrec_save(v->rec, acc, j, n);
-        memset(j, 0, n);
-        free(j);
-        if (rc == BBF_OK) {
-            snprintf(v->rec_saved_acc, sizeof v->rec_saved_acc, "%s", acc);
-            snprintf(v->rec_saved_sha, sizeof v->rec_saved_sha, "%s", sha);
-        }
-        if (rc != BBF_E_CONFLICT || strcmp(acc, bb_agent_account(v->m))) return v->rec_last_rc = rc;
-        rec_load(v, acc);   /* merge what the other writer kept, then write again */
-    }
-    return v->rec_last_rc = rc;
-}
-static void rec_load(bb_agent_view *v, const char *acc) {
-    char *j = NULL;
-    size_t n = 0;
-    bb_agrec_status st = BB_AGREC_NONE;
-    int rc;
-    if (!v->rec || !v->m || !acc || strcmp(acc, bb_agent_account(v->m))) return;
-    rc = bb_agrec_load(v->rec, acc, &j, &n, &st);
-    v->rec_last_status = (int)st;
-    if (rc == BBF_OK && j) {
-        int ir;
-        v->rec_loading = 1;
-        ir = bb_agent_recovery_import(v->m, acc, j, n, NULL);   /* only into this account; nothing is sent */
-        v->rec_loading = 0;
-        if (ir == BBF_E_FORMAT || ir == BBF_E_FORBIDDEN) {   /* verified bytes, but not this account's v1 state */
-            bb_agrec_set_aside(v->rec, acc);
-            v->rec_last_status = BB_AGREC_CORRUPT;
-        }
-    }
-    if (j) { memset(j, 0, n); free(j); }
-    v->rec_saved_sha[0] = 0;   /* written back once on the next check (merged state, new revision) */
-}
-static void rec_durable(void *u, int urgent) {
-    bb_agent_view *v = (bb_agent_view *)u;
-    (void)urgent;   /* every hook call is written at once: they happen at user actions, never per frame */
-    if (v && v->rec && !v->rec_loading) rec_save(v, bb_agent_account(v->m));
-}
-/* the model's account changed from old: old's final state is written, then the new account's is restored */
-static void rec_account_changed(bb_agent_view *v, const char *old) {
-    char o[37];
-    if (!v->rec) return;
-    snprintf(o, sizeof o, "%s", old ? old : "");
-    rec_save(v, o);
-    rec_load(v, bb_agent_account(v->m));
-}
+/* I02: all of it is the recovery session (bb_agent_recsess.c), the same code the recovery tests drive. When the session
+ * cannot be created at all, sends, edits and creates are refused (fail closed: a write-ahead that cannot happen). */
+static int rec_refuse(void *u, int urgent) { (void)u; (void)urgent; return BBF_E_UNAVAILABLE; }
 static void rec_attach(bb_agent_view *v, const char *dir, const bb_agrec_protector *p) {
-    bbf_error e;
     if (v->rec || !dir || !dir[0] || !v->m) return;
-    v->rec = bb_agrec_open(dir, p, &e);   /* NULL: memory only (truthfully: nothing is claimed to survive a restart) */
-    if (!v->rec) return;
-    bb_agent_set_durable_fn(v->m, rec_durable, v);
-    rec_load(v, bb_agent_account(v->m));
+    v->rec = bb_agrs_new(v->m, dir, p);
+    if (!v->rec) bb_agent_set_durable_fn(v->m, rec_refuse, NULL);
+}
+static void rec_account_changed(bb_agent_view *v, const char *old) {
+    if (v->rec) bb_agrs_account_changed(v->rec, old);
 }
 
 static bb_agent_view *V(bb_shell *sh) {
@@ -280,9 +220,7 @@ void bb_shell_agent_free(bb_shell *sh) {
         sh->ag->wake_registered = 0;
     }
     if (sh->ag->rec) {   /* PH04-AG-DRAFT-PERSIST: normal shutdown writes the final state (work in flight as not confirmed) */
-        rec_save(sh->ag, bb_agent_account(sh->ag->m));
-        bb_agent_set_durable_fn(sh->ag->m, NULL, NULL);
-        bb_agrec_close(sh->ag->rec);
+        bb_agrs_free(sh->ag->rec);   /* ... and releases this process's ownership of every account it held */
         sh->ag->rec = NULL;
     }
     bb_agent_free(sh->ag->m);     /* ends the controller's requests first (outcome unknown to it; rows stay unreported) */
@@ -342,6 +280,10 @@ int bb_shell_agent_test_recovery(bb_shell *sh, const char *dir, int test_protect
     if (!v) return BBF_E_STATE;
     rec_attach(v, dir, test_protector ? bb_agrec_test_protector() : NULL);
     return v->rec ? BBF_OK : BBF_E_UNSUPPORTED;
+}
+int bb_shell_agent_test_recovery_reason(bb_shell *sh) {
+    bb_agent_view *v = V(sh);
+    return v && v->rec ? (int)bb_agrs_reason_now(v->rec) : -1;
 }
 
 /* binds or unbinds the product transport from the published host: bound only while the user's session is signed in
@@ -405,7 +347,11 @@ void bb_shell_agent_tick(bb_shell *sh) {
     if (bb_agent_tick(v->m, cui_time(sh->ui))) cui_request_redraw(sh->ui);
     if (v->rec) {   /* PH04-AG-DRAFT-PERSIST: typed drafts are written within about a second (export compared, not per key) */
         double now = cui_time(sh->ui);
-        if (now >= v->rec_check_at) { v->rec_check_at = now + 1.0; v->rec_wake = 0; rec_save(v, bb_agent_account(v->m)); }
+        if (!bb_agrs_available(v->rec) && now >= v->rec_retry_at) {   /* I02: recovery may be available again */
+            v->rec_retry_at = now + 2.0;
+            if (bb_agrs_retry(v->rec) == BBF_OK) cui_request_redraw(sh->ui);
+        }
+        if (now >= v->rec_check_at) { v->rec_check_at = now + 1.0; v->rec_wake = 0; bb_agrs_check(v->rec); }
         else if (!v->rec_wake) { v->rec_wake = 1; cui_request_wakeup(sh->ui, (float)(v->rec_check_at - now) + 0.01f); }
     }   /* frames come from input: one deferred check after activity, nothing while idle */
     /* R5 / F-M1-03: the controller runs here, every frame and whatever route is shown (navigation away from AGENT-01,
@@ -518,6 +464,34 @@ static void avail_panel(bb_shell *sh, int compact) {
     }
 }
 
+/* I02 B-2: persistent while this account's recovery is unavailable: messages are not sent until they can be saved */
+static void recovery_row(bb_shell *sh) {
+    bb_agent_view *v = V(sh);
+    const char *key;
+    char line[900];
+    if (!v->rec || bb_agrs_available(v->rec)) return;
+    switch (bb_agrs_reason_now(v->rec)) {
+        case BB_AGRS_BUSY: key = "rec.r.busy"; break;
+        case BB_AGRS_NO_PROTECTION: key = "rec.r.no_protection"; break;
+        case BB_AGRS_NEWER: key = "rec.r.newer"; break;
+        case BB_AGRS_WRITE_FAILED: key = "rec.r.write_failed"; break;
+        case BB_AGRS_CHANGED: key = "rec.r.changed"; break;
+        default: key = "rec.r.unwritable"; break;
+    }
+    snprintf(line, sizeof line, "%s %s", T(sh, "rec.unavailable"), T(sh, key));
+    cui_push_id(sh->ui, "ag-recovery");
+    cui_alert(sh->ui, line, .tone = CUI_TONE_WARNING);
+    {
+        cui_id id = cui_last_id(sh->ui);
+        cui_a11y_live(sh->ui, id, line, false);
+    }
+    if (cui_button(sh->ui, T(sh, "rec.retry"), .variant = CUI_BUTTON_OUTLINE, .icon = CUI_ICON_REFRESH_CW, .size = CUI_SIZE_SM)) {
+        bb_agrs_retry(v->rec);
+        v->rec_retry_at = cui_time(sh->ui) + 2.0;
+    }
+    cui_pop_id(sh->ui);
+}
+
 /* notice under the transcript for the latest request / run outcome */
 static void notice_row(bb_shell *sh) {
     bb_agent_view *v = V(sh);
@@ -541,6 +515,7 @@ static void notice_row(bb_shell *sh) {
         case BB_AGN_NOT_FOUND: key = "n.not_found"; break;
         case BB_AGN_CONSENT_REQUIRED: key = "n.consent_required"; break;
         case BB_AGN_INVALID: key = "n.invalid"; break;
+        case BB_AGN_RECOVERY_UNAVAILABLE: key = "n.recovery_unavailable"; break;
         default: key = "n.failed"; tone = CUI_TONE_DANGER; break;
     }
     if (n == BB_AGN_UNKNOWN_OUTCOME && bb_agent_run(v->m)->state == BB_AGRUN_UNKNOWN) return;   /* the run row says it */
@@ -1303,6 +1278,7 @@ static void transcript(bb_shell *sh, int compact) {
                     cui_box_end(sh->ui);
                 }
                 if (n > 0 && bb_agent_msg(m, n - 1)->role == BB_AGR_USER) run_status_row(sh, compact);
+                recovery_row(sh);
                 notice_row(sh);
             }
             v->end_id[c] = cui_box_begin(sh->ui, &(cui_box){ .width = CUI_FILL, .height = CUI_PX(1), .id = compact ? "ag-dock-end" : "ag-end" });

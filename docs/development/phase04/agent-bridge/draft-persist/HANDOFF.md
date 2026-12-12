@@ -1,6 +1,24 @@
 # PH04-AG-DRAFT-PERSIST — handoff
 
-## I02 (current): final recovery safety closure — B-1, B-2, R-1 (verdict #129 7650374279)
+## I03 (current): final B-3 correction (verdict #129 7652556812, QA02)
+
+Status: **AGENT-PERSISTENCE-FINAL-CORRECTION-COMPLETE**. Record: `PERSIST.md` §I03. Executable
+**`8dc8bd9305b5890b8fa6630882530cbb3cae956c`**; records: the commit carrying this file (`[skip ci]`). Runnable ZIP
+`blueberry-ph04-m1r01-win64-8dc8bd9305b5`, artifact 16620987096 (`sha256:7acecdb8…`).
+
+Checkpoint: `8dc8bd93` B-3: `bb_agrs_retry` never imports a replaced file into an account the session already restored
+(supported file set aside then owner's state written; newer file untouched; failure stays unavailable); R1/R2/NEWER/
+hand-over regressions; 15th mutant `B3-retry-reimports-changed-file`. Delta limited to `bb_agent_recsess.c`,
+`test_agent_recovery.c`, `recovery_negctl.py`.
+
+Local: `test_agent_recovery` 597/0 plain and ASan; `test_ui_agent_recovery` 44/0; negctl 15/15, restored 597/0.
+CI on `8dc8bd93` (attempt 1, all success): m1-r01 48982008215 (12/12, negctl 15/15, Windows DPAPI page heap 588/0),
+agent-ui 48982011040, win-agent-e2e 48982013805, cr002 48982016656 (DLL-13 G-4 diagnostic as before), phase03-build
+48982019974; PR workflows 489820063xx–4xx.
+
+Next action: forward integration per QA02 recommendation (owner action); no further acceptance cycle.
+
+## I02 (superseded by I03): final recovery safety closure — B-1, B-2, R-1 (verdict #129 7650374279)
 
 Status: **READY-FOR-AGENT-PERSISTENCE-FINAL-DELTA-ACCEPTANCE**. Record: `PERSIST.md` §I02. Executable **`4b9d0a03b53e940ddc8dc9f2864e36bbc7141b86`**; records: the commit carrying this file (`[skip ci]`). Runnable ZIP `blueberry-ph04-m1r01-win64-4b9d0a03b53e`, artifact 16617773044.
 

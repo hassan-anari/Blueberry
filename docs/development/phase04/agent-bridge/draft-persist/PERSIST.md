@@ -1,12 +1,99 @@
 # PH04-AG-DRAFT-PERSIST — durable Agent draft and recovery closure
 
-Status: **READY-FOR-AGENT-PERSISTENCE-FINAL-DELTA-ACCEPTANCE** (I02, final recovery safety delta; see §I02.8 for the exact identities and CI).
+Status: **AGENT-PERSISTENCE-FINAL-CORRECTION-COMPLETE** (I03, final B-3 correction; see §I03.5 for the exact identities and CI).
 
 Nothing was merged, promoted, admitted, activated or deployed. `phase03/integration` was not advanced.
 
-This record supersedes the I01 record (kept unchanged below the line, as history). Where I01 and I02 differ, I02 is
-authoritative. The independent verdict (PR #129 comment 7650374279, PH04-AG-PERSIST-QA01) found two blockers (B-1, B-2)
-and one residual (R-1); everything else it verified is unchanged by I02.
+This record adds the I03 head on top of the I02 record (kept below as history; I03 is authoritative where they differ).
+The independent final-delta verdict (PR #129 comment 7652556812, PH04-AG-PERSIST-QA02) accepted B-1, B-2, R-1, D-6 and
+D-7 and found one narrow blocker, B-3. Per QA02's recommendation this bounded correction proceeds directly to
+integration once its CI is green; no third independent acceptance cycle.
+
+## I03.1 Identity
+
+| Item | Value |
+|---|---|
+| Reviewed I02 executable / records | `4b9d0a03b53e940ddc8dc9f2864e36bbc7141b86` / `cde0cc60b3e450a890c8682bb73f503cbe0ec03b` |
+| **I03 executable** (every CI run in §I03.5 is on exactly this SHA) | **`8dc8bd9305b5890b8fa6630882530cbb3cae956c`** (parent `cde0cc60`) |
+| Executable delta vs `4b9d0a03` | `src/ui/agent/bb_agent_recsess.c` (+21/−12), `tests/ui/agent/test_agent_recovery.c` (+115/−1), `tools/agent/recovery_negctl.py` (+4); nothing else outside docs |
+| Records commit | the commit carrying this file (docs only, `[skip ci]`) |
+
+## I03.2 B-3 correction (`bb_agrs_retry`)
+
+The session now remembers, per account, whether it has already restored that account's state into the model (`init`).
+
+- **Owner already initialized** (R1/R2 path: CHANGED after an out-of-protocol replacement; NEWER while owned, later
+  replaced by a supported copy). Retry only *inspects* the file; its content is discarded and never imported:
+  - newer format still present → stays unavailable (NEWER); the file is not written, renamed or touched (byte-identical);
+  - supported file (any revision) → set aside beside itself (`<h>.set-aside-*`, never deleted), then the owner's state is
+    written; dismissed records stay dismissed, consumed drafts stay consumed, nothing is replayed;
+  - corrupt file → set aside by the read (unchanged), then the owner's state is written;
+  - set-aside or write fails → stays unavailable (the store refuses to write while any file other than the owner's
+    revision is present), so send, edit and create stay blocked (B-2 gate, 0 POSTs).
+- **Account never restored by this session** (first read, a newer file present at first read and later replaced, or
+  ownership hand-over from another window): unchanged legitimate initial load, additive import.
+- The shell's Retry button and its automatic retry (every 2 s on activity while unavailable) both call `bb_agrs_retry`,
+  so both get the protection; the periodic `bb_agrs_check` neither imports nor writes over a replaced file.
+- §I02.2 item 2 ("read once, never read again in that process") now holds on every path, including Retry.
+
+## I03.3 Permanent regressions (`t_retry_replaced_file`) and the 15th mutant
+
+| QA02 reproduction | Regression asserts |
+|---|---|
+| R1: dismiss, older copy put back, CHANGED, Retry | blocked before Retry; after Retry 0 records in memory, the replaced file set aside (+1), owner's state written; 0 records after restart; run twice (direct Retry, and after a periodic check that must leave it CHANGED) |
+| R2: send, older copy put back, Retry | composer of the sent conversation empty after Retry and after restart; POST count stays at 1; server holds the text once |
+| NEWER while owned, then older supported copy | blocked; Retry while newer present → unavailable and file byte-identical; after replacement Retry → OK, dismissed record not imported, copy set aside, 0 after restart |
+| Hand-over | a second window that never loaded the account still receives the owner's record after the owner ends |
+
+Mutant **B3-retry-reimports-changed-file** (Retry takes the old re-import path): DETECTED, 11 failed checks (first:
+`bb_agent_unsent_count(p.a) == 0`). Full set **15/15 detected**; tree restored; restored suite 597/0.
+
+## I03.4 Local verification (Linux aarch64, gcc 14.2, Debug, asserts, fault injection, `-Werror`)
+
+`test_agent_recovery` 597/0 plain and ASan+UBSan+LSan (`MALLOC_PERTURB_=165`); `test_ui_agent_recovery` 44/0 plain and
+ASan; `test_agent_core` 363/0; negctl 15/15, restored 597/0; mingw `-Werror` syntax check of `bb_agent_recsess.c` OK.
+
+## I03.5 CI on the exact executable `8dc8bd9305b5890b8fa6630882530cbb3cae956c` (attempt 1, all success)
+
+- **phase04-m1-r01 48982008215**, 12/12: Linux lifetime `test_agent_recovery` 597/0 (plain and ASan+UBSan+LSan),
+  negctl **15/15 DETECTED** (B3: 11 failed checks), restored 597/0; Windows lifetime (full page heap, DPAPI)
+  `test_agent_recovery` 588/0; Windows TLS runs 1–5 `test_e2e_backend` 175/0 and `test_e2e_agent_ui` 136/0 each;
+  Linux E2E `test_e2e_backend` 172/0, `test_e2e_agent_ui` 136/0; Windows builds release/debug-asserts/stubs.
+- **phase04-agent-ui 48982011040**: CTest 51/51; `test_agent_recovery` 539/0 (release, DPAPI); `test_ui_agent_recovery`
+  44/0; UIA AGENT-01 en-dark and fa-light PASS; imports gate PASS.
+- **phase04-win-agent-e2e 48982013805**: success.
+- **phase03-cr002-linux 48982016656**: native 171/171; ASan+UBSan 170/171, sole failure `qa_dll` DLL-13
+  `SANITIZER-DIAGNOSTIC` (pre-existing G-4: inconclusive, not a pass; strict native control PASS);
+  `test_agent_recovery` 597/0 and `test_ui_agent_recovery` 44/0 under ASan.
+- **phase03-build 48982019974**: release 178/178, debug-asserts 178/178 (`test_agent_recovery` 588/0), stubs 76/76; import gate unchanged.
+- PR-triggered: phase03-build 48982006350, phase03-win-e2e 48982006409, phase03-e2e 48982006388, server-ci 48982006278,
+  contracts-v1 48982006536, qa-phase03-backend-validation 48982006408; push contracts-v1 48981999823; all success.
+
+Artifacts (GitHub digests; deliverable and evidence separate):
+- Deliverable (runnable, unsigned engineering build, not a release): `blueberry-ph04-m1r01-win64-8dc8bd9305b5`,
+  artifact **16620987096**, `sha256:7acecdb8f64ec15d8a6feb1b4c7b385039ff0c36bdf4cf88f27d76d4e288a90a`.
+  Also `blueberry-ph03-win64-8dc8bd9305b5` 16620968500 (`sha256:c282f392…`); owner review
+  `blueberry-ph04-agent-ui-review-win64-8dc8bd9305b5` 16619719704 (`sha256:6c9375d6…`).
+- Evidence: m1-r01 Linux lifetime + negctl 16620362605 (`sha256:bcaf3aa6…`); Windows lifetime 16620372294
+  (`sha256:aa387cad…`); Linux E2E 16620024814; Windows TLS 16621356613, 16621107311, 16621865615, 16620984441,
+  16621336732; server 16619842582; Windows builds release 16621350004, debug-asserts 16621370598, stubs 16619718078;
+  cr002 sanitizers 16620668410 (`sha256:06cac6b2…`), native 16621295188; win-agent-e2e 16620772187; phase03-build
+  evidence release 16621516214, debug-asserts 16621651727, stubs 16620187624.
+
+## I03.6 Residuals (finite)
+
+- **New, accepted (QA02 observation, documented, not redesigned):** on ownership hand-over, a draft the second window
+  typed for a conversation identity while it was memory-only takes precedence over the previous owner's saved draft
+  for the same identity; the previous owner's text for that identity is dropped at the next write. No resurrection, no
+  submission.
+- R-2 purge unwired · R-3 sign-out keeps the file (SPEC §4.7) · R-4 set-aside notice (BB-UX02) · R-5 pre-existing R02 ·
+  second window memory-only while another owns the account (B-1) · G-4 DLL-13 sanitizer diagnostic · FA recovery
+  strings pending owner review. D-6 and D-7 accepted as decided.
+- No migration, public API, contract, Sync, provider or allowlist change.
+
+---
+
+# I02 record (history)
 
 ## I02.1 Identity
 

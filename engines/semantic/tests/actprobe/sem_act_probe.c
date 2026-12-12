@@ -497,7 +497,7 @@ static int run_real(const char *dist, const char *state) {
  * pending-removal recovery (pkg_registry.c: a "removing:committed" journal entry is finished, R4), with no host, no
  * lease and no runtime image mapped. Nothing is removed by the probe itself. */
 static int run_restart(const char *state) {
-    char *d; size_t n; int ppid = 0; char base[700] = "", sd[1200]; bbf_error e; const char *rep; int rr; char err[600];
+    char *d; size_t n; int ppid = 0; char base[700] = "", sd[1200]; bbf_error e; const char *rep; int rr; char err[600] = "";
     static const char *const RT = "runtime.semantic-ort", *const V = "1.32.0-bb.2";
     bbf_platform_init(&e);
     if (!(d = fx_read(state, &n))) { rec("R30", "restart hand-off readable", 0, "%s", state); return 1; }

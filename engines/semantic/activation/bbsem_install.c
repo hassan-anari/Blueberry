@@ -151,6 +151,7 @@ int bbsem_install_run(bbf_pkgmgr *pm, const char *packages_root, const char *src
 
 int bbsem_install_remove(bbf_pkgmgr *pm, bbsem_act *act, const bbsem_install_pins *p, char *err, size_t cap) {
     bbf_error e; int rc;
+    if (err && cap) err[0] = 0;   /* ACT02: a successful removal reports an empty message (never stale or unset bytes) */
     if (!pm || !p) return BBF_E_ARG;
     if (act && (rc = bbsem_act_prepare_remove(act)) != BBF_OK)
         return fail(err, cap, rc, "%s", "Semantic FP32 is in use; finish or cancel the running request first");

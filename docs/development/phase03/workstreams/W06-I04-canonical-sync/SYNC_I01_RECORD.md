@@ -9,8 +9,8 @@ or deployed). Native 1.7.0 is not admitted; `BBF_CONTRACT_VERSION` stays 1.6.0. 
 | | |
 |---|---|
 | Branch | `phase03/plan-builder-w06` (PR #119) |
-| Forward integration | merge of `3c5b00ea` (Native 1.6.0 + Director) — see the merge commit on the branch |
-| Executable checkpoint | the commit titled `BB-SYNC-I01 cp1` (named by SHA in the PR comment and in §7; immutable) |
+| Forward integration | merge `98ead42cd952e3e108495e13a63fe79402c6afee` of `3c5b00ea` (Native 1.6.0 + Director) into `e690237f` |
+| Executable checkpoint | **`d57530f8a539dfb3b06c33396330055c790cf7e0`** (cp2; source tree identical to cp1 `4de7c2da572ac257f60e435ff04014793d813290`, cp2 changes only the phase03-w06-plan suite-count guard 8 → 11) — immutable consumer integration point |
 | Private interface | `src/storage/bb_stg_emit.h` (+ registry `bb_stg_emit_classes.c`) — [CONSUMER_ADOPTION.md](CONSUMER_ADOPTION.md) |
 
 ## 2. Defects closed
@@ -64,5 +64,18 @@ Local (aarch64 sandbox, zig/clang 22, real SQLite; real PostgreSQL 17 + Redis; u
 130/0 (also under UBSan: clean), `test_ui_plan_w06` 320/0, `test_ui_router` 386/0, `test_ui_plan_w04` 132/0,
 `test_ui_i18n` 4555/0, `test_online_link_lifetime` 15/0, `test_e2e_sync_emit` 9 steps / 0 failures (63 checks), server
 `test_w06_plan_schema` 7/7, `contract_delta.py` OK. Full local ctest 140/141 (`test_file` fails identically on the
-unmodified baseline: sandbox filesystem). CI (Windows MSVC, Linux ASan, server-ci, contracts-v1, phase03-e2e) on the
-pushed head: see the PR comment.
+unmodified baseline: sandbox filesystem). CI on the pushed heads (all attempt 1):
+
+| Workflow | Head | Run | Result |
+|---|---|---|---|
+| phase03-w06-plan (Windows x64 MSVC release + debug-asserts, 11 suites incl. real Win32 window + UIA) | `d57530f8` | 48958181805 | success (11/11; storage_emit 65/0, storage_batch 293/0) |
+| phase03-w06-plan | `4de7c2da` | 48954285928 | failure: 11/11 suites passed, stale count guard expected 8 (fixed in cp2) |
+| phase03-e2e (real PostgreSQL/Redis servers: e2e_backend 20 steps 173/0, e2e_ui 11 steps 74/0, **e2e_sync_emit 9 steps 63/0** against this head 1.2.0 + baseline 1.1.0) | `d57530f8` / `4de7c2da` | 48958181763 / 48954285941 | success / success |
+| phase03-win-e2e | `d57530f8` / `4de7c2da` | 48958181758 / 48954285938 | success / success |
+| phase03-cr002-linux (gcc native strict; gcc ASan+UBSan 172/173, `qa_dll` DLL-13 classified SANITIZER-DIAGNOSTIC as on the baseline, no sanitizer report; storage emit/batch/sync/outbox all pass) | `4de7c2da` | 48954285906 | success |
+| phase03-build (Windows) | `4de7c2da` | 48954285980 | success |
+| contracts-v1 (native_abi_test incl. P03 layout probes, gcc + mingw) | `d57530f8` push / PR | 48958181768 / 48958186063 | success / success |
+| server-ci | `d57530f8` | 48958186107 | success |
+
+phase03-build and phase03-cr002-linux are path-filtered and did not re-run for cp2 (workflow-file-only change); their
+`4de7c2da` evidence covers the identical source tree.

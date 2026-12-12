@@ -19,7 +19,7 @@ import argparse, hashlib, io, json, os, sys, urllib.error, urllib.parse, urllib.
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO_ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
 INVENTORY = os.path.join(HERE, "package-inventory.v1.json")
-RELEASES = os.path.join(HERE, "releases.v1.json")
+RELEASES = os.environ.get("BB_RELEASE_STORE") or os.path.join(HERE, "releases.v1.json")
 REPO = os.environ.get("GITHUB_REPOSITORY", "hassan-anari/Blueberry")
 API = f"https://api.github.com/repos/{REPO}"
 WEIGHT_EXT = (".onnx", ".safetensors", ".bin", ".pt", ".gguf", ".tzf", ".ort")
@@ -37,6 +37,12 @@ EXTRA = [
                  "fake/packages.json", "fake/SHA256SUMS.txt"],
      "note": "TEST IDENTITIES, never for use: the 0.7.1-test.1 refusal identity and the fake runtime doubles (FAKE_SUMS) "
              "read by the Director reuse gate. Copied byte-for-byte from artifact 16429669848 (run 48598081727)."},
+    {"tag": "fixture/director-combined-index/v0.8.2", "id": "Director 0.8.2 combined-kit index", "version": "0.8.2",
+     "kind": "fixture", "source": ("16514246940", "director-combined-packages-0.8.2"),
+     "members": ["packages.json", "SHA256SUMS.txt"],
+     "note": "The combined index (packages.json) and its SHA256SUMS.txt from the designated Director 0.8.2 producing run "
+             "48769611455 (artifact 16514246940), byte-identical. The package bytes they list are in the pkg/bb.director/v0.8.2, "
+             "pkg/bb.materials.core/v1.0.1 and pkg/bb.assets.interior/v1.0.1 drafts."},
     {"tag": "evidence/semantic-fp32-measurement/run48616018911", "id": "Semantic FP32 measurement evidence",
      "version": "run48616018911", "kind": "evidence", "source": ("16437793813", None), "whole": "semantic-model-fp32.artifact-16437793813.zip",
      "note": "Text/JSON evidence of the only real Windows FP32 inference measurement (#105). The original artifact zip, "
@@ -168,7 +174,7 @@ def build_extra_assets(x, cache):
     else:
         z = zipfile.ZipFile(io.BytesIO(outer))
         for m in x["members"]:
-            assets[m.replace("/", "__")] = z.read(m)
+            assets[("index__" if m in ("packages.json", "SHA256SUMS.txt") else "") + m.replace("/", "__")] = z.read(m)
     prov = {"schema": "blueberry.package-release-provenance.v1", "item": x["id"], "kind": x["kind"], "note": x["note"],
             "transferred_from": {"artifact_id": int(aid), "artifact_sha256": sha(outer)},
             "files": [{"name": n, "sha256": sha(b), "bytes": len(b)} for n, b in sorted(assets.items())]}
@@ -210,7 +216,13 @@ def ensure_release(spec, existing, commitish):
 def upload_spec(spec, existing, commitish):
     r, how = ensure_release(spec, existing, commitish)
     st, assets = api("GET", f"/releases/{r['id']}/assets?per_page=100")
-    have = {a["name"]: a for a in (assets or [])}
+    have = {}
+    for x in (assets or []):
+        if x.get("state") != "uploaded":   # interrupted upload: no accepted bytes behind it; clear it and upload again
+            api("DELETE", f"/releases/assets/{x['id']}", ok=(204,))
+            print(f"  cleared incomplete upload {x['name']} (state {x.get('state')})")
+            continue
+        have[x["name"]] = x
     rec = {"tag": spec["tag"], "release_id": r["id"], "assets": {}}
     log = [f"{how:8} release {r['id']} {spec['tag']} (draft={r['draft']})"]
     for name in sorted(spec["assets"]):
@@ -223,7 +235,21 @@ def upload_spec(spec, existing, commitish):
             log.append(f"  present  {name} asset {a['id']} sha256 {sha(b)} (re-downloaded, identical)")
         else:
             url = f"https://uploads.github.com/repos/{REPO}/releases/{r['id']}/assets?name={urllib.parse.quote(name)}"
-            st, a = api("POST", url, b, ctype="application/octet-stream")
+            for attempt in range(4):
+                try:
+                    st, a = api("POST", url, b, ctype="application/octet-stream")
+                    break
+                except (urllib.error.URLError, ConnectionError, OSError) as ex:
+                    print(f"  retry {name} after {type(ex).__name__}")
+                    st, a = 0, None
+                    st2, cur = api("GET", f"/releases/{r['id']}/assets?per_page=100")
+                    for x in (cur or []):
+                        if x["name"] == name and x.get("state") != "uploaded":
+                            api("DELETE", f"/releases/assets/{x['id']}", ok=(204,))
+                        elif x["name"] == name:
+                            st, a = 201, x   # the upload completed server-side; verified by re-download below
+                    if st == 201:
+                        break
             if st != 201:
                 raise SystemExit(f"upload {name}: HTTP {st}")
             st, got = asset_bytes(a["id"])
@@ -261,6 +287,7 @@ def cmd_upload(a):
         if old and (old["release_id"] != rec["release_id"] or any(old["assets"].get(n, v) != v for n, v in rec["assets"].items())):
             raise SystemExit(f"FAIL {key}: recorded identity differs from the store; refusing to rewrite the record")
         store["releases"][key] = rec
+        json.dump(store, open(RELEASES, "w", encoding="utf-8"), indent=1, sort_keys=True)
     json.dump(store, open(RELEASES, "w", encoding="utf-8"), indent=1, sort_keys=True)
     print(f"UPLOAD OK: {len(specs)} draft releases verified; record {os.path.relpath(RELEASES, REPO_ROOT)}")
 
@@ -323,7 +350,8 @@ def cmd_access_check(a):
         st_b, b = asset_bytes(aid)
         in_list = rec["release_id"] in listed_ids
         if a.expect == "hidden":
-            ok = st_r == 404 and st_m == 404 and st_b == 404 and not in_list and st_t == 404
+            denied = (401, 403, 404)
+            ok = st_r in denied and st_m in denied and st_b in denied and not in_list and st_t in denied
         else:
             ok = st_r == 200 and st_m == 200 and st_b == 200 and in_list and b is not None and sha(b) == next(iter(rec["assets"].values()))["sha256"]
         fails += not ok

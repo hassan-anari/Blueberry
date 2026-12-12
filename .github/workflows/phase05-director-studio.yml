@@ -114,10 +114,43 @@ jobs:
           echo "bb.director $DIR_VERSION: mode=$mode canon_run='$CANON_RUN_ID' authorization='$ISSUANCE_AUTHORIZATION'"
           [ "$mode" = blocked ] && echo "::notice::bb.director $DIR_VERSION issuance NOT authorized (Issue #79): Windows producer/verification jobs skipped; Linux pre-verification only" || true
 
-  windows-engine:
-    name: Windows x64 - engine (0.6.0-config regression suite, combined 0.8.x producer, test identity, reused GPU runtime)
+  package-release-recovery:
+    name: Recover reused packages from the same-repository Draft Releases (D-ARC; GET only)
     needs: issuance-gate
     if: needs.issuance-gate.outputs.mode != 'blocked'
+    runs-on: ubuntu-24.04
+    continue-on-error: true   # the Actions-artifact recovery below remains the fallback until the release source is promoted
+    permissions:
+      contents: write   # GitHub serves draft-release assets only to callers with push access; this job performs GET requests only
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+      - name: Recover 0.8.2 + packs + combined index, GPU runtime 0.7.0 and test doubles by release asset id; verify every digest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eo pipefail
+          R="python3 packaging/distribution/release_store.py recover --files-only"
+          for p in bb.director@0.8.2 bb.materials.core@1.0.1 bb.assets.interior@1.0.1; do $R --package $p --dest relpkg/canon; done
+          $R --package fixture/director-combined-index/v0.8.2 --dest relpkg/canon --unflatten
+          mv relpkg/canon/index/* relpkg/canon/ && rmdir relpkg/canon/index
+          $R --package bb.director.gpu.r3d@0.7.0 --dest relpkg/rt/gpu
+          $R --package fixture/bb.director.gpu.r3d-test-doubles/r1 --dest relpkg/rt --unflatten
+          { echo "$CANON_SUMS"; echo "$PACK_CANONICAL_SUMS"; } | tr ';' '\n' | sed '/^$/d; s/ /  /' > canon.sums
+          echo "$RT_SUMS" | tr ';' '\n' | sed 's/ /  /' > rt.sums; echo "$FAKE_SUMS" | tr ';' '\n' | sed 's/ /  /' > fake.sums
+          (cd relpkg/canon && sha256sum -c ../../canon.sums && sha256sum -c SHA256SUMS.txt)
+          (cd relpkg/rt/gpu && sha256sum -c ../../../rt.sums && sha256sum -c SHA256SUMS.txt)
+          (cd relpkg/rt/fake && sha256sum -c ../../../fake.sums && sha256sum -c SHA256SUMS.txt)
+          echo "RELEASE SOURCE OK: canon, runtime 0.7.0 and doubles recovered from Draft Releases; no Actions artifact read"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        with:
+          name: director-release-recovered-packages   # run-scoped hand-off to the Windows job only (temporary)
+          path: relpkg/
+          retention-days: 1
+
+  windows-engine:
+    name: Windows x64 - engine (0.6.0-config regression suite, combined 0.8.x producer, test identity, reused GPU runtime)
+    needs: [issuance-gate, package-release-recovery]
+    if: always() && needs.issuance-gate.result == 'success' && needs.issuance-gate.outputs.mode != 'blocked'
     runs-on: windows-2025
     timeout-minutes: 60
     defaults:
@@ -220,8 +253,23 @@ jobs:
           echo "$PACK_CANONICAL_SUMS" | tr ';' '\n' | sed 's/ /  /' > evidence/pack_canonical_sums.txt
           (cd dist/canon && sha256sum -c ../../evidence/pack_canonical_sums.txt) | tee evidence/pack_identity_check.txt
           grep -E "bb.director-$DIR_VERSION" dist/canon/SHA256SUMS.txt | tee evidence/candidate_identity.txt
-      - name: Reuse the designated combined bytes (CANON_RUN_ID)
+      - name: Package source - Draft Release recovery (primary; verified in package-release-recovery)
+        id: relsrc
         if: env.CANON_RUN_ID != ''
+        continue-on-error: true
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
+        with:
+          name: director-release-recovered-packages
+          path: relpkg
+      - name: Stage the release-recovered combined bytes as dist/canon
+        id: relcanon
+        if: env.CANON_RUN_ID != '' && steps.relsrc.outcome == 'success'
+        run: |
+          set -eo pipefail
+          mkdir -p dist/canon evidence && cp relpkg/canon/* dist/canon/
+          echo "PACKAGE SOURCE: same-repository Draft Releases (packaging/distribution/releases.v1.json); CANON_RUN_ID $CANON_RUN_ID not downloaded" | tee evidence/package_source.txt
+      - name: Reuse the designated combined bytes (CANON_RUN_ID; fallback when the release source is unavailable)
+        if: env.CANON_RUN_ID != '' && steps.relcanon.outcome != 'success'
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
         with:
           name: director-combined-packages-${{ env.DIR_VERSION }}
@@ -249,7 +297,15 @@ jobs:
           ./buildt/dir_describe.exe evidence/engine_test.manifest.json
           python tools/director/package.py --engine-dll buildt/bb_director.dll --engine-manifest evidence/engine_test.manifest.json --packs engines/director/packs --version $TEST_VERSION --out dist/test \
             --source-sha $BB_SHA --packs-source-sha $PACK_SOURCE_SHA --task "$DIR_TASK TEST IDENTITY (not for use)" | tee -a evidence/packages.txt
-      - name: Recover the accepted GPU runtime 0.7.0 bytes by artifact id (T-1; kit 16514311812, never rebuilt) + test doubles from the Director bundle
+      - name: GPU runtime 0.7.0 + test doubles from the Draft Release source (primary)
+        id: relrt
+        if: steps.relsrc.outcome == 'success'
+        run: |
+          set -eo pipefail
+          mkdir -p rtsrc evidence && cp -r relpkg/rt/gpu relpkg/rt/fake rtsrc/
+          echo "T-1 RUNTIME SOURCE: Draft Release pkg/bb.director.gpu.r3d/v0.7.0 + fixture/bb.director.gpu.r3d-test-doubles/r1 (by asset id); no Actions artifact read" | tee evidence/rt_recovery.txt
+      - name: Recover the accepted GPU runtime 0.7.0 bytes by artifact id (T-1 fallback; kit 16514311812, never rebuilt) + test doubles from the Director bundle
+        if: steps.relrt.outcome != 'success'
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}

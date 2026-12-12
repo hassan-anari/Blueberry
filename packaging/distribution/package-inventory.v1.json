@@ -2,7 +2,7 @@
  "schema": "blueberry.package-inventory.v1",
  "task": "PH09-PKG-I01",
  "baseline": "phase03/integration @ 3c5b00eab3b6940042c1a04f34f2ec0f534a8bbb",
- "verified_at": "2026-12-12 (GitHub REST API; artifacts downloaded and every listed file digest recomputed)",
+ "verified_at": "2026-12-12 (GitHub REST API; artifacts downloaded and every listed file digest recomputed); PH09-PKG-I02 additions 2026-12-12 (T-1, T-2, T-3, D-EV)",
  "note": "Engineering identities only. No entry is production-signed, released or authorized for redistribution. Times are +03:30. A rebuilt package never substitutes for an entry here; a different byte sequence needs a new version.",
  "packages": [
   {
@@ -85,7 +85,40 @@
    "status": "VERIFIED-RECOVERABLE",
    "trust": "engineering TEST signature (test-director-ci); not production",
    "reproducible": "no (produced once; never re-emitted)",
-   "distribution": "not authorized (G11; production signing #80 R-1)"
+   "distribution": "not authorized (G11; production signing #80 R-1)",
+   "release_store": {
+    "kind": "same-repository GitHub Draft Release (never published; push access required)",
+    "tag": "pkg/bb.director/v0.8.2",
+    "release_id": 479332195,
+    "assets": {
+     "PROVENANCE.json": {
+      "asset_id": 869407123,
+      "sha256": "f7a44246e090184b504910635d2d7dddb7309b440a6a03a78e27bdd39453d1ee",
+      "bytes": 1825
+     },
+     "SHA256SUMS.txt": {
+      "asset_id": 869407271,
+      "sha256": "2b035b20033b73f275a404719e4daf750fadce0b51bfd5e4b6273aaf8ffa1e14",
+      "bytes": 370
+     },
+     "bb.director-0.8.2.manifest.json": {
+      "asset_id": 869407470,
+      "sha256": "53c2c2ddf5b15fec7ce1221537f952c61fe244904bcc84fd301e4af4ca9c30db",
+      "bytes": 1550
+     },
+     "bb.director-0.8.2.manifest.json.sig": {
+      "asset_id": 869407662,
+      "sha256": "60ae59979b3285fda9e2a3de25bf93865344402c0fc0307e3fab36d5763fe670",
+      "bytes": 189
+     },
+     "bb.director-0.8.2.zip": {
+      "asset_id": 869407856,
+      "sha256": "e2aec9903598e11a9b5a60f22cd11fb32e9c0b4bf63c73b4d54184d4fc4a9485",
+      "bytes": 350887
+     }
+    },
+    "verified": "2026-12-12 12:57 +0330 (upload + authenticated re-download; idempotent rerun 0 uploads)"
+   }
   },
   {
    "id": "bb.materials.core",
@@ -168,12 +201,57 @@
       "cpu/bb.materials.core-1.0.1.zip"
      ],
      "role": "copy (GPU run, expires first)"
+    },
+    {
+     "artifact_id": 16608567293,
+     "artifact_name": "ph09-director-preservation-bundle",
+     "artifact_sha256": "31248ed2f3a1f290bb5414424704fb907a2c4e9ce752a39ee348173d65102934",
+     "expires": "2027-03-12 12:26 +0330",
+     "run_id": 48954964663,
+     "path": [
+      "16429669848_director-gpu-packages.zip",
+      "cpu/bb.materials.core-1.0.1.zip"
+     ],
+     "role": "Director preservation bundle (copy)"
     }
    ],
    "status": "VERIFIED-RECOVERABLE",
    "trust": "engineering TEST signature (test-director-ci)",
    "reproducible": "yes (byte-for-byte from 0f17e0b3; checked by every Director run)",
-   "distribution": "CC0 content; package distribution not authorized until production signing (#80 R-1)"
+   "distribution": "CC0 content; package distribution not authorized until production signing (#80 R-1)",
+   "release_store": {
+    "kind": "same-repository GitHub Draft Release (never published; push access required)",
+    "tag": "pkg/bb.materials.core/v1.0.1",
+    "release_id": 479332383,
+    "assets": {
+     "PROVENANCE.json": {
+      "asset_id": 869408159,
+      "sha256": "bd4b9fa5f35273a2e19563b5653702fdaa5f08d493adaa0b49426970d1d662ae",
+      "bytes": 1608
+     },
+     "SHA256SUMS.txt": {
+      "asset_id": 869408316,
+      "sha256": "c44bf9889efccbff7be67a328816e76fbec2a2e0c07be8d0325abf5805541c84",
+      "bytes": 388
+     },
+     "bb.materials.core-1.0.1.manifest.json": {
+      "asset_id": 869408450,
+      "sha256": "796add12ca0a6136a53bc60af8a36d5a20a8df3bc172151f3c135ba33b5ba0fa",
+      "bytes": 6233
+     },
+     "bb.materials.core-1.0.1.manifest.json.sig": {
+      "asset_id": 869408606,
+      "sha256": "fb9d6d55229390251f374c9dcd086104114b9049f1039e962e183bf1da1d0ca7",
+      "bytes": 189
+     },
+     "bb.materials.core-1.0.1.zip": {
+      "asset_id": 869408725,
+      "sha256": "8f97d808b2f63b9c68c9900f95ec55cd9fa855cc238b8889badfa7a9a5543e4f",
+      "bytes": 1075071
+     }
+    },
+    "verified": "2026-12-12 12:57 +0330 (upload + authenticated re-download; idempotent rerun 0 uploads)"
+   }
   },
   {
    "id": "bb.assets.interior",
@@ -256,12 +334,57 @@
       "cpu/bb.assets.interior-1.0.1.zip"
      ],
      "role": "copy (GPU run, expires first)"
+    },
+    {
+     "artifact_id": 16608567293,
+     "artifact_name": "ph09-director-preservation-bundle",
+     "artifact_sha256": "31248ed2f3a1f290bb5414424704fb907a2c4e9ce752a39ee348173d65102934",
+     "expires": "2027-03-12 12:26 +0330",
+     "run_id": 48954964663,
+     "path": [
+      "16429669848_director-gpu-packages.zip",
+      "cpu/bb.assets.interior-1.0.1.zip"
+     ],
+     "role": "Director preservation bundle (copy)"
     }
    ],
    "status": "VERIFIED-RECOVERABLE",
    "trust": "engineering TEST signature (test-director-ci)",
    "reproducible": "yes (byte-for-byte from 0f17e0b3; checked by every Director run)",
-   "distribution": "CC0 content; package distribution not authorized until production signing (#80 R-1)"
+   "distribution": "CC0 content; package distribution not authorized until production signing (#80 R-1)",
+   "release_store": {
+    "kind": "same-repository GitHub Draft Release (never published; push access required)",
+    "tag": "pkg/bb.assets.interior/v1.0.1",
+    "release_id": 479332595,
+    "assets": {
+     "PROVENANCE.json": {
+      "asset_id": 869409006,
+      "sha256": "eeebd51fa7e6d9c4822662715a5e15404d740956a40b52613ef7b35aba0c16a3",
+      "bytes": 1701
+     },
+     "SHA256SUMS.txt": {
+      "asset_id": 869409147,
+      "sha256": "31b187c311d362cac2b03395e818892d33c8e56a81c494217364a83998b84197",
+      "bytes": 391
+     },
+     "bb.assets.interior-1.0.1.manifest.json": {
+      "asset_id": 869409344,
+      "sha256": "10c10a91168b69f717a17d77482f922af2b1b1112e116c1f791005ad4fb7640a",
+      "bytes": 6281
+     },
+     "bb.assets.interior-1.0.1.manifest.json.sig": {
+      "asset_id": 869409509,
+      "sha256": "ba0cf722554c133dcc1599e20568243800423091a439c1a0f724aef1b9025693",
+      "bytes": 189
+     },
+     "bb.assets.interior-1.0.1.zip": {
+      "asset_id": 869409660,
+      "sha256": "37ef1d9c0dfdf04ff25a0de96f523f3b9dba14e864dc00550f2cc40a7473f12c",
+      "bytes": 1783487
+     }
+    },
+    "verified": "2026-12-12 12:57 +0330 (upload + authenticated re-download; idempotent rerun 0 uploads)"
+   }
   },
   {
    "id": "bb.director.gpu.r3d",
@@ -299,7 +422,7 @@
      "path": [
       "gpu/bb.director.gpu.r3d-0.7.0.zip"
      ],
-     "role": "primary (RT_RUN_ID, read by run-id)"
+     "role": "historical RT_RUN_ID artifact (evidence; no longer read by the gate after T-1)"
     },
     {
      "artifact_id": 16514311812,
@@ -310,7 +433,7 @@
      "path": [
       "bb.director.gpu.r3d-0.7.0.zip"
      ],
-     "role": "copy (engineering kit)"
+     "role": "T-1 recovery source of phase05-director-studio.yml (RT_KIT_ARTIFACT_ID, by artifact id)"
     },
     {
      "artifact_id": 16532929424,
@@ -322,12 +445,57 @@
       "bb.director.gpu.r3d-0.7.0.zip"
      ],
      "role": "copy (engineering kit, reuse run)"
+    },
+    {
+     "artifact_id": 16608567293,
+     "artifact_name": "ph09-director-preservation-bundle",
+     "artifact_sha256": "31248ed2f3a1f290bb5414424704fb907a2c4e9ce752a39ee348173d65102934",
+     "expires": "2027-03-12 12:26 +0330",
+     "run_id": 48954964663,
+     "path": [
+      "16429669848_director-gpu-packages.zip",
+      "gpu/bb.director.gpu.r3d-0.7.0.zip"
+     ],
+     "role": "Director preservation bundle (T-3; also source of the 0.7.1-test.1 / fake doubles)"
     }
    ],
-   "status": "VERIFIED-RECOVERABLE (primary expires 2027-01-09; workflow reads it by run-id)",
+   "status": "VERIFIED-RECOVERABLE (T-1: gate recovers by artifact id from kit 16514311812; preserved copy in bundle 16608567293)",
    "trust": "engineering TEST signature (test-director-ci)",
    "reproducible": "no (never rebuilt)",
-   "distribution": "not authorized (#80 R-1, G11)"
+   "distribution": "not authorized (#80 R-1, G11)",
+   "release_store": {
+    "kind": "same-repository GitHub Draft Release (never published; push access required)",
+    "tag": "pkg/bb.director.gpu.r3d/v0.7.0",
+    "release_id": 479332800,
+    "assets": {
+     "PROVENANCE.json": {
+      "asset_id": 869409969,
+      "sha256": "5adb6f332d6a78411c7e0b71a77588bfd7791df7974d6a45f11fef9867baf216",
+      "bytes": 1708
+     },
+     "SHA256SUMS.txt": {
+      "asset_id": 869410146,
+      "sha256": "11a366a880bd986a5443e31a029514b80fb9d83b8f641e603a50d60c17c491f6",
+      "bytes": 394
+     },
+     "bb.director.gpu.r3d-0.7.0.manifest.json": {
+      "asset_id": 869410290,
+      "sha256": "f6de234c45c902b5e53f589a6cb65fdbafe2d39c38b3c6069f10503671af82db",
+      "bytes": 1557
+     },
+     "bb.director.gpu.r3d-0.7.0.manifest.json.sig": {
+      "asset_id": 869410450,
+      "sha256": "7902e4b8e04aca0c6c73015a00bc1192b1613cbae9712e007204e0fe225b44f8",
+      "bytes": 189
+     },
+     "bb.director.gpu.r3d-0.7.0.zip": {
+      "asset_id": 869410596,
+      "sha256": "12d4c0a49ff901261af81dd147184a7d7acba899aedb1c57682bf24b51a6e10b",
+      "bytes": 1821125
+     }
+    },
+    "verified": "2026-12-12 12:57 +0330 (upload + authenticated re-download; idempotent rerun 0 uploads)"
+   }
   },
   {
    "id": "bb.director",
@@ -371,7 +539,40 @@
    "status": "VERIFIED-RECOVERABLE (negative-control identity; never installable under 1.6.0)",
    "trust": "engineering TEST signature",
    "reproducible": "no",
-   "distribution": "never (superseded)"
+   "distribution": "never (superseded)",
+   "release_store": {
+    "kind": "same-repository GitHub Draft Release (never published; push access required)",
+    "tag": "pkg/bb.director/v0.8.1",
+    "release_id": 479332990,
+    "assets": {
+     "PROVENANCE.json": {
+      "asset_id": 869410875,
+      "sha256": "c4faa563b544a70b439d99522059f43b0bd1da7284a99e48d08d6fa03a453529",
+      "bytes": 1644
+     },
+     "SHA256SUMS.txt": {
+      "asset_id": 869411010,
+      "sha256": "f02779f3bf45cbfee885736c2b91ca00a8ccf3dbb3e8363737c0f7c439a8c4bd",
+      "bytes": 370
+     },
+     "bb.director-0.8.1.manifest.json": {
+      "asset_id": 869411105,
+      "sha256": "e96dc1e2c55f0b652fc0cfdde276fe76627ce446958611aa84b1d5fc638367ba",
+      "bytes": 1548
+     },
+     "bb.director-0.8.1.manifest.json.sig": {
+      "asset_id": 869411233,
+      "sha256": "7b4a9df5718ae1ccea7480a5fed9a96adf7b8ed319663df72493338343e79a73",
+      "bytes": 189
+     },
+     "bb.director-0.8.1.zip": {
+      "asset_id": 869411359,
+      "sha256": "0554be4d5e70803d5c246f1a5ecf12be47fd984870c9161649a89c7772ce2d28",
+      "bytes": 350833
+     }
+    },
+    "verified": "2026-12-12 12:57 +0330 (upload + authenticated re-download; idempotent rerun 0 uploads)"
+   }
   },
   {
    "id": "runtime.ffmpeg-min",
@@ -410,7 +611,7 @@
       "16423014801_ph06-gh02-media-packages-win64.zip",
       "packages/runtime.ffmpeg-min/runtime.ffmpeg-min-8.1.4-bb.4.zip"
      ],
-     "role": "preservation bundle (inner 16423014801; NOT pinned in bundle.json)"
+     "role": "preservation bundle (inner 16423014801; pinned in bundle.json (16423014801 by PR #125, 16431669912 by PH09-PKG-I02 T-2))"
     },
     {
      "artifact_id": 16438076294,
@@ -450,7 +651,40 @@
    "status": "VERIFIED-RECOVERABLE",
    "trust": "engineering TEST signature (test-g-media-native)",
    "reproducible": "yes (reissue_media.py from the accepted bb.3 DLL bytes; guarded)",
-   "distribution": "not authorized (LGPL written offer/source mirror, codec patents, #80 R-1)"
+   "distribution": "not authorized (LGPL written offer/source mirror, codec patents, #80 R-1)",
+   "release_store": {
+    "kind": "same-repository GitHub Draft Release (never published; push access required)",
+    "tag": "pkg/runtime.ffmpeg-min/v8.1.4-bb.4",
+    "release_id": 479333186,
+    "assets": {
+     "PROVENANCE.json": {
+      "asset_id": 869411591,
+      "sha256": "9fc3d68ca6d955d264e0055d229555d8c16b8096d295f3a828ed6484c3975bfb",
+      "bytes": 1690
+     },
+     "SHA256SUMS.txt": {
+      "asset_id": 869411754,
+      "sha256": "99a5d874a10093994704ae694dca8fc0c45863b10d08565c8f131a34fe0064ed",
+      "bytes": 406
+     },
+     "runtime.ffmpeg-min-8.1.4-bb.4.manifest.json": {
+      "asset_id": 869411940,
+      "sha256": "9d9eb3eef6bc64d22f837c86892b0b533f24563734ba0908f5badf251eac816f",
+      "bytes": 4795
+     },
+     "runtime.ffmpeg-min-8.1.4-bb.4.manifest.json.sig": {
+      "asset_id": 869415094,
+      "sha256": "522bc7ed0d7c77d9ee03214bc9a155cd5d3274ddfd86ab715aa0ab8576799839",
+      "bytes": 192
+     },
+     "runtime.ffmpeg-min-8.1.4-bb.4.zip": {
+      "asset_id": 869415203,
+      "sha256": "6921126d7b7661fc7f3e318ce9a6fd3ff2e453e59c6bd03303cd5e8316893b50",
+      "bytes": 7916959
+     }
+    },
+    "verified": "2026-12-12 12:57 +0330 (upload + authenticated re-download; idempotent rerun 0 uploads)"
+   }
   },
   {
    "id": "module.media",
@@ -494,7 +728,7 @@
       "16423014801_ph06-gh02-media-packages-win64.zip",
       "packages/module.media/module.media-1.1.1.zip"
      ],
-     "role": "preservation bundle (inner 16423014801; NOT pinned in bundle.json)"
+     "role": "preservation bundle (inner 16423014801; pinned in bundle.json (16423014801 by PR #125, 16431669912 by PH09-PKG-I02 T-2))"
     },
     {
      "artifact_id": 16438076294,
@@ -523,7 +757,40 @@
    "status": "VERIFIED-RECOVERABLE",
    "trust": "engineering TEST signature",
    "reproducible": "yes (no PE timestamp; guarded)",
-   "distribution": "not authorized (first-party licence PH02-DEC-007, #80 R-1)"
+   "distribution": "not authorized (first-party licence PH02-DEC-007, #80 R-1)",
+   "release_store": {
+    "kind": "same-repository GitHub Draft Release (never published; push access required)",
+    "tag": "pkg/module.media/v1.1.1",
+    "release_id": 479333955,
+    "assets": {
+     "PROVENANCE.json": {
+      "asset_id": 869415529,
+      "sha256": "a4cb4840f5dc66bf48445d3bda20b6c52b1fbe2b174db4db0623744c4161e97b",
+      "bytes": 1821
+     },
+     "SHA256SUMS.txt": {
+      "asset_id": 869415675,
+      "sha256": "1bd703fa45a2c0acb9e27b7b9a1a417066ee2febe042c12e4413bfb801f472f2",
+      "bytes": 373
+     },
+     "module.media-1.1.1.manifest.json": {
+      "asset_id": 869415804,
+      "sha256": "589837560a54d20443ad09f4d2d4350a8ed37907cafd35949ea2bb628e0ccd18",
+      "bytes": 2013
+     },
+     "module.media-1.1.1.manifest.json.sig": {
+      "asset_id": 869415949,
+      "sha256": "62d72ce3e2ceb62ad12048a89d562c81decb7136abe471d3d71b1070b613d603",
+      "bytes": 192
+     },
+     "module.media-1.1.1.zip": {
+      "asset_id": 869416076,
+      "sha256": "3da78ea4d0b25781c249e17da4a8cb03fd9a2bca0fe835fb807753dfff3c5ff4",
+      "bytes": 48395
+     }
+    },
+    "verified": "2026-12-12 12:57 +0330 (upload + authenticated re-download; idempotent rerun 0 uploads)"
+   }
   },
   {
    "id": "runtime.ffmpeg-min",
@@ -579,7 +846,40 @@
    "status": "VERIFIED-RECOVERABLE (superseded; byte source only)",
    "trust": "engineering TEST signature",
    "reproducible": "the FFmpeg build is pinned; byte reproduction not claimed",
-   "distribution": "never (superseded by bb.4)"
+   "distribution": "never (superseded by bb.4)",
+   "release_store": {
+    "kind": "same-repository GitHub Draft Release (never published; push access required)",
+    "tag": "pkg/runtime.ffmpeg-min/v8.1.4-bb.3",
+    "release_id": 479334109,
+    "assets": {
+     "PROVENANCE.json": {
+      "asset_id": 869416377,
+      "sha256": "8239db2d0a701ecb94ac618cc2271636de5841365f16fb402140ad91296a84a3",
+      "bytes": 1660
+     },
+     "SHA256SUMS.txt": {
+      "asset_id": 869416535,
+      "sha256": "b3f601ca5022f5e31762e008502056586cb60af19668c83995bd02357fab8248",
+      "bytes": 406
+     },
+     "runtime.ffmpeg-min-8.1.4-bb.3.manifest.json": {
+      "asset_id": 869416681,
+      "sha256": "50bfd312c838aa065e5a92f89cded890ec8ed537bdee50097918339fb328c910",
+      "bytes": 4655
+     },
+     "runtime.ffmpeg-min-8.1.4-bb.3.manifest.json.sig": {
+      "asset_id": 869416819,
+      "sha256": "56f5eaca3879724b04108b9139c969853d138f7df9c15541262168b200671dec",
+      "bytes": 192
+     },
+     "runtime.ffmpeg-min-8.1.4-bb.3.zip": {
+      "asset_id": 869416970,
+      "sha256": "0dd81119bffc828a67d2ce695e1b5c9bb8ba08bd7347b5dbdf8c1b5477bc8eb1",
+      "bytes": 7915901
+     }
+    },
+    "verified": "2026-12-12 12:57 +0330 (upload + authenticated re-download; idempotent rerun 0 uploads)"
+   }
   },
   {
    "id": "module.asr",
@@ -652,7 +952,40 @@
    "status": "VERIFIED-RECOVERABLE",
    "trust": "engineering TEST signature (test-h-asr-native)",
    "reproducible": "NO (link timestamp + PDB GUID): preserve, never rebuild",
-   "distribution": "not authorized (GPL-3.0 source offer, Core boundary decision G11/L-01, static MSVC CRT terms, #80 R-1)"
+   "distribution": "not authorized (GPL-3.0 source offer, Core boundary decision G11/L-01, static MSVC CRT terms, #80 R-1)",
+   "release_store": {
+    "kind": "same-repository GitHub Draft Release (never published; push access required)",
+    "tag": "pkg/module.asr/v1.1.0",
+    "release_id": 479334286,
+    "assets": {
+     "PROVENANCE.json": {
+      "asset_id": 869417403,
+      "sha256": "311d2c6274341976ca02d04f593105b505bff451aec0ef3f391e888cae6519ae",
+      "bytes": 1746
+     },
+     "SHA256SUMS.txt": {
+      "asset_id": 869417550,
+      "sha256": "e1844dba958e6cb828c5cc54a4f08eb5815106ae7764583f63464287313b5120",
+      "bytes": 367
+     },
+     "module.asr-1.1.0.manifest.json": {
+      "asset_id": 869417687,
+      "sha256": "6459b72e6aa3d62d704e4f63a85821885382115bc96b131fd6f9931559a7020e",
+      "bytes": 1618
+     },
+     "module.asr-1.1.0.manifest.json.sig": {
+      "asset_id": 869417824,
+      "sha256": "92e9cc244e16c39988c702596887aa421ef9de55cdeb76581e185c5a988f6c7d",
+      "bytes": 189
+     },
+     "module.asr-1.1.0.zip": {
+      "asset_id": 869417954,
+      "sha256": "a06bbf07dedc8f18f552d22edfd145a6b94d4f546e88efbee9d236129f5e21af",
+      "bytes": 849195
+     }
+    },
+    "verified": "2026-12-12 12:57 +0330 (upload + authenticated re-download; idempotent rerun 0 uploads)"
+   }
   },
   {
    "id": "bb.asr.fa.shenava-rizeh-v1.5",
@@ -824,6 +1157,39 @@
     "name": "bb_subtitle.dll",
     "sha256": "05a79857dc848f5dd7af2358e50ebe8d98da14d1cec2ede52e772692ebc3afc3",
     "bytes": 2918816
+   },
+   "release_store": {
+    "kind": "same-repository GitHub Draft Release (never published; push access required)",
+    "tag": "pkg/bb.subtitle/v1.1.0",
+    "release_id": 479334467,
+    "assets": {
+     "PROVENANCE.json": {
+      "asset_id": 869418310,
+      "sha256": "c7fe6eb2872fb5aee6f2d186feaf5c55abd1d4d935e3dae28a3d12266aa42c73",
+      "bytes": 1880
+     },
+     "SHA256SUMS.txt": {
+      "asset_id": 869418505,
+      "sha256": "c9f10ff3fc16055a21cc6e24c2d6dafa66e2f977ff10cfeb4ee4769144245e4c",
+      "bytes": 370
+     },
+     "bb.subtitle-1.1.0.manifest.json": {
+      "asset_id": 869418645,
+      "sha256": "d30b47065721ad31a2bf21c74aa9eb5aea2961966918a2f2ecd566229440317b",
+      "bytes": 2488
+     },
+     "bb.subtitle-1.1.0.manifest.json.sig": {
+      "asset_id": 869418785,
+      "sha256": "709c0cc8543c6eb05c4fd7c57726af3f0b4b79101c58e97cbd015e2fe16c2f00",
+      "bytes": 190
+     },
+     "bb.subtitle-1.1.0.zip": {
+      "asset_id": 869418919,
+      "sha256": "ac5dd6362a06e67d1817166875076365976fe56e05cfaaf6e01e03bb2fe710c9",
+      "bytes": 1212844
+     }
+    },
+    "verified": "2026-12-12 12:57 +0330 (upload + authenticated re-download; idempotent rerun 0 uploads)"
    }
   },
   {
@@ -880,7 +1246,40 @@
    "status": "VERIFIED-RECOVERABLE",
    "trust": "engineering TEST signature (test-bb-subtitle-ci)",
    "reproducible": "no for bb.subtitle (source SHA embedded; RS-2); data packs not claimed",
-   "distribution": "OFL permits bundling; package distribution waits on #80 R-1"
+   "distribution": "OFL permits bundling; package distribution waits on #80 R-1",
+   "release_store": {
+    "kind": "same-repository GitHub Draft Release (never published; push access required)",
+    "tag": "pkg/font.base/v1.0.0",
+    "release_id": 479334674,
+    "assets": {
+     "PROVENANCE.json": {
+      "asset_id": 869419246,
+      "sha256": "853fb7c03909c1b89d2bbae58685fecdc2d3fd3003ddaf994bd02ed0360ff2f5",
+      "bytes": 1621
+     },
+     "SHA256SUMS.txt": {
+      "asset_id": 869419371,
+      "sha256": "e19097ce39f5bf36955b2910bc2b11e0155b0f7518399fbaa1edce7d695c8156",
+      "bytes": 364
+     },
+     "font.base-1.0.0.manifest.json": {
+      "asset_id": 869419495,
+      "sha256": "0993ecd5567fa1cab7ec78bba1690c9bad04d50473466776f3652acd547c9ff3",
+      "bytes": 2526
+     },
+     "font.base-1.0.0.manifest.json.sig": {
+      "asset_id": 869419618,
+      "sha256": "d5e4db92eb58676e02d0f97cb1544cd79acfdada59411b0d7b384b7ebf9a747a",
+      "bytes": 190
+     },
+     "font.base-1.0.0.zip": {
+      "asset_id": 869419761,
+      "sha256": "6a8db242ca1a9163263ace6a044e36a44bef5c949b41e825391012696b2faa61",
+      "bytes": 2313891
+     }
+    },
+    "verified": "2026-12-12 12:57 +0330 (upload + authenticated re-download; idempotent rerun 0 uploads)"
+   }
   },
   {
    "id": "bb.tpl.core",
@@ -936,7 +1335,40 @@
    "status": "VERIFIED-RECOVERABLE",
    "trust": "engineering TEST signature (test-bb-subtitle-ci)",
    "reproducible": "no for bb.subtitle (source SHA embedded; RS-2); data packs not claimed",
-   "distribution": "first-party licence pending (PH02-DEC-007)"
+   "distribution": "first-party licence pending (PH02-DEC-007)",
+   "release_store": {
+    "kind": "same-repository GitHub Draft Release (never published; push access required)",
+    "tag": "pkg/bb.tpl.core/v1.0.0",
+    "release_id": 479334847,
+    "assets": {
+     "PROVENANCE.json": {
+      "asset_id": 869420035,
+      "sha256": "12bb16270b960c7dc3e56a485b309e7b1c2b62697c7ceff04fc4df96df47b59c",
+      "bytes": 1674
+     },
+     "SHA256SUMS.txt": {
+      "asset_id": 869420196,
+      "sha256": "bf33c5468677e0a1280b89676974994ba40227afb0c37a4ffe200e67788e40a9",
+      "bytes": 370
+     },
+     "bb.tpl.core-1.0.0.manifest.json": {
+      "asset_id": 869420342,
+      "sha256": "e3a06a25001244317918fef3344483004ac248ba2c92d48fdd878f2cf204fcc3",
+      "bytes": 2948
+     },
+     "bb.tpl.core-1.0.0.manifest.json.sig": {
+      "asset_id": 869420480,
+      "sha256": "4ce404d2a90ba6fd82495b00d3b532964308670243113497c403c011f04a4a94",
+      "bytes": 190
+     },
+     "bb.tpl.core-1.0.0.zip": {
+      "asset_id": 869420646,
+      "sha256": "e34e7d08c07fb177e8ade83a1ed1ca55b8c1879d64eb1016a4407e39c3995fc4",
+      "bytes": 19449
+     }
+    },
+    "verified": "2026-12-12 12:57 +0330 (upload + authenticated re-download; idempotent rerun 0 uploads)"
+   }
   },
   {
    "group": "Semantic FP32 (conditional, #105)",
@@ -1042,5 +1474,41 @@
    "reproducible": "no (MinGW rebuilds differ)",
    "distribution": "NOT authorized"
   }
- ]
+ ],
+ "evidence_preservation": [
+  {
+   "evidence": "Semantic FP32 Windows measurement (text/JSON, 24 files)",
+   "original_artifact_id": 16437793813,
+   "original_sha256": "a18d7f4c19fc1491d46ac3807051b582570107984e2d9b84d2646aca8c794a12",
+   "original_expires": "2027-01-09 22:05 +0330",
+   "preserved_artifact_id": 16608995959,
+   "preserved_name": "ph09-engineering-evidence-semantic-fp32-run48616018911",
+   "preserved_sha256": "b2a4869faa207381f5a765a99561974b26a688186049211c101cc01fe8354b65",
+   "preserved_expires": "2027-03-12 12:26 +0330",
+   "run_id": 48954964663,
+   "pin": "packaging/distribution/recovery/semantic-fp32-evidence.json"
+  }
+ ],
+ "release_store": {
+  "record": "packaging/distribution/releases.v1.json",
+  "decision": "OWNER_DECISIONS.md D-ARC (2026-12-12)",
+  "non_package_drafts": {
+   "evidence/semantic-fp32-measurement/run48616018911": {
+    "tag": "evidence/semantic-fp32-measurement/run48616018911",
+    "release_id": 479335503
+   },
+   "fixture/bb.director.gpu.r3d-test-doubles/r1": {
+    "tag": "fixture/bb.director.gpu.r3d-test-doubles/r1",
+    "release_id": 479335015
+   },
+   "fixture/director-combined-index/v0.8.2": {
+    "tag": "fixture/director-combined-index/v0.8.2",
+    "release_id": 479335728
+   },
+   "probe/ph09-pkg-i02-access@r1": {
+    "tag": "probe/ph09-pkg-i02-access/r1",
+    "release_id": 479328448
+   }
+  }
+ }
 }

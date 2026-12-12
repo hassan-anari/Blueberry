@@ -46,3 +46,76 @@ jobs:
           name: ph09-evidence-release-access-push
           path: access_push.txt
           retention-days: 90
+  release-recovery-drill:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write   # draft assets are readable only with push access; this job only performs GET requests
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+      - name: Every draft is still a plain draft and every asset re-downloads to its recorded digest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eo pipefail
+          mkdir -p ev
+          python3 packaging/distribution/release_store.py verify-all | tee ev/verify_all.txt
+      - name: "Media drill from Draft Releases only (no Actions artifact): recover issued packages, check_issued, refusals"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eo pipefail
+          for p in runtime.ffmpeg-min@8.1.4-bb.4 runtime.ffmpeg-min@8.1.4-bb.3 module.media@1.1.1 module.asr@1.1.0; do
+            python3 packaging/distribution/release_store.py recover --package "$p" --dest "rel/${p%@*}-${p#*@}" --files-only | tee -a ev/media_release_recovery.txt
+          done
+          python3 integrations/media_asr/packaging/check_issued.py --pins integrations/media_asr/tests/pins.json --dist rel --out ev/check_issued.json | tee ev/check_issued.txt
+          grep -q " 0 refused" ev/check_issued.txt
+          # tampered package bytes must be refused by the issuance guard
+          cp -r rel tam && python3 -c "p='tam/module.media-1.1.1/module.media-1.1.1.zip';b=bytearray(open(p,'rb').read());b[-30]^=1;open(p,'wb').write(b)"
+          if python3 integrations/media_asr/packaging/check_issued.py --pins integrations/media_asr/tests/pins.json --dist tam > ev/tampered.txt 2>&1; then echo "tampered copy ACCEPTED"; exit 1; fi
+          echo "tampered module.media 1.1.1 copy REFUSED" | tee -a ev/media_release_recovery.txt
+          # a wrong digest in the release record must stop recovery before anything is written
+          python3 -c "import json;s=json.load(open('packaging/distribution/releases.v1.json'));a=s['releases']['module.media@1.1.1']['assets']['module.media-1.1.1.zip'];a['sha256']='0'*64;json.dump(s,open('wrong_store.json','w'))"
+          if BB_RELEASE_STORE=wrong_store.json python3 packaging/distribution/release_store.py recover --package module.media@1.1.1 --dest wrong > ev/wrong_pin.txt 2>&1; then echo "wrong pin ACCEPTED"; exit 1; fi
+          echo "wrong release-record digest REFUSED" | tee -a ev/media_release_recovery.txt
+          echo "MEDIA RELEASE RECOVERY DRILL PASS" | tee -a ev/media_release_recovery.txt
+      - name: "Director drill from Draft Releases only: 0.8.2 + packs + combined index, GPU 0.7.0, test doubles, 0.8.1 control"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eo pipefail
+          R="python3 packaging/distribution/release_store.py recover --files-only"
+          for p in bb.director@0.8.2 bb.materials.core@1.0.1 bb.assets.interior@1.0.1; do $R --package $p --dest canon; done
+          $R --package fixture/director-combined-index/v0.8.2 --dest canon --unflatten
+          mv canon/index/packages.json canon/index/SHA256SUMS.txt canon/ && (cd canon && sha256sum -c SHA256SUMS.txt) | tee ev/director_release_recovery.txt
+          $R --package bb.director.gpu.r3d@0.7.0 --dest rt/gpu
+          $R --package fixture/bb.director.gpu.r3d-test-doubles/r1 --dest rt --unflatten
+          (cd rt/gpu && sha256sum -c SHA256SUMS.txt) | tee -a ev/director_release_recovery.txt
+          (cd rt/fake && sha256sum -c SHA256SUMS.txt) | tee -a ev/director_release_recovery.txt
+          python3 - <<'PY' | tee -a ev/director_release_recovery.txt
+          import re, hashlib, os
+          wf = open(".github/workflows/phase05-director-studio.yml", encoding="utf-8").read()
+          def sums(key):
+              m = re.search(r"^\s+" + key + r":\s*\"?([^\"\n]+)", wf, re.M); return [e.split(" ") for e in m.group(1).split(";") if e.strip()]
+          n = 0
+          for key, d in (("RT_SUMS", "rt/gpu"), ("FAKE_SUMS", "rt/fake"), ("CANON_SUMS", "canon"), ("PACK_CANONICAL_SUMS", "canon")):
+              for h, f in sums(key):
+                  got = hashlib.sha256(open(os.path.join(d, f), "rb").read()).hexdigest()
+                  assert got == h, (key, f, got, h); n += 1
+              print(f"{key}: all entries match the release-recovered bytes")
+          print(f"DIRECTOR RELEASE RECOVERY OK ({n} workflow-pinned digests; no Actions artifact read)")
+          PY
+          $R --package bb.director@0.8.1 --dest control | tee -a ev/director_release_recovery.txt
+      - name: "FP32 measurement evidence from its Draft Release"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eo pipefail
+          python3 packaging/distribution/release_store.py recover --package evidence/semantic-fp32-measurement/run48616018911 --dest fp32 | tee ev/fp32_release_recovery.txt
+          sha256sum fp32/semantic-model-fp32.artifact-16437793813.zip | tee -a ev/fp32_release_recovery.txt
+          python3 -c "import zipfile;z=zipfile.ZipFile('fp32/semantic-model-fp32.artifact-16437793813.zip');print(len(z.namelist()),'members, text/json only:',all(n.endswith(('.txt','.json','.md','.csv','.log')) or n.endswith('/') for n in z.namelist()))" | tee -a ev/fp32_release_recovery.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: ph09-evidence-release-recovery-drill
+          path: ev/
+          retention-days: 90

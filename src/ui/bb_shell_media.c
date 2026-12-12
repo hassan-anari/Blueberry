@@ -1820,6 +1820,13 @@ void bb_media_selftest_before_build(bb_shell *sh) {   /* this frame has begun; t
         }
         layer = n && bb_overlay_open(sh) != BB_OV_NONE ? (a11y_under(t, idx, g_kb_rows) ? "jcl" : a11y_under(t, idx, g_kb_panel) ? "jc" : "") : "";
         if (n && !layer[0] && a11y_in_page(sh, n->rect)) layer = "cv";   /* I05 */
+        /* BB-UX03-INT02: a stop inside the shell sidebar's module list ("sidebar-nav" scroll) is "sv". Since UX03 the shell
+         * scrolls that list to reveal the keyboard focus (bb_shell.c), so its rectangle follows the list's scroll offset,
+         * which legitimately differs between Tab (revealed at the bottom) and Shift+Tab (revealed at the top), as for "cv" */
+        if (n && !layer[0] && g_prev_sview_ok) {
+            float cx = n->rect.x + n->rect.w * 0.5f, cy = n->rect.y + n->rect.h * 0.5f;
+            if (cx >= g_prev_sview.x && cx <= g_prev_sview.x + g_prev_sview.w && cy >= g_prev_sview.y && cy <= g_prev_sview.y + g_prev_sview.h) layer = "sv";
+        }
         if (g_prev_rows_ok && bb_overlay_open(sh) != BB_OV_NONE && (!strcmp(layer, "jc") || !strcmp(layer, "jcl")))
             snprintf(view, sizeof view, "%.1f,%.1f,%.1f,%.1f", g_prev_rows.x, g_prev_rows.y, g_prev_rows.w, g_prev_rows.h);
         else if (!strcmp(layer, "cv") && g_prev_cview_ok)   /* I05 K9: the content viewport the user saw */

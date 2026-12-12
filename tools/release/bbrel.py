@@ -116,6 +116,8 @@ def cmd_bundle(a):
     with open(os.path.join(bdir, "INSTALL.txt"), "w", newline="\r\n") as f:
         f.write(INSTALL_TXT.format(version=a.version, platform=a.platform, build=info["build_id"], source=info["source_sha"],
                                    label=m["label"], trust=trust))
+        if trust == "engineering-test-trust":
+            f.write(ACQUIRE_TXT)
     dzip = os.path.join(out, f"{name}-{'eng-testtrust' if trust == 'engineering-test-trust' else 'eng'}-setup.zip")
     det_zip(bdir, dzip, prefix=name + "/")
     print(json.dumps({"bundle_dir": bdir, "deliverable_zip": dzip, "deliverable_sha256": sha256_file(dzip),
@@ -144,6 +146,25 @@ Uninstall: Settings > Apps > Blueberry, or ... blueberry-setup.exe uninstall
 
 Optional modules (media, transcription, subtitles, semantic, Director/GPU, models, templates) are not included;
 Blueberry offers them on demand. Licences: payload\\licenses\\. Version: blueberry.exe --version / --build-info.
+"""
+
+
+# PH09-REL-INT02: the unified (test-trust) bundle names the owner acquisition procedure; it carries no package
+ACQUIRE_TXT = r"""
+ENGINEERING-UNIFIED TEST-TRUST: optional packages (owner-acquired, never bundled)
+  The accepted Director 0.8.2 (+ packs 1.0.1), Media (runtime.ffmpeg-min 8.1.4-bb.4, module.media 1.1.1), ASR
+  (module.asr 1.1.0) and Subtitle (bb.subtitle 1.1.0, bb.tpl.core 1.0.0, font.base 1.0.0) packages live only in the
+  repository's restricted Draft Releases (push access required). On your own machine, from a checkout of this build's
+  source SHA, with your own GitHub CLI login:
+    $env:GH_TOKEN = gh auth token
+    python tools\release\acquire_installer_packages.py --dest <a folder outside %LOCALAPPDATA%\Programs\Blueberry
+                                                                 and %LOCALAPPDATA%\Blueberry>
+  Every file is verified (release record, canonical inventory, gate pins, TEST signatures); a mismatch writes nothing.
+  Start Blueberry with <dest>\start-blueberry-engineering.cmd, then:
+    Director Studio -> Install engineering packages; Subtitle Studio -> Install engineering packages;
+    Packages -> import engineering\media\packages\runtime.ffmpeg-min, engineering\media\packages\module.media,
+                engineering\asr\module.asr
+  No credential is stored in Blueberry or in this bundle. No transcription model is included (G11).
 """
 
 

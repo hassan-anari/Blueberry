@@ -1,0 +1,24 @@
+{
+ "model_package_rebuild_identical": true,
+ "runtime_package_payload": {
+  "archive_bytes": 8554616,
+  "archive_sha256": "84a0486d2b239e28111394813871455241d190b8a821221cbf28c951b1e53d03",
+  "installed_bytes": 24441902,
+  "files": {
+   "bin/bbss_ort.dll": {
+    "bytes": 32302,
+    "sha256": "e9cb84dfb9b87b8e5b4b65e82f381f7c85a5450914c2e466de014ee0e5f2b3ca"
+   },
+   "bin/bb_onnxruntime_mt.dll": {
+    "bytes": 24409600,
+    "sha256": "5ce3f3fa46c48c85e15158d8282ebe3af1e0281a66e0f3f643cac62c925f3794"
+   }
+  },
+  "rebuild_identical": true,
+  "note": "engineering payload archive (deterministic zip, same layout as the svcprobe runtime package files); manifest + signature add < 4 KiB"
+ },
+ "download_bytes_total": 609124781,
+ "installed_bytes_total": 674916008,
+ "verdict_I1": "PASS"
+}
+model package {'archive_bytes': 600570165, 'installed_bytes': 650474106, 'manifest_sha256': '876162169730d9766651dde0eee9f6916a1fe42b2f0f37455b7709dc09807414', 'archive_sha256': 'b33d6ccd0b9c65018fe85839b014d294a9e03965d22a153714e00b47f109af12'}

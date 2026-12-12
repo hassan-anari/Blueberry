@@ -114,45 +114,16 @@ jobs:
           echo "bb.director $DIR_VERSION: mode=$mode canon_run='$CANON_RUN_ID' authorization='$ISSUANCE_AUTHORIZATION'"
           [ "$mode" = blocked ] && echo "::notice::bb.director $DIR_VERSION issuance NOT authorized (Issue #79): Windows producer/verification jobs skipped; Linux pre-verification only" || true
 
-  package-release-recovery:
-    name: Recover reused packages from the same-repository Draft Releases (D-ARC; GET only)
-    needs: issuance-gate
-    if: needs.issuance-gate.outputs.mode != 'blocked'
-    runs-on: ubuntu-24.04
-    continue-on-error: true   # the Actions-artifact recovery below remains the fallback until the release source is promoted
-    permissions:
-      contents: write   # GitHub serves draft-release assets only to callers with push access; this job performs GET requests only
-    steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
-      - name: Recover 0.8.2 + packs + combined index, GPU runtime 0.7.0 and test doubles by release asset id; verify every digest
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -eo pipefail
-          R="python3 packaging/distribution/release_store.py recover --files-only"
-          for p in bb.director@0.8.2 bb.materials.core@1.0.1 bb.assets.interior@1.0.1; do $R --package $p --dest relpkg/canon; done
-          $R --package fixture/director-combined-index/v0.8.2 --dest relpkg/canon --unflatten
-          mv relpkg/canon/index/* relpkg/canon/ && rmdir relpkg/canon/index
-          $R --package bb.director.gpu.r3d@0.7.0 --dest relpkg/rt/gpu
-          $R --package fixture/bb.director.gpu.r3d-test-doubles/r1 --dest relpkg/rt --unflatten
-          { echo "$CANON_SUMS"; echo "$PACK_CANONICAL_SUMS"; } | tr ';' '\n' | sed '/^$/d; s/ /  /' > canon.sums
-          echo "$RT_SUMS" | tr ';' '\n' | sed 's/ /  /' > rt.sums; echo "$FAKE_SUMS" | tr ';' '\n' | sed 's/ /  /' > fake.sums
-          (cd relpkg/canon && sha256sum -c ../../canon.sums && sha256sum -c SHA256SUMS.txt)
-          (cd relpkg/rt/gpu && sha256sum -c ../../../rt.sums && sha256sum -c SHA256SUMS.txt)
-          (cd relpkg/rt/fake && sha256sum -c ../../../fake.sums && sha256sum -c SHA256SUMS.txt)
-          echo "RELEASE SOURCE OK: canon, runtime 0.7.0 and doubles recovered from Draft Releases; no Actions artifact read"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
-        with:
-          name: director-release-recovered-packages   # run-scoped hand-off to the Windows job only (temporary)
-          path: relpkg/
-          retention-days: 1
-
   windows-engine:
     name: Windows x64 - engine (0.6.0-config regression suite, combined 0.8.x producer, test identity, reused GPU runtime)
-    needs: [issuance-gate, package-release-recovery]
-    if: always() && needs.issuance-gate.result == 'success' && needs.issuance-gate.outputs.mode != 'blocked'
+    needs: issuance-gate
+    if: needs.issuance-gate.outputs.mode != 'blocked'
     runs-on: windows-2025
     timeout-minutes: 60
+    permissions:
+      contents: write   # PH09-PKG-I03: GitHub serves Draft Release assets only to push access; used by ONE GET-only step
+      actions: read
+      statuses: write
     defaults:
       run:
         shell: msys2 {0}
@@ -164,6 +135,15 @@ jobs:
         with:
           ref: ${{ inputs.ref || github.sha }}
           fetch-depth: 1
+          persist-credentials: false   # PH09-PKG-I03: no token in .git/config for the code under test
+      - name: Trusted release tooling (the workflow's own commit, never the code under test)
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          ref: ${{ github.sha }}
+          path: _trusted
+          fetch-depth: 1
+          persist-credentials: false
+          sparse-checkout: packaging/distribution
       - name: Source SHA
         shell: pwsh
         run: |
@@ -253,21 +233,24 @@ jobs:
           echo "$PACK_CANONICAL_SUMS" | tr ';' '\n' | sed 's/ /  /' > evidence/pack_canonical_sums.txt
           (cd dist/canon && sha256sum -c ../../evidence/pack_canonical_sums.txt) | tee evidence/pack_identity_check.txt
           grep -E "bb.director-$DIR_VERSION" dist/canon/SHA256SUMS.txt | tee evidence/candidate_identity.txt
-      - name: Package source - Draft Release recovery (primary; verified in package-release-recovery)
+      - name: Restricted package recovery - Draft Releases, directly in this job (PH09-PKG-I03; no hand-off artifact)
         id: relsrc
-        if: env.CANON_RUN_ID != ''
+        if: env.CANON_RUN_ID != '' && github.event_name != 'pull_request' && github.repository == 'hassan-anari/Blueberry'
         continue-on-error: true
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
-        with:
-          name: director-release-recovered-packages
-          path: relpkg
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}   # this step only; runs trusted tooling from _trusted, never the code under test
+        run: |
+          $ErrorActionPreference = 'Stop'
+          python _trusted/packaging/distribution/recovery/director/stage_from_release.py --root relpkg --parts canon,rt
+          if ($LASTEXITCODE -ne 0) { throw "restricted recovery from the Draft Releases failed" }
       - name: Stage the release-recovered combined bytes as dist/canon
         id: relcanon
         if: env.CANON_RUN_ID != '' && steps.relsrc.outcome == 'success'
         run: |
           set -eo pipefail
           mkdir -p dist/canon evidence && cp relpkg/canon/* dist/canon/
-          echo "PACKAGE SOURCE: same-repository Draft Releases (packaging/distribution/releases.v1.json); CANON_RUN_ID $CANON_RUN_ID not downloaded" | tee evidence/package_source.txt
+          echo "PACKAGE SOURCE: same-repository Draft Releases, recovered in this job (packaging/distribution/releases.v1.json); CANON_RUN_ID $CANON_RUN_ID not downloaded; no package artifact uploaded" | tee evidence/package_source.txt
       - name: Reuse the designated combined bytes (CANON_RUN_ID; fallback when the release source is unavailable)
         if: env.CANON_RUN_ID != '' && steps.relcanon.outcome != 'success'
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
@@ -302,8 +285,8 @@ jobs:
         if: steps.relsrc.outcome == 'success'
         run: |
           set -eo pipefail
-          mkdir -p rtsrc evidence && cp -r relpkg/rt/gpu relpkg/rt/fake rtsrc/
-          echo "T-1 RUNTIME SOURCE: Draft Release pkg/bb.director.gpu.r3d/v0.7.0 + fixture/bb.director.gpu.r3d-test-doubles/r1 (by asset id); no Actions artifact read" | tee evidence/rt_recovery.txt
+          mkdir -p rtsrc evidence && cp -r relpkg/rtsrc/gpu relpkg/rtsrc/fake rtsrc/
+          echo "T-1 RUNTIME SOURCE: Draft Release pkg/bb.director.gpu.r3d/v0.7.0 + fixture/bb.director.gpu.r3d-test-doubles/r1 (by asset id, in this job); no Actions artifact read or written" | tee evidence/rt_recovery.txt
       - name: Recover the accepted GPU runtime 0.7.0 bytes by artifact id (T-1 fallback; kit 16514311812, never rebuilt) + test doubles from the Director bundle
         if: steps.relrt.outcome != 'success'
         shell: pwsh
@@ -358,7 +341,9 @@ jobs:
           python tools/director/test_packaging.py "$PWD" | tee evidence/test_packaging.txt
           grep -qE "SUMMARY test_packaging pass=[0-9]+ fail=0" evidence/test_packaging.txt
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
-        if: steps.t_package.outcome == 'success' || steps.t_reuse.outcome == 'success'
+        # PH09-PKG-I03: only a NEWLY produced candidate (produce mode) travels as an artifact. Reused accepted bytes are
+        # restricted (Draft Releases) and are never re-uploaded; downstream jobs recover them themselves.
+        if: steps.t_package.outcome == 'success' && env.CANON_RUN_ID == ''
         with:
           name: director-combined-packages-${{ env.DIR_VERSION }}
           path: dist/canon/
@@ -367,18 +352,8 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
         if: steps.t_rt.outcome == 'success'
         with:
-          name: director-combined-kit
-          path: dist/kit/
-          if-no-files-found: error
-          retention-days: 90
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
-        if: steps.t_rt.outcome == 'success'
-        with:
-          name: director-combined-testkit
-          path: |
-            dist/test/
-            dist/rt/
-            dist/fake/
+          name: director-combined-testkit   # this run's TEST identity only; runtime and doubles are restricted (recovered per job)
+          path: dist/test/
           if-no-files-found: error
           retention-days: 30
       - name: Gate + status lines
@@ -420,6 +395,10 @@ jobs:
   windows-studio:
     name: Windows x64 - combined Studio + GPU engineering build (host lifecycle, CPU golden, Studio suite + Win32 pixels, GPU route, churn)
     needs: windows-engine
+    permissions:
+      contents: write   # PH09-PKG-I03: GitHub serves Draft Release assets only to push access; used by ONE GET-only step
+      actions: read
+      statuses: write
     runs-on: windows-2025
     timeout-minutes: 150
     defaults:
@@ -433,29 +412,39 @@ jobs:
         with:
           ref: ${{ inputs.ref || github.sha }}
           fetch-depth: 1
+          persist-credentials: false   # PH09-PKG-I03: no token in .git/config for the code under test
+      - name: Trusted release tooling (the workflow's own commit, never the code under test)
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          ref: ${{ github.sha }}
+          path: _trusted
+          fetch-depth: 1
+          persist-credentials: false
+          sparse-checkout: packaging/distribution
       - name: Source SHA
         shell: pwsh
         run: |
           $sha = (git rev-parse HEAD).Trim(); "BB_SHA=$sha" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
+      - name: Newly produced candidate (produce mode only; reused accepted bytes are never passed between jobs)
+        if: env.CANON_RUN_ID == ''
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
         with:
           name: director-combined-packages-${{ env.DIR_VERSION }}
           path: canon
-      - name: Immutable 0.8.1 identity (history; verified, expected to be refused by A1)
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
-        with:
-          name: director-combined-packages-0.8.1
-          path: hist081
-          run-id: ${{ env.HIST_081_RUN_ID }}
-          github-token: ${{ github.token }}
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
         with:
-          name: director-combined-kit
-          path: kit
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
-        with:
-          name: director-combined-testkit
-          path: tk
+          name: director-combined-testkit   # this run's TEST identity only
+          path: tk/test
+      - name: Restricted package recovery - Draft Releases, directly in this job (PH09-PKG-I03)
+        if: github.event_name != 'pull_request' && github.repository == 'hassan-anari/Blueberry'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}   # this step only; trusted tooling from _trusted
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:CANON_RUN_ID) { $parts = 'canon,rt,kit,hist081'; $extra = @() } else { $parts = 'rt,kit,hist081'; $extra = @('--canon-dir', 'canon') }
+          python _trusted/packaging/distribution/recovery/director/stage_from_release.py --root . --parts $parts @extra
+          if ($LASTEXITCODE -ne 0) { throw "restricted recovery from the Draft Releases failed" }
       - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c   # v2.34.0
         with:
           msystem: UCRT64
@@ -629,8 +618,10 @@ jobs:
           mkdir -p "deliv/$N/engineering/director"
           cp be/stage/Blueberry/blueberry.exe be/stage/Blueberry/BUILD_CONFIG.txt "deliv/$N/" 2>/dev/null || true
           cp -r be/stage/Blueberry/licenses "deliv/$N/licenses" 2>/dev/null || true
-          cp kit/* "deliv/$N/engineering/director/"
-          printf 'Blueberry Director Studio + GPU ENGINEERING BUILD (PH05-DS-INT01) - NOT A RELEASE.\r\nsource %s\r\nTEST signatures only (test-director-ci); director_view@1 is admitted by the native 1.6.0 APPROVED row (A1).\r\nOptional GPU runtime bb.director.gpu.r3d 0.7.0 (accepted bytes 12d4c0a4) included: "Use GPU" needs an OpenGL 3.3+ driver; otherwise the Studio says it rendered on the CPU. No production activation, no signing.\r\n\r\nRun blueberry.exe, open a workspace, then Director Studio in the sidebar. "Install engineering packages" installs\r\nbb.director %s, the asset packs %s and the optional GPU runtime from engineering\\director (next to the exe).\r\nLighting edits are session-only (DS-08) and are not saved.\r\n' "$BB_SHA" "$DIR_VERSION" "$PACK_VERSION" > "deliv/$N/ENGINEERING_BUILD.txt"
+          # PH09-PKG-I03: the deliverable is a public-readable Actions artifact, so it carries NO restricted package bytes.
+          # The owner acquires them with an authenticated download, then local import (ACQUIRE_PACKAGES.txt).
+          printf 'Engineering packages are NOT included (restricted: same-repository Draft Releases, push access required).\r\nOwner acquisition (see docs/development/phase09/package-distribution/RELEASE_STORE_AND_ACQUISITION.md):\r\n  set GH_TOKEN from your own GitHub CLI login (gh auth token); never store it in this folder\r\n  python packaging/distribution/recovery/director/stage_from_release.py --root <tmp> --parts canon,rt,kit\r\n  copy <tmp>\\kit\\* into this folder, then use "Install engineering packages" in Director Studio.\r\n' > "deliv/$N/engineering/director/ACQUIRE_PACKAGES.txt"
+          printf 'Blueberry Director Studio + GPU ENGINEERING BUILD (PH05-DS-INT01) - NOT A RELEASE.\r\nsource %s\r\nTEST signatures only (test-director-ci); director_view@1 is admitted by the native 1.6.0 APPROVED row (A1).\r\nOptional GPU runtime bb.director.gpu.r3d 0.7.0 (accepted bytes 12d4c0a4) is acquired with the packages (engineering\\director\\ACQUIRE_PACKAGES.txt): "Use GPU" needs an OpenGL 3.3+ driver; otherwise the Studio says it rendered on the CPU. No production activation, no signing.\r\n\r\nRun blueberry.exe, open a workspace, then Director Studio in the sidebar. "Install engineering packages" installs\r\nbb.director %s, the asset packs %s and the optional GPU runtime from engineering\\director (next to the exe) once acquired.\r\nLighting edits are session-only (DS-08) and are not saved.\r\n' "$BB_SHA" "$DIR_VERSION" "$PACK_VERSION" > "deliv/$N/ENGINEERING_BUILD.txt"
           (cd "deliv/$N" && find . -type f ! -name SHA256SUMS.txt -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS.txt)
           sha256sum "deliv/$N/blueberry.exe" | tee evidence/runnable_exe.sha256 || true
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
@@ -680,6 +671,10 @@ jobs:
   windows-baseline:
     name: Windows x64 - shared baseline (option OFF) admits director_view@1 only by the 1.6.0 APPROVED row; 0.8.1 refused (A1)
     needs: windows-engine
+    permissions:
+      contents: write   # PH09-PKG-I03: GitHub serves Draft Release assets only to push access; used by ONE GET-only step
+      actions: read
+      statuses: write
     runs-on: windows-2025
     timeout-minutes: 60
     defaults:
@@ -693,21 +688,35 @@ jobs:
         with:
           ref: ${{ inputs.ref || github.sha }}
           fetch-depth: 1
+          persist-credentials: false   # PH09-PKG-I03: no token in .git/config for the code under test
+      - name: Trusted release tooling (the workflow's own commit, never the code under test)
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          ref: ${{ github.sha }}
+          path: _trusted
+          fetch-depth: 1
+          persist-credentials: false
+          sparse-checkout: packaging/distribution
       - name: Source SHA
         shell: pwsh
         run: |
           $sha = (git rev-parse HEAD).Trim(); "BB_SHA=$sha" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
+      - name: Newly produced candidate (produce mode only)
+        if: env.CANON_RUN_ID == ''
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
         with:
           name: director-combined-packages-${{ env.DIR_VERSION }}
           path: canon
-      - name: Immutable 0.8.1 identity (history; verified, expected to be refused by A1)
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
-        with:
-          name: director-combined-packages-0.8.1
-          path: hist081
-          run-id: ${{ env.HIST_081_RUN_ID }}
-          github-token: ${{ github.token }}
+      - name: Restricted package recovery - Draft Releases, directly in this job (PH09-PKG-I03)
+        if: github.event_name != 'pull_request' && github.repository == 'hassan-anari/Blueberry'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}   # this step only; trusted tooling from _trusted
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $parts = if ($env:CANON_RUN_ID) { 'canon,hist081' } else { 'hist081' }
+          python _trusted/packaging/distribution/recovery/director/stage_from_release.py --root . --parts $parts
+          if ($LASTEXITCODE -ne 0) { throw "restricted recovery from the Draft Releases failed" }
       - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c   # v2.34.0
         with:
           msystem: UCRT64
@@ -890,3 +899,28 @@ jobs:
           name: director-studio-evidence-linux-sanitizers
           path: evidence/
           retention-days: 90
+
+  # PH09-PKG-I03: restricted-boundary gate. Downloads every artifact THIS run produced and fails if any file (including
+  # inside nested zips) equals a restricted Draft Release asset digest (public digests from releases.v1.json); also fails
+  # if any workflow can hand a push-capable token to pull_request code or persists checkout credentials in such a job.
+  restricted-boundary:
+    name: Restricted boundary - no Draft Release package bytes in this run's artifacts; no privileged untrusted execution
+    needs: [windows-engine, windows-studio, windows-baseline, linux-sanitizers]
+    if: always()
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
+        with:
+          path: run-artifacts
+      - name: Scan this run's artifacts and the workflow trust boundary
+        run: |
+          set -eo pipefail
+          ls run-artifacts
+          python3 packaging/distribution/check_restricted_boundary.py artifacts run-artifacts
+          python3 packaging/distribution/check_restricted_boundary.py workflows .

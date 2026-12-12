@@ -17,6 +17,8 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          persist-credentials: false
       - name: Draft releases and assets are invisible without push access
         env:
           RO_TOKEN: ${{ github.token }}
@@ -35,6 +37,8 @@ jobs:
       contents: write   # required by GitHub to read draft releases; this job only performs GET requests
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          persist-credentials: false
       - name: With push access every draft asset is listed and its re-download matches the recorded digest
         env:
           GH_TOKEN: ${{ github.token }}
@@ -52,6 +56,8 @@ jobs:
       contents: write   # draft assets are readable only with push access; this job only performs GET requests
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          persist-credentials: false
       - name: Every draft is still a plain draft and every asset re-downloads to its recorded digest
         env:
           GH_TOKEN: ${{ github.token }}
@@ -59,6 +65,7 @@ jobs:
           set -eo pipefail
           mkdir -p ev
           python3 packaging/distribution/release_store.py verify-all | tee ev/verify_all.txt
+          python3 packaging/distribution/check_restricted_boundary.py workflows . | tee ev/workflow_boundary.txt
       - name: "Media drill from Draft Releases only (no Actions artifact): recover issued packages, check_issued, refusals"
         env:
           GH_TOKEN: ${{ github.token }}

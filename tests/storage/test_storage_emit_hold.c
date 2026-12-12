@@ -88,7 +88,7 @@ static void mk(w_t *w, const char *kind, const char *id, const char *data, char 
 /* a REAL asset: a file on disk, registered (bbf_asset_register: the registry row and fingerprint) and the asset entity
  * of the same id carrying that fingerprint, exactly as an attach creates it */
 static void mk_asset(w_t *w, const char *content_id, char aid[37], bbf_rev_ref *r) {
-    char path[600], data[700], *sha;
+    char path[BB_STG_PATH_MAX + 32], data[700], *sha;
     long long size;
     bbf_error e;
     memset(&e, 0, sizeof e);

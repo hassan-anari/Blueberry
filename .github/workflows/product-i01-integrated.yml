@@ -89,9 +89,9 @@ jobs:
             n=${c%%:*}; f=${c#*:}
             echo "::group::$n"
             cmake -S . -B build-$n -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBB_FETCH_DEPS=ON -DBB_BUILD_TESTS=ON -DBB_DEPS_DIR=$PWD/deps-cache $f > ev/configure_$n.txt
-            cmake --build build-$n -j4 > ev/build_$n.txt 2>&1 || { tail -50 ev/build_$n.txt; exit 1; }
+            cmake --build build-$n -j4 > ev/build_$n.txt 2>&1 || { tail -50 ev/build_$n.txt; grep -E "error|Error" ev/build_$n.txt | head -10 | sed "s/^/::error::[$n] /"; exit 1; }
             cp build-$n/stage/Blueberry/BUILD_CONFIG.txt ev/build_config_$n.txt
-            ctest --test-dir build-$n --output-on-failure -R "^(test_ui_product_nav|test_ui_router|test_ui_i18n)$" 2>&1 | tee ev/nav_$n.txt
+            ctest --test-dir build-$n --output-on-failure -R "^(test_ui_product_nav|test_ui_router|test_ui_i18n)$" 2>&1 | tee ev/nav_$n.txt || { grep -E "FAIL|failed|Failed" ev/nav_$n.txt | head -10 | sed "s/^/::error::[$n] /"; exit 1; }
             mkdir -p ev/png-$n && cp build-$n/ui-evidence/I01_*.png ev/png-$n/ 2>/dev/null || true
             echo "::endgroup::"
           done
@@ -99,7 +99,7 @@ jobs:
       - name: "I02: test_ui_product_live compiles in the integrated configuration (run on Windows with the kits)"
         run: |
           set -eo pipefail
-          cmake --build build-integrated --target test_ui_product_live -j4 > ev/build_live_linux.txt 2>&1 || { tail -50 ev/build_live_linux.txt; exit 1; }
+          cmake --build build-integrated --target test_ui_product_live -j4 > ev/build_live_linux.txt 2>&1 || { tail -50 ev/build_live_linux.txt; grep -E "error|Error" ev/build_live_linux.txt | head -10 | sed "s/^/::error::/"; exit 1; }
       - name: I01 sources warning-free (integrated configuration)
         run: |
           set -eo pipefail
@@ -248,7 +248,8 @@ jobs:
             -DBB_ASSERTS=OFF -DBB_FAULT_INJECTION=OFF -DBB_DEPS_DIR="$PWD/deps-cache" -DBB_SOURCE_SHA=$BB_SHA \
             -DBB_ENG_DIRECTOR_STUDIO=ON -DBB_ENG_MEDIA_WORKFLOW=ON -DBB_ENG_SUBTITLE_STUDIO=ON \
             -DCMAKE_EXE_LINKER_FLAGS="-static" 2>&1 | tee evidence/configure.log
-          cmake --build build -j4 --target blueberry test_ui_product_nav test_ui_router test_ui_i18n test_ui_content test_ui_plan_w04 test_ui_workspace 2>&1 | tee evidence/build.log
+          cmake --build build -j4 --target blueberry test_ui_product_nav test_ui_router test_ui_i18n test_ui_content test_ui_plan_w04 test_ui_workspace 2>&1 | tee evidence/build.log \
+            || { grep -E "error|Error" evidence/build.log | head -10 | sed "s/^/::error::/"; exit 1; }
           cp build/stage/Blueberry/BUILD_CONFIG.txt evidence/build_config.txt
           cat evidence/build_config.txt
       - name: Navigation + Planning suites (integrated configuration, Windows x64)
@@ -257,7 +258,8 @@ jobs:
         run: |
           set -euo pipefail
           ctest --test-dir build --output-on-failure --timeout 900 \
-            -R "^(test_ui_product_nav|test_ui_router|test_ui_i18n|test_ui_content|test_ui_plan_w04|test_ui_workspace)$" 2>&1 | tee evidence/ctest.txt
+            -R "^(test_ui_product_nav|test_ui_router|test_ui_i18n|test_ui_content|test_ui_plan_w04|test_ui_workspace)$" 2>&1 | tee evidence/ctest.txt \
+            || { grep -E "FAIL|Failed|failed" evidence/ctest.txt | head -10 | sed "s/^/::error::/"; exit 1; }
           mkdir -p evidence/png && cp build/ui-evidence/I01_*.png evidence/png/ 2>/dev/null || true
       - name: Smoke - blueberry.exe version / status / window self-test
         id: smoke
@@ -294,7 +296,8 @@ jobs:
         run: |
           set -euo pipefail
           (cd kits && find . -type f | sort | xargs sha256sum) > evidence/live_kits_sha256.txt
-          cmake --build build -j4 --target test_ui_product_live 2>&1 | tee evidence/build_live.log
+          cmake --build build -j4 --target test_ui_product_live 2>&1 | tee evidence/build_live.log \
+            || { grep -E "error|Error" evidence/build_live.log | head -10 | sed "s/^/::error::/"; exit 1; }
           mkdir -p live
           set +e
           ./build/test_ui_product_live.exe "$(cygpath -m "$PWD/live/root")" "$(cygpath -m "$PWD/kits/director")" "$(cygpath -m "$PWD/kits/subtitle")" \
@@ -304,6 +307,8 @@ jobs:
           cat evidence/product_live.txt
           cp live/root/product_live.json evidence/ 2>/dev/null || true
           echo "product_live_exit=$rc pass=$(grep -c '^CASE .* PASS' evidence/product_live.txt) fail=$(grep -c '^CASE .* FAIL' evidence/product_live.txt)" | tee evidence/product_live_summary.txt
+          grep -E "^CASE .* FAIL|^FAIL |^NOTE " evidence/product_live.txt | cut -c1-900 | head -10 | sed "s/^/::error::/" || true
+          grep -E "^(CASE .* PASS|IDENTITY)" evidence/product_live.txt | cut -c1-900 | head -40 | sed "s/^/::notice::/" || true
           test $rc -eq 0
           grep -qE "^PASS test_ui_product_live: [0-9]+ passed, 0 failed" evidence/product_live.txt
           ! grep -q "^CASE .* FAIL" evidence/product_live.txt

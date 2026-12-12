@@ -287,11 +287,11 @@ int main(void) {
             go(sh, &st, path);
             CHECK(tree_has(sh, "Chalus road tea houses"));
             CHECK(tree_has(sh, bb_t(sh, "ss.nohost.title")));
-            if (!t) snap("SUB-02_for_item");
+            if (!t) snap(sh, "SUB-02_for_item");
         }
         snprintf(path, sizeof path, "subtitles/%s/export?cnt=%s", proj, z);
         go(sh, &st, path);
-        snap("SUB-04_deleted_item");
+        snap(sh, "SUB-04_deleted_item");
         snprintf(path, sizeof path, "subtitles/%s", proj);               /* standalone (no ?cnt): unchanged */
         go(sh, &st, path);
         CHECK(tree_has(sh, bb_t(sh, "ss.nohost.title")));

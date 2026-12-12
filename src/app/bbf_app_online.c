@@ -9,6 +9,7 @@
 #include "bbf/bbf_ui.h"
 #include "../net/bbf_json.h"
 #include "../storage/bb_stg_policy.h"   /* PH03-W02-I02 P-01: the composition root sets the store authority */
+#include "../storage/bb_stg_emit.h"     /* BB-SYNC-I01: capability evidence of the canonical emission boundary */
 #include "../ui/agent/bb_agent_host.h"
 #include <stdarg.h>
 #include <stdio.h>
@@ -23,9 +24,10 @@
 
 enum tag {
     T_NONE = 0, T_CAPS, T_LOGIN, T_ME, T_REGISTER, T_RECOVER, T_LOGOUT, T_LINK, T_PUSH, T_RECON, T_PULL, T_SNAP, T_HEAD,
-    T_SSE, T_EXPORT, T_JOB, T_INTENT, T_DOWNLOAD, T_VERIFY
+    T_SSE, T_EXPORT, T_JOB, T_INTENT, T_DOWNLOAD, T_VERIFY,
+    T_RCAPS, T_LCAPS, T_WCAPS   /* BB-SYNC-I01: capabilities re-read at the start of a sync round, before a link, on open */
 };
-enum sr_phase { SR_IDLE = 0, SR_PUSH, SR_RECON, SR_PULL, SR_SNAP, SR_HEADS, SR_DONE };
+enum sr_phase { SR_IDLE = 0, SR_CAPS, SR_PUSH, SR_RECON, SR_PULL, SR_SNAP, SR_HEADS, SR_DONE };
 enum ex_state { EX_IDLE = 0, EX_REQUESTED, EX_RUNNING, EX_DOWNLOADING, EX_VERIFIED, EX_FAILED, EX_CANCELLED };
 
 typedef struct req { uint64_t id; int tag; char ops[PUSH_BATCH][37]; int nops; bbf_scope sc; } req;
@@ -56,6 +58,9 @@ struct bb_online {
     int nmem;
     char storage[8][256];
     int nstorage;
+    char domain_ver[24];    /* PH03-W06-I03: the server's advertised blueberry.domain (GET /capabilities "schemas"), "" unknown */
+    int caps_read;          /* BB-SYNC-I01: domain_ver comes from a successful capabilities read of `origin` in this session */
+    int caps_refreshes, caps_failures;   /* diagnostics (sync json) */
     char *pending_login;    /* login body kept only until the main client exists (wiped) */
     int pending_kind;       /* T_LOGIN / T_REGISTER / T_RECOVER waiting for capabilities */
     char last_error[160];
@@ -98,6 +103,10 @@ struct bb_online {
     void *wake_user;
     bb_agent_transport ag_tr;
 };
+
+/* BB-SYNC-I01 capability evidence helpers (defined with the capabilities answers) */
+static void cap_invalidate(bb_online *o, bbf_store *ws, const char *why);
+static bbf_store *cur_ws(bb_online *o);
 
 /* ------------------------------------------------------------------ small helpers */
 static void seterr(bb_online *o, const char *fmt, ...) BBF_PRINTF(2, 3);
@@ -635,6 +644,9 @@ int bb_online_sign_out(bb_online *o, int keep_local_data, bbf_error *err) {
     ws = o->h.workspace ? o->h.workspace(o->h.app, &sc) : NULL;
     bb_online_stream_stop(o);
     if (o->sr) sr_abort(o, BBF_CANCELLED, "signed out");
+    cap_invalidate(o, ws, "signed_out");   /* BB-SYNC-I01: no evidence outlives the session that read it */
+    o->caps_read = 0;
+    o->domain_ver[0] = 0;
     if (ws && o->account_id[0] && bbf_sync_account_check(ws, o->account_id, NULL) == BBF_OK) {
         char *st = bbf_sync_state_json(ws, NULL);
         int linked = st && strstr(st, "\"link_state\":\"local\"") == NULL;
@@ -669,9 +681,9 @@ static int count_state(const char *json, const char *state) {
 char *bb_online_sync_json(bb_online *o, bbf_error *err) {
     bbf_scope sc;
     bbf_store *ws;
-    char *st, *out, ls[48];
+    char *st, *out, ls[48], cap[24] = "";
     const char *mode, *state;
-    int pending, conflicts, paused, local, other;
+    int pending, conflicts, paused, local, other, held = 0;
     if (!o) { bbf_err(err, BBF_E_ARG, "app", "no online service"); return NULL; }
     bb_online_pump(o);
     ws = o->h.workspace ? o->h.workspace(o->h.app, &sc) : NULL;
@@ -685,6 +697,14 @@ char *bb_online_sync_json(bb_online *o, bbf_error *err) {
     conflicts = count_state(st, "conflict");
     other = !local && (o->acct != BBF_ACCT_SIGNED_IN || bbf_sync_account_check(ws, o->account_id, NULL) != BBF_OK);
     bbf_free(st);
+    {   /* BB-SYNC-I01: ops the canonical emission boundary holds (never sent, never dropped) and the capability state */
+        char *sum = local ? NULL : bb_stg_emit_summary_json(ws, NULL);
+        const char *p = sum ? strstr(sum, "\"held\":") : NULL, *q = sum ? strstr(sum, "\"capability\":") : NULL;
+        held = p ? atoi(p + 7) : 0;
+        cap[0] = 0;
+        if (q && (q = strstr(q, "\"state\":\"")) != NULL) { q += 9; snprintf(cap, sizeof cap, "%.*s", (int)strcspn(q, "\""), q); }
+        bbf_free(sum);
+    }
     mode = local ? "local" : "online";
     if (local) state = "local_only";
     else if (o->sr) state = "syncing";
@@ -695,10 +715,11 @@ char *bb_online_sync_json(bb_online *o, bbf_error *err) {
     else if (o->last_sync[0]) state = "idle";
     else state = "pending";   /* linked but never synchronised in this session: not "idle", never "synced" */
     if (o->last_sync[0]) snprintf(ls, sizeof ls, "\"%s\"", o->last_sync); else snprintf(ls, sizeof ls, "null");
-    out = (char *)bbf_alloc(400);
+    out = (char *)bbf_alloc(600);
     if (!out) { bbf_err(err, BBF_E_INTERNAL, "app", "out of memory"); return NULL; }
-    snprintf(out, 400, "{\"mode\":\"%s\",\"state\":\"%s\",\"pending_ops\":%d,\"conflicts\":%d,\"last_sync\":%s,\"reason\":\"%s\"}", mode, state,
-             pending, conflicts, ls, other ? "another_account" : (o->sr_err ? bbf_status_name(o->sr_err) : ""));
+    snprintf(out, 600, "{\"mode\":\"%s\",\"state\":\"%s\",\"pending_ops\":%d,\"conflicts\":%d,\"last_sync\":%s,\"reason\":\"%s\","
+             "\"held_ops\":%d,\"capability\":\"%s\"}", mode, state, pending, conflicts, ls,
+             other ? "another_account" : (o->sr_err ? bbf_status_name(o->sr_err) : ""), held, local ? "local" : (cap[0] ? cap : "unknown"));
     return out;
 }
 
@@ -732,16 +753,27 @@ out:
     return rc;
 }
 
+/* BB-SYNC-I01 (A-D2): a link first re-reads the server's capabilities (T_LCAPS); its answer records the evidence and
+ * only then sends the PUT (link_put). A failed read links nothing. */
 int bb_online_link(bb_online *o, bbf_error *err) {
+    bbf_scope sc;
+    bbf_store *ws;
+    int rc;
+    if (!o || o->acct != BBF_ACCT_SIGNED_IN) return bbf_err(err, BBF_E_STATE, "app", "sign in first");
+    if (req_busy(o, T_LINK) || req_busy(o, T_LCAPS)) return bbf_err(err, BBF_E_BUSY, "app", "already linking");
+    ws = o->h.workspace ? o->h.workspace(o->h.app, &sc) : NULL;
+    if (!ws) return bbf_err(err, BBF_E_STATE, "app", "no workspace is open");
+    if ((rc = bbf_sync_account_check(ws, o->account_id, err)) != BBF_OK) return rc;   /* linked to another account */
+    return submit(o, o->api, T_LCAPS, BBF_API_GET, BBF_API_AUTH_NONE, "/capabilities", NULL, NULL, NULL, NULL, err);
+}
+static int link_put(bb_online *o, bbf_error *err) {
     bbf_scope sc;
     bbf_store *ws;
     char path[128], key[48], *ents, *body;
     int rc;
-    if (!o || o->acct != BBF_ACCT_SIGNED_IN) return bbf_err(err, BBF_E_STATE, "app", "sign in first");
-    if (req_busy(o, T_LINK)) return bbf_err(err, BBF_E_BUSY, "app", "already linking");
     ws = o->h.workspace ? o->h.workspace(o->h.app, &sc) : NULL;
     if (!ws) return bbf_err(err, BBF_E_STATE, "app", "no workspace is open");
-    if ((rc = bbf_sync_account_check(ws, o->account_id, err)) != BBF_OK) return rc;   /* linked to another account */
+    if ((rc = bbf_sync_account_check(ws, o->account_id, err)) != BBF_OK) return rc;
     /* the workspace entity (data + digest) is the link body */
     ents = bbf_entity_list_json(ws, &sc, "workspace", 0, err);   /* brand scope serves the workspace entity too */
     if (!ents) return err ? err->code : BBF_E_INTERNAL;
@@ -755,7 +787,7 @@ int bb_online_link(bb_online *o, bbf_error *err) {
 
 /* ------------------------------------------------------------------ sync round */
 static void sr_set_stage(bb_online *o, const char *s) {
-    static const double frac[] = { 0, 0.15, 0.4, 0.6, 0.75, 0.9, 1 };
+    static const double frac[] = { 0, 0.05, 0.15, 0.4, 0.6, 0.75, 0.9, 1 };
     tracker_stage(o->sr_job, frac[o->sr], s);
 }
 static void sr_abort(bb_online *o, int rc, const char *why) {
@@ -821,10 +853,10 @@ int bb_online_sync_now(bb_online *o, bbf_error *err) {
     scopes_of(o, ws, &sc);
     o->si = 0;
     o->sr_err = BBF_OK;
-    o->sr = SR_PUSH;
+    o->sr = SR_CAPS;   /* BB-SYNC-I01 A-D2: every round re-reads the server's capabilities before anything is pushed */
     o->rounds++;
     o->sr_job = tracker_start(o, "Sync workspace", &o->sr_jh);
-    sr_set_stage(o, "uploading changes");
+    sr_set_stage(o, "checking the server");
     sr_step(o);
     return BBF_OK;
 }
@@ -865,10 +897,20 @@ static void sr_step(bb_online *o) {
     bbf_error e;
     req *r;
     memset(&e, 0, sizeof e);
-    if (!o->sr || req_busy(o, T_PUSH) || req_busy(o, T_RECON) || req_busy(o, T_PULL) || req_busy(o, T_SNAP) || req_busy(o, T_HEAD)) return;
+    if (!o->sr || req_busy(o, T_RCAPS) || req_busy(o, T_PUSH) || req_busy(o, T_RECON) || req_busy(o, T_PULL) || req_busy(o, T_SNAP) ||
+        req_busy(o, T_HEAD)) return;
     if (tracker_cancelled(o->sr_job)) { sr_abort(o, BBF_CANCELLED, "cancelled (unsent changes stay queued)"); return; }
     ws = o->h.workspace ? o->h.workspace(o->h.app, &sc) : NULL;
     if (!ws) { sr_abort(o, BBF_E_STATE, "workspace closed"); return; }
+    if (o->sr == SR_CAPS) {
+        /* BB-SYNC-I01 A-D2: the round's capability evidence comes from THIS connection now; the answer (on_refresh_caps)
+         * records it bound to origin, account and tenant, or invalidates it (version-gated ops then stay held) */
+        if (submit(o, o->api, T_RCAPS, BBF_API_GET, BBF_API_AUTH_NONE, "/capabilities", NULL, NULL, NULL, NULL, &e) != BBF_OK) {
+            cap_invalidate(o, ws, "capabilities_unavailable");
+            o->sr = SR_PUSH;
+            sr_set_stage(o, "uploading changes");
+        } else return;
+    }
     while (o->sr == SR_PUSH) {
         char *body, key[48];
         if (o->si >= o->nscopes) { o->sr = SR_RECON; o->si = 0; sr_set_stage(o, "checking uncertain changes"); break; }
@@ -1463,13 +1505,79 @@ static void on_export(bb_online *o, int tag, const bbf_api_response *rs) {
 }
 
 /* ------------------------------------------------------------------ account responses */
+/* PH03-W06-I03 (QA02 AC-2): the open workspace records the advertised blueberry.domain version of its server on every
+ * capabilities answer (connect and every reconnect) and before linking. PLAN-03 (bb_plan_emit_check) and storage's link
+ * gate read it: plan settings (domain.v1 x-since 1.2.0) are emitted only to a server that advertises >= 1.2.0. The key
+ * equals BB_PLAN_DOMAIN_VERSION_KEY (src/ui/bb_plan.h) and BB_STG_DOMAIN_VERSION_KEY (src/storage/bb_stg_batch.h). */
+/* BB-SYNC-I01 (ADMISSION04 A-D2): the I03 setting is replaced by the canonical boundary's capability evidence. Every real
+ * capabilities answer of `origin` is recorded for the open workspace, bound to the session's account and tenant once
+ * known (sign-in: /me binds it), and every failed read, sign-out, workspace close and workspace switch invalidates it.
+ * Storage trusts it only for the handle that recorded it in this session (a restart, a re-open or another workspace
+ * starts unknown: version-gated ops stay held until the next real read). */
+static void cap_record(bb_online *o, bbf_store *ws) {
+    bbf_error e;
+    memset(&e, 0, sizeof e);
+    if (!ws || !o->caps_read || !o->origin[0]) return;
+    if (bb_sync_capability_record(ws, o->origin, o->domain_ver, o->acct == BBF_ACCT_SIGNED_IN ? o->account_id : NULL,
+                                  o->acct == BBF_ACCT_SIGNED_IN ? o->tenant_id : NULL, &e) != BBF_OK)
+        bbf_log(BBF_LOG_WARN, "online", "capability evidence not recorded: %s", e.message);
+}
+static void cap_invalidate(bb_online *o, bbf_store *ws, const char *why) {
+    (void)o;
+    if (ws) (void)bb_sync_capability_invalidate(ws, why, NULL);
+}
+static bbf_store *cur_ws(bb_online *o) {
+    bbf_scope sc;
+    return o->h.workspace ? o->h.workspace(o->h.app, &sc) : NULL;
+}
+static void record_domain_version(bb_online *o) { cap_record(o, cur_ws(o)); }
+
+static void parse_version(bb_online *o, const bbf_api_response *rs) {
+    bj_doc *d = bj_parse(rs->body, rs->body_len, 32, NULL);
+    const bj_val *sch = d ? bj_get(bj_root(d), "schemas") : NULL;
+    const char *dv = sch ? bj_str(bj_get(sch, "blueberry.domain")) : NULL;
+    o->domain_ver[0] = 0;   /* absent or unusable: unknown (the boundary fails closed) */
+    if (dv && strlen(dv) < sizeof o->domain_ver) snprintf(o->domain_ver, sizeof o->domain_ver, "%s", dv);
+    o->caps_read = d != NULL;
+    bj_free(d);
+}
+
+/* T_RCAPS (sync round), T_LCAPS (before the link PUT), T_WCAPS (workspace opened): the same answer handling */
+static int link_put(bb_online *o, bbf_error *err);
+static void on_refresh_caps(bb_online *o, int tag, const bbf_api_response *rs) {
+    bbf_store *ws = cur_ws(o);
+    int ok = rs->status == BBF_OK && rs->http_status == 200;
+    o->caps_refreshes++;
+    if (ok) parse_version(o, rs);
+    if (ok && o->caps_read) cap_record(o, ws);
+    else {
+        o->caps_failures++;
+        o->caps_read = 0;
+        o->domain_ver[0] = 0;
+        cap_invalidate(o, ws, "capabilities_failed");
+    }
+    if (tag == T_RCAPS && o->sr == SR_CAPS) { o->sr = SR_PUSH; sr_set_stage(o, "uploading changes"); }
+    if (tag == T_LCAPS) {
+        bbf_error e;
+        memset(&e, 0, sizeof e);
+        if (!ok || !o->caps_read) seterr(o, "link: capabilities_unavailable (the workspace stays local)");
+        else if (link_put(o, &e) != BBF_OK) seterr(o, "link: %s", e.message);
+    }
+}
+
 static void parse_caps(bb_online *o, const bbf_api_response *rs) {
     bj_doc *d = bj_parse(rs->body, rs->body_len, 32, NULL);
     const bj_val *so = d ? bj_get(bj_root(d), "storage_origins") : NULL, *it;
+    const bj_val *sch = d ? bj_get(bj_root(d), "schemas") : NULL;
+    const char *dv = sch ? bj_str(bj_get(sch, "blueberry.domain")) : NULL;
     o->nstorage = 0;
     for (it = so ? so->child : NULL; it && o->nstorage < 8; it = it->next)
         if (bj_str(it) && strlen(bj_str(it)) < sizeof o->storage[0]) snprintf(o->storage[o->nstorage++], sizeof o->storage[0], "%s", bj_str(it));
+    o->domain_ver[0] = 0;   /* absent or unusable: unknown (the plan gates fail closed) */
+    if (dv && strlen(dv) < sizeof o->domain_ver) snprintf(o->domain_ver, sizeof o->domain_ver, "%s", dv);
+    o->caps_read = d != NULL;
     bj_free(d);
+    record_domain_version(o);   /* unbound until /me confirms the account and tenant of this origin */
 }
 
 static void on_caps(bb_online *o, const bbf_api_response *rs) {
@@ -1480,6 +1588,9 @@ static void on_caps(bb_online *o, const bbf_api_response *rs) {
     memset(&e, 0, sizeof e);
     if (rs->status != BBF_OK || rs->http_status != 200) {
         seterr(o, "%s", rs->http_status ? (rs->problem_code[0] ? rs->problem_code : "server_error") : "offline");
+        o->caps_read = 0;
+        o->domain_ver[0] = 0;
+        cap_invalidate(o, cur_ws(o), "capabilities_failed");   /* BB-SYNC-I01: never keep an earlier answer */
         if (kind == T_LOGIN) o->acct = BBF_ACCT_ERROR;
         if (body) { wipe(body); bbf_free(body); }
         return;
@@ -1565,6 +1676,7 @@ static void on_me(bb_online *o, const bbf_api_response *rs) {
     bj_free(d);
     o->acct = BBF_ACCT_SIGNED_IN;
     refresh_authority(o);
+    record_domain_version(o);   /* BB-SYNC-I01: the evidence of this origin is now bound to the authenticated identity */
 }
 
 static void on_link(bb_online *o, const bbf_api_response *rs) {
@@ -1577,6 +1689,8 @@ static void on_link(bb_online *o, const bbf_api_response *rs) {
         seterr(o, "link: %s", rs->problem_code[0] ? rs->problem_code : bbf_status_name(rs->status));
         return;
     }
+    /* BB-SYNC-I01: the evidence was re-read just before the PUT (T_LCAPS) and is bound to this account/tenant; storage's
+     * link check decides on it (version-gated members refuse the link when it is not compatible) */
     if (bbf_sync_link(ws, o->account_id, o->tenant_id, o->device_id, &e) != BBF_OK) { seterr(o, "link: %s", e.message); return; }
     refresh_authority(o);   /* PH03-W02-I02 P-01: the exact membership role replaces the link-derived one */
     if (o->h.settings) {
@@ -1650,6 +1764,7 @@ int bb_online_pump(bb_online *o) {
                     break;
                 case T_LOGOUT: break;
                 case T_LINK: on_link(o, &ev[i].response); break;
+                case T_RCAPS: case T_LCAPS: case T_WCAPS: on_refresh_caps(o, tag, &ev[i].response); break;
                 case T_PUSH: on_push(o, &copy, &ev[i].response); break;
                 case T_RECON: on_recon(o, &copy, &ev[i].response); break;
                 case T_PULL: on_pull(o, &ev[i].response); break;
@@ -1698,8 +1813,16 @@ void bb_online_workspace_closing(bb_online *o) {
     if (!o) return;
     bb_online_stream_stop(o);
     if (o->sr) sr_abort(o, BBF_CANCELLED, "workspace closed (unsent changes stay queued)");
+    cap_invalidate(o, cur_ws(o), "workspace_closed");   /* BB-SYNC-I01: a switch never carries evidence across workspaces */
     o->last_sync[0] = 0;
     o->sr_err = BBF_OK;
+}
+
+/* BB-SYNC-I01: a newly opened (switched-to) workspace has no evidence of its own; when signed in, re-read the server's
+ * capabilities for it now (the answer binds it to this origin and the signed-in account/tenant) */
+void bb_online_workspace_opened(bb_online *o) {
+    if (!o || o->acct != BBF_ACCT_SIGNED_IN || !o->api || req_busy(o, T_WCAPS)) return;
+    (void)submit(o, o->api, T_WCAPS, BBF_API_GET, BBF_API_AUTH_NONE, "/capabilities", NULL, NULL, NULL, NULL, NULL);
 }
 
 /* ------------------------------------------------------------------ PH03-INT02 R2 / OD-10: truthful online status */

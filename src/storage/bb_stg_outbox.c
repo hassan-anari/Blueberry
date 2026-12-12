@@ -8,6 +8,7 @@
 #include "bb_stg_internal.h"
 #include "bb_stg_sync_internal.h"
 #include "bb_stg_anl.h"
+#include "bb_stg_emit.h"   /* BB-SYNC-I01 canonical emission boundary */
 #include <string.h>
 
 static int valid_token(const char *s, size_t max) {
@@ -45,6 +46,8 @@ int bbf_outbox_enqueue(bbf_store *s, const bbf_scope *sc, const char *entity, co
     snprintf(key, sizeof key, "%s:%s:%s:%lld", kind, entity, entity_id, (long long)entity_rev);
     rc = bb_stg_wbegin(s, err);
     if (rc) return rc;
+    /* BB-SYNC-I01: a local-only entity never enters the outbox, whatever the entry point */
+    if ((rc = bb_stg_emit_enqueue_check(s, entity, entity_id, payload_json, err))) return bb_stg_wend(s, rc, err);
     st = bb_stg_prep(s->db, "SELECT op_id, payload = json(?), workspace_id=? AND brand_id=? FROM pending_operation WHERE idempotency_key=?",
                      "ssss", payload_json, sc->workspace_id, sc->brand_id, key);
     if (st && sqlite3_step(st) == SQLITE_ROW) {
@@ -145,7 +148,7 @@ static int mark_op_synced(bbf_store *s, const char *op_id, bbf_error *err) {
 
 int bbf_outbox_claim(bbf_store *s, const bbf_scope *sc, int64_t now_ms, bbf_outbox_op *out, bbf_error *err) {
     sqlite3_stmt *st;
-    char sql[1400];
+    char sql[1600];
     int rc, found = 0;
     if (!out || out->abi != 1 || out->size < sizeof(bbf_outbox_op)) return bbf_err(err, BBF_E_ARG, "storage", "invalid bbf_outbox_op");
     rc = bb_stg_check_scope(s, sc, err);
@@ -154,6 +157,7 @@ int bbf_outbox_claim(bbf_store *s, const bbf_scope *sc, int64_t now_ms, bbf_outb
     if (s->schema < 2) return bbf_err(err, BBF_E_STATE, "storage", "outbox requires schema 2");
     rc = bb_stg_wbegin(s, err);
     if (rc) return rc;
+    if ((rc = bb_stg_emit_prepare(s, err))) return bb_stg_wend(s, rc, err);   /* BB-SYNC-I01 A-D1: fail closed */
     /* oldest sendable op whose entity has no EARLIER op still open: preserves per-entity order across retries/restarts */
     snprintf(sql, sizeof sql,
         "SELECT o.op_id, o.entity, o.entity_id, o.entity_rev, o.kind, o.idempotency_key, o.attempts, o.seq FROM pending_operation o"
@@ -166,6 +170,8 @@ int bbf_outbox_claim(bbf_store *s, const bbf_scope *sc, int64_t now_ms, bbf_outb
         "        OR (p.state='blocked' AND %s)"
         "        OR (p.state='conflict' AND (NOT EXISTS (SELECT 1 FROM conflict c WHERE c.op_id=p.op_id)"
         "                                    OR EXISTS (SELECT 1 FROM conflict c WHERE c.op_id=p.op_id AND c.resolved_ms IS NULL)))))"
+        /* BB-SYNC-I01: the canonical emission boundary's held ops are never claimed (same set as bb_sync_push_begin) */
+        BB_STG_EMIT_NOT_HELD("o")
         " ORDER BY o.seq LIMIT 1", s->schema >= BB_STG_SCHEMA_SYNC ? "p.resolution IS NOT 'obsolete'" : "1");
     st = bb_stg_prep(s->db, sql, "ssI", sc->workspace_id, sc->brand_id, now_ms);
     if (st && sqlite3_step(st) == SQLITE_ROW) {

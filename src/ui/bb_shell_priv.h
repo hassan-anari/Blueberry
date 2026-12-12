@@ -327,8 +327,13 @@ const char *bb_analytics_findings_text(void);
 unsigned bb_analytics_count(int which);   /* 0 saves 1 refusals 2 conflicts 3 autosaves 4 recovered 5 copies */
 /* Windows engineering evidence (tests only): replace the BB_UI_SELFTEST route list for this process. route is a screen
  * id ("PLAN-01") or a route path ("work/content/<uuid>"); label (may be NULL) names the screenshot. NULL restores. */
+/* route NULL: keep the current page (a capture after an invoked action) */
 typedef struct bb_selftest_shot { const char *route; int light, fa, w, h, collapsed, jobs, uia; const char *label; } bb_selftest_shot;
 void bb_shell_selftest_shots(const bb_selftest_shot *shots, int n);
+/* PH03-W06-I01 opt-in: invoke[k] (NULL = none) is a UIA Name ("Name*" = prefix) the in-process UIA client invokes after
+ * shot k's capture and walk (shot k needs uia = 1); the next shot shows the result. Call after bb_shell_selftest_shots
+ * with the same n; NULL / 0 turns it off (the default, so every existing self-test is unchanged). */
+void bb_shell_selftest_invokes(const char *const *invoke, int n);
 /* Windows engineering evidence (tests only, PH05-DS-I02): observers of the BB_UI_SELFTEST loop. before(shot) runs on the
  * UI thread when shot `index` is set up (a test may act on the page: change the camera, pick ...); after(shot) receives
  * the pixels the Win32 backend presented for it (RGBA, device pixels) with the live cui_ctx, so a test can check what was

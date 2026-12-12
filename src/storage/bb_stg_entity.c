@@ -4,6 +4,7 @@
  * persistent selection. Every statement binds the workspace and (except workspace-kind rows) the brand. New for Phase 03. */
 #include "bb_stg_internal.h"
 #include "bb_stg_json.h"
+#include "bb_stg_emit.h"
 #include "bb_stg_sync_internal.h"
 #include "bb_stg_policy.h"
 #include <stdlib.h>
@@ -338,6 +339,8 @@ int bb_stg_enqueue_rev(bbf_store *s, const bbf_scope *sc, const bb_stg_rev_in *r
     char key[192], kindtok[64], op_id[37];
     int64_t now = bbf_unix_ms();
     int rc;
+    /* BB-SYNC-I01: a local-only entity never enters the outbox (canonical emission boundary, fail closed) */
+    if ((rc = bb_stg_emit_enqueue_check(s, r->kind, r->id, r->deleted ? NULL : r->data, err))) return rc;
     snprintf(kindtok, sizeof kindtok, "%s.%s", r->kind, r->op);
     snprintf(key, sizeof key, "%s:%s:%s:%lld", kindtok, r->kind, r->id, (long long)r->rev);
     {

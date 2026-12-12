@@ -12,7 +12,7 @@ on:
         required: false
         default: ""
   push:
-    branches: [phase03/cr002-implementation, phase03/integration-candidate]
+    branches: [phase03/cr002-implementation, phase03/integration-candidate, phase03/plan-builder-w06]   # PH03-W06-I01: head-exact
     paths:
       - "CMakeLists.txt"
       - "cmake/**"

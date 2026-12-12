@@ -64,6 +64,25 @@ int bb_stg_pub_recovery_scan(bbf_store *s, const bbf_scope *sc, int max_rows, in
 /* [{"asset_id","content_id","kind","state","checked_ms"}, ...] recovery dispositions of the scope, oldest row first */
 char *bb_stg_pub_recovery_json(bbf_store *s, const bbf_scope *sc, bbf_error *err);
 
+/* PH07-PUB-INT02 LEGACY OWNERSHIP. An asset entity without the ownership marker that a local publication draft
+ * references (media[].asset_id) and that no server acknowledged is UNRESOLVED (BB_STG_PUB_UNRESOLVED_SQL,
+ * bb_stg_policy.h): typically a pre-INT01 composer attach, indistinguishable from an admitted caller's asset. Storage
+ * neither adopts it nor transmits it: bb_sync_link refuses ("publication_asset_unresolved"), its ops are held. Only
+ * the user's explicit choice resolves it, in one short transaction; nothing is deleted, no entity or registry row or
+ * draft is changed:
+ *   BB_STG_PUB_RESOLVE_LOCAL   it belongs to Publishing: the ownership marker (by "user_resolution") is written, so it
+ *                              is local-only from now on (refused when an op of it may already have reached a server,
+ *                              "publication_asset_possibly_sent", or synchronisable data references it,
+ *                              "publication_local_dependency")
+ *   BB_STG_PUB_RESOLVE_SHARED  it is an ordinary admitted asset: it synchronises exactly as on baseline from now on
+ * Both record "pubown/resolution/<id>" ({"choice","resolved_ms"}). BBF_E_STATE "publication_asset_resolved" when the
+ * asset is not unresolved (marked, resolved, acknowledged or not used by a draft): nothing is re-classified. */
+#define BB_STG_PUB_RESOLVE_LOCAL 1
+#define BB_STG_PUB_RESOLVE_SHARED 2
+int bb_stg_pub_resolve_asset(bbf_store *s, const bbf_scope *sc, const char *asset_id, int choice, bbf_error *err);
+/* [{"asset_id","content_id","display_name","kind","deleted"}, ...] unresolved assets of the scope, oldest first */
+char *bb_stg_pub_unresolved_json(bbf_store *s, const bbf_scope *sc, bbf_error *err);
+
 /* BBF_FAULT_INJECTION builds only (no-ops otherwise): the next attach fails at `point` ("after_register",
  * "after_entity", "before_commit") inside its transaction; after_hash (may be NULL) runs once per hash, between the
  * hash and the transaction (tests change the file there) */

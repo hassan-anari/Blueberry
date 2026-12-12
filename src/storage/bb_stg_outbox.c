@@ -167,7 +167,7 @@ int bbf_outbox_claim(bbf_store *s, const bbf_scope *sc, int64_t now_ms, bbf_outb
         "                                    OR EXISTS (SELECT 1 FROM conflict c WHERE c.op_id=p.op_id AND c.resolved_ms IS NULL)))))"
         "%s ORDER BY o.seq LIMIT 1", s->schema >= BB_STG_SCHEMA_SYNC ? "p.resolution IS NOT 'obsolete'" : "1",
         /* PH07-PUB-I02 QA-B1: ops of local-only publication entities are held (bb_stg_policy.h) */
-        s->schema >= BB_STG_SCHEMA_SYNC ? " AND NOT " BB_STG_LOCAL_ONLY_SQL("o.entity", "o.entity_id", "o.workspace_id") : "");
+        s->schema >= BB_STG_SCHEMA_SYNC ? " AND NOT " BB_STG_PUB_EMIT_HOLD_SQL("o.entity", "o.entity_id", "o.workspace_id") : "");
     st = bb_stg_prep(s->db, sql, "ssI", sc->workspace_id, sc->brand_id, now_ms);
     if (st && sqlite3_step(st) == SQLITE_ROW) {
         found = 1;

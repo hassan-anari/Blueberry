@@ -244,11 +244,14 @@ int bb_sync_link(bbf_store *s, const char *account_id, const char *tenant_id, co
     /* PH07-PUB-I02 QA-B1: nothing synchronised may reference a local-only publication draft / attached export; the link
      * is refused as a whole (it stays local, nothing queued) rather than pushing a dangling reference */
     if (!rc) rc = bb_stg_local_dependency_check(s, err);
+    /* PH07-PUB-INT02: an asset a local publication draft uses whose ownership storage cannot establish (no marker, no
+     * resolution) is not transmitted and not adopted: the link is refused until the user resolves it */
+    if (!rc) rc = bb_stg_pub_unresolved_check(s, err);
     /* queue every never-acknowledged live entity: workspace, brands, profiles, then the rest by creation. PH07-PUB-I02
      * QA-B1: local-only entities (unadmitted publication drafts and their attached exports, bb_stg_policy.h) are never
      * queued; they stay in the workspace, unchanged, as local records */
     if (!rc) st = bb_stg_prep(s->db, "SELECT kind, id, brand_id, rev, sha256 FROM entity_head WHERE workspace_id=? AND synced_rev IS NULL AND deleted_ms IS NULL"
-                                     " AND NOT " BB_STG_LOCAL_ONLY_SQL("entity_head.kind", "entity_head.id", "entity_head.workspace_id")
+                                     " AND NOT " BB_STG_PUB_EMIT_HOLD_SQL("entity_head.kind", "entity_head.id", "entity_head.workspace_id")
                                      " ORDER BY CASE kind WHEN 'workspace' THEN 0 WHEN 'brand' THEN 1 WHEN 'brand_profile' THEN 2 ELSE 3 END, created_ms, id", "s", s->id);
     while (!rc && st && sqlite3_step(st) == SQLITE_ROW) {
         char kind[32], id[37], brand[37], sha[65];
@@ -346,7 +349,7 @@ static const char *CLAIM_SYNC_SQL =
     "        OR (p.state='conflict' AND (NOT EXISTS (SELECT 1 FROM conflict c WHERE c.op_id=p.op_id)"
     "                                    OR EXISTS (SELECT 1 FROM conflict c WHERE c.op_id=p.op_id AND c.resolved_ms IS NULL)))))"
     /* PH07-PUB-I02 QA-B1: an op of a local-only entity (queued by a pre-I02 build) is held: never sent, never discarded */
-    " AND NOT " BB_STG_LOCAL_ONLY_SQL("o.entity", "o.entity_id", "o.workspace_id")
+    " AND NOT " BB_STG_PUB_EMIT_HOLD_SQL("o.entity", "o.entity_id", "o.workspace_id")
     " ORDER BY o.seq LIMIT 1";
 
 char *bb_sync_push_begin(bbf_store *s, const bbf_scope *sc, int64_t now_ms, int max_ops, bbf_error *err) {

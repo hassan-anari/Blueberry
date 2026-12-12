@@ -1466,6 +1466,7 @@
  "ss.reason.storage": "The workspace could not store the change. Nothing was saved.",
  "ss.reason.template_changed": "The project's template is not the exact version it was made with. Choose a template again before saving.",
  "ss.reason.template_missing": "The project's template is not installed. Install it or choose another template before saving.",
+ "ss.reason.packages_busy": "The template packages are busy with another task, so the template could not be checked. Nothing was saved; your edits are kept. Save again in a moment.",
  "ss.reason.tombstoned": "This content item was deleted.",
  "ss.reason.too_large": "The transcript is too large to store.",
  "ss.save_blocked": "Saving is not available",

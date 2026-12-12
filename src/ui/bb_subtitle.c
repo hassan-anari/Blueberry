@@ -1203,6 +1203,11 @@ static int pin_verify_now(void) {
     memset(&jb, 0, sizeof jb);
     jb.pm = pm();
     st = catalog_job(&jb);
+    if (st != BBF_OK) cpy(g.err, sizeof g.err, jb.err);   /* SS-INT-1: the package manager's own reason, never a stale one */
+    /* SS-INT-1: the main thread never waits for the package manager (pkg_owner: try once), so a template-pack lease
+     * refused because another thread owns the manager at this instant (a preview render, a catalog read, an install)
+     * is BBF_E_BUSY: the template's identity is not known now. It is never reported as a missing template. */
+    if (st == BBF_E_BUSY) { free(jb.out); return BBF_E_BUSY; }
     if (st != BBF_OK) { free(jb.out); return st == BBF_E_VERIFY ? BBF_E_VERIFY : BBF_E_NOT_FOUND; }
     a = cJSON_Parse(jb.out); free(jb.out);
     cJSON_ArrayForEach(x, cJSON_GetObjectItemCaseSensitive(a, "templates")) {
@@ -1226,6 +1231,10 @@ int bb_ss_save(void) {
     if (scope(&sc)) return g.save_status = BBF_E_UNAVAILABLE;
     /* QF-2: the template identity must be verified now (installed, exact version, exact SHA-256), never assumed */
     st = pin_verify_now();
+    if (st == BBF_E_BUSY) {   /* SS-INT-1: not verified now, nothing written, the pin state and the edits are kept; retry */
+        cpy(g.save_reason_key, sizeof g.save_reason_key, "ss.reason.packages_busy");
+        return g.save_status = BBF_E_BUSY;
+    }
     if (st != BBF_OK) {
         g.pin_state = st == BBF_E_VERIFY ? BB_PIN_VERIFY : BB_PIN_NOT_FOUND;
         cpy(g.save_reason_key, sizeof g.save_reason_key, st == BBF_E_VERIFY ? "ss.reason.template_changed" : "ss.reason.template_missing");

@@ -1,0 +1,191 @@
+# PH06-SEM-ACT01: targeted acceptance of the optional Semantic FP32 Personal V1 activation path (engineering trust only).
+#   linux     activation controller on the real Job Center pool (unit: timing, cancel, admission, retention, release
+#             triggers, opt-in, shutdown); real package manager (test trust) + native host + hosting test module + fake
+#             runtime plugin (host: user-initiated install with identity/size/disk/cancel/recovery, zero eager
+#             initialization at launch and workspace restore, first use through the Job Center, release, safe removal,
+#             product-variant truthful refusal); UI pin consistency; local model builder refusals (no download)
+#   windows   the same on MinGW UCRT64, plus `real`: the canonical engineering runtime runtime.semantic-ort 1.32.0-bb.2
+#             recovered from restricted draft 479658993 installed through the activation installer with the 112 B FAKE
+#             model; real runtime acquisition and symbol resolution on first use; truthful Error (NOT FP32 inference
+#             acceptance)
+#   boundary  this run's artifacts vs the restricted digests, workflow storage check, custody audit
+# Never: model weights (download, upload, cache), rebuilds of the accepted DLLs, signing, new packages, numerical
+# re-measurement. Recovered bytes live under RUNNER_TEMP and are deleted before the evidence upload.
+name: phase06-semantic-act01
+on:
+  workflow_dispatch:
+  push:
+    branches: [phase06/semantic-personal-activation]
+    paths:
+      - engines/semantic/**
+      - src/ui/bb_semantic_opt.*
+      - .github/workflows/phase06-semantic-act01.yml
+permissions:
+  contents: read
+env:
+  SEM: engines/semantic
+jobs:
+  linux:
+    name: Linux - activation controller + real package manager / host / Job Center (fake runtime, fake model)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Toolchain
+        run: |
+          sudo apt-get install -y -q ninja-build > /dev/null
+          mkdir -p ev; { echo "source_sha=$GITHUB_SHA run=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID attempt=$GITHUB_RUN_ATTEMPT"; gcc --version | head -1; cmake --version | head -1; } | tee ev/toolchain_linux.txt
+      - name: UI pins = engineering pins (bb_semantic_opt.c vs bbsem_pins.h) + local model builder refusals (no download)
+        run: |
+          set -eo pipefail
+          python3 - <<'PY' | tee ev/pins_consistency.txt
+          import re
+          ui = open("src/ui/bb_semantic_opt.c").read(); pins = open("engines/semantic/src/bbsem_pins.h").read()
+          need = {"BBSEM_PIN_ORT_STATIC_PACKAGE_ID": None, "BBSEM_PIN_ORT_STATIC_PACKAGE_VERSION": None, "BBSEM_PIN_ORT_STATIC_MANIFEST_SHA256": None}
+          for k in need: need[k] = re.search(r'#define %s "([^"]+)"' % k, pins).group(1)
+          fp32 = re.findall(r'#define BBSEM_PIN_FP32_SHA256 "([0-9a-f]{64})"', pins)[-1]
+          vocab = re.findall(r'#define BBSEM_PIN_VOCAB_SHA256 "([0-9a-f]{64})"', pins)[-1]
+          for v in list(need.values()) + [fp32, vocab]:
+              assert '"%s"' % v in ui, "UI pin missing: " + v
+          print("PINS CONSISTENT: UI install pins = bbsem_pins.h D4 services-route identity", need, "FP32", fp32, "vocab", vocab)
+          PY
+          mkdir -p "$RUNNER_TEMP/out"
+          if python3 $SEM/packaging/build_local_model_package.py --work "$PWD/tmp-work" --out "$RUNNER_TEMP/out" > ev/local_builder_git_refusal.txt 2>&1; then echo "builder accepted a work dir inside the git tree"; exit 1; fi
+          grep -q 'REFUSED: .* inside the git work tree' ev/local_builder_git_refusal.txt
+          if python3 $SEM/packaging/build_local_model_package.py --work "$RUNNER_TEMP/w" --out "$RUNNER_TEMP/out" --skip-download > ev/local_builder_skip_refusal.txt 2>&1; then echo "builder accepted missing snapshot"; exit 1; fi
+          grep -q 'REFUSED: .* missing or not the pinned bytes' ev/local_builder_skip_refusal.txt
+          echo "LOCAL BUILDER: refuses a git work tree and an unpinned/missing snapshot (no download performed in CI)" | tee -a ev/local_builder_git_refusal.txt
+      - name: Foundation (unmodified tree, test trust) + activation probe
+        run: |
+          set -o pipefail
+          cmake -S . -B fb -G Ninja -DCMAKE_BUILD_TYPE=Release -DBB_FETCH_DEPS=ON -DBB_BUILD_TESTS=ON -DBB_WERROR=OFF \
+            -DCMAKE_PROJECT_INCLUDE="$PWD/$SEM/tests/actprobe/act_inject.cmake" > ev/configure_linux.txt 2>&1 || { tail -40 ev/configure_linux.txt; exit 1; }
+          cmake --build fb --target sem_act_probe sem_svc_probe -j4 2>&1 | grep -E 'warning|error|Linking' | tail -20
+          fb/sem_act_probe unit 2>&1 | tee ev/act_unit_linux.txt
+          fb/sem_act_probe host 2>&1 | tee ev/act_host_linux.txt
+          fb/sem_svc_probe fake 2>&1 | tee ev/svc_fake_linux.txt
+          ! grep -q '^FAIL' ev/act_unit_linux.txt ev/act_host_linux.txt ev/svc_fake_linux.txt
+          grep -q 'sem_act_probe unit: 17 PASS, 0 FAIL' ev/act_unit_linux.txt
+          grep -q 'sem_act_probe host: .* PASS, 0 FAIL' ev/act_host_linux.txt
+          grep -q 'sem_svc_probe fake: 18 PASS, 0 FAIL' ev/svc_fake_linux.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: act01-evidence-linux
+          path: ev
+          retention-days: 90
+
+  windows:
+    name: Windows x64 - activation controller + real host; canonical engineering runtime 1.32.0-bb.2 (draft 479658993) through the installer
+    runs-on: windows-2025
+    timeout-minutes: 90
+    permissions:
+      contents: write   # GitHub requires push access to read draft release assets; this job only performs GET requests
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065   # v5.6.0
+        with:
+          python-version: "3.12"
+      - name: Recover the canonical engineering runtime 1.32.0-bb.2 (draft 479658993); no weights; outside the workspace
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          New-Item -ItemType Directory -Force ev | Out-Null
+          "source_sha=${{ github.sha }} run=${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }} attempt=${{ github.run_attempt }} image=$env:ImageOS/$env:ImageVersion" | Tee-Object ev/run_windows.txt
+          python packaging/distribution/release_store.py recover --package "runtime.semantic-ort@1.32.0-bb.2" --dest "$env:RUNNER_TEMP/semrel" --files-only 2>&1 | Tee-Object ev/release_recovery.txt
+          if ($LASTEXITCODE) { throw "release recovery failed" }
+      - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c   # v2.34.0
+        with:
+          msystem: UCRT64
+          release: true
+          update: false
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: msys2-pkg-cache
+          key: msys2-ucrt64-${{ hashFiles('tools/ci/msys2-ucrt64.lock') }}
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: deps-cache
+          key: bb-deps-${{ hashFiles('cmake/BBDepsLock.cmake') }}
+      - name: Build (locked MinGW-w64 UCRT, static) - Foundation + activation probe
+        shell: msys2 {0}
+        run: |
+          set -eo pipefail
+          bash tools/ci/msys2_install_locked.sh tools/ci/msys2-ucrt64.lock msys2-pkg-cache 2>&1 | tail -1
+          gcc --version | head -1 | tee ev/toolchain_windows.txt
+          cmake -S . -B fb -G Ninja -DCMAKE_BUILD_TYPE=Release -DBB_FETCH_DEPS=ON -DBB_BUILD_TESTS=ON -DBB_WERROR=OFF \
+            -DBB_DEPS_DIR="$PWD/deps-cache" -DCMAKE_EXE_LINKER_FLAGS="-static" -DCMAKE_SHARED_LINKER_FLAGS="-static-libgcc -static" \
+            -DCMAKE_PROJECT_INCLUDE="$PWD/$SEM/tests/actprobe/act_inject.cmake" > ev/configure_windows.txt 2>&1 || { tail -40 ev/configure_windows.txt; exit 1; }
+          cmake --build fb --target sem_act_probe -j4 2>&1 | grep -E 'warning|error|Linking' | tail -20
+      - name: Activation probe - unit, host, real (canonical runtime + fake model)
+        id: act
+        continue-on-error: true
+        shell: msys2 {0}
+        run: |
+          set +e
+          T=$(cygpath -m "$RUNNER_TEMP")
+          ./fb/sem_act_probe.exe unit > ev/act_unit_windows.txt 2>&1; a=$?
+          ./fb/sem_act_probe.exe host > ev/act_host_windows.txt 2>&1; b=$?
+          ./fb/sem_act_probe.exe real "$T/semrel" > ev/act_real_windows.txt 2>&1; c=$?
+          cat ev/act_unit_windows.txt ev/act_host_windows.txt ev/act_real_windows.txt
+          echo "exit unit=$a host=$b real=$c" | tee ev/act_exit_windows.txt
+          set -e
+          ! grep -q '^FAIL' ev/act_unit_windows.txt ev/act_host_windows.txt ev/act_real_windows.txt
+          grep -q 'sem_act_probe unit: 17 PASS, 0 FAIL' ev/act_unit_windows.txt
+          grep -q 'sem_act_probe host: .* PASS, 0 FAIL' ev/act_host_windows.txt
+          grep -q 'sem_act_probe real: .* PASS, 0 FAIL' ev/act_real_windows.txt
+      - name: Remove every recovered byte; evidence is text only
+        if: always()
+        run: |
+          foreach ($d in "semrel") { Remove-Item -Recurse -Force "$env:RUNNER_TEMP/$d" -ErrorAction SilentlyContinue }
+          Get-ChildItem $env:TEMP -Directory -Filter "bbpkg-semact-*" -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
+          if (Get-ChildItem ev -Recurse -Include *.onnx, *.ort, *.dll, *.exe, *.safetensors, *.zip, *.sig) { throw "binary in evidence" }
+          if ("${{ steps.act.outcome }}" -ne "success") { throw "activation probe failed" }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: act01-evidence-windows
+          path: ev
+          retention-days: 90
+
+  boundary:
+    name: Restricted artifact + cache boundary (this run, workflows, repository custody audit)
+    needs: [linux, windows]
+    if: always()
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
+        with:
+          path: run-artifacts
+      - name: Scan this run's artifacts, the workflow storage boundary and the repository custody ledger
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eo pipefail
+          mkdir -p evb
+          python3 packaging/distribution/check_restricted_boundary.py artifacts run-artifacts | tee evb/artifact_boundary.txt
+          python3 packaging/distribution/check_restricted_boundary.py workflows . | tee evb/workflow_boundary.txt
+          python3 packaging/distribution/check_restricted_boundary.py audit --ledger packaging/distribution/artifact_custody.v1.json | tee evb/custody_audit.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: act01-evidence-boundary
+          path: evb
+          retention-days: 90

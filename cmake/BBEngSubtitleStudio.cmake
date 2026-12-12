@@ -20,6 +20,12 @@ target_compile_definitions(bb_packages PUBLIC BBF_PKG_TEST_TRUST=1)
 target_compile_definitions(bb_ui_core PUBLIC BB_ENG_SUBTITLE_STUDIO=1)
 target_compile_definitions(bb_ui PUBLIC BB_ENG_SUBTITLE_STUDIO=1)
 target_sources(bb_ui PRIVATE ${CMAKE_SOURCE_DIR}/src/ui/bb_subtitle.c ${CMAKE_SOURCE_DIR}/src/ui/bb_ss_tref.c ${CMAKE_SOURCE_DIR}/src/ui/bb_shell_subtitle.c)
+# PH06-SEM-ACT01: the optional Semantic FP32 module UI in the Studio's own "Optional" card, with the host-side activation
+# controller and installer (engines/semantic/activation; no new contract, no hosting module: an FP32 request is refused
+# truthfully until semantic@1 / E4 are decided).
+target_sources(bb_ui PRIVATE ${CMAKE_SOURCE_DIR}/src/ui/bb_semantic_opt.c ${CMAKE_SOURCE_DIR}/engines/semantic/activation/bbsem_act.c
+  ${CMAKE_SOURCE_DIR}/engines/semantic/activation/bbsem_install.c)
+target_include_directories(bb_ui PRIVATE ${CMAKE_SOURCE_DIR}/engines/semantic/activation)
 file(APPEND ${BB_STAGE}/BUILD_CONFIG.txt "engineering_subtitle_studio=1 (PH06-SS-I01: TEST trust for the canonical bb.subtitle 1.1.0 kit; not a release)\n")
 message(STATUS "PH06-SS-I01: Subtitle Studio engineering configuration ON (TEST trust) - not a release build")
 if(BB_BUILD_TESTS)

@@ -10,6 +10,7 @@
 #include "bb_shell_priv.h"
 #ifdef BB_ENG_SUBTITLE_STUDIO
 #include "bb_subtitle.h"
+#include "bb_semantic_opt.h"   /* PH06-SEM-ACT01 */
 #endif
 #ifdef BB_ENG_DIRECTOR_STUDIO
 #include "bb_director.h"
@@ -1661,6 +1662,7 @@ void bb_shell_destroy(bb_shell *sh) {
 #endif
 #ifdef BB_ENG_SUBTITLE_STUDIO
     bb_ss_quiesce(5000);        /* PH06-SS-I01: no Studio job outlives the shell */
+    bb_semopt_quiesce(5000);    /* PH06-SEM-ACT01: install job cancelled, FP32 session + reservation released */
     bb_ss_forget_textures();    /* the preview texture belongs to the CUI context destroyed below */
 #endif
 #ifdef BB_ENG_DIRECTOR_STUDIO

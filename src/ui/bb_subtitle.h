@@ -130,6 +130,7 @@ typedef struct bb_ss {
     bb_ss_word *w; int nwords;       /* w: BB_SS_MAX_WORDS entries */
     bb_ss_cue *cue; int ncues;
     int provider_rules;              /* 1 Rules (default), 0 Off (manual only) */
+    int provider_model;              /* PH06-SEM-ACT01: 1 when the document asks the optional FP32 model explicitly (never substituted) */
     int noverrides;
     bb_ss_orphan orphan[BB_SS_MAX_ORPHANS]; int norphans;
     int compose_status; char compose_msg[400]; unsigned composes; int engine_orphans, engine_applied;
@@ -197,6 +198,8 @@ int bb_ss_undo(void);
 int bb_ss_redo(void);
 /* semantic (SS-03): provider Rules (default) or Off; manual overrides win over Rules and survive re-analysis */
 int bb_ss_set_provider_rules(int on);
+/* PH06-SEM-ACT01: "rules" | "off" | "model" (explicit FP32 request; the engine refuses it truthfully until admitted) */
+int bb_ss_set_provider(const char *provider);
 int bb_ss_set_override_highlight(int word, int value /* 0/1, -1 clears */);
 int bb_ss_set_override_break(int word, int value /* 0/1, -1 clears */);
 int bb_ss_drop_orphans(void);

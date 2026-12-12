@@ -267,6 +267,7 @@ static void mirror_load(void) {
     g.media_w = (int)jn(cJSON_GetObjectItemCaseSensitive(g_body, "media"), "width", 1080);
     g.media_h = (int)jn(cJSON_GetObjectItemCaseSensitive(g_body, "media"), "height", 1920);
     g.provider_rules = !(js(sem(), "provider") && !strcmp(js(sem(), "provider"), "off"));
+    g.provider_model = js(sem(), "provider") && !strcmp(js(sem(), "provider"), "model");
     ovs = cJSON_GetObjectItemCaseSensitive(sem(), "overrides");
     cJSON_ArrayForEach(x, ovs) {
         const char *wid = js(x, "word_id"), *f = js(x, "field");
@@ -1922,6 +1923,18 @@ int bb_ss_set_provider_rules(int on) {
     if ((on != 0) == g.provider_rules) return BBF_OK;
     push_undo();
     set_str(sem(), "provider", on ? "rules" : "off");
+    edited();
+    return BBF_OK;
+}
+int bb_ss_set_provider(const char *p) {
+    const char *cur;
+    ss_init();
+    if (!g_body) return BBF_E_STATE;
+    if (!p || (strcmp(p, "rules") && strcmp(p, "off") && strcmp(p, "model"))) return BBF_E_ARG;
+    cur = js(sem(), "provider") ? js(sem(), "provider") : "rules";
+    if (!strcmp(cur, p)) return BBF_OK;
+    push_undo();
+    set_str(sem(), "provider", p);
     edited();
     return BBF_OK;
 }

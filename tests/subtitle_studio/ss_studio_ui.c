@@ -21,6 +21,7 @@
 #include "bb_subtitle.h"
 #include "bb_ss_tref.h"
 #include "bb_services.h"
+#include "bb_semantic_opt.h"        /* PH06-SEM-ACT01: optional Semantic FP32 module card */
 #include "bbf_check.h"
 #include "bbf/bbf_platform.h"
 #include "bbf/bbf_host.h"
@@ -55,6 +56,7 @@ static FILE *g_log;
 static bb_shell *g_sh;
 static bb_ui_state g_st;
 static bbf_pkgmgr *g_pm;
+static int sem_rt_active(void) { char v[64], d[1024]; return bbf_pkg_active(g_pm, "runtime.semantic-ort", v, sizeof v, d, sizeof d) == 1; }   /* PH06-SEM-ACT01 */
 /* SS-INT-1 discriminating control: another thread owns the package manager (as a preview render or catalog read does
  * while it takes its template-pack lease). Package-private owner calls, test fixture only (as bb_stg_policy.h above). */
 int pkg_owner_enter_wait(bbf_pkgmgr *pm, bbf_error *err);
@@ -508,6 +510,7 @@ int main(int argc, char **argv) {
     g_sh = bb_shell_create_headless(&g_st, 1600, 1000, 1.0f, &e);
     STEP("U002.shipped_shell_headless", g_sh != NULL, "%s", e.message);
     if (!g_sh) return CHECK_DONE("ss_studio_ui");
+    STEP("U003.semantic_fp32_nothing_created_at_launch", !bb_semopt_created(), "PH06-SEM-ACT01: no controller, no metadata query at launch");
     cui_a11y_enable(tk_ui(g_sh), true);
     bb_services_bind(&ctx);
     d = bb_ss_get();
@@ -1073,11 +1076,19 @@ int main(int argc, char **argv) {
         bb_ss_open(proj1); settle(120);
         STEP("U117.pinned_version_missing_NOT_FOUND", d->pin_state == BB_PIN_NOT_FOUND && d->preview_status == BBF_E_NOT_FOUND, "pin %d preview %s", d->pin_state, bbf_status_name(d->preview_status));
         STEP("U118.not_found_and_verify_messages_distinct", strcmp(bb_t(g_sh, "ss.tpl.not_installed"), bb_t(g_sh, "ss.tpl.verify")) && strcmp(bb_t(g_sh, "ss.pv.busy"), bb_t(g_sh, "ss.pv.unavailable")), ""); }
-    /* ---- the optional semantic model is not offered */
-    go(1); tk_frames(g_sh, 4);
-    {   const cui_a11y_tree *t = cui_a11y_tree_get(tk_ui(g_sh)); int i, shown = 0;   /* the model row: named, value UNAVAILABLE */
-        for (i = 0; t && i < t->count; i++) if (t->nodes[i].name && !strcmp(t->nodes[i].name, bb_t(g_sh, "ss.model_title")) && t->nodes[i].value && !strcmp(t->nodes[i].value, "UNAVAILABLE")) shown = 1;
-        STEP("U119.semantic_model_shown_unavailable_never_enabled", shown, ""); }
+    /* ---- PH06-SEM-ACT01: the optional Semantic FP32 module (not installed here): truthful state, lazy controller,
+     * no FP32 provider offered, no job, no download; a folder without the pinned packages is refused, nothing installed */
+    {   int created_before = bb_semopt_created();
+        go(1); tk_frames(g_sh, 4);
+        {   const cui_a11y_tree *t = cui_a11y_tree_get(tk_ui(g_sh)); int i, shown = 0;   /* the model row: named, value = state */
+            for (i = 0; t && i < t->count; i++) if (t->nodes[i].name && !strcmp(t->nodes[i].name, bb_t(g_sh, "ss.model_title")) && t->nodes[i].value && !strcmp(t->nodes[i].value, "NOT_INSTALLED")) shown = 1;
+            STEP("U119.semantic_model_state_not_installed_fp32_not_offered", shown && !bb_semopt_fp32_selectable(), "token %s", bb_semopt_state_token()); }
+        {   bbf_job_info in[40]; int n, i, sem_jobs = 0; memset(in, 0, sizeof in); in[0].abi = 1; in[0].size = sizeof in[0];
+            n = bbf_jobs_list(js, in, 40);
+            for (i = 0; i < n && i < 40; i++) if (!strcmp(in[i].owner, "bb.semantic")) sem_jobs++;
+            STEP("U119b.semantic_controller_lazy_metadata_only_no_job", bb_semopt_created() && sem_jobs == 0 && !sem_rt_active(),
+                 "created before the card %d, after %d, semantic jobs %d", created_before, bb_semopt_created(), sem_jobs); }
+        STEP("U119c.fp32_request_refused_without_opt_in_never_rules", bb_semopt_request_fp32(g_sh) == BBF_E_STATE, "%s", bb_semopt_state_token()); }
     {   char *b = bb_ss_body_json(); STEP("U120.requests_name_rules_only", b && !strstr(b, "\"model\""), ""); free(b); }
 
 

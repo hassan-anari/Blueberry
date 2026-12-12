@@ -1,0 +1,152 @@
+# PH09-PKG-I02: immutable package recovery closure (engineering preservation only).
+#  - media-recovery-drill: DUR-5 drill with the completed bundle.json pins (T-2): recover inner 16423014801 and
+#    16431669912 from bundle 16438076294 by id, check_issued.py against pins.json, tamper / wrong-pin refusals.
+#  - fp32-evidence: D-EV, preserve the text-only FP32 measurement artifact 16437793813 unchanged (digest-verified),
+#    then recover the preserved copy by artifact id and re-verify.
+#  - director-preserve: REMOVED in PH09-PKG-I04 (D-CLEAN deleted its bundle 16608567293; Director packages are recovered
+#    only from the restricted Draft Releases, see ph09-pkg-release-access.yml). Historical text follows: T-3, preserve Director source artifacts that are within the renewal window (default 30 days;
+#    input all=true for a full renewal), then recover the bundle by id and re-verify every accepted package file.
+# Downloads only by ARTIFACT ID. No rebuild, no reissue, no signing, no Release, no external transfer, no model weights.
+# Push runs (CI-only branch ci/ph09-pkg-i02-harness, tree = PR head) and default dispatches are DRILL-ONLY against the
+# committed pins (bundle.json files, semantic-fp32-evidence.json): nothing is re-uploaded. Preservation (a new artifact)
+# happens only on workflow_dispatch with preserve_fp32 / preserve_director = true (first preservation: run 48954964663).
+# PH09-PKG-I03: preserve_director is disabled (restricted packages live only in Draft Releases); the existing bundle
+# 16608567293 is historical evidence (disposition: RESTRICTED_BOUNDARY.md). preserve_fp32 stays (text-only evidence).
+name: ph09-pkg-preserve
+on:
+  push:
+    branches: [ci/ph09-pkg-i02-harness]
+  workflow_dispatch:
+    inputs:
+      preserve_fp32:
+        description: "re-preserve the FP32 evidence artifact (renewal only)"
+        type: boolean
+        default: false
+      preserve_director:
+        description: "preserve Director sources inside the renewal window"
+        type: boolean
+        default: false
+      within_days:
+        description: "preserve Director sources expiring within this many days"
+        default: "30"
+      all:
+        description: "preserve every Director source (scheduled renewal)"
+        type: boolean
+        default: false
+permissions:
+  contents: read
+  actions: read
+env:
+  PYTHONIOENCODING: utf-8
+jobs:
+  media-recovery-drill:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          persist-credentials: false
+      - name: "T-2 drill: recover 16423014801 + 16431669912 + 16425675775 from bundle 16438076294 by id; check_issued"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eo pipefail
+          mkdir -p ev
+          R=integrations/media_asr/recovery/recover_from_bundle.py
+          python3 -c "import json;p=json.load(open('integrations/media_asr/recovery/bundle.json'));i=p['inner'];assert i['16423014801']['sha256']=='2e0fda64609bdfb7e38c71b908bf041d99aeb2dc94e24368a4c62a9ed55ef46b';assert i['16431669912']['sha256']=='3e66e8ccab6ce41c87242c5501dd6b1bdd5cc5867ad27b91c9ab34fc5ca9aa2b';print('pins', sorted(i))" | tee ev/pins.txt
+          python3 $R --cache /tmp/b.zip --artifact 16423014801=rec/a --artifact 16431669912=rec/b --artifact 16425675775=rec/asr --record ev/recovery.txt
+          python3 integrations/media_asr/packaging/check_issued.py --pins integrations/media_asr/tests/pins.json --dist rec/a --dist rec/b --out ev/check_issued.json | tee ev/check_issued.txt
+          grep -q "0 refused" ev/check_issued.txt
+          python3 - <<'PY' | tee -a ev/recovery.txt
+          import hashlib, json, zipfile, io
+          pins = {p["id"]: p for p in json.load(open("integrations/media_asr/tests/pins.json"))["issued"]["packages"]}
+          h = lambda b: hashlib.sha256(b).hexdigest()
+          for d, pre, pid, ver in (("rec/a", "packages/runtime.ffmpeg-min/", "runtime.ffmpeg-min", "8.1.4-bb.4"), ("rec/a", "packages/module.media/", "module.media", "1.1.1"),
+                                   ("rec/b", "packages/runtime.ffmpeg-min/", "runtime.ffmpeg-min", "8.1.4-bb.4"), ("rec/b", "packages/module.media/", "module.media", "1.1.1"),
+                                   ("rec/asr", "module.asr/", "module.asr", "1.1.0")):
+              p = pins[pid]; f = f"{d}/{pre}{pid}-{ver}"
+              got = (h(open(f + ".manifest.json", "rb").read()), h(open(f + ".manifest.json.sig", "rb").read()), h(open(f + ".zip", "rb").read()))
+              assert got == (p["manifest_sha256"], p["sig_sha256"], p["archive_sha256"]), (d, pid, got)
+              if "entry" in p:
+                  z = zipfile.ZipFile(f + ".zip"); e = [n for n in z.namelist() if n.endswith(p["entry"])]
+                  assert e and h(z.read(e[0])) == p["entry_sha256"], pid
+              print("RECOVERED", d, pid, ver, "archive", got[2])
+          print("T-2 DRILL PASS: 5/5 issued package copies recovered by digest")
+          PY
+      - name: "Refusals: tampered bundle, wrong 16431669912 pin"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -o pipefail
+          R=integrations/media_asr/recovery/recover_from_bundle.py
+          cp /tmp/b.zip /tmp/t.zip; printf 'X' | dd of=/tmp/t.zip bs=1 seek=1000 conv=notrunc status=none
+          if python3 $R --cache /tmp/t.zip; then echo "tampered bundle accepted"; exit 1; fi; echo "tampered bundle REFUSED" | tee -a ev/recovery.txt
+          python3 -c "import json;p=json.load(open('integrations/media_asr/recovery/bundle.json'));p['inner']['16431669912']['sha256']='0'*64;json.dump(p,open('/tmp/badpin.json','w'))"
+          if python3 $R --cache /tmp/b.zip --pin /tmp/badpin.json; then echo "wrong inner pin accepted"; exit 1; fi; echo "wrong 16431669912 pin REFUSED" | tee -a ev/recovery.txt
+          python3 tools/release/verify_package_inventory.py --self-test | tee ev/verifier_selftest.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        with:
+          name: ph09-evidence-media-recovery-drill
+          path: ev/
+          retention-days: 90
+
+  fp32-evidence:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          persist-credentials: false
+      - name: "D-EV: download 16437793813 by id, verify digest and contents (text only)"
+        if: inputs.preserve_fp32 == true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eo pipefail
+          mkdir -p stage chk
+          python3 tools/release/fetch_artifact_by_id.py --id 16437793813 --sha256 a18d7f4c19fc1491d46ac3807051b582570107984e2d9b84d2646aca8c794a12 \
+            --dest chk --cache stage/semantic-model-fp32.artifact-16437793813.zip --record chk_log.txt
+          python3 - <<'PY'
+          import hashlib, os, re
+          ok = 0
+          for l in open("chk/SHA256SUMS.txt", encoding="utf-8-sig"):
+              l = l.strip()
+              if not l: continue
+              h, p = l.split(None, 1); p = re.sub(r"^\./ev/", "", p.lstrip("*").replace("\\", "/"))
+              assert hashlib.sha256(open("chk/" + p, "rb").read()).hexdigest() == h.lower(), p
+              ok += 1
+          files = [os.path.join(r, f) for r, _, fs in os.walk("chk") for f in fs]
+          bad = [f for f in files if f.lower().endswith((".dll", ".exe", ".onnx", ".zip", ".bin", ".pt", ".safetensors", ".ort", ".tzf", ".gguf"))]
+          assert not bad, bad
+          assert len(files) == 24, len(files)
+          print(f"inner SHA256SUMS {ok}/23 OK; 24 files, all text/JSON; no binaries or weights")
+          PY
+          { echo "PH09-PKG-I02 D-EV: ENGINEERING EVIDENCE (text/JSON only) - preserved copy of Actions artifact 16437793813"
+            echo "'semantic-model-fp32' (run 48616018911, source 2242120ebc30926eb871b18b511ed97cd65a0ed0), the only real Windows"
+            echo "FP32 inference measurement (#105). Inner zip is byte-identical (sha256 a18d7f4c19fc1491d46ac3807051b582570107984e2d9b84d2646aca8c794a12)."
+            echo "No model weights, no binaries, no new inference claim. Not a release. harness=${{ github.sha }} run=${{ github.run_id }}"; } > stage/README.txt
+          (cd stage && sha256sum semantic-model-fp32.artifact-16437793813.zip > SHA256SUMS.txt && cat SHA256SUMS.txt)
+      - id: up
+        if: inputs.preserve_fp32 == true
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        with:
+          name: ph09-engineering-evidence-semantic-fp32-run48616018911
+          path: stage/
+          retention-days: 90
+          if-no-files-found: error
+          compression-level: 0
+      - name: "Recovery drill: pinned preserved FP32 evidence by artifact id -> outer digest -> inner digest -> contents"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eo pipefail
+          eval "$(python3 -c "import json;p=json.load(open('packaging/distribution/recovery/semantic-fp32-evidence.json'));print(f\"ID={p['artifact_id']} SHA={p['artifact_sha256']} IN={p['inner_name']} ISHA={p['inner_sha256']}\")")"
+          python3 tools/release/fetch_artifact_by_id.py --id $ID --sha256 $SHA --dest rec --require $IN=$ISHA | tee drill_fp32.txt
+          mkdir -p rec/inner && (cd rec/inner && unzip -q ../$IN) && ls rec/inner | tee -a drill_fp32.txt
+          if find rec/inner -type f | grep -iE '\.(dll|exe|onnx|zip|bin|pt|safetensors|ort|tzf|gguf)$'; then echo "binary present"; exit 1; fi
+          echo "FP32 EVIDENCE RECOVERY OK: artifact $ID, inner $ISHA, text only" | tee -a drill_fp32.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: ph09-evidence-fp32-recovery-drill
+          path: drill_fp32.txt
+          retention-days: 90
+          if-no-files-found: warn

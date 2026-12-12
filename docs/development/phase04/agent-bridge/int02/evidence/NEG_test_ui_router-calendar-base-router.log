@@ -1,0 +1,3 @@
+FAIL /workspace/work/int02/tests/ui/test_ui_router.c:47 r.state[bb_router_find_id(integrated[k])] == BBF_ROUTE_AVAILABLE (0 != 1)
+FAIL /workspace/work/int02/tests/ui/test_ui_router.c:49 avail == n_int (14 != 15)
+FAIL test_ui_router: 373 passed, 2 failed

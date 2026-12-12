@@ -118,6 +118,10 @@ static void reg_record(bbf_pkgmgr *pm, const pkg_manifest *m, const char *source
         cJSON *d = cJSON_CreateObject();
         cJSON_AddStringToObject(d, "id", m->deps[i].id);
         cJSON_AddStringToObject(d, "version", m->deps[i].constraint);
+        {   /* N-12 immutable binding: the exact dependency version this version was installed and verified against */
+            const char *b = pkg_reg_active(pm, m->deps[i].id);
+            if (b) cJSON_AddStringToObject(d, "bound", b);
+        }
         cJSON_AddItemToArray(a, d);
     }
     cJSON_DeleteItemFromObjectCaseSensitive(vs, m->version);
@@ -235,6 +239,16 @@ int pkg_install_verified(bbf_pkgmgr *pm, const char *mbytes, size_t mlen, const 
             goto rollback;
         }
         if ((rc = pkg_verify_inventory(&m, payload, 1, err)) != BBF_OK) goto rollback;
+        if (m.cls == BBF_PKG_NATIVE && pkg_is_runtime_kind(m.kind)) {   /* 1.5.0: runtime library package (CR-002) */
+            pkg_runtime *rt = (pkg_runtime *)bbf_alloc(sizeof *rt);
+            if (!rt) { rc = bbf_err(err, BBF_E_INTERNAL, "pkg", "out of memory"); goto rollback; }
+            rc = pkg_runtime_load(pm, &m, payload, rt, err);
+            bbf_free(rt);
+            if (rc != BBF_OK) goto rollback;
+        } else if (m.cls == BBF_PKG_NATIVE) {   /* N-12: a native package without a valid signed engine manifest never enters the store */
+            pkg_engine eng;
+            if ((rc = pkg_engine_load(&m, payload, &eng, err)) != BBF_OK) goto rollback;
+        }
     } else if ((rc = bbf_mkdirs(payload)) != BBF_OK) goto rollback;
     bbf_path_join(p, sizeof p, tx.stage, "manifest.json");
     if ((rc = bbf_write_file_atomic(p, mbytes, mlen)) != BBF_OK) { rc = bbf_err(err, rc, "pkg", "staging write failed (%s)", bbf_status_name(rc)); goto rollback; }

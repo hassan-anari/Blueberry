@@ -1,0 +1,42 @@
+{
+ "test_key_id": "test-director-ci",
+ "test_public_key": "93f18842e485e68041a5f1bde914f98daf8396b5f305f7a9d8ce17109a037e00",
+ "packages": [
+  {
+   "id": "bb.director",
+   "version": "0.5.2",
+   "kind": "director-engine",
+   "class": "native",
+   "archive": "bb.director-0.5.2.zip",
+   "archive_sha256": "8b0d47e229f5d58499714e290f7a215b32defd2e3ecddb990133bcc35a409ce6",
+   "compressed_bytes": 303040,
+   "installed_bytes": 649655,
+   "files": 3,
+   "manifest_sha256": "a7ef6cf1471ccff4bc19ab008e1cb62f0e4a348c484185de24ce6f4542980c79"
+  },
+  {
+   "id": "bb.materials.core",
+   "version": "1.0.1",
+   "kind": "asset-pack",
+   "class": "asset",
+   "archive": "bb.materials.core-1.0.1.zip",
+   "archive_sha256": "8f97d808b2f63b9c68c9900f95ec55cd9fa855cc238b8889badfa7a9a5543e4f",
+   "compressed_bytes": 1075071,
+   "installed_bytes": 1099880,
+   "files": 35,
+   "manifest_sha256": "796add12ca0a6136a53bc60af8a36d5a20a8df3bc172151f3c135ba33b5ba0fa"
+  },
+  {
+   "id": "bb.assets.interior",
+   "version": "1.0.1",
+   "kind": "asset-pack",
+   "class": "asset",
+   "archive": "bb.assets.interior-1.0.1.zip",
+   "archive_sha256": "37ef1d9c0dfdf04ff25a0de96f523f3b9dba14e864dc00550f2cc40a7473f12c",
+   "compressed_bytes": 1783487,
+   "installed_bytes": 2617414,
+   "files": 34,
+   "manifest_sha256": "10c10a91168b69f717a17d77482f922af2b1b1112e116c1f791005ad4fb7640a"
+  }
+ ]
+}

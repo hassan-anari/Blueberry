@@ -1,0 +1,6 @@
+CASE gpu.session_open                                 PASS 
+CASE gpu.cpu_before                                   PASS 
+CASE gpu.refused_falls_back_to_cpu                    PASS GPU precheck refused: fake precheck refusal (1.5 ms)
+CASE gpu.cpu_after_refusal                            PASS 
+CASE gpu.no_thread_left                               PASS 
+SUMMARY dir_gpu_harness pass=5 fail=0

@@ -12,7 +12,10 @@
 
 set(BB_STG_SOURCES
   bb_stg_fs.c bb_stg_db.c bb_stg_migrate.c bb_stg_workspace.c bb_stg_content.c bb_stg_outbox.c
-  bb_stg_assets.c bb_stg_pins.c bb_stg_settings.c bb_stg_backup.c bb_stg_pkgreg.c)
+  bb_stg_assets.c bb_stg_pins.c bb_stg_settings.c bb_stg_backup.c bb_stg_pkgreg.c
+  bb_stg_json.c bb_stg_entity.c bb_stg_sync.c bbf_storage_sync.c bb_stg_revision.c bb_stg_policy.c
+  bbf_storage_revision.c   # N-1..N-6 public form (PH03-W02-I01), native 1.6.0 admission candidate
+  bbf_content_policy.c)    # N-7..N-13 public form (PH03-W04-I01 wrappers, set_authority storage-private), native 1.6.0 candidate
 
 set(BB_STG_SQLITE_TARGET "")
 if(TARGET bbf_sqlite3)
@@ -39,7 +42,8 @@ if(BB_STG_SQLITE_TARGET)
   set(BB_STORAGE_SQLITE_TARGET ${BB_STG_SQLITE_TARGET} PARENT_SCOPE)
   message(STATUS "bb_storage: real SQLite WAL store (${BB_STG_SQLITE_TARGET}), contract v1.3.0 (storage ext + bbf_pkgreg + installed-version membership)")
 else()
-  add_library(bb_storage STATIC bbf_storage_seed_stub.c bbf_storage_ext_stub.c bbf_pkgreg_stub.c)
+  add_library(bb_storage STATIC bbf_storage_seed_stub.c bbf_storage_ext_stub.c bbf_storage_sync_stub.c bbf_pkgreg_stub.c
+    bbf_storage_revision_stub.c bbf_content_policy_stub.c)   # N-1..N-13 stubs (native 1.6.0 candidate, stub parity)
   target_link_libraries(bb_storage PUBLIC bbf_core)
   bb_target_defaults(bb_storage)
   set(BB_STORAGE_REAL OFF PARENT_SCOPE)

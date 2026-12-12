@@ -504,6 +504,62 @@
    "direction": "response",
    "why": "superseded carries the server head",
    "status": 200
+  },
+  {
+   "file": "valid/job-workspace-scope.json",
+   "valid": true,
+   "schema": "domain.v1.json#/$defs/Job",
+   "semantic": "Job",
+   "why": "P-2 workspace-level job: scope null, scope_level workspace, no brand"
+  },
+  {
+   "file": "invalid/job-workspace-scope-with-brand.json",
+   "valid": false,
+   "schema": "domain.v1.json#/$defs/Job",
+   "why": "P-2 workspace-level job must not carry a brand Scope"
+  },
+  {
+   "file": "valid/account-export-download-intent.json",
+   "valid": true,
+   "operation": "createAccountExportDownloadIntent",
+   "direction": "response",
+   "status": 201,
+   "why": "P-1 export download intent"
+  },
+  {
+   "file": "invalid/account-export-download-http.json",
+   "valid": false,
+   "operation": "createAccountExportDownloadIntent",
+   "direction": "response",
+   "status": 201,
+   "why": "https only, JSON export"
+  },
+  {
+   "file": "valid/agent-local-action.json",
+   "valid": true,
+   "schema": "agent.v1.json#/$defs/LocalAction"
+  },
+  {
+   "file": "valid/agent-local-action-outcome.json",
+   "valid": true,
+   "schema": "agent.v1.json#/$defs/LocalActionOutcome"
+  },
+  {
+   "file": "valid/agent-send-message-context.json",
+   "valid": true,
+   "schema": "agent.v1.json#/$defs/SendMessage"
+  },
+  {
+   "file": "invalid/agent-local-action-unknown-confirmation.json",
+   "valid": false,
+   "schema": "agent.v1.json#/$defs/LocalActionRequest",
+   "why": "requires_confirmation is a closed enum (security)"
+  },
+  {
+   "file": "invalid/agent-local-action-outcome-no-digest.json",
+   "valid": false,
+   "schema": "agent.v1.json#/$defs/LocalActionOutcome",
+   "why": "outcome must quote the request digest"
   }
  ]
 }

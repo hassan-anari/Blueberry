@@ -8,7 +8,24 @@
 #include <stdio.h>
 #include <string.h>
 
-static const char *const k_available[] = { "HOME-01", "SET-01", "SET-02", "SET-05", "OV-02", "OV-03", "OV-05" };
+/* Phase 03: AUTH-01 (account), AUTH-02 (recovery / session) and AUTH-03 (workspace chooser) are real pages that state
+ * honestly which services this build has (bb_shell_workspace.c), like Packages and Updates */
+static const char *const k_available[] = { "HOME-01", "SET-01", "SET-02", "SET-05", "OV-02", "OV-03", "OV-05",
+                                           "AUTH-01", "AUTH-02", "AUTH-03",
+                                           /* PH03-W01: Content Board and Content Detail on the canonical content model
+                                            * (bb_shell_content.c); unavailable services are stated on the page */
+                                           "PLAN-01", "PLAN-04",
+                                           /* PH03-W03-A: Calendar on the canonical calendar_entry model (bb_shell_calendar.c) */
+                                           "PLAN-02",
+                                           /* PH03-W05-I01: Brand profile & strategy and the manual onboarding on the
+                                            * admitted brand / brand_profile entities (bb_shell_brand.c) */
+                                           "BRAND-01", "AUTH-04",
+                                           "AGENT-01" /* Phase 04 (L-AGENT-UI): states its own availability (OV-07) */ };
+
+int bb_router_route_needs_param(int index) {
+    const char *p = bb_router_pattern(index);
+    return p && strchr(p, ':') != NULL;
+}
 
 const char *bb_router_id(int i) {
     if (i >= 0 && i < BB_SCREEN_COUNT) return bb_gen_screens[i].id;
@@ -39,6 +56,20 @@ void bb_router_init(bb_router *r, int locale) {
     for (i = 0; i < BB_ROUTE_TOTAL; i++) r->state[i] = BBF_ROUTE_NOT_IMPLEMENTED;
     for (k = 0; k < sizeof k_available / sizeof k_available[0]; k++) r->state[bb_router_find_id(k_available[k])] = BBF_ROUTE_AVAILABLE;
     r->state[BB_ROUTE_LIB_INDEX] = BBF_ROUTE_AVAILABLE;
+#ifdef BB_ENG_MEDIA_WORKFLOW
+    /* PH06-MA-I01 engineering configuration only: MEDIA-01 library, MEDIA-02 asset detail (same page) */
+    r->state[bb_router_find_id("MEDIA-01")] = BBF_ROUTE_AVAILABLE;
+    r->state[bb_router_find_id("MEDIA-02")] = BBF_ROUTE_AVAILABLE;
+#endif
+#ifdef BB_ENG_SUBTITLE_STUDIO
+    /* PH06-SS-I01 engineering configuration only: SUB-01 projects, SUB-02 studio, SUB-04 export */
+    r->state[bb_router_find_id("SUB-01")] = BBF_ROUTE_AVAILABLE;
+    r->state[bb_router_find_id("SUB-02")] = BBF_ROUTE_AVAILABLE;
+    r->state[bb_router_find_id("SUB-04")] = BBF_ROUTE_AVAILABLE;
+#endif
+#ifdef BB_ENG_DIRECTOR_STUDIO
+    r->state[bb_router_find_id("DIR-03")] = BBF_ROUTE_AVAILABLE;   /* PH05-DS-I01 engineering configuration only */
+#endif
     /* start at Overview: local-first, no sign-in gate (no live auth provider in Phase 02) */
     bb_router_match("home", &r->hist[0]);
     r->count = 1;
@@ -165,6 +196,24 @@ int bb_router_back(bb_router *r) {
     r->pos--;
     r->open_overlays = 0;
     return 1;
+}
+
+/* Phase 03 workspace / brand switch: history entries that carry entity parameters belong to the previous workspace or
+ * brand, so Back/Forward can never reach them (no cross-brand leakage through history). Entries without parameters
+ * (module roots, settings) stay. The current entry is kept or replaced by keep (already matched by the caller). */
+int bb_router_drop_scoped(bb_router *r, const bb_location *keep) {
+    int i, n = 0, pos = 0, removed = 0;
+    if (!r || !keep) return 0;
+    for (i = 0; i < r->count; i++) {
+        if (i == r->pos) { r->hist[n] = *keep; pos = n++; continue; }
+        if (r->hist[i].nparams > 0) { removed++; continue; }
+        if (n != i) r->hist[n] = r->hist[i];
+        n++;
+    }
+    r->count = n;
+    r->pos = pos;
+    r->open_overlays = 0;
+    return removed;
 }
 
 int bb_router_forward(bb_router *r) {

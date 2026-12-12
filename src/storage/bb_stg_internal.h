@@ -32,6 +32,14 @@ struct bbf_store {
     int busy_ms;
     volatile int *cancel;            /* cooperative cancel flag (progress handler) */
     char report[2048];
+    char rebase_of[37];              /* Phase 03: op id a replacement op being enqueued supersedes ("" = none) */
+    /* PH03-W02-I02 (bb_stg_policy.c) */
+    const char *stage_via;           /* transition path of the write in progress (NULL = a plain writer: /stage is fixed) */
+    int authz_checked;               /* the entry point already checked the authority of this operation */
+    int64_t auth_live_ms;            /* role confirmed by the server in this session (0 = cached only) */
+    char auth_live_account[37];
+    char resolve_sides[2][24];
+    int test_linked_approval_primitives; /* BB_STG_TEST_HOOKS only: characterise the approval binding layer on linked fixtures */       /* PH03-W02-I02-R01 B-1: stages of the local revisions a resolution may keep ("" = none) */
 };
 
 /* ---------------------------------------------------------------- fs + OS (bb_stg_fs.c) */
@@ -63,6 +71,9 @@ const char *bb_stg_col(sqlite3_stmt *st, int i);
 int bb_stg_map(sqlite3 *db, int rc, bbf_error *err, const char *what);   /* SQLite rc -> bbf_status */
 void bb_stg_report(bbf_store *s, const char *fmt, ...) BBF_PRINTF(2, 3);
 int bb_stg_check_scope(bbf_store *s, const bbf_scope *sc, bbf_error *err);
+/* brand scope as above, or (schema >= 6) the WORKSPACE scope: brand_id "" (outbox/conflicts of the workspace entity) */
+int bb_stg_check_scope_ws(bbf_store *s, const bbf_scope *sc, bbf_error *err);
+#define BB_STG_SCOPE_BRAND(sc) ((sc)->brand_id[0] ? (sc)->brand_id : NULL)
 /* internal write transaction: joins an explicit tx through a SAVEPOINT, otherwise BEGIN IMMEDIATE */
 int bb_stg_wbegin(bbf_store *s, bbf_error *err);
 int bb_stg_wend(bbf_store *s, int rc, bbf_error *err);   /* commit when rc==0 else rollback; returns final rc */

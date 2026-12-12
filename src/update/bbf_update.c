@@ -273,7 +273,7 @@ static void backoff(bbf_update *u, int code) {
     nset(u, "next_check_ms", bbf_unix_ms() + b);
 }
 
-int bbf_update_check(bbf_update *u, int force, int *found, bbf_error *err) {
+static int upd_u_check(bbf_update *u, int force, int *found, bbf_error *err) {
     char *d = NULL;
     size_t n = 0;
     cJSON *rels = NULL;
@@ -375,7 +375,7 @@ static int load_available(bbf_update *u, umf *m, bbf_error *err) {
     return parse_update_manifest(u, mf->valuestring, strlen(mf->valuestring), cJSON_GetObjectItemCaseSensitive(a, "version")->valuestring, m, err);
 }
 
-int bbf_update_download_and_stage(bbf_update *u, const bbf_progress *pr, bbf_error *err) {
+static int upd_u_download_and_stage(bbf_update *u, const bbf_progress *pr, bbf_error *err) {
     umf m;
     char part[PKG_PATH_MAX + 8], dl[PKG_PATH_MAX], dst[PKG_PATH_MAX], tmpd[PKG_PATH_MAX + 16], h[65];
     uint64_t freeb = 0, nb = 0;
@@ -509,13 +509,15 @@ static int run_restore_plan(bbf_update *u, int pm_less, int *done, bbf_error *er
             const char *bk = jstr(x, "backup"), *root = jstr(x, "packages_root");
             if (!pm_less) rc = bbf_err(err, BBF_E_BUSY, "update", "packages.db restore pending: it runs only through bbf_update_resume_restore before bbf_pkg_open (registry quarantined until then)");
             else if (!bk[0]) rc = bbf_err(err, BBF_E_NOT_FOUND, "update", "no compatible pre-update packages.db backup: the registry stays quarantined (never shared with an older build)");
-            else if (!root[0]) rc = bbf_err(err, BBF_E_FORMAT, "update", "restore step without packages_root");
+            else if (!root[0]) rc = bbf_err(err, BBF_E_FORMAT, "update", "packages.db restore step without packages_root (written by a pre-v1.3.0 build): "
+                                            "registry stays quarantined, plan kept unchanged (N-13: see the owner diagnostic procedure)");
             else rc = pkg_registry_restore_root(root, bk, err);
         } else if (cJSON_IsString(k) && !strcmp(k->valuestring, "workspace")) {
             const cJSON *id = cJSON_GetObjectItemCaseSensitive(x, "backup_id");
             rc = u->hooks.restore_data ? u->hooks.restore_data(u->hooks.user, cJSON_IsString(id) ? id->valuestring : "", err)
                                        : bbf_err(err, BBF_E_UNAVAILABLE, "update", "no data restore hook");
-        } else rc = bbf_err(err, BBF_E_FORMAT, "update", "unknown restore step");
+        } else rc = bbf_err(err, BBF_E_FORMAT, "update", "unknown restore step kind \"%s\": registry stays quarantined, plan kept unchanged (N-13)",
+                            cJSON_IsString(k) ? k->valuestring : "?");
         if (rc != BBF_OK) {
             sset(u, "last_error", err->message[0] ? err->message : "restore step pending");
             save(u, NULL);
@@ -572,7 +574,7 @@ static int sync_activation(bbf_update *u) {
     return save(u, NULL);
 }
 
-int bbf_update_apply(bbf_update *u, bbf_error *err) {
+static int upd_u_apply(bbf_update *u, bbf_error *err) {
     char backup[256] = "", rbk[PKG_PATH_MAX] = "";
     int rc, jobs;
     umf m;
@@ -633,7 +635,7 @@ static void retention(bbf_update *u) {
     if (u->hooks.version_in_use) bbf_update__gc(u, &removed, NULL);   /* without the in-use query nothing is deleted */
 }
 
-int bbf_update_health_ok(bbf_update *u, bbf_error *err) {
+static int upd_u_health_ok(bbf_update *u, bbf_error *err) {
     int rc;
     if (!u) return bbf_err(err, BBF_E_ARG, "update", "NULL handle");
     if (state(u) != BBF_UPD_TRIAL) return BBF_OK;                       /* normal start: nothing to confirm */
@@ -649,7 +651,7 @@ int bbf_update_health_ok(bbf_update *u, bbf_error *err) {
     return BBF_OK;
 }
 
-int bbf_update_health_failed(bbf_update *u, const char *reason, bbf_error *err) {
+static int upd_u_health_failed(bbf_update *u, const char *reason, bbf_error *err) {
     int rc;
     char failed[PKG_VER_MAX];
     if (!u) return bbf_err(err, BBF_E_ARG, "update", "NULL handle");
@@ -665,7 +667,7 @@ int bbf_update_health_failed(bbf_update *u, const char *reason, bbf_error *err) 
     return bbf_err(err, BBF_E_STATE, "update", "update %s rolled back to %s: %s (restart required)", failed, bbf_update_current(u), reason ? reason : "health check failed");
 }
 
-int bbf_update_recover_last_known_good(bbf_update *u, bbf_error *err) {
+static int upd_u_recover_last_known_good(bbf_update *u, bbf_error *err) {
     char prev[PKG_VER_MAX], d[PKG_PATH_MAX], cur[PKG_VER_MAX];
     int rc, prev_fmt = 1;
     bbf_activation a;
@@ -831,4 +833,58 @@ int bbf_update_resume_restore(const bbf_update_config *cfg, const bbf_update_hoo
     cJSON_Delete(u->st);
     bbf_free(u);
     return rc;
+}
+
+int bbf_update_check(bbf_update *u, int force, int *found, bbf_error *err) {   /* N-12: under the package manager's single owner */
+    int r;
+    if (!u || !u->pm || !pkg_handle_live(u->pm)) return upd_u_check(u, force, found, err);
+    if (pkg_owner_enter(u->pm, err) != BBF_OK) return BBF_E_BUSY;
+    r = upd_u_check(u, force, found, err);
+    pkg_owner_leave(u->pm);
+    return r;
+}
+
+int bbf_update_download_and_stage(bbf_update *u, const bbf_progress *pr, bbf_error *err) {   /* N-12: under the package manager's single owner */
+    int r;
+    if (!u || !u->pm || !pkg_handle_live(u->pm)) return upd_u_download_and_stage(u, pr, err);
+    if (pkg_owner_enter(u->pm, err) != BBF_OK) return BBF_E_BUSY;
+    r = upd_u_download_and_stage(u, pr, err);
+    pkg_owner_leave(u->pm);
+    return r;
+}
+
+int bbf_update_apply(bbf_update *u, bbf_error *err) {   /* N-12: under the package manager's single owner */
+    int r;
+    if (!u || !u->pm || !pkg_handle_live(u->pm)) return upd_u_apply(u, err);
+    if (pkg_owner_enter(u->pm, err) != BBF_OK) return BBF_E_BUSY;
+    r = upd_u_apply(u, err);
+    pkg_owner_leave(u->pm);
+    return r;
+}
+
+int bbf_update_health_ok(bbf_update *u, bbf_error *err) {   /* N-12: under the package manager's single owner */
+    int r;
+    if (!u || !u->pm || !pkg_handle_live(u->pm)) return upd_u_health_ok(u, err);
+    if (pkg_owner_enter(u->pm, err) != BBF_OK) return BBF_E_BUSY;
+    r = upd_u_health_ok(u, err);
+    pkg_owner_leave(u->pm);
+    return r;
+}
+
+int bbf_update_health_failed(bbf_update *u, const char *reason, bbf_error *err) {   /* N-12: under the package manager's single owner */
+    int r;
+    if (!u || !u->pm || !pkg_handle_live(u->pm)) return upd_u_health_failed(u, reason, err);
+    if (pkg_owner_enter(u->pm, err) != BBF_OK) return BBF_E_BUSY;
+    r = upd_u_health_failed(u, reason, err);
+    pkg_owner_leave(u->pm);
+    return r;
+}
+
+int bbf_update_recover_last_known_good(bbf_update *u, bbf_error *err) {   /* N-12: under the package manager's single owner */
+    int r;
+    if (!u || !u->pm || !pkg_handle_live(u->pm)) return upd_u_recover_last_known_good(u, err);
+    if (pkg_owner_enter(u->pm, err) != BBF_OK) return BBF_E_BUSY;
+    r = upd_u_recover_last_known_good(u, err);
+    pkg_owner_leave(u->pm);
+    return r;
 }

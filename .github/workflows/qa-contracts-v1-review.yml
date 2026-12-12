@@ -25,9 +25,9 @@ jobs:
       - name: Native ABI (Linux x64 run; Windows x64 cross-compile only)
         run: |
           mkdir -p out
-          gcc -std=c99 -pedantic -Wall -Wextra -Werror -Iinclude tools/contracts/native_abi_test.c -o out/native_abi_test
+          gcc -std=c99 -pedantic -Wall -Wextra -Werror -Iinclude tools/contracts/native_abi_test.c tools/contracts/native_abi_1_5.c -o out/native_abi_test
           ./out/native_abi_test > out/native_abi.json
-          x86_64-w64-mingw32-gcc -std=c99 -pedantic -Wall -Wextra -Werror -Iinclude tools/contracts/native_abi_test.c -o out/native_abi_test.exe
+          x86_64-w64-mingw32-gcc -std=c99 -pedantic -Wall -Wextra -Werror -Iinclude tools/contracts/native_abi_test.c tools/contracts/native_abi_1_5.c -o out/native_abi_test.exe
       - name: Candidate contract validation (unchanged validator)
         run: .venv/bin/python tools/contracts/validate.py --native-abi out/native_abi.json --report out/contract-report.json
       - name: QA adversarial specification probes

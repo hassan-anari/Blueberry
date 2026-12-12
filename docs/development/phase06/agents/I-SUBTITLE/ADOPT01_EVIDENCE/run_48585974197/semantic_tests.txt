@@ -1,0 +1,26 @@
+PASS T01 canonical transcript projection preserves id, ids, text bytes, order, timing, language, revision — 6 words byte-identical
+PASS T02 malformed/invalid transcripts rejected (schema, ids, order, timing, UTF-8, ASR confidence range, contract negatives) — 13 negative cases
+PASS T03 rules: filler, numbers, price/quantity, currency, highlight budget, provenance, id order — ok
+PASS T04 rules: question/negation/exclamation/intensifier, mixed script, ZWNJ, repeats, Arabic variants, text untouched — ok
+PASS T05 phrase/sentence boundary recommendations (punctuation, pauses, segments, quantities) — ok
+PASS T06 rules deterministic: 50 repeats identical digest, equal inputs identical JSON, input untouched, no timing/text/visual fields — b33217d38d1c197a5b3ee56e6f5e8e823882eef0d37f434369503c04e1d346c0
+PASS T07 semantic output independent of ASR confidence (not carried, not confused) — identical
+PASS T08 semantic scores independent of speech timing (timing only read for boundaries, bound in revision digest) — ok
+PASS T09 manual overrides/approved decisions survive re-analysis, sources distinguished, orphans reported, invalid rejected — ok
+PASS T10 no model/runtime installed: Rules works, MODEL -> UNAVAILABLE, AUTO -> rules with fallback reason — ok
+PASS T11 token-to-word alignment: each word gets its own first sub-word score; zero-token words unscored, never shifted — 14 words incl. ZWNJ-only word
+PASS T12 window boundaries: 300 words, <=62 sub-words/window, 16 context, each word scored once; long-word plan terminates — ok
+PASS T13 missing/incompatible/incomplete/corrupt model or runtime rejected truthfully; Rules stays available — 11 cases
+PASS T14 inference failure: MODEL reports E_INFERENCE, AUTO falls back to rules labelled rules, overrides preserved — ok
+PASS T15 cancellation before load, before/during analysis (<250 ms, plugin interrupt) and after completion; overrides intact — ok
+PASS T16 concurrency limit 2 of 4 (excess BUSY), unload refused while work/results owned, cancel_and_unload times out safely — ok
+PASS T17 stale results cannot replace newer analysis (generation + revision digest guard) — ok
+PASS T18 model load and model analysis never run on the UI thread (host predicate); Rules allowed — ok
+PASS T19 60 load/analyse/unload cycles with the fake runtime: no retained growth (cycles 10..60, < 2 MB) — ok
+  private after cycle 10: 835584, after 60: 839680
+PASS T20 strict transcript: required members, segments and word->segment references validated (QA F5) — ok
+PASS T21 U+0000 in transcript text refused explicitly, never truncated; literal \\u0000 text preserved (QA F6) — ok
+PASS T22 projection digest v2 is length-prefixed: LF/TAB text cannot collide; deterministic (QA F7) — 3d8cdbbcb0dbd00e1edd4a397ef104559812d00067f6679bc385e229197fa1a0
+PASS T23 zero-token/unavailable results: per-field sources always agree with availability; override-derived highlight labelled override (QA F8) — ok
+PASS T24 runtime bundle: manifest-verified plugin/closure, ABI 3 verified in-memory model handoff, runtime identity + unverified-engineering trust in provenance — ok
+bbsem_tests: 24 PASS, 0 FAIL

@@ -1,0 +1,176 @@
+name: phase04-agent-ui
+# Phase 04 L-AGENT-UI (PH04-L01) dedicated evidence: native Agent UI on Windows x64 with the SAME pinned toolchain,
+# dependency lock and configuration flags as phase03-build.yml (which stays the shared release / debug-asserts / stubs
+# matrix and is dispatched separately on the same exact SHA). This workflow adds what only the Agent UI needs:
+#   - the Agent test suites (test_agent_core, test_ui_agent) with their headless visual evidence;
+#   - the owner-review preview (blueberry-agent-preview.exe: the real Win32 shell + the LABELLED fixture backend,
+#     synthetic MockProvider data, no network) run with BB_UI_SELFTEST=1 for real-window screenshots + UIA walks;
+#   - blueberry.exe's own selftest (AGENT-01 as the product shows it: Agent service not connected);
+#   - an owner visual-review ZIP (unsigned engineering build, NOT A RELEASE) with SHA-256.
+# No secrets, no provider calls, no network services, no deployment.
+on:
+  # the L-AGENT-UI working branch only (checkpoints use [skip ci]); dispatch for an exact SHA
+  push:
+    branches: [phase04/agent-ui]
+    paths:
+      - "src/ui/**"
+      - "tests/ui/**"
+      - "CMakeLists.txt"
+      - "cmake/**"
+      - ".github/workflows/phase04-agent-ui.yml"
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "exact branch or full SHA to build"
+        required: false
+        default: ""
+
+concurrency:
+  group: phase04-agent-ui-${{ inputs.ref || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  PYTHONIOENCODING: utf-8
+
+jobs:
+  windows-x64:
+    name: Windows x64 Agent UI (release, MinGW-w64 UCRT64, locked toolchain)
+    runs-on: windows-2025
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - name: Git line endings
+        shell: pwsh
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          fetch-depth: 1
+      - name: Source SHA
+        shell: pwsh
+        run: |
+          $sha = (git rev-parse HEAD).Trim()
+          if ($sha.Length -ne 40) { throw "bad SHA $sha" }
+          "BB_SHA=$sha" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c   # v2.34.0
+        with:
+          msystem: UCRT64
+          release: true
+          update: false
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: msys2-pkg-cache
+          key: msys2-ucrt64-${{ hashFiles('tools/ci/msys2-ucrt64.lock') }}
+      - name: Locked toolchain
+        run: |
+          mkdir -p evidence/ui
+          bash tools/ci/msys2_install_locked.sh tools/ci/msys2-ucrt64.lock msys2-pkg-cache 2>&1 | tail -5 | tee evidence/toolchain_install.txt
+          { echo "source_sha=$BB_SHA"; gcc --version | head -1; cmake --version | head -1; echo "ninja $(ninja --version)"; } | tee evidence/toolchain.txt
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: deps-cache
+          key: bb-deps-${{ hashFiles('cmake/BBDepsLock.cmake') }}
+      - name: Independent QA probes of PR #70 (read-only copy from 1aa4b1b, outside the tree; PH04-L02 after-fix re-run)
+        shell: pwsh
+        run: |
+          $qa = "1aa4b1b66fceb2b3a925ad8c88fabfc1db86f1a5"
+          git fetch --depth 1 origin $qa
+          New-Item -ItemType Directory -Force -Path qa-probe | Out-Null
+          # byte-exact copies (cmd redirection, no PowerShell re-encoding)
+          foreach ($f in @("qa_agent_ui.c","qa_dock_control.c","qa_hook.cmake","qa_targets.cmake")) {
+            cmd /c "git show ${qa}:qa/phase04/agent-ui/$f > qa-probe\$f"
+            if ($LASTEXITCODE -ne 0) { throw "git show $f failed" }
+          }
+          Get-ChildItem qa-probe | ForEach-Object { "{0}  {1}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(), $_.Name } | Tee-Object -FilePath evidence/qa-probe-sha256.txt
+      - name: Configure (release, warnings as errors)
+        run: |
+          # the QA hook only ADDS the two QA probe targets (label qa); the product and preview targets are unchanged
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBB_WERROR=ON -DBB_FETCH_DEPS=ON -DBB_ASSERTS=OFF -DBB_FAULT_INJECTION=OFF \
+            -DBB_DEPS_DIR="$PWD/deps-cache" -DBB_SOURCE_SHA=$BB_SHA -DCMAKE_EXE_LINKER_FLAGS="-static" \
+            -DCMAKE_PROJECT_INCLUDE="$PWD/qa-probe/qa_hook.cmake" 2>&1 | tee evidence/configure.log
+      - name: Build
+        run: cmake --build build -j4 -- -k 0 2>&1 | tee evidence/build.log; test ${PIPESTATUS[0]} = 0
+      - name: Agent and shell UI tests (CTest label ui)
+        run: |
+          set +e
+          ctest --test-dir build --output-on-failure -V -L ui --timeout 900 --output-junit "$PWD/evidence/ctest-ui-junit.xml" 2>&1 | tee evidence/ctest-ui.log
+          rc=${PIPESTATUS[0]}
+          set -e
+          grep -E "test_agent_core:|test_ui_agent:|PASS test_|FAIL test_|tests passed" evidence/ctest-ui.log || true
+          test $rc = 0 || { echo "::error::UI tests failed"; exit $rc; }
+          grep -qE "test_agent_core: [0-9]+ checks, 0 failed" evidence/ctest-ui.log || { echo "::error::agent core suite missing"; exit 1; }
+          grep -qE "PASS test_ui_agent" evidence/ctest-ui.log || { echo "::error::native agent UI suite missing"; exit 1; }
+          grep -qE "PASS test_ui_agent_l02" evidence/ctest-ui.log || { echo "::error::PH04-L02 targeted suite missing"; exit 1; }
+          grep -qE "PASS test_ui_local_action" evidence/ctest-ui.log || { echo "::error::PH04-L02 F-M1-07 local-action suite missing"; exit 1; }
+          grep -qE "PASS test_ui_agent_bidi" evidence/ctest-ui.log || { echo "::error::PH04-AB-INT01-R01 C-02 bidi suite missing"; exit 1; }
+      - name: Independent QA probes after the fix (PR #70 qa_agent_ui + qa_dock_control, fixture-driven, headless on Windows)
+        run: |
+          set +e
+          mkdir -p evidence/qa-probe
+          ./build/qa_dock_control > evidence/qa-probe/qa_dock_control.txt 2>&1; r1=$?
+          ./build/qa_agent_ui > evidence/qa-probe/qa_agent_ui.txt 2>&1; r2=$?
+          set -e
+          if [ -d build/qa-agent-ui-evidence ]; then cp -r build/qa-agent-ui-evidence evidence/qa-probe/screenshots; fi
+          cat evidence/qa-probe/qa_dock_control.txt
+          grep -E "FINDING|QA-SUMMARY|^QA FAIL" evidence/qa-probe/qa_agent_ui.txt || true
+          echo "qa_dock_control_exit=$r1 qa_agent_ui_exit=$r2" | tee -a evidence/qa-probe/qa_agent_ui.txt
+      - name: blueberry.exe selftest (product build; AGENT-01 not connected) + Agent preview selftest (labelled fixture)
+        run: |
+          set +e
+          BB_UI_SELFTEST=1 BB_UI_SELFTEST_DIR="evidence/ui-selftest-product" ./build/stage/Blueberry/blueberry.exe > evidence/selftest_product.txt 2>&1; rc1=$?
+          mkdir -p evidence/ui-selftest-agent-preview
+          BB_UI_SELFTEST=1 BB_UI_SELFTEST_DIR="evidence/ui-selftest-agent-preview" ./build/tests/ui/agent/blueberry-agent-preview.exe > evidence/selftest_agent_preview.txt 2>&1; rc2=$?
+          set -e
+          cat evidence/selftest_product.txt evidence/selftest_agent_preview.txt
+          echo "product_selftest_exit=$rc1 preview_selftest_exit=$rc2" | tee -a evidence/selftest_agent_preview.txt
+          test $rc1 = 0 && test $rc2 = 0
+          grep -q "AGENT-01" evidence/ui-selftest-product/manifest.tsv
+          ls evidence/ui-selftest-agent-preview | head -100
+      - name: Imports (system DLLs only)
+        run: |
+          for exe in build/stage/Blueberry/blueberry.exe build/tests/ui/agent/blueberry-agent-preview.exe; do
+            objdump -p $exe | grep "DLL Name" | tee -a evidence/imports.txt
+          done
+          if grep -v -i -E "DLL Name: (KERNEL32|api-ms-win-crt-[a-z0-9-]+|ucrtbase|ADVAPI32|USER32|bcrypt|PSAPI|WS2_32|GDI32|IMM32|OPENGL32|dwmapi|ole32|oleaut32|comdlg32|SHELL32|UxTheme|WINHTTP)\.dll" evidence/imports.txt; then
+            echo "::error::unexpected DLL import"; exit 1; fi
+      - name: Owner visual-review ZIP (unsigned engineering build, NOT A RELEASE)
+        run: |
+          SHORT=${BB_SHA:0:12}
+          NAME=blueberry-ph04-agent-ui-review-win64-$SHORT
+          mkdir -p dist/$NAME/screenshots
+          cp build/stage/Blueberry/blueberry.exe dist/$NAME/
+          cp build/tests/ui/agent/blueberry-agent-preview.exe dist/$NAME/
+          cp -r build/stage/Blueberry/licenses dist/$NAME/licenses
+          cp -r evidence/ui-selftest-agent-preview dist/$NAME/screenshots/win32-agent-preview
+          cp -r evidence/ui-selftest-product dist/$NAME/screenshots/win32-product
+          if [ -d evidence/ui/agent ]; then cp -r evidence/ui/agent dist/$NAME/screenshots/headless-agent; fi
+          if [ -d evidence/ui/agent-l02 ]; then cp -r evidence/ui/agent-l02 dist/$NAME/screenshots/headless-agent-l02; fi
+          if [ -d evidence/ui/agent-local-action ]; then cp -r evidence/ui/agent-local-action dist/$NAME/screenshots/headless-agent-local-action; fi
+          if [ -d evidence/ui/agent-bidi ]; then cp -r evidence/ui/agent-bidi dist/$NAME/screenshots/headless-agent-bidi; fi
+          {
+            echo "Blueberry Phase 04 Agent UI - ENGINEERING REVIEW BUILD, NOT A RELEASE, unsigned."
+            echo "source $BB_SHA"
+            echo ""
+            echo "blueberry.exe                 the product build: signed in, the Agent route uses the composition's Agent transport"
+            echo "                              (PH04-AB-M1 R4); signed out / offline it says 'Agent service not connected' (QA-M1-F07)."
+            echo "blueberry-agent-preview.exe   the same native shell with a LABELLED fixture backend (synthetic MockProvider data,"
+            echo "                              no network, nothing sent anywhere) so the chat, streaming, proposals, consent and"
+            echo "                              unavailable states can be reviewed. Every Agent surface shows a 'Test fixture' badge."
+          } > dist/$NAME/README-REVIEW.txt
+          (cd dist && python -c "import zipfile,os,sys;n=sys.argv[1];z=zipfile.ZipFile(n+'.zip','w',zipfile.ZIP_DEFLATED);[z.write(os.path.join(r,f),os.path.relpath(os.path.join(r,f),'.')) for r,_,fs in os.walk(n) for f in sorted(fs)];z.close()" $NAME)
+          (cd dist && sha256sum $NAME.zip $NAME/blueberry.exe $NAME/blueberry-agent-preview.exe) | tee evidence/SHA256SUMS.txt
+          echo "ARTIFACT_NAME=$NAME" >> $GITHUB_ENV
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: ${{ env.ARTIFACT_NAME || format('blueberry-ph04-agent-ui-evidence-{0}', github.run_attempt) }}
+          path: |
+            dist/*.zip
+            evidence/
+          if-no-files-found: warn
+          retention-days: 30

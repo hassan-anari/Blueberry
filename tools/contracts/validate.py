@@ -21,6 +21,7 @@ Checks (each prints PASS/FAIL with counts; exit status 1 on any failure):
   qa-regression corrected replay of the Phase 02.5 QA probes Q0-Q5
 These are contract validation tests only; they prove no production endpoint, client or engine exists."""
 import argparse
+import hashlib
 import json
 import pathlib
 import re
@@ -120,7 +121,7 @@ def check_openapi(c):
         ck.ok(doc["openapi"].startswith("3.1"), "OpenAPI 3.1")
         ids = []
         exempt_idem = {"login", "refresh", "logout", "verifyEmail", "startRecovery", "completeRecovery", "changePassword",
-                       "syncReconcile", "revokeSession", "cancelAccountDeletion", "createDownloadIntent", "createArtifactDownloadIntent", "patchConversation", "patchMemory", "deleteMemory"}
+                       "syncReconcile", "revokeSession", "cancelAccountDeletion", "createDownloadIntent", "createAccountExportDownloadIntent", "createArtifactDownloadIntent", "patchConversation", "patchMemory", "deleteMemory"}
         for path, item in doc["paths"].items():
             for method, op in item.items():
                 ids.append(op["operationId"])
@@ -258,6 +259,22 @@ def check_states(c):
             seq = s["states"]
             valid = seq[0] in m["initial"] and all((a, b) in allowed for a, b in zip(seq, seq[1:]))
             ck.ok(valid == s["valid"], f"state sequence {s['name']}: expected valid={s['valid']}")
+        # O-OD2 parity: the policy's obsoleted_by_resolution edges are exactly the reference model's, and the model
+        # obsoletes only proven unsent/no-effect ops (never an uncertain or applied one)
+        ob = sm["outbox_op"]
+        edges = {(t["from"], t["to"]) for t in ob["transitions"] if t["on"] == "obsoleted_by_resolution"}
+        ck.ok(edges == {(f, refmodel.OUTBOX_OBSOLETE_TO) for f in refmodel.OUTBOX_OBSOLETE_FROM},
+              f"outbox_op obsoleted_by_resolution edges {sorted(edges)} != reference model")
+        ck.ok(all(t.get("since_phase") == 3 and t.get("guard") for t in ob["transitions"] if t["on"] == "obsoleted_by_resolution"),
+              "obsoleted_by_resolution edges are phase 3 and guarded")
+        states = enum_at(c, ob["schema_ref"])
+        for st in states:
+            for eff in refmodel.OUTBOX_EFFECTS:
+                to = refmodel.outbox_obsolete(st, eff)
+                ck.ok((to is not None) == ((st, "failed") in edges and eff in ("unsent", "no_effect")),
+                      f"outbox obsolete parity: state={st} effect={eff} -> {to}")
+                if to is not None:
+                    ck.ok((st, to) in edges, f"outbox obsolete {st}->{to} is not a policy edge")
 
 
 def check_isolation(c):
@@ -437,7 +454,9 @@ def check_native(c, abi_path):
         # ---- per-operation contracts (C4)
         opdoc = load_json(SCHEMAS / "native" / "operations.v1.json")
         table = opdoc["x-operations"]
-        engine_caps = [k for k in table if k != "media@1"]
+        # struct tables (no EngineRequest/operations): media@1 and, in the native 1.6.0 candidate, director_view@1
+        struct_caps = [k for k in table if table[k]["table"] not in ("bbf_engine_v1", "bbf_asr_v1")]
+        engine_caps = [k for k in table if k not in struct_caps]
         by_op = {}
         for e in idx:
             if "op" in e:
@@ -466,7 +485,7 @@ def check_native(c, abi_path):
                 if cap not in table:
                     continue
                 ck.ok(set(pr["features"]) <= set(table[cap]["features"]), f"{name}: features outside {cap} vocabulary")
-                ck.ok(set(pr["operations"]) <= set(table[cap]["operations"]) and (cap == "media@1" or pr["operations"]),
+                ck.ok(set(pr["operations"]) <= set(table[cap]["operations"]) and (cap in struct_caps or pr["operations"]),
                       f"{name}: operations must be a non-empty subset of {cap}")
             ck.ok(m["module_id"] != "bb.asr" or "media@1" not in m["requires"], f"{name}: ASR consumes host PCM and must not require media@1")
         if abi_path:
@@ -475,7 +494,16 @@ def check_native(c, abi_path):
             ck.ok(abi["sample_formats"] == enum_at(c, "native/media.v1.json#/$defs/SampleFormat"), "C sample formats != schema")
             ck.ok(abi["outbox_states"] == enum_at(c, "sync.v1.json#/$defs/OutboxState"), "bbf_storage.h BBF_OP_* != OutboxState")
             ck.ok(abi["uuid_buffer"] == 37, "UUID buffers are char[37]")
-            ck.ok(abi["contract_version"] == "1.3.0", "accepted Phase 02 contract unchanged (1.3.0)")
+            ck.ok(abi["contract_version"] == "1.6.0", "native contract is the 1.6.0 admission candidate (1.5.0 + N-1..N-13 + director_view@1/A1, BB-PRODUCT-ADMISSION02)")
+            # G-2 / R-3 (PH03-INT03): authoritative 1.5.0 layouts, asserted at compile time by tools/contracts/native_abi_1_5.c
+            # and re-checked here exactly (x64). Any difference is a contract change needing independent review.
+            if abi.get("pointer_bits") == 64:
+                lay = abi.get("layout_1_5") or {}
+                want = {"host_api": [56, 56, 64, 72], "media_v1_1": [64, 64, 72], "services_v1": [96, 8, 88],
+                        "trust_gate": [32, 56, 112, 56, 64, 72, 80, 88, 96, 104, 112],
+                        "account_ops": [72, 72, 80, 88, 96, 104, 112, 120], "ui_context": [224, 224, 232, 240, 248]}
+                for k, v in want.items():
+                    ck.ok(lay.get(k) == v, f"1.5.0 layout {k} = {lay.get(k)} (required {v})")
             ck.ok(abi["api_contract"] == c.openapi["info"]["version"], "C API contract version != OpenAPI info.version")
             ck.ok(sorted(abi["capabilities"]) == sorted(table), f"header capabilities {abi['capabilities']} != operations table {list(table)}")
             for cap in engine_caps:
@@ -487,15 +515,22 @@ def check_native(c, abi_path):
             ck.ok((hp["sample_rate"]["const"], hp["channels"]["const"], hp["sample_format"]["const"]) ==
                   (abi["asr_pcm"]["sample_rate"], abi["asr_pcm"]["channels"], abi["asr_pcm"]["sample_format"]), "HostPcm schema != C PCM constants")
             ck.ok(abi["pointer_bits"] == 64, "manifest minimum sizes are for the x64 target (Win11 x64 primary)")
+            for cap in struct_caps:   # struct tables: no operations; the minor size symbol, when declared, is in the header
+                ck.ok(table[cap]["operations"] == {} or cap == "media@1", f"{cap}: struct table declares operations")
+                if "minor_size_symbol" in table[cap]:
+                    ck.ok(cap in abi.get("minor_sizes", {}), f"{cap}: minor size {table[cap]['minor_size_symbol']} not in the executed header")
+            ck.ok(abi.get("minor_sizes", {}).get("director_view@1") == abi["min_sizes"].get("director_view@1", 0) + 8,
+                  "director_view@1 A1 minor = base + one pointer (x64 64 -> 72)")
             provided = []
             for name, m in manifests.items():
                 for pr in m["provides"]:
                     if pr["id"] in abi["min_sizes"]:
-                        ck.ok(pr["table_min_size"] == abi["min_sizes"][pr["id"]],
-                              f"{name}: table_min_size {pr['table_min_size']} != {pr['id']} minimum {abi['min_sizes'][pr['id']]}")
+                        ok_sizes = {abi["min_sizes"][pr["id"]], abi.get("minor_sizes", {}).get(pr["id"])}
+                        ck.ok(pr["table_min_size"] in ok_sizes,
+                              f"{name}: table_min_size {pr['table_min_size']} not in {pr['id']} sizes {sorted(x for x in ok_sizes if x)}")
                         if name in valid_manifests:
                             provided.append(pr["id"])
-            ck.ok(sorted(provided) == sorted(abi["capabilities"]), f"fixture manifests provide {provided}, header declares {abi['capabilities']}")
+            ck.ok(sorted(set(provided)) == sorted(abi["capabilities"]), f"fixture manifests provide {provided}, header declares {abi['capabilities']}")
         else:
             print("        (C ABI table comparison NOT RUN: pass --native-abi from tools/contracts/native_abi_test)")
 
@@ -650,10 +685,83 @@ def check_ci(c):
         ck.ok("workflow_dispatch" in on, "manual dispatch")
         ck.ok(wf.get("concurrency", {}).get("cancel-in-progress") is True, "superseded runs are cancelled")
         text = (ROOT / ".github" / "workflows" / "contracts-v1.yml").read_text()
-        for needle in ("--require-hashes", "native_abi_test", "x86_64-w64-mingw32-gcc", "validate.py --native-abi"):
+        for needle in ("--require-hashes", "native_abi_test", "native_abi_1_5.c", "x86_64-w64-mingw32-gcc", "validate.py --native-abi"):
             ck.ok(needle in text, f"workflow step missing: {needle}")
         ck.ok(not re.search(r"uses: [^@\n]+@(?![0-9a-f]{40})", text), "actions pinned by full commit SHA")
         ck.ok("Windows runtime" not in text or "not" in text, "Windows evidence described as cross-compilation only")
+
+
+def check_transcript(c):
+    """native 1.6.0 / transcript admission candidate (BB-PRODUCT-ADMISSION02 B, B-1 closure BB-PRODUCT-ADMISSION03):
+    blueberry.subtitle_project.v1 and the shared transcript_ref conformance fixtures (contracts/v1/fixtures/transcript).
+    The reference model (tools/contracts/transcript_ref.py) and the independent model
+    (tools/contracts/transcript_ref_independent.py, shares no code with it) must both reproduce status, reason AND rule
+    of every case, each against the store the case's store_view selects."""
+    import transcript_ref as tref
+    import transcript_ref_independent as tind
+    with Check("transcript") as ck:
+        fx = CONTRACT / "fixtures" / "transcript"
+        store = load_json(fx / "store.json")["rows"]
+        cases = load_json(fx / "cases.json")
+        sd = {(r["document_id"], r["rev"]): r for r in store}
+        tv = c.ref_validator("native/transcript.v1.json#/$defs/Transcript")
+        for r in store:
+            if r["data"]["doc_kind"] == "transcript":
+                ck.ok(not list(tv.iter_errors(r["data"]["body"])), f"store {r['document_id']} rev {r['rev']}: body is not a valid Transcript")
+            ck.ok(not list(c.ref_validator("domain.v1.json#/$defs/DocumentData").iter_errors(r["data"])), f"store {r['document_id']}: DocumentData")
+            ck.ok((r["sha256"] != tref.sha_jcs(r["data"])) == r["tampered"], f"store {r['document_id']} rev {r['rev']}: tampered flag")
+        ck.ok(sum(1 for r in store if r["tampered"]) >= 1, "store: at least one tampered row")
+        rv = c.ref_validator("native/subtitle_project.v1.json#/$defs/TranscriptRef")
+        names, rules = set(), set()
+        for k in cases["cases"]:
+            ck.ok(k["name"] not in names, f"{k['name']}: case names unique")
+            names.add(k["name"])
+            view = {tuple(x): sd[tuple(x)] for x in k["store_view"]}
+            schema_ok = not list(rv.iter_errors(k["transcript_ref"]))
+            want = k["expect"]
+            if want["status"] == "BBF_OK":
+                ck.ok(schema_ok, f"{k['name']}: accepted ref must be schema-valid")
+            try:
+                whole = tref.reassemble(k["transcript_ref"], tref.verify(k["transcript_ref"], view, k["project_content_id"], cases["snapshot_max_bytes"]))
+                got = ("BBF_OK", None, None)
+                ck.ok(want.get("transcript_sha256") == tref.sha_jcs(whole), f"{k['name']}: reassembled transcript digest")
+                ck.ok(not list(tv.iter_errors(whole)), f"{k['name']}: reassembled body is not a valid Transcript")
+                sm = tref.summary(k["transcript_ref"], whole)
+                ck.ok(want.get("confidence") == sm["confidence"] and want.get("provenance") == sm["provenance"], f"{k['name']}: confidence/provenance summary")
+            except tref.Refused as e:
+                got = (e.status, e.reason, e.rule)
+            rules.add(got[2])
+            ck.ok(got == (want["status"], want["reason"], want["rule"]), f"{k['name']}: reference {got} != fixture {want['status']} {want['reason']} {want['rule']}")
+            ind, _ = tind.outcome(k["transcript_ref"], view, k["project_content_id"], cases["snapshot_max_bytes"])
+            ck.ok(ind == got, f"{k['name']}: independent model {ind} != reference {got}")
+        every = {"R0a", "R0b", "R0c", "R0d", "R1", "R2", "R3", "R4", "R5", "R6", "R7", "R8", "R9", "R10", "R11a", "R11b", "R11c",
+                 "R12a", "R12b", "R12c", "R12d", "R13a", "R13b", "R13c", "R13d", "R14"}
+        ck.ok(every <= rules, f"every rule decides at least one case (missing {sorted(every - rules)})")
+        ok_view = {tuple(x): sd[tuple(x)] for x in next(k for k in cases["cases"] if k["name"] == "ok_three_parts")["store_view"]}
+        pv = c.ref_validator("native/subtitle_project.v1.json#/$defs/SubtitleProject")
+        for pj in load_json(fx / "projects.json")["projects"]:
+            errs = list(pv.iter_errors(pj["body"]))
+            ck.ok(bool(errs) != pj["valid"], f"project {pj['name']}: expected valid={pj['valid']} {[e.message[:80] for e in errs[:2]]}")
+            if pj["valid"]:
+                b = pj["body"]
+                ok = b["transcript_ref"]["content_id"] == b["content_id"]
+                whole = tref.reassemble(b["transcript_ref"], tref.verify(b["transcript_ref"], ok_view, b["content_id"]))
+                tref.check_edits(b["edits"], whole)
+                ck.ok(ok and all(o["word_id"] in {w["id"] for w in whole["words"]} for o in b["overrides"]), f"project {pj['name']}: references")
+        whole3 = next(k for k in cases["cases"] if k["name"] == "ok_three_parts")["expect"]["reassembled"]
+        for ec in load_json(fx / "projects.json")["edit_cases"]:
+            try:
+                tref.check_edits(ec["edits"], whole3)
+                got = ("BBF_OK", None)
+            except tref.Refused as e:
+                got = (e.status, e.reason)
+            ck.ok(got == (ec["expect"]["status"], ec["expect"]["reason"]), f"edit case {ec['name']}: {got}")
+        for v in load_json(fx / "jcs.json")["vectors"]:
+            from contractlib import canonical
+            cv = canonical(json.loads(v["input"]))
+            ck.ok(cv == v["jcs"] and hashlib.sha256(cv.encode("utf-8")).hexdigest() == v["sha256"], f"jcs {v['name']}")
+            ck.ok(tind.jcs(json.loads(v["input"])) == v["jcs"], f"jcs {v['name']}: independent canonicaliser")
+            ck.ok(v["noncanonical_sha256"] in (None,) or v["noncanonical_sha256"] != v["sha256"], f"jcs {v['name']}: non-canonical digest equals")
 
 
 def check_qa_regression(c, abi_path):
@@ -723,10 +831,11 @@ def check_qa_regression(c, abi_path):
                 ck.ok(re.search(rf'"{n}"\s*:\s*\{{', sch_text) is not None and f'"operation": "{n}"' in fx_text, f"Q4: {cap.lower()}.{n} mapping/fixture")
         if abi_path:
             mins = load_json(abi_path)["min_sizes"]
+            minors = load_json(abi_path).get("minor_sizes", {})   # native 1.6.0 candidate: the signed interop minor is exported too
             for f in sorted((CONTRACT / "fixtures" / "native").glob("manifest-*.json")):
                 for pr in load_json(f)["provides"]:
                     if pr["id"] in mins:
-                        ck.ok(pr["table_min_size"] == mins[pr["id"]], f"Q4: {f.name} table_min_size")
+                        ck.ok(pr["table_min_size"] in (mins[pr["id"]], minors.get(pr["id"])), f"Q4: {f.name} table_min_size")
         # Q5: the probe's trigger matrix, evaluated with GitHub filter semantics (no filter = everything; ** crosses '/').
         #     The original probe translates ** to a single path segment, so it cannot recognise an unfiltered trigger.
         wf = yaml.safe_load((ROOT / ".github" / "workflows" / "contracts-v1.yml").read_text())
@@ -757,6 +866,7 @@ def main():
     for fn in (check_schemas, check_openapi, check_catalogue, check_local_compat, check_examples, check_compat, check_states, check_isolation, check_sync, check_sse, check_ci):
         fn(c)
     check_native(c, a.native_abi)
+    check_transcript(c)
     check_qa_regression(c, a.native_abi)
     total_fail = sum(len(r.failures) for r in RESULTS)
     total_pass = sum(r.passed for r in RESULTS)

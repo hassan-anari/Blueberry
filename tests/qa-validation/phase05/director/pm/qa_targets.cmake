@@ -1,0 +1,6 @@
+if(NOT TARGET bb_packages_testtrust)
+  message(FATAL_ERROR "qa_dir_pm needs BB_FETCH_DEPS=ON and BB_BUILD_TESTS=ON (real package manager, test trust)")
+endif()
+add_executable(qa_dir_pm EXCLUDE_FROM_ALL "${CMAKE_CURRENT_LIST_DIR}/qa_dir_pm.c")
+target_include_directories(qa_dir_pm PRIVATE "${CMAKE_SOURCE_DIR}/contracts/v1/native")
+target_link_libraries(qa_dir_pm PRIVATE bb_packages_testtrust)

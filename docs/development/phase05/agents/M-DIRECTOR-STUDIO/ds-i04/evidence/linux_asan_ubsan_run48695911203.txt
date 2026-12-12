@@ -1,0 +1,54 @@
+CASE U166.setup_pixel_and_pose_change                 PASS A lounge_chair at 206,300; after yaw +180 the pixel shows -
+CASE U166a.orbit_then_click_before_next_frame_refused PASS pick -11 selected - picks 24 -> 24 refused 0 -> 1
+CASE U166b.fresh_frame_then_click_selects_displayed_object PASS pick 0 selected - expected - stamp yaw 167.0 camera 167.0 backend 1
+CASE U166c.viewport_change_then_click_before_next_frame_refused PASS pick -11 frame 687x600 viewport asks 627x600
+CASE U166d.resized_fresh_frame_pick_accepted          PASS pick 0 selected - frame 791x600 (was 687x600)
+CASE U166e.restored_size_same_object                  PASS pick 0 selected lounge_chair expected lounge_chair
+CASE U166f.hidden_resume_no_pick_before_first_frame_then_same_object PASS parks 0 -> 0 pick before frame -11 after 0 selected lounge_chair expected lounge_chair
+CASE U167.setup_edit_moves_A_out_of_the_pixel         PASS after the move the pixel shows -; undone: lounge_chair
+CASE U167a.edit_then_click_before_next_frame_refused  PASS pick -11 selected -
+CASE U167b.fresh_frame_after_edit_selects_displayed   PASS pick 0 selected - expected -
+CASE U167c.click_then_edit_before_pick_job_refused    PASS pick 0 picks 32 -> 32 selected -
+CASE U167d.click_on_a_frame_no_longer_displayed_selects_nothing PASS pick 0 picks 32 -> 32 selected -
+CASE U167e.stale_object_identity_selects_nothing      PASS pick 0 stale objects 0 -> 1 selection kept coffee_table
+CASE U167f.consistent_again_same_object               PASS pick 0 selected lounge_chair expected lounge_chair
+CASE U140.shared_rail_and_inspector_strip_at_1280x720 PASS rail_auto 1 pref 0 side 1.00 strip at 1213,178 38x38 sheet closed 1
+CASE U141.shared_inspector_side_sheet_in_view         PASS inspector section at 961,213 (window 1280x720)
+CASE U142.names_and_fov_labels_not_truncated_at_1280  PASS 20 labels checked, 0 do not fit
+PASS ds_studio_ui: 168 passed, 0 failed
+SUMMARY ds_lifecycle pass=39 fail=0
+ 1/30 Test #43: test_ui_theme ....................   Passed    0.01 sec
+ 2/30 Test #42: test_ui_tokens ...................   Passed    0.01 sec
+ 3/30 Test #44: test_ui_router ...................   Passed    0.01 sec
+ 4/30 Test #45: test_ui_i18n .....................   Passed    0.01 sec
+ 5/30 Test #47: test_ui_settings .................   Passed    0.02 sec
+ 6/30 Test #48: test_ui_paths ....................   Passed    0.01 sec
+ 7/30 Test #46: test_ui_contract .................   Passed    0.03 sec
+ 8/30 Test #49: test_ui_present ..................   Passed    0.01 sec
+ 9/30 Test #50: test_ui_settings_store ...........   Passed    0.04 sec
+10/30 Test #52: test_ui_foundation ...............   Passed   25.50 sec
+11/30 Test #53: test_ui_a11y .....................   Passed    3.71 sec
+12/30 Test #54: test_ui_textedit .................   Passed    4.42 sec
+13/30 Test #55: test_ui_jobs .....................   Passed    6.00 sec
+14/30 Test #51: test_ui_shell ....................   Passed   58.18 sec
+15/30 Test #57: test_ui_icondir ..................   Passed   12.31 sec
+16/30 Test #58: test_ui_icons ....................   Passed    0.19 sec
+17/30 Test #59: test_ui_idle .....................   Passed   59.35 sec
+18/30 Test #60: test_ui_motion ...................   Passed   41.05 sec
+19/30 Test #61: test_ui_loading ..................   Passed   14.97 sec
+20/30 Test #56: test_ui_overlay ..................   Passed  154.97 sec
+21/30 Test #63: test_ui_live_services ............   Passed    2.18 sec
+22/30 Test #62: test_ui_services .................   Passed   13.46 sec
+23/30 Test #64: test_ui_content ..................   Passed   20.67 sec
+24/30 Test #65: test_ui_content_bounds ...........   Passed   20.69 sec
+25/30 Test #66: test_ui_calendar .................   Passed   31.47 sec
+26/30 Test #68: test_ui_calendar_lifetime ........   Passed    2.49 sec
+27/30 Test #67: test_ui_calendar_pref ............   Passed   76.80 sec
+28/30 Test #70: test_ui_workspace ................   Passed   32.84 sec
+29/30 Test #71: test_ui_sysdll ...................   Passed    0.01 sec
+30/30 Test #69: test_ui_header ...................   Passed   79.10 sec
+100% tests passed, 0 tests failed out of 30
+source_sha=dc6ec514c2644dd23ec7da515b21e207e7875a2f run=48695911203 attempt=1
+gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0
+cmake version 3.31.6
+sanitizer reports: /tmp/san2/san_ds_studio_ui.txt:0 /tmp/san2/san_ds_lifecycle.txt:0 /tmp/san2/san_shared_ui.log:0 

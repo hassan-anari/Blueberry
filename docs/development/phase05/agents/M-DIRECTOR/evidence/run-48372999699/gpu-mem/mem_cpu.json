@@ -1,0 +1,8 @@
+{
+ "experiment": "cpu", "iterations_requested": 500, "iterations_recorded": 500, "ok_iterations": 500, "operation_failures": 0,
+ "software": -1, "opengl32_ever_mapped": 0, "exit_code": 0,
+ "setup": "ran",
+ "renderer": "",
+ "gl_dll": "",
+ "first_failure": ""
+}

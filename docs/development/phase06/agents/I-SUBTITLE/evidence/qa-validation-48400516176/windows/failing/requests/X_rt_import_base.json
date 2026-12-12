@@ -1,0 +1,1 @@
+{"schema":"blueberry.engine_request.v1","request_id":"7d000000-0000-4000-8000-0000000000ef","capability":"subtitle@1","operation":"import_srt","input":{"schema":"blueberry.subtitle_import_request.v1","source":{"handle":"2a3b4c5d-6e7f-4a8b-9c0d-1e2f3a4b5c6e","display_name":"rtb.srt"},"encoding":"auto","language":"fa"},"deadline_ms":null}

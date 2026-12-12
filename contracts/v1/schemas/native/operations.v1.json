@@ -3,7 +3,7 @@
  "title": "Blueberry native engine operations",
  "x-contract": {
   "name": "blueberry.engine_operations",
-  "version": "1.0.0"
+  "version": "1.2.0"
  },
  "description": "Operation -> request input / result output schema table for every capability (SPEC §9). EngineRequest/EngineResult dispatch on (capability, operation) to these schemas; tools/contracts/validate.py checks the table against bbf_interop_v1.h and requires a valid and an invalid request and result fixture per operation. local_paths lists, in order, the host-validated files passed beside the JSON.",
  "x-operations": {
@@ -15,7 +15,8 @@
     "decode_video",
     "decode_audio",
     "resample",
-    "hw_decode"
+    "hw_decode",
+    "reader_cancel"
    ],
    "operations": {
     "probe": {
@@ -27,7 +28,8 @@
      ],
      "note": "struct calls open/seek/read_audio/read_video/close deliver bbf_audio_buffer/bbf_video_frame; read_audio converts to the requested bbf_audio_format (the host uses it to produce asr@1 PCM)"
     }
-   }
+   },
+   "minor_size_symbol": "BBF_MEDIA_V1_1_SIZE"
   },
   "asr@1": {
    "table": "bbf_asr_v1",
@@ -37,7 +39,8 @@
     "confidence",
     "cancel",
     "progress",
-    "gpu"
+    "gpu",
+    "pinned_model"
    ],
    "operations": {
     "transcribe": {
@@ -64,7 +67,10 @@
     "ass_export",
     "preview",
     "cancel",
-    "progress"
+    "progress",
+    "semantic_rules",
+    "semantic_model",
+    "preview_warnings"
    ],
    "operations": {
     "compose": {
@@ -146,7 +152,8 @@
     "shot_list",
     "gpu",
     "cancel",
-    "progress"
+    "progress",
+    "preview_warnings"
    ],
    "operations": {
     "validate_scene": {
@@ -170,6 +177,17 @@
      "local_paths": []
     }
    }
+  },
+  "director_view@1": {
+   "table": "bbf_director_view_v1",
+   "min_size_symbol": "BBF_DIRECTOR_VIEW_V1_MIN_SIZE",
+   "features": [
+    "frame_info"
+   ],
+   "operations": {},
+   "minor_size_symbol": "BBF_DIRECTOR_VIEW_V1_INFO_SIZE",
+   "x-since": "1.2.0",
+   "note": "native 1.6.0 (candidate): struct table (no operations, no EngineRequest); interactive Director Studio session open/render/pick/edit/commit/close/free_mem. Interop minor A1: table_min_size BBF_DIRECTOR_VIEW_V1_INFO_SIZE iff feature frame_info. Provided only together with director@1 by the same module."
   }
  },
  "$defs": {
@@ -312,6 +330,11 @@
       "preferred",
       "none"
      ]
+    },
+    "model_pin": {
+     "$ref": "#/$defs/PackagePin",
+     "description": "1.5.0, optional, sent only to an engine whose signed manifest declares feature pinned_model; package_id must equal model_package_id.",
+     "x-since": "1.1.0"
     }
    },
    "additionalProperties": false,
@@ -449,6 +472,10 @@
     },
     "rules": {
      "$ref": "subtitle.v1.json#/$defs/SubtitleDocument/properties/rules"
+    },
+    "semantic": {
+     "$ref": "#/$defs/SemanticOptions",
+     "x-since": "1.1.0"
     }
    },
    "additionalProperties": false,
@@ -524,6 +551,15 @@
      "type": "integer",
      "minimum": 16,
      "maximum": 8192
+    },
+    "warnings": {
+     "type": "array",
+     "maxItems": 64,
+     "items": {
+      "$ref": "#/$defs/PreviewWarning"
+     },
+     "description": "1.5.0, optional; only from an engine whose signed manifest declares preview_warnings (the host refuses it otherwise).",
+     "x-since": "1.1.0"
     }
    },
    "additionalProperties": false,
@@ -895,6 +931,119 @@
     "shots"
    ],
    "description": "Ordered shot list derived deterministically from the scene revision; stored by the host as a document of kind shot_list."
+  },
+  "PackagePin": {
+   "type": "object",
+   "properties": {
+    "package_id": {
+     "type": "string",
+     "pattern": "^[a-z0-9._-]{1,128}$"
+    },
+    "version": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 64
+    },
+    "manifest_sha256": {
+     "$ref": "../common.v1.json#/$defs/Sha256Hex"
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "package_id",
+    "version",
+    "manifest_sha256"
+   ],
+   "description": "Exact package identity (native contract 1.5.0, PH03-CR-002): the package id, its exact version and the SHA-256 of its signed manifest.json. Resolved only by the host/package manager (asset lease, BBF_ASSET_PIN_EXACT); never substituted.",
+   "x-since": "1.1.0"
+  },
+  "SemanticOptions": {
+   "type": "object",
+   "properties": {
+    "provider": {
+     "enum": [
+      "off",
+      "rules",
+      "model",
+      "auto"
+     ]
+    },
+    "model_pin": {
+     "oneOf": [
+      {
+       "type": "null"
+      },
+      {
+       "$ref": "#/$defs/PackagePin"
+      }
+     ]
+    },
+    "overrides": {
+     "type": "array",
+     "maxItems": 20000,
+     "items": {
+      "type": "object",
+      "properties": {
+       "word_id": {
+        "type": "string",
+        "pattern": "^w[0-9]{6,9}$"
+       },
+       "field": {
+        "enum": [
+         "emphasis",
+         "highlight",
+         "break_after"
+        ]
+       },
+       "value": {
+        "type": [
+         "number",
+         "boolean"
+        ]
+       },
+       "approved": {
+        "type": "boolean"
+       }
+      },
+      "additionalProperties": false,
+      "required": [
+       "word_id",
+       "field",
+       "value",
+       "approved"
+      ]
+     }
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "provider",
+    "overrides"
+   ],
+   "description": "1.5.0, component-private Semantic inside subtitle@1 compose (no semantic@1). Sent only to an engine whose signed manifest declares semantic_rules (provider rules/off) or semantic_model; model use stays blocked by owner gates.",
+   "x-since": "1.1.0"
+  },
+  "PreviewWarning": {
+   "type": "object",
+   "properties": {
+    "code": {
+     "enum": [
+      "unpinned_asset_missing",
+      "placeholder_drawn",
+      "font_fallback"
+     ]
+    },
+    "ref": {
+     "type": "string",
+     "maxLength": 256
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "code",
+    "ref"
+   ],
+   "x-since": "1.1.0"
   }
  }
 }

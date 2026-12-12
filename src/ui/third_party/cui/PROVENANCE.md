@@ -68,3 +68,60 @@
   (`combase.dll`, `CoreMessaging.dll`). After 0005 `blueberry.exe` imports `LoadLibraryExW` and no `LoadLibraryW`.
 - B's own sources (`src/ui/**`) load no DLL dynamically; the self-test UIA client uses `CoCreateInstance` (COM registry path).
 - Regression: `tests/ui/test_ui_sysdll.c` (+ `sysdll_probe.c`, a test-only DLL never shipped).
+
+## BB-CUI-006 (tooltip direction and wrapping, patch 0006; Phase 03 UI-POLISH-04)
+- Finding: CUI lays the tooltip out as a float at the end of the frame, parented outside the control's subtree, so it
+  inherited the window root's LTR direction. In the FA (RTL) UI every tooltip had an LTR paragraph: left-aligned,
+  mixed FA/EN runs ordered for an LTR base and the final punctuation on the right (the logical start of an RTL line).
+  A tooltip with a shortcut ("Label  ·  Keys") also never wrapped its label, so a long label overflowed the 280 px bubble.
+- Fix (`src/cui_overlay.c`, `cui__tooltip_render`, CUI_TEXT_SHAPING only): the tooltip root takes the direction its anchor
+  resolved to in the previous frame (`cui__prev_rtl`), so the paragraph, alignment and Bidi base follow the control it
+  describes (an LTR island such as a path field keeps an LTR tooltip). The shortcut label wraps and grows within the bubble;
+  the key-cap row is pinned LTR so "Ctrl K" keeps its order in an RTL tooltip. Placement is unchanged: CUI already flips
+  top/bottom and clamps the bubble 8 px inside the window on every edge.
+- Regression: `tests/ui/test_ui_tooltips.c` (direction, punctuation side, wrap, edge clamping in FA and EN).
+
+## BB-CUI-007 (composer send availability, patch 0007; PH04-L02 QA-L-04 / L-O6)
+- Finding (independent QA PR #70, QA-L-04 = L-O6): during an OV-07 Retry-After the Agent composer's Send stayed drawn
+  enabled and its accessibility state enabled, because CUI's chat composer derives Send's availability only from
+  "busy or non-empty". The model refused the send (no request), but the control lied about it.
+- Fix (`include/cui/cui.h`, `src/cui_ai.c`): `cui_composer_opts.send_disabled` (appended field; zero keeps upstream
+  behaviour). When set, the text field stays editable (the draft is kept and can be changed), Send is drawn in its
+  disabled style, neither the button nor Enter returns `CUI_COMPOSER_SEND`; Stop while `busy` is unaffected.
+- Consumer: `src/ui/bb_shell_agent.c` sets it while `bb_agent_retry_at()` is pending and exposes the same state to UIA.
+- Regression: `tests/ui/agent/test_ui_agent_l02.c` (QA-L-04 section: visual, functional, UIA, draft kept, availability
+  restored after expiry).
+
+## BB-CUI-008 (Markdown inline layout: UAX #9 per line, patch 0008) — PH04-AB-INT01-R01 C-02 (QA03-F02)
+- Written by B-UI/L-AGENT-UI for the combined Agent product; applies strictly after 0007; touches `src/cui_markdown.c`
+  only. SHA-256 `b9e13360ba0a52f9e2d4e9331957bb46bcf5fce63c389c828a616420f095e75d` (R02; R01 was
+  `b0752397141ba9d292a646e10d40e34537e36c9cc7e1daa2671a609eff812712`).
+- Reuses CUI's own allocation-free UAX #9 implementation (`cui_bidi.c`, from BB-CUI-001: W1-W7, N0 paired brackets,
+  N1/N2, I1/I2, L1/L2/L4) and the existing shaper; no new dependency.
+- Before: `md_layout` placed wrapped pieces left to right in logical order and each piece was drawn with its own
+  first-strong direction (the UI direction for neutral pieces), so in an RTL paragraph the last partial line was
+  left-aligned, text around inline spans ran left to right, piece widths were measured in one direction and drawn in
+  another (overlap), and bracket/number runs were misordered.
+- Now: the inline block is one bidi paragraph (hard breaks are paragraph separators within it); its direction is the
+  first strong character outside code spans and autolinks (dir=auto), else the UI direction. Code spans and autolinks
+  are LTR units (strong L to their surroundings; their content is never reordered). Wrapping stays logical; per line:
+  L1 (trailing whitespace at paragraph level), pieces of one level within one run, L2 reordering of those pieces,
+  alignment at the paragraph's start edge (TEXT_LEFT means "start"; explicit center/right table alignment kept). Each
+  piece is measured and drawn with its resolved direction and in one mode, so widths and glyph order agree: an
+  even-level piece on the plain path, an odd-level (RTL) piece always through the shaper as its own right-to-left
+  paragraph (R02, see below).
+- Source bytes are untouched (logical order): copy and the Markdown result/link handling are unchanged. Link hit boxes
+  follow the reordered pieces.
+- Known limits (documented): explicit directional formatting characters (LRE/RLE/LRI/...) stay boundary-neutral as in
+  BB-CUI-001; list markers keep the UI side (an LTR item in an RTL list aligns its text left, marker right: QA03-O2).
+- Test hooks (internal, not API): `cui__md_probe` reports the laid-out pieces; `cui__md_probe_glyphs` (R02) draws
+  them through `md_draw_piece` and reports each drawn glyph (piece, code point at its byte in the drawn text, pen x),
+  for deterministic assertions (`tests/ui/agent/test_ui_agent_bidi.c`).
+- **R02 correction (PH04-AB-INT01-R02 C-03, QA04-F01):** R01 drew an RTL piece the shaper would not touch
+  (`!cui__text_needs_shaping`) by reversing it **byte by byte**. That test is also false for non-ASCII neutrals
+  (U+2013 –, U+2014 —, U+00D7 ×, U+2026 …), so multi-byte UTF-8 was reversed into invalid sequences: U+FFFD glyphs,
+  and the digit pieces beside them overdrawn (`10 – 12`, `14 — 16`, `2 × 3`, `5 … 7`, a paragraph starting with `—`).
+  Now no manual reversal exists: an odd-level piece is measured and drawn with `text_paragraph` set to the piece and
+  direction RTL, so the shaper resolves it as a right-to-left paragraph, reverses by code point keeping marks and
+  joiners with their base, mirrors by level (L4, e.g. brackets and « »), and uses the font fallback chain. Even-level
+  pieces are unchanged. Measurement and drawing use the same mode (`md_piece_mode`).

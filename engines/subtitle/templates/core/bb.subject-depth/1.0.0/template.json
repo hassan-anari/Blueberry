@@ -1,0 +1,160 @@
+{
+  "schema": "blueberry.template/1",
+  "id": "bb.subject-depth",
+  "version": "1.0.0",
+  "name": {
+    "fa": "عمق پشت سوژه",
+    "en": "Subject-Aware Depth"
+  },
+  "category": "depth",
+  "description": {
+    "fa": "واژه‌ی کلیدی بسیار درشت پشت سوژه قرار می‌گیرد (نیازمند ماسک سوژه)؛ بقیه‌ی متن جلوی تصویر.",
+    "en": "The key word is drawn huge behind the subject (needs a subject mask); the rest stays in front. EXPERIMENTAL: needs an optional subject mask."
+  },
+  "languages": [
+    "fa",
+    "en"
+  ],
+  "directions": [
+    "rtl",
+    "ltr"
+  ],
+  "renderer": {
+    "min": "0.1.0",
+    "max": "0.999.0"
+  },
+  "requires": [
+    "text.shaping.arabic",
+    "text.bidi",
+    "text.digits",
+    "text.font_fallback",
+    "layout.safe_area",
+    "style.fill",
+    "layout.stack",
+    "layout.mixed_size",
+    "style.shadow",
+    "effect.behind_subject",
+    "anim.fade",
+    "anim.scale",
+    "semantic.highlight"
+  ],
+  "provenance": {
+    "author": "Blueberry Phase 01R-D implementation agent (hand-written JSON)",
+    "method": "manual",
+    "license": "CC0-1.0 (template JSON); fonts OFL-1.1",
+    "created": "2026-12-06",
+    "inspired_by": "text-behind-subject depth captions"
+  },
+  "fonts": [
+    {
+      "file": "Vazirmatn-Black.ttf",
+      "family": "Vazirmatn",
+      "license": "OFL-1.1",
+      "source": "package"
+    }
+  ],
+  "typography": {
+    "size": 0.05,
+    "line_height": 1.3,
+    "word_gap": 0.24,
+    "digits": "persian"
+  },
+  "layout": {
+    "mode": "stack",
+    "align": "center",
+    "x": 0.5,
+    "y": 0.45,
+    "max_width": 0.95,
+    "max_lines": 5,
+    "max_chars": 14,
+    "highlight_size": 2.6
+  },
+  "style": {
+    "fill": "#FFFFFF",
+    "shadow": "#00000090",
+    "shadow_dy": 0.03,
+    "shadow_blur": 0.08
+  },
+  "states": {
+    "highlight": {
+      "fill": "#FFE600"
+    }
+  },
+  "semantic": {
+    "highlight_threshold": 0.7,
+    "max_highlight_ratio": 0.2
+  },
+  "effects": {
+    "behind_subject": true,
+    "behind_highlight_only": true
+  },
+  "animation": [
+    {
+      "target": "phrase",
+      "trigger": "in",
+      "primitive": "fade",
+      "duration_ms": 160
+    },
+    {
+      "target": "highlight",
+      "trigger": "in",
+      "primitive": "scale",
+      "from": 1.25,
+      "duration_ms": 300,
+      "easing": "out_cubic"
+    }
+  ],
+  "params": [
+    {
+      "id": "accent",
+      "type": "color",
+      "default": "#FFE600",
+      "label": {
+        "fa": "رنگ تأکید",
+        "en": "Accent colour"
+      },
+      "bind": [
+        {
+          "path": "states.highlight.fill"
+        }
+      ]
+    },
+    {
+      "id": "size",
+      "type": "number",
+      "default": 1,
+      "label": {
+        "fa": "اندازه",
+        "en": "Size"
+      },
+      "bind": [
+        {
+          "path": "typography.size",
+          "op": "mul"
+        }
+      ],
+      "min": 0.6,
+      "max": 1.6
+    },
+    {
+      "id": "y",
+      "type": "number",
+      "default": 0.45,
+      "label": {
+        "fa": "جای عمودی",
+        "en": "Vertical position"
+      },
+      "bind": [
+        {
+          "path": "layout.y"
+        }
+      ],
+      "min": 0.12,
+      "max": 0.88
+    }
+  ],
+  "previews": {
+    "image": "preview.png",
+    "video": "preview.mp4"
+  }
+}

@@ -1,0 +1,9 @@
+selftest=success
+bench=success
+pkg_import=success
+dll_closure=success
+clean_extraction=success
+immutable_versions=success
+product_host=success
+semantic=success
+negative_control=failure

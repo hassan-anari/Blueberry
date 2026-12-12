@@ -1,0 +1,25 @@
+-- step 1: offline startup: compose mode, no network, signed out, local workspace usable
+-- step 2: sign-in while the server is unreachable: ERROR offline, local work unaffected, grant released
+-- step 3: register two accounts through the account ops (operator invitations, verification mail)
+-- step 4: wrong password: credentials_invalid, nothing kept
+-- step 5: sign in account A
+-- step 6: workspace and two brands through the workspace ops; content in each brand
+-- step 7: explicit link -> sync round: durable outbox, every op exactly acknowledged
+  sync: {"mode":"online","state":"idle","pending_ops":0,"conflicts":0,"last_sync":"2026-12-09T22:13:26.325Z","reason":""}
+-- step 8: second device updates an item; the next round pulls it (fast-forward, exact)
+-- step 9: approval bound to the displayed RevisionRef; a pulled revision makes it stale
+-- step 10: concurrent edit: conflict kept, local data untouched, explicit keep_local resolution syncs
+-- step 11: a push cancelled in flight is `unknown`, never obsolete; /sync/reconcile settles it exactly
+  after cancel: unknown=1
+-- step 12: server retention passes the cursor: 409 snapshot_required -> snapshot, data converges
+  sync state after snapshot: {"workspace_id":"bf9170cc-c93d-4063-b238-bda5818b5908","link_state":"linked","account_id":"9d6e8623-e8da-4a7e-8eae-a833ddf590a4","tenant_id":"3e604140-9812-4888-8689-07ba71680d91","device_id":"5cabbdc8-574d-4326-84a4-3be90691be1d","cursor":"tZuZeGqULpt4w8Ls6kpkS3siYiI6IjQxOGZjMjlhNzE4ZmQ1ZTRjNWNhODAzYSIsInMiOnsic2VxIjoxMSwiYXQiOjE3OTY4NTQ0NjN9fQ","snapshot_state":"none","snapshot_watermark":11,"paused_reason":null,"outbox":{"failed":1,"succeeded":7},"quarantined":0,"remote_cached":1}
+-- step 13: scope event stream: live after the snapshot; a second-device change arrives as sync.changed and is pulled
+  stream: {"mode":"live","on":true,"last_seq":11,"resets":0,"snapshots":1,"applied":0,"reason":""}
+-- step 14: account export: server job -> download intent -> size/sha256-verified download
+  export: {"state":"verified","job_id":"96e5caf8-b08b-410f-a34f-3fd8a9134d32","path":"D:\\a\\_temp/bb-e2e-db45ca0ab284422\\exports\\blueberry-account-export-96e5caf8.json","sha256":"e8be139c3a337b077bd20c20ad5876eb38c292baf393d9cf726490c76553fa39","size":8383,"error":""}
+-- step 15: server-side session revocation: the stream ends (stream.reset / 401), the account becomes EXPIRED
+  stream after revoke: {"mode":"recovering","on":false,"last_seq":13,"resets":1,"snapshots":1,"applied":1,"reason":"session_revoked"}
+-- step 16: sign out: grant released, the online workspace of A closed, local data kept
+-- step 17: account B signs in; A's workspace opens locally but never syncs for B
+e2e_backend=checked steps=17 failures=0
+PASS test_e2e_backend: 112 passed, 0 failed

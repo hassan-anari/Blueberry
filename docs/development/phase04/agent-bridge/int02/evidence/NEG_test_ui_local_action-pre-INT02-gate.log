@@ -1,0 +1,5 @@
+FAIL /workspace/work/int02/tests/ui/agent/test_ui_local_action.c:346 card("a0000007-0000-4000-8000-000000000000", &cd) && cd.ui == BB_BRC_REFUSED && !strcmp(cd.reason, "invalid_args")
+FAIL /workspace/work/int02/tests/ui/agent/test_ui_local_action.c:347 node("Open") < 0
+FAIL /workspace/work/int02/tests/ui/agent/test_ui_local_action.c:350 card("a0000007-0000-4000-8000-000000000000", &cd) && cd.reported
+test_ui_local_action: 17 screenshots; fixture acks 5 outcomes 6 reads 0
+FAIL test_ui_local_action: 82 passed, 3 failed

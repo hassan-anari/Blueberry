@@ -1,0 +1,15 @@
+/workspace/work/Blueberry/tests/ui/agent/test_agent_core.c:721: CHECK failed: pending_echoes(a) == 0
+/workspace/work/Blueberry/tests/ui/agent/test_agent_core.c:722: CHECK failed: user_msgs(a) == 0
+/workspace/work/Blueberry/tests/ui/agent/test_agent_core.c:723: CHECK failed: !strcmp(bb_agent_draft(a), "hello P1")
+/workspace/work/Blueberry/tests/ui/agent/test_agent_core.c:729: CHECK failed: pending_echoes(a) == 0
+/workspace/work/Blueberry/tests/ui/agent/test_agent_core.c:736: CHECK failed: pending_echoes(a) == 0
+/workspace/work/Blueberry/tests/ui/agent/test_agent_core.c:737: CHECK failed: !strcmp(bb_agent_draft(a), "first\nnewer")
+/workspace/work/Blueberry/tests/ui/agent/test_agent_core.c:744: CHECK failed: pending_echoes(a) == 0
+/workspace/work/Blueberry/tests/ui/agent/test_agent_core.c:745: CHECK failed: user_msgs(a) == 1
+/workspace/work/Blueberry/tests/ui/agent/test_agent_core.c:754: CHECK failed: pending_echoes(a) == 0
+/workspace/work/Blueberry/tests/ui/agent/test_agent_core.c:755: CHECK failed: !strcmp(bb_agent_draft(a), "p2 text")
+/workspace/work/Blueberry/tests/ui/agent/test_agent_core.c:766: CHECK failed: pending_echoes(a) == 0
+/workspace/work/Blueberry/tests/ui/agent/test_agent_core.c:767: CHECK failed: !strcmp(bb_agent_draft(a), "p3 text")
+/workspace/work/Blueberry/tests/ui/agent/test_agent_core.c:775: CHECK failed: fx_get_stats(s)->convs_created == created0 + 1
+/workspace/work/Blueberry/tests/ui/agent/test_agent_core.c:777: CHECK failed: user_msgs(a) == 1 && pending_echoes(a) == 0
+test_agent_core: 239 checks, 14 failed

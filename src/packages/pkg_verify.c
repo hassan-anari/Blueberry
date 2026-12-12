@@ -291,7 +291,7 @@ int pkg_trust_changed(bbf_pkgmgr *pm) {
 }
 
 /* ------------------------------------------------------------------ REQ D-09 */
-int bbf_pkg_bind_storage(bbf_pkgmgr *pm, const bbf_store_config *cfg, bbf_error *err) {
+int pkg_u_bind_storage(bbf_pkgmgr *pm, const bbf_store_config *cfg, bbf_error *err) {
     const char *r[3];
     int i, rc;
     if (!pkg_handle_live(pm)) return bbf_err(err, BBF_E_ARG, "pkg", "NULL handle");
@@ -383,7 +383,7 @@ static int reconcile(bbf_pkgmgr *pm, const char *pins_json, cJSON **stale, int *
     return BBF_OK;
 }
 
-int bbf_pkg_reconcile_pins(bbf_pkgmgr *pm, const char *pin_list_json, char **report_json, bbf_error *err) {
+int pkg_u_reconcile_pins(bbf_pkgmgr *pm, const char *pin_list_json, char **report_json, bbf_error *err) {
     cJSON *stale, *out;
     char *s;
     int nok, rc;

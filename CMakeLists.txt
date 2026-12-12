@@ -1,4 +1,4 @@
-# Blueberry Phase 02 — root build. Owner: A-CORE (target registration, options, toolchain policy).
+# Blueberry Phase 02/03 — root build. Owner: A-CORE (target registration, options, toolchain policy).
 # G0-BOOTSTRAP skeleton: compiles with no third-party code (PH02-DEC-003). Windows x64 MinGW-w64 UCRT is the product
 # target; other hosts build the same sources only for cheap local contract checks (never a Windows PASS).
 cmake_minimum_required(VERSION 3.24)
@@ -29,7 +29,7 @@ target_include_directories(bbf_headers INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/inc
 
 # ---------------------------------------------------------------- A-CORE: platform seam
 add_library(bbf_platform STATIC src/platform/bbf_platform.c src/platform/bbf_threads.c src/platform/bbf_fs.c
-  src/platform/bbf_proc.c src/platform/bbf_file.c src/platform/bbf_net.c src/platform/bbf_net_winhttp.c
+  src/platform/bbf_proc.c src/platform/bbf_file.c src/platform/bbf_sqlite_peek.c src/platform/bbf_net.c src/platform/bbf_net_winhttp.c
   src/platform/bbf_net_posix.c src/platform/bbf_activation.c)
 target_link_libraries(bbf_platform PUBLIC bbf_headers)
 if(WIN32)
@@ -40,10 +40,15 @@ endif()
 bb_target_defaults(bbf_platform)
 
 # ---------------------------------------------------------------- A-CORE: core services
+# native contract 1.5.0 (PH03-CR-002 I01): host interop (services, runtime loader, engine-call validation) with the
+# contracts/v1 schemas embedded byte-for-byte; the strict JSON reader moved here from bbf_api (which links bbf_core)
+include(cmake/BBEmbedSchemas.cmake)
+bb_embed_schemas(${CMAKE_BINARY_DIR}/generated/bbf_schemas_gen.c)
 add_library(bbf_core STATIC
   src/core/bbf_status.c src/core/bbf_memory.c src/core/bbf_version.c src/core/bbf_negotiate.c
   src/core/bbf_core_misc.c src/core/bbf_crypto.c src/core/bbf_jobs.c src/core/bbf_host.c
-  src/core/bbf_assert.c src/core/bbf_log.c)
+  src/core/bbf_assert.c src/core/bbf_log.c src/core/bbf_host_interop.c src/core/bbf_jschema.c src/core/bbf_jcs.c src/core/bbf_host_echo.c src/net/bbf_json.c
+  ${CMAKE_BINARY_DIR}/generated/bbf_schemas_gen.c)
 target_link_libraries(bbf_core PUBLIC bbf_headers bbf_platform)
 if(TARGET bb_dep_monocypher)
   target_link_libraries(bbf_core PRIVATE bb_dep_monocypher)
@@ -56,10 +61,29 @@ set_property(TARGET bbf_core PROPERTY LINK_INTERFACE_MULTIPLICITY 3)
 target_compile_definitions(bbf_core PRIVATE BBF_SOURCE_SHA="${BB_SOURCE_SHA}")
 bb_target_defaults(bbf_core)
 
+# ---------------------------------------------------------------- A-CORE: desktop API client (PH03-CR-001)
+# bbf_api: second logical client over the same single-hop backend as bbf_net (one HTTP stack); no third-party code,
+# so every configuration (stubs included) builds and tests it.
+add_library(bbf_api STATIC src/net/bbf_api.c src/net/bbf_api_sse.c src/net/bbf_api_reconcile.c src/net/bbf_api_cred.c)
+target_link_libraries(bbf_api PUBLIC bbf_core bbf_platform)
+if(WIN32)
+  target_link_libraries(bbf_api PUBLIC advapi32)
+endif()
+bb_target_defaults(bbf_api)
+# IR-L-03 (PH04-AB-M1): the strict JSON reader src/net/bbf_json.h (compiled into bbf_api) is a documented INTERNAL
+# library header for in-tree consumers (Agent UI/bridge). Not installed, not public ABI; its owner stays A-CORE.
+add_library(bbf_json_internal INTERFACE)
+target_include_directories(bbf_json_internal INTERFACE ${CMAKE_SOURCE_DIR}/src/net)
+target_link_libraries(bbf_json_internal INTERFACE bbf_api)
+
 # ---------------------------------------------------------------- owner workstreams (each directory owned by its role)
 add_subdirectory(src/ui)         # B-UI      -> bb_ui
 add_subdirectory(src/storage)    # C-STORAGE -> bb_storage
 add_subdirectory(src/packages)   # D-PACKAGES-> bb_packages
+# PH06-SS-I01: isolated Subtitle Studio engineering configuration (default OFF: the shared baseline is unchanged)
+option(BB_ENG_SUBTITLE_STUDIO "Subtitle Studio engineering build: TEST trust for the canonical bb.subtitle 1.1.0 kit (never a release)" OFF)
+# PH05-DS-I01: isolated Director Studio engineering configuration (default OFF: the shared baseline is unchanged)
+option(BB_ENG_DIRECTOR_STUDIO "Director Studio engineering build: director_view@1 admission candidate + TEST trust (never a release)" OFF)
 
 # configuration record (CI smoke and test_stubs are configuration-aware; PH02-CR-001). 1 = owner's real implementation
 # compiled in this build. Owners set: B BB_UI_NATIVE, C BB_STORAGE_REAL, D BB_PACKAGES_REAL.
@@ -74,11 +98,34 @@ file(WRITE ${BB_STAGE}/BUILD_CONFIG.txt
   "ui_native=${_BB_UI_NATIVE}\nreal_storage=${_BB_STORAGE_REAL}\nreal_packages=${_BB_PACKAGES_REAL}\n"
   "fetch_deps=${_BB_FETCH_DEPS}\nasserts=${_BB_ASSERTS}\nfault_injection=${_BB_FAULT_INJECTION}\n"
   "build_type=${CMAKE_BUILD_TYPE}\nsource=${BB_SOURCE_SHA}\n")
+if(BB_ENG_SUBTITLE_STUDIO)
+  include(${CMAKE_SOURCE_DIR}/cmake/BBEngSubtitleStudio.cmake)   # PH06-SS-I01 (after BUILD_CONFIG.txt is written)
+endif()
+if(BB_ENG_DIRECTOR_STUDIO)
+  include(${CMAKE_SOURCE_DIR}/engines/director/studio/eng_config.cmake)   # PH05-DS-I01 (after BUILD_CONFIG.txt is written)
+endif()
 
 # ---------------------------------------------------------------- A-CORE: composition root + entrypoint
-add_library(bbf_app STATIC src/app/bbf_app.c src/app/bbf_pkg_gate.c)
-target_link_libraries(bbf_app PUBLIC bbf_core bb_ui bb_storage bb_packages)
+add_library(bbf_app STATIC src/app/bbf_app.c src/app/bbf_pkg_gate.c src/app/bbf_app_recovery.c src/app/bbf_app_online.c)
+target_link_libraries(bbf_app PUBLIC bbf_core bbf_api bb_ui bb_storage bb_packages)
+# PH04-AB-M1 R4: the composition publishes the Agent host (src/ui/agent/bb_agent_host.h, internal)
+target_link_libraries(bbf_app PUBLIC bb_agent)
 bb_target_defaults(bbf_app)
+# PH03-INT02 R2 (F-INT-02): controlled server-origin configuration. Empty by default: a stock build names no server and
+# never touches the network until the user enters one (AUTH-01 Server) and acts. A staging/production build sets this
+# only under the owner-approved policy in docs/development/phase03/integration/int02/SERVER_ORIGIN_POLICY.md; it is a
+# default the user's own setting (api.origin) overrides, and it enables no network access by itself.
+set(BB_API_ORIGIN_DEFAULT "" CACHE STRING "Build-time default Blueberry server origin (https://host[:port]); empty = none")
+if(BB_API_ORIGIN_DEFAULT AND NOT BB_API_ORIGIN_DEFAULT MATCHES "^https://[A-Za-z0-9.-]+(:[0-9]+)?$")
+  message(FATAL_ERROR "BB_API_ORIGIN_DEFAULT must be an exact https origin without path (got '${BB_API_ORIGIN_DEFAULT}')")
+endif()
+target_compile_definitions(bbf_app PRIVATE BB_API_ORIGIN_DEFAULT="${BB_API_ORIGIN_DEFAULT}")
+file(APPEND ${BB_STAGE}/BUILD_CONFIG.txt "api_origin_default=${BB_API_ORIGIN_DEFAULT}\n")   # empty = no server
+# PH06-MA-I01: isolated Media workflow engineering configuration (default OFF: nothing below is read)
+option(BB_ENG_MEDIA_WORKFLOW "Media workflow engineering build: TEST trust for the issued Media/ASR identities (never a release)" OFF)
+if(BB_ENG_MEDIA_WORKFLOW)
+  include(cmake/BBEngMediaWorkflow.cmake)
+endif()
 
 add_executable(blueberry src/app/main.c)
 target_link_libraries(blueberry PRIVATE bbf_app)
@@ -97,12 +144,18 @@ if(BB_BUILD_TESTS)
   include(cmake/BBTests.cmake)
   add_subdirectory(tests/contract)          # A
   add_subdirectory(tests/core)              # A
+  add_subdirectory(tests/net)               # A (PH03-CR-001)
+  add_subdirectory(tests/e2e)               # A (PH03-INT01 desktop-to-backend E2E)
   add_subdirectory(tests/fixtures/test_module)  # A (never staged)
   add_subdirectory(tests/fixtures/test_child)   # A (never staged; CR-002 activation tests)
+  add_subdirectory(tests/fixtures/interop)      # A (never staged; CR-002 I01 runtimes + test engine)
+  add_subdirectory(tests/interop)               # A (CR-002 I01 ABI execution + validator parity)
   add_subdirectory(tests/ui)                # B
   add_subdirectory(tests/storage)           # C
   add_subdirectory(tests/packages)          # D
   if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/tests/acceptance/CMakeLists.txt)
     add_subdirectory(tests/acceptance)      # E (added by E on phase02/qa)
   endif()
+  # PH03-A03: validation copy of the independent E03 suites (known-defect markers as strict checks; see its README)
+  include(${CMAKE_CURRENT_SOURCE_DIR}/tests/qa_validation/e03/qa_targets.cmake)
 endif()

@@ -1,0 +1,149 @@
+{
+  "schema": "blueberry.template/1",
+  "id": "bb.clean-education",
+  "version": "1.0.0",
+  "name": {
+    "fa": "آموزشی تمیز",
+    "en": "Clean Educational"
+  },
+  "category": "education",
+  "description": {
+    "fa": "متن متوسط روی نوار نیمه‌شفاف تیره برای هر خط؛ بی‌حرکت و بسیار خوانا برای آموزش.",
+    "en": "Medium-weight text on a translucent dark band per line; calm and highly legible for tutorials."
+  },
+  "languages": [
+    "fa",
+    "en"
+  ],
+  "directions": [
+    "rtl",
+    "ltr"
+  ],
+  "renderer": {
+    "min": "0.1.0",
+    "max": "0.999.0"
+  },
+  "requires": [
+    "text.shaping.arabic",
+    "text.bidi",
+    "text.digits",
+    "text.font_fallback",
+    "layout.safe_area",
+    "style.fill",
+    "layout.phrase",
+    "bg.line_box",
+    "anim.fade"
+  ],
+  "provenance": {
+    "author": "Blueberry Phase 01R-D implementation agent (hand-written JSON)",
+    "method": "manual",
+    "license": "CC0-1.0 (template JSON); fonts OFL-1.1",
+    "created": "2026-12-06",
+    "inspired_by": "broadcast/education lower subtitles with line boxes"
+  },
+  "fonts": [
+    {
+      "file": "Vazirmatn-Medium.ttf",
+      "family": "Vazirmatn",
+      "license": "OFL-1.1",
+      "source": "bundled"
+    }
+  ],
+  "typography": {
+    "size": 0.042,
+    "line_height": 1.45,
+    "word_gap": 0.3,
+    "digits": "persian"
+  },
+  "layout": {
+    "mode": "phrase",
+    "align": "center",
+    "x": 0.5,
+    "y": 0.8,
+    "max_width": 0.86,
+    "max_lines": 2,
+    "max_chars": 32,
+    "lead_in_ms": 150,
+    "hold_ms": 400
+  },
+  "style": {
+    "fill": "#FFFFFF"
+  },
+  "background": {
+    "type": "line_box",
+    "color": "#101418C8",
+    "pad_x": 0.35,
+    "pad_y": 0.12,
+    "radius": 0.18
+  },
+  "semantic": {
+    "highlight_threshold": 1.01
+  },
+  "animation": [
+    {
+      "target": "phrase",
+      "trigger": "in",
+      "primitive": "fade",
+      "duration_ms": 180
+    },
+    {
+      "target": "phrase",
+      "trigger": "out",
+      "primitive": "fade",
+      "duration_ms": 160
+    }
+  ],
+  "params": [
+    {
+      "id": "band",
+      "type": "color",
+      "default": "#101418C8",
+      "label": {
+        "fa": "رنگ نوار",
+        "en": "Band colour"
+      },
+      "bind": [
+        {
+          "path": "background.color"
+        }
+      ]
+    },
+    {
+      "id": "size",
+      "type": "number",
+      "default": 1,
+      "label": {
+        "fa": "اندازه",
+        "en": "Size"
+      },
+      "bind": [
+        {
+          "path": "typography.size",
+          "op": "mul"
+        }
+      ],
+      "min": 0.6,
+      "max": 1.6
+    },
+    {
+      "id": "y",
+      "type": "number",
+      "default": 0.8,
+      "label": {
+        "fa": "جای عمودی",
+        "en": "Vertical position"
+      },
+      "bind": [
+        {
+          "path": "layout.y"
+        }
+      ],
+      "min": 0.12,
+      "max": 0.88
+    }
+  ],
+  "previews": {
+    "image": "preview.png",
+    "video": "preview.mp4"
+  }
+}

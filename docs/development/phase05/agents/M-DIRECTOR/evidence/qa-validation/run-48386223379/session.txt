@@ -1,0 +1,16 @@
+PASS I001  session open on the QA geometry scene
+PASS I002  pick at the green box's image centroid (479, 299; 76 px, found from colour, not the id buffer) -> object 0 (box = 0)
+PASS I003  pick at a room corner / outside the frame -> -1
+PASS I004  move to x = 1e6 refused (-1)
+PASS I005  refused edit leaves the scene unchanged (committed objects identical)
+PASS I006  move box to x = +1.2 m
+PASS I007  after the move the box is picked at its new centroid (499, 307), not at the old one
+INFO I008  box moved +1.2 m along +x: image centroid moved from x 479 to 499 px in the orbit view
+PASS I009  commit -> revision 4 (previous commit 2, one refused edit in between), parent_revision 3, provenance user
+PASS I010  committed revision re-opens as a valid canonical scene with the edit (0 issues)
+PASS I011  default-rig light edit accepted
+PASS I012  light edits are not serialised (director.v1 has no lights; IR-02)
+FAIL I013  idle 3 s with an open session: CPU 31.2 ms over 3019 ms; threads 4 (no engine thread, timer or idle loop)
+INFO I014  CPU viewport 1280x720 with orbit changes: mean 13.9 ms (71.8 fps) on this runner
+qa_dir_gpu session: 11 PASS, 1 FAIL
+session_exit=1

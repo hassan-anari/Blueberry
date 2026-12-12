@@ -1,0 +1,10 @@
+10c10a91168b69f717a17d77482f922af2b1b1112e116c1f791005ad4fb7640a  bb.assets.interior-1.0.1.manifest.json
+ba0cf722554c133dcc1599e20568243800423091a439c1a0f724aef1b9025693  bb.assets.interior-1.0.1.manifest.json.sig
+37ef1d9c0dfdf04ff25a0de96f523f3b9dba14e864dc00550f2cc40a7473f12c  bb.assets.interior-1.0.1.zip
+8282c2bd127dcd6c1b0e4d143b7bde5e989749d453513b308039b27f52c64dad  bb.director-0.7.0.manifest.json
+b28586953259fa3ae2e93fa8ff277660c28a84b3f210ecd1e133b8711e6c7442  bb.director-0.7.0.manifest.json.sig
+eeda26316059e2221f733b2230d15cc7cf562bdced68d2bb0605fae5cebe3640  bb.director-0.7.0.zip
+796add12ca0a6136a53bc60af8a36d5a20a8df3bc172151f3c135ba33b5ba0fa  bb.materials.core-1.0.1.manifest.json
+fb9d6d55229390251f374c9dcd086104114b9049f1039e962e183bf1da1d0ca7  bb.materials.core-1.0.1.manifest.json.sig
+8f97d808b2f63b9c68c9900f95ec55cd9fa855cc238b8889badfa7a9a5543e4f  bb.materials.core-1.0.1.zip
+7c0ac6075d27a6af19a805f58ec785fb97274bc676fc80773afdaebbf0ca7a23  packages.json

@@ -3,7 +3,7 @@
  "title": "Blueberry domain model",
  "x-contract": {
   "name": "blueberry.domain",
-  "version": "1.0.0"
+  "version": "1.1.0"
  },
  "description": "Canonical identities, relationships and revisioned entity envelopes shared by SQLite (local) and PostgreSQL (authoritative server). See contracts/v1/SPEC.md §2.",
  "$defs": {
@@ -621,7 +621,7 @@
     "schema",
     "body"
    ],
-   "description": "Revisioned typed document attached to a content item (scripts, shot lists, captions, transcripts, subtitle documents, director scenes, render specs). Large bodies are bounded by entity.snapshot_max_bytes."
+   "description": "Revisioned typed document attached to a content item (scripts, shot lists, captions, transcripts, subtitle documents, director scenes, render specs). Large bodies are bounded by entity.snapshot_max_bytes. Transcript documents (doc_kind transcript, schema blueberry.transcript.v1) are immutable (revision 1 only); a transcript larger than the limit is stored as range parts, each a complete transcript.v1 body over a contiguous source.range_us, all written in one storage transaction, and is referenced only through blueberry.subtitle_project.v1 transcript_ref (native/subtitle_project.v1.json; candidate, BB-PRODUCT-ADMISSION02)."
   },
   "AssetData": {
    "type": "object",
@@ -1429,7 +1429,29 @@
        "type": "null"
       }
      ],
-     "description": "null for account-level jobs (account export). They appear on no event stream and are observed by polling GET /jobs/{job_id} (honour Retry-After; default jobs.poll_interval_ms)."
+     "description": "Brand Scope for brand-level jobs; null for account-level AND (since 1.1.0) workspace-level jobs, so a v1.0 reader keeps observing every non-brand job by polling GET /jobs/{job_id} (honour Retry-After; default jobs.poll_interval_ms). New readers use scope_level/workspace_id. Account-level jobs (account export) appear on no event stream."
+    },
+    "scope_level": {
+     "x-since": "1.1.0",
+     "type": "string",
+     "enum": [
+      "account",
+      "workspace",
+      "brand"
+     ],
+     "description": "Explicit job scope level (P-2). account: no tenant scope, polled, on no stream. workspace: one workspace, no brand; job.updated on scope:<workspace_id> and on every brand stream of that workspace (workspace-level events); readable by every member of the tenant, actionable only by members without brand restriction. brand: scope is the brand Scope. Absent from v1.0 writers: then derive it (scope null -> account, else brand)."
+    },
+    "workspace_id": {
+     "x-since": "1.1.0",
+     "oneOf": [
+      {
+       "$ref": "common.v1.json#/$defs/Uuid"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "description": "Workspace of a workspace- or brand-level job (equal to scope.workspace_id for brand jobs); null for account-level jobs."
     },
     "state": {
      "$ref": "#/$defs/JobState"
@@ -1514,7 +1536,81 @@
     "finished_at",
     "version"
    ],
-   "description": "Durable server job (PostgreSQL). Distinct from process-local bbf_jobs ids (uint64), which never leave the desktop. Scoped jobs emit job.updated on scope:<workspace_id> and scope:<workspace_id>:<brand_id>; account-level jobs (scope null) are polled."
+   "description": "Durable server job (PostgreSQL). Distinct from process-local bbf_jobs ids (uint64), which never leave the desktop. Scoped jobs emit job.updated on scope:<workspace_id> and scope:<workspace_id>:<brand_id>; account-level jobs (scope null) are polled.",
+   "allOf": [
+    {
+     "if": {
+      "required": [
+       "scope_level"
+      ],
+      "properties": {
+       "scope_level": {
+        "const": "account"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "scope": {
+        "type": "null"
+       },
+       "workspace_id": {
+        "type": "null"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "required": [
+       "scope_level"
+      ],
+      "properties": {
+       "scope_level": {
+        "const": "workspace"
+       }
+      }
+     },
+     "then": {
+      "required": [
+       "workspace_id"
+      ],
+      "properties": {
+       "scope": {
+        "type": "null"
+       },
+       "workspace_id": {
+        "$ref": "common.v1.json#/$defs/Uuid"
+       }
+      }
+     }
+    },
+    {
+     "if": {
+      "required": [
+       "scope_level"
+      ],
+      "properties": {
+       "scope_level": {
+        "const": "brand"
+       }
+      }
+     },
+     "then": {
+      "required": [
+       "workspace_id"
+      ],
+      "properties": {
+       "scope": {
+        "$ref": "common.v1.json#/$defs/Scope"
+       },
+       "workspace_id": {
+        "$ref": "common.v1.json#/$defs/Uuid"
+       }
+      }
+     }
+    }
+   ]
   },
   "ObjectPurpose": {
    "type": "string",
@@ -1955,6 +2051,41 @@
     "limits",
     "storage_origins",
     "registration"
+   ]
+  },
+  "AccountExportDownloadIntent": {
+   "x-since": "1.1.0",
+   "description": "Short-lived download of a finished account export (P-1, POST /account/export/{job_id}/download-intents). The file stays in private storage; the URL expires at download.expires_at (objects.download_url_ttl_s). Verify size and sha256 (= the export job's result_ref.sha256) after download.",
+   "type": "object",
+   "properties": {
+    "job_id": {
+     "$ref": "common.v1.json#/$defs/Uuid"
+    },
+    "sha256": {
+     "$ref": "common.v1.json#/$defs/Sha256Hex"
+    },
+    "size": {
+     "$ref": "common.v1.json#/$defs/ByteSize"
+    },
+    "mime": {
+     "type": "string",
+     "const": "application/json"
+    },
+    "display_name": {
+     "$ref": "common.v1.json#/$defs/SafeFileName"
+    },
+    "download": {
+     "$ref": "#/$defs/TransferTarget"
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "job_id",
+    "sha256",
+    "size",
+    "mime",
+    "display_name",
+    "download"
    ]
   }
  }

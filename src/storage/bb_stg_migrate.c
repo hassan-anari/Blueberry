@@ -13,6 +13,7 @@
  */
 #include "bb_stg_internal.h"
 #include "bbf/bbf_crypto.h"
+#include "bb_stg_sync_internal.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -20,6 +21,11 @@
 #include "migrations/m0002_operations.h"
 #include "migrations/m0003_pin_verify.h"
 #include "migrations/m0004_pin_installed.h"
+#include "migrations/m0005_sync.h"
+#include "migrations/m0006_corrections.h"
+#include "migrations/m0007_obsolete_failed.h"
+#include "migrations/m0008_unknown_exit.h"
+#include "migrations/m0009_revision_provenance.h"
 
 typedef struct bb_migration {
     int version;
@@ -27,13 +33,24 @@ typedef struct bb_migration {
     const char *const *up;                 /* statements (C99 string-length limit), NULL-terminated */
     const char *const *down;               /* NULL = irreversible */
     const char *const *down_requires_empty;
+    /* optional data step run inside the same transaction after `up` (before the registry row); its identity is part of
+     * `up` (a "-- hook:" comment statement), so the checksum changes whenever the hook does */
+    int (*hook)(bbf_store *s, bbf_error *err);
+    /* 1 = the step rebuilds tables: foreign keys are switched off around its transaction (marked in `up` by a "-- fk:"
+     * statement, so it is part of the checksum) and PRAGMA foreign_key_check must be clean before COMMIT */
+    int fk_off;
 } bb_migration;
 
 static const bb_migration MIGRATIONS[] = {
-    { 1, "0001_identity", M0001_UP, NULL, NULL },
-    { 2, "0002_operations", M0002_UP, M0002_DOWN, M0002_DOWN_EMPTY },
-    { 3, "0003_pin_verify", M0003_UP, M0003_DOWN, M0003_DOWN_EMPTY },
-    { 4, "0004_pin_installed", M0004_UP, M0004_DOWN, M0004_DOWN_EMPTY },
+    { 1, "0001_identity", M0001_UP, NULL, NULL, NULL, 0 },
+    { 2, "0002_operations", M0002_UP, M0002_DOWN, M0002_DOWN_EMPTY, NULL, 0 },
+    { 3, "0003_pin_verify", M0003_UP, M0003_DOWN, M0003_DOWN_EMPTY, NULL, 0 },
+    { 4, "0004_pin_installed", M0004_UP, M0004_DOWN, M0004_DOWN_EMPTY, NULL, 0 },
+    { 5, "0005_sync", M0005_UP, NULL, NULL, bb_stg_m0005_backfill, 0 },
+    { 6, "0006_corrections", M0006_UP, NULL, NULL, NULL, 1 },
+    { 7, "0007_obsolete_failed", M0007_UP, NULL, NULL, NULL, 0 },   /* PH03-INT02 R3: O-OD2 F-1 amendment */
+    { 8, "0008_unknown_exit", M0008_UP, NULL, NULL, NULL, 0 },      /* PH03-C03: QA02-F1 unknown exit guard */
+    { 9, "0009_revision_provenance", M0009_UP, NULL, NULL, NULL, 0 },   /* PH03-W02-I01: restore/undo provenance (R-01/R-02) */
 };
 #define N_MIGRATIONS ((int)(sizeof MIGRATIONS / sizeof MIGRATIONS[0]))
 
@@ -159,9 +176,24 @@ static int apply_step(bbf_store *s, const bb_migration *m, bbf_error *err) {
     char sum[65], pragma[48], cp[64];
     int rc;
     step_sum(m->up, sum);
+    if (m->fk_off && bb_stg_exec(s->db, "PRAGMA foreign_keys=OFF")) return bb_stg_map(s->db, BBF_E_DB, err, "migration foreign keys");
     rc = bb_stg_exec(s->db, "BEGIN IMMEDIATE");
-    if (rc) return bb_stg_map(s->db, rc, err, "migration begin");
+    if (rc) { if (m->fk_off) bb_stg_exec(s->db, "PRAGMA foreign_keys=ON"); return bb_stg_map(s->db, rc, err, "migration begin"); }
     rc = exec_parts(s->db, m->up);
+    if (!rc && m->hook) {
+        int h = m->hook(s, err);
+        if (h) { if (!sqlite3_get_autocommit(s->db)) bb_stg_exec(s->db, "ROLLBACK"); if (m->fk_off) bb_stg_exec(s->db, "PRAGMA foreign_keys=ON"); return h; }
+    }
+    if (!rc && m->fk_off) {   /* the rebuilt tables must satisfy every foreign key before the step may commit */
+        sqlite3_stmt *fk = bb_stg_prep(s->db, "PRAGMA foreign_key_check", "");
+        int bad = !fk || sqlite3_step(fk) != SQLITE_DONE;
+        sqlite3_finalize(fk);
+        if (bad) {
+            bb_stg_exec(s->db, "ROLLBACK");
+            bb_stg_exec(s->db, "PRAGMA foreign_keys=ON");
+            return bbf_err(err, BBF_E_DB, "storage", "migration %d: foreign key check failed; nothing changed", m->version);
+        }
+    }
     snprintf(cp, sizeof cp, "storage.migrate.v%d.mid", m->version);
     if (!rc) bbf_crash_point(cp);                     /* process dies inside the open transaction */
     if (!rc) rc = bb_stg_step_done(bb_stg_prep(s->db, "INSERT INTO schema_migration VALUES(?,?,?,?,?)", "issIi", m->version,
@@ -176,8 +208,10 @@ static int apply_step(bbf_store *s, const bb_migration *m, bbf_error *err) {
     if (rc) {
         int code = bb_stg_map(s->db, rc, err, "migration");
         if (!sqlite3_get_autocommit(s->db)) bb_stg_exec(s->db, "ROLLBACK");
+        if (m->fk_off) bb_stg_exec(s->db, "PRAGMA foreign_keys=ON");
         return code ? code : BBF_E_DB;
     }
+    if (m->fk_off && bb_stg_exec(s->db, "PRAGMA foreign_keys=ON")) return bb_stg_map(s->db, BBF_E_DB, err, "migration foreign keys");
     s->schema = m->version;
     return BBF_OK;
 }

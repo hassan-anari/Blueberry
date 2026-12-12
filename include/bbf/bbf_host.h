@@ -28,6 +28,8 @@
 #include "bbf_jobs.h"
 #include "bbf_caps.h"
 BBF_EXTERN_C_BEGIN
+struct bbf_file;
+struct bbf_pcm_source_v1;
 
 typedef enum bbf_mod_state {
     BBF_MOD_UNAVAILABLE = 0,   /* package not installed (or broken) */
@@ -60,7 +62,51 @@ typedef struct bbf_trust_gate {
     void *user;
     int (*verify_native_entry)(void *user, const char *package_id, char *dll_path, size_t cap, bbf_error *err);
     int (*package_state)(void *user, const char *package_id, char *version, size_t vcap);  /* bbf_cap_state */
+    /* ---- v1.4 additive (PH03 CR-D2/CR-D3), size-gated: the host reads a member only when `size` covers it and treats
+     * a gate of BBF_TRUST_GATE_V1_SIZE as a legacy gate. package_state may return BBF_CAP_BUSY (CR-D3): the package
+     * manager is busy, the host keeps the module's last known state instead of reporting it not installed.
+     * verify_native_entry_ex: like verify_native_entry, and sets *flags (BBF_TRUST_ENTRY_ENGINE for a signed native
+     * engine package). When present the host calls it instead of verify_native_entry.
+     * verify_descriptor: called after bbf_module_negotiate and the id check, BEFORE create(); non-OK refuses the load.
+     * verify_table: called for every capability table the loaded module exposes (all of `provides`, right after
+     * create(), before READY; again whenever query() returns a different table); non-OK refuses it.
+     * Fail closed: an entry flagged BBF_TRUST_ENTRY_ENGINE with verify_descriptor or verify_table missing never loads. */
+    int (*verify_native_entry_ex)(void *user, const char *package_id, char *dll_path, size_t cap, uint32_t *flags, bbf_error *err);
+    int (*verify_descriptor)(void *user, const char *package_id, const struct bbf_module_desc *desc, bbf_error *err);
+    int (*verify_table)(void *user, const char *package_id, const char *cap_id, const void *table, bbf_error *err);
+    /* ---- native contract 1.5.0 (PH03-CR-002 I01), size-gated (BBF_TRUST_GATE_V1_5_SIZE). A gate smaller than that
+     * gives modules no services (fail closed). All four run under the package manager's N-12 owner; leases are
+     * pm-owned objects whose lifetime the host owns (cr002-design RUNTIME_TRUST §3-§4, ASSET_RESOLUTION §3).
+     * lease_runtime: runtime_id NULL + BBF_TRUST_LEASE_LOADTIME = every exact-bound load-time runtime dependency of the
+     * consumer's active version (may yield a lease with no library); a named runtime_id + BBF_TRUST_LEASE_ONDEMAND = an
+     * optional companion listed in the consumer's signed engine manifest. *manifest_json (owned, bbf_free):
+     * {"runtimes":[{"runtime_id","version","manifest_sha256","unload_policy","interface":{..}|null,
+     *   "libraries":[{"path","base","sha256","bytes","load_path","volume","file_id"}]}]} in load order (dependencies
+     * first). The files stay held (deny write/delete/rename) until lease_release.
+     * lease_asset: version NULL = active version; *info_json (owned): {"package_id","version","manifest_sha256","kind",
+     *   "class","files":N}. lease_file: opens one inventory file of a lease through a NEW held handle (owned by the caller,
+     *   bbf_file_close), hashed through that handle against the signed inventory. lease_release: once, any thread. */
+    int (*lease_runtime)(void *user, const char *consumer_id, const char *runtime_id, uint32_t flags, void **lease,
+                         char **manifest_json, bbf_error *err);
+    int (*lease_asset)(void *user, const char *consumer_id, const char *package_id, const char *version,
+                       const char *manifest_sha256, void **lease, char **info_json, bbf_error *err);
+    int (*lease_file)(void *user, void *lease, const char *rel_path, struct bbf_file **held, char sha256[65],
+                      uint64_t *bytes, bbf_error *err);
+    /* owned JSON {"files":[{"path","bytes","sha256"}]} of an asset lease's signed inventory */
+    int (*lease_inventory)(void *user, void *lease, char **json, bbf_error *err);
+    /* owned JSON {"packages":[...]}: active verified packages whose kind the consumer's signed manifest consumes */
+    int (*list_assets)(void *user, const char *consumer_id, const char *kind_filter, char **json, bbf_error *err);
+    /* owned JSON: the consumer's verified binding (bbf_pkg_native_binding_json: provides[] with signed operations and
+     * features, consumes, optional_packages) - the host dispatches and gates members from it, never from the module */
+    int (*binding_json)(void *user, const char *package_id, char **json, bbf_error *err);
+    void (*lease_release)(void *user, void *lease);
 } bbf_trust_gate;
+#define BBF_TRUST_LEASE_LOADTIME 1u
+#define BBF_TRUST_LEASE_ONDEMAND 2u
+#define BBF_TRUST_GATE_V1_4_SIZE (offsetof(bbf_trust_gate, verify_table) + sizeof(void (*)(void)))
+#define BBF_TRUST_GATE_V1_5_SIZE (offsetof(bbf_trust_gate, lease_release) + sizeof(void (*)(void)))
+#define BBF_TRUST_ENTRY_ENGINE 1u
+#define BBF_TRUST_GATE_V1_SIZE (offsetof(bbf_trust_gate, package_state) + sizeof(void (*)(void)))
 
 typedef struct bbf_host_config {
     uint32_t abi, size;        /* abi = 1 */
@@ -91,6 +137,29 @@ BBF_API int bbf_host_unload_if_idle(bbf_host *h, const char *id, bbf_error *err)
 BBF_API bbf_job *bbf_host_submit(bbf_host *h, const char *module_id, const char *title, bbf_job_fn fn, void *arg,
                                  bbf_error *err);
 BBF_API int bbf_host_is_loaded(bbf_host *h, const char *module_id);
+
+/* ---- native contract 1.5.0 (PH03-CR-002 I01): strict host-side dispatch and validation of engine calls.
+ * The host validates the request (engine.v1.json EngineRequest + the (capability, operation) input schema, embedded
+ * contracts/v1 schemas), refuses an operation the provider's SIGNED engine manifest does not list (BBF_E_UNSUPPORTED,
+ * engine not called), refuses a quarantined/unloading provider (BBF_E_STATE), calls bbf_engine_v1.run (or
+ * bbf_asr_v1.transcribe when call->pcm is set), then validates the result (schema, request_id/capability/operation echo,
+ * status == return value, output non-null iff BBF_OK, operation output schema). An invalid result: BBF_E_FORMAT, the
+ * module's free_mem releases it, nothing is returned, and the module is QUARANTINED (new calls refused at once; unloaded
+ * only through the idle path, Amendment A). *result_json is a host copy (bbf_free) of a validated result, or NULL.
+ * The engine's own status is returned (BBF_OK, BBF_CANCELLED, BBF_E_*). Thread: any except the main thread (long call);
+ * the provider must already be loaded (bbf_host_require on the main thread). */
+typedef struct bbf_engine_call {
+    uint32_t abi, size;                       /* abi = 1 */
+    const char *cap_id;                       /* "subtitle@1", ... (media@1 has no JSON operations) */
+    const char *request_json;                 /* blueberry.engine_request.v1 */
+    const char *const *local_paths;           /* host-validated (bbf_path_check_local by the caller) */
+    int32_t local_path_count;
+    const struct bbf_pcm_source_v1 *pcm;      /* asr@1 transcribe only */
+    const bbf_progress *progress;             /* cancel flag: per-call cancellation */
+} bbf_engine_call;
+BBF_API int bbf_host_engine_call(bbf_host *h, const bbf_engine_call *call, char **result_json, bbf_error *err);
+/* 1 when the module is quarantined (invalid result seen in this load generation) */
+BBF_API int bbf_host_is_quarantined(bbf_host *h, const char *module_id);
 /* diagnostics JSON (owned, bbf_free): modules, states, resources, loaded binaries */
 BBF_API char *bbf_host_diag_json(bbf_host *h);
 

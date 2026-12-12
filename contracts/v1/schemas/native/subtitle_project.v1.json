@@ -1,0 +1,310 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "title": "Blueberry Subtitle project (one logical project per transcript, any length)",
+ "x-contract": {
+  "name": "blueberry.subtitle_project",
+  "version": "1.0.0",
+  "status": "final admission candidate (BB-PRODUCT-ADMISSION02 CD-2, B-1 closure BB-PRODUCT-ADMISSION03); direction approved on Issue #79, formal admission conditional on independent review"
+ },
+ "description": "Body of a domain.v1 document with doc_kind \"subtitle_doc\" and schema \"blueberry.subtitle_project.v1\". The project REFERENCES its source transcript (transcript_ref) and never embeds or copies it; user word edits and per-word style overrides are stored here, separate from the immutable transcript documents. Normative verification and reassembly: docs/development/phase03/contracts/transcript-1.0/TRANSCRIPT_REF.md; shared conformance fixtures: contracts/v1/fixtures/transcript/. The project document itself is bounded by the existing entity.snapshot_max_bytes (no limit change); an oversize project is refused by storage with nothing written.",
+ "$defs": {
+  "DigestBasis": {
+   "const": "sha256-jcs-rfc8785",
+   "description": "Every digest in transcript_ref is lowercase hex SHA-256 of the UTF-8 bytes of the RFC 8785 (JCS) canonical form. No other basis (e.g. a pretty-printer's or cJSON_PrintUnformatted output) is admitted."
+  },
+  "TranscriptPartRef": {
+   "type": "object",
+   "properties": {
+    "document_id": {
+     "$ref": "../common.v1.json#/$defs/Uuid",
+     "description": "domain.v1 document id (doc_kind transcript, schema blueberry.transcript.v1)"
+    },
+    "rev": {
+     "const": 1,
+     "description": "transcript documents are immutable: only revision 1 exists; any other revision is refused (BBF_E_VERIFY transcript_mutated)"
+    },
+    "revision_sha256": {
+     "$ref": "../common.v1.json#/$defs/Sha256Hex",
+     "description": "STORAGE-REVISION digest: the RevisionRef sha256 of (document_id, rev) = SHA-256(JCS(document data)) where data = {content_id, doc_kind, schema, title, body} (SPEC §4 Revisions). Checked against the exact stored revision."
+    },
+    "body_sha256": {
+     "$ref": "../common.v1.json#/$defs/Sha256Hex",
+     "description": "SOURCE-BODY digest: SHA-256(JCS(data.body)), the blueberry.transcript.v1 part body alone. For a single-part transcript it equals subtitle@1 compose transcript_sha256."
+    },
+    "range_us": {
+     "oneOf": [
+      {
+       "$ref": "#/$defs/RangeUs"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "description": "equal to the part body's source.range_us; null only for a single-part transcript whose body has range_us null (whole source)"
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "document_id",
+    "rev",
+    "revision_sha256",
+    "body_sha256",
+    "range_us"
+   ]
+  },
+  "RangeUs": {
+   "type": "object",
+   "properties": {
+    "start_us": {
+     "type": "integer",
+     "minimum": 0,
+     "maximum": 9007199254740991,
+     "description": "microseconds (bbf_contract.h media positions)"
+    },
+    "end_us": {
+     "type": "integer",
+     "minimum": 0,
+     "maximum": 9007199254740991,
+     "description": "microseconds (bbf_contract.h media positions)"
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "start_us",
+    "end_us"
+   ]
+  },
+  "CompletenessCommitment": {
+   "type": "object",
+   "properties": {
+    "scope": {
+     "type": "string",
+     "enum": [
+      "whole_source",
+      "requested_range"
+     ],
+     "description": "whole_source: the producer transcribed the whole source; requested_range: the producer transcribed exactly the range the user requested. A subrange is always its own producer transcript (own transcript_id); a consumer never derives one by dropping parts"
+    },
+    "extent_us": {
+     "oneOf": [
+      {
+       "$ref": "#/$defs/RangeUs"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "description": "the intended transcript extent: parts[0].range_us.start_us .. parts[last].range_us.end_us exactly; null only for one whole-source part whose range_us is null; a whole-source extent starts at 0 (TRANSCRIPT_REF.md R0c, R13)"
+    },
+    "part_count": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 64,
+     "description": "the number of parts in the complete set the producer stored atomically (R13a)"
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "scope",
+    "extent_us",
+    "part_count"
+   ],
+   "description": "Completeness commitment written once by the transcript producer (Media), in the same storage transaction as the part documents, and carried verbatim (JCS-identical) by every holder of the ref. Readers check it against the referenced parts (R13) and the stored part set of (content_id, transcript_id) against the referenced set (R14), so a truncated reference is refused at any later time, not only at creation."
+  },
+  "TranscriptRef": {
+   "type": "object",
+   "properties": {
+    "transcript_id": {
+     "$ref": "../common.v1.json#/$defs/Uuid"
+    },
+    "content_id": {
+     "$ref": "../common.v1.json#/$defs/Uuid",
+     "description": "must equal the project's content_id and every part's data.content_id and body.content_id"
+    },
+    "digest_basis": {
+     "$ref": "#/$defs/DigestBasis"
+    },
+    "commitment": {
+     "$ref": "#/$defs/CompletenessCommitment"
+    },
+    "parts": {
+     "type": "array",
+     "minItems": 1,
+     "maxItems": 64,
+     "items": {
+      "$ref": "#/$defs/TranscriptPartRef"
+     },
+     "description": "ordered exact document references: index order = time order; contiguous ranges (parts[i].range_us.end_us == parts[i+1].range_us.start_us); each document_id once"
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "transcript_id",
+    "content_id",
+    "digest_basis",
+    "commitment",
+    "parts"
+   ]
+  },
+  "WordEdit": {
+   "type": "object",
+   "properties": {
+    "word_id": {
+     "type": "string",
+     "pattern": "^w[0-9]{6,9}$"
+    },
+    "text": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 200
+    },
+    "start_us": {
+     "type": "integer",
+     "minimum": 0,
+     "maximum": 9007199254740991,
+     "description": "microseconds (bbf_contract.h media positions)"
+    },
+    "end_us": {
+     "type": "integer",
+     "minimum": 0,
+     "maximum": 9007199254740991,
+     "description": "microseconds (bbf_contract.h media positions)"
+    },
+    "deleted": {
+     "const": true
+    }
+   },
+   "additionalProperties": false,
+   "minProperties": 2,
+   "description": "one edit of one source word (by its stable id), applied to the reassembled transcript in memory and never written into a transcript document; start_us and end_us together (end_us >= start_us); deleted excludes the word from compose/export; at most one edit per word_id (else BBF_E_FORMAT duplicate_edit)",
+   "required": [
+    "word_id"
+   ]
+  },
+  "WordOverride": {
+   "type": "object",
+   "properties": {
+    "word_id": {
+     "type": "string",
+     "pattern": "^w[0-9]{6,9}$"
+    },
+    "field": {
+     "enum": [
+      "emphasis",
+      "highlight",
+      "break_after"
+     ]
+    },
+    "value": {
+     "type": [
+      "number",
+      "boolean"
+     ]
+    },
+    "approved": {
+     "type": "boolean"
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "word_id",
+    "field",
+    "value",
+    "approved"
+   ],
+   "description": "per-word style override (same shape as operations.v1 SemanticOptions.overrides)"
+  },
+  "SubtitleProject": {
+   "type": "object",
+   "properties": {
+    "schema": {
+     "const": "blueberry.subtitle_project.v1"
+    },
+    "document_id": {
+     "$ref": "../common.v1.json#/$defs/Uuid",
+     "description": "the subtitle_doc document id (= compose document_id)"
+    },
+    "content_id": {
+     "$ref": "../common.v1.json#/$defs/Uuid"
+    },
+    "transcript_ref": {
+     "$ref": "#/$defs/TranscriptRef"
+    },
+    "edits": {
+     "type": "array",
+     "maxItems": 100000,
+     "items": {
+      "$ref": "#/$defs/WordEdit"
+     },
+     "description": "user word edits, separate from the immutable source transcript; every word_id must exist in the verified transcript (else BBF_E_VERIFY unknown_word)"
+    },
+    "media": {
+     "$ref": "subtitle.v1.json#/$defs/SubtitleDocument/properties/media"
+    },
+    "language": {
+     "type": "string",
+     "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$"
+    },
+    "style_ref": {
+     "$ref": "subtitle.v1.json#/$defs/StyleRef"
+    },
+    "style": {
+     "$ref": "subtitle.v1.json#/$defs/Style"
+    },
+    "rules": {
+     "$ref": "subtitle.v1.json#/$defs/SubtitleDocument/properties/rules"
+    },
+    "semantic": {
+     "type": "object",
+     "properties": {
+      "provider": {
+       "enum": [
+        "off",
+        "rules",
+        "model",
+        "auto"
+       ]
+      },
+      "model_pin": {
+       "oneOf": [
+        {
+         "type": "null"
+        },
+        {
+         "$ref": "operations.v1.json#/$defs/PackagePin"
+        }
+       ]
+      }
+     },
+     "additionalProperties": false,
+     "required": [
+      "provider",
+      "model_pin"
+     ]
+    },
+    "overrides": {
+     "type": "array",
+     "maxItems": 20000,
+     "items": {
+      "$ref": "#/$defs/WordOverride"
+     }
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "schema",
+    "document_id",
+    "content_id",
+    "transcript_ref",
+    "edits",
+    "media",
+    "language",
+    "style_ref",
+    "style",
+    "rules",
+    "semantic",
+    "overrides"
+   ]
+  }
+ }
+}

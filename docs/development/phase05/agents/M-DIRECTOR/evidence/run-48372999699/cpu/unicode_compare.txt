@@ -1,0 +1,5 @@
+U001 ascii 667bdecec614ed1ab2191bc383f68831998856f0f739700a8e69bd4b8a7d8bce / U002 persian 667bdecec614ed1ab2191bc383f68831998856f0f739700a8e69bd4b8a7d8bce
+CASE m02.f1_u001_ascii_control                        PASS st 0 placeholder 0, output byte-identical to reference (evidence/dir_tests/u001 ascii/out.png)
+CASE m02.f1_u002_persian_dir_and_file                 PASS st 0 placeholder 0, output byte-identical to reference (evidence/dir_tests/u002 پوشه/خروجی.png)
+CASE m02.f1_u003_mixed_unicode_dir_and_file           PASS st 0 placeholder 0, output byte-identical to reference (evidence/dir_tests/u003 پوشه‌ها mixed üñï ✓ 文/صحنه-ü-✓.png)
+CASE m02.f1_invalid_utf8_path_refused                 PASS st -2

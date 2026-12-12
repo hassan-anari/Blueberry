@@ -3,6 +3,8 @@
  * what is unavailable and why ("—" with a reason, never 0; no fictional analytics, no fixture media).
  * Layout follows docs/design/layouts/HOME-01-Overview.png and SCREEN_SPECIFICATIONS.md (HOME-01). */
 #include "bb_shell_priv.h"
+#include "bb_ui_kit.h"
+#include "bb_workspace.h"
 #include <stdio.h>
 #include <string.h>
 #include <time.h>
@@ -138,26 +140,31 @@ void bb_view_home(bb_shell *sh) {
     /* cui_box_begin, not cui_row_begin: cui_row_begin forces CUI_ROW, so before this pass the Overview never stacked */
     cui_box_begin(ui, &(cui_box){ .width = CUI_FILL, .gap = 16, .align = CUI_ALIGN_START, .dir = wide ? CUI_ROW : CUI_COLUMN });
     cui_column(ui, .width = CUI_FILL, .gap = 16) {
-        /* Continue working — real content only (needs C storage) */
-        {   /* UI-POLISH-01: remember the heading's laid-out height (last frame's layout) for the right column's spacer */
-            cui_id head = cui_box_begin(ui, &(cui_box){ .id = "home-continue-head", .width = CUI_FILL });
-            float h;
-            cui_text(ui, bb_t(sh, "home.continue"), .font = sh->f_medium, .size = 14, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY));
-            cui_box_end(ui);
-            h = cui_get_rect(ui, head).h;
-            if (h > 0.0f && (h - sh->home_head_h > 0.25f || sh->home_head_h - h > 0.25f)) {
-                sh->home_head_h = h;
-                cui_request_redraw(ui);   /* once, when the heading's height changes (font, locale, scale) */
-            }
-        }
+        /* UI-POLISH-07: the redundant "Continue working" heading is gone from the header area; the content card stays.
+         * UI-POLISH-01 is kept: with no heading above the left column, both columns' first cards start on the same
+         * top edge without a spacer (home_head_h stays 0). */
+        sh->home_head_h = 0.0f;
         sh->home_left_card = cui_column_begin(ui, &(cui_box){ .id = "home-continue-card", .width = CUI_FILL, .pad = 20, .radius = 12, .border = 1,
                                                               .border_color = bb_c(sh, BB_ROLE_BORDER), .gap = 10 });
         {
             if (fx && !fx_ready) bb_pending_surface(sh, &sh->home_fx_pending, BB_SKEL_CARD, 3, bb_t(sh, "fixture.loading"));
             else if (fx) fx_continue(sh, fx);
             else {
-                cui_empty_state(ui, bb_t(sh, "home.setup"), .icon = CUI_ICON_FOLDER_OPEN, .description = bb_t(sh, "home.continue_empty"));
-                bb_status_line(sh, "info", BB_ROLE_INFO, bb_t(sh, "home.storage_unavailable"));
+                /* BB-UX02 (HOME-01-2): the empty state names the real condition and offers its one next step; the
+                 * storage limitation is stated only when the workspace service itself is missing (never twice) */
+                const bb_ws_service *ws = bb_services_ws();
+                int have_ws_service = ws && ws->open && ws->list_json;
+                int ws_open = ws && ws->open_ws[0];
+                cui_empty_state(ui, bb_t(sh, ws_open ? "home.setup" : "home.no_workspace"), .icon = CUI_ICON_FOLDER_OPEN,
+                                .description = bb_t(sh, ws_open ? "home.continue_empty" : "home.no_workspace_desc"));
+                if (!ws_open && have_ws_service) {
+                    cui_row(ui, .width = CUI_FILL, .justify = CUI_JUSTIFY_CENTER) {
+                        if (cui_button(ui, bb_t(sh, "home.open_workspace"), .variant = CUI_BUTTON_PRIMARY, .icon = CUI_ICON_FOLDER_OPEN)) {
+                            bbf_error e;
+                            bb_router_navigate_id(&sh->st->router, "AUTH-03", NULL, 0, &e);
+                        }
+                    }
+                } else if (!have_ws_service) bb_status_line(sh, "info", BB_ROLE_INFO, bb_t(sh, "home.storage_unavailable"));
             }
         }
         cui_box_end(ui);
@@ -184,13 +191,27 @@ void bb_view_home(bb_shell *sh) {
             else bb_status_line(sh, "cloud-off", BB_ROLE_TEXT_MUTED, bb_t(sh, "home.results_unavailable"));
             bb_panel_end(sh);
         }
+        /* BB-UX02 (HOME-01-1, S-08): the approved "This month's plan" and "Recently published" regions stay in the
+         * layout; their modules (Plan builder, Publishing) are not in this build, so each frame states that truthfully
+         * instead of being removed. Nothing is simulated. */
+        cui_row(ui, .width = CUI_FILL, .gap = 16, .align = CUI_ALIGN_START) {
+            cui_column(ui, .width = CUI_GROW(1)) {
+                bb_notice n = { .kind = BB_NOTICE_UNAVAILABLE, .title = bb_t(sh, "home.plan_unavailable"),
+                                .body = bb_t(sh, "home.plan_unavailable_desc"), .status = BBF_OK };
+                bb_region_unavailable(sh, "home-plan", bb_t(sh, "home.month_plan"), "calendar", &n, 72.0f);
+            }
+            cui_column(ui, .width = CUI_GROW(1)) {
+                bb_notice n = { .kind = BB_NOTICE_UNAVAILABLE, .title = bb_t(sh, "home.published_unavailable"),
+                                .body = bb_t(sh, "home.published_unavailable_desc"), .status = BBF_OK };
+                bb_region_unavailable(sh, "home-published", bb_t(sh, "home.recent_published"), "send", &n, 72.0f);
+            }
+        }
     }
     cui_column(ui, .width = wide ? CUI_PX(380) : CUI_FILL, .gap = 16) {
         /* UI-POLISH-01 (owner, FA dark screenshot): in the two-column layout the first right card ("Waiting for you")
          * starts on the same line as the first left card, below the "Continue working" heading: a spacer exactly as
          * tall as that heading, with the column's own 16 px gap (spacing token) after it. Stacked layout: no spacer.
          * Direction-neutral, so EN (LTR) and FA (RTL) align the same way. */
-        if (wide && sh->home_head_h > 0.0f) cui_gap(ui, sh->home_head_h);
         sh->home_right_card = bb_panel_begin_id(sh, "home-attention-card", bb_t(sh, "home.attention"), NULL);
         if (fx && !fx_ready) bb_skeleton_list(sh, 3, 1);
         else if (fx) {
@@ -201,7 +222,7 @@ void bb_view_home(bb_shell *sh) {
                     cui_text(ui, fx->attention[i].detail, .size = 12.5f, .color = bb_c(sh, BB_ROLE_TEXT_MUTED));
                 }
             }
-        } else bb_status_line(sh, "info", BB_ROLE_INFO, bb_t(sh, "home.storage_unavailable"));
+        } else bb_status_line(sh, "circle-check", BB_ROLE_SUCCESS, bb_t(sh, "home.attention_none"));   /* HOME-01-3 */
         bb_panel_end(sh);
         bb_panel_begin(sh, bb_t(sh, "home.agent"), "sparkles");
         bb_status_line(sh, "circle-alert", BB_ROLE_TEXT_MUTED, bb_t(sh, "home.agent_unavailable"));
@@ -241,8 +262,9 @@ void bb_view_placeholder(bb_shell *sh, int index) {
         cui_badge(ui, bb_t(sh, state == BBF_ROUTE_NEEDS_CAPABILITY ? "ph.needs_cap" : state == BBF_ROUTE_DISABLED ? "ph.disabled" : "ph.title"),
                   .tone = CUI_TONE_NEUTRAL, .icon = CUI_ICON_INFO);
         cui_text(ui, bb_t(sh, "ph.body"), .size = 14, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY));
-        cui_separator(ui);
-        if (index < BB_SCREEN_COUNT) {
+        /* BB-UX02 S-01: route template, module and context contract are technical details: kept for QA and
+         * support inside a collapsed "Details" disclosure, never on the page by default */
+        if (index < BB_SCREEN_COUNT && cui_accordion_begin(ui, bb_t(sh, "common.details"), &sh->ph_details_open)) {
             const bb_gen_screen *s = &bb_gen_screens[index];
             char iso[200];
             cui_row(ui, .gap = 12) {
@@ -259,6 +281,7 @@ void bb_view_placeholder(bb_shell *sh, int index) {
                 cui_text(ui, bb_t(sh, "ph.context"), .size = 13, .color = bb_c(sh, BB_ROLE_TEXT_MUTED), .width = CUI_PX(96));
                 cui_text(ui, s->context, .size = 13, .color = bb_c(sh, BB_ROLE_TEXT), .direction = CUI_DIRECTION_LTR);
             }
+            cui_accordion_end(ui);
         }
         cui_row(ui, .gap = 8) {
             if (cui_button(ui, bb_t(sh, "ph.go_home"), .variant = CUI_BUTTON_OUTLINE)) {

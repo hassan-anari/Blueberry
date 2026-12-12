@@ -1,0 +1,317 @@
+name: phase03-build
+# Phase 03 shared native CI (A-CORE owned). Coordinated successor of phase02-build.yml (kept unchanged): same pinned
+# toolchain, dependency lock, release/debug-asserts/stubs matrix, truthful capability gates and unsigned engineering
+# artifacts, plus the Phase 03 network/API markers. Backend-only changes (server/**, contracts/**) do not trigger it;
+# contracts-v1.yml covers them on every PR.
+# Windows x64, MSYS2 UCRT64 GCC + CMake + Ninja.
+#   windows-x64  matrix (configuration-aware, PH02-CR-001):
+#                  release        BB_FETCH_DEPS=ON: real implementations present in the tree (A core, C SQLite store, B
+#                                 native CUI shell when merged); engineering ZIP with licenses/ (artifact)
+#                  debug-asserts  same sources, Debug + BB_ASSERTS + BB_FAULT_INJECTION (F-03)
+#                  stubs          BB_FETCH_DEPS=OFF: explicit stub-only configuration; contract tests require exact
+#                                 BBF_E_NOT_IMPLEMENTED from every unimplemented service; all suites incl. qa_crypto
+#                MSYS2 base = setup-msys2 pinned installer (2026-11-20, SHA-256 checked by the action, no update) and the
+#                toolchain only from tools/ci/msys2-ucrt64.lock with SHA-256 + exact-version verification (PF-03, F-10)
+#   heavy        workflow_dispatch heavy=true runs CTest label "heavy" (lifecycle soak) in both configs; otherwise NOT RUN
+# No release, no signing, no secrets, no engines/models. Artifacts are review-only Actions artifacts (unsigned).
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "exact branch or full SHA to build (E/A use the exact remote head under review)"
+        required: false
+        default: ""
+      heavy:
+        description: "also run the heavy job"
+        type: boolean
+        default: false
+  push:
+    # working branches get native coverage through their PR to phase03/integration (no duplicate push+PR runs);
+    # PH03-CR002-I01: its implementation branch targets phase03/integration-candidate, so it is covered on push
+    # PH03-W02-I01: head-exact Windows runs of the candidate SHA (a pull_request run builds the merge ref, and
+    # workflow_dispatch is unavailable while this workflow is not on the default branch)
+    branches: [phase03/integration, phase03/cr002-implementation, phase03/integration-candidate, phase03/content-domain-r01-r02, phase03/content-domain-int01, phase03/plan-board-detail-w04, integration/brand-profile-int01]
+    paths:
+      - "CMakeLists.txt"
+      - "CMakePresets.json"
+      - "cmake/**"
+      - "include/**"
+      - "src/**"
+      - "tests/**"
+      - "tools/ci/**"
+      - ".github/workflows/phase03-build.yml"
+  pull_request:
+    branches: [phase03/integration, main]
+    paths:
+      - "CMakeLists.txt"
+      - "CMakePresets.json"
+      - "cmake/**"
+      - "include/**"
+      - "src/**"
+      - "tests/**"
+      - "tools/ci/**"
+      - ".github/workflows/phase03-build.yml"
+
+concurrency:
+  # cancel only superseded runs of the same ref; dispatch runs for different refs never cancel each other
+  group: phase03-build-${{ github.event_name }}-${{ inputs.ref || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  PYTHONIOENCODING: utf-8
+
+jobs:
+  windows-x64:
+    name: Windows x64 ${{ matrix.config }} (MinGW-w64 UCRT64, locked toolchain)
+    runs-on: windows-2025
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - config: release
+            build_type: Release
+            extra: "-DBB_FETCH_DEPS=ON -DBB_ASSERTS=OFF -DBB_FAULT_INJECTION=OFF"
+            artifact: true
+            min_tests: 44
+            ctest_exclude: heavy
+            ctest_extra: ""
+          - config: debug-asserts
+            build_type: Debug
+            extra: "-DBB_FETCH_DEPS=ON -DBB_ASSERTS=ON -DBB_FAULT_INJECTION=ON"
+            artifact: false
+            min_tests: 44
+            ctest_exclude: heavy
+            ctest_extra: ""
+          - config: stubs
+            build_type: Release
+            extra: "-DBB_FETCH_DEPS=OFF -DBB_ASSERTS=OFF -DBB_FAULT_INJECTION=OFF"
+            artifact: false
+            min_tests: 43
+            ctest_exclude: heavy
+            # every suite runs, qa_crypto included: E-REQ-A2-01 (PR #18, integrated at 56c0931) keys Ed25519 strictness on
+            # the Monocypher target, so a stub build must report exactly NOT_IMPLEMENTED + UNAVAILABLE-BY-CONFIG (gated below)
+            ctest_extra: ""
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - name: Git line endings
+        shell: pwsh
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          fetch-depth: 1
+      - name: Source SHA (Windows git, before MSYS2)
+        shell: pwsh
+        run: |
+          $sha = (git rev-parse HEAD).Trim()
+          if ($sha.Length -ne 40) { throw "bad SHA $sha" }
+          "BB_SHA=$sha" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - name: Mapped network drive for F-09 (best effort; NOT RUN when the runner refuses)
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          net use Z: \\localhost\C$ /persistent:no 2>&1 | Out-String | Write-Output
+          if (Test-Path Z:\) { "BB_TEST_REMOTE_DRIVE=Z:" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8; Write-Output "mapped Z:" }
+          else { Write-Output "no mapped drive available" }
+      - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c   # v2.34.0 (installer 2026-11-20, SHA-256 pinned in the action)
+        with:
+          msystem: UCRT64
+          release: true
+          update: false
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: msys2-pkg-cache
+          key: msys2-ucrt64-${{ hashFiles('tools/ci/msys2-ucrt64.lock') }}
+      - name: Locked toolchain (PF-03) + MSYS2 base record (F-10)
+        run: |
+          mkdir -p evidence
+          pacman -Q > evidence/msys2-base-packages.txt
+          echo "msys2_base_packages_sha256=$(sha256sum evidence/msys2-base-packages.txt | cut -d' ' -f1) count=$(wc -l < evidence/msys2-base-packages.txt)"
+          bash tools/ci/msys2_install_locked.sh tools/ci/msys2-ucrt64.lock msys2-pkg-cache 2>&1 | tail -5 | tee evidence/toolchain_install.txt
+          {
+            echo "source_sha=$BB_SHA config=${{ matrix.config }}"
+            echo "runner=windows-2025 msystem=$MSYSTEM setup-msys2=v2.34.0 installer=2026-11-20"
+            echo "lock_sha256=$(sha256sum tools/ci/msys2-ucrt64.lock | cut -d' ' -f1)"
+            echo "msys2_base_packages_sha256=$(sha256sum evidence/msys2-base-packages.txt | cut -d' ' -f1)"
+            gcc --version | head -1
+            gcc -dumpmachine
+            cmake --version | head -1
+            echo "ninja $(ninja --version)"
+            python --version
+            pacman -Q mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-crt mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-ninja
+          } | tee evidence/toolchain.txt
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        if: matrix.config != 'stubs'
+        with:
+          path: deps-cache
+          key: bb-deps-${{ hashFiles('cmake/BBDepsLock.cmake') }}
+      - name: Configure (${{ matrix.config }}, warnings as errors)
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=${{ matrix.build_type }} -DBB_WERROR=ON ${{ matrix.extra }} \
+            -DBB_DEPS_DIR="$PWD/deps-cache" -DBB_SOURCE_SHA=$BB_SHA -DCMAKE_EXE_LINKER_FLAGS="-static" 2>&1 | tee evidence/configure.log
+          cat build/stage/Blueberry/BUILD_CONFIG.txt | tee evidence/build_config.txt
+      - name: Build (includes F-07 compile-time ABI layout asserts)
+        run: cmake --build build -j4 2>&1 | tee evidence/build.log
+      - name: Tests (CTest, excludes label heavy; full output in console and artifact — F-11)
+        run: |
+          set +e
+          ctest --test-dir build --output-on-failure -V -LE "${{ matrix.ctest_exclude }}" ${{ matrix.ctest_extra }} --output-junit "$PWD/evidence/ctest-junit.xml" 2>&1 | tee evidence/ctest.log
+          rc=${PIPESTATUS[0]}
+          set -e
+          echo "::group::summary"
+          grep -E "Test +#|tests passed|asserts=|fault_injection=|abi_layout|ed25519=|sqlite=|remote_drive=|symlink_unc=|junction=|reparse_parse=|nt_namespace=|net_policy_layer=|tls_plain_port=|cancel_latency_s=|launcher=|trust_gate=|file_symlink=|file_junction=|file_hardlink=|version_dir_link=|header_injection=|revoke_in_flight=|jobs_cancel_id|long_path|sharing_violation=|reason_|atomic_hardlink_dst=|atomic_temp_scheme=|partial_preserved=|reader_share_delete=|winhttp_import=|config real_|QA-SUMMARY|NOT RUN|grants=|n11_|n7_|api_|sse_|recovery_driver|reconcile_vectors|refresh_single_flight|replay_keyed|upload_|download_|login_tokens|session_revoked|outcome_unknown|max_in_flight|redirect_refused|header_injection_api" evidence/ctest.log || true
+          echo "::endgroup::"
+          # skipped is never reported as passed: CTest skips (E BLOCKED / UNAVAILABLE-BY-CONFIG) are listed separately
+          grep -E "\*\*\*Skipped|\*\*\*Not Run" evidence/ctest.log | tee evidence/ctest-skipped.txt || true
+          echo "skipped=$(grep -c . evidence/ctest-skipped.txt || true)" | tee -a evidence/ctest.log
+          n=$(grep -c '<testcase' evidence/ctest-junit.xml || true)
+          echo "testcases=$n" | tee -a evidence/ctest.log
+          if [ $rc != 0 ]; then
+            echo "::error::CTest failed (rc=$rc); failing tests:"
+            grep -E "\*\*\*Failed|\*\*\*Exception|\*\*\*Timeout|^FAIL |\[FAIL\]" evidence/ctest.log | head -100
+            # diagnostics only (CR-002 I01): a crashed test's buffered stdout is lost, so re-run each crashed executable
+            # under cdb and resolve the stack with addr2line; the verdict above stays the verdict (rc unchanged)
+            crashed=$(grep -E "Test +#[0-9]+: [^ ]+ \.*\*\*\*Exception" evidence/ctest.log | sed -E 's/.*Test +#([0-9]+): .*/\1/' | sort -u || true)
+            exes=""
+            for t in $crashed; do
+              x=$(grep -E "^$t: Test command: " evidence/ctest.log | head -1 | sed -E "s/^$t: Test command: ([^ ]+).*/\1/" || true)
+              [ -n "$x" ] && exes="$exes $x"
+            done
+            if [ -n "$exes" ]; then
+              echo "::group::crash traces"
+              timeout 900 python tools/ci/win_crash_trace.py $exes 2>&1 | tee evidence/crash-traces.txt || true
+              echo "::endgroup::"
+            fi
+            exit $rc
+          fi
+          test "$n" -ge ${{ matrix.min_tests }} || { echo "::error::expected at least ${{ matrix.min_tests }} test cases, got $n"; exit 1; }
+          grep -q "abi_layout pointer_bits=64 platform=windows" evidence/ctest.log || { echo "::error::ABI layout test not run on Windows"; exit 1; }
+          if [ "${{ matrix.config }}" = debug-asserts ]; then
+            grep -q "asserts=on" evidence/ctest.log || { echo "::error::assert config did not run"; exit 1; }
+            grep -q "fault_injection=on" evidence/ctest.log || { echo "::error::fault injection did not run"; exit 1; }
+          fi
+          if [ "${{ matrix.config }}" = stubs ]; then
+            grep -q "ed25519=unavailable" evidence/ctest.log || { echo "::error::stub config built Monocypher"; exit 1; }
+            grep -q "config real_storage=0 real_packages=0 real_ui=0" evidence/ctest.log || { echo "::error::stub config is not stub-only"; exit 1; }
+            grep -qE "QA-SUMMARY suite=crypto pass=[1-9][0-9]* fail=0 blocked=0 open=0 unavailable_by_config=1 verdict=UNAVAILABLE-BY-CONFIG" evidence/ctest.log || { echo "::error::qa_crypto did not run in stubs or did not report exact NOT_IMPLEMENTED (E-REQ-A2-01)"; exit 1; }
+          else
+            grep -q "ed25519=monocypher-4.0.2" evidence/ctest.log || { echo "::error::Ed25519 vectors did not run"; exit 1; }
+            grep -qE "QA-SUMMARY suite=crypto pass=[1-9][0-9]* fail=0 blocked=0 open=0 unavailable_by_config=0 verdict=PASS" evidence/ctest.log || { echo "::error::mandatory qa_crypto vectors did not all pass"; exit 1; }
+            # PH03-INT01 INT4: registry recovery controller (re-diagnosis, BUSY/CONFLICT/STATE, interrupted complete/rollback)
+            grep -q "app_recovery=checked" evidence/ctest.log || { echo "::error::INT4 recovery controller test did not run"; exit 1; }
+          fi
+          # mandatory A2 acceptance (F-13..F-17, F-09/F-14): strict SemVer, job list, net/path policy must PASS in every config
+          for suite in version jobs_list net_policy abi cr002; do
+            grep -qE "QA-SUMMARY suite=$suite pass=[1-9][0-9]* fail=0 blocked=0 open=0 .*verdict=PASS" evidence/ctest.log || { echo "::error::E suite $suite is not a clean PASS"; exit 1; }
+          done
+          grep -q "reparse_parse=checked" evidence/ctest.log || { echo "::error::reparse parser regression did not run"; exit 1; }
+          # G-4 strict Windows control (D-CR002-QA01-06): DLL-13 must PASS here under its original criterion
+          grep -q "\[PASS\] dll/DLL-13" evidence/ctest.log || { echo "::error::DLL-13 strict Windows control did not PASS"; exit 1; }
+          grep -E "retention: threads" evidence/ctest.log | head -1 | sed 's/^/dll13_control_windows /' | tee -a evidence/dll13.txt
+          # PH03-CR-002 I01 (native contract 1.5.0): ABI executed on Windows, validator parity, mechanism suite
+          grep -q "interop_abi=checked pointer_bits=64 platform=windows" evidence/ctest.log || { echo "::error::1.5.0 ABI execution did not run on Windows"; exit 1; }
+          grep -qE "schema_parity=([0-9]+)/\1 regex_parity=([0-9]+)/\2" evidence/ctest.log || { echo "::error::host validator parity incomplete"; exit 1; }
+          if [ "${{ matrix.config }}" != stubs ]; then
+            for m in cr002_install=checked cr002_assets=checked cr002_runtime=checked cr002_dispatch=checked cr002_lifecycle=checked cr002_recovery=checked; do
+              grep -q "$m" evidence/ctest.log || { echo "::error::CR-002 marker $m missing"; exit 1; }
+            done
+          fi
+          # CR-002 (D-01/02/05/08): the Windows production backend and the Windows link checks must actually run
+          grep -q "net_policy_layer=checked backend=winhttp" evidence/ctest.log || { echo "::error::WinHTTP backend tests did not run"; exit 1; }
+          grep -q "tls_plain_port=BBF_E_NETWORK" evidence/ctest.log || { echo "::error::TLS fail-closed check did not run"; exit 1; }
+          # PH03-CR-001 (A): N-11 grants, N-7 revoke-before-join and the bbf_api client on the REAL Windows backend
+          for m in "grants=checked backend=winhttp" "api_transport=checked backend=winhttp" "credential_store=credential-manager" n7_join_after_revoke_s= n11_release_last_latency_s= api_revoke_in_flight=BBF_E_FORBIDDEN sse_utf8_fragmented=checked sse_backpressure refresh_single_flight=5/5 replay_keyed=checked upload_hash_abort=checked download_verify_discard=checked outcome_unknown=checked recovery_driver=checked; do
+            grep -q -- "$m" evidence/ctest.log || { echo "::error::PH03 marker '$m' missing"; exit 1; }
+          done
+          grep -qE "sse_fixture_cases=(2[0-9]|[3-9][0-9])" evidence/ctest.log || { echo "::error::SSE fixture cases did not all run"; exit 1; }
+          grep -qE "reconcile_vectors=(1[4-9]|[2-9][0-9])" evidence/ctest.log || { echo "::error::reconcile vectors did not run"; exit 1; }
+          for m in launcher=checked trust_gate=checked file_symlink=checked file_hardlink=checked version_dir_link=checked header_injection=checked revoke_in_flight=BBF_E_FORBIDDEN jobs_cancel_id=checked long_paths=checked sharing_violation=checked atomic_hardlink_dst=checked reason_link_unc=checked atomic_temp_scheme=checked partial_preserved=checked reader_share_delete=checked; do
+            grep -q "$m" evidence/ctest.log || { echo "::error::marker $m missing"; exit 1; }
+          done
+      - name: Heavy suites (dispatch with heavy=true only; otherwise NOT RUN)
+        if: github.event_name == 'workflow_dispatch' && inputs.heavy && matrix.config != 'stubs'
+        run: |
+          set +e
+          ctest --test-dir build --output-on-failure -V -L heavy 2>&1 | tee evidence/ctest-heavy.log
+          rc=${PIPESTATUS[0]}
+          grep -E "soak|tests passed|FAIL" evidence/ctest-heavy.log
+          exit $rc
+      - name: Smoke - entrypoint reports truthful status, no network; native window self-test when the UI is native
+        run: |
+          ./build/stage/Blueberry/blueberry.exe --version | tee evidence/smoke_version.txt
+          ./build/stage/Blueberry/blueberry.exe --status | tee evidence/smoke_status.txt
+          grep -q "NOT A RELEASE" evidence/smoke_status.txt
+          CV=$(sed -n 's/^#define BBF_CONTRACT_VERSION "\(.*\)"/\1/p' include/bbf/bbf_contract.h); echo "header_contract=$CV"
+          grep -q "contract=$CV" evidence/smoke_version.txt
+          grep -q "platform=windows-x64" evidence/smoke_version.txt
+          grep -q "network access: none" evidence/smoke_status.txt
+          # CR-002 D-08: the launcher refuses to start anything without an activation record (exit 3), never guesses
+          mkdir -p "$RUNNER_TEMP/bb-empty-root"
+          set +e; ./build/stage/Blueberry/blueberry-launcher.exe --app-root "$(cygpath -w "$RUNNER_TEMP/bb-empty-root")" > evidence/smoke_launcher.txt 2>&1; rc=$?; set -e
+          cat evidence/smoke_launcher.txt; echo "launcher_exit=$rc" | tee -a evidence/smoke_launcher.txt
+          test $rc = 3
+          if grep -q "^ui_native=1" build/stage/Blueberry/BUILD_CONFIG.txt; then
+            set +e; BB_UI_SELFTEST=1 ./build/stage/Blueberry/blueberry.exe > evidence/smoke_gui.txt 2>&1; rc=$?; set -e
+            cat evidence/smoke_gui.txt; echo "gui_exit=$rc" | tee -a evidence/smoke_gui.txt
+            test $rc = 0 && grep -q "ui selftest:" evidence/smoke_gui.txt
+          else
+            set +e; ./build/stage/Blueberry/blueberry.exe > /dev/null 2> evidence/smoke_gui.txt; rc=$?; set -e
+            echo "gui_exit=$rc (no native UI in this configuration)" | tee -a evidence/smoke_gui.txt
+            test $rc = 3   # UI not implemented in this tree: must say so, never pretend
+          fi
+      - name: DLL imports (system DLLs only; GUI set allowed for the native shell)
+        # REQ D-11 (PH02-CR-003): WINHTTP is the accepted CR-002 D-01 production network backend (system HTTP stack,
+        # src/platform/bbf_net_winhttp.c; CMake links winhttp to bbf_platform). It is added to the allow-list by its exact
+        # name only; the gate itself is unchanged and every other DLL still fails it.
+        run: |
+          objdump -p build/stage/Blueberry/blueberry.exe | grep "DLL Name" | tee evidence/imports.txt
+          if grep -v -i -E "DLL Name: (KERNEL32|api-ms-win-crt-[a-z0-9-]+|ucrtbase|ADVAPI32|USER32|bcrypt|PSAPI|WS2_32|GDI32|IMM32|OPENGL32|dwmapi|ole32|oleaut32|comdlg32|SHELL32|UxTheme|WINHTTP)\.dll" evidence/imports.txt; then
+            echo "::error::unexpected DLL import"; exit 1; fi
+          if grep -q -i "DLL Name: WINHTTP.dll" evidence/imports.txt; then echo "winhttp_import=present (accepted CR-002 D-01 backend)" | tee -a evidence/imports.txt; else echo "winhttp_import=absent (no production network call linked)" | tee -a evidence/imports.txt; fi
+          # final composition (REQ-9): the update check is wired through bbf_net -> the WinHTTP backend, so a real
+          # composition MUST link it (positive gate); the stubs configuration has no update manager to call it
+          if grep -q "^real_packages=1" build/stage/Blueberry/BUILD_CONFIG.txt; then
+            grep -q "winhttp_import=present" evidence/imports.txt || { echo "::error::real composition without the WinHTTP backend"; exit 1; }
+          fi
+          objdump -p build/stage/Blueberry/blueberry-launcher.exe | grep "DLL Name" | tee evidence/imports-launcher.txt || true
+      - name: Package engineering ZIP (+ licenses/) + SHA-256 + size inventory
+        if: matrix.artifact
+        run: |
+          SHORT=${BB_SHA:0:12}
+          NAME=blueberry-ph03-win64-$SHORT
+          mkdir -p dist/$NAME
+          cp build/stage/Blueberry/blueberry.exe build/stage/Blueberry/BUILD_CONFIG.txt dist/$NAME/
+          cp -r build/stage/Blueberry/licenses dist/$NAME/licenses
+          test -f dist/$NAME/licenses/THIRD_PARTY_NOTICES.md
+          { echo "Blueberry Phase 03 ENGINEERING BUILD - NOT A RELEASE, unsigned."; echo "source $BB_SHA"; cat evidence/smoke_version.txt; } > dist/$NAME/ENGINEERING_BUILD.txt
+          (cd dist && python -c "import zipfile,os,sys;n=sys.argv[1];z=zipfile.ZipFile(n+'.zip','w',zipfile.ZIP_DEFLATED);[z.write(os.path.join(r,f),os.path.relpath(os.path.join(r,f),'.')) for r,_,fs in os.walk(n) for f in sorted(fs)];z.close()" $NAME)
+          (cd dist && sha256sum $NAME.zip $NAME/blueberry.exe) | tee evidence/SHA256SUMS.txt
+          python tools/ci/size_inventory.py dist/$NAME dist/$NAME.zip | tee evidence/size_inventory.json
+          echo "ARTIFACT_NAME=$NAME" >> $GITHUB_ENV
+      # Mandatory artifact separation (CR-002 final corrections): the runnable Windows deliverable and the verification
+      # evidence are two separate downloadable artifacts, never one ZIP. The deliverable artifact holds only the
+      # engineering ZIP; its SHA-256 (and the exe's) is in the evidence artifact (SHA256SUMS.txt) and the job summary.
+      - name: Deliverable SHA-256 (job summary)
+        if: matrix.artifact && env.ARTIFACT_NAME
+        run: |
+          { echo "### Deliverable ${ARTIFACT_NAME} (source ${BB_SHA})"; echo '```'; cat evidence/SHA256SUMS.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: matrix.artifact && env.ARTIFACT_NAME
+        with:
+          name: ${{ env.ARTIFACT_NAME }}
+          path: dist/${{ env.ARTIFACT_NAME }}.zip
+          if-no-files-found: error
+          retention-days: 30
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: ${{ format('blueberry-ph03-evidence-{0}-{1}', matrix.config, github.run_attempt) }}
+          path: evidence/
+          if-no-files-found: warn
+          retention-days: 30

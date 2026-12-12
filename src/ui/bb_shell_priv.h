@@ -2,6 +2,7 @@
 #ifndef BB_SHELL_PRIV_H
 #define BB_SHELL_PRIV_H
 #include "bb_shell.h"
+#include "bb_present.h"
 #include "bb_icon_glyphs.h"
 #include "bb_icon_dir.h"
 #include <cui/cui.h>
@@ -9,6 +10,9 @@
 #include "bbf/bbf_jobs.h"
 
 #define BB_JOBS_VIEW_MAX 48
+/* BB-UX03-I02: the shell OWNS the focused control's name (callers pass stack buffers, e.g. bb_ws_sidebar tip[300],
+ * bb_nav_row/calendar nm[160]); bounded, NUL-terminated, truncated on a UTF-8 boundary. */
+#define BB_FOCUS_NAME_MAX 320
 
 /* OV-03 overlay states and triggers */
 enum { BB_OV_NONE = 0, BB_OV_JOBS = 1, BB_OV_NOTIF = 2 };
@@ -62,14 +66,14 @@ struct bb_shell {
     int frame_count;
     /* overlays and transient UI */
     bool search_open, dock_open;
+    bool ph_details_open;       /* BB-UX02: placeholder "Details" disclosure (collapsed by default) */
     char search[128];
     int palette_choice;
-    const char *focus_name;          /* last focused named control (headless probe) */
+    char focus_name[BB_FOCUS_NAME_MAX];   /* last focused named control (headless probe); owned copy, BB-UX03-I02 */
     unsigned applied_generation;
     int last_os_dark;
     bb_shell_settings_view set;
     bb_shell_showcase_view show;
-    char today[192];
     /* OV-03 job center (bbf_jobs_list snapshot while open) */
     bbf_job_info jobs_view[BB_JOBS_VIEW_MAX];
     int jobs_count, jobs_list_status;
@@ -120,6 +124,21 @@ struct bb_shell {
     float pending_wake;              /* seconds to the nearest pending deadline drawn this frame (0 none) */
     unsigned long long skel_frames;  /* frames that asked for a skeleton wake (tests) */
     cui_id home_left_card, home_right_card;   /* ids of the two first cards (tests read their rectangles) */
+    /* Phase 03 chrome (bb_shell_chrome.c): header icon buttons and the shared Back control */
+    cui_id ib_hover, ib_hover_next;  /* hovered header icon button (same idle rule as nav_hover) */
+    cui_id back_id;                  /* the shared Back control drawn this frame */
+    unsigned back_controls;          /* Back controls drawn in the current frame (UI-POLISH-06: exactly one) */
+    unsigned back_controls_last;     /* ... in the previous complete frame (tests) */
+    /* BB-UX02 S-06: page context crumbs set by the page (bb_shell_context), drawn by the next frame's top bar */
+    struct { int route, n, fresh; char label[4][128]; char route_id[4][16]; char param[4][64]; } ctx;
+    /* BB-UX02 S-07: focused editors collapse the sidebar to a rail below 1600 px; the user's expand wins (session) */
+    int rail_auto, rail_override;
+    cui_id nav_focus_row, nav_reveal_last;   /* BB-UX03: focused sidebar row this frame; last one handled by nav_reveal */
+    int nav_reveal_tries, nav_reveal_count;
+    /* Phase 03 workspace / brand / account (bb_shell_workspace.c) */
+    struct bb_ws_view *ws;
+    /* Phase 04 Agent (bb_shell_agent.c, owner L-AGENT-UI): one model shared by AGENT-01 and the OV-01 dock */
+    struct bb_agent_view *ag;
 };
 
 /* tokens -> CUI */
@@ -139,9 +158,22 @@ cui_id bb_panel_begin_id(bb_shell *sh, const char *box_id, const char *title, co
 void bb_panel_end(bb_shell *sh);
 void bb_page_title(bb_shell *sh, const char *title, const char *sub);
 void bb_status_line(bb_shell *sh, const char *icon, int role, const char *text);
-void bb_note_focus(bb_shell *sh, const char *name);   /* records the focused control's accessible name */
+void bb_note_focus(bb_shell *sh, const char *name);   /* copies the focused control's accessible name (BB-UX03-I02:
+                                                         `name` is borrowed only for the call; any lifetime is safe) */
 /* BB-CUI-003: describe a control for UI Automation (id 0 = the previous component); no-op without a client */
 void bb_a11y(bb_shell *sh, cui_id id, int role, const char *name, const char *value, unsigned state);
+
+/* Phase 03 chrome (bb_shell_chrome.c). Component spec: icon button 38 x 38, radius 9; header glyph 20, Back 22. */
+#define BB_ICON_BTN_SIZE 38.0f
+#define BB_ICON_BTN_RADIUS 9.0f
+#define BB_ICON_BTN_GLYPH 20.0f
+#define BB_BACK_GLYPH 22.0f
+void bb_tooltip(bb_shell *sh, const char *label, const char *shortcut);   /* UI-POLISH-04 */
+bool bb_icon_btn(bb_shell *sh, const char *id, const char *glyph, const char *name, const char *shortcut, bool disabled,
+                 bool selected);
+bool bb_icon_btn_px(bb_shell *sh, const char *id, const char *glyph, float icon_px, const char *name, const char *shortcut,
+                    bool disabled, bool selected);
+int bb_back_control(bb_shell *sh);   /* UI-POLISH-06: the one shared Back control; 1 = navigated */
 
 /* idle rendering: what the frame asked of the host (1 = wants another frame now; wake = seconds until a timed
  * frame, or < 0 for "only on input") */
@@ -187,6 +219,149 @@ cui_rect bb_overlay_panel_rect(bb_shell *sh);
 int bb_overlay_tab(bb_shell *sh);
 int bb_overlay_open(bb_shell *sh);
 cui_rect bb_overlay_panel_rect(bb_shell *sh);
+/* Phase 03 workspace / brand / account (bb_shell_workspace.c) */
+void bb_view_workspaces(bb_shell *sh);      /* AUTH-03 */
+void bb_view_account(bb_shell *sh);         /* AUTH-01 */
+void bb_view_recovery(bb_shell *sh);        /* AUTH-02 */
+void bb_ws_sidebar(bb_shell *sh, int collapsed);   /* shell identity + switcher entry */
+void bb_ws_overlay(bb_shell *sh);           /* switch confirmation (overlay pass) */
+int bb_ws_request_switch(bb_shell *sh, const char *ws_id, const char *brand_id);   /* BBF_OK switched; BUSY asked */
+int bb_ws_close(bb_shell *sh);   /* PH03-INT02 R2: OD-6 close of the open workspace (guards as a switch) */
+unsigned bb_ws_switch_count(bb_shell *sh);
+int bb_ws_confirm_open(bb_shell *sh);
+int bb_ws_busy(bb_shell *sh);               /* UI work in flight (package operations, active jobs) */
+int bb_ws_dirty(bb_shell *sh);              /* drafts in the workspace / account forms */
+/* PH03-W01 Content Workspace (bb_shell_content.c): PLAN-01 board, PLAN-04 detail on the canonical content model */
+void bb_view_board(bb_shell *sh);           /* PLAN-01 work/board */
+void bb_view_content(bb_shell *sh);         /* PLAN-04 work/content/:id */
+#ifdef BB_ENG_MEDIA_WORKFLOW
+void bb_view_media(bb_shell *sh);           /* PH06-MA-I01 MEDIA-01/02 + OV-06 + OV-10 + media jobs (engineering configuration only) */
+void bb_media_view_select(const char *asset_id, int open_tx);
+/* PH06-MA-I02: the shared header's title/breadcrumb and actions for MEDIA-01/02 (like bb_content_header) */
+int bb_media_header(bb_shell *sh, int screen, char *title, size_t tcap, char *sub, size_t scap);
+void bb_media_header_actions(bb_shell *sh, int screen);
+void bb_media_view_provenance(const char *job_id);
+int bb_media_view_quiesce(bb_shell *sh, int timeout_ms);
+void bb_media_selftest_begin(bb_shell *sh);                       /* BB_MA_SELFTEST: open the last workspace, install the shot list */
+void bb_media_selftest_prepare(bb_shell *sh, const char *label);   /* per shot: selection, dialog, provenance, a live job */
+/* I02-CONT A: the shell finished a frame of an MA- shot (keyboard traversal keys go in BETWEEN frames); the shell captured
+ * <png_name> from that frame (its accessibility tree is written under the same name for the contrast measurement) */
+void bb_media_selftest_before_build(bb_shell *sh);   /* CONT: after cui_begin_frame, before the shell builds the frame */
+int bb_media_selftest_holding(void);                   /* 1 while a keyboard traversal runs: the shot is not captured yet */
+void bb_media_selftest_captured(bb_shell *sh, const char *dir, const char *png_name, int frame_w, int frame_h);
+/* PH06-MA-I04 (self-test evidence only; no effect unless BB_MA_SELFTEST=1): geometry of non-text indicators and of the
+ * OV-03 drawer written beside each capture (ma_geom_<shot>.tsv), the drawer's accessibility ids (so the contrast harness
+ * measures the drawer's own nodes and skips page nodes it covers), and the "drawer scrolled to its end" shot state */
+void bb_media_selftest_geom(const char *kind, cui_rect r, const char *value);
+void bb_media_selftest_drawer_ids(cui_id panel, cui_id rows);
+int bb_media_selftest_jc_end(void);
+/* PH06-MA-I05 Q2-B1: called by the shell right after the page's "content" scroll is closed, in the id scope that made it.
+ * On MEDIA-02 a control that receives keyboard focus (focus ring showing) is scrolled into the content viewport with a
+ * margin for its ring; CUI does not follow the focus. Pointer focus, other pages and open dialogs/drawers are left alone. */
+void bb_media_content_after(bb_shell *sh);
+#endif
+#ifdef BB_ENG_SUBTITLE_STUDIO
+int bb_ss_header_actions(bb_shell *sh);      /* PH06-SS-I03: Studio header actions in the foundation top bar */
+void bb_view_subtitles(bb_shell *sh);       /* PH06-SS-I01 SUB-01/02/04 Subtitle Studio (engineering configuration only) */
+int bb_ss_view_tab(void);
+void bb_ss_view_set_tab(int tab);
+#endif
+#ifdef BB_ENG_DIRECTOR_STUDIO
+void bb_view_director(bb_shell *sh);        /* PH05-DS-I01 DIR-03 Director Studio (engineering configuration only) */
+#endif
+/* open PLAN-04 on an exact content id; rev > 0 = the revision the opener displayed (a mismatch is reported) */
+void bb_content_request(bb_shell *sh, const char *id, long long rev);
+/* tests */
+unsigned bb_content_creates(void);
+unsigned bb_content_saves(void);
+unsigned bb_content_refusals(void);
+int bb_content_editing(void);
+void bb_content_reset_view(void);
+void bb_content_draft_set(int field, const char *text);
+int bb_content_save_now(bb_shell *sh);
+void bb_content_edit_now(void);
+int bb_content_quick_add(bb_shell *sh, const char *title);
+int bb_content_visible_rows(void);
+void bb_content_board_filters(int stage_sel, int fmt_sel, int archived, const char *text);
+int bb_content_bad_field(void);                 /* field the last brief validation refused (-1 none) */
+void bb_content_board_pages(int col, int pages);   /* tests: pages of cards a column shows (as "Show more" sets) */
+const char *bb_content_save_message(void);      /* the brief panel's last save message as shown */
+/* PH03-W04-I01 tests: the same paths the controls take */
+int bb_content_board_act(bb_shell *sh, const char *act, const char *id, const char *to_stage);   /* move|approve|revoke on the board's row */
+const char *bb_content_note(void);
+void bb_content_board_layout(int *scroll, float *colw);   /* PH03-W04-R01: shared bb_board_* layout of the last board frame */
+const char *bb_content_last_created(void);      /* exact id the last page create returned ("" none) - Issue #90 */
+unsigned bb_content_moves(void);
+unsigned bb_content_move_refusals(void);
+void bb_content_rev_tab(int tab);               /* PLAN-04 revisions: 0 content item, 1 brief (re-read next frame) */
+int bb_content_compare_rev(bb_shell *sh, long long rev);   /* compare that revision of the selected tab with the head */
+int bb_content_compare_diffs(void);
+int bb_content_restore_rev(bb_shell *sh, long long rev, int confirm);   /* restore_begin (+ confirm) */
+int bb_content_undo_now(bb_shell *sh);
+int bb_content_undo_available(void);
+void bb_content_board_attention(int on);
+const char *bb_content_board_message(void);     /* the board's last create message as shown */
+/* D-1 / D-5: page header of PLAN-01 (subtitle: counts + sync) and PLAN-04 (breadcrumb title); 1 = title/sub set */
+int bb_content_header(bb_shell *sh, int screen, char *title, size_t tcap, char *sub, size_t scap);
+void bb_content_header_actions(bb_shell *sh, int screen);   /* PLAN-01: Stage settings (unavailable), New content */
+/* PH03-W05-I01 Brand Profile & Strategy (bb_shell_brand.c): BRAND-01 brand/profile, AUTH-04 manual onboarding */
+void bb_view_brand(bb_shell *sh);           /* BRAND-01 */
+void bb_view_onboarding(bb_shell *sh);      /* AUTH-04 */
+int bb_brand_header(bb_shell *sh, int screen, char *title, size_t tcap, char *sub, size_t scap);
+void bb_brand_header_actions(bb_shell *sh, int screen);
+/* tests */
+struct bb_brand_profile;
+unsigned bb_brand_saves(void);
+unsigned bb_brand_refusals(void);
+int bb_brand_editing(void);
+int bb_brand_read_only(void);
+int bb_brand_last_rc(void);
+const char *bb_brand_message(void);
+void bb_brand_set_tab(int tab);
+int bb_brand_step(void);
+void bb_brand_set_step(int step);
+void bb_brand_edit_now(int section);
+void bb_brand_cancel_edit(void);
+struct bb_brand_profile *bb_brand_draft(void);
+const struct bb_brand_profile *bb_brand_current(void);
+int bb_brand_save_now(bb_shell *sh);
+void bb_brand_reload(void);
+/* PH03-W05-INT02 presentation seams (bb_present.h): a stored "YYYY-MM-DD" as a localized date in the user's calendar and
+ * digits (the stored text as is when it is not a valid date); "<label><sep><user text>" with the user text isolated */
+void bb_brand_date_text(bb_shell *sh, const char *ymd, char *out, size_t cap);
+void bb_brand_labelled_text(const char *label, const char *sep, const char *user, char *out, size_t cap);
+void bb_brand_reset_view(void);
+/* Windows engineering evidence (tests only): replace the BB_UI_SELFTEST route list for this process. route is a screen
+ * id ("PLAN-01") or a route path ("work/content/<uuid>"); label (may be NULL) names the screenshot. NULL restores. */
+typedef struct bb_selftest_shot { const char *route; int light, fa, w, h, collapsed, jobs, uia; const char *label; } bb_selftest_shot;
+void bb_shell_selftest_shots(const bb_selftest_shot *shots, int n);
+/* Windows engineering evidence (tests only, PH05-DS-I02): observers of the BB_UI_SELFTEST loop. before(shot) runs on the
+ * UI thread when shot `index` is set up (a test may act on the page: change the camera, pick ...); after(shot) receives
+ * the pixels the Win32 backend presented for it (RGBA, device pixels) with the live cui_ctx, so a test can check what was
+ * really drawn. NULL removes them. Nothing is called outside BB_UI_SELFTEST. */
+typedef void (*bb_selftest_before_fn)(void *user, int index, void *cui);
+typedef void (*bb_selftest_after_fn)(void *user, int index, const char *file, void *cui, const unsigned char *rgba, int w, int h);
+void bb_shell_selftest_observe(bb_selftest_before_fn before, bb_selftest_after_fn after, void *user);
+/* PH04-AB-INT02 (IP-1): prepare(sh, index, user) runs before each shot of the caller's list settles (the Agent
+ * owner-review preview's fixture states, never blueberry.exe). Cleared with the list (bb_shell_selftest_shots(NULL, 0)). */
+void bb_shell_selftest_set_prepare(void (*prepare)(bb_shell *, int, void *), void *user);
+/* Phase 04 Agent (bb_shell_agent.c, owner L-AGENT-UI) */
+void bb_view_agent(bb_shell *sh);            /* AGENT-01 (full height, no page scroll) */
+void bb_agent_dock_body(bb_shell *sh);       /* OV-01 content (same model) */
+void bb_agent_topbar_actions(bb_shell *sh);  /* AGENT-01 header: New chat */
+void bb_agent_overlays(bb_shell *sh);        /* OV-04 / OV-06 / OV-09 / link / save dialogs */
+void bb_shell_agent_tick(bb_shell *sh);      /* scope + transport events, every frame */
+const char *bb_shell_agent_device_id(bb_shell *sh);   /* originating device of the bound session, "" none */
+void bb_shell_agent_free(bb_shell *sh);
+/* tests and the owner-review preview only: bind a LABELLED fixture transport (never the product) */
+struct bb_agent_transport;
+void bb_shell_agent_set_transport(bb_shell *sh, const struct bb_agent_transport *t);
+void bb_shell_agent_set_download_dir(bb_shell *sh, const char *dir);
+struct bb_agent *bb_shell_agent_model(bb_shell *sh);
+struct bb_brc *bb_shell_agent_bridge(bb_shell *sh);   /* PH04-AB-M1 R5: the bridge controller (tests read its cards) */
+void bb_shell_agent_test_dialog(bb_shell *sh, int which);   /* preview: 0 none, 1 OV-04, 2 OV-06, 3 OV-09 */
+/* R03 test hook (labelled fixture binding only): the account switch host_bind performs for the product transport */
+void bb_shell_agent_test_account(bb_shell *sh, const char *account_id);
 /* F-22 local-path guidance; returns 1 when "Try again" was pressed (the caller classifies again) */
 int bb_path_guidance(bb_shell *sh, int verdict);
 #endif

@@ -1,110 +1,114 @@
-# PH09-REL-I02 — HANDOFF
+# PH09-REL-INT01 — HANDOFF
 
-**Status: READY-FOR-RELEASE-FINAL-ACCEPTANCE** (engineering only — unsigned, not production, not a stable release, not
-published, not deployed, not merged, no baseline promotion). Draft PR [#124](https://github.com/hassan-anari/Blueberry/pull/124),
-branch `phase09/release-foundation`. The PH09-REL-I01 handoff (foundation, 84/84 checks on `780ff3a7`) is preserved
-unchanged in [HANDOFF_I01.md](HANDOFF_I01.md). Design and per-item mapping: [RELEASE_ENGINEERING.md §10](RELEASE_ENGINEERING.md).
+**Status: RELEASE-PILOT-SAFETY-AND-ASSEMBLY-PREPARED** (engineering only: unsigned, not production, not a stable release,
+not published, not deployed, not merged, no baseline promotion). Draft PR [#124](https://github.com/hassan-anari/Blueberry/pull/124),
+branch `phase09/release-foundation`. Earlier handoffs are kept: [HANDOFF_I02.md](HANDOFF_I02.md) (accepted release-safety
+delta, 108/108 on `fdaa19e8`) and [HANDOFF_I01.md](HANDOFF_I01.md) (foundation).
 
-## Source identity
-
-| | SHA |
+## 1. Starting point and inputs
+| Item | Value |
 |---|---|
-| Frozen inputs | executable `780ff3a7398ffa669c7fe82539ed95957b1bdf72`, records `07f1d2ae7d4ff40c7eababa11a663cbfa1310a58`, baseline `phase03/integration` @ `3c5b00eab3b6940042c1a04f34f2ec0f534a8bbb` (Native 1.6.0 + Director, PH05-DS-INT03) |
-| Forward integration (merge, parents `07f1d2ae`, `3c5b00ea`) | `9ae59d65ae291fdfecdbec44a671969f304ce579` (one conflict, CMakeLists.txt, resolved additively) |
-| Fix commits | `4c5f67a4` (closure), `39ed325f` (workflow YAML quoting), `fdaa19e8` (GCC -Wformat-truncation, setup diagnostics) |
-| **Final executable source SHA (CI-verified, exact integrated candidate)** | **`fdaa19e8c922853e74aa949b8dcf2063907f0c51`** |
-| Final head | docs-only `[skip ci]` commit on top of `fdaa19e8` (this HANDOFF, HANDOFF_I01.md, RELEASE_GATES.md); recorded in the PR description |
+| Accepted executable / records | `fdaa19e8c922853e74aa949b8dcf2063907f0c51` / `2faccb9fba64370f4361cc1c5961be5745b32b0a` |
+| Acceptance | PH09-REL-QA02, PR #124 comment 7647461985 (B1–B3, N1–N6 closed; residuals R0–R6) |
+| Promoted baseline | `phase03/integration` `3c5b00eab3b6940042c1a04f34f2ec0f534a8bbb` (unchanged on 2026-12-12) |
+| Product inputs (read, NOT merged) | #125 head `d91312a2`, #126 head `b900e7bd`, #127 head `468e377e`, all open drafts, none promoted |
 
-Superseded runs (own, cancelled or failed before the fixes): `4c5f67a4` phase09-release 48843894331 (workflow YAML error),
-`39ed325f` phase09-release 48844096194 (Build A: GCC `-Werror=format-truncation` in setup_main.c; fixed in `fdaa19e8`).
+## 2. Verified checkpoint
+**Executable candidate `7e32ecc8c1dacecaa576c79a533347cb399742f2`** (this handoff is a docs-only `[skip ci]` commit on top).
 
-## CI on `fdaa19e8` (all success, attempt 1)
+| Run (all on `7e32ecc8`, attempt 1) | Result |
+|---|---|
+| phase09-release [48952108485](https://github.com/hassan-anari/Blueberry/actions/runs/48952108485), core job 150561532536 | success: lifecycle **127 PASS / 0 FAIL / 0 NOT RUN** (the accepted 108 + 3 trust/coordination tamper cases + 16 S16 residual regressions), Windows runner, clean profile, GUI on |
+| same run, unified job 150561532871 | success: unified verification **29 PASS / 0 FAIL / 2 NOT RUN** (media, subtitle: not in the promoted baseline) |
+| phase03-build 48952114583, phase03-e2e 48952114517, phase03-win-e2e 48952114735, server-ci 48952114542, contracts-v1 48952114551 (PR) / 48952108507 (push), qa-phase03-backend-validation 48952114499 | all success, attempt 1 |
 
-| Workflow | Event | Run | Result |
+Artifacts of run 48952108485 (downloaded separately; deliverable stays core-only):
+| Artifact | id | digest | content |
 |---|---|---|---|
-| **phase09-release** (Windows x64, windows-2025) | push | [48845409647](https://github.com/hassan-anari/Blueberry/actions/runs/48845409647) (job [150196305668](https://github.com/hassan-anari/Blueberry/actions/runs/48845409647/job/150196305668)) | **success, all 20 steps** |
-| phase03-build | pull_request | [48845417323](https://github.com/hassan-anari/Blueberry/actions/runs/48845417323) | success |
-| phase03-win-e2e | pull_request | [48845419542](https://github.com/hassan-anari/Blueberry/actions/runs/48845419542) | success |
-| phase03-e2e | pull_request | [48845417350](https://github.com/hassan-anari/Blueberry/actions/runs/48845417350) | success |
-| server-ci | pull_request | [48845417421](https://github.com/hassan-anari/Blueberry/actions/runs/48845417421) | success |
-| contracts-v1 | pull_request / push | [48845417373](https://github.com/hassan-anari/Blueberry/actions/runs/48845417373) / [48845409550](https://github.com/hassan-anari/Blueberry/actions/runs/48845409550) | success / success |
-| qa-phase03-backend-validation | pull_request | [48845417452](https://github.com/hassan-anari/Blueberry/actions/runs/48845417452) | success |
+| Deliverable `blueberry-ph09-core-win64-7e32ecc8c1da` | 16607846368 | `sha256:78dd6f0c…03ef` | `Blueberry-0.2.0-windows-x64-eng-setup.zip`, 3,109,033 B, SHA-256 `d2d181ac4a1435cb660471e5dfbc4df956a5e442f6fdcceceafa3c8fe3f47fce`; A = B byte-identical (tree rc 0, deliverable rc 0) |
+| Evidence `blueberry-ph09-evidence-1` | 16607632396 | `sha256:3937141b…dba` | install-scenarios.json, logs, identity, licences |
+| Fixture (test-trust, not deliverable) `blueberry-ph09-release-fixture-1` | 16607657284 | `sha256:f63365e4…8e3` | GitHub-shaped loopback release fixture |
+| Unified evidence `blueberry-ph09-unified-evidence-1` | 16606529880 | `sha256:ff8fa9b9…602` | unified-scenarios.json, logs, kit identity, build identity |
+| Unified TEST-TRUST bundle (engineering test artifact, NOT a deliverable) | 16606959254 | `sha256:e5062cb6…fe1` | `Blueberry-0.2.0-windows-x64-eng-testtrust-setup.zip` SHA-256 `be20efa1f07e110dd09de974113afed97c90964e5e8e4a66eb49b481d3bfaf6d`; 14-day retention |
 
-## Artifacts (run 48845409647, separate per AGENTS.md; expire 2027-01-10)
+Identity: core A = B `be8f6a91afc17b6ac` (also rebuilt identically by the unified job), T `b270744ea63fe89ff`, unified N
+`b38342ffabfb5c4f3`, unified N+1 `b150915b7f385fad9` — all distinct per configuration; contract 1.6.0; core trust
+`engineering-unsigned`, unified trust `engineering-test-trust`; `signed:false`, `release:false`, `production:false`.
+Installed core payload 9,962,061 B.
 
-| Kind | Artifact | ID / URL | Artifact digest |
-|---|---|---|---|
-| **Deliverable** | `blueberry-ph09-core-win64-fdaa19e8c922` | 16555398104 — https://github.com/hassan-anari/Blueberry/actions/runs/48845409647/artifacts/16555398104 | `sha256:58ef49e541b16af83bdb9d26eaaf704fc9a065e72c12984029706eb9280b71b2` |
-| Evidence | `blueberry-ph09-evidence-1` | 16555967295 — https://github.com/hassan-anari/Blueberry/actions/runs/48845409647/artifacts/16555967295 | `sha256:3f6e4d4c9594df6921f2be71020086e62c26eb3f1732e6c6b3354a27ab3207e3` |
-| Evidence (controlled test-trust release fixture, not a deliverable) | `blueberry-ph09-release-fixture-1` | 16555518025 — https://github.com/hassan-anari/Blueberry/actions/runs/48845409647/artifacts/16555518025 | `sha256:085b2757ebfc321c34a1dd646f1a5b6fe441ec1d7fe15fd67a0c6d0ca1ae6ea0` |
+## 3. Residuals R0–R6 (part A) — disposition
+Full description: [RELEASE_ENGINEERING.md §11.1](RELEASE_ENGINEERING.md). All PASS on Windows CI (run 48952108485) and in
+the local Linux supplement (non-authoritative; 117 PASS / 0 FAIL / 5 NOT RUN Windows-only).
 
-Deliverable: exactly one file, `Blueberry-0.2.0-windows-x64-eng-setup.zip` (3,106,005 bytes), SHA-256
-`96bf1b9fecc29edfc579e0fbe1bac08cbe13ba9555457c2352de9b2f60d539b4`, byte-identical between build A and build B
-(`reproducibility.txt`: tree rc 0, deliverable rc 0). Inner: `blueberry-setup.exe` `1063378a…7810`,
-`release-manifest.json` `a3380ef8…ac13`, `payload/blueberry.exe` `d2eb680c…b123`, `payload/blueberry-launcher.exe`
-`79296b01…50e6` (full list: evidence `SHA256SUMS-bundle-files.txt`). Update payloads (fixture only):
-`Blueberry-core-windows-x64-0.2.0.zip` `0f47bcdd…639e`, `…-0.2.1.zip` `f0be821a…62d`.
-Identity: release 0.2.0, build `b662c6f78d1d975a5`, core `0.2.0-ph02.dev`, **contract 1.6.0**, channel `engineering`,
-trust `engineering-unsigned`, `signed:false`, `release:false`, `production:false`. Build identity check
-(`build-identity.json`): A = B `b662c6f78d1d975a5`; test build T `b89bc893d48a8b2b6` (distinct); N+1 distinct.
-Sizes: ZIP 3,106,005 B (goal ≤ 5 MiB), installed payload 9,961,037 B (goal ≤ 20 MiB). Core-only gate PASS, negative
-self-test exit 1, imports system DLLs only.
+| Item | Result | Discriminating regression (Windows CI) |
+|---|---|---|
+| R0 fenced repair / sweep / uninstall re-probe | PASS | S16.R0.repair_refused_while_version_runs, .repair_after_exit, .sweep_keeps_running_aside_dir |
+| R1 legacy staging contention | PASS (refusal until inactive) | S16.R1.legacy_staging_blocks_install_recover_rollback, .running_legacy_version_blocks_upgrade; tamper manifest-no-coordination |
+| R2 legacy launcher vs trial | PASS | S16.R2.running_legacy_launcher_refuses_before_trial, .legacy_launcher_replaced_before_trial |
+| R3 data fence under lock, never after partial removal | PASS | S16.R3.no_data_removal_after_partial_program_removal (exit 6, data intact), .completes_after_release |
+| R4 trust compatibility, truthful receipt, channel separation | PASS | S16.R4.receipt_records_bundle_trust, .installation_trust_mismatch_refused; tamper manifest-other-trust, manifest-unknown-trust; U2.unsigned_setup_refuses_test_trust_bundle |
+| R5 stale setup record vs in-app installation | PASS | S16.R5.stale_record_classified, .recover_keeps_valid_inapp_version_and_drops_stale_record, .inapp_version_completes |
+| R6 no start without install.lock | PASS | S16.R6.lock_error_refuses_launcher_and_setup, .launcher_starts_with_lock |
 
-## Scenario results (install_scenarios.py --gui, Windows runner clean profile): **108 PASS / 0 FAIL / 0 NOT RUN**
+Changed sources: `src/setup/setup_main.c`, `setup_verify.c`, `setup_manifest.c`, `setup_fs.c`, `setup.h`,
+`src/app/launcher_main.c` (R6), `src/update/bbf_update.c` (R4 channel/trust), `tools/release/bbrel.py`
+(`coordination` declaration, 3 tamper variants), `tools/release/install_scenarios.py` (S16).
 
-The 84 PH09-REL-I01 checks are unchanged and all pass (S1 8, S2 2, S3 16, S4 31, S5a 2, S5b 1, S6 4, S7 5, S8 4, S9 1,
-S10 3, S11 1, S12 3, S13 3). Added (24):
+## 4. Unified engineering installation path (part B) — prepared
+[RELEASE_ENGINEERING.md §11.2](RELEASE_ENGINEERING.md). Configuration on the promoted baseline: `-DBB_ENG_DIRECTOR_STUDIO=ON`.
 
-| Check | Covers |
-|---|---|
-| S3.tamper.manifest-stable-channel | trust boundary: engineering setup refuses a bundle claiming `stable` (exit 3, installation unchanged) |
-| S14 (13) in-app update ↔ setup recovery | staged pending in-app version is `intact/origin=update` in status; `recover` keeps a valid pending update; trial confirmed by the real app's health check (GUI, 12.3 s); unified status (0.2.0 origin setup, 0.2.1 origin update, both verified); `recover` never rolls back the valid in-app update; same-version install reuses it (no "repair"); launch; damage detected as `damaged`; `recover` rolls back the damaged in-app version with data intact; reinstall repairs; uninstall `--remove-user-data` removes the app-owned files incl. `update-state.json`, `packages-db-before-0.2.1.bak` and the workspace backup copies under `backups/`, while an unrelated file in the install folder and one in the data root are kept; the registry entry of another installation is left untouched |
-| S15 (10) negatives | uninstall without a receipt refused (`stage=identity`); foreign receipt refused; directory junction inside `versions/` refused (`stage=containment`, target untouched); wrong recorded data root refused (`stage=data_fence`, data intact); with the installation lock held by a concurrent update: recover/install/uninstall refused (`stage=lock`), live staging kept, launcher waits 30.1 s and starts nothing (exit 5); after release, the interrupted `0.2.1.staging` is discarded while a non-version `*.staging` is kept, and the launcher starts; engineering labels (manifest, build-info, setup) and no stable/production claim; final cleanup |
+| Requirement | Check(s) | Result |
+|---|---|---|
+| Clean per-user installation | U1.clean_per_user_install | PASS |
+| Explicit engineering-test-trust identity | U2.bundle_labelled_test_trust, .receipt_trust_is_test_trust, .runtime_identity_test_trust, .unsigned_setup_refuses_test_trust_bundle | PASS |
+| Optional packages through the existing package manager | U4.kit_is_the_accepted_identity, U4.test_trust_key_accepted, U4.install.{bb.director 0.8.2, bb.materials.core 1.0.1, bb.assets.interior 1.0.1} | PASS (reused kit of run 48769611455, byte-identical; no new package issued) |
+| Package integrity | U5.active_and_verified.* (3), U5.product_registry_diagnosis_current, U5.registry_lists_installed_packages | PASS |
+| Launch and module availability | U6.launch, U6.module_available.director_view@1 | PASS |
+| | U6.module_available.media / .subtitle | NOT RUN (not in the promoted baseline) |
+| In-app update, repair, rollback | U7.inapp_update_staged, .inapp_update_confirmed (app's own health check, GUI), .repair, .rollback, packages+module re-checked after each | PASS |
+| User workspaces preserved | U8.workspace_preserved, U8.installed_package_store_preserved (79 store files) | PASS |
+| Core-only distribution | U3.core_only_bundle (unified bundle), core gate in the core job | PASS |
+| Uninstall boundary | U9.uninstall_removes_program_and_requested_data | PASS |
 
-Local supplement (not authoritative): Linux aarch64, zig cc, Release `-mcpu=generic`, no GUI — 98 PASS / 0 FAIL / 5 NOT
-RUN (Windows-only GUI/registry); `test_upd_update(+_pkgreg_fx)`, `test_activation`, `test_pkg_cr002_*`,
-`test_pkg_production_cr002`, `qa_cr002` 9/9. The local S14 run restores the POSIX exec bit the update ZIP does not
-carry (Windows has none); documented in the harness.
+## 5. Integration sequence (part C)
+Nothing from #125/#126/#127 is merged into PR #124. When the product baseline is promoted to `phase03/integration`
+(#125 first, then #127 per its handoff §1, incl. the coordinated additive admission):
+1. forward-merge that exact promoted head into `phase09/release-foundation` (merge, no force);
+2. in `phase09-release.yml` job `windows-x64-unified-testtrust`, add `-DBB_ENG_MEDIA_WORKFLOW=ON -DBB_ENG_SUBTITLE_STUDIO=ON`
+   to build U and build UT, and replace the two NOT RUN media/subtitle entries in `unified_scenarios.py` with their module
+   checks (accepted media/subtitle package identities reused from their own producing runs, never re-issued);
+3. re-run phase09-release + the PR workflows on that exact head; report the unified result.
+No obsolete integration baseline is rebuilt meanwhile.
 
-## Disposition per brief item
+## 6. Limitations
+- Unsigned engineering builds; production trust roots empty; no Authenticode; nothing published.
+- Legacy (pre-I02, lock-unaware) installations: setup refuses install/recover/rollback while any legacy party is active
+  (it cannot coordinate with them); the user must close Blueberry. Uninstall's fences were already lock-independent.
+- The legacy party in S16 is simulated by a process whose image lives in the relevant folder (a copy of the system's
+  PING.EXE) and by metadata without the coordination declaration; no real pre-I02 build is installed in CI.
+- The R3 "partial removal" is provoked on Windows by an open handle without delete sharing.
+- Unified evidence comes from the hosted Windows runner; the kit's TEST key is used only by test-trust builds. GPU runtime
+  0.7.0 is not installed by the unified path (activation not authorized).
+- POSIX in-use probing via /proc is a local supplement only.
 
-| Item | Status |
-|---|---|
-| A — B1 unified verification / no false "damaged" | PASS (S14) |
-| A — B2 identity, containment, registry InstallLocation | PASS (S15 identity/containment, S14 registry, S10/S12) |
-| A — B3 fenced data removal, backup copies in boundary, unrelated files kept | PASS (S14, S15 data, S12) |
-| B — N1 shared coordination | PASS (S15 concurrent: setup + launcher vs. held lock) |
-| B — N2 fail-closed probes | PASS (S9 in-use; link probe refuses) — code review item: undecidable = in use |
-| B — N3 staging | PASS (S15 interrupted staging, non-version staging kept; S4.recover) |
-| B — N4 health-probe concurrency | PASS by construction (probe under the exclusive lock; refusal when the new version already runs); S4/S5a/S7 green |
-| B — N5 exact manifest bytes | PASS (setup + bbf_update read-back compare); S1/S13/S14 green |
-| B — N6 engineering/production trust | PASS (S3 stable-channel, S15 labels, S13 empty-trust refusal) |
-| C — forward integration 3c5b00ea, contract 1.6.0, identity recipe, labels, optional inventory, Director 0.8.2 reused | PASS (merge `9ae59d65`; build-identity.json; distribution-inventory.v1.json; no package produced) |
-| D — S14, negatives, Windows release CI on exact candidate | PASS (run 48845409647 on `fdaa19e8`) |
+## 7. CI status on the checkpoint
+All 9 runs on `7e32ecc8` completed **success** on attempt 1 (phase09-release both jobs; phase03-build incl. debug-asserts;
+phase03-e2e; phase03-win-e2e; server-ci; contracts-v1 PR and push; qa-phase03-backend-validation). Superseded:
+48950502099 (`83841929`, unified kit check), 48951197892 (`5052cdfb`, unified U5 expectation); their core jobs passed.
 
-## Changed owned paths outside PH09 (explicitly required by the brief, minimal, additive)
-- `src/app/launcher_main.c` (A-CORE): shared `install.lock` hold during select + start (N1).
-- `src/update/bbf_update.c` (D-PACKAGES): exclusive `install.lock` around staging/apply/LKG/prune/start cleanup; exact
-  manifest/signature persistence with read-back; `engineering` channel accepted by the test-trust library only (N1/N5/N6).
-- `src/app/main.c`: `--version`/`--build-info` report channel and trust.
+## 8. Remaining gates
+[RELEASE_GATES.md](RELEASE_GATES.md): production signing and Authenticode, production-signed update manifests, live
+Releases channel, real published-release upgrade, physical Windows 10/11 pilot, installer UX, licence/rights (G11/G13),
+size/RAM, hosting/commerce; plus the promoted product baseline for the full unified distribution (§5).
 
-## Limitations
-- Unsigned engineering build; authenticity is not established (production trust roots empty). Setup never re-decides the
-  signature of an in-app-installed version (it checks presence/form and integrity); the update manager remains the trust
-  authority.
-- The installation lock coordinates processes that use it: a launcher from before this change (kept when it was in use
-  during an upgrade) does not take it.
-- A pre-existing per-user "Blueberry" uninstall entry for another install folder is no longer overwritten; it stays until
-  that installation is uninstalled (S14 shows it left intact).
-- All lifecycle evidence is from the GitHub-hosted Windows runner, not physical owner/pilot machines; in-app update uses
-  the fixed-seed test key and a loopback fixture host.
-- QA B1–B3 / N1–N6 were taken from the brief's wording; no separate QA record for them was found on GitHub.
+## 9. Checkpoints (remote SHAs)
+| # | SHA | Content |
+|---|---|---|
+| 1 | `83841929` | R0–R6, S16, tamper variants, unified verification job (core job 127/0/0; unified kit check failed: self-listed SHA256SUMS entry) |
+| 2 | `5052cdfb` | kit check fix, RELEASE_ENGINEERING §11 (unified 27/1/2: U5 expectation wrong — the product diagnosis is a registry health report) |
+| 3 | `7e32ecc8` | U5 corrected — **verified checkpoint** |
+| 4 | this commit | HANDOFF (docs-only, `[skip ci]`) |
 
-## Remaining release gates (owner / pilot) — RELEASE_GATES.md
-Unchanged from I01: production signing authority and Authenticode; signed update manifests with production roots; live
-GitHub Releases channel; real published-release upgrade and pilot acceptance on physical Windows 10/11; installer UX;
-licence/rights review; size/RAM acceptance; hosting/commerce.
-
-## Next action
-Owner: focused final acceptance of the delta `07f1d2ae..fdaa19e8` on PR #124 (no merge, no promotion without explicit
-approval).
+## 10. Next action
+Owner: review the INT01 delta `2faccb9f..7e32ecc8`. After the product baseline is promoted, run §5 on the promoted head.
+No merge, signing, publication, deployment, retargeting or promotion without explicit approval.

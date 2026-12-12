@@ -15,3 +15,11 @@ Completed here = engineering foundations with CI evidence (see HANDOFF.md). NOT 
 | Size/RAM budgets (D01 goals) | Owner | accept measured core sizes (evidence/provenance.json) against goals ≤5 MB ZIP / ≤20 MB installed |
 | Hosting/commerce (G13) | Owner | out of scope here |
 | Data-migration rollback with real workspaces | D-PACKAGES/C-STORAGE + pilot | first release with `data_migration:true` must exercise backup/restore on real workspaces |
+
+
+## PH09-REL-INT01 update (2026-12-12)
+The QA02 pilot condition on R0–R6 is addressed on `7e32ecc8` (HANDOFF.md §3): setup now refuses install / recover /
+rollback while a pre-I02 (lock-unaware) launcher, app or updater is active, replaces a legacy launcher before any trial,
+and removes user data only after a complete program removal with the fence re-checked under the lock. Physical pilot
+verification of a real pre-I02 installation remains an owner/pilot gate. The full unified distribution waits for the
+promoted product baseline (HANDOFF.md §5).

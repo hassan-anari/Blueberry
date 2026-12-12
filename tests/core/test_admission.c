@@ -23,6 +23,16 @@ static int fake_probe(void *u, int64_t *t, int64_t *a) {
     return 0;
 }
 
+/* ---- D-3 listener */
+static int g_end_calls, g_end_why;
+static uint64_t g_end_id;
+static char g_end_key[64];
+static void on_end(void *u, const char *mod, const char *key, uint64_t id, int why) {
+    (void)u; (void)mod;
+    g_end_calls++; g_end_id = id; g_end_why = why;
+    bbf_strlcpy(g_end_key, key, sizeof g_end_key);
+}
+
 /* ---- builtin modules: create() is the "heavy initialisation" we must not reach on refusal */
 struct bbf_module_inst { int dummy; };
 static bbf_module_inst g_inst_heavy, g_inst_asr;
@@ -153,36 +163,62 @@ int main(void) {
         CHECK(s.inflight_mib == 0 && s.inflight_tickets == 0 && s.heavy_tickets == 0);
     }
 
-    /* 5. combined exhaustion without double counting OS consumption and reservations */
-    g_avail = 1000;
-    q = req("a", 600);
-    CHECK(bbf_adm_reserve(h, "bb.test.heavy", &q, &t, &why, &e) == BBF_OK && t && why == BBF_ADM_ADMITTED);
-    g_avail = 400;                                     /* A's memory is now resident: the OS figure holds it */
-    q = req("b", 300);
-    CHECK(bbf_adm_reserve(h, "bb.test.heavy", &q, &t2, &why, &e) == BBF_OK && t2);   /* 400 - (600-600) >= 300 */
-    s = stats(h, 0);
-    CHECK(s.inflight_mib == 900 && s.realised_mib == 600 && s.pending_mib == 300);
-    q = req("c", 200); q.refusal_title = "Test: heavy C";
-    CHECK(bbf_adm_reserve(h, "bb.test.heavy", &q, &t3, &why, &e) == BBF_E_BUSY && !t3 && why == BBF_ADM_REFUSED_MEMORY);
-    CHECK(!strcmp(e.domain, "admission") && strstr(e.message, "insufficient memory") && strstr(e.message, "needs 200 MiB"));
-    {   /* truthful refusal row in the Job Center (existing bbf_jobs_list states) */
-        bbf_job_info info[64];
-        int n, found = 0;
-        memset(info, 0, sizeof info);
-        info[0].abi = 1; info[0].size = sizeof info[0];
-        n = bbf_jobs_list(js, info, 64);
-        for (i = 0; i < n && i < 64; i++)
-            if (!strcmp(info[i].title, "Test: heavy C") && info[i].state == BBF_JOB_DONE && info[i].result == BBF_E_BUSY &&
-                !strcmp(info[i].stage, "adm.refused.memory") && !strcmp(info[i].owner, "bb.test.heavy")) found = 1;
-        CHECK(found);
-        CHECK(bbf_jobs_cancel_id(js, info[0].id) == BBF_E_STATE);   /* terminal: nothing to cancel */
+    /* 5. combined exhaustion, conservative (RA02 A): no drop of the OS figure is credited to admitted work */
+    {   /* 5a. BB-CORE-RA02 counterexample: 4000 available, A reserves 3000 (not yet allocated), an unrelated process
+         * takes 1500 -> 2500 available. A second 1000 MiB request MUST be refused (RA01's realised credit admitted it) */
+        g_avail = 4000;
+        q = req("a", 3000);
+        CHECK(bbf_adm_reserve(h, "bb.test.heavy", &q, &t, &why, &e) == BBF_OK && t);
+        g_avail = 2500;                                /* external consumption, not A's */
+        q = req("b", 1000);
+        CHECK(bbf_adm_reserve(h, "bb.test.heavy", &q, &t2, &why, &e) == BBF_E_BUSY && !t2 && why == BBF_ADM_REFUSED_MEMORY);
+        CHECK(strstr(e.message, "in flight 3000 MiB") || strstr(e.message, "in flight 3000"));
+        s = stats(h, 0);
+        CHECK(s.inflight_mib == 3000 && s.heavy_tickets == 1);
+        /* even if A HAS allocated (same figure), the conservative policy keeps refusing until A is DONE: temporary */
+        bbf_adm_ticket_drop(t); t = NULL;
+        CHECK(bbf_adm_reserve(h, "bb.test.heavy", &q, &t2, &why, &e) == BBF_OK && t2);   /* 2500 - 0 >= 1000 */
+        bbf_adm_ticket_drop(t2); t2 = NULL;
     }
-    bbf_adm_ticket_drop(t); t = NULL;                 /* A leaves: baseline lowered by its full 600 */
-    s = stats(h, 0);
-    CHECK(s.inflight_mib == 300 && s.realised_mib == 0 && s.pending_mib == 300);   /* B is not assumed realised */
-    bbf_adm_ticket_drop(t2); t2 = NULL;
-    s = stats(h, 0);
-    CHECK(s.inflight_mib == 0 && s.heavy_tickets == 0);
+    {   /* 5b. concurrent pending reservations add up in full; a refusal names the figures and leaves a Job Center row */
+        g_avail = 1000;
+        q = req("a", 600);
+        CHECK(bbf_adm_reserve(h, "bb.test.heavy", &q, &t, &why, &e) == BBF_OK && t && why == BBF_ADM_ADMITTED);
+        q = req("b", 300);
+        CHECK(bbf_adm_reserve(h, "bb.test.heavy", &q, &t2, &why, &e) == BBF_OK && t2);       /* 1000 - 600 >= 300 */
+        s = stats(h, 0);
+        CHECK(s.inflight_mib == 900 && s.heavy_tickets == 2);
+        q = req("c", 200); q.refusal_title = "Test: heavy C";
+        CHECK(bbf_adm_reserve(h, "bb.test.heavy", &q, &t3, &why, &e) == BBF_E_BUSY && !t3 && why == BBF_ADM_REFUSED_MEMORY);
+        CHECK(!strcmp(e.domain, "admission") && strstr(e.message, "insufficient memory") && strstr(e.message, "needs 200 MiB"));
+        {
+            bbf_job_info info[64];
+            int n, found = 0;
+            memset(info, 0, sizeof info);
+            info[0].abi = 1; info[0].size = sizeof info[0];
+            n = bbf_jobs_list(js, info, 64);
+            for (i = 0; i < n && i < 64; i++)
+                if (!strcmp(info[i].title, "Test: heavy C") && info[i].state == BBF_JOB_DONE && info[i].result == BBF_E_BUSY &&
+                    !strcmp(info[i].stage, "adm.refused.memory") && !strcmp(info[i].owner, "bb.test.heavy")) found = 1;
+            CHECK(found);
+            CHECK(bbf_jobs_cancel_id(js, info[0].id) == BBF_E_STATE);   /* terminal: nothing to cancel */
+        }
+        g_avail = 400;                                 /* A and B allocated: still counted in full (no attribution) */
+        q = req("d", 1);
+        CHECK(bbf_adm_reserve(h, "bb.test.heavy", &q, &t3, &why, &e) == BBF_E_BUSY && !t3);
+        bbf_adm_ticket_drop(t); t = NULL;
+        bbf_adm_ticket_drop(t2); t2 = NULL;
+        s = stats(h, 0);
+        CHECK(s.inflight_mib == 0 && s.heavy_tickets == 0 && s.inflight_tickets == 0);
+    }
+    {   /* 5c. same session key never hides independent concurrent work: two in-flight tickets of one key count twice */
+        g_avail = 1000;
+        q = req("model", 600); q.retain_module = "bb.test.heavy"; q.retain_key = "session";
+        CHECK(bbf_adm_reserve(h, "bb.test.heavy", &q, &t, &why, &e) == BBF_OK);
+        CHECK(bbf_adm_reserve(h, "bb.test.heavy", &q, &t2, &why, &e) == BBF_E_BUSY && !t2);   /* 1000 - 600 < 600 */
+        CHECK(stats(h, 0).inflight_mib == 600);
+        bbf_adm_ticket_drop(t); t = NULL;
+    }
 
     /* 6. unknown OS memory: heavy refused (fail closed), light unaffected */
     g_probe_fail = 1;
@@ -282,38 +318,93 @@ int main(void) {
     bbf_job_release(j1); bbf_job_release(j2);
     CHECK(bbf_adm__set_module_limit(h, "bb.test.asr", 0) == BBF_OK && stats(h, 0).inflight_tickets == 0);
 
-    /* 10. retained sessions: completion is not "all released"; reuse is not counted twice */
+    /* 10. retained sessions: completion is not "all released"; resident estimate distinct from the peak */
     g_avail = 1000;
-    q = req("model", 700); q.retain_module = "bb.test.heavy"; q.retain_key = "session";
+    q = req("model", 700); q.retain_module = "bb.test.heavy"; q.retain_key = "session"; q.retain_mib = 400;
     CHECK(bbf_adm_reserve(h, "bb.test.heavy", &q, &t, &why, &e) == BBF_OK);
-    jx = bbf_host_submit_admitted(h, &t, "load", quick_job, (void *)&counter, &e);
-    CHECK(jx && bbf_job_wait(jx, 5000) && bbf_job_result(jx) == BBF_OK);
-    bbf_job_release(jx);
-    s = stats(h, 0);
-    CHECK(s.inflight_mib == 0 && s.retained_sessions == 1 && s.retained_mib == 700);
-    CHECK(bbf_adm_retained_mib(h, "bb.test.heavy", "session", &mib) == BBF_OK && mib == 700);
-    g_avail = 300;                                     /* the session is resident: the OS figure already holds it */
-    CHECK(bbf_adm_reserve(h, "bb.test.heavy", &q, &t, &why, &e) == BBF_OK);   /* reuse: needs 0 more */
-    q = req("other", 400);
-    CHECK(bbf_adm_reserve(h, "bb.test.heavy", &q, &t2, &why, &e) == BBF_E_BUSY && !t2);   /* 300 < 400: truthful */
-    bbf_adm_ticket_drop(t); t = NULL;
-    CHECK(bbf_adm_retain_release(h, "bb.test.heavy", "session") == BBF_OK && stats(h, 0).retained_mib == 0);
+    {
+        uint64_t id1 = bbf_adm_ticket_id(t);
+        CHECK(id1 != 0 && bbf_adm_reservation_state(h, id1) == BBF_ADM_RES_RESERVED);
+        jx = bbf_host_submit_admitted(h, &t, "load", quick_job, (void *)&counter, &e);
+        CHECK(jx && bbf_job_wait(jx, 5000) && bbf_job_result(jx) == BBF_OK);
+        bbf_job_release(jx);
+        s = stats(h, 0);
+        CHECK(s.inflight_mib == 0 && s.retained_sessions == 1 && s.retained_mib == 400);   /* resident, not the 700 peak */
+        CHECK(bbf_adm_retained_mib(h, "bb.test.heavy", "session", &mib) == BBF_OK && mib == 400);
+        CHECK(bbf_adm_reservation_state(h, id1) == BBF_ADM_RES_RETAINED);
+        /* same-key reuse: a second job on the same session still reserves its full peak while in flight ... */
+        g_avail = 600;                                 /* the resident session is inside the OS figure */
+        CHECK(bbf_adm_reserve(h, "bb.test.heavy", &q, &t, &why, &e) == BBF_E_BUSY && !t);   /* 600 < 700: truthful */
+        g_avail = 800;
+        CHECK(bbf_adm_reserve(h, "bb.test.heavy", &q, &t, &why, &e) == BBF_OK && t);
+        {
+            uint64_t id2 = bbf_adm_ticket_id(t);
+            jx = bbf_host_submit_admitted(h, &t, "reuse", quick_job, (void *)&counter, &e);
+            CHECK(jx && bbf_job_wait(jx, 5000));
+            bbf_job_release(jx);
+            /* ... and completing it keeps ONE account for the session (latest reservation id), not two */
+            s = stats(h, 0);
+            CHECK(s.retained_sessions == 1 && s.retained_mib == 400);
+            CHECK(bbf_adm_reservation_state(h, id2) == BBF_ADM_RES_RETAINED && bbf_adm_reservation_state(h, id1) == BBF_ADM_RES_ENDED);
+            CHECK(bbf_adm_release_id(h, id1) == BBF_E_NOT_FOUND);              /* stale id: no-op */
+            CHECK(bbf_adm_release_id(h, id2) == BBF_OK && stats(h, 0).retained_sessions == 0);
+            CHECK(bbf_adm_release_id(h, id2) == BBF_E_NOT_FOUND);              /* no double release */
+        }
+    }
     CHECK(bbf_adm_retain_release(h, "bb.test.heavy", "session") == BBF_E_NOT_FOUND);
-    /* a failed job never leaves a retained account */
+    /* a failed job never leaves a retained account; its id is already ended (the owner's release is a no-op) */
     g_avail = 1000;
     q = req("model", 700); q.retain_module = "bb.test.heavy"; q.retain_key = "session";
     CHECK(bbf_adm_reserve(h, "bb.test.heavy", &q, &t, &why, &e) == BBF_OK);
-    jx = bbf_host_submit_admitted(h, &t, "load fails", fail_job, NULL, &e);
-    CHECK(jx && bbf_job_wait(jx, 5000));
-    bbf_job_release(jx);
-    CHECK(stats(h, 0).retained_sessions == 0);
-    /* module unload ends its retained accounts */
+    {
+        uint64_t idf = bbf_adm_ticket_id(t);
+        jx = bbf_host_submit_admitted(h, &t, "load fails", fail_job, NULL, &e);
+        CHECK(jx && bbf_job_wait(jx, 5000));
+        bbf_job_release(jx);
+        CHECK(stats(h, 0).retained_sessions == 0 && bbf_adm_release_id(h, idf) == BBF_E_NOT_FOUND);
+    }
+    /* session released BEFORE the job's DONE: DONE must not recreate it as a retained account */
+    memset(&g1, 0, sizeof g1);
+    g1.rc = BBF_OK;
     CHECK(bbf_adm_reserve(h, "bb.test.heavy", &q, &t, &why, &e) == BBF_OK);
-    jx = bbf_host_submit_admitted(h, &t, "load", quick_job, (void *)&counter, &e);
-    CHECK(jx && bbf_job_wait(jx, 5000));
-    bbf_job_release(jx);
-    CHECK(stats(h, 0).retained_mib == 700);
-    CHECK(bbf_host_unload(h, "bb.test.heavy", 2000, &e) == BBF_OK && stats(h, 0).retained_mib == 0);
+    {
+        uint64_t idr = bbf_adm_ticket_id(t);
+        j1 = bbf_host_submit_admitted(h, &t, "load+release inside job", gate_job, &g1, &e);
+        CHECK(j1 && wait_started(&g1) && bbf_adm_reservation_state(h, idr) == BBF_ADM_RES_IN_FLIGHT);
+        CHECK(bbf_adm_release_id(h, idr) == BBF_OK);          /* the owner released its session while the job runs */
+        CHECK(bbf_adm_release_id(h, idr) == BBF_E_STATE);     /* idempotent: no second release */
+        CHECK(stats(h, 0).inflight_mib == 700);               /* still in flight until DONE (conservative) */
+        g1.open = 1;
+        CHECK(bbf_job_wait(j1, 5000) && bbf_job_result(j1) == BBF_OK);
+        bbf_job_release(j1);
+        s = stats(h, 0);
+        CHECK(s.retained_sessions == 0 && s.inflight_tickets == 0 && bbf_adm_reservation_state(h, idr) == BBF_ADM_RES_ENDED);
+    }
+    /* a released, never-submitted reservation: the caller still drops it; nothing retained */
+    CHECK(bbf_adm_reserve(h, "bb.test.heavy", &q, &t, &why, &e) == BBF_OK);
+    CHECK(bbf_adm_release_id(h, bbf_adm_ticket_id(t)) == BBF_OK);
+    bbf_adm_ticket_drop(t); t = NULL;
+    CHECK(stats(h, 0).inflight_tickets == 0 && stats(h, 0).retained_sessions == 0);
+    /* module unload ends its retained accounts and notifies the listener (D-3); an owner release is not notified */
+    {
+        uint64_t idu;
+        g_end_calls = 0;
+        CHECK(bbf_adm_set_end_listener(h, on_end, NULL) == BBF_OK);
+        CHECK(bbf_adm_reserve(h, "bb.test.heavy", &q, &t, &why, &e) == BBF_OK);
+        idu = bbf_adm_ticket_id(t);
+        jx = bbf_host_submit_admitted(h, &t, "load", quick_job, (void *)&counter, &e);
+        CHECK(jx && bbf_job_wait(jx, 5000));
+        bbf_job_release(jx);
+        CHECK(stats(h, 0).retained_mib == 700 && g_end_calls == 0);
+        CHECK(bbf_host_unload(h, "bb.test.heavy", 2000, &e) == BBF_OK && stats(h, 0).retained_mib == 0);
+        CHECK(g_end_calls == 1 && g_end_id == idu && g_end_why == BBF_ADM_END_MODULE_UNLOADED && !strcmp(g_end_key, "session"));
+        CHECK(bbf_adm_reservation_state(h, idu) == BBF_ADM_RES_ENDED && bbf_adm_release_id(h, idu) == BBF_E_NOT_FOUND);
+        CHECK(bbf_adm_set_end_listener(h, NULL, NULL) == BBF_OK);
+    }
+    /* argument checks of the RA02 fields */
+    q = req("model", 100); q.retain_module = "bb.test.heavy"; q.retain_key = "s"; q.retain_mib = 200;
+    CHECK(bbf_adm_reserve(h, "bb.test.heavy", &q, &t, &why, &e) == BBF_E_ARG && !t);   /* resident > peak */
+    CHECK(bbf_adm_release_id(h, 0) == BBF_E_ARG && bbf_adm_reservation_state(h, 0) == BBF_E_ARG);
 
     /* 11. signed threading parse (pkg binding_json "threading") */
     {

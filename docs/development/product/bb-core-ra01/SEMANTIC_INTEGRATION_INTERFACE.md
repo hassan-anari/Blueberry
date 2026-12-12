@@ -1,76 +1,77 @@
-# BB-CORE-RA01 → PH06-SEM-ACT01: Shared Resource Admission integration interface (RA-3 … RA-5)
+# BB-CORE-RA01/RA02 → PH06-SEM-ACT03: final Semantic adapter contract (RA-3 … RA-5)
 
-Status: **published for independent implementation.** Owner of the mechanism: BB-CORE-RA01 (A-CORE, host/job layer
-only). Owner of RA-3 … RA-5: PH06-SEM-ACT01. Binding policy: PR #31 comment 7655409679, Issue #105 comment 7655376728,
-`docs/development/product/bb-product-int05/RESOURCE_ADMISSION_HANDOFF.md` §2.
+Status: **final (RA02)**. Owner of the mechanism: BB-CORE-RA01/RA02 (A-CORE, host/job layer only). Owner of RA-3 … RA-5
+and of the adapter: PH06-SEM-ACT0x (#134). PM decisions applied: **D1** `bb.subtitle` owns the retained Semantic
+account (Option A); **D2** ACT-side optional admitted-submit adapter; **D3** narrow lifecycle notification plus
+explicit per-session reconciliation, no periodic OS probing. Coordination thread: PR #133 comment 7662143366.
 
-This is the whole surface the Semantic activation work needs. It is **internal** (not public ABI, no change to
-`include/bbf/`, Native 1.7.0 unchanged): product code includes `src/core/bbf_admission.h` as
-`"../core/bbf_admission.h"` from `src/ui/` (same pattern as `bbf_jcs.h`). Modules cannot call it through the native
-ABI; the Semantic component (`engines/semantic`) keeps its own `min_available_mib` / `min_total_mib` check unchanged as
-the last line of defence.
+The interface is internal (`src/core/bbf_admission.h`, included as `"../core/bbf_admission.h"`): no public ABI,
+no Native 1.7.0 change, no module-side service, no new public status. The Semantic component's own
+`min_available_mib` 2048 / `min_total_mib` 7168 check stays the final defence, unchanged.
 
-## 1. Calls
+## 1. Values
 
-```c
-#include "../core/bbf_admission.h"
+| Field | Value | Owner |
+|---|---|---|
+| reserve `module_id` (job owner) | `"bb.subtitle"` — the job is a host job of the module that hosts the `bbsem_ctx`, so the host keeps it loaded while the job runs (unload waits/cancels it) | D1 |
+| `klass` | `"model"` | ACT |
+| `mem_mib` (peak transient) | `1564` (CI M1, measured). M4 1 752.0 MiB is calculated: never passed or shown as measured | ACT |
+| `retain_mib` (resident session) | ACT's resident figure, ≤ `mem_mib`; `0` = use `mem_mib` (conservative). The recorded loaded-session figure is 660.2 MiB (J-MODEL HANDOFF); choosing it is ACT's decision | ACT |
+| `retain_module` / `retain_key` | `"bb.subtitle"` / `"semantic.session"` | D1 |
+| `refusal_title` | `"sem.job.fp32"` (Job Center row `adm.refused.memory` / `adm.refused.unknown`, EN/FA from RA01) | ACT |
+| ACT `reservation` (uint64) | `bbf_adm_ticket_id(ticket)` — never 0, never reused | adapter |
 
-/* 1) reserve BEFORE any heavy step (runtime plugin acquire, model read/map/hash, ORT session) */
-bbf_adm_request rq;
-memset(&rq, 0, sizeof rq);
-rq.abi = 1; rq.size = (uint32_t)sizeof rq;
-rq.klass         = "model";                 /* diagnostics label */
-rq.mem_mib       = <Semantic's own estimate>;   /* RA-3 decides: handoff names CI M1 1 564.0 MiB measured;
-                                               * M4 1 752.0 MiB is CALCULATED and must not be presented as measured */
-rq.uses_gpu      = 0;
-rq.retain_module = "<module that owns the bbsem_ctx>";   /* e.g. the Subtitle module id the call site uses */
-rq.retain_key    = "semantic.session";      /* one key per session the component keeps */
-rq.refusal_title = "<Job Center title / i18n key of the load job>";
-bbf_adm_ticket *tk = NULL; int why = 0; bbf_error e;
-int rc = bbf_adm_reserve(host, "<owner module id>", &rq, &tk, &why, &e);
-if (rc != BBF_OK) {
-    /* why: BBF_ADM_REFUSED_MEMORY (rc BBF_E_BUSY) | BBF_ADM_REFUSED_MEMORY_UNKNOWN (BBF_E_UNAVAILABLE, fail closed)
-     *      | BBF_ADM_REFUSED_STATE (BBF_E_STATE, shutting down).
-     * Nothing was reserved, nothing loaded. A Job Center row (stage "adm.refused.memory" / "adm.refused.unknown") was
-     * written when refusal_title was set. Show Insufficient Resources and offer Rules (existing policy);
-     * never substitute silently for an explicit FP32 request. */
-}
+## 2. Lifecycle (exact order)
 
-/* 2) bind it to the Job Center job that performs the first-use load (bbsem_ctx_load_model_services) */
-bbf_job *j = bbf_host_submit_admitted(host, &tk, title, load_fn, arg, &e);   /* tk consumed in every case */
+All of 1–3 run on the **main thread inside `bbsem_act_request`, before any heavy step and before the job exists**.
+Admission inside an already-submitted job is not allowed (that job would run unaccounted while it waits).
 
-/* 3) when the component releases its session (disable, memory pressure, bbsem_ctx_unload_if_idle /
- *    bbsem_ctx_cancel_and_unload, shutdown path that does not unload the module) */
-bbf_adm_retain_release(host, "<retain_module>", "semantic.session");
-```
+1. **admit** → `bbf_adm_reserve(host, "bb.subtitle", &rq, &ticket, &why, &err)`.
+   Refused (`BBF_E_BUSY` memory / `BBF_E_UNAVAILABLE` figure unreadable / `BBF_E_STATE` shutdown): nothing reserved, nothing
+   loaded, no job → `INSUFFICIENT_RESOURCES` with the message; Rules offered under existing policy, never substituted.
+   Admitted: the adapter keeps the one pending `ticket`, `*reservation = bbf_adm_ticket_id(ticket)`.
+2. **prepare** (backend, main thread: make `bb.subtitle` available). Failure → `release(reservation)` (step 6 drops
+   the unsubmitted ticket).
+3. **submit** (new optional `bbsem_act_config.submit`, D2) → `bbf_host_submit_admitted(host, &ticket, "sem.job.fp32",
+   fn, arg, &err)`. The ticket is consumed in every case: on `NULL` (module not loaded/unloading/quarantined, queue full)
+   it is already released — the adapter forgets it, ACT reports the error. Hook absent → today's `bbf_job_submit`
+   (no admission; component check only).
+4. **job** (worker): `load` → `run` → retention policy. The reservation counts in full while the job is queued or
+   running.
+5. **DONE** (RA owned): failed or cancelled load → released; ACT's later `release` is a no-op (`BBF_E_NOT_FOUND`).
+   `BBF_OK` with the session still loaded → it becomes the retained account (`bb.subtitle`, `semantic.session`,
+   `retain_mib`), state `BBF_ADM_RES_RETAINED`.
+6. **release(reservation)** — every session end ACT decides (retention expiry `tick`, memory pressure, opt-out,
+   removal, shutdown, and a release **inside the job before DONE**, e.g. `retain_ms == 0`):
+   - pending unsubmitted ticket with that id → `bbf_adm_ticket_drop(ticket)`;
+   - otherwise `bbf_adm_release_id(host, reservation)`: in flight → marked, DONE releases it and **never** creates a
+     retained account; retained → ended now; already ended → `BBF_E_NOT_FOUND` (no-op). A second call never
+     releases twice (`BBF_E_STATE` / `BBF_E_NOT_FOUND`).
+7. **unload of `bb.subtitle` by the host** (D3): the module's destroy ends the session; RA ends the retained account
+   and calls the listener registered with `bbf_adm_set_end_listener(host, fn, user)` — `fn(user, "bb.subtitle",
+   "semantic.session", reservation, BBF_ADM_END_MODULE_UNLOADED)` on the main thread, no lock held. The adapter then
+   runs `bbsem_act_refresh` / its after-release path so the controller does not stay Ready. Reconciliation without
+   the listener: `bbf_adm_reservation_state(host, reservation)` (`ENDED` / `RESERVED` / `IN_FLIGHT` / `RETAINED`) —
+   a list walk under the admission mutex, no OS query; call it only when ACT reads its state, never on a timer.
+8. **host shutdown**: all accounts end, the listener is not called (the host is going away); `bbsem_act_free` runs
+   its own release (step 6 answers `BBF_E_NOT_FOUND`, harmless).
 
-Read-only helpers: `bbf_adm_stats_get(host, probe, &stats)` (in-flight / pending / retained MiB, counters, last OS
-figure; `probe = 1` reads the OS now), `bbf_adm_retained_mib()`, `bbf_adm_module_slots()`.
-Deterministic tests: `bbf_adm__set_memory_probe(fn, user)` replaces the OS query; `bbf_adm__set_module_limit()`.
+RA-5 startup proof: `bbf_adm_stats_get(host, 0, &s)` after launch and restore → `s.probes == 0 &&
+s.inflight_tickets == 0 && s.retained_sessions == 0` (RA side already asserted in `test_app_compose`).
 
-## 2. Guarantees the mechanism gives RA-3 … RA-5
+## 3. Accounting the adapter can rely on (RA02)
 
-| Concern | Behaviour |
-|---|---|
-| Atomicity | probe + decision + reservation under one admission mutex: two concurrent first-use loads (Semantic + ASR transcription + Director open) cannot both pass on the same free memory |
-| Combined memory | admits when `os_available − pending ≥ need`; pending = in-flight estimates not yet visible in the OS figure (epoch baseline; ADMISSION_MODEL.md §2) |
-| Release | the ticket is released at the job's DONE for **every** result (OK, error, cancelled queued or running, dropped at pool shutdown), on submit failure (not loaded, unloading, quarantined, queue full) and by `bbf_adm_ticket_drop` for an unused ticket |
-| Retained session | `retain_module` + `retain_key`: an OK completion moves the estimate to a retained account (not "all released"); a failed/cancelled load leaves none. Ended by `bbf_adm_retain_release`, by the unload of `retain_module`, and at host shutdown. A later request on the same key needs only `max(0, estimate − retained)` (the resident session is already outside the OS figure) |
-| Concurrency | the job takes a running slot of its owner module (and of each `also_modules[]`); the limit is the module's signed `threading.max_concurrent_jobs`. At the limit the job stays QUEUED (cancellable), never refused. The component's own limit 2 (T16) is unchanged |
-| Startup | creating the host/app and restoring a workspace reserves nothing and reads no OS figure (`test_admission` §1, `test_app_compose`) — RA-5 can assert `stats.probes == 0 && stats.inflight_tickets == 0 && stats.retained_sessions == 0` before the first explicit request |
-| Idle timeout | none. Retention ends only by the calls above (owner decision on any timeout is open) |
-| GPU | `uses_gpu` is a recorded flag only; no GPU memory is accounted or claimed |
+- `os_available − Σ in-flight mem_mib ≥ mem_mib`; every in-flight reservation in full, never merged by session key;
+  no OS drop credited to admitted work. A refusal while another heavy job runs may be **temporary**: it means "not
+  now", not an exact attribution of memory.
+- Retained accounts are one per (module, key), at `retain_mib`, not subtracted from the OS figure again (resident).
+- Records are allocated at reserve time; finishing or retaining cannot fail or drop accounting.
+- No idle timeout, no background sampler, no GPU memory claim.
 
-## 3. What stays with PH06-SEM-ACT01
+## 4. Files (coordinate before editing)
 
-RA-3 call-site wiring in Subtitle Studio / Media, the Semantic estimate and its evidence wording, RA-4 release policy
-(disable / shutdown / memory pressure through the existing `bbsem_ctx_*` and `bbf_host_unload_if_idle`), RA-5 startup
-proof, activation gate, module-state UI (Not Installed / Installed–Inactive / Loading / Ready / Processing /
-Insufficient Resources / Error) and its EN/FA copy. The Job Center already renders `adm.refused.memory` /
-`adm.refused.unknown` rows in EN and FA (`assets/i18n`).
-
-## 4. Overlapping files (coordinate before editing)
-
-`src/core/bbf_admission.{h,c}`, `src/core/bbf_jobs_internal.h`, `src/core/bbf_host.c`, `src/core/bbf_jobs.c`,
-`src/ui/bb_shell_jobs.c` (refusal line), `assets/i18n/{en,fa}.json` (keys `adm.refused.*`). RA-3 needs **no** change to
-these; request any interface change on the RA01 Draft PR instead of editing them in parallel.
+RA owned, not edited by ACT: `src/core/bbf_admission.{h,c}`, `src/core/bbf_jobs_internal.h`, `src/core/bbf_jobs.c`,
+`src/core/bbf_host.c`, `src/ui/bb_shell_jobs.c`, `assets/i18n/{en,fa}.json` (`adm.refused.*`).
+ACT owned: `engines/semantic/activation/*` (move `admit` out of the job to the request path, add the optional
+`submit` hook, make `release` idempotent as above, register the listener), the host adapter that fills the hooks,
+RA-5 assertions.

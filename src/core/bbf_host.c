@@ -173,6 +173,7 @@ void bbf_host_free(bbf_host *h) {
     bbf_error e;
     if (!h) return;
     BBF_ASSERT_MAIN_THREAD();
+    bbf_adm_set_end_listener(h, NULL, NULL);   /* RA02: shutdown ends retained accounts without lifecycle notifications */
     /* unload in dependency order: modules nobody depends on first */
     while (progress) {
         progress = 0;

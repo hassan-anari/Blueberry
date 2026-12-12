@@ -1,6 +1,6 @@
 # BB-CORE-RA01 — Shared Resource Admission: accounting model, estimates and boundaries
 
-Implements RA-1 (shared heavy-job admission and release accounting) and RA-2 (enforced per-module
+Implements (RA01, corrected by RA02) RA-1 (shared heavy-job admission and release accounting) and RA-2 (enforced per-module
 `threading.max_concurrent_jobs`) of `docs/development/product/bb-product-int05/RESOURCE_ADMISSION_HANDOFF.md`, inside the
 existing host (`bbf_host_submit`, module lifecycle) and job pool (`bbf_jobs`, Job Center). No scheduler, resource
 daemon, timer, background sampler or public ABI change. Interface: `src/core/bbf_admission.h`; integration handoff for
@@ -21,35 +21,43 @@ RA-3 … RA-5: `SEMANTIC_INTEGRATION_INTERFACE.md`.
 Lock order: host mutex → pool mutex → admission mutex. The admission mutex is never held while calling the pool or
 the host (the refusal row is written after unlocking).
 
-## 2. Memory accounting (RA-1)
+## 2. Memory accounting (RA-1) — conservative since RA02
 
 ```
-admit  <=>  os_available − pending  ≥  need
-pending  = inflight − realised
-realised = clamp(baseline − os_available, 0, inflight)
+admit  <=>  os_available − inflight  ≥  mem_mib
+inflight = Σ mem_mib of every heavy reservation not yet DONE (reserved, queued or running), each in full
 ```
 
-* **inflight**: estimates of heavy tickets not yet DONE. Tickets that share a retained-session key count once, at their
-  largest effective estimate (they share one session: seven queued transcriptions reuse one ASR model).
-* **baseline**: the OS figure when the in-flight heavy set became non-empty (epoch start). Every reservation that leaves
-  the set lowers it by that reservation's full share, so the remaining reservations are never treated as more realised
-  than they can be — whether the departed job freed its memory or left it resident (retained). The epoch ends when the
-  set is empty.
-* **need**: the request's estimate, minus a retained session of the same (module, key) it reuses, minus what an
-  in-flight ticket of the same key already reserved.
-* **retained**: sessions that outlive their job are accounted (stats, diagnostics) but **not** subtracted from
-  `os_available` again: they are resident, the OS figure already holds them. This is the "no double counting" rule
-  for OS consumption vs. reservations, in both directions:
-  - memory a running heavy job already allocated is in the OS figure and is removed from `pending` via `realised`;
-  - memory a heavy job has reserved but not yet allocated stays in `pending` until the OS figure shows it.
-* **Conservative choices**: estimates are the largest recorded figures, rounded up, "MB" read as MiB (§4); a departure
-  lowers the baseline by its full estimate; an unreadable OS figure refuses heavy work (fail closed). Known limit
-  (documented, not hidden): memory another process allocates during an epoch also lowers `os_available`; `realised`
-  may attribute up to that much of it to our in-flight work. The component's own last-line checks (Semantic
-  `min_available_mib`/`min_total_mib`) still run at load and are unchanged.
-* **No floor is invented** (0 MiB headroom); no idle timeout; no GPU memory accounting (`uses_gpu` is recorded only).
+* **No attribution of OS changes (RA02 A).** RA01 credited a drop of the OS figure since the first reservation to the
+  admitted work ("realised"). That cannot be justified: nothing in the process can tell an admitted job's allocation
+  from another process's. Counterexample (now `test_admission` §5a): 4000 MiB available, A reserves 3000 (not yet
+  allocated), an unrelated process takes 1500 → 2500 available; RA01 credited the 1500 to A (pending 1500) and admitted
+  a second 1000 MiB request (2500 − 1500 ≥ 1000). RA02 counts A in full: 2500 − 3000 < 1000 → refused. No job-attributed
+  allocation evidence exists in the product today, so no credit is given at all.
+* **Documented temporary conservative refusal.** While an admitted job runs, whatever part of its estimate it has
+  already allocated is visible both in `os_available` and in `inflight`. A further heavy request can therefore be
+  refused although it would fit; the refusal ends when that job is DONE. The message says "reserved by admitted work
+  still in flight … (counted in full until it finishes)": a truthful "not now", never a claim of exact attribution.
+* **No merging of in-flight work.** Two in-flight reservations never share an estimate, even with the same session key
+  (`test_admission` §5c): independent concurrent work cannot be hidden. Queued transcriptions therefore each reserve
+  their 268 MiB while queued.
+* **Retained sessions** are distinct from peak transients: `mem_mib` is the peak of the work, `retain_mib` (≤ `mem_mib`,
+  `0` = `mem_mib`) what stays resident. An OK completion with a session key becomes the **single** retained account of
+  (module, key) — reuse of a session keeps one account (latest reservation id). Retained memory is resident, inside the
+  OS figure already, so it is accounted (stats, diag) and not subtracted again. Completion therefore never reads as
+  "all released".
+* **Session released before DONE.** `bbf_adm_release_id` on an in-flight reservation marks it; DONE then releases it
+  and never recreates a retained account (`test_admission` §10).
+* **No silent loss.** Every record (ticket, its running-slot references, the retained account it may become) is
+  allocated at reserve time; DONE and retention never allocate, so no table can be full and drop an account. A slot
+  that cannot be allocated refuses the reservation (`BBF_E_INTERNAL`).
+* **Fail closed / no inventions.** Unreadable OS figure → `BBF_E_UNAVAILABLE`; no floor (0 MiB), no idle timeout, no GPU
+  memory accounting (`uses_gpu` recorded only). Component last-line checks (Semantic 2048 / 7168) unchanged.
 * **Refusal** is a status, never a queue or a substitute: `BBF_E_BUSY` (memory), `BBF_E_UNAVAILABLE` (figure unknown),
   domain `admission`, message with the figures; with `refusal_title` a terminal Job Center row is added.
+* **Lifecycle (D-3).** `bbf_adm_set_end_listener` is told when a module unload ends a retained account (main thread, no
+  lock held; not at shutdown, not for the owner's own releases); `bbf_adm_reservation_state` reconciles one
+  reservation on demand. Neither queries the OS.
 
 ## 3. Concurrency (RA-2)
 
@@ -84,7 +92,8 @@ trackers. These paths make no OS query.
 | submit refused: not loaded / unloading / quarantined | ticket dropped inside `bbf_host_submit_admitted` | §8 |
 | queue full / pool stopping | ticket dropped when `bbf_job__submit_hooked` returns NULL | §8 |
 | caller error before submit (e.g. engine require failed) | `bbf_adm_ticket_drop` | Media call site |
-| retained session ends | `bbf_adm_retain_release`, module unload, host shutdown | §10, §13 |
+| retained session ends | `bbf_adm_release_id`, `bbf_adm_retain_release`, module unload (listener), host shutdown | §10, §13 |
+| session released before DONE | `bbf_adm_release_id` marks the in-flight reservation; DONE releases, never retains | §10 |
 | shutdown with jobs left in the pool | tickets keep the admission object alive; `bbf_jobs_free` finishes them | §13 + sanitizer run |
 
 ## 6. Startup

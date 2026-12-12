@@ -10,7 +10,12 @@
  *  N06 restart recovery: the saved route restores the exact module + item (Director with or without a scene)
  *  N07 brand / workspace switch: scoped history (entity params and ?cnt) is dropped; an item read under the new scope is
  *      stated as another brand's, not substituted
- *  N08 module availability: each module route's state matches this configuration; the content resolver's states */
+ *  N08 module availability: each module route's state matches this configuration; the content resolver's states
+ *  N09 (BB-PRODUCT-I02, QA01-F1) Subtitle Studio / Export tabs under ?cnt: a deleted, unknown or other-brand origin stops
+ *      the page on every tab (nothing of any project is opened or shown under it); a live origin and the standalone
+ *      route are unchanged; the SUB-02 route with ?cnt survives a restart. The engine-backed F1 cases (clean and dirty
+ *      project of another item on the Studio and Export tabs, restart reopen / refusal, Back to content) run on the
+ *      accepted engines in test_ui_product_live (L06, Windows CI) */
 #include "bb_ui_testkit.h"
 #include "bb_content.h"
 #include "bb_nav.h"
@@ -257,6 +262,52 @@ int main(void) {
         }
     }
     printf("I01-N04 done\n");
+
+    /* ---- N09 (I02 F1) Subtitle Studio / Export tabs: a non-live origin stops the page; live and standalone unchanged */
+    if (sub_in) {
+        static const char *const tabs[2] = { "subtitles/%s?cnt=%s", "subtitles/%s/export?cnt=%s" };
+        const char *bad[3], *why[3];
+        const char *proj = "5d0c1a2b-3c4d-4e5f-8a6b-7c8d9e0f1a2b";   /* names no stored project */
+        int t, b;
+        bad[0] = z; why[0] = "nav.ctx.deleted";
+        bad[1] = w; why[1] = "nav.ctx.other_scope";
+        bad[2] = "0b8c6f8e-2d1c-4a7e-9a8f-1c2d3e4f5a6b"; why[2] = "nav.ctx.not_found";
+        for (t = 0; t < 2; t++) {
+            for (b = 0; b < 3; b++) {
+                snprintf(path, sizeof path, tabs[t], proj, bad[b]);
+                go(sh, &st, path);
+                CHECK(!strcmp(cur_id(&st), t ? "SUB-04" : "SUB-02"));
+                CHECK(!strcmp(cur(&st)->cnt, bad[b]));
+                CHECK(tree_has(sh, bb_t(sh, why[b])));                     /* the item is stated */
+                CHECK(!tree_has(sh, bb_t(sh, "ss.nohost.title")));         /* and the page stops there (every tab) */
+                CHECK(!tree_has(sh, "Newest item on the board"));
+                CHECK(!tree_has(sh, "Other brand item"));
+            }
+            snprintf(path, sizeof path, tabs[t], proj, x);                /* a live origin: the module's own state follows */
+            go(sh, &st, path);
+            CHECK(tree_has(sh, "Chalus road tea houses"));
+            CHECK(tree_has(sh, bb_t(sh, "ss.nohost.title")));
+            if (!t) snap("SUB-02_for_item");
+        }
+        snprintf(path, sizeof path, "subtitles/%s/export?cnt=%s", proj, z);
+        go(sh, &st, path);
+        snap("SUB-04_deleted_item");
+        snprintf(path, sizeof path, "subtitles/%s", proj);               /* standalone (no ?cnt): unchanged */
+        go(sh, &st, path);
+        CHECK(tree_has(sh, bb_t(sh, "ss.nohost.title")));
+        CHECK(!tree_has(sh, bb_t(sh, "nav.ctx.for")));
+        {   bb_router r2;                                                   /* restart: the Studio route keeps its item */
+            snprintf(path, sizeof path, "subtitles/%s?cnt=%s", proj, x);
+            go(sh, &st, path);
+            CHECK(bb_router_save(&st.router, saved, sizeof saved) > 0);
+            bb_router_init(&r2, BBF_LOCALE_EN);
+            CHECK_EQ_INT(bb_router_restore(&r2, saved, &e), BBF_OK);
+            CHECK(!strcmp(bb_router_id(bb_router_current(&r2)->index), "SUB-02"));
+            CHECK(!strcmp(bb_router_current(&r2)->cnt, x));
+            CHECK(!strcmp(bb_router_current(&r2)->val[0], proj));
+        }
+    }
+    printf("I02-N09 done\n");
 
     /* ---- N05 router: only ?cnt=<canonical uuid> */
     {

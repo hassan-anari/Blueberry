@@ -12,6 +12,17 @@ name: product-i01-integrated
 #            content / Planning suites, blueberry.exe smoke, and a runnable engineering build artifact (exe + licences +
 #            SHA256SUMS) separate from the evidence artifact. The accepted engine kits are NOT repackaged: they are the
 #            existing accepted identities installed through each module's engineering-kit action.
+#   live-kits + windows-x64 (BB-PRODUCT-I02, closes QA01-R1): the integrated paths on the ACCEPTED engines. The kits are
+#            the existing accepted identities recovered and verified by the existing mechanisms, never rebuilt or
+#            reissued: bb.director 0.8.2 + packs 1.0.1 = the designated combined bytes of run 48769611455 (CANON_SUMS, as
+#            phase05-director-studio reuses them); bb.subtitle 1.1.0 + bb.tpl.core 1.0.0 + font.base 1.0.0 = preservation
+#            artifact 16431312166 / inner 16424446582 (as phase06-subtitle-studio); runtime.ffmpeg-min 8.1.4-bb.4 +
+#            module.media 1.1.1 + module.asr 1.1.0 = preservation bundle inner 16423014801 / 16425675775
+#            (recover_from_bundle.py, as phase06-ma-i01). test_ui_product_live then drives the shipped shell on the real
+#            package manager / host / jobs / storage: PLAN-04 -> Director exact UUID, scene creation bound to the item,
+#            refusal of another item's scene, Media import into the item, refusal for deleted / other-brand / unknown
+#            targets, Subtitle project filtering + the QA01-F1 cases on real persisted projects, Back to the exact item;
+#            every case checks the stored records (content_id bindings, scene / asset / project documents).
 # No issuance, signing, secrets, providers, server or deployment.
 on:
   workflow_dispatch:
@@ -24,10 +35,31 @@ concurrency:
 
 permissions:
   contents: read
+  actions: read   # I02: the accepted kits (preservation artifacts by id; Director's designated bytes by run id)
 
 env:
   PYTHONIOENCODING: utf-8
   PROD_TRUST_SUITES: "^(test_pkg_production|test_pkg_f04_artifacts|test_pkg_production_cr002|qa_packages|qa_pkg_isolation)$"
+  # I02 accepted identities (copied from phase05-director-studio / phase06-subtitle-studio; never changed here)
+  DIR_VERSION: "0.8.2"
+  DIR_CANON_RUN_ID: "48769611455"
+  DIR_CANON_SOURCE: "66431dfd444af7cd5d934b656990172f635d20de"
+  DIR_CANON_SUMS: "e2aec9903598e11a9b5a60f22cd11fb32e9c0b4bf63c73b4d54184d4fc4a9485 bb.director-0.8.2.zip;53c2c2ddf5b15fec7ce1221537f952c61fe244904bcc84fd301e4af4ca9c30db bb.director-0.8.2.manifest.json;60ae59979b3285fda9e2a3de25bf93865344402c0fc0307e3fab36d5763fe670 bb.director-0.8.2.manifest.json.sig"
+  DIR_PACK_SUMS: "37ef1d9c0dfdf04ff25a0de96f523f3b9dba14e864dc00550f2cc40a7473f12c bb.assets.interior-1.0.1.zip;10c10a91168b69f717a17d77482f922af2b1b1112e116c1f791005ad4fb7640a bb.assets.interior-1.0.1.manifest.json;ba0cf722554c133dcc1599e20568243800423091a439c1a0f724aef1b9025693 bb.assets.interior-1.0.1.manifest.json.sig;8f97d808b2f63b9c68c9900f95ec55cd9fa855cc238b8889badfa7a9a5543e4f bb.materials.core-1.0.1.zip;796add12ca0a6136a53bc60af8a36d5a20a8df3bc172151f3c135ba33b5ba0fa bb.materials.core-1.0.1.manifest.json;fb9d6d55229390251f374c9dcd086104114b9049f1039e962e183bf1da1d0ca7 bb.materials.core-1.0.1.manifest.json.sig"
+  SS_PRES_RUN: "48600409408"
+  SS_PRES_ARTIFACT: "16431312166"
+  SS_PRES_HEAD: c257f3d444f319834a3262c987a7fc39c9bcf7ee
+  SS_PRES_ZIP_SHA256: cd1ee04618079d36ed25449bae5f52791b0e49cec093cd10c8894984b84be5c8
+  SS_PRES_INNER_CANON: phase06-subtitle-windows-x64-1.artifact-16424446582.zip
+  SS_CANON_ZIP_SHA256: d92e35132517f2d31dd26b2baf16fdc92912eb5e7550705433d9ea99815622f2
+  SS_ENGINE_ZIP_SHA256: ac5dd6362a06e67d1817166875076365976fe56e05cfaaf6e01e03bb2fe710c9
+  SS_ENGINE_MANIFEST_SHA256: d30b47065721ad31a2bf21c74aa9eb5aea2961966918a2f2ecd566229440317b
+  SS_ENGINE_DLL_SHA256: 05a79857dc848f5dd7af2358e50ebe8d98da14d1cec2ede52e772692ebc3afc3
+  SS_TPL_ZIP_SHA256: e34e7d08c07fb177e8ade83a1ed1ca55b8c1879d64eb1016a4407e39c3995fc4
+  SS_TPL_MANIFEST_SHA256: e3a06a25001244317918fef3344483004ac248ba2c92d48fdd878f2cf204fcc3
+  SS_FONT_ZIP_SHA256: 6a8db242ca1a9163263ace6a044e36a44bef5c949b41e825391012696b2faa61
+  SS_FONT_MANIFEST_SHA256: 0993ecd5567fa1cab7ec78bba1690c9bad04d50473466776f3652acd547c9ff3
+  SS_TEST_KEY_ID: test-bb-subtitle-ci
 
 jobs:
   linux:
@@ -64,6 +96,10 @@ jobs:
             echo "::endgroup::"
           done
           grep -h "I01 configuration" -r build-*/Testing/Temporary/LastTest.log | tee ev/configurations.txt
+      - name: "I02: test_ui_product_live compiles in the integrated configuration (run on Windows with the kits)"
+        run: |
+          set -eo pipefail
+          cmake --build build-integrated --target test_ui_product_live -j4 > ev/build_live_linux.txt 2>&1 || { tail -50 ev/build_live_linux.txt; exit 1; }
       - name: I01 sources warning-free (integrated configuration)
         run: |
           set -eo pipefail
@@ -84,8 +120,87 @@ jobs:
           path: ev/
           retention-days: 30
 
+  live-kits:
+    name: "I02 accepted kits (Director designated bytes run 48769611455; Subtitle preservation 16431312166; verified, never rebuilt)"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+      - name: "Director: the designated combined bytes (as phase05-director-studio reuses them)"
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
+        with:
+          name: director-combined-packages-${{ env.DIR_VERSION }}
+          path: kits/director
+          run-id: ${{ env.DIR_CANON_RUN_ID }}
+          github-token: ${{ github.token }}
+      - name: "Director: canonical engine + packs 1.0.1 identities"
+        run: |
+          set -euo pipefail
+          mkdir -p kit-ev
+          { echo "$DIR_CANON_SUMS" | tr ';' '\n' | sed 's/ /  /'; echo "$DIR_PACK_SUMS" | tr ';' '\n' | sed 's/ /  /'; } > kit-ev/director_expected.txt
+          (cd kits/director && sha256sum -c ../../kit-ev/director_expected.txt && sha256sum -c SHA256SUMS.txt) | tee kit-ev/director_identity.txt
+          grep -q "\"source_sha\": \"$DIR_CANON_SOURCE\"" kits/director/bb.director-$DIR_VERSION.manifest.json
+          python3 -c "import json,sys;m=json.load(open('kits/director/bb.director-$DIR_VERSION.manifest.json',encoding='utf-8'));k=json.load(open('kits/director/packages.json',encoding='utf-8'));print('bb.director', m['version'], m['capabilities'], 'kit rows', [(r['id'], r['version']) for r in k['packages']]);sys.exit(0 if m['capabilities']==['director@1','director_view@1'] and k.get('test_key_id') else 1)" | tee -a kit-ev/director_identity.txt
+      - name: "Subtitle: preservation artifact 16431312166 (outer + inner digests) and the accepted package / DLL identities"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          H=(-H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" -H "X-GitHub-Api-Version: 2022-11-28")
+          curl -fsSL "${H[@]}" "https://api.github.com/repos/${{ github.repository }}/actions/artifacts/$SS_PRES_ARTIFACT" > kit-ev/subtitle_artifact_meta.json
+          python3 - <<'EOF'
+          import json, os, sys
+          m = json.load(open("kit-ev/subtitle_artifact_meta.json"))
+          ok = (m["workflow_run"]["id"] == int(os.environ["SS_PRES_RUN"]) and m["workflow_run"]["head_sha"] == os.environ["SS_PRES_HEAD"]
+                and not m["expired"] and m["digest"] == "sha256:" + os.environ["SS_PRES_ZIP_SHA256"])
+          print("preservation artifact run=%s head=%s expired=%s expires_at=%s digest=%s -> %s" % (m["workflow_run"]["id"], m["workflow_run"]["head_sha"], m["expired"], m["expires_at"], m["digest"], "OK" if ok else "MISMATCH"))
+          sys.exit(0 if ok else 1)
+          EOF
+          curl -fsSL "${H[@]}" -o pres.zip "https://api.github.com/repos/${{ github.repository }}/actions/artifacts/$SS_PRES_ARTIFACT/zip"
+          echo "$SS_PRES_ZIP_SHA256  pres.zip" | sha256sum -c - | tee kit-ev/subtitle_identity.txt
+          mkdir -p pres && unzip -q pres.zip -d pres
+          echo "$SS_CANON_ZIP_SHA256  pres/$SS_PRES_INNER_CANON" | sha256sum -c - | tee -a kit-ev/subtitle_identity.txt
+          (cd pres && sha256sum -c SHA256SUMS.txt) | tee -a kit-ev/subtitle_identity.txt
+          mkdir -p canon && unzip -q "pres/$SS_PRES_INNER_CANON" -d canon
+          P=canon/dist/packages
+          {
+            echo "$SS_ENGINE_ZIP_SHA256  $P/bb.subtitle-1.1.0.zip"
+            echo "$SS_ENGINE_MANIFEST_SHA256  $P/bb.subtitle-1.1.0.manifest.json"
+            echo "$SS_TPL_ZIP_SHA256  $P/bb.tpl.core-1.0.0.zip"
+            echo "$SS_TPL_MANIFEST_SHA256  $P/bb.tpl.core-1.0.0.manifest.json"
+            echo "$SS_FONT_ZIP_SHA256  $P/font.base-1.0.0.zip"
+            echo "$SS_FONT_MANIFEST_SHA256  $P/font.base-1.0.0.manifest.json"
+          } | sha256sum -c - | tee -a kit-ev/subtitle_identity.txt
+          dll=$(unzip -p $P/bb.subtitle-1.1.0.zip bb_subtitle.dll | sha256sum | cut -d' ' -f1)
+          echo "bb_subtitle.dll $dll expected $SS_ENGINE_DLL_SHA256" | tee -a kit-ev/subtitle_identity.txt
+          test "$dll" = "$SS_ENGINE_DLL_SHA256"
+          python3 -c "import json,sys;k=json.load(open('canon/evidence/test_key.json'));print('test_key',k['key_id']);sys.exit(0 if k['key_id']==sys.argv[1] else 1)" "$SS_TEST_KEY_ID" | tee -a kit-ev/subtitle_identity.txt
+      - name: "Subtitle kit = canonical packages + TEST key + samples (make_kit_samples.py, hash-pinned contract toolchain)"
+        run: |
+          set -euo pipefail
+          python3 -m venv .venv
+          .venv/bin/pip install -q --disable-pip-version-check --no-deps --require-hashes --only-binary=:all: -r tools/contracts/requirements.txt
+          mkdir -p kits/subtitle/packages
+          cp canon/dist/packages/* kits/subtitle/packages/
+          cp canon/evidence/test_key.json kits/subtitle/
+          .venv/bin/python tests/subtitle_studio/make_kit_samples.py kits/subtitle/samples
+          (cd kits && find . -type f | sort | xargs sha256sum) | tee kit-ev/kits_sha256.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        with:
+          name: product-i02-live-kits-${{ github.run_attempt }}
+          path: kits/
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: product-i02-live-kits-evidence-${{ github.run_attempt }}
+          path: kit-ev/
+          retention-days: 30
+
   windows-x64:
     name: Windows x64 - integrated configuration (engineering build, navigation suite, smoke)
+    needs: live-kits
     runs-on: windows-2025
     timeout-minutes: 120
     defaults:
@@ -109,6 +224,9 @@ jobs:
           msystem: UCRT64
           release: true
           update: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065   # v5.6.0 (same pin as phase06-ma-i01)
+        with:
+          python-version: "3.12"
       - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
         with:
           path: msys2-pkg-cache
@@ -154,6 +272,44 @@ jobs:
           cat evidence/smoke_gui.txt; echo "gui_exit=$rc" | tee -a evidence/smoke_gui.txt
           test $rc = 0
           objdump -p $S/blueberry.exe | grep "DLL Name" | tee evidence/imports.txt
+      - name: "I02: issued runtime.ffmpeg-min 8.1.4-bb.4 + module.media 1.1.1 (16423014801) and module.asr 1.1.0 (16425675775) from the verified preservation bundle (as phase06-ma-i01), never rebuilt"
+        id: live_media
+        continue-on-error: true
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python integrations/media_asr/recovery/recover_from_bundle.py --cache dur_bundle.zip --artifact 16423014801=issued/media --artifact 16425675775=issued/asr --record evidence/live_media_recovery.txt 2>&1 | Tee-Object evidence\live_media_recovery_log.txt
+          if ($LASTEXITCODE -ne 0) { throw "bundle recovery failed (digest mismatch, missing inner artifact or expired bundle; renew per DUR-2 #97, never rebuild)" }
+          Remove-Item dur_bundle.zip
+          Get-ChildItem -Recurse issued -Filter *.manifest.json | Get-FileHash -Algorithm SHA256 | ForEach-Object { "$($_.Hash.ToLower())  $($_.Path)" } | Tee-Object evidence\live_issued_manifest_sha256.txt
+      - name: "I02: accepted Director + Subtitle kits (verified by live-kits)"
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
+        with:
+          name: product-i02-live-kits-${{ github.run_attempt }}
+          path: kits
+      - name: "I02 (QA01-R1): integrated paths on the accepted engines - test_ui_product_live (stored records checked)"
+        id: live
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          (cd kits && find . -type f | sort | xargs sha256sum) > evidence/live_kits_sha256.txt
+          cmake --build build -j4 --target test_ui_product_live 2>&1 | tee evidence/build_live.log
+          mkdir -p live
+          set +e
+          ./build/test_ui_product_live.exe "$(cygpath -m "$PWD/live/root")" "$(cygpath -m "$PWD/kits/director")" "$(cygpath -m "$PWD/kits/subtitle")" \
+            "$(cygpath -m "$PWD/issued/media")" "$(cygpath -m "$PWD/issued/asr")" > evidence/product_live.txt 2>&1
+          rc=$?
+          set -e
+          cat evidence/product_live.txt
+          cp live/root/product_live.json evidence/ 2>/dev/null || true
+          echo "product_live_exit=$rc pass=$(grep -c '^CASE .* PASS' evidence/product_live.txt) fail=$(grep -c '^CASE .* FAIL' evidence/product_live.txt)" | tee evidence/product_live_summary.txt
+          test $rc -eq 0
+          grep -qE "^PASS test_ui_product_live: [0-9]+ passed, 0 failed" evidence/product_live.txt
+          ! grep -q "^CASE .* FAIL" evidence/product_live.txt
+          for c in L01 L02 L03a L03b L03c L04 L05a L05b L05c L05d L06a L06b L06d L06e L06f L06g L06h L06i L06k L06l L06m L06n L07a L07b L07c; do
+            grep -qE "^CASE $c\.[A-Za-z0-9_]+ PASS" evidence/product_live.txt || { echo "::error::case $c missing"; exit 1; }
+          done
       - name: Package the engineering build (exe + licences + SHA256SUMS only)
         if: steps.suite.outcome == 'success' && steps.smoke.outcome == 'success'
         run: |
@@ -183,7 +339,7 @@ jobs:
       - name: Outcomes
         if: always()
         run: |
-          printf "suite=%s\nsmoke=%s\n" "${{ steps.suite.outcome }}" "${{ steps.smoke.outcome }}" | tee evidence/step_outcomes.txt
+          printf "suite=%s\nsmoke=%s\nlive_media=%s\nlive=%s\n" "${{ steps.suite.outcome }}" "${{ steps.smoke.outcome }}" "${{ steps.live_media.outcome }}" "${{ steps.live.outcome }}" | tee evidence/step_outcomes.txt
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
         if: always()
         with:

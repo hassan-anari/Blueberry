@@ -25,6 +25,7 @@ typedef struct ss_view {
     int tab;
     int templates_open;              /* SUB-02 shows the template catalog (Templates tab / Browse templates) */
     int route_seen;                  /* route index the tab was last set from */
+    char refused_doc[64];            /* BB-PRODUCT-I02 F1: another item's project this ?cnt route named or left open (closed, not shown) */
     char opened_doc[40];             /* project last brought to the Studio page (import / open land on SUB-02) */
     char import_path[1024];
     char export_dir[1024];
@@ -114,16 +115,30 @@ static const char *tpl_trait(bb_shell *sh, const bb_ss_tpl *t) {
     return bb_t(sh, t->active_param[0] ? "ss.cap_active" : t->active_shared ? "ss.cap_active_shared" : t->has_active ? "ss.cap_active_fixed" : "ss.cap_no_active");
 }
 static void gated(bb_shell *sh, const char *key) { cui_badge(sh->ui, bb_t(sh, key), .tone = CUI_TONE_NEUTRAL); }
+/* BB-PRODUCT-I02 F1: under ?cnt=<item> only a project bound to that item may name the route (Studio / Export tabs); a
+ * project of another item never becomes this item's route */
+static int doc_for_route(bb_shell *sh, const bb_ss *d) {
+    const char *cnt = bb_router_current(&sh->st->router)->cnt;
+    return d->doc_id[0] && (!cnt[0] || !strcmp(d->content_id, cnt));
+}
+/* BB-PRODUCT-I02 F1: the open project is not shown (header actions, crumbs, tabs) when the route carries an origin item
+ * that is not live, or the project is bound to another item */
+static int project_hidden(bb_shell *sh, const bb_ss *d) {
+    const char *cnt = bb_router_current(&sh->st->router)->cnt;
+    if (!cnt[0]) return 0;
+    if (bb_nav_resolve(cnt, 0, NULL) != BB_NAV_LIVE) return 1;
+    return d->state == BB_SS_READY && strcmp(d->content_id, cnt) != 0;
+}
 static void open_templates(bb_shell *sh, const bb_ss *d) {
-    bbf_error e; const char *pv[1]; memset(&e, 0, sizeof e);
+    bbf_error e; const char *pv[1]; int k = doc_for_route(sh, d); memset(&e, 0, sizeof e);
     g_sv.templates_open = 1;
     pv[0] = d->doc_id;
-    if (strcmp(bb_router_id(bb_router_current(&sh->st->router)->index), "SUB-02")) bb_nav_go(sh, "SUB-02", d->doc_id[0] ? pv : NULL, d->doc_id[0] ? 1 : 0);   /* I01: keeps ?cnt */
+    if (strcmp(bb_router_id(bb_router_current(&sh->st->router)->index), "SUB-02")) bb_nav_go(sh, "SUB-02", k ? pv : NULL, k ? 1 : 0);   /* I01: keeps ?cnt */
 }
 static void go_route(bb_shell *sh, const bb_ss *d, const char *id) {
-    bbf_error e; const char *pv[1]; memset(&e, 0, sizeof e);
+    bbf_error e; const char *pv[1]; int k = doc_for_route(sh, d) && strcmp(id, "SUB-01"); memset(&e, 0, sizeof e);
     pv[0] = d->doc_id;
-    bb_nav_go(sh, id, d->doc_id[0] && strcmp(id, "SUB-01") ? pv : NULL, d->doc_id[0] && strcmp(id, "SUB-01") ? 1 : 0);   /* I01: keeps ?cnt */
+    bb_nav_go(sh, id, k ? pv : NULL, k ? 1 : 0);   /* I01: keeps ?cnt */
 }
 
 /* ------------------------------------------------------------------ page context + header actions (I03 C, IB-5) */
@@ -142,7 +157,7 @@ static void page_context(bb_shell *sh, const bb_ss *d) {
 int bb_ss_header_actions(bb_shell *sh) {
     const bb_ss *d = bb_ss_get(); char b[400];
     if (!d) return 0;
-    if (d->state != BB_SS_READY || g_sv.tab == TAB_PROJECTS) {
+    if (d->state != BB_SS_READY || g_sv.tab == TAB_PROJECTS || project_hidden(sh, d)) {
         if (g_sv.tab == TAB_PROJECTS) {   /* SUB-01: Import video needs Media; transcripts import in the page */
             cui_button(sh->ui, bb_t(sh, "ss.import_video"), .variant = CUI_BUTTON_PRIMARY, .icon = CUI_ICON_UPLOAD, .disabled = true, .tooltip = bb_t(sh, "ss.media_needed"));
             bb_a11y(sh, 0, CUI_A11Y_BUTTON, bb_t(sh, "ss.import_video"), "UNAVAILABLE", CUI_A11Y_DISABLED);
@@ -1014,35 +1029,72 @@ static void studio_tab(bb_shell *sh, const bb_ss *d) {
 /* ------------------------------------------------------------------ page */
 void bb_view_subtitles(bb_shell *sh) {
     const bb_ss *d; const bb_location *loc = bb_router_current(&sh->st->router);
+    char cnt[37]; int nav = BB_NAV_NONE;
     bb_ss_poll(sh->ui, sh->st->svc.host, sh->st->svc.jobs);
     d = bb_ss_get();
     g_fa = bb_rtl(sh);
     if (bb_ss_pending()) sh->pending_wake = sh->pending_wake > 0 && sh->pending_wake < 0.05f ? sh->pending_wake : 0.05f;
+    /* BB-PRODUCT-I02 F1: the content item this page was opened for (?cnt), resolved before the route opens anything */
+    snprintf(cnt, sizeof cnt, "%s", loc->cnt);
+    if (cnt[0]) nav = bb_nav_resolve(cnt, 0, NULL);
     {   /* the Studio's tab row chooses the page: SUB-01 projects, SUB-02 studio (or its template catalog), SUB-04 export */
         const char *id = bb_router_id(loc->index);
         /* a project that became open (import of a file, or the projects list) is shown in the Studio (SUB-02) */
         if (d->state == BB_SS_READY && d->doc_id[0] && strcmp(d->doc_id, g_sv.opened_doc)) {
-            bbf_error e; const char *pv[1];
+            bbf_error e; const char *pv[1]; int rc;
             memset(&e, 0, sizeof e);
             snprintf(g_sv.opened_doc, sizeof g_sv.opened_doc, "%s", d->doc_id);
             pv[0] = d->doc_id;
             g_sv.detail_tpl = -1;
             if (strcmp(id, "SUB-02")) {
                 g_sv.templates_open = 0;
-                (void)e;
-                if (bb_nav_go(sh, "SUB-02", pv, 1) == BBF_OK) { loc = bb_router_current(&sh->st->router); id = bb_router_id(loc->index); g_sv.route_seen = loc->index; }
+                /* I02 F1: a project of ANOTHER item (a file import started here makes its own item) is shown on its own
+                 * route, never under this page's item */
+                if (cnt[0] && strcmp(d->content_id, cnt)) rc = bb_router_navigate_id(&sh->st->router, "SUB-02", pv, 1, &e);
+                else rc = bb_nav_go(sh, "SUB-02", pv, 1);
+                if (rc == BBF_OK) {
+                    loc = bb_router_current(&sh->st->router); id = bb_router_id(loc->index); g_sv.route_seen = loc->index;
+                    snprintf(cnt, sizeof cnt, "%s", loc->cnt);
+                    nav = cnt[0] ? bb_nav_resolve(cnt, 0, NULL) : BB_NAV_NONE;
+                    g_sv.refused_doc[0] = 0;
+                }
             }
         } else if (d->state != BB_SS_READY) g_sv.opened_doc[0] = 0;
         if (loc->index != g_sv.route_seen) {
             g_sv.route_seen = loc->index;
-            if (!strcmp(id, "SUB-02") && loc->nparams > 0 && loc->val[0][0] && strcmp(loc->val[0], d->doc_id) && d->state == BB_SS_LIST) bb_ss_open(loc->val[0]);
+            g_sv.refused_doc[0] = 0;
+            if (!strcmp(id, "SUB-02") && loc->nparams > 0 && loc->val[0][0] && strcmp(loc->val[0], d->doc_id) && d->state == BB_SS_LIST) {
+                char want[64];
+                snprintf(want, sizeof want, "%s", loc->val[0]);
+                if (!cnt[0]) bb_ss_open(want);   /* standalone: unchanged */
+                else if (nav == BB_NAV_LIVE && bb_ss_open(want) == BBF_OK && strcmp(d->content_id, cnt)) {
+                    /* I02 F1: a route (restart, Back, a link) naming another item's project under this item: the stored
+                     * project is closed again at once (just opened, nothing edited) and never shown */
+                    snprintf(g_sv.refused_doc, sizeof g_sv.refused_doc, "%s", want);
+                    bb_ss_close();
+                    g_sv.opened_doc[0] = 0;
+                }
+            }
         }
         g_sv.tab = !strcmp(id, "SUB-02") ? (g_sv.templates_open ? TAB_TEMPLATES : TAB_STUDIO) : !strcmp(id, "SUB-04") ? TAB_EXPORT : TAB_PROJECTS;
     }
-    if (loc->cnt[0]) {   /* BB-PRODUCT-I01: the content item this Studio page was opened for, before any availability state */
-        char cnt[37];
-        snprintf(cnt, sizeof cnt, "%s", loc->cnt);
-        if (bb_nav_context_bar(sh, cnt) != BB_NAV_LIVE && g_sv.tab == TAB_PROJECTS) return;   /* no item: nothing to list */
+    if (cnt[0]) {   /* BB-PRODUCT-I01: the content item this Studio page was opened for, before any availability state */
+        nav = bb_nav_context_bar(sh, cnt);
+        if (nav != BB_NAV_LIVE) return;   /* I02 F1: no usable item (deleted / unknown / another brand / invalid): nothing is listed or shown, on every tab */
+        if (g_sv.tab != TAB_PROJECTS && d->state == BB_SS_READY && strcmp(d->content_id, cnt)) {
+            /* I02 F1 (as Director): a project of ANOTHER item is still open from an earlier visit. Clean and stored: it is
+             * closed (nothing is lost). With unsaved changes: stated and not shown; never discarded here */
+            if (d->busy) return;   /* its running job finishes first; nothing of it is shown meanwhile */
+            if (!d->dirty && d->doc_rev > 0) {
+                snprintf(g_sv.refused_doc, sizeof g_sv.refused_doc, "%s", d->doc_id);
+                bb_ss_close();
+                g_sv.opened_doc[0] = 0;
+            } else {
+                cui_alert(sh->ui, bb_t(sh, "ss.ctx.other_open"), .tone = CUI_TONE_WARNING, .icon = CUI_ICON_CIRCLE_ALERT);
+                bb_a11y(sh, 0, CUI_A11Y_TEXT, bb_t(sh, "ss.ctx.other_open"), "", 0u);
+                return;
+            }
+        }
     }
     switch (d->state) {
     case BB_SS_NO_HOST: state_page(sh, CUI_ICON_CPU, bb_t(sh, "ss.nohost.title"), bb_t(sh, "ss.nohost.desc"), NULL, NULL); return;
@@ -1061,8 +1113,10 @@ void bb_view_subtitles(bb_shell *sh) {
     default: break;
     }
     page_context(sh, d);
-    if (loc->cnt[0] && g_sv.tab != TAB_PROJECTS && d->state == BB_SS_READY && strcmp(d->content_id, loc->cnt))
+    if (cnt[0] && g_sv.tab != TAB_PROJECTS && g_sv.refused_doc[0]) {   /* I02 F1: why the Studio / Export tab shows no project */
         cui_alert(sh->ui, bb_t(sh, "ss.ctx.other_project"), .tone = CUI_TONE_WARNING, .icon = CUI_ICON_CIRCLE_ALERT);
+        bb_a11y(sh, 0, CUI_A11Y_TEXT, bb_t(sh, "ss.ctx.other_project"), g_sv.refused_doc, 0u);
+    }
     tab_row(sh, d);
     if (g_sv.tab == TAB_PROJECTS) projects_tab(sh, d);
     else if (g_sv.tab == TAB_STUDIO) studio_tab(sh, d);

@@ -1961,5 +1961,6 @@
  "ss.ctx.none": "No subtitle project is bound to this content item yet. Transcribe its media in the Media Library to create one.",
  "ss.ctx.other_project": "This subtitle project is not bound to the content item this page was opened for.",
  "ss.ctx.all": "Show all projects",
- "ds.ctx.other_open": "A scene of another content item has unsaved changes. Open Director from the sidebar to save or close it first."
+ "ds.ctx.other_open": "A scene of another content item has unsaved changes. Open Director from the sidebar to save or close it first.",
+ "ss.ctx.other_open": "A subtitle project of another content item has unsaved changes. Open Subtitle Studio from the sidebar to save or close it first."
 }

@@ -100,7 +100,7 @@ jobs:
           set -e
           grep -E "PASS test_|FAIL test_|ui selftest|ui_plan_w0|W06-|EVIDENCE BA-|EVIDENCE EM-|tests passed" evidence/ctest-w06.log | sed 's/^[0-9]*: //' | tee evidence/w06_summary.txt
           n=$(grep -c '<testcase' evidence/ctest-w06-junit.xml || true); echo "w06_testcases=$n" | tee -a evidence/w06_summary.txt
-          test "$n" = 8 || { echo "::error::expected 8 W06 suites, got $n"; exit 1; }
+          test "$n" = 11 || { echo "::error::expected 11 W06 suites, got $n"; exit 1; }
           ls evidence/ui-window-w06/*.png | wc -l | sed 's/^/ui_window_w06_png=/' | tee -a evidence/w06_summary.txt
           ls evidence/ui/W06_*.png 2>/dev/null | wc -l | sed 's/^/ui_headless_w06_png=/' | tee -a evidence/w06_summary.txt
           grep -h "^# invoke" evidence/ui-window-w06/uia_*.tsv | tee -a evidence/w06_summary.txt || true

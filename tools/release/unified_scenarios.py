@@ -83,13 +83,23 @@ def main():
 
     # U4/U5/U6 optional packages through the existing package manager on the installed core
     rc, out, cases, fails = run_pkg(u, a.pkg_test, "install", a.kit)
+    out_install = out
     for l in cases:
         parts = l.split(" ", 3)
         check(parts[1], parts[2] == "PASS", parts[3] if len(parts) > 3 else "")
     check("U4.driver_completed", rc == 0 and len(cases) >= 9, f"exit={rc} cases={len(cases)} failed={len(fails)}")
     rc_d, out_d = u.launcher("--diagnose-packages")
-    check("U5.product_diagnosis_lists_packages", rc_d == 0 and "bb.director" in out_d and "bb.materials.core" in out_d and "bb.assets.interior" in out_d,
-          f"exit={rc_d} {out_d.strip()[-160:]}")
+    # the product's own read-only registry diagnosis of the package root the packages were installed into (it reports
+    # registry health, not a package list; the list is the driver's PACKAGES line)
+    try:
+        dg = json.loads(out_d.strip().splitlines()[-1])
+    except Exception:
+        dg = {}
+    check("U5.product_registry_diagnosis_current", rc_d == 0 and dg.get("classification") == "current" and dg.get("blocks_open") is False
+          and any(f.get("artifact") == "packages.db" and f.get("class") == "current" for f in dg.get("findings", [])),
+          f"exit={rc_d} classification={dg.get('classification')} blocks_open={dg.get('blocks_open')}")
+    plist = next((l for l in out_install.splitlines() if l.startswith("PACKAGES ")), "")
+    check("U5.registry_lists_installed_packages", all(x in plist for x in ("bb.director", "bb.materials.core", "bb.assets.interior")), plist[:200])
     pk_before = S.sha_tree(os.path.join(u.data, "packages"))
 
     # U7 in-app update (existing update manager, test-trust fixture of the SAME configuration)

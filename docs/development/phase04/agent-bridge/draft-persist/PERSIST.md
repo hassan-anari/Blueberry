@@ -1,6 +1,204 @@
 # PH04-AG-DRAFT-PERSIST — durable Agent draft and recovery closure
 
-Status: **READY-FOR-AGENT-DRAFT-PERSISTENCE-ACCEPTANCE** (see §8 for the exact identities and CI).
+Status: **READY-FOR-AGENT-PERSISTENCE-FINAL-DELTA-ACCEPTANCE** (I02, final recovery safety delta; see §I02.8 for the exact identities and CI).
+
+Nothing was merged, promoted, admitted, activated or deployed. `phase03/integration` was not advanced.
+
+This record supersedes the I01 record (kept unchanged below the line, as history). Where I01 and I02 differ, I02 is
+authoritative. The independent verdict (PR #129 comment 7650374279, PH04-AG-PERSIST-QA01) found two blockers (B-1, B-2)
+and one residual (R-1); everything else it verified is unchanged by I02.
+
+## I02.1 Identity
+
+| Item | Value |
+|---|---|
+| Promoted baseline (forward-integrated, clean merge `6cabdf88`) | `phase03/integration` `3e6a251760f2e2cc28b5b74516d53533f934c375` |
+| Reviewed I01 executable / records | `5448cd34442f46f7bb40d7e4a77a6bc63d4cbb06` / `1eb092ea123c3315ffdcec88bc7dee4cf0c3603c` |
+| **I02 executable candidate** (every CI run in §I02.8 is on exactly this SHA) | **`4b9d0a03b53e940ddc8dc9f2864e36bbc7141b86`** |
+| I02 checkpoints | `6cabdf88` merge · `69df5c16` B-1/B-2/R-1 · `a078b228` negative controls · `1e30fc78` first candidate (superseded, §I02.8) · `4b9d0a03` D-7 |
+| Records commit | the commit carrying this file (docs only, `[skip ci]`) |
+
+## I02.2 The persistence guarantees, as they now are
+
+1. **One writer per account.** An account's recovery file is read and written only by the process that owns it.
+   Ownership is an exclusive, non-waiting OS file lock on `<dir>/<h>.lock` (`bbf_file_lock_acquire`), taken before the
+   file is first read and held until the window shuts down (`bb_agrs_free`) or the process ends (the OS releases it on
+   any death). There is no merge, no tombstone and no revision cache.
+2. **Read once.** The owner reads the file exactly once per process, when it first acquires the account, and restores it
+   into the model. It is never read again in that process, so nothing the user removed afterwards (a dismissed record,
+   a draft consumed by a send, a settled create identity) can come back from the file. A process keeps every account it
+   has owned until it ends (no eviction, any number of accounts; the 16-draft `BB_AG_DRAFTS` policy is unchanged).
+3. **A second window gets nothing.** If another process owns the account, this process does not read the file, cannot
+   write it, and shows "recovery unavailable" (reason: another window). Local editing continues in memory. External
+   submission is refused (guarantee 5). After the owner ends, Retry (or the next user activity, at most every 2 s)
+   acquires the account and restores the file additively: the file never held what this window created in memory, and
+   this window never held what the file kept, so nothing is resurrected.
+4. **Write-ahead or nothing.** Before a send, an edit or a conversation create is submitted, the account's state
+   (with that operation as Not confirmed, or the create identity) is written atomically. The model submits only when
+   the write returned success.
+5. **When it cannot be written, nothing is sent.** If recovery is unavailable or the write fails, the request is not
+   POSTed: the send's text goes back into its draft, an edit keeps its text in the editor, a create's text goes back into
+   the new-chat draft; the call returns `BBF_E_UNAVAILABLE` and the notice "Not sent: this message could not be saved on
+   this device first…" (EN/FA) is shown. There is no override and no plaintext fallback.
+6. **The reason is visible.** While recovery is unavailable for the current account a persistent EN/FA banner with a
+   Retry button sits in the transcript, naming the reason: another window owns the account; the recovery folder cannot
+   be written; protected storage (DPAPI) is not available; the data was saved by a newer version (left unchanged); the
+   last save failed; the file was changed outside this window (not overwritten).
+7. **Unchanged from I01 (verified by QA01):** exact account / workspace / brand / conversation identity; no automatic
+   replay; Not-confirmed records reconciled only by the server's own messages and never put back into the composer;
+   uncertain-create deduplication by `client_request_id`; corrupt or foreign files set aside, never deleted; newer
+   formats left byte-identical; no credential, token or secret in the state; DPAPI current-user protection with the
+   account in the entropy; System32-only DPAPI loading; recovery outside the sync outbox; sign-out keeps the account's
+   recovery file.
+
+What is **not** guaranteed (stated, not hidden): typed drafts reach the disk within about a second of activity, so a
+crash inside that second loses the last keystrokes (the write-ahead points are synchronous); a dismissal whose write
+failed is durable only once a later write succeeds (the window keeps it and retries; it is never undone by a re-read);
+when recovery is unavailable nothing typed in that window is durable until it becomes available.
+
+## I02.3 Design changes
+
+- **Store** (`bb_agent_recovery.c/.h`): `bb_agrec_acquire(account)` / `bb_agrec_owns`; load, save, set-aside and purge
+  return `BBF_E_BUSY` unless this store owns the account; a save before the first read is refused (`BBF_E_STATE`); the
+  per-operation lock and the 16-entry revision cache are gone (owned entries are a growing array, released only by
+  `bb_agrec_close`). The revision check remains as defence in depth: a file changed outside the ownership protocol is
+  refused (`BBF_E_CONFLICT`), never merged or overwritten.
+- **Session** (`bb_agent_recsess.c/.h`, new, composition-internal): the only code that connects the model and the store.
+  Both the shell and the recovery tests use it, so the tests exercise the product path rather than a copy of the
+  glue. It owns activation (open, acquire, read once, import), the durability hook (returns the write's status), the
+  reasons, account changes (the old account's final write; kept for retry if it fails), the periodic check and Retry.
+- **Model** (`bb_agent.c/.h`): the durability hook returns `int`; `do_send`, the conversation create in
+  `send_after_uploads` and `bb_agent_edit` stop before the POST when it is not `BBF_OK`; new notice
+  `BB_AGN_RECOVERY_UNAVAILABLE` (appended to the enum). No request body, path, header or idempotency rule changed.
+- **Shell** (`bb_shell_agent.c`, `bb_shell_agent_strings.h`): uses the session; persistent banner (`recovery_row`) with
+  Retry; nine EN/FA strings (the Agent's own catalog; FA pending owner review like the rest of it). If the session
+  cannot be created at all, a hook that refuses is installed (fail closed).
+- **D-7 Where recovery is offered.** The shell creates a recovery session only where the platform has protected
+  storage by design (`bb_agrec_platform_supported()`: Windows). On Windows, DPAPI failing to load or to protect at run
+  time is "recovery unavailable" (NO_PROTECTION) and blocks submission, as B-2 requires. A host with no protector at
+  all (Linux / macOS engineering builds) offers no recovery and claims none: memory only, unchanged from I01 (the
+  accepted I01 property "no protector → memory-only, no plaintext fallback"). The first I02 candidate `1e30fc78`
+  blocked every send on Linux, which the Linux connected Agent UI E2E caught (§I02.8). The session itself stays fail
+  closed for a missing protector (`t_write_ahead_failure`, NO_PROTECTION).
+- **DPAPI R-1**: `dpapi_resolve` uses `InitOnceExecuteOnce`; both entry points are published together after both
+  resolved, or neither. System32-only `LoadLibraryExW` unchanged; import allowlists unchanged.
+
+## I02.4 The verdict's probes → permanent regressions (`test_agent_recovery`)
+
+| Probe | Before (QA01 on `5448cd34`) | Now | Regression |
+|---|---|---|---|
+| P1 dismissal by the owner, stale writer saves | file has R again | second writer: BUSY, reads 0 records, save refused, file byte-identical; restart: 0 records | `t_single_writer` P1 |
+| P2 dismissal undone by the stale writer's own merge | in-memory 1, file 1 | in-memory 0, file 0 | `t_single_writer` P2 |
+| P3 sent text restored into the composer | composer "send me once" | composer empty after send and after hand-over; 1 POST, 1 server copy | `t_single_writer` P3 + hand-over |
+| >16 accounts (revision-cache eviction) | conflict + merge path | 21 accounts owned in one process, no conflict, dismissal stays dismissed | `t_single_writer` many accounts |
+| release / reacquire / switch with failed writes | — | a dismissal whose writes failed across two account switches is not undone | `t_write_ahead_failure` (fault builds) |
+| P4 unwritable at send time, then death | 1 POST, 0 records, no notice | 0 POSTs, text in draft, notice, WRITE_FAILED; after death 0 records and nothing on the server | `t_write_ahead_failure` P4 (fault injection) and portable P4 (directory cannot be created: UNWRITABLE) |
+| P5 newer-format file | 1 POST, no indication | 0 POSTs for send, edit and create; file byte-identical; NEWER; after the user removes it, Retry → available → 1 POST | `t_write_ahead_failure` P5 |
+| ownership elsewhere | — | 0 POSTs (send, edit, create) until the other window ends; Retry → 1 POST | `t_write_ahead_failure`, `test_ui_agent_recovery` §4 |
+| changed outside the protocol | — | save refused, file not overwritten, 0 POSTs, Retry re-reads | `t_write_ahead_failure` |
+| no protector (Linux) | memory-only, silent | 0 POSTs, NO_PROTECTION, no file written | `t_write_ahead_failure` |
+
+The submission counters are the fixture server's own (`sends`, which counts message and edit POSTs, and `conv_posts`).
+`test_ui_agent_recovery` §4 drives the real shell: the EN banner and reason, the FA banner, the "Not sent" notice,
+zero POSTs, the text kept in the composer, Retry while still owned (stays unavailable), Retry after release (available,
+one POST).
+
+## I02.5 Permanent negative controls (`tools/agent/recovery_negctl.py`, gated in phase04-m1-r01)
+
+Each mutant removes one mechanism from the tree; `test_agent_recovery` must fail; the tree is restored byte for byte
+(the CI step also runs `git diff --exit-code -- src tests`) and the unmutated suite must pass.
+
+| Mutant | Mechanism removed | Local result (failed checks) |
+|---|---|---|
+| N1 | write-ahead before the send POST | 76 |
+| N2 | import checks the account named in the state | 2 |
+| N3 | refusal of a file changed outside the protocol | 21 |
+| N4 | records restored as records (naive: as drafts) | 17 |
+| N5 | export limited to the account | 3 |
+| N6 | create identity restored | 5 |
+| N7 | corrupt file set aside (deleted instead) | 1 |
+| P1P3-no-ownership-lock | exclusive ownership (shared lock instead) | 38 |
+| P1P3-merge-on-reactivation | read-once (file merged again on every activation) | 3 |
+| P-many-accounts-evicted | unbounded ownership (16-entry cache instead) | 3 |
+| P4P5-hook-status-ignored | the write-ahead status | 73 |
+| P4P5-edit-not-gated | edit gate | 22 |
+| P4P5-create-not-gated | create gate | 26 |
+| P4P5-session-silent-success | truthful "unavailable" from the session | 64 |
+
+Restored: 481/0. CI results in §I02.8.
+
+## I02.6 Local verification (Linux aarch64, gcc 14.2, Debug, asserts, fault injection, `-Werror`)
+
+| Suite | Plain | ASan+UBSan+LSan (`detect_leaks=1`, `MALLOC_PERTURB_=165`) |
+|---|---|---|
+| `test_agent_recovery` | 481/0 | 481/0 |
+| `test_ui_agent_recovery` | 44/0 | 44/0 |
+| `test_agent_core` | 363/0 | 363/0 |
+| `test_bridge` / `test_bridge_ctl` / `test_bridge_lifetime` | 682/0, 101/0, 20/0 | — |
+| `test_ui_agent` / `test_ui_agent_l02` / `test_ui_local_action` / `test_ui_agent_bidi` / `test_agent_lifetime` | 123/0, 181/0, 85/0, 97/0, 25/0 | — |
+
+mingw-w64 `-Werror` compile of `bb_agent_recovery.c`, `bb_agent_recsess.c`, `bb_agent.c`, `test_agent_recovery.c`: OK.
+Existing suite counts are unchanged, as are the accepted lifetime correction and the operation contracts.
+
+## I02.7 Scope kept
+
+No migration, no public API (no header under `include/bbf`), no sync outbox, no provider, no shared emission (PR #119),
+no import-allowlist change, nothing to the PR #128 inventory. `BB_AG_DRAFTS` stays 16. Sign-out keeps the account's
+recovery file. Accepted I01 evidence is preserved (I01 record below, unchanged).
+
+## I02.8 CI on the exact executable candidate `4b9d0a03b53e940ddc8dc9f2864e36bbc7141b86`
+
+All runs attempt 1, no re-runs. Dispatched with `ref` = the branch at this SHA, or `pull_request` for PR #129.
+
+| Gate | Run | Result |
+|---|---|---|
+| phase04-m1-r01 (dispatch) | 48975455136 | **12/12 success.** Linux lifetime: `test_agent_recovery` 481/0 plain and ASan+UBSan+**LSan** 481/0, `test_agent_core` 363/0, bridge 682/101/20, loops nonzero=0, QA 45/0; **permanent negative controls: 14/14 mutants detected, tree restored, restored suite 481/0** (`git diff --exit-code` clean). Windows lifetime (full page heap): `test_agent_recovery` **472/0** (DPAPI + fault injection), page heap 20 runs nonzero=0, `test_agent_core` 363/0, `test_bridge` 681/0, QA 45/0. Windows TLS runs 1–5: `test_e2e_backend` 175/0 + `test_e2e_agent_ui` 136/0 each. Linux E2E: `test_e2e_backend` 172/0 (plain and ASan), `test_e2e_agent_ui` 136/0. Server, Windows release / debug-asserts / stubs: success |
+| phase04-agent-ui (dispatch) | 48975457811 | success: CTest `ui` 51/51; `test_agent_recovery` 423/0 (release: no fault injection, P4 fault branch reports INFO and the portable P4 runs), `test_ui_agent_recovery` 44/0, `test_ui_agent` 123/0, `test_ui_agent_l02` 181/0, `test_ui_local_action` 85/0, `test_ui_agent_bidi` 97/0, `test_agent_lifetime` 25/0; UIA AGENT-01 PASS (en-dark, fa-light and states); imports gate PASS |
+| phase04-win-agent-e2e (dispatch) | 48975460521 | success |
+| phase03-cr002-linux (dispatch) | 48975463266 | success. gcc native 171/171. ASan+UBSan 170/171: the one is `qa_dll` DLL-13 classified `SANITIZER-DIAGNOSTIC` (pre-existing G-4, unchanged since I01 and PR #119). `test_agent_recovery` 481/0 and `test_ui_agent_recovery` 44/0 in both |
+| phase03-build (dispatch) | 48975465948 | success: release 178/178, debug-asserts 178/178 (`test_agent_recovery` 472/0), stubs 76/76; single import gate (WF-11) PASS, no allowlist change |
+| phase03-build, phase03-win-e2e, phase03-e2e, server-ci, contracts-v1, qa-phase03-backend-validation (PR #129) | 48975458201, 48975458188, 48975458215, 48975458176, 48975458250, 48975458207 | all success |
+
+`test_agent_recovery` counts differ by configuration by design: Linux 481 (includes the no-protector case), Windows
+with fault injection 472 (DPAPI cases, no no-protector case), Windows release / stubs 423 (no fault injection).
+
+First I02 candidate `1e30fc78` (superseded): every gate green (agent-ui 48970920005, win-agent-e2e 48970922499, cr002
+48970925190, phase03-build 48970928187, the six PR workflows, and 11/12 jobs of m1-r01 48970917371 including the
+negative controls) except the m1-r01 Linux connected Agent UI E2E: on Linux, where no protector exists, the shell showed
+"recovery unavailable" and refused every send (`test_e2e_agent_ui` 81 passed, 55 failed; the step was cancelled at the
+job time limit). Fixed by D-7 in `4b9d0a03` (only `bb_shell_agent.c` and `bb_agent_recovery.c/.h` changed). The I01
+intermittent shared-sync step did not recur (TLS runs 1–5 all 175/0).
+
+### Artifacts (GitHub digests; deliverable and evidence separate)
+
+Deliverable (runnable engineering build, unsigned, not a release):
+- **`blueberry-ph04-m1r01-win64-4b9d0a03b53e`**: artifact **16617773044**, `sha256:8c398eaec34711db4ed47e04fd7825ac1899ac0069fc8dad09a1be5b9e60fc39`
+- `blueberry-ph03-win64-4b9d0a03b53e` (shared Windows build): artifact 16619035156, `sha256:3bca9cfc0fad21aafbbcac119727d94173b981a43ac7632da29be076e92b7e21`
+- Owner review build `blueberry-ph04-agent-ui-review-win64-4b9d0a03b53e`: artifact 16618295576, `sha256:535418fb66ec7c98b86132a638744f782ad3822c51aad042c2f2b4a4917a0153`
+
+Evidence:
+- m1-r01 Linux lifetime + negative controls 16617501367 `sha256:434f58ed27599f489d839c5534b858f89596276463d46626c0bbf8b278ffbabd`; Windows lifetime 16617646727 `sha256:00ce5c20725ab61496e027591eca6e04ac7c24ad325b8bb517035de8d8c38e80`
+- m1-r01 Windows TLS E2E runs 1–5: 16618356055, 16618229119, 16618350214, 16618023572, 16617564918; Linux E2E 16617157147 `sha256:5717d0d46241fdc9a1bf523995038c62ca9edc19fd86dabbdea1c6cb82099981`; server 16617912300; Windows builds release 16618265463, debug-asserts 16618058217, stubs 16616854152
+- cr002 sanitizers 16619306323 `sha256:9eb7410fdfec97acf1dec2615f8a4b88a544859e7e9a63c29d5f201045686107`; native 16618122619
+- phase03-build evidence release 16617819995, debug-asserts 16618860871, stubs 16617574692; win-agent-e2e 16617258065
+- In-tree: `evidence/i02-negctl/` (the local negative-control logs and summary)
+
+
+## I02.9 Residuals (finite)
+
+- R-2 `bb_agrec_purge` implemented and tested, not wired (no account-removal event; owner-only now).
+- R-3 sign-out keeps the account's recovery file (SPEC §4.7), isolated per account.
+- R-4 set-aside notice remains a BB-UX02 presentation item (persistent inability to write is now visible, B-2).
+- R-5 pre-existing R02: an unknown send while staying in the view is replaced by the next send.
+- Two windows on one account: the second is memory-only for that account until the first ends (by design, B-1 (b)).
+- D-6 owner decision unchanged (System32 dynamic DPAPI kept; allowlists untouched).
+
+---
+
+# I01 record (history, unchanged)
+
+
+I01 status at the time: READY-FOR-AGENT-DRAFT-PERSISTENCE-ACCEPTANCE; NOT ACCEPTED by QA01 (B-1, B-2), superseded by I02 above.
 
 Nothing was merged, promoted, admitted, activated or deployed. `phase03/integration` was not advanced.
 

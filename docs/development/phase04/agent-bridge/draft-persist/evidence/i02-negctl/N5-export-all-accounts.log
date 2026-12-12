@@ -1,0 +1,10 @@
+mutant N5-export-all-accounts: src/ui/agent/bb_agent.c
+--- removed ---
+        if (strcmp(d->acc, account_id) || (!d->text[0] && !with_held)) continue;
+--- added ---
+        if (!d->text[0] && !with_held) continue;   /* NEGCTL N5: every account's drafts */
+--- run (rc=1) ---
+test_agent_recovery: 481 checks, 3 failed
+/workspace/work/Blueberry/tests/ui/agent/test_agent_recovery.c:286: CHECK failed: !strcmp(bb_agent_draft(p.a), "B draft in X")
+/workspace/work/Blueberry/tests/ui/agent/test_agent_recovery.c:288: CHECK failed: bb_agent_draft(p.a)[0] == 0
+/workspace/work/Blueberry/tests/ui/agent/test_agent_recovery.c:657: CHECK failed: !strcmp(bb_agent_draft(p1.a), "draft of acc-17")

@@ -1,0 +1,37 @@
+mutant P4P5-create-not-gated: src/ui/agent/bb_agent.c
+--- removed ---
+            if (durable(a, 1) != BBF_OK) {
+                a->inflight_mut = 0;
+                echo_restore(a);
+--- added ---
+            if (durable(a, 1) != BBF_OK && 0) {   /* NEGCTL: create POSTs without a durable identity */
+                a->inflight_mut = 0;
+                echo_restore(a);
+--- run (rc=1) ---
+test_agent_recovery: 481 checks, 26 failed
+/workspace/work/Blueberry/tests/ui/agent/test_agent_recovery.c:693: CHECK failed: bb_agent_send(p->a, "WA create must persist", NULL) == BBF_E_UNAVAILABLE
+/workspace/work/Blueberry/tests/ui/agent/test_agent_recovery.c:694: CHECK failed: fx_get_stats(s)->conv_posts == posts0
+/workspace/work/Blueberry/tests/ui/agent/test_agent_recovery.c:695: CHECK failed: !strcmp(bb_agent_draft(p->a), "WA create must persist")
+/workspace/work/Blueberry/tests/ui/agent/test_agent_recovery.c:696: CHECK failed: bb_agent_notice(p->a, NULL) == BB_AGN_RECOVERY_UNAVAILABLE
+/workspace/work/Blueberry/tests/ui/agent/test_agent_recovery.c:693: CHECK failed: bb_agent_send(p->a, "WA create must persist", NULL) == BBF_E_UNAVAILABLE
+/workspace/work/Blueberry/tests/ui/agent/test_agent_recovery.c:694: CHECK failed: fx_get_stats(s)->conv_posts == posts0
+/workspace/work/Blueberry/tests/ui/agent/test_agent_recovery.c:695: CHECK failed: !strcmp(bb_agent_draft(p->a), "WA create must persist")
+/workspace/work/Blueberry/tests/ui/agent/test_agent_recovery.c:696: CHECK failed: bb_agent_notice(p->a, NULL) == BB_AGN_RECOVERY_UNAVAILABLE
+/workspace/work/Blueberry/tests/ui/agent/test_agent_recovery.c:693: CHECK failed: bb_agent_send(p->a, "WA create must persist", NULL) == BBF_E_UNAVAILABLE
+/workspace/work/Blueberry/tests/ui/agent/test_agent_recovery.c:694: CHECK failed: fx_get_stats(s)->conv_posts == posts0
+/workspace/work/Blueberry/tests/ui/agent/test_agent_recovery.c:695: CHECK failed: !strcmp(bb_agent_draft(p->a), "WA create must persist")
+/workspace/work/Blueberry/tests/ui/agent/test_agent_recovery.c:696: CHECK failed: bb_agent_notice(p->a, NULL) == BB_AGN_RECOVERY_UNAVAILABLE
+/workspace/work/Blueberry/tests/ui/agent/test_agent_recovery.c:693: CHECK failed: bb_agent_send(p->a, "WA create must persist", NULL) == BBF_E_UNAVAILABLE
+/workspace/work/Blueberry/tests/ui/agent/test_agent_recovery.c:694: CHECK failed: fx_get_stats(s)->conv_posts == posts0
+/workspace/work/Blueberry/tests/ui/agent/test_agent_recovery.c:695: CHECK failed: !strcmp(bb_agent_draft(p->a), "WA create must persist")
+/workspace/work/Blueberry/tests/ui/agent/test_agent_recovery.c:696: CHECK failed: bb_agent_notice(p->a, NULL) == BB_AGN_RECOVERY_UNAVAILABLE
+/workspace/work/Blueberry/tests/ui/agent/test_agent_recovery.c:790: CHECK failed: bb_agent_send(p.a, "P4b must not go", NULL) == BBF_E_UNAVAILABLE
+/workspace/work/Blueberry/tests/ui/agent/test_agent_recovery.c:708: CHECK failed: bb_agent_send(p->a, text, NULL) == BBF_OK
+/workspace/work/Blueberry/tests/ui/agent/test_agent_recovery.c:693: CHECK failed: bb_agent_send(p->a, "WA create must persist", NULL) == BBF_E_UNAVAILABLE
+/workspace/work/Blueberry/tests/ui/agent/test_agent_recovery.c:694: CHECK failed: fx_get_stats(s)->conv_posts == posts0
+/workspace/work/Blueberry/tests/ui/agent/test_agent_recovery.c:695: CHECK failed: !strcmp(bb_agent_draft(p->a), "WA create must persist")
+/workspace/work/Blueberry/tests/ui/agent/test_agent_recovery.c:696: CHECK failed: bb_agent_notice(p->a, NULL) == BB_AGN_RECOVERY_UNAVAILABLE
+/workspace/work/Blueberry/tests/ui/agent/test_agent_recovery.c:693: CHECK failed: bb_agent_send(p->a, "WA create must persist", NULL) == BBF_E_UNAVAILABLE
+/workspace/work/Blueberry/tests/ui/agent/test_agent_recovery.c:694: CHECK failed: fx_get_stats(s)->conv_posts == posts0
+/workspace/work/Blueberry/tests/ui/agent/test_agent_recovery.c:695: CHECK failed: !strcmp(bb_agent_draft(p->a), "WA create must persist")
+/workspace/work/Blueberry/tests/ui/agent/test_agent_recovery.c:696: CHECK failed: bb_agent_notice(p->a, NULL) == BB_AGN_RECOVERY_UNAVAILABLE

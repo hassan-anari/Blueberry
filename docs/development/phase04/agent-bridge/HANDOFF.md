@@ -1,8 +1,9 @@
-# PH04-AG-DRAFT-PERSIST (latest): READY-FOR-AGENT-DRAFT-PERSISTENCE-ACCEPTANCE
+# PH04-AG-DRAFT-PERSIST-I02 (latest): READY-FOR-AGENT-PERSISTENCE-FINAL-DELTA-ACCEPTANCE
 
-Executable `5448cd34442f46f7bb40d7e4a77a6bc63d4cbb06` on `phase04/agent-draft-persistence` (Draft PR #129, base `3c5b00ea`). Drafts, Not-sent / Not-confirmed
-records and uncertain-create identities now survive restart and process death in a device-local, DPAPI-protected file per
-account; nothing is re-sent on restart. Record: `draft-persist/PERSIST.md`. Obligation INT02 §5.1 is proposed closed.
+Executable `4b9d0a03b53e940ddc8dc9f2864e36bbc7141b86` on `phase04/agent-draft-persistence` (Draft PR #129, forward-integrated
+promoted `3e6a2517`). Closes QA01 B-1 (single-writer recovery ownership: no merge, read once, no eviction), B-2 (a failed
+write-ahead POSTs nothing; persistent EN/FA recovery-unavailable state with Retry) and R-1 (InitOnceExecuteOnce DPAPI);
+permanent negative controls gated in CI. Record: `draft-persist/PERSIST.md` §I02. (I01 `5448cd34`: superseded.)
 
 # PH04-AB-INT02 (latest): READY-FOR-AGENT-PROMOTION
 

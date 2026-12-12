@@ -2,7 +2,7 @@
 
 ## I02 (current): final recovery safety closure — B-1, B-2, R-1 (verdict #129 7650374279)
 
-Status: **executable candidate under CI** (records follow in PERSIST.md).
+Status: **READY-FOR-AGENT-PERSISTENCE-FINAL-DELTA-ACCEPTANCE**. Record: `PERSIST.md` §I02. Executable **`4b9d0a03b53e940ddc8dc9f2864e36bbc7141b86`**; records: the commit carrying this file (`[skip ci]`). Runnable ZIP `blueberry-ph04-m1r01-win64-4b9d0a03b53e`, artifact 16617773044.
 
 Checkpoints (all remote-verified):
 - `6cabdf88` forward-integrate promoted `phase03/integration` `3e6a2517` (clean merge).
@@ -20,8 +20,10 @@ Commands:
 - `cmake --build build --target test_agent_recovery test_ui_agent_recovery && build/tests/ui/agent/test_agent_recovery`
 - `python3 tools/agent/recovery_negctl.py --build build --out negctl-out`
 
-Next action: CI on the executable candidate (phase04-m1-r01, phase04-agent-ui, phase04-win-agent-e2e,
-phase03-cr002-linux, phase03-build + PR workflows), then records.
+CI on `4b9d0a03` (attempt 1, all success): m1-r01 48975455136 (12/12, negctl 14/14), agent-ui 48975457811, win-agent-e2e
+48975460521, cr002 48975463266 (DLL-13 G-4 diagnostic as before), phase03-build 48975465948; PR workflows 4897545xxxx.
+
+Next action: independent focused re-acceptance of B-1, B-2 and R-1 only (PERSIST.md §I02.2–§I02.5).
 
 ## I01 (superseded by I02)
 

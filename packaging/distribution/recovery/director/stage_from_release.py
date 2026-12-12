@@ -11,6 +11,8 @@ Parts (each byte-verified against the release record, the canonical inventory AN
   rt       DIR/rtsrc/{gpu,fake} as recovered (RT_SUMS / FAKE_SUMS) and DIR/tk/{rt,fake} staged as the engine job does
   kit      DIR/kit          canon (or --canon-dir) + runtime 0.7.0 row (engineering kit; never uploaded)
   hist081  DIR/hist081      historical 0.8.1 control (HIST_081_SUMS)
+  packs    DIR/packs        accepted packs 1.0.1 only (PACK_CANONICAL_SUMS); --packs-into D (repeatable) copies them into
+                            a locally built directory whose artifact was uploaded WITHOUT them (test kit, produced canon)
 
 Run it from a TRUSTED checkout of this repository (the workflow's own commit), never from the code under test, and pass
 the token only to this step. Prints file names and digests only, never a download URL or a token.
@@ -82,9 +84,21 @@ def main():
     ap.add_argument("--root", required=True)
     ap.add_argument("--parts", required=True)
     ap.add_argument("--canon-dir", help="use an already staged canon (produce mode) for the kit")
+    ap.add_argument("--packs-into", action="append", default=[], help="copy the recovered packs into this directory")
     a = ap.parse_args()
     parts = a.parts.split(",")
     root = os.path.abspath(a.root)
+    if "packs" in parts:
+        pk = os.path.join(root, "packs")
+        for k in ("bb.materials.core@1.0.1", "bb.assets.interior@1.0.1"):
+            recover(k, pk)
+        check(pk, sums_env("PACK_CANONICAL_SUMS"), "PACK_CANONICAL_SUMS")
+        for d in a.packs_into:
+            os.makedirs(d, exist_ok=True)
+            for n in os.listdir(pk):
+                shutil.copy2(os.path.join(pk, n), d)
+            if os.path.exists(os.path.join(d, "SHA256SUMS.txt")):
+                check_sumsfile(d)
     if "canon" in parts:
         c = os.path.join(root, "canon")
         for k in ("bb.director@0.8.2", "bb.materials.core@1.0.1", "bb.assets.interior@1.0.1"):

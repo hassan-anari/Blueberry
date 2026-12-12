@@ -346,14 +346,20 @@ jobs:
         if: steps.t_package.outcome == 'success' && env.CANON_RUN_ID == ''
         with:
           name: director-combined-packages-${{ env.DIR_VERSION }}
-          path: dist/canon/
+          path: |
+            dist/canon/
+            !dist/canon/bb.materials.core-*
+            !dist/canon/bb.assets.interior-*
           if-no-files-found: error
           retention-days: 90
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
         if: steps.t_rt.outcome == 'success'
         with:
-          name: director-combined-testkit   # this run's TEST identity only; runtime and doubles are restricted (recovered per job)
-          path: dist/test/
+          name: director-combined-testkit   # this run's TEST identity only; runtime, doubles and accepted packs are restricted (recovered per job)
+          path: |
+            dist/test/
+            !dist/test/bb.materials.core-*
+            !dist/test/bb.assets.interior-*
           if-no-files-found: error
           retention-days: 30
       - name: Gate + status lines
@@ -442,7 +448,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}   # this step only; trusted tooling from _trusted
         run: |
           $ErrorActionPreference = 'Stop'
-          if ($env:CANON_RUN_ID) { $parts = 'canon,rt,kit,hist081'; $extra = @() } else { $parts = 'rt,kit,hist081'; $extra = @('--canon-dir', 'canon') }
+          # the test kit (and a produced canon) were uploaded WITHOUT the accepted packs; they are restored here from the drafts
+          if ($env:CANON_RUN_ID) { $parts = 'packs,canon,rt,kit,hist081'; $extra = @('--packs-into', 'tk/test') } else { $parts = 'packs,rt,kit,hist081'; $extra = @('--packs-into', 'tk/test', '--packs-into', 'canon', '--canon-dir', 'canon') }
           python _trusted/packaging/distribution/recovery/director/stage_from_release.py --root . --parts $parts @extra
           if ($LASTEXITCODE -ne 0) { throw "restricted recovery from the Draft Releases failed" }
       - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c   # v2.34.0
@@ -714,8 +721,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}   # this step only; trusted tooling from _trusted
         run: |
           $ErrorActionPreference = 'Stop'
-          $parts = if ($env:CANON_RUN_ID) { 'canon,hist081' } else { 'hist081' }
-          python _trusted/packaging/distribution/recovery/director/stage_from_release.py --root . --parts $parts
+          if ($env:CANON_RUN_ID) { $parts = 'canon,hist081'; $extra = @() } else { $parts = 'packs,hist081'; $extra = @('--packs-into', 'canon') }
+          python _trusted/packaging/distribution/recovery/director/stage_from_release.py --root . --parts $parts @extra
           if ($LASTEXITCODE -ne 0) { throw "restricted recovery from the Draft Releases failed" }
       - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c   # v2.34.0
         with:

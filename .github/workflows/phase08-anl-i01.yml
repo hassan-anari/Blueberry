@@ -32,6 +32,7 @@ on:
       - "docs/development/phase08/anl-i02/examples/**"
       - "docs/development/phase08/anl-i02/validate_examples.py"
       - "docs/development/phase08/anl-int01/evidence/linux-local/INT01_NEGCTL.patch"
+      - "docs/development/product/bb-product-int05/ANL_NEGCTL_INT05.patch"
       - "assets/i18n/**"
       - "CMakeLists.txt"
       - "cmake/**"
@@ -223,16 +224,20 @@ jobs:
           if grep -qE "ERROR: AddressSanitizer|runtime error:|LeakSanitizer" evidence/ctest-san.log; then echo "::error::sanitizer report"; rc=1; fi
           test "$n" = 9 || { echo "::error::expected 9 suites, got $n"; rc=1; }
           exit $rc
-      - name: Negative control (INT01_NEGCTL.patch removes the Analytics registration; test_storage_anl must fail)
+      - name: Negative control (removes the Analytics registration; test_storage_anl must fail)
+        # BB-PRODUCT-INT05: the registry also carries the three Publishing rows (#120), so the INT01 patch (recorded
+        # evidence, unchanged) no longer applies; ANL_NEGCTL_INT05.patch removes exactly the same two Analytics rows
+        # and leaves the Publishing rows in place
         run: |
           set -o pipefail
-          git apply docs/development/phase08/anl-int01/evidence/linux-local/INT01_NEGCTL.patch
+          NEG=docs/development/product/bb-product-int05/ANL_NEGCTL_INT05.patch
+          git apply "$NEG"
           cmake --build build -j4 --target test_storage_anl 2>&1 | tail -3
           set +e
           ./build/tests/storage/test_storage_anl > evidence/negctl-test_storage_anl.log 2>&1
           nrc=$?
           set -e
-          git apply -R docs/development/phase08/anl-int01/evidence/linux-local/INT01_NEGCTL.patch
+          git apply -R "$NEG"
           tail -1 evidence/negctl-test_storage_anl.log | tee evidence/negctl_summary.txt
           echo "negctl_rc=$nrc" | tee -a evidence/negctl_summary.txt
           test "$nrc" != 0 || { echo "::error::negative control passed: the registration is not what AS-01/AS-04 prove"; exit 1; }

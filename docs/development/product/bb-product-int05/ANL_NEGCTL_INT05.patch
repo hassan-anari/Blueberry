@@ -1,0 +1,12 @@
+--- a/src/storage/bb_stg_emit_classes.c	2026-12-12 19:07:59.764000000 +0000
++++ b/src/storage/bb_stg_emit_classes.c	2026-12-12 19:07:59.764000000 +0000
+@@ -21,8 +21,7 @@
+     { "publication_asset", "PH07-PUB", "asset", NULL, "pubown/asset/", "publication_local_dependency", NULL },
+     { "publication_asset_unresolved", "PH07-PUB", "asset", NULL, NULL, "publication_asset_unresolved",
+       BB_STG_PUB_UNRESOLVED_SQL("h.kind", "h.id", "h.workspace_id") },
+-    { "performance_record", "PH08-ANL", "document", "blueberry.performance_record.v1", NULL, NULL },
+-    { "analytics_findings", "PH08-ANL", "document", "blueberry.analytics_findings.v1", NULL, NULL },
++    /* NEGATIVE CONTROL (ANL_NEGCTL_INT05.patch): the Analytics registration removed; the Publishing rows stay */
+ };
+ const size_t BB_STG_EMIT_NCLASSES = sizeof BB_STG_EMIT_CLASSES / sizeof BB_STG_EMIT_CLASSES[0];
+ 

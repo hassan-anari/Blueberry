@@ -218,10 +218,15 @@ int main(int argc, char **argv) {
     {   busy_arg a; memset(&a, 0, sizeof a); a.doc = doc;
         bbf_thread *t = bbf_thread_start(busy_thread, &a);
         for (int i = 0; i < 2000 && !a.running; i++) bbf_sleep_ms(1);
-        bbf_sleep_ms(30);
-        int was = a.running; int r = remove_pkg("font.base", "1.0.0", m, sizeof m); int still = a.running;
+        /* BB-PRODUCT-INT05: "running" is set before the call acquires its leases, and the module releases the font
+         * lease after rasterisation, before the PNG encode of the frame; so the removal is attempted as soon as the
+         * package manager reports the font lease held (bbf_pkg_lease_count), not after a fixed sleep (run 49011049345:
+         * removal during the encode of a still-running call, lease already released -> OK, correctly) */
+        int held = 0;
+        for (int i = 0; i < 4000 && !a.done && !held; i++) { held = bbf_pkg_lease_count(g_pm, "font.base") > 0; if (!held) bbf_sleep_ms(1); }
+        int was = a.running && held; int r = remove_pkg("font.base", "1.0.0", m, sizeof m); int still = a.running;
         if (t) bbf_thread_join(t);
-        char dd[900]; snprintf(dd, sizeof dd, "call running at remove=%d/%d remove=%s (%s) call=%s", was, still, bbf_status_name(r), m, bbf_status_name(a.st));
+        char dd[900]; snprintf(dd, sizeof dd, "call running with the font lease held at remove=%d/%d remove=%s (%s) call=%s", was, still, bbf_status_name(r), m, bbf_status_name(a.st));
         if (was && still) rec("P10", r == BBF_E_BUSY && a.st == BBF_OK, "package-manager removal of font.base while a call holds its lease -> BBF_E_BUSY; the call completes", dd);
         else { printf("INFO P10 call finished before the removal attempt: %s\n", dd); rec("P10", r == BBF_E_BUSY || r == BBF_OK, "BUSY window not observed (call too fast); removal result recorded", dd);
                if (r == BBF_OK) import_pkg(imp, "font.base", "1.0.0", m, sizeof m); } }

@@ -643,7 +643,8 @@ typedef struct race_arm {
     stg_env *v;
     const char *ws, *brand;
     char data[300];
-    volatile int *ready, *go;
+    volatile int *go;
+    volatile int armed;   /* BB-PRODUCT-INT05 (cr002 ASan hang): per-arm flag; the shared counter both arms incremented could lose an update and leave the main thread waiting forever */
     int open_rc, rc;
     char id[37];
 } race_arm;
@@ -655,7 +656,7 @@ static void race_main(void *u) {
     bbf_store *s = bbf_store_open(&a->v->cfg, a->ws, &e);
     a->id[0] = 0;
     a->open_rc = (!s || bbf_scope_for(s, a->brand, &sc, &e)) ? 1 : 0;
-    (*a->ready)++;
+    a->armed = 1;
     while (!*a->go) { }
     a->rc = a->open_rc ? -100 : bbf_research_create(s, &sc, "research_source", a->data, a->id, &r, &e);
     if (s) bbf_store_close(s);
@@ -667,13 +668,13 @@ static void test_race(stg_env *v) {
     bbf_store *s = fresh(v, "research race", ws, b1, &s1);
     if (!s) { CHECK(0); return; }
     for (round = 0; round < 12; round++) {
-        volatile int ready = 0, go = 0;
+        volatile int go = 0;
         race_arm a[2];
         bbf_thread *t[2];
         int k, winner = -1, loser = -1;
         memset(a, 0, sizeof a);
         for (k = 0; k < 2; k++) {
-            a[k].v = v; a[k].ws = ws; a[k].brand = b1; a[k].ready = &ready; a[k].go = &go;
+            a[k].v = v; a[k].ws = ws; a[k].brand = b1; a[k].go = &go;
             /* the same page in two spellings: both derive one key */
             snprintf(a[k].data, sizeof a[k].data,
                      "{\"url\":\"%s://instagram.com/reel/RACE%02d%s\",\"label\":\"arm %d\",\"basis\":\"user_provided\",\"media_type\":\"reel\",\"availability\":\"not_checked\",\"verification\":\"unverified\"}",
@@ -683,7 +684,7 @@ static void test_race(stg_env *v) {
         t[1] = bbf_thread_start(race_main, &a[1]);
         CHECK(t[0] && t[1]);
         if (!t[0] || !t[1]) { if (t[0]) { go = 1; bbf_thread_join(t[0]); } if (t[1]) { go = 1; bbf_thread_join(t[1]); } break; }
-        while (ready < 2) bbf_sleep_ms(1);
+        while (!a[0].armed || !a[1].armed) bbf_sleep_ms(1);
         go = 1;
         bbf_thread_join(t[0]);
         bbf_thread_join(t[1]);

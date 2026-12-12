@@ -1,4 +1,4 @@
-# PH09-PKG-I02 — Same-repository Draft Release package store and private acquisition
+# PH09-PKG-I02/I03 — Same-repository Draft Release package store and private acquisition
 
 Status: **implemented and verified 2026-12-12** (decision D-ARC, [OWNER_DECISIONS.md](OWNER_DECISIONS.md) D.0). These are engineering drafts only. None is published, marked latest or marked pre-release, and none carries model weights.
 
@@ -55,12 +55,19 @@ Acquisition is a two-step process. It reuses the Package Manager's existing offl
    - The code path performs **GET requests only**. Upload (`upload`) is a separate command, run only by the owner.
 2. **Local import in Blueberry:** `bbf_pkg_import(pm, "<folder>", "<id>", "<version>", …)` (`src/packages/pkg_ops.c` `pkg_u_import`). This is the existing offline import. It requires a local path and refuses an unsigned package. It verifies the signed manifest against the trust store, then `pkg_install_verified` checks the archive digest, dependency closure and installation. Engineering packages carry **test** signatures, so they need the engineering test trust (as `bb_ds_install_engineering` does today). That trust is not production trust.
 
+**Director engineering kit (I03):** `GH_TOKEN=$(gh auth token) python3 packaging/distribution/recovery/director/stage_from_release.py --root <tmp> --parts canon,rt,kit`. Copy `<tmp>/kit/*` into `engineering/director` next to `blueberry.exe`, then use **Install engineering packages**. The engineering build artifact no longer contains packages; it contains `ACQUIRE_PACKAGES.txt`.
+
 **Credential rules:** the desktop application embeds **no** repository credential and **no** write-capable PAT. It never calls the GitHub API for drafts. Because drafts require push access, the acquisition token is the owner's own CLI credential (`gh auth token`, or a fine-grained PAT limited to this repository with `Contents: read and write`). It is held in the owner's credential store and used only for step 1. Upload authorisation (the owner running `upload`, or a CI job with `contents: write`) is a separate step from application acquisition. The application only ever sees a local folder.
 
 **For later product integration:** if a non-owner device ever needs acquisition, the drafts cannot serve it without a write credential. A product feed would then need a separately approved channel (published releases or another store). That needs the deferred licensing review (D.0 item 9) and production signing (D-SIGN). Nothing here authorizes that.
 
 ## 5. Recovery from the release source (no Actions artifact)
-- Director gate `phase05-director-studio.yml`: the new job `package-release-recovery` uses `contents: write` for GET requests only. It recovers 0.8.2, packs 1.0.1, the combined index, GPU 0.7.0 and the test doubles from the drafts and checks `CANON_SUMS`, `PACK_CANONICAL_SUMS`, `RT_SUMS` and `FAKE_SUMS` plus each `SHA256SUMS.txt`. It hands the bytes to the Windows job as a run-scoped artifact with 1-day retention. The Windows job uses them as **primary**. The kit-by-ID path (T-1) and `CANON_RUN_ID` download remain the **fallback**, and are used only if the release job fails. Run 48957813238 (`workflow_dispatch` on the PR branch @ `7da68dff`): all 6 jobs succeeded. Its log shows `PACKAGE SOURCE: same-repository Draft Releases … CANON_RUN_ID 48769611455 not downloaded` and `T-1 RUNTIME SOURCE: Draft Release …; no Actions artifact read`, and both fallback steps were **skipped**. It also shows `dir_tests` 208/0, `test_packaging` 20/0 and GATE PASS.
+- Director gate `phase05-director-studio.yml` (**corrected by PH09-PKG-I03**, see [RESTRICTED_BOUNDARY.md](RESTRICTED_BOUNDARY.md)):
+  - Each consuming Windows job recovers the restricted bytes itself, directly from the drafts, with `stage_from_release.py`. That runs from a trusted checkout of the workflow commit, and the token goes to that step only.
+  - **No** Actions artifact carries restricted package bytes. The I02 hand-off artifact `director-release-recovered-packages`, the kit artifact and the runtime and doubles inside the testkit are gone.
+  - The new `restricted-boundary` job scans every artifact of the run.
+  - The kit-by-ID path (T-1) and the `CANON_RUN_ID` download remain an engine-job fallback. They only *read* historical artifacts.
+  - I02 evidence for the release-source switch (run 48957813238, @ `7da68dff`): all 6 jobs succeeded, both fallback steps were skipped, `dir_tests` 208/0, `test_packaging` 20/0, GATE PASS. The I03 run is listed in HANDOFF.md.
 - Drills in `ph09-pkg-release-access.yml` (`release-recovery-drill`):
   - `verify-all`: every draft is still a plain draft, and every asset re-downloads to its digest.
   - Media: bb.4, bb.3, module.media 1.1.1 and module.asr 1.1.0 are recovered from the drafts, then `check_issued.py` is run. The checks expect a tampered copy to be REFUSED and a wrong release-record digest to be REFUSED.

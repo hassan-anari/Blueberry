@@ -31,6 +31,29 @@ jobs:
           name: ph09-evidence-release-access-denied
           path: access_*.txt
           retention-days: 90
+  historical-artifact-access:
+    # PH09-PKG-I03 (D): the access property of retained plaintext package ARTIFACTS (historical engineering storage),
+    # measured with a read-only token (actions: read, no push) and anonymously. Status codes only, no URL is printed.
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: read
+    steps:
+      - name: Artifact zip endpoints - anonymous vs read-only token
+        env:
+          RO_TOKEN: ${{ github.token }}
+        run: |
+          A=https://api.github.com/repos/${{ github.repository }}/actions/artifacts
+          for id in 16609918024 16514311812 16429669848 16608567293; do
+            an=$(curl -s -o /dev/null -w '%{http_code}' "$A/$id/zip")
+            ro=$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $RO_TOKEN" "$A/$id/zip")
+            echo "artifact $id zip: anonymous=$an read-only-token=$ro (302 = downloadable)"
+          done | tee artifact_access.txt
+          grep -q "read-only-token=302" artifact_access.txt && echo "RESULT: retained plaintext artifacts are downloadable WITHOUT push access (less restricted than Draft Releases)" | tee -a artifact_access.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        with:
+          name: ph09-evidence-historical-artifact-access
+          path: artifact_access.txt
+          retention-days: 90
   push-access:
     runs-on: ubuntu-24.04
     permissions:

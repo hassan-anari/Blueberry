@@ -1850,18 +1850,6 @@
    "phase06-media-asr.yml:windows:mcache": "ASR model weights fetched from pinned upstream (models.lock.json; G11: redistribution not authorised) - owner decision",
    "phase06-media.yml:windows:ffmpeg-min": "BUILT runtime.ffmpeg-min tree (restricted-class build output) - Media workstream must retire before re-run",
    "phase06-media.yml:windows:C:\\ffref": "reference FFmpeg (upstream public build)",
-   "phase06-semantic-model-eval.yml:eval:model-cache": "Semantic ONNX model weights (FP32/INT8) - Semantic workstream must retire before re-run (PR #131 C-1 class)",
-   "phase06-semantic-model-fp32.yml:fp32:ort-static-out": "BUILT static ONNX Runtime (historical semantic runtime) - Semantic workstream must retire before re-run",
-   "phase06-semantic-model-fp32.yml:fp32:model-cache": "Semantic ONNX model weights (FP32/INT8) - Semantic workstream must retire before re-run (PR #131 C-1 class)",
-   "phase06-semantic-model-fp32.yml:ortrebuild:ort-static-out": "BUILT static ONNX Runtime (historical semantic runtime) - Semantic workstream must retire before re-run",
-   "phase06-semantic-model-ortstatic.yml:ortstatic:ort-static-out": "BUILT static ONNX Runtime (historical semantic runtime) - Semantic workstream must retire before re-run",
-   "phase06-semantic-model-ortstatic.yml:ortstatic:model-cache": "Semantic ONNX model weights (FP32/INT8) - Semantic workstream must retire before re-run (PR #131 C-1 class)",
-   "phase06-semantic-model-runtime.yml:windows:model-cache": "Semantic ONNX model weights (FP32/INT8) - Semantic workstream must retire before re-run (PR #131 C-1 class)",
-   "phase06-semantic-model.yml:convert:model-cache": "Semantic ONNX model weights (FP32/INT8) - Semantic workstream must retire before re-run (PR #131 C-1 class)",
-   "phase06-semantic-validation.yml:refs:model-cache": "Semantic ONNX model weights (FP32/INT8) - Semantic workstream must retire before re-run (PR #131 C-1 class)",
-   "phase06-semantic-validation.yml:windows:model-cache": "Semantic ONNX model weights (FP32/INT8) - Semantic workstream must retire before re-run (PR #131 C-1 class)",
-   "phase06-semantic.yml:convert:model-cache": "Semantic ONNX model weights (FP32/INT8) - Semantic workstream must retire before re-run (PR #131 C-1 class)",
-   "phase06-semantic.yml:windows:model-cache": "Semantic ONNX model weights (FP32/INT8) - Semantic workstream must retire before re-run (PR #131 C-1 class)",
    "phase06-subtitle.yml:windows-x64:textdeps": "third-party text-shaping dependency build (FriBidi/HarfBuzz; toolchain class)"
   },
   "key_prefixes_reported": {
@@ -1870,6 +1858,40 @@
    "bb-sub-textdeps-": "third-party text deps",
    "ffref-": "upstream reference FFmpeg",
    "asr-fx-": "public FLEURS fixtures (ASR bench)"
+  },
+  "retired_workflow_paths": {
+   "note": "PH06-SEM-INT05 (integration/semantic-fp32-int05): the Semantic FP32/ORT legacy workflows that held these cache uses are REMOVED from the integration tree (git history keeps them; their recorded runs and evidence are unchanged). These refs are deliberately NOT in workflow_paths: re-adding any of these workflows, or any model-cache / ort-static-out cache, fails the workflow check (path outside the allowlist and unregistered) and CACHE_KEY_DENY. Not re-runnable as written; any future Semantic CI acquires packages from the canonical Draft Release (runtime.semantic-ort 1.32.0-bb.1, release 479430840) and the model by upstream acquisition only, with no cache.",
+   "removed_files": [
+    ".github/workflows/phase06-semantic.yml",
+    ".github/workflows/phase06-semantic-validation.yml",
+    ".github/workflows/phase06-semantic-model.yml",
+    ".github/workflows/phase06-semantic-model-runtime.yml",
+    ".github/workflows/phase06-semantic-model-eval.yml",
+    ".github/workflows/phase06-semantic-model-fp32.yml",
+    ".github/workflows/phase06-semantic-model-ortstatic.yml",
+    "engines/semantic/ci/fp32.trigger",
+    "engines/semantic/ci/ortstatic.trigger"
+   ],
+   "excluded_from_pr131": [
+    ".github/workflows/phase06-semantic-fp32-recovery.yml",
+    ".github/workflows/phase06-semantic-fp32-recovery-stage.yml",
+    "engines/semantic/ci/fp32_recovery.trigger",
+    "engines/semantic/ci/fp32_recovery_stage.trigger"
+   ],
+   "refs": {
+    "phase06-semantic-model-eval.yml:eval:model-cache": "Semantic ONNX model weights (FP32/INT8) - Semantic workstream must retire before re-run (PR #131 C-1 class)",
+    "phase06-semantic-model-fp32.yml:fp32:ort-static-out": "BUILT static ONNX Runtime (historical semantic runtime) - Semantic workstream must retire before re-run",
+    "phase06-semantic-model-fp32.yml:fp32:model-cache": "Semantic ONNX model weights (FP32/INT8) - Semantic workstream must retire before re-run (PR #131 C-1 class)",
+    "phase06-semantic-model-fp32.yml:ortrebuild:ort-static-out": "BUILT static ONNX Runtime (historical semantic runtime) - Semantic workstream must retire before re-run",
+    "phase06-semantic-model-ortstatic.yml:ortstatic:ort-static-out": "BUILT static ONNX Runtime (historical semantic runtime) - Semantic workstream must retire before re-run",
+    "phase06-semantic-model-ortstatic.yml:ortstatic:model-cache": "Semantic ONNX model weights (FP32/INT8) - Semantic workstream must retire before re-run (PR #131 C-1 class)",
+    "phase06-semantic-model-runtime.yml:windows:model-cache": "Semantic ONNX model weights (FP32/INT8) - Semantic workstream must retire before re-run (PR #131 C-1 class)",
+    "phase06-semantic-model.yml:convert:model-cache": "Semantic ONNX model weights (FP32/INT8) - Semantic workstream must retire before re-run (PR #131 C-1 class)",
+    "phase06-semantic-validation.yml:refs:model-cache": "Semantic ONNX model weights (FP32/INT8) - Semantic workstream must retire before re-run (PR #131 C-1 class)",
+    "phase06-semantic-validation.yml:windows:model-cache": "Semantic ONNX model weights (FP32/INT8) - Semantic workstream must retire before re-run (PR #131 C-1 class)",
+    "phase06-semantic.yml:convert:model-cache": "Semantic ONNX model weights (FP32/INT8) - Semantic workstream must retire before re-run (PR #131 C-1 class)",
+    "phase06-semantic.yml:windows:model-cache": "Semantic ONNX model weights (FP32/INT8) - Semantic workstream must retire before re-run (PR #131 C-1 class)"
+   }
   }
  }
 }

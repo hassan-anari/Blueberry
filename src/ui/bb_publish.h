@@ -214,6 +214,15 @@ int bb_pub_draft_resolve(const bb_content_service *s, const char *content_id, co
 #define BB_PUB_RECOVERY_BATCH 32
 int bb_pub_recovery_scan(const bb_content_service *s, int max_rows, int *out_examined, bbf_error *err);
 char *bb_pub_recovery_json(const bb_content_service *s, bbf_error *err);
+/* PH07-PUB-INT02 legacy ownership: assets a local draft uses whose ownership storage cannot establish
+ * (bb_storage_pub.h). bb_pub_unresolved_of fills at most cap entries for content_id (asset id + display name) and
+ * answers how many there are (-1 on error). bb_pub_asset_resolve records the user's explicit choice
+ * (BB_PUB_RESOLVE_LOCAL: stays on this device; BB_PUB_RESOLVE_SHARED: may synchronise). Nothing is deleted. */
+#define BB_PUB_RESOLVE_LOCAL 1
+#define BB_PUB_RESOLVE_SHARED 2
+typedef struct bb_pub_unresolved { char asset_id[37]; char name[256]; } bb_pub_unresolved;
+int bb_pub_unresolved_of(const bb_content_service *s, const char *content_id, bb_pub_unresolved *out, int cap, bbf_error *err);
+int bb_pub_asset_resolve(const bb_content_service *s, const char *asset_id, int choice, bbf_error *err);
 
 /* PUB-F01: the preview shows the published text as paragraphs, each laid out with its own first-strong direction
  * (CUI_DIRECTION_AUTO per paragraph). Splits `text` at '\n' into byte ranges [off, off+len) of the ORIGINAL bytes

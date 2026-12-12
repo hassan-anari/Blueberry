@@ -11,6 +11,7 @@
 #include "bb_stg_internal.h"
 #include "bb_stg_sync_internal.h"
 #include "bb_storage_pub.h"
+#include "bb_stg_policy.h"
 #include "bbf/bbf_storage_sync.h"
 #include <stdio.h>
 #include <string.h>
@@ -447,5 +448,77 @@ char *bb_stg_pub_recovery_json(bbf_store *s, const bbf_scope *sc, bbf_error *err
         " FROM (SELECT a.* FROM asset a WHERE a.workspace_id=?1 AND a.brand_id=?2 ORDER BY a.created_ms, a.id) a"
         " JOIN workspace_setting m ON m.k='" BB_STG_PUB_OWNER_NS "recovery/'||a.id", "ss", sc->workspace_id, sc->brand_id);
     if (!out) bbf_err(err, BBF_E_DB, "storage", "recovery list");
+    return out;
+}
+
+/* ------------------------------------------------------------------ PH07-PUB-INT02 explicit legacy resolution */
+static int pub_unresolved(bbf_store *s, const char *id) {
+    char *v = bb_stg_query_json(s->db, "SELECT 1 FROM entity_head x WHERE x.kind='asset' AND x.id=?1 AND x.workspace_id=?2 AND "
+                                       BB_STG_PUB_UNRESOLVED_SQL("x.kind", "x.id", "x.workspace_id"), "ss", id, s->id);
+    int yes = v != NULL;
+    bbf_free(v);
+    return yes;
+}
+int bb_stg_pub_resolve_asset(bbf_store *s, const bbf_scope *sc, const char *asset_id, int choice, bbf_error *err) {
+    bb_stg_head h;
+    char cid[37], sha[65], v[300];
+    int rc, found, del = 0;
+    if (!s) return bbf_err(err, BBF_E_ARG, "storage", "NULL handle");
+    if ((rc = bb_stg_check_scope(s, sc, err))) return rc;
+    if (!bb_stg_valid_id(asset_id) || (choice != BB_STG_PUB_RESOLVE_LOCAL && choice != BB_STG_PUB_RESOLVE_SHARED))
+        return bbf_err(err, BBF_E_ARG, "storage", "invalid publication asset resolution");
+    if (s->schema < BB_STG_SCHEMA_SYNC) return bbf_err(err, BBF_E_STATE, "storage", "publication asset resolution requires schema 5");
+    if ((rc = bb_stg_wbegin(s, err))) return rc;
+    bb_stg_head_load(s, "asset", asset_id, &h);
+    found = h.found && !strcmp(h.workspace_id, sc->workspace_id) && !strcmp(h.brand_id, sc->brand_id);
+    bb_stg_head_free(&h);
+    if (!found) rc = bbf_err(err, BBF_E_NOT_FOUND, "storage", "publication_asset_unresolved: no such asset in this scope");
+    /* only an asset whose ownership storage cannot establish; a marked, resolved, acknowledged or unreferenced asset
+     * keeps its classification (nothing is re-classified by this call) */
+    else if (!pub_unresolved(s, asset_id))
+        rc = bbf_err(err, BBF_E_STATE, "storage", "publication_asset_resolved: the asset's ownership is already established");
+    else if (choice == BB_STG_PUB_RESOLVE_LOCAL) {
+        char *x;
+        /* it may already have left the device: an op in flight or of unknown outcome */
+        x = bb_stg_query_json(s->db, "SELECT 1 FROM pending_operation WHERE entity='asset' AND entity_id=?1 AND state IN ('in_flight','unknown','succeeded')",
+                              "s", asset_id);
+        if (x) rc = bbf_err(err, BBF_E_STATE, "storage", "publication_asset_possibly_sent: an operation of this asset may have reached a server");
+        bbf_free(x);
+        /* keeping it on this device must not leave synchronisable data referencing it (it would dangle elsewhere) */
+        if (!rc) {
+            x = bb_stg_query_json(s->db,
+                "SELECT x.kind||' '||x.id FROM entity_head x JOIN entity_revision xr ON xr.kind=x.kind AND xr.id=x.id AND xr.data IS NOT NULL"
+                " JOIN" BB_STG_REF_TREE("xr.data", "rt") " WHERE x.workspace_id=?2 AND x.id<>?1 AND x.deleted_ms IS NULL AND rt.atom=?1 AND "
+                BB_STG_REF_COND("xr.data", "rt") " AND NOT " BB_STG_LOCAL_ONLY_SQL("x.kind", "x.id", "x.workspace_id") " LIMIT 1",
+                "ss", asset_id, s->id);
+            if (x) rc = bbf_err(err, BBF_E_STATE, "storage", "publication_local_dependency: %s references the asset", x);
+            bbf_free(x);
+        }
+        if (!rc) {
+            found = entity_of(s, asset_id, &del, cid, sha);
+            snprintf(v, sizeof v, "{\"owner\":\"publication\",\"v\":1,\"content_id\":\"%s\",\"sha256\":\"%s\",\"by\":\"user_resolution\"}",
+                     found ? cid : "", found ? sha : "");
+            rc = pub_mark(s, "asset", asset_id, v, err);
+        }
+    }
+    if (!rc) {
+        snprintf(v, sizeof v, "{\"choice\":\"%s\",\"resolved_ms\":%lld}", choice == BB_STG_PUB_RESOLVE_LOCAL ? "local" : "shared",
+                 (long long)bbf_unix_ms());
+        rc = pub_mark(s, "resolution", asset_id, v, err);
+    }
+    return bb_stg_wend(s, rc, err);
+}
+char *bb_stg_pub_unresolved_json(bbf_store *s, const bbf_scope *sc, bbf_error *err) {
+    char *out;
+    if (!s) { bbf_err(err, BBF_E_ARG, "storage", "NULL handle"); return NULL; }
+    if (bb_stg_check_scope(s, sc, err)) return NULL;
+    if (s->schema < BB_STG_SCHEMA_SYNC) return bbf_strdup("[]");
+    out = bb_stg_query_json(s->db,
+        "SELECT COALESCE(json_group_array(json_object('asset_id',x.id,'content_id',json_extract(x.data,'$.content_id'),"
+        " 'display_name',json_extract(x.data,'$.display_name'),'kind',json_extract(x.data,'$.kind'),"
+        " 'deleted',json(CASE WHEN x.deleted_ms IS NULL THEN 'false' ELSE 'true' END))),'[]')"
+        " FROM (SELECT * FROM entity_head x WHERE x.workspace_id=?1 AND x.brand_id=?2 AND x.kind='asset' AND "
+        BB_STG_PUB_UNRESOLVED_SQL("x.kind", "x.id", "x.workspace_id") " ORDER BY x.created_ms, x.id) x", "ss", sc->workspace_id, sc->brand_id);
+    if (!out) bbf_err(err, BBF_E_DB, "storage", "unresolved list");
     return out;
 }

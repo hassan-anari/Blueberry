@@ -235,6 +235,7 @@ int bb_sync_link(bbf_store *s, const char *account_id, const char *tenant_id, co
     st = bb_stg_prep(s->db, "SELECT id FROM brand WHERE workspace_id=? ORDER BY created_ms, id LIMIT 1", "s", s->id);
     if (st && sqlite3_step(st) == SQLITE_ROW) bbf_strlcpy(first_brand, bb_stg_col(st, 0), sizeof first_brand);
     sqlite3_finalize(st);
+    st = NULL;   /* a refusal below must not finalize it twice */
     if (!first_brand[0] && s->schema < BB_STG_SCHEMA_SCOPE)   /* schema 6: workspace ops have their own (workspace) scope */
         return bb_stg_wend(s, bbf_err(err, BBF_E_STATE, "storage", "linking needs a brand (outbox rows are brand-scoped)"), err);
     /* BB-SYNC-I01: the canonical emission boundary decides before anything is updated or queued: version-gated members

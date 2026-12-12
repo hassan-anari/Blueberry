@@ -516,6 +516,7 @@ static void topbar(bb_shell *sh) {
         }
 #endif
         if (avail && bb_calendar_header(sh, loc->index, cs, sizeof cs) && cs[0]) sub = cs;   /* PH03-W03-A */
+        if (avail && bb_analytics_header(sh, loc->index, ct, sizeof ct) && ct[0]) title = ct;   /* PH08-ANL-I01 */
         if (avail && bb_plan_header(sh, loc->index, cs, sizeof cs) && cs[0]) sub = cs;       /* PH03-W06-I01 */
         if (avail && bb_discovery_header(sh, loc->index, ct, sizeof ct, cs, sizeof cs)) {   /* PH04-DISC-I01 */
             if (ct[0]) title = ct;
@@ -738,6 +739,9 @@ static void content(bb_shell *sh) {
             else if (sh->st->router.state[i] == BBF_ROUTE_AVAILABLE && !strcmp(bb_router_id(i), "BRAND-01")) bb_view_brand(sh);
             else if (sh->st->router.state[i] == BBF_ROUTE_AVAILABLE && !strcmp(bb_router_id(i), "AUTH-04")) bb_view_onboarding(sh);
             else if (sh->st->router.state[i] == BBF_ROUTE_AVAILABLE && bb_discovery_is_screen(i)) bb_view_discovery(sh, i);   /* PH04-DISC-I01 */
+            else if (sh->st->router.state[i] == BBF_ROUTE_AVAILABLE && !strcmp(bb_router_id(i), "ANL-01")) bb_view_analytics(sh);          /* PH08-ANL-I01 */
+            else if (sh->st->router.state[i] == BBF_ROUTE_AVAILABLE && !strcmp(bb_router_id(i), "ANL-02")) bb_view_content_insights(sh);   /* PH08-ANL-I01 */
+            else if (sh->st->router.state[i] == BBF_ROUTE_AVAILABLE && !strcmp(bb_router_id(i), "ANL-03")) bb_view_analytics_review(sh);   /* PH08-ANL-I01 */
             else if (sh->st->router.state[i] == BBF_ROUTE_AVAILABLE && !strcmp(bb_router_id(i), "AUTH-01")) bb_view_account(sh);
             else if (sh->st->router.state[i] == BBF_ROUTE_AVAILABLE && !strcmp(bb_router_id(i), "AUTH-02")) bb_view_recovery(sh);
             else if (sh->st->router.state[i] == BBF_ROUTE_AVAILABLE && !strncmp(bb_router_id(i), "SET-0", 5)) bb_view_settings(sh);

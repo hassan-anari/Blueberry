@@ -24,6 +24,9 @@ static const char *const k_available[] = { "HOME-01", "SET-01", "SET-02", "SET-0
                                             * are stated unavailable on the page (gate G01) */
                                            "DISC-01", "DISC-02", "DISC-03",
                                            "AGENT-01", /* Phase 04 (L-AGENT-UI): states its own availability (OV-07) */
+                                           /* PH08-ANL-I01: local Analytics workspace on manual, user-verified performance
+                                            * records (bb_shell_analytics.c); live Insights / AI review stated as gated */
+                                           "ANL-01", "ANL-02", "ANL-03",
                                            /* PH03-W06-I01: Plan Builder on the canonical plan + content_item model (bb_shell_plan.c) */
                                            "PLAN-03" };
 

@@ -1,0 +1,245 @@
+diff --git a/src/storage/bb_stg_anl.c b/src/storage/bb_stg_anl.c
+index e202ab6..267ad48 100644
+--- a/src/storage/bb_stg_anl.c
++++ b/src/storage/bb_stg_anl.c
+@@ -1,4 +1,5 @@
+-/* C-STORAGE PRIVATE Analytics classification, emission checkpoint and write policy (PH08-ANL-I02). See bb_stg_anl.h. */
++/* C-STORAGE PRIVATE Analytics record write policy (PH08-ANL-I02; emission adopted from the canonical boundary in
++ * PH08-ANL-INT01). See bb_stg_anl.h. */
+ #include "bb_stg_internal.h"
+ #include "bb_stg_sync_internal.h"
+ #include "bb_stg_json.h"
+@@ -26,49 +27,6 @@ static void stored_schema(bbf_store *s, const char *id, char out[64]) {
+     bbf_free(v);
+ }
+ 
+-int bb_stg_anl_local_only(bbf_store *s, const char *kind, const char *id, const char *data_json) {
+-    char st[64];
+-    char *sc;
+-    int yes;
+-    if (!s || !kind || strcmp(kind, "document") || s->schema < BB_STG_SCHEMA_SYNC) return 0;
+-    sc = schema_of(s, data_json);
+-    yes = classified_schema(sc);
+-    bbf_free(sc);
+-    if (yes) return 1;
+-    if (!id) return 0;
+-    stored_schema(s, id, st);
+-    return st[0] != 0;
+-}
+-
+-/* ------------------------------------------------------------------ the emission checkpoint */
+-static int count_q(bbf_store *s, const char *sql, int64_t *n) {
+-    sqlite3_stmt *st = bb_stg_prep(s->db, sql, "s", s->id);
+-    int rc = st ? sqlite3_step(st) : SQLITE_ERROR;
+-    *n = rc == SQLITE_ROW ? sqlite3_column_int64(st, 0) : -1;
+-    sqlite3_finalize(st);
+-    return rc == SQLITE_ROW ? 0 : -1;
+-}
+-int bb_stg_anl_emission_check(bbf_store *s, const char *point, bbf_error *err) {
+-    int64_t held = 0, live = 0;
+-    if (!s || s->schema < BB_STG_SCHEMA_SYNC) return BBF_OK;
+-    /* an op of a classified document that is not settled (any state but succeeded) */
+-    if (count_q(s, "SELECT count(*) FROM pending_operation o WHERE o.workspace_id=?1 AND o.state<>'succeeded' AND "
+-                   BB_STG_ANL_LOCAL_ONLY_SQL("o.entity", "o.entity_id"), &held))
+-        return refuse(err, BBF_E_DB, BB_STG_ANL_REASON, "the analytics emission check could not run");
+-    if (held > 0)
+-        return refuse(err, BBF_E_STATE, BB_STG_ANL_REASON,
+-                      "the workspace holds queued operations of local-only performance records (ANL-CR-01 not admitted); they are kept and never sent");
+-    if (point && !strcmp(point, "link")) {
+-        if (count_q(s, "SELECT count(*) FROM entity_head e WHERE e.workspace_id=?1 AND e.deleted_ms IS NULL AND "
+-                       BB_STG_ANL_LOCAL_ONLY_SQL("e.kind", "e.id"), &live))
+-            return refuse(err, BBF_E_DB, BB_STG_ANL_REASON, "the analytics emission check could not run");
+-        if (live > 0)
+-            return refuse(err, BBF_E_STATE, BB_STG_ANL_REASON,
+-                          "the workspace holds local-only performance records (ANL-CR-01 not admitted); linking waits for the storage emission filter");
+-    }
+-    return BBF_OK;
+-}
+-
+ /* ------------------------------------------------------------------ the write policy */
+ static int is_sha(const char *x) {
+     size_t i;
+@@ -184,20 +142,3 @@ int bb_stg_anl_policy_write(bbf_store *s, const bbf_scope *sc, const char *kind,
+     bbf_free(now);
+     return rc;
+ }
+-
+-char *bb_stg_anl_local_only_json(bbf_store *s, const bbf_scope *sc, bbf_error *err) {
+-    char *out;
+-    if (!s) { bbf_err(err, BBF_E_ARG, "storage", "NULL handle"); return NULL; }
+-    if (bb_stg_check_scope(s, sc, err)) return NULL;
+-    if (s->schema < BB_STG_SCHEMA_SYNC) return bbf_strdup("[]");
+-    out = bb_stg_query_json(s->db,
+-        "SELECT COALESCE(json_group_array(json_object('id',e.id,"
+-        " 'schema',(SELECT json_extract(r.data,'$.schema') FROM entity_revision r WHERE r.kind='document' AND r.id=e.id AND r.data IS NOT NULL ORDER BY r.rev LIMIT 1),"
+-        " 'content_id',(SELECT json_extract(r.data,'$.content_id') FROM entity_revision r WHERE r.kind='document' AND r.id=e.id AND r.data IS NOT NULL ORDER BY r.rev LIMIT 1),"
+-        " 'deleted',json(CASE WHEN e.deleted_ms IS NULL THEN 'false' ELSE 'true' END),"
+-        " 'held_ops',(SELECT count(*) FROM pending_operation p WHERE p.entity=e.kind AND p.entity_id=e.id AND p.state<>'succeeded'))),'[]')"
+-        " FROM (SELECT * FROM entity_head e WHERE e.workspace_id=?1 AND e.brand_id=?2 AND " BB_STG_ANL_LOCAL_ONLY_SQL("e.kind", "e.id")
+-        " ORDER BY e.created_ms, e.id) e", "ss", sc->workspace_id, sc->brand_id);
+-    if (!out) bbf_err(err, BBF_E_DB, "storage", "local-only list");
+-    return out;
+-}
+diff --git a/src/storage/bb_stg_anl.h b/src/storage/bb_stg_anl.h
+index 2fbe70d..c2c7389 100644
+--- a/src/storage/bb_stg_anl.h
++++ b/src/storage/bb_stg_anl.h
+@@ -1,32 +1,20 @@
+-/* C-STORAGE PRIVATE: Analytics module classification and write policy (PH08-ANL-I02; proposals ANL-CR-01/02, NOT
+- * admitted). Not a public header: not under include/bbf, no BBF_API, no contract version, no new DocumentKind.
++/* C-STORAGE PRIVATE: Analytics write policy (PH08-ANL-I02; proposals ANL-CR-01/02, NOT admitted). Not a public header:
++ * not under include/bbf, no BBF_API, no contract version, no new DocumentKind.
+  *
+- * MODULE CLASSIFICATION (reason "local_only", the reason ADMISSION04 reserves for #120/#123 in the one storage emission
+- * filter owned by storage). A `document` is ANALYTICS-LOCAL-ONLY when ANY stored revision of it, or the data being
+- * written, carries data.schema == BB_STG_ANL_RECORD_SCHEMA (a performance record) or BB_STG_ANL_FINDINGS_SCHEMA (an
+- * unadmitted findings interchange; the product never stores one, the class exists so that none can ever be emitted).
+- * The classification is stable: a document never changes into or out of these schemas (refused below), so a stored
+- * history decides it for every revision, live or deleted.
++ * EMISSION (PH08-ANL-INT01). What may leave the device is decided by the canonical storage emission boundary
++ * (bb_stg_emit.h, BB-SYNC-I01) alone. Analytics registers two schema-classified local-only classes in
++ * BB_STG_EMIT_CLASSES (bb_stg_emit_classes.c): "performance_record" (BB_STG_ANL_RECORD_SCHEMA) and "analytics_findings"
++ * (BB_STG_ANL_FINDINGS_SCHEMA). The boundary never queues them at link, refuses them at enqueue, and HOLDS (durable,
++ * counted, never sent, never rewritten) any op of them an older build queued, plus every op that structurally depends
++ * on one. This module has no emission predicate, no checkpoint and no outbox filter of its own; the I02 interim
++ * checkpoint (link/resume/push/claim refusals) was removed on adoption.
+  *
+- * This module adds NO outbox filter and changes NO claim/push/link SELECT. Until the shared emission filter exists
+- * (ADMISSION04 "one storage emission filter with reasons local_only and version_gated; owner: storage"), the
+- * classification is enforced FAIL-CLOSED at the canonical storage emission points through ONE checkpoint,
+- * bb_stg_anl_emission_check():
+- *   - write  (bb_stg_policy_write -> bb_stg_anl_policy_write): a local write of a classified document is refused
+- *            unless the workspace link_state is exactly 'local' (never linked): BBF_E_UNSUPPORTED "local_only". Nothing
+- *            is written and no op is queued. Origins "remote"/"adopt" never reach the policy (they are not emissions).
+- *   - link   (bb_sync_link, inside its write transaction, before any op is queued): refused BBF_E_STATE "local_only"
+- *            while the workspace holds a live classified document (the link stays local; nothing queued). Deleted
+- *            classified documents are never queued by link (baseline: tombstones of never-synchronised entities are
+- *            not queued), so they do not block it.
+- *   - resume (bb_sync_resume) and push generation (bb_sync_push_begin, bbf_outbox_claim): refused BBF_E_STATE
+- *            "local_only" while any non-succeeded op of a classified document exists (only a pre-I02 build or a
+- *            foreign writer could have queued one). The op is kept, visible and never discarded or rewritten.
+- * Every check runs in SQL over the stored state, so it holds across restart, reconnect, logout/login and every handle.
++ * SCHEMA IMMUTABILITY keeps the classification stable (CONSUMER_ADOPTION.md rule 2): a document never changes into or
++ * out of either schema ("analytics_schema_immutable").
+  *
+- * CONSUMPTION. When the storage-owned emission filter lands, BB_STG_ANL_LOCAL_ONLY_SQL is registered as its
+- * `local_only` member and the link/resume/push refusals above are replaced by the filter's holding (records stay in
+- * the workspace, the link proceeds). The exact adoption delta is docs/development/phase08/anl-i02/EMISSION_ADOPTION.md.
++ * LINKED WRITES. A local write of a classified document is refused unless the workspace link_state is exactly 'local'
++ * (never linked): BBF_E_UNSUPPORTED "local_only" with the product's own wording, before the boundary's enqueue backstop.
++ * Records written while local stay readable after linking; they are not added or edited while linked.
+  *
+  * WRITE POLICY of a performance record (BB_STG_ANL_RECORD_SCHEMA), applied by storage to every local writer
+  * (bbf_entity_create/update, autosave commit, restore, undo, conflict resolution):
+@@ -52,26 +40,11 @@
+ #define BB_STG_ANL_REASON "local_only"
+ #define BB_STG_ANL_METRIC_MAX 1000000000000LL
+ 
+-/* the module classification as an SQL predicate over (kind K, id I); usable in any statement of the workspace db */
+-#define BB_STG_ANL_LOCAL_ONLY_SQL(K, I) \
+-    "(" K "='document' AND EXISTS (SELECT 1 FROM entity_revision anl_r WHERE anl_r.kind='document' AND anl_r.id=" I \
+-    " AND anl_r.data IS NOT NULL AND json_valid(anl_r.data) AND json_extract(anl_r.data,'$.schema') IN ('" \
+-    BB_STG_ANL_RECORD_SCHEMA "','" BB_STG_ANL_FINDINGS_SCHEMA "')))"
+-
+ struct bb_stg_head;
+ 
+-/* 1 when (kind, id) is classified by its stored history, or (document) data_json carries a classified schema */
+-int bb_stg_anl_local_only(bbf_store *s, const char *kind, const char *id, const char *data_json);
+-
+-/* the single emission checkpoint (see above). point: "link" | "resume" | "push". BBF_OK, BBF_E_STATE "local_only: ...",
+- * or BBF_E_DB when the check cannot run (fail closed). */
+-int bb_stg_anl_emission_check(bbf_store *s, const char *point, bbf_error *err);
+-
+ /* the write side, called by bb_stg_policy_write inside the writer's transaction. *handled = 1 when the entity is
+  * classified (the caller then skips the deliverable rule for children). BBF_OK or a refusal (nothing written). */
+ int bb_stg_anl_policy_write(bbf_store *s, const bbf_scope *sc, const char *kind, const char *id, const char *op,
+                             const struct bb_stg_head *h, const char *data_json, int *handled, bbf_error *err);
+ 
+-/* diagnostics/tests: [{"id","schema","content_id","deleted":bool,"held_ops":N}, ...] classified documents of the scope */
+-char *bb_stg_anl_local_only_json(bbf_store *s, const bbf_scope *sc, bbf_error *err);
+ #endif
+diff --git a/src/storage/bb_stg_emit_classes.c b/src/storage/bb_stg_emit_classes.c
+index 9e9f794..71ac8ea 100644
+--- a/src/storage/bb_stg_emit_classes.c
++++ b/src/storage/bb_stg_emit_classes.c
+@@ -5,13 +5,17 @@
+  * docs/development/phase03/workstreams/W06-I04-canonical-sync/CONSUMER_ADOPTION.md. */
+ #include "bb_stg_emit.h"
+ 
+-/* local-only classes. #119 registers none: local_only is reserved for Publishing (#120) and Analytics (#123), which add
+- * their rows here when they adopt this checkpoint (ADMISSION04 OD-6). Discovery research is structurally local-only
+- * (own tables, never entity_head, never the outbox) and needs no row. The sentinel keeps the array non-empty in C89. */
++/* local-only classes. local_only is reserved for Publishing (#120) and Analytics (#123) (ADMISSION04 OD-6), each adding
++ * its rows here when it adopts this checkpoint. Discovery research is structurally local-only (own tables, never
++ * entity_head, never the outbox) and needs no row.
++ * PH08-ANL-INT01 (#123, CONSUMER_ADOPTION.md section 3): the Analytics classes, schema classification. Both schemas are
++ * immutable at write (bb_stg_anl_policy_write "analytics_schema_immutable"), so the classification is stable (rule 2).
++ * ANL-CR-01/02 stay unadmitted proposals; these rows keep both document schemas on the device. */
+ const bb_emit_class BB_STG_EMIT_CLASSES[] = {
+-    { 0, 0, 0, 0, 0, 0 }
++    { "performance_record", "PH08-ANL", "document", "blueberry.performance_record.v1", NULL, NULL },
++    { "analytics_findings", "PH08-ANL", "document", "blueberry.analytics_findings.v1", NULL, NULL },
+ };
+-const size_t BB_STG_EMIT_NCLASSES = 0;
++const size_t BB_STG_EMIT_NCLASSES = sizeof BB_STG_EMIT_CLASSES / sizeof BB_STG_EMIT_CLASSES[0];
+ 
+ /* version-gated members. S-W06-1 (domain.v1 1.2.0, x-since 1.2.0): the four PLAN-03 PlanData members. */
+ static const char *const k_plan_s_w06_1[] = { "horizon_kind", "publishing_days", "item_format", "blocked_dates", 0 };
+diff --git a/src/storage/bb_stg_outbox.c b/src/storage/bb_stg_outbox.c
+index 7c90a65..d17bfcd 100644
+--- a/src/storage/bb_stg_outbox.c
++++ b/src/storage/bb_stg_outbox.c
+@@ -7,7 +7,6 @@
+  * exact-revision ack, per-entity head-of-line blocking, scope on every statement. */
+ #include "bb_stg_internal.h"
+ #include "bb_stg_sync_internal.h"
+-#include "bb_stg_anl.h"
+ #include "bb_stg_emit.h"   /* BB-SYNC-I01 canonical emission boundary */
+ #include <string.h>
+ 
+@@ -152,7 +151,6 @@ int bbf_outbox_claim(bbf_store *s, const bbf_scope *sc, int64_t now_ms, bbf_outb
+     int rc, found = 0;
+     if (!out || out->abi != 1 || out->size < sizeof(bbf_outbox_op)) return bbf_err(err, BBF_E_ARG, "storage", "invalid bbf_outbox_op");
+     rc = bb_stg_check_scope(s, sc, err);
+-    if (!rc && s->schema >= BB_STG_SCHEMA_SYNC) rc = bb_stg_anl_emission_check(s, "push", err);   /* PH08-ANL-I02 F01 */
+     if (rc) return rc;
+     if (s->schema < 2) return bbf_err(err, BBF_E_STATE, "storage", "outbox requires schema 2");
+     rc = bb_stg_wbegin(s, err);
+diff --git a/src/storage/bb_stg_sync.c b/src/storage/bb_stg_sync.c
+index fcd4929..6e1a0a0 100644
+--- a/src/storage/bb_stg_sync.c
++++ b/src/storage/bb_stg_sync.c
+@@ -4,7 +4,6 @@
+  * purge. No network activity: the transport (A) sends the bodies built here and hands back result items / pages.
+  * New for Phase 03. */
+ #include "bb_stg_sync_internal.h"
+-#include "bb_stg_anl.h"
+ #include "bb_stg_policy.h"
+ #include "bb_stg_emit.h"    /* BB-SYNC-I01 canonical emission boundary */
+ #include <stdlib.h>
+@@ -247,9 +246,6 @@ int bb_sync_link(bbf_store *s, const char *account_id, const char *tenant_id, co
+                                              " updated_ms=? WHERE workspace_id=?", "sssIIs", account_id, tenant_id, device_id, bbf_unix_ms(), bbf_unix_ms(), s->id));
+     if (rc) rc = bb_stg_map(s->db, rc, err, "link");
+     if (!rc) rc = bb_stg_authority_on_link(s, err);   /* PH03-W02-I02 P-01 (bb_stg_policy.c) */
+-    /* PH08-ANL-I02 F01: local-only performance records are never queued; until the storage emission filter exists the
+-     * link is refused as a whole (it stays local, nothing queued) while one is live (bb_stg_anl.h checkpoint) */
+-    if (!rc) rc = bb_stg_anl_emission_check(s, "link", err);
+     /* queue every never-acknowledged live entity: workspace, brands, profiles, then the rest by creation */
+     if (!rc) st = bb_stg_prep(s->db, "SELECT kind, id, brand_id, rev, sha256 FROM entity_head WHERE workspace_id=? AND synced_rev IS NULL AND deleted_ms IS NULL"
+                                      " AND NOT EXISTS (SELECT 1 FROM temp.bb_emit_lo l WHERE l.kind=entity_head.kind AND l.id=entity_head.id)"   /* BB-SYNC-I01 */
+@@ -316,7 +312,6 @@ int bb_sync_account_check(bbf_store *s, const char *account_id, bbf_error *err)
+ int bb_sync_resume(bbf_store *s, const char *account_id, bbf_error *err) {
+     int rc;
+     if ((rc = bb_sync_account_check(s, account_id, err))) return rc;
+-    if ((rc = bb_stg_anl_emission_check(s, "resume", err))) return rc;   /* PH08-ANL-I02 F01 */
+     rc = bb_stg_wbegin(s, err);
+     if (rc) return rc;
+     rc = bb_stg_step_done(bb_stg_prep(s->db, "UPDATE sync_state SET link_state='linked', paused_reason=NULL, updated_ms=? WHERE workspace_id=?"
+@@ -366,7 +361,6 @@ char *bb_sync_push_begin(bbf_store *s, const bbf_scope *sc, int64_t now_ms, int
+     if (max_ops < 1 || max_ops > 500) { bbf_err(err, BBF_E_ARG, "storage", "max_ops must be 1..500 (sync.push_max_ops ceiling)"); return NULL; }
+     load_meta(s, &m);
+     if (strcmp(m.link, "linked")) { bbf_err(err, BBF_E_STATE, "storage", "workspace is %s: nothing is pushed", m.link[0] ? m.link : "local"); return NULL; }
+-    if (bb_stg_anl_emission_check(s, "push", err)) return NULL;   /* PH08-ANL-I02 F01: fail closed, nothing claimed */
+     if (bb_stg_wbegin(s, err)) return NULL;
+     /* BB-SYNC-I01 A-D1: the held set of THIS round, on the capability evidence of THIS session; failure = nothing sent */
+     if ((rc = bb_stg_emit_prepare(s, err))) { bb_stg_wend(s, rc, err); return NULL; }

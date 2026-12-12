@@ -1,0 +1,43 @@
+PH08-ANL-INT01 QA01 F08: UIA values read by the in-process client (columns: control_type enabled read_only name)
+# uia_ANL-02_linked-readonly_en-dark.tsv
+50020	1	-	Read only
+50000	0	-	New observation
+50004	1	1	Period start
+50004	1	1	Period end
+50004	1	1	Observed on
+50004	1	1	Published on
+50004	1	1	Instagram media id
+50004	1	1	Views
+50004	1	1	Accounts reached
+50004	1	1	Likes
+50004	1	1	Comments
+50004	1	1	Shares
+50020	1	-	Saves
+50004	1	1	Saves
+50004	1	1	Profile visits
+50004	1	1	Follows
+50002	0	-	I read these values myself
+50000	0	-	Save revision
+50020	1	-	Save rate
+summary new_observation_enabled=0 save_enabled=0 edits=13 read_only_status=1 local_only_text=0
+# uia_ANL-02_content-insights_en-dark.tsv
+50000	1	-	New observation
+50004	1	1	Period start
+50004	1	1	Period end
+50004	1	1	Observed on
+50004	1	1	Published on
+50004	1	1	Instagram media id
+50004	1	1	Views
+50004	1	1	Accounts reached
+50004	1	1	Likes
+50004	1	1	Comments
+50004	1	1	Shares
+50020	1	-	Saves
+50004	1	1	Saves
+50004	1	1	Profile visits
+50004	1	1	Follows
+50004	1	1	Where you read these values
+50002	1	-	I read these values myself
+50000	0	-	Save revision
+50020	1	-	Save rate
+summary new_observation_enabled=1 save_enabled=0 edits=14 read_only_status=0 local_only_text=1

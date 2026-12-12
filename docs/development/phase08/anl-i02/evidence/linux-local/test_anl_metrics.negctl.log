@@ -1,0 +1,84 @@
+FAIL tests/ui/test_anl_metrics.c:127 r.sum.engagement_n == 1 (2 != 1)
+FAIL tests/ui/test_anl_metrics.c:128 r.sum.engagement_zero_reach == 1 (0 != 1)
+FAIL tests/ui/test_anl_metrics.c:130 r.sum.engagement.num == 100 && r.sum.engagement.den == 1000 && r.sum.engagement.ppm == 100000
+FAIL tests/ui/test_anl_metrics.c:135 inc && cJSON_GetObjectItem(inc, "engagement_zero_reach")->valueint == 1
+FAIL tests/ui/test_anl_metrics.c:136 inc && cJSON_GetObjectItem(inc, "engagement_pooled")->valueint == 1
+FAIL tests/ui/test_anl_metrics.c:144 r.sum.engagement.state == BB_ANL_R_ZERO_DEN (4 != 3)
+FAIL tests/ui/test_anl_metrics.c:145 r.sum.engagement.ppm == 0 && r.sum.engagement_n == 0
+AM-01 done
+FAIL tests/ui/test_anl_metrics.c:162 r.sum.dup_groups == 1 (0 != 1)
+FAIL tests/ui/test_anl_metrics.c:163 r.sum.dup_entries == 2 (0 != 2)
+FAIL tests/ui/test_anl_metrics.c:164 r.sum.counted == 2 (4 != 2)
+FAIL tests/ui/test_anl_metrics.c:165 r.sum.m[BB_ANL_M_VIEWS].sum == 6000 && r.sum.m[BB_ANL_M_VIEWS].n_present == 2 && r.sum.m[BB_ANL_M_VIEWS].n_total == 2
+FAIL tests/ui/test_anl_metrics.c:175 d != NULL && finding_of(root, "duplicate_remote_media", 1) == NULL
+FAIL tests/ui/test_anl_metrics.c:177 cJSON_GetArraySize(mem) == 2
+FAIL tests/ui/test_anl_metrics.c:178 d && !strcmp(cJSON_GetObjectItem(d, "remote_media_id")->valuestring, "17900000000000001")
+FAIL tests/ui/test_anl_metrics.c:179 mem && !strcmp(cJSON_GetObjectItem(cJSON_GetArrayItem(mem, 0), "content_id")->valuestring, C[0])
+FAIL tests/ui/test_anl_metrics.c:180 mem && !strcmp(cJSON_GetObjectItem(cJSON_GetArrayItem(mem, 1), "record_id")->valuestring, "b0000000-0000-4000-8000-000000000002")
+AM-02 done
+FAIL tests/ui/test_anl_metrics.c:200 r.n == 1 (5 != 1)
+FAIL tests/ui/test_anl_metrics.c:202 r.sum.m[BB_ANL_M_VIEWS].sum == 1000
+AM-03 done
+  ppm(9223372036854, 1) = -1 want 9223372036854000000
+FAIL tests/ui/test_anl_metrics.c:236 got == want
+  ppm(9223372036854, 2) = -1 want 4611686018427000000
+FAIL tests/ui/test_anl_metrics.c:236 got == want
+  ppm(9223372036854, 3) = -1 want 3074457345618000000
+FAIL tests/ui/test_anl_metrics.c:236 got == want
+  ppm(9223372036854, 7) = -1 want 1317624576693428571
+FAIL tests/ui/test_anl_metrics.c:236 got == want
+  ppm(9223372036854, 1000) = -1 want 9223372036854000
+FAIL tests/ui/test_anl_metrics.c:236 got == want
+  ppm(9223372036854, 98900) = -1 want 93259575701254
+FAIL tests/ui/test_anl_metrics.c:236 got == want
+  ppm(9223372036854, 1000000000000) = -1 want 9223372
+FAIL tests/ui/test_anl_metrics.c:236 got == want
+  ppm(9223372036854, 3000000000000) = -1 want 3074457
+FAIL tests/ui/test_anl_metrics.c:236 got == want
+  ppm(9223372036854, 9223372036854775807) = -1 want 1
+FAIL tests/ui/test_anl_metrics.c:236 got == want
+  ppm(9223372036855, 2) = -1 want 4611686018427500000
+FAIL tests/ui/test_anl_metrics.c:236 got == want
+  ppm(9223372036855, 3) = -1 want 3074457345618333333
+FAIL tests/ui/test_anl_metrics.c:236 got == want
+  ppm(9223372036855, 7) = -1 want 1317624576693571429
+FAIL tests/ui/test_anl_metrics.c:236 got == want
+  ppm(9223372036855, 1000) = -1 want 9223372036855000
+FAIL tests/ui/test_anl_metrics.c:236 got == want
+  ppm(9223372036855, 98900) = -1 want 93259575701264
+FAIL tests/ui/test_anl_metrics.c:236 got == want
+  ppm(9223372036855, 1000000000000) = -1 want 9223372
+FAIL tests/ui/test_anl_metrics.c:236 got == want
+  ppm(9223372036855, 3000000000000) = -1 want 3074457
+FAIL tests/ui/test_anl_metrics.c:236 got == want
+  ppm(9223372036855, 9223372036854775807) = -1 want 1
+FAIL tests/ui/test_anl_metrics.c:236 got == want
+  ppm(4611686018427387903, 1000000000000) = -1 want 4611686018427
+FAIL tests/ui/test_anl_metrics.c:236 got == want
+  ppm(4611686018427387903, 3000000000000) = -1 want 1537228672809
+FAIL tests/ui/test_anl_metrics.c:236 got == want
+  ppm(4611686018427387903, 9223372036854775807) = -1 want 500000
+FAIL tests/ui/test_anl_metrics.c:236 got == want
+  ppm(9223372036854775807, 1000000000000) = -1 want 9223372036855
+FAIL tests/ui/test_anl_metrics.c:236 got == want
+  ppm(9223372036854775807, 3000000000000) = -1 want 3074457345618
+FAIL tests/ui/test_anl_metrics.c:236 got == want
+  ppm(9223372036854775807, 9223372036854775807) = -1 want 1000000
+FAIL tests/ui/test_anl_metrics.c:236 got == want
+FAIL tests/ui/test_anl_metrics.c:241 bb_anl_ppm(9223372036854LL, 1) == 9223372036854000000LL
+FAIL tests/ui/test_anl_metrics.c:264 r.sum.engagement.state == BB_ANL_R_OK (4 != 0)
+FAIL tests/ui/test_anl_metrics.c:266 r.sum.engagement.ppm == 4000000000000000000LL
+FAIL tests/ui/test_anl_metrics.c:269 !strcmp(t, "400000000000000.00%")
+AM-04 done
+AM-05 done
+FAIL tests/ui/test_anl_metrics.c:322 cJSON_GetArraySize(mem) == 3
+FAIL tests/ui/test_anl_metrics.c:324 m0 && !strcmp(cJSON_GetObjectItem(m0, "content_id")->valuestring, C[1])
+FAIL tests/ui/test_anl_metrics.c:325 m0 && !strcmp(cJSON_GetObjectItem(m0, "record_id")->valuestring, "h0000000-0000-4000-8000-000000000002")
+FAIL tests/ui/test_anl_metrics.c:326 m0 && cJSON_GetObjectItem(m0, "record_rev")->valueint == 1 && cJSON_GetObjectItem(m0, "content_recorded_rev")->valueint == 1
+FAIL tests/ui/test_anl_metrics.c:327 m0 && strlen(cJSON_GetObjectItem(m0, "record_sha256")->valuestring) == 64
+FAIL tests/ui/test_anl_metrics.c:328 m0 && strlen(cJSON_GetObjectItem(m0, "content_recorded_sha256")->valuestring) == 64
+FAIL tests/ui/test_anl_metrics.c:329 m0 && cJSON_GetObjectItem(m0, "value")->valueint == 10000 && cJSON_GetObjectItem(m0, "post_age_days")->valueint == 6
+FAIL tests/ui/test_anl_metrics.c:330 cJSON_GetArraySize(mem) == 3 && !strcmp(cJSON_GetObjectItem(cJSON_GetArrayItem(mem, 2), "content_id")->valuestring, C[3])
+AM-06 done
+AM-07 done
+FAIL test_anl_metrics: 106 passed, 53 failed

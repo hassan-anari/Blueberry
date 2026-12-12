@@ -139,7 +139,7 @@ static void la_state(bb_shell *sh, int index, const char *account, const char *r
     for (i = 0; i < 4; i++) bb_shell_agent_tick(sh);
     state_check(bb_agent_avail(m) == BB_AGA_READY, index, "host-bound model not ready");
     state_check(la_request(sh, js, sizeof js, id, account, route, expires), index, "request not built");
-    if (!strcmp(route, "ANL-03")) fx_set_local_action(g_s, js, LA_PLAN_EN, LA_PLAN_FA);
+    if (!strcmp(route, "AUTO-01")) fx_set_local_action(g_s, js, LA_PLAN_EN, LA_PLAN_FA);
     else fx_set_local_action(g_s, js, LA_NAME_EN, LA_NAME_FA);
     fx_set_script(g_s, FX_SCRIPT_LOCAL_ACTION);
     state_check(bb_agent_send(m, "Open the overview for me", NULL) == BBF_OK, index, "send not submitted");
@@ -189,7 +189,7 @@ static void prepare(bb_shell *sh, int index, void *user) {
         case ST_LA_WAITING: la_state(sh, index, LA_ACC, "HOME-01", LA_FUTURE, 0, 0); break;
         case ST_LA_AWAITING: la_state(sh, index, LA_ACC, "HOME-01", LA_FUTURE, 1, 0); break;
         case ST_LA_CANCELLED: la_state(sh, index, LA_ACC, "HOME-01", LA_FUTURE, 1, 1); break;
-        case ST_LA_UNAVAILABLE: la_state(sh, index, LA_ACC, "ANL-03", LA_FUTURE, 1, 0); break;   /* PH04-AB-INT02 IP-3 */
+        case ST_LA_UNAVAILABLE: la_state(sh, index, LA_ACC, "AUTO-01", LA_FUTURE, 1, 0); break;   /* PH04-AB-INT02 IP-3; AUTO-01 since PH08-ANL-I01 */
         case ST_LA_EXPIRED: la_state(sh, index, LA_ACC, "HOME-01", LA_PAST, 1, 0); break;
         case ST_LA_REFUSED: la_state(sh, index, LA_ACC2, "HOME-01", LA_FUTURE, 1, 0); break;
         case ST_RICH: case ST_PROPOSAL: case ST_DOCK: case ST_DELETE:

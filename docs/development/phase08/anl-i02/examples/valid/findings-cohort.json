@@ -1,0 +1,257 @@
+{
+	"schema":	"blueberry.analytics_findings.v1",
+	"scope":	{
+		"workspace_id":	"11111111-1111-4111-8111-111111111111",
+		"brand_id":	"22222222-2222-4222-8222-222222222222"
+	},
+	"range":	{
+		"from":	"2026-11-01",
+		"to":	"2026-11-30",
+		"inclusive":	true,
+		"selection":	"latest record per content item whose observation period lies entirely in the range"
+	},
+	"method":	{
+		"metric":	"views",
+		"cohort":	"same content format, publication date provided, post age at observation within the tolerance, metric reported",
+		"age_tolerance_days":	3,
+		"min_cohort":	3,
+		"above_ratio":	"1.50",
+		"below_ratio":	"0.67",
+		"engagement_rate":	"(likes + comments + shares + saves) / reach",
+		"missing":	"a metric that was not provided is null and is never counted as 0",
+		"data_source":	"manual entry of values the user read and confirmed; no provider data",
+		"caveat":	"observational comparison only; differences are not evidence of a cause",
+		"inclusion":	{
+			"provenance":	"counted only when source is manual_entry, verified_by_user is true and provider_fetched is false",
+			"remote_media_id":	"a remote media id selected for more than one content item is not counted for any of them",
+			"engagement_pool":	"only counted entries with a defined rate (every part provided, reach > 0); reach 0 is undefined and excluded",
+			"arithmetic":	"exact integers; parts per million rounded half up; a result beyond the exact range is unavailable",
+			"entries":	5,
+			"counted":	5,
+			"duplicate_entries":	0,
+			"excluded_records":	0,
+			"engagement_pooled":	0,
+			"engagement_zero_reach":	0,
+			"engagement_missing_part":	5
+		}
+	},
+	"findings":	[{
+			"kind":	"above_cohort",
+			"content":	{
+				"id":	"c0000000-0000-4000-8000-000000000001",
+				"recorded_rev":	1,
+				"recorded_sha256":	"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+				"head_rev":	1,
+				"format":	"reel"
+			},
+			"record":	{
+				"id":	"80000000-0000-4000-8000-000000000001",
+				"rev":	3,
+				"sha256":	"8aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabbbb",
+				"period":	{
+					"start":	"2026-11-01",
+					"end":	"2026-11-07"
+				},
+				"observed_on":	"2026-11-08",
+				"post_age_days":	7
+			},
+			"comparison":	{
+				"metric":	"views",
+				"value":	90000,
+				"cohort_n":	3,
+				"cohort_median":	"12000",
+				"ratio":	"7.50",
+				"cohort_members":	[{
+						"content_id":	"c0000000-0000-4000-8000-000000000002",
+						"content_recorded_rev":	1,
+						"content_recorded_sha256":	"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+						"content_head_rev":	1,
+						"record_id":	"80000000-0000-4000-8000-000000000002",
+						"record_rev":	1,
+						"record_sha256":	"8aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabbbb",
+						"value":	10000,
+						"post_age_days":	6
+					}, {
+						"content_id":	"c0000000-0000-4000-8000-000000000003",
+						"content_recorded_rev":	1,
+						"content_recorded_sha256":	"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+						"content_head_rev":	1,
+						"record_id":	"80000000-0000-4000-8000-000000000003",
+						"record_rev":	2,
+						"record_sha256":	"8aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabbbb",
+						"value":	12000,
+						"post_age_days":	7
+					}, {
+						"content_id":	"c0000000-0000-4000-8000-000000000004",
+						"content_recorded_rev":	1,
+						"content_recorded_sha256":	"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+						"content_head_rev":	1,
+						"record_id":	"80000000-0000-4000-8000-000000000004",
+						"record_rev":	1,
+						"record_sha256":	"8aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabbbb",
+						"value":	14000,
+						"post_age_days":	5
+					}]
+			},
+			"caveat":	"observational; not a causal conclusion"
+		}, {
+			"kind":	"rate_unavailable",
+			"content":	{
+				"id":	"c0000000-0000-4000-8000-000000000001",
+				"recorded_rev":	1,
+				"recorded_sha256":	"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+				"head_rev":	1,
+				"format":	"reel"
+			},
+			"record":	{
+				"id":	"80000000-0000-4000-8000-000000000001",
+				"rev":	3,
+				"sha256":	"8aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabbbb",
+				"period":	{
+					"start":	"2026-11-01",
+					"end":	"2026-11-07"
+				},
+				"observed_on":	"2026-11-08",
+				"post_age_days":	7
+			},
+			"calculation":	{
+				"name":	"engagement_rate",
+				"reason":	"numerator_not_provided",
+				"missing_metric":	"likes"
+			},
+			"caveat":	"observational; not a causal conclusion"
+		}, {
+			"kind":	"rate_unavailable",
+			"content":	{
+				"id":	"c0000000-0000-4000-8000-000000000002",
+				"recorded_rev":	1,
+				"recorded_sha256":	"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+				"head_rev":	1,
+				"format":	"reel"
+			},
+			"record":	{
+				"id":	"80000000-0000-4000-8000-000000000002",
+				"rev":	1,
+				"sha256":	"8aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabbbb",
+				"period":	{
+					"start":	"2026-11-01",
+					"end":	"2026-11-07"
+				},
+				"observed_on":	"2026-11-08",
+				"post_age_days":	6
+			},
+			"calculation":	{
+				"name":	"engagement_rate",
+				"reason":	"numerator_not_provided",
+				"missing_metric":	"likes"
+			},
+			"caveat":	"observational; not a causal conclusion"
+		}, {
+			"kind":	"rate_unavailable",
+			"content":	{
+				"id":	"c0000000-0000-4000-8000-000000000003",
+				"recorded_rev":	1,
+				"recorded_sha256":	"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+				"head_rev":	1,
+				"format":	"reel"
+			},
+			"record":	{
+				"id":	"80000000-0000-4000-8000-000000000003",
+				"rev":	2,
+				"sha256":	"8aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabbbb",
+				"period":	{
+					"start":	"2026-11-01",
+					"end":	"2026-11-07"
+				},
+				"observed_on":	"2026-11-08",
+				"post_age_days":	7
+			},
+			"calculation":	{
+				"name":	"engagement_rate",
+				"reason":	"numerator_not_provided",
+				"missing_metric":	"likes"
+			},
+			"caveat":	"observational; not a causal conclusion"
+		}, {
+			"kind":	"rate_unavailable",
+			"content":	{
+				"id":	"c0000000-0000-4000-8000-000000000004",
+				"recorded_rev":	1,
+				"recorded_sha256":	"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+				"head_rev":	1,
+				"format":	"reel"
+			},
+			"record":	{
+				"id":	"80000000-0000-4000-8000-000000000004",
+				"rev":	1,
+				"sha256":	"8aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabbbb",
+				"period":	{
+					"start":	"2026-11-01",
+					"end":	"2026-11-07"
+				},
+				"observed_on":	"2026-11-08",
+				"post_age_days":	5
+			},
+			"calculation":	{
+				"name":	"engagement_rate",
+				"reason":	"numerator_not_provided",
+				"missing_metric":	"likes"
+			},
+			"caveat":	"observational; not a causal conclusion"
+		}, {
+			"kind":	"small_cohort",
+			"content":	{
+				"id":	"c0000000-0000-4000-8000-000000000005",
+				"recorded_rev":	1,
+				"recorded_sha256":	"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+				"head_rev":	1,
+				"format":	"reel"
+			},
+			"record":	{
+				"id":	"80000000-0000-4000-8000-000000000005",
+				"rev":	1,
+				"sha256":	"8aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabbbb",
+				"period":	{
+					"start":	"2026-11-01",
+					"end":	"2026-11-07"
+				},
+				"observed_on":	"2026-11-08",
+				"post_age_days":	38
+			},
+			"comparison":	{
+				"metric":	"views",
+				"value":	11000,
+				"cohort_n":	0,
+				"cohort_median":	null,
+				"ratio":	null
+			},
+			"caveat":	"observational; not a causal conclusion"
+		}, {
+			"kind":	"rate_unavailable",
+			"content":	{
+				"id":	"c0000000-0000-4000-8000-000000000005",
+				"recorded_rev":	1,
+				"recorded_sha256":	"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+				"head_rev":	1,
+				"format":	"reel"
+			},
+			"record":	{
+				"id":	"80000000-0000-4000-8000-000000000005",
+				"rev":	1,
+				"sha256":	"8aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabbbb",
+				"period":	{
+					"start":	"2026-11-01",
+					"end":	"2026-11-07"
+				},
+				"observed_on":	"2026-11-08",
+				"post_age_days":	38
+			},
+			"calculation":	{
+				"name":	"engagement_rate",
+				"reason":	"numerator_not_provided",
+				"missing_metric":	"likes"
+			},
+			"caveat":	"observational; not a causal conclusion"
+		}],
+	"not_available":	["live Instagram Insights retrieval (provider gate DD-011)", "retention and watch time (provider-only metrics)", "keyword and form outcome attribution (Automation module)", "AI periodic review and adaptive plan proposals (Phase 08 agent operations not admitted)"]
+}

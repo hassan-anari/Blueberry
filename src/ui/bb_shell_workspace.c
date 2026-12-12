@@ -14,6 +14,7 @@
 #include "bb_ui_kit.h"
 #include "bb_workspace.h"
 #include "bb_services.h"
+#include "bb_content.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -164,7 +165,21 @@ static void sync_line(bb_shell *sh, char *out, size_t cap, int *role, const char
     *role = BB_ROLE_TEXT_MUTED;
     *icon = "hard-drive";
     if (!*s->open_ws) { snprintf(out, cap, "%s", bb_t(sh, "ws.none_open_body")); return; }
-    if (!r || strcmp(r->kind, "online")) { snprintf(out, cap, "%s", bb_t(sh, "sync.local_only")); return; }
+    if (!r || strcmp(r->kind, "online")) {
+        /* QA01 F08 (PH08-ANL-INT01): "Local only" only when the open store says so; a store linked without an online
+         * registry row is never shown as local (no "Local only" beside a "linked to a server" reason) */
+        char ls[24];
+        int uns = 0, con = 0;
+        bbf_error e;
+        memset(&e, 0, sizeof e);
+        if (bb_content_sync_state(bb_content_svc(), ls, &uns, &con, &e) == BBF_OK && ls[0] && strcmp(ls, "local")) {
+            snprintf(out, cap, "%s", bb_t(sh, "sync.linked_unknown"));
+            *icon = "cloud-off";
+            return;
+        }
+        snprintf(out, cap, "%s", bb_t(sh, "sync.local_only"));
+        return;
+    }
     *icon = "cloud-sync";
     if (!a->sync_json) { snprintf(out, cap, "%s", bb_t(sh, "sync.unavailable")); *icon = "cloud-off"; return; }
     {

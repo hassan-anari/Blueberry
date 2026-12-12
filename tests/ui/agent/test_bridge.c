@@ -136,10 +136,11 @@ static int route_avail(void *u, const char *route_id) {
 }
 /* PH04-AB-INT02 (IP-3): the unavailable-route fixture is ANL-03 (analytics/review). A later integration that
  * implements it must pick another unavailable route rather than let the refusal tests drift silently. */
+/* PH08-ANL-I01 implements ANL-03: the refusal fixtures use AUTO-01 (Automation, a later phase), as IP-3 anticipated */
 static int unavailable_fixture_ok(void) {
-    int i = bb_router_find_id("ANL-03");
+    int i = bb_router_find_id("AUTO-01");
     if (i >= 0 && g_router.state[i] == BBF_ROUTE_NOT_IMPLEMENTED) return 1;
-    fprintf(stderr, "ANL-03 is no longer NOT_IMPLEMENTED: pick another unavailable route for the refusal fixtures\n");
+    fprintf(stderr, "AUTO-01 is no longer NOT_IMPLEMENTED: pick another unavailable route for the refusal fixtures\n");
     return 0;
 }
 
@@ -624,11 +625,11 @@ static void test_confirm_execute_memory(void) {
     CHECK(bb_br_confirm(&s, &r, &c, &e) == BBF_E_FORBIDDEN);
     CHECK(bb_br_ledger_get(&s, id, &rec) == BBF_OK && rec.state == BB_BRL_TIMED_OUT);
     bb_br_request_free(&r);
-    /* unavailable route refused at confirmation (ANL-03, IP-3) */
+    /* unavailable route refused at confirmation (AUTO-01 since PH08-ANL-I01; was ANL-03, IP-3) */
     c.now_unix_ms = 0;
     CHECK(unavailable_fixture_ok());
     action_id_n(id, 104);
-    make_request(js, sizeof js, id, GWS, GBR, ACC, DEV, "ui.navigate", "{\"route_id\":\"ANL-03\",\"params\":{}}",
+    make_request(js, sizeof js, id, GWS, GBR, ACC, DEV, "ui.navigate", "{\"route_id\":\"AUTO-01\",\"params\":{}}",
                  "2030-01-01T00:00:00Z", cat.digest);
     bb_br_request_parse(js, strlen(js), &r, &e);
     bb_br_ledger_receive(&s, &r, &existing, &e);

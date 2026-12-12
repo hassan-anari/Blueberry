@@ -34,7 +34,14 @@ Rules engine. Not engine development: `engines/subtitle/**`, `engines/semantic/*
 5. Workflow `phase06-subtitle-studio.yml`: canonical accepted packages (digest-verified), engineering build, functional
    suite, captures, separate deliverable and evidence artifacts.
 
-## Status: READY-FOR-SUBTITLE-FINAL-COMBINED-ACCEPTANCE (PH06-SS-I04), 2026-12-11
+## Current status (BB-UX03-INT02 adoption note, 2026-12-12)
+Superseded by the combined Media + Subtitle integration: PH06-MS-INT02/INT03 (PR #125, merged into `phase03/integration`
+as `3e6a2517`) is authoritative for the integrated Subtitle state, including the SS-INT-1 correction (`19164bb4`: a save
+while another thread owns the package manager refuses with `ss.reason.packages_busy`, not `template_missing`) and the final
+gate set — see [MS_INT02_STATUS.md](../MA-I01/MS_INT02_STATUS.md) § "PH06-MS-INT03 final closure". The PH06-SS-I04 status
+below and I04_CLOSURE.md are the author's records at `c711c85f`, kept verbatim as history; where they differ, MS-INT03 wins.
+
+## Status (historical, PH06-SS-I04): READY-FOR-SUBTITLE-FINAL-COMBINED-ACCEPTANCE (PH06-SS-I04), 2026-12-11
 Candidate (exact executable source): **`c711c85f8411a8ba29bded39f216017c6fab715d`**; later commits are documentation only
 (`[skip ci]`). Contract: the ADMITTED shared transcript contract, PR #115 executable `e76354bf` / records `9703abf2`
 (FINAL-COORDINATED-ADMISSION-DELTA-VERDICT; owner decision #79 7618496309). Record: [I04_CLOSURE.md](I04_CLOSURE.md)

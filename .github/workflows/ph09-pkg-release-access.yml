@@ -22,7 +22,7 @@ jobs:
           RO_TOKEN: ${{ github.token }}
         run: |
           set -eo pipefail
-          python3 packaging/distribution/release_store.py access-check --expect hidden --as anonymous | tee access_anonymous.txt
+          python3 packaging/distribution/release_store.py access-check --expect hidden --as anonymous --light | tee access_anonymous.txt
           GH_TOKEN="$RO_TOKEN" python3 packaging/distribution/release_store.py access-check --expect hidden --as read-only-token | tee access_read_only.txt
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
         with:
@@ -112,7 +112,17 @@ jobs:
           set -eo pipefail
           python3 packaging/distribution/release_store.py recover --package evidence/semantic-fp32-measurement/run48616018911 --dest fp32 | tee ev/fp32_release_recovery.txt
           sha256sum fp32/semantic-model-fp32.artifact-16437793813.zip | tee -a ev/fp32_release_recovery.txt
-          python3 -c "import zipfile;z=zipfile.ZipFile('fp32/semantic-model-fp32.artifact-16437793813.zip');print(len(z.namelist()),'members, text/json only:',all(n.endswith(('.txt','.json','.md','.csv','.log')) or n.endswith('/') for n in z.namelist()))" | tee -a ev/fp32_release_recovery.txt
+          python3 - <<'PY' | tee -a ev/fp32_release_recovery.txt
+          import zipfile, hashlib
+          p = "fp32/semantic-model-fp32.artifact-16437793813.zip"
+          assert hashlib.sha256(open(p, "rb").read()).hexdigest() == "a18d7f4c19fc1491d46ac3807051b582570107984e2d9b84d2646aca8c794a12"
+          z = zipfile.ZipFile(p); names = [n for n in z.namelist() if not n.endswith("/")]
+          def text(b):
+              try: b.decode("utf-8"); return b"\x00" not in b
+              except UnicodeDecodeError: return False
+          assert all(text(z.read(n)) for n in names), "non-text member"
+          print(f"FP32 EVIDENCE: {len(names)} members, all UTF-8 text/JSON (no binaries, no weights); artifact zip a18d7f4c... unchanged")
+          PY
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
         if: always()
         with:

@@ -1,0 +1,3 @@
+# BB-UX03-I02 fix tree, ASan+UBSan: test_ui_ux03 + test_ui_shell
+/workspace/work/ux03.log:PASS test_ui_ux03: 233 passed, 0 failed
+/workspace/work/shell.log:PASS test_ui_shell: 101 passed, 0 failed

@@ -37,3 +37,11 @@ ninja -C ../ux03-build test_ui_ux03 && TZ=Asia/Tehran ../ux03-build/tests/ui/tes
 
 ## Next action
 Final CI on the exact final executable SHA; negative-control CI branch; records.
+
+
+## BB-UX03-I02 — focus-name lifetime correction (2026-12-12)
+- Blocker: phase03-cr002-linux run 48836839604 on integration checkpoint `2a6b77d8` — ASan stack-use-after-return (`bb_ws_sidebar` stack `tip` kept by `bb_note_focus`, read by `test_ui_ux03` tab_to).
+- Fix: shell-owned bounded focus name (`BB_FOCUS_NAME_MAX` 320, UTF-8-safe copy) covering every `bb_note_focus` caller; permanent regression `tests/ui/test_ui_focus_lifetime.c` (negative control on `2a6b77d8`: ASan abort).
+- **Corrected integration checkpoint `ae72f2ef6cf71cb6451898cbaefa6805a3aabe9c`** — phase03-cr002-linux 48949379276 PASS (ASan+UBSan and native), phase03-build 48949381904 PASS (release/debug-asserts 178/178, UX03 UIA+keyboard 34/34; stubs 75/75).
+- Verdict **SHARED-UX-FINAL-DELTA-ACCEPTED**. Record: [I02_FOCUS_LIFETIME.md](I02_FOCUS_LIFETIME.md).
+- Next action: integrator lands `ae72f2ef` into `phase03/integration` only after the Media/Subtitle promotions (their priority holds); re-gate once on the combined tree then. No independent UX03 promotion.

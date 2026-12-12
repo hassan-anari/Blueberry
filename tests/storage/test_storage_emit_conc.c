@@ -247,7 +247,7 @@ static void qb1(void) {
     w_t w, h2;
     worker a, b;
     pthread_t ta, tb;
-    char c[N_C][37], p[N_P][37], d[5][37], buf[900], sent[8192];
+    char c[N_C][37], p[N_P][37], d[5][37], buf[2048], sent[8192];
     char *before[N_P + 5];
     bbf_rev_ref r;
     int i, ok_c = 1, viol = 0, unchanged = 1;
@@ -260,7 +260,7 @@ static void qb1(void) {
         snprintf(buf, sizeof buf, PLAN_NEW, i);
         mk(&w, "plan", buf, p[i], &rp);
         if (i < 5) {   /* a 1.1-shaped plan derived_from the gated one: dependency */
-            char df[300];
+            char df[1024];
             snprintf(df, sizeof df, ",\"derived_from\":{\"kind\":\"plan\",\"id\":\"%s\",\"rev\":%lld,\"sha256\":\"%s\"}", p[i], (long long)rp.rev, rp.sha256);
             snprintf(buf, sizeof buf, PLAN_OLD, "dep", df);
             mk(&w, "plan", buf, d[i], &r);
@@ -423,7 +423,7 @@ static void qb4(void) {
     w_t w;
     bbf_error e;
     bbf_rev_ref rx1, rx2, rx3, ry, rz, rq;
-    char x[37], y[37], z[37], q[37], buf[1200], df[300], sent[8192];
+    char x[37], y[37], z[37], q[37], buf[2048], df[1024], sent[8192];
     char *hx;
     memset(&e, 0, sizeof e);
     CHECK(open_w(&w, "qb4"));

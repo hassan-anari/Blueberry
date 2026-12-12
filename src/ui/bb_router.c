@@ -56,6 +56,17 @@ void bb_router_init(bb_router *r, int locale) {
     for (i = 0; i < BB_ROUTE_TOTAL; i++) r->state[i] = BBF_ROUTE_NOT_IMPLEMENTED;
     for (k = 0; k < sizeof k_available / sizeof k_available[0]; k++) r->state[bb_router_find_id(k_available[k])] = BBF_ROUTE_AVAILABLE;
     r->state[BB_ROUTE_LIB_INDEX] = BBF_ROUTE_AVAILABLE;
+#ifdef BB_ENG_MEDIA_WORKFLOW
+    /* PH06-MA-I01 engineering configuration only: MEDIA-01 library, MEDIA-02 asset detail (same page) */
+    r->state[bb_router_find_id("MEDIA-01")] = BBF_ROUTE_AVAILABLE;
+    r->state[bb_router_find_id("MEDIA-02")] = BBF_ROUTE_AVAILABLE;
+#endif
+#ifdef BB_ENG_SUBTITLE_STUDIO
+    /* PH06-SS-I01 engineering configuration only: SUB-01 projects, SUB-02 studio, SUB-04 export */
+    r->state[bb_router_find_id("SUB-01")] = BBF_ROUTE_AVAILABLE;
+    r->state[bb_router_find_id("SUB-02")] = BBF_ROUTE_AVAILABLE;
+    r->state[bb_router_find_id("SUB-04")] = BBF_ROUTE_AVAILABLE;
+#endif
 #ifdef BB_ENG_DIRECTOR_STUDIO
     r->state[bb_router_find_id("DIR-03")] = BBF_ROUTE_AVAILABLE;   /* PH05-DS-I01 engineering configuration only */
 #endif

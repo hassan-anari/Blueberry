@@ -1,0 +1,374 @@
+name: phase06-subtitle-studio
+# PH06-SS-I01 (I-SUBTITLE-STUDIO owned): Subtitle Studio functional + visual acceptance on a REAL Windows host.
+#   kit          ubuntu-24.04: PH06-SS-I02 E (Issue #89): the accepted bytes come from the verified PRESERVATION artifact
+#                16431312166 (run 48600409408, expires 2027-03-10): its outer digest, its run/head, and the exact original
+#                inner artifact zips (16424446582 = d92e3513..., QA03 evidence 16427347964 = a9ab9272...) are verified; the
+#                original artifact 16424446582 (expires 2027-01-09) is NOT downloaded any more. Then every
+#                package/manifest/signature SHA-256 and the bb_subtitle.dll identity INSIDE bb.subtitle-1.1.0.zip are
+#                verified against the pinned values below (CANONICAL accepted bytes, run 48585974197, source 5a83c716). Nothing is rebuilt:
+#                the engine, font and template bytes are exactly the accepted ones. Samples come from
+#                tests/subtitle_studio/make_kit_samples.py with the hash-pinned contract toolchain.
+#   windows-x64  windows-2025, MSYS2 UCRT64 locked toolchain: engineering configuration -DBB_ENG_SUBTITLE_STUDIO=ON
+#                (TEST trust for the canonical kit only; never a release), re-verifies the kit identities, runs
+#                ss_studio_ui (shipped shell bound to the real package manager + trust gate + native host + job system +
+#                workspace storage; the canonical packages are installed through the page's own action), real Win32
+#                window captures EN/FA x Light/Dark x 1600x1000 / 1280x800 (rail collapsed) / 1280x720 with UIA walk, SUB-01..04; design comparison images (separate visual-evidence artifact), blueberry.exe smoke.
+#   Deliverable and evidence are SEPARATE artifacts (AGENTS.md, 2026-12-10).
+# Renderer scale 1.25 / 1.5 in the suite is headless renderer scaling only; physical DPI is NOT validated here.
+# No release, no signing, no secrets, no models, no burn-in (render@1 gated). Artifacts are review-only.
+on:
+  workflow_dispatch:
+  push:
+    branches: [phase06/subtitle-studio, ph06-ms-int02-media-subtitle]   # PH06-MS-INT02: the combined Media + Subtitle product branch
+    paths:
+      - "src/ui/**"
+      - "src/app/**"
+      - "src/packages/**"
+      - "src/storage/**"
+      - "src/core/**"
+      - "assets/i18n/**"
+      - "cmake/**"
+      - "CMakeLists.txt"
+      - "tests/subtitle_studio/**"
+      - "tests/ui/**"
+      - ".github/workflows/phase06-subtitle-studio.yml"
+
+concurrency:
+  group: phase06-subtitle-studio-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  actions: read   # download the preservation artifact 16431312166 (holds the canonical accepted artifact 16424446582 byte-identical)
+
+env:
+  PYTHONIOENCODING: utf-8
+  PYTHONUTF8: "1"
+  CANON_RUN: "48585974197"
+  CANON_ARTIFACT: "16424446582"
+  CANON_HEAD: 5a83c716fcfbb142a3f01d8df75b3754bb35872c
+  CANON_ZIP_SHA256: d92e35132517f2d31dd26b2baf16fdc92912eb5e7550705433d9ea99815622f2
+  PRES_RUN: "48600409408"
+  PRES_ARTIFACT: "16431312166"
+  PRES_HEAD: c257f3d444f319834a3262c987a7fc39c9bcf7ee
+  PRES_ZIP_SHA256: cd1ee04618079d36ed25449bae5f52791b0e49cec093cd10c8894984b84be5c8
+  PRES_INNER_CANON: phase06-subtitle-windows-x64-1.artifact-16424446582.zip
+  PRES_INNER_QA: phase06-qa-subtitle-adopt-evidence-1.artifact-16427347964.zip
+  QA_ZIP_SHA256: a9ab9272df1fb1e5e5ee4632f060ec0e418dfaeac59b10d078f0f9e6da72feb6
+  ENGINE_ZIP_SHA256: ac5dd6362a06e67d1817166875076365976fe56e05cfaaf6e01e03bb2fe710c9
+  ENGINE_MANIFEST_SHA256: d30b47065721ad31a2bf21c74aa9eb5aea2961966918a2f2ecd566229440317b
+  ENGINE_DLL_SHA256: 05a79857dc848f5dd7af2358e50ebe8d98da14d1cec2ede52e772692ebc3afc3
+  TPL_ZIP_SHA256: e34e7d08c07fb177e8ade83a1ed1ca55b8c1879d64eb1016a4407e39c3995fc4
+  TPL_MANIFEST_SHA256: e3a06a25001244317918fef3344483004ac248ba2c92d48fdd878f2cf204fcc3
+  FONT_ZIP_SHA256: 6a8db242ca1a9163263ace6a044e36a44bef5c949b41e825391012696b2faa61
+  FONT_MANIFEST_SHA256: 0993ecd5567fa1cab7ec78bba1690c9bad04d50473466776f3652acd547c9ff3
+  TEST_KEY_ID: test-bb-subtitle-ci
+
+jobs:
+  kit:
+    name: Canonical kit (from preservation artifact 16431312166, outer + inner identities verified, no rebuild)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+      - name: Download the preservation artifact (Issue #89) and verify outer + exact inner identities
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p kit-ev
+          H=(-H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" -H "X-GitHub-Api-Version: 2022-11-28")
+          curl -fsSL "${H[@]}" "https://api.github.com/repos/${{ github.repository }}/actions/artifacts/$PRES_ARTIFACT" | tee kit-ev/artifact_meta.json
+          python3 - <<'EOF'
+          import json, os, sys
+          m = json.load(open("kit-ev/artifact_meta.json"))
+          ok = (m["workflow_run"]["id"] == int(os.environ["PRES_RUN"]) and m["workflow_run"]["head_sha"] == os.environ["PRES_HEAD"]
+                and not m["expired"] and m["digest"] == "sha256:" + os.environ["PRES_ZIP_SHA256"])
+          print("preservation artifact_meta run=%s head=%s expired=%s expires_at=%s digest=%s -> %s" % (m["workflow_run"]["id"], m["workflow_run"]["head_sha"], m["expired"], m["expires_at"], m["digest"], "OK" if ok else "MISMATCH"))
+          sys.exit(0 if ok else 1)
+          EOF
+          curl -fsSL "${H[@]}" -o pres.zip "https://api.github.com/repos/${{ github.repository }}/actions/artifacts/$PRES_ARTIFACT/zip"
+          echo "$PRES_ZIP_SHA256  pres.zip" | sha256sum -c - | tee kit-ev/identity.txt
+          mkdir -p pres && unzip -q pres.zip -d pres
+          # the exact original inner artifacts, byte-identical (their own artifact digests), and the bundle's own sums
+          { echo "$CANON_ZIP_SHA256  pres/$PRES_INNER_CANON"; echo "$QA_ZIP_SHA256  pres/$PRES_INNER_QA"; } | sha256sum -c - | tee -a kit-ev/identity.txt
+          (cd pres && sha256sum -c SHA256SUMS.txt) | tee -a kit-ev/identity.txt
+          grep -q "^$CANON_ZIP_SHA256  $PRES_INNER_CANON\$" pres/SHA256SUMS.txt
+          cp pres/README.txt kit-ev/preservation_README.txt
+          cp "pres/$PRES_INNER_CANON" canon.zip
+          echo "canonical artifact $CANON_ARTIFACT recovered from preservation artifact $PRES_ARTIFACT (original not downloaded)" | tee -a kit-ev/identity.txt
+      - name: Verify package, manifest, signature and DLL identities (exact accepted bytes)
+        run: |
+          set -euo pipefail
+          mkdir -p canon && unzip -q canon.zip -d canon
+          P=canon/dist/packages
+          {
+            echo "$ENGINE_ZIP_SHA256  $P/bb.subtitle-1.1.0.zip"
+            echo "$ENGINE_MANIFEST_SHA256  $P/bb.subtitle-1.1.0.manifest.json"
+            echo "$TPL_ZIP_SHA256  $P/bb.tpl.core-1.0.0.zip"
+            echo "$TPL_MANIFEST_SHA256  $P/bb.tpl.core-1.0.0.manifest.json"
+            echo "$FONT_ZIP_SHA256  $P/font.base-1.0.0.zip"
+            echo "$FONT_MANIFEST_SHA256  $P/font.base-1.0.0.manifest.json"
+          } > expect.sha256
+          sha256sum -c expect.sha256 | tee -a kit-ev/identity.txt
+          # every published file (signatures included) equals the accepted run's own SHA256SUMS
+          (cd $P && for f in *; do grep -q "^$(sha256sum "$f" | cut -d' ' -f1)  import/$f\$" ../../evidence/SHA256SUMS.txt || { echo "::error::$f not in the accepted SHA256SUMS"; exit 1; }; echo "accepted_sums $f OK"; done) | tee -a kit-ev/identity.txt
+          dll=$(unzip -p $P/bb.subtitle-1.1.0.zip bb_subtitle.dll | sha256sum | cut -d' ' -f1)
+          echo "bb_subtitle.dll (inside bb.subtitle-1.1.0.zip) $dll expected $ENGINE_DLL_SHA256" | tee -a kit-ev/identity.txt
+          test "$dll" = "$ENGINE_DLL_SHA256"
+          grep -q "^$ENGINE_DLL_SHA256 \*build-sub/bb_subtitle.dll" canon/evidence/artifact_sha256.txt
+          python3 -c "import json,sys;k=json.load(open('canon/evidence/test_key.json'));print('test_key',k['key_id']);sys.exit(0 if k['key_id']==sys.argv[1] else 1)" "$TEST_KEY_ID" | tee -a kit-ev/identity.txt
+      - name: Kit = canonical packages + TEST key + samples (make_kit_samples.py, hash-pinned contract toolchain)
+        run: |
+          set -euo pipefail
+          python3 -m venv .venv
+          .venv/bin/pip install --disable-pip-version-check --no-deps --require-hashes --only-binary=:all: -r tools/contracts/requirements.txt
+          mkdir -p kit/packages
+          cp canon/dist/packages/* kit/packages/
+          cp canon/evidence/test_key.json kit/
+          .venv/bin/python tests/subtitle_studio/make_kit_samples.py kit/samples
+          (cd kit && find . -type f | sort | xargs sha256sum) | tee kit-ev/kit_sha256.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        with:
+          name: phase06-subtitle-studio-kit-${{ github.run_attempt }}
+          path: kit/
+          if-no-files-found: error
+          retention-days: 30
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: phase06-subtitle-studio-kit-evidence-${{ github.run_attempt }}
+          path: kit-ev/
+          retention-days: 30
+
+  sanitizers-linux:
+    # PH06-SS-I02 F: AddressSanitizer + UndefinedBehaviorSanitizer (+ LeakSanitizer) over the SAME functional suite,
+    # headless, on Linux x64. The subtitle@1 module is built here from engines/subtitle (the accepted SOURCES, unchanged)
+    # and test-signed by make_packages.py for linux-x64: these are dev bytes for the sanitizer run ONLY, never the
+    # canonical accepted Windows bytes (those are what windows-x64 runs). Evidence-only; no deliverable.
+    name: Linux x64 sanitizers (ASan + UBSan + LSan, functional suite headless)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: deps-cache
+          key: bb-deps-linux-${{ hashFiles('cmake/BBDepsLock.cmake') }}
+      - name: Toolchain
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ninja-build pkg-config libharfbuzz-dev libfreetype-dev libfribidi-dev zlib1g-dev libass-dev > /dev/null
+          mkdir -p san-ev
+          { echo "source_sha=$GITHUB_SHA"; gcc --version | head -1; cmake --version | head -1; } | tee san-ev/toolchain.txt
+      - name: Dev kit (engine built from engines/subtitle sources, linux-x64, test-signed; NOT the canonical bytes)
+        run: |
+          set -euo pipefail
+          cmake -S engines/subtitle -B build-sub -G Ninja -DCMAKE_BUILD_TYPE=Release -DBBS_WERROR=OFF > san-ev/engine_configure.log 2>&1
+          ninja -C build-sub bb_subtitle > san-ev/engine_build.log 2>&1
+          mkdir -p lpk/lic && echo "dev sanitizer kit" > lpk/lic/README.txt && echo dev > lpk/SOURCES.txt
+          bash engines/subtitle/deps/fetch_fonts.sh lpk/fonts
+          cp build-sub/bb_subtitle.so lpk/bb_subtitle.dll
+          python3 -m venv .venv
+          .venv/bin/pip install --disable-pip-version-check --no-deps --require-hashes --only-binary=:all: -r tools/contracts/requirements.txt
+          .venv/bin/python engines/subtitle/packaging/make_packages.py --dll lpk/bb_subtitle.dll --fonts lpk/fonts --licenses lpk/lic --sources lpk/SOURCES.txt --out lpk/out --platform linux-x64 | tee san-ev/dev_packages.txt
+          mkdir -p kit && cp lpk/out/test_key.json kit/ && cp -r lpk/out/import kit/packages
+          .venv/bin/python tests/subtitle_studio/make_kit_samples.py kit/samples
+      - name: Build ss_studio_ui with -fsanitize=address,undefined
+        run: |
+          set -euo pipefail
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBB_FETCH_DEPS=ON -DBB_BUILD_TESTS=ON -DBB_WERROR=OFF -DBB_ENG_SUBTITLE_STUDIO=ON \
+            -DBB_DEPS_DIR="$PWD/deps-cache" -DCMAKE_C_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=undefined" \
+            -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined" > san-ev/configure.log 2>&1
+          cmake --build build --target ss_studio_ui ss_tref_conformance -j4 > san-ev/build.log 2>&1
+      - name: PR #115 shared transcript fixtures - verbatim identity + consumer conformance under ASan + UBSan (I04: 63 cases, status + reason + rule)
+        run: |
+          set -euo pipefail
+          # the vendored fixtures are byte-identical to the ADMITTED PR #115 executable e76354bf (git blob ids; owner decision #79 7618496309), never edited here
+          git fetch --no-tags --depth=1 origin e76354bfa2bb93b651224072f1a025902db294aa
+          F=tests/subtitle_studio/fixtures/transcript_pr115
+          while read -r name blob; do
+            up=$(git rev-parse "e76354bfa2bb93b651224072f1a025902db294aa:contracts/v1/fixtures/transcript/$name")
+            here=$(git hash-object "$F/$name")
+            echo "$name pinned=$blob pr115=$up vendored=$here" | tee -a san-ev/tref_fixture_identity.txt
+            test "$up" = "$blob" && test "$here" = "$blob"
+          done < "$F/GIT_BLOBS"
+          ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=1 \
+            ./build/ss_tref_conformance "$F" | tee san-ev/ss_tref_conformance.txt
+      - name: Functional suite under ASan + UBSan + LSan
+        run: |
+          set -uo pipefail
+          ROOT="$RUNNER_TEMP/ss-root پوشه"; rm -rf "$ROOT"; mkdir -p ss-ev
+          ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=1 \
+            ./build/ss_studio_ui "$ROOT" "$PWD/kit" "$PWD/ss-ev" > san-ev/ss_studio_ui_sanitizers.txt 2>&1
+          rc=$?
+          echo "exit=$rc pass=$(grep -c '^CASE .* PASS' san-ev/ss_studio_ui_sanitizers.txt) fail=$(grep -c '^CASE .* FAIL' san-ev/ss_studio_ui_sanitizers.txt) asan=$(grep -c 'ERROR: AddressSanitizer' san-ev/ss_studio_ui_sanitizers.txt) ubsan=$(grep -c 'runtime error:' san-ev/ss_studio_ui_sanitizers.txt) lsan=$(grep -c 'ERROR: LeakSanitizer' san-ev/ss_studio_ui_sanitizers.txt)" | tee san-ev/summary.txt
+          test $rc -eq 0
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: phase06-subtitle-studio-evidence-sanitizers-linux-${{ github.run_attempt }}
+          path: san-ev/
+          retention-days: 30
+
+  windows-x64:
+    name: Windows x64 Subtitle Studio (engineering build, real host, functional suite, real Win32 captures)
+    needs: kit
+    runs-on: windows-2025
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - name: Git line endings
+        shell: pwsh
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          fetch-depth: 1
+      - name: Source SHA
+        shell: pwsh
+        run: |
+          $sha = (git rev-parse HEAD).Trim()
+          if ($sha.Length -ne 40) { throw "bad SHA $sha" }
+          "BB_SHA=$sha" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
+        with:
+          name: phase06-subtitle-studio-kit-${{ github.run_attempt }}
+          path: kit
+      - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c   # v2.34.0 (same pin as phase03-build)
+        with:
+          msystem: UCRT64
+          release: true
+          update: false
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: msys2-pkg-cache
+          key: msys2-ucrt64-${{ hashFiles('tools/ci/msys2-ucrt64.lock') }}
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: deps-cache
+          key: bb-deps-${{ hashFiles('cmake/BBDepsLock.cmake') }}
+      - name: Locked toolchain + kit identities re-verified on the Windows host
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          bash tools/ci/msys2_install_locked.sh tools/ci/msys2-ucrt64.lock msys2-pkg-cache 2>&1 | tail -3 | tee evidence/toolchain_install.txt
+          { echo "source_sha=$BB_SHA"; echo "runner=windows-2025 msystem=$MSYSTEM"; gcc --version | head -1; cmake --version | head -1; echo "ninja $(ninja --version)"; } | tee evidence/toolchain.txt
+          P=kit/packages
+          {
+            echo "$ENGINE_ZIP_SHA256  $P/bb.subtitle-1.1.0.zip"
+            echo "$ENGINE_MANIFEST_SHA256  $P/bb.subtitle-1.1.0.manifest.json"
+            echo "$TPL_ZIP_SHA256  $P/bb.tpl.core-1.0.0.zip"
+            echo "$TPL_MANIFEST_SHA256  $P/bb.tpl.core-1.0.0.manifest.json"
+            echo "$FONT_ZIP_SHA256  $P/font.base-1.0.0.zip"
+            echo "$FONT_MANIFEST_SHA256  $P/font.base-1.0.0.manifest.json"
+          } | sha256sum -c - | tee evidence/kit_identity.txt
+          dll=$(unzip -p $P/bb.subtitle-1.1.0.zip bb_subtitle.dll | sha256sum | cut -d' ' -f1)
+          echo "bb_subtitle.dll $dll expected $ENGINE_DLL_SHA256" | tee -a evidence/kit_identity.txt
+          test "$dll" = "$ENGINE_DLL_SHA256"
+      - name: Configure + build (engineering configuration BB_ENG_SUBTITLE_STUDIO=ON, warnings as errors)
+        run: |
+          set -euo pipefail
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBB_WERROR=ON -DBB_FETCH_DEPS=ON -DBB_BUILD_TESTS=ON \
+            -DBB_ASSERTS=OFF -DBB_FAULT_INJECTION=OFF -DBB_ENG_SUBTITLE_STUDIO=ON -DBB_DEPS_DIR="$PWD/deps-cache" \
+            -DBB_SOURCE_SHA=$BB_SHA -DCMAKE_EXE_LINKER_FLAGS="-static" 2>&1 | tee evidence/configure.log
+          cmake --build build --target blueberry ss_studio_ui ss_tref_conformance -j4 2>&1 | tee evidence/build.log
+          cp build/stage/Blueberry/BUILD_CONFIG.txt evidence/build_config.txt
+          grep -q "engineering_subtitle_studio=1" evidence/build_config.txt
+      - name: Shared transcript conformance (admitted PR #115 e76354bf fixtures, I04) on Windows x64
+        run: |
+          set -euo pipefail
+          ./build/ss_tref_conformance.exe tests/subtitle_studio/fixtures/transcript_pr115 | tee evidence/ss_tref_conformance.txt
+      - name: Functional suite ss_studio_ui (SS-01..SS-09, real host, canonical packages) + real Win32 captures
+        id: suite
+        continue-on-error: true
+        run: |
+          ROOT="$RUNNER_TEMP/ss-root پوشه"
+          rm -rf "$ROOT" ss-ev; mkdir -p ss-ev
+          set +e
+          ./build/ss_studio_ui.exe "$(cygpath -w "$ROOT")" "$(cygpath -w "$PWD/kit")" "$(cygpath -w "$PWD/ss-ev")" 2>&1 | tee evidence/ss_studio_ui_console.txt
+          rc=${PIPESTATUS[0]}
+          set -e
+          echo "ss_studio_ui_exit=$rc" | tee -a evidence/ss_studio_ui_console.txt
+          echo "pass=$(grep -c '^CASE .* PASS' evidence/ss_studio_ui_console.txt) fail=$(grep -c '^CASE .* FAIL' evidence/ss_studio_ui_console.txt)" | tee evidence/ss_summary.txt
+          ls ss-ev/window 2>/dev/null | tee evidence/window_captures.txt || true
+          test $rc -eq 0
+      - name: Design comparison - approved reference | actual Win32 capture (R01 visual evidence, separate artifact)
+        id: compare
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          python -m pip install --disable-pip-version-check -q pillow==11.0.0
+          New-Item -ItemType Directory -Force visual-evidence | Out-Null
+          python tests/subtitle_studio/make_design_compare.py . ss-ev/window visual-evidence/compare SS-WIN 2>&1 | Tee-Object visual-evidence/compare_log.txt
+          $rc = $LASTEXITCODE
+          Copy-Item -Recurse ss-ev/window visual-evidence/actual-windows-captures
+          Get-ChildItem visual-evidence/compare/*.png | ForEach-Object { "{0}  {1}" -f (Get-FileHash $_ -Algorithm SHA256).Hash.ToLower(), $_.Name } | Out-File -Encoding utf8 visual-evidence/SHA256SUMS.txt
+          exit $rc
+      - name: Smoke - blueberry.exe (engineering build) version / status / window self-test with the kit beside it
+        id: smoke
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          S=build/stage/Blueberry
+          mkdir -p $S/engineering/subtitle && cp -r kit/* $S/engineering/subtitle/
+          $S/blueberry.exe --version | tee evidence/smoke_version.txt
+          $S/blueberry.exe --status | tee evidence/smoke_status.txt
+          grep -q "NOT A RELEASE" evidence/smoke_status.txt
+          set +e; BB_UI_SELFTEST=1 $S/blueberry.exe > evidence/smoke_gui.txt 2>&1; rc=$?; set -e
+          cat evidence/smoke_gui.txt; echo "gui_exit=$rc" | tee -a evidence/smoke_gui.txt
+          test $rc = 0
+          objdump -p $S/blueberry.exe | grep "DLL Name" | tee evidence/imports.txt
+      - name: Package the engineering deliverable (blueberry.exe + engineering kit + licences only)
+        if: steps.suite.outcome == 'success' && steps.smoke.outcome == 'success'
+        run: |
+          set -euo pipefail
+          NAME=blueberry-subtitle-studio-eng-win64-${BB_SHA:0:12}
+          S=build/stage/Blueberry
+          mkdir -p dist/$NAME
+          cp $S/blueberry.exe $S/BUILD_CONFIG.txt dist/$NAME/
+          cp -r $S/licenses dist/$NAME/licenses
+          mkdir -p dist/$NAME/engineering/subtitle && cp -r kit/* dist/$NAME/engineering/subtitle/
+          {
+            echo "Blueberry Subtitle Studio ENGINEERING BUILD (PH06-SS-I01) - NOT A RELEASE, unsigned, TEST package trust."
+            echo "source $BB_SHA"
+            echo "engineering/subtitle holds the canonical accepted packages of run $CANON_RUN / artifact $CANON_ARTIFACT (recovered byte-identical from preservation artifact $PRES_ARTIFACT)"
+            echo "(bb.subtitle 1.1.0, font.base 1.0.0, bb.tpl.core 1.0.0, TEST key $TEST_KEY_ID) and sample transcripts."
+            echo "Open Subtitle Studio, choose 'Install engineering packages', then import a sample transcript."
+          } > dist/$NAME/ENGINEERING_BUILD.txt
+          (cd dist && python -c "import zipfile,os,sys;n=sys.argv[1];z=zipfile.ZipFile(n+'.zip','w',zipfile.ZIP_DEFLATED);[z.write(os.path.join(r,f),os.path.relpath(os.path.join(r,f),'.')) for r,_,fs in os.walk(n) for f in sorted(fs)];z.close()" $NAME)
+          (cd dist && sha256sum $NAME.zip $NAME/blueberry.exe) | tee evidence/SHA256SUMS.txt
+          echo "ARTIFACT_NAME=$NAME" >> $GITHUB_ENV
+          { echo "### Deliverable $NAME (source $BB_SHA)"; echo '```'; cat evidence/SHA256SUMS.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: env.ARTIFACT_NAME
+        with:
+          name: ${{ env.ARTIFACT_NAME }}
+          path: dist/${{ env.ARTIFACT_NAME }}.zip
+          if-no-files-found: error
+          retention-days: 30
+      - name: Outcomes
+        if: always()
+        run: |
+          printf "suite=%s\ncompare=%s\nsmoke=%s\n" "${{ steps.suite.outcome }}" "${{ steps.compare.outcome }}" "${{ steps.smoke.outcome }}" | tee evidence/step_outcomes.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: phase06-subtitle-studio-evidence-windows-${{ github.run_attempt }}
+          path: |
+            evidence/
+            ss-ev/
+          retention-days: 30
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: phase06-subtitle-studio-visual-evidence-windows-${{ github.run_attempt }}
+          path: visual-evidence/
+          retention-days: 30
+      - name: Gate - every required step succeeded
+        if: always()
+        run: |
+          cat evidence/step_outcomes.txt
+          ! grep -v '=success$' evidence/step_outcomes.txt

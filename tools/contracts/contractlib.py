@@ -267,6 +267,18 @@ def semantic_errors(kind, doc):
             errs += plan_blocked_errors(data)
         if doc.get("kind") == "brief" and data and doc.get("deleted_at") is None and not data.get("content_id"):
             errs.append("brief: content_id required")
+    elif kind == "EngineManifest":
+        # interop minors (x64 sizes, SPEC §9 / CONTRACT_DELTA §4 and §12.14): the minor table size and its feature go
+        # together; director_view@1 (native 1.6.0 candidate) is provided only together with director@1
+        minors = {"media@1": ("reader_cancel", 72), "director_view@1": ("frame_info", 72)}
+        ids = [p.get("id") for p in doc.get("provides", [])]
+        for p in doc.get("provides", []):
+            if p.get("id") in minors:
+                feat, size = minors[p["id"]]
+                if (feat in p.get("features", [])) != (p.get("table_min_size") == size):
+                    errs.append(f"{p['id']}: feature {feat} iff table_min_size {size}")
+        if "director_view@1" in ids and "director@1" not in ids:
+            errs.append("director_view@1 is provided only together with director@1")
     elif kind == "PushOp":
         if doc.get("data") is not None and doc.get("sha256") != sha256_of(doc["data"]):
             errs.append("push op: sha256 is not SHA-256(JCS(data))")

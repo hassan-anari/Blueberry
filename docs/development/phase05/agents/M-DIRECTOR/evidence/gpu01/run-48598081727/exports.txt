@@ -1,0 +1,3 @@
+build/bb_director.dll exports: bbf_module_entry
+build_eng/bb_director.dll exports: bbf_module_entry
+engine imports no LoadLibrary*: the GPU backend can only arrive through runtime_symbol

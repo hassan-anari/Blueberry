@@ -17,8 +17,17 @@ static const char *const k_available[] = { "HOME-01", "SET-01", "SET-02", "SET-0
                                            "PLAN-01", "PLAN-04",
                                            /* PH03-W03-A: Calendar on the canonical calendar_entry model (bb_shell_calendar.c) */
                                            "PLAN-02",
+                                           /* PH03-W05-I01: Brand profile & strategy and the manual onboarding on the
+                                            * admitted brand / brand_profile entities (bb_shell_brand.c) */
+                                           "BRAND-01", "AUTH-04",
+                                           "AGENT-01", /* Phase 04 (L-AGENT-UI): states its own availability (OV-07) */
                                            /* PH03-W06-I01: Plan Builder on the canonical plan + content_item model (bb_shell_plan.c) */
                                            "PLAN-03" };
+
+int bb_router_route_needs_param(int index) {
+    const char *p = bb_router_pattern(index);
+    return p && strchr(p, ':') != NULL;
+}
 
 const char *bb_router_id(int i) {
     if (i >= 0 && i < BB_SCREEN_COUNT) return bb_gen_screens[i].id;
@@ -49,6 +58,9 @@ void bb_router_init(bb_router *r, int locale) {
     for (i = 0; i < BB_ROUTE_TOTAL; i++) r->state[i] = BBF_ROUTE_NOT_IMPLEMENTED;
     for (k = 0; k < sizeof k_available / sizeof k_available[0]; k++) r->state[bb_router_find_id(k_available[k])] = BBF_ROUTE_AVAILABLE;
     r->state[BB_ROUTE_LIB_INDEX] = BBF_ROUTE_AVAILABLE;
+#ifdef BB_ENG_DIRECTOR_STUDIO
+    r->state[bb_router_find_id("DIR-03")] = BBF_ROUTE_AVAILABLE;   /* PH05-DS-I01 engineering configuration only */
+#endif
     /* start at Overview: local-first, no sign-in gate (no live auth provider in Phase 02) */
     bb_router_match("home", &r->hist[0]);
     r->count = 1;

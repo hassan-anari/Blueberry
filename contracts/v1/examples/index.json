@@ -561,6 +561,33 @@
    "direction": "response",
    "status": 201,
    "why": "https only, JSON export"
+  },
+  {
+   "file": "valid/agent-local-action.json",
+   "valid": true,
+   "schema": "agent.v1.json#/$defs/LocalAction"
+  },
+  {
+   "file": "valid/agent-local-action-outcome.json",
+   "valid": true,
+   "schema": "agent.v1.json#/$defs/LocalActionOutcome"
+  },
+  {
+   "file": "valid/agent-send-message-context.json",
+   "valid": true,
+   "schema": "agent.v1.json#/$defs/SendMessage"
+  },
+  {
+   "file": "invalid/agent-local-action-unknown-confirmation.json",
+   "valid": false,
+   "schema": "agent.v1.json#/$defs/LocalActionRequest",
+   "why": "requires_confirmation is a closed enum (security)"
+  },
+  {
+   "file": "invalid/agent-local-action-outcome-no-digest.json",
+   "valid": false,
+   "schema": "agent.v1.json#/$defs/LocalActionOutcome",
+   "why": "outcome must quote the request digest"
   }
  ]
 }

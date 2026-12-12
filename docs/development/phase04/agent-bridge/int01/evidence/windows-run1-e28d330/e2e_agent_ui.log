@@ -1,0 +1,48 @@
+e2e_agent_ui origin=https://localhost:8443 shots=D:\a\Blueberry\Blueberry\out\agent-ui
+STEP 1: C1 offline start, shell bound to the live composition; Agent not connected while signed out
+  shot C1_signed-out-not-connected_en-dark_1600x1000
+STEP 2: C1 server, account (invitation + mail code), sign-in and workspace through the UI
+  workspace linked and synced (open outbox 0)
+  agent availability: 3 device=5fce313a-3d21-4b22-afb4-3b4488f1052a
+  shot C1_connected-ready_en-dark_1600x1000
+  shot C1_connected-ready_fa-light_1600x1000
+STEP 3: C2 streaming: a multi-chunk MockProvider reply, captured mid-stream and complete
+  mid-stream: 61 bytes of the reply shown, run running
+  shot C2_streaming-mid-stream_en-dark_1600x1000
+  conversation 28de9096-d3de-4628-becc-d569e949786f messages=2 run=5
+  shot C2_streaming-complete_en-dark_1600x1000
+  shot C2_streaming-complete_fa-light_1600x1000
+STEP 4: C5 Regenerate through the UI: a second version, the device-local limitation is visible; previous version
+  shot C5_versions-2of2_en-dark_1600x1000
+  shot C5_versions-2of2_fa-light_1600x1000
+  shot C5_versions-1of2_en-dark_1600x1000
+STEP 5: C5 version isolation: a new conversation shows no version selector
+  shot C5_new-conversation-no-versions_en-dark_1600x1000
+STEP 6: C3 provider failure after partial output: partial kept, failed, Retry (UI) dispatches a new attempt
+  shot C3_failed-partial-retry-offered_en-dark_1600x1000
+  shot C3_failed-partial-retry-offered_fa-light_1600x1000
+  retry attached: attempt_of=
+  retry: run df66927b-a9be-4358-bb2b-1d4ead1f8756 -> 8925d682-d36e-46c2-b737-717a35728b4d state=6
+  shot C3_after-retry-failed-again_en-dark_1600x1000
+STEP 7: C4 a hanging run stopped from the UI: cancelled, nothing invented
+  shot C4_stopped-cancelled_en-dark_1600x1000
+STEP 8: C6 ui.navigate HOME-01 requested by the run: awaiting (nothing ran); Open (UI) -> real router; reported
+  shot C6_local-action-awaiting-confirmation_en-dark_1600x1000
+  shot C6_local-action-awaiting-confirmation_fa-light_1600x1000
+  shot C6_after-open-home_en-dark_1600x1000
+  server ca5ef882-4dcb-46bb-adfc-9c57e8e871ce: http=200 {"request":{"op":"ui.navigate","args":{"params":{},"route_id":"HOME-01"},"scope":{"brand_id":"cf284033-cd5e-4701-80db-e24a6e1cba0f","workspace_id":"8c1d2ec2-b378-4cea-b895-dd6ca40dd604"},"digest":"e15fd77f95bf0814281baa074a69569edb38dd61fdb2f2f84134efe65210a98c","inputs":[],"run_id":"70cd4a96-fb9f-4
+  shot C6_local-action-succeeded-reported_en-dark_1600x1000
+  shot C6_local-action-succeeded-reported_fa-light_1600x1000
+STEP 9: C7 Don't open (UI): cancelled and reported, no navigation
+  server 7d8ba898-6534-4e11-afbb-00132b9d29bb: http=200 {"request":{"op":"ui.navigate","args":{"params":{},"route_id":"SET-01"},"scope":{"brand_id":"cf284033-cd5e-4701-80db-e24a6e1cba0f","workspace_id":"8c1d2ec2-b378-4cea-b895-dd6ca40dd604"},"digest":"62e382f932e595805f8a24c55a2d5b2538e05791b7128eb8ca36589b1a12cdb0","inputs":[],"run_id":"08ee464a-c0f5-4c
+  shot C7_local-action-declined_en-dark_1600x1000
+STEP 10: C8 ui.navigate PLAN-04 (not in this build): unavailable, Open never offered, reported
+  server d601330e-fa3f-4aac-9293-0063d1dd638c: http=200 {"request":{"op":"ui.navigate","args":{"params":{},"route_id":"PLAN-04"},"scope":{"brand_id":"cf284033-cd5e-4701-80db-e24a6e1cba0f","workspace_id":"8c1d2ec2-b378-4cea-b895-dd6ca40dd604"},"digest":"45d88a79ce3bab54572efc7c50e2b594422eea0797c703ccf45cfdcc7c7fa18f","inputs":[],"run_id":"6f04e251-2733-4
+  shot C8_local-action-refused-unavailable_en-dark_1600x1000
+  shot C8_local-action-refused-unavailable_fa-light_1600x1000
+STEP 11: C9 an awaiting action reaches DISPATCHING (ledger API), then shell + composition restart; recovery
+  server a4a561a9-66e9-4c61-9fa6-4c38429c3c94: http=200 {"request":{"op":"ui.navigate","args":{"params":{},"route_id":"HOME-01"},"scope":{"brand_id":"cf284033-cd5e-4701-80db-e24a6e1cba0f","workspace_id":"8c1d2ec2-b378-4cea-b895-dd6ca40dd604"},"digest":"fe267e964f2dd0ce003cfd610d5f74e37303d6b89c3b84c9a6256e2c85d72179","inputs":[],"run_id":"975134a8-2667-4
+  shot C9_recovered-effect-unknown-not-repeated_en-dark_1600x1000
+  shot C9_recovered-effect-unknown-not-repeated_fa-light_1600x1000
+e2e_agent_ui=checked steps=11 failures=0 shots=24
+PASS test_e2e_agent_ui: 110 passed, 0 failed

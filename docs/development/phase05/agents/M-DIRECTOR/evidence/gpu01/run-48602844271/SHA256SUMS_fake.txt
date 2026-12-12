@@ -1,0 +1,4 @@
+557ac456dec7909701c907519aa737c3951c11a2f09d972e983aa8c18fea8422  bb.director.gpu.r3d-0.7.0.manifest.json
+0a1bcfe94223b94455b290fcb2b8f80c6965117ae0ed12fb96c8c42750211435  bb.director.gpu.r3d-0.7.0.manifest.json.sig
+69e2c78a45fc55405d4594ebaa9fc6895c0dfe323e273e7334fc73ce2a9e7bbf  bb.director.gpu.r3d-0.7.0.zip
+84d660f0f68c4797fff116c628dcfac429bdeef5b20ad13280c09aa625f14952  packages.json

@@ -1,0 +1,24 @@
+CASE U160.live_gpu_renderer_frames                    PASS set_gpu 0 backend 2 status 0 reason ''
+CASE U161.hidden_unsaved_live_gpu_parked              PASS pick target lounge_chair parks 0 -> 1 state 6 dirty 1 GPU worker threads 0 guard 1
+CASE U162.pick_refused_while_parked                   PASS pick -11 refused 1
+CASE U163.resumed_gpu_frame_before_any_pick           PASS pick before resume frame -11 (guard was 1) guard 0 backend 2 GPU threads 1 picks 17 canvas 687x600 px (asked 687x600) frame 687x600 mad 0.00 sd 81.6 colours 54 empty 0.00
+CASE U164.pick_after_resume_frame_selects_same_object PASS pick 0 selected lounge_chair (expected lounge_chair) CPU pick references 18
+CASE U165.pick_on_a_new_gpu_frame_uses_cpu_reference  PASS selected sofa refs 18 -> 37 gpu frames 4
+INFO U166 mode gpu backend 2 stamp yaw 50.0/50.0 gen 6/6 size 687x600 want 687x600
+CASE U166.setup_pixel_and_pose_change                 PASS A sofa at 412,300; after yaw +180 the pixel shows -
+CASE U166n.NEGATIVE_CONTROL_previous_rule_selects_object_not_displayed PASS previous rule: orbit + click before the next GPU frame accepted (0) and selected -; the displayed frame shows sofa there -> the previous implementation FAILS U166a
+CASE U166a.orbit_then_click_before_next_frame_refused PASS pick -11 selected - picks 48 -> 48 refused 0 -> 1
+CASE U166b.fresh_frame_then_click_selects_displayed_object PASS pick 0 selected - expected - stamp yaw 230.0 camera 230.0 backend 2
+CASE U166c.viewport_change_then_click_before_next_frame_refused PASS pick -11 frame 687x600 viewport asks 627x600
+CASE U166d.resized_fresh_frame_pick_accepted          PASS pick 0 selected - frame 791x600 (was 687x600)
+CASE U166e.restored_size_same_object                  PASS pick 0 selected sofa expected sofa
+CASE U166f.hidden_resume_no_pick_before_first_frame_then_same_object PASS parks 1 -> 2 pick before frame -11 after 0 selected sofa expected sofa
+CASE U167.setup_edit_moves_A_out_of_the_pixel         PASS after the move the pixel shows -; undone: sofa
+CASE U167n.NEGATIVE_CONTROL_previous_rule_selects_against_newer_scene PASS previous rule: edit + click before the next GPU frame accepted (0) and selected -; the displayed frame shows sofa there -> the previous implementation FAILS U167a
+CASE U167a.edit_then_click_before_next_frame_refused  PASS pick -11 selected -
+CASE U167b.fresh_frame_after_edit_selects_displayed   PASS pick 0 selected - expected -
+CASE U167c.click_then_edit_before_pick_job_refused    PASS pick 0 picks 56 -> 56 selected -
+CASE U167d.click_on_a_frame_no_longer_displayed_selects_nothing PASS pick 0 picks 56 -> 56 selected -
+CASE U167e.stale_object_identity_selects_nothing      PASS pick 0 stale objects 0 -> 1 selection kept coffee_table
+CASE U167f.consistent_again_same_object               PASS pick 0 selected sofa expected sofa
+PASS ds_studio_ui: 45 passed, 0 failed

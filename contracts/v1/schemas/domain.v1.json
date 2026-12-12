@@ -694,7 +694,7 @@
     "schema",
     "body"
    ],
-   "description": "Revisioned typed document attached to a content item (scripts, shot lists, captions, transcripts, subtitle documents, director scenes, render specs). Large bodies are bounded by entity.snapshot_max_bytes."
+   "description": "Revisioned typed document attached to a content item (scripts, shot lists, captions, transcripts, subtitle documents, director scenes, render specs). Large bodies are bounded by entity.snapshot_max_bytes. Transcript documents (doc_kind transcript, schema blueberry.transcript.v1) are immutable (revision 1 only); a transcript larger than the limit is stored as range parts, each a complete transcript.v1 body over a contiguous source.range_us, all written in one storage transaction, and is referenced only through blueberry.subtitle_project.v1 transcript_ref (native/subtitle_project.v1.json; candidate, BB-PRODUCT-ADMISSION02)."
   },
   "AssetData": {
    "type": "object",

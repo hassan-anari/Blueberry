@@ -229,6 +229,18 @@
   {
    "pointer": "sync.v1.json#/$defs/ReconcileState",
    "fallback": "indeterminate (never resend)"
+  },
+  {
+   "pointer": "agent.v1.json#/$defs/CapabilityState",
+   "fallback": "unavailable (never dispatched)"
+  },
+  {
+   "pointer": "agent.v1.json#/$defs/LocalActionState",
+   "fallback": "show as effect_unknown (no retry)"
+  },
+  {
+   "pointer": "agent.v1.json#/$defs/LocalActionOutcomeState",
+   "fallback": "record as effect_unknown"
   }
  ],
  "closed_enums": [
@@ -279,6 +291,10 @@
   {
    "pointer": "sync.v1.json#/$defs/OutboxState",
    "on_unknown": "local only, never on the wire"
+  },
+  {
+   "pointer": "agent.v1.json#/$defs/LocalActionRequest/properties/requires_confirmation",
+   "on_unknown": "refuse the action (security)"
   }
  ]
 }

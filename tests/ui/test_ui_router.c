@@ -34,7 +34,23 @@ int main(void) {
     }
     /* honest availability: Overview, General & appearance, Packages & resources and Updates & diagnostics (pages that
      * state when their service is unavailable), search, job center, resource install and the internal showcase */
-    CHECK_EQ_INT(avail, 15);   /* Phase 03: + AUTH-01, AUTH-02, AUTH-03; PH03-W01: + PLAN-01, PLAN-04; PH03-W03-A: + PLAN-02; PH03-W06-I01: + PLAN-03 */
+    /* PH04-AB-INT02 (IP-2): the available set is the integrated feature set, listed once and derived here: Foundation
+     * pages + Phase 03 AUTH-01..03, PH03-W01 Content (PLAN-01, PLAN-04), PH03-W03-A Calendar (PLAN-02), Phase 04
+     * Agent (AGENT-01), PH03-W05 Brand (BRAND-01, AUTH-04), PH03-W06 Plan Builder (PLAN-03). A feature landing or leaving changes this list, never a bare count. */
+    {
+        static const char *const integrated[] = { "HOME-01", "SET-01", "SET-02", "SET-05", "OV-02", "OV-03", "OV-05",
+                                                  "AUTH-01", "AUTH-02", "AUTH-03", "PLAN-01", "PLAN-04", "PLAN-02",
+                                                  "AGENT-01", "BRAND-01", "AUTH-04", "LIB-01",
+                                                  "PLAN-03" /* PH03-W06-I01 Plan Builder */ };
+        int k, n_int = (int)(sizeof integrated / sizeof integrated[0]);
+        for (k = 0; k < n_int; k++) {
+            CHECK(bb_router_find_id(integrated[k]) >= 0);
+            if (bb_router_find_id(integrated[k]) >= 0) CHECK_EQ_INT(r.state[bb_router_find_id(integrated[k])], BBF_ROUTE_AVAILABLE);
+        }
+        CHECK_EQ_INT(avail, n_int);   /* = 18: nothing else is AVAILABLE */
+    }
+    CHECK_EQ_INT(r.state[bb_router_find_id("BRAND-02")], BBF_ROUTE_NOT_IMPLEMENTED);
+    CHECK_EQ_INT(r.state[bb_router_find_id("BRAND-04")], BBF_ROUTE_NOT_IMPLEMENTED);
     CHECK_EQ_INT(r.state[bb_router_find_id("PLAN-01")], BBF_ROUTE_AVAILABLE);
     CHECK_EQ_INT(r.state[bb_router_find_id("PLAN-04")], BBF_ROUTE_AVAILABLE);
     CHECK_EQ_INT(r.state[bb_router_find_id("PLAN-02")], BBF_ROUTE_AVAILABLE);   /* PH03-W03-A Calendar */

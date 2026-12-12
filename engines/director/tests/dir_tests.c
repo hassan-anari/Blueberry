@@ -3,6 +3,9 @@
  * Every result JSON the engine produces is also written to <out_dir>/results/ for schema validation with the
  * contract toolchain (tools/director/validate_outputs.py). */
 #include "dir_testlib.h"
+#include "dir_testdl.h"
+#include "dir_gpu_rt.h"
+#include "dir_assets.h"
 #include "dir_engine.h"
 #include "dir_scene.h"
 #include "dir_render.h"
@@ -119,7 +122,7 @@ static void test_dll_lifecycle(void) {
     for (i = 0; i < cycles && ok; i++) {
         bbf_module_entry_fn ent; const bbf_module_desc *d; bbf_module_inst *m = NULL; const bbf_engine_v1 *t; char *res = NULL, *req, err[300];
 #if defined(_WIN32)
-        h = (HMODULE)bb3d_dl_open(DLL); ent = h ? (bbf_module_entry_fn)(void *)GetProcAddress(h, BBF_MODULE_ENTRY_SYMBOL) : NULL;
+        h = (HMODULE)dir_test_dl_open(DLL); ent = h ? (bbf_module_entry_fn)(void *)GetProcAddress(h, BBF_MODULE_ENTRY_SYMBOL) : NULL;
 #else
         h = dlopen(DLL, RTLD_NOW | RTLD_LOCAL); ent = h ? (bbf_module_entry_fn)dlsym(h, BBF_MODULE_ENTRY_SYMBOL) : NULL;
 #endif
@@ -938,14 +941,74 @@ static void test_gpu_refusal_resources(void) {
     paths[0] = NULL; paths[1] = missing; paths[2] = DLL;
     for (k = 0; k < 3; k++) {
         char why[300]; long h0, h1; double p0, p1; int refused = 0;
-        for (i = 0; i < 5; i++) { dir_gpu *g = dir_gpu_open(paths[k], NULL, 0, 64, 64, 2000, why, sizeof why); if (g) dir_gpu_close(g, 2000); }   /* warm-up */
+        for (i = 0; i < 5; i++) { dir_gpu *g = dir_test_gpu_open_path(paths[k], NULL, 0, 64, 64, 2000, why, sizeof why); if (g) dir_gpu_close(g, 2000); }   /* warm-up */
         h0 = handle_count(); p0 = t_private_mb();
-        for (i = 0; i < 300; i++) { dir_gpu *g = dir_gpu_open(paths[k], NULL, 0, 64, 64, 2000, why, sizeof why); if (g) dir_gpu_close(g, 2000); else refused++; }
+        for (i = 0; i < 300; i++) { dir_gpu *g = dir_test_gpu_open_path(paths[k], NULL, 0, 64, 64, 2000, why, sizeof why); if (g) dir_gpu_close(g, 2000); else refused++; }
         h1 = handle_count(); p1 = t_private_mb();
         { char tag[96]; snprintf(tag, sizeof tag, "gpu.refused_open_releases_resources.%s", names[k]);
           t_case(tag, refused == 300 && h1 - h0 <= 2 && p1 - p0 < 1.0 && dir_gpu_threads_alive() == 0,
                  "300 refused opens (%s): handles %ld -> %ld (%+ld), private %.2f -> %.2f MB, gpu threads %d", why, h0, h1, h1 - h0, p0, p1, dir_gpu_threads_alive()); }
     }
+}
+
+/* PH05-M-GPU01: the engine's runtime route (dir_gpu_rt.c) against scripted host services: identity checks that never
+ * trust the DLL, status pass-through, exactly-once release on every refusal, and the module-ctx it presents. The real
+ * host/package-manager path is dir_host_gpu (Windows CI). */
+typedef struct { int st; const char *ver, *abi; int symbol_ok; int acquired, released, symbol_calls; void *ctx_seen; } fake_rt;
+static fake_rt g_frt;
+static int frt_acquire(void *ctx, const char *id, bbf_runtime_lease **out, bbf_runtime_info *info, bbf_error *err) {
+    g_frt.ctx_seen = ctx;
+    if (strcmp(id, "bb.director.gpu.r3d")) return BBF_E_ARG;
+    if (g_frt.st != BBF_OK) { if (err) snprintf(err->message, sizeof err->message, "scripted refusal"); return g_frt.st; }
+    *out = (bbf_runtime_lease *)&g_frt; g_frt.acquired++;
+    info->runtime_id = id; info->version = g_frt.ver; info->manifest_sha256 = "0"; info->interface_abi = g_frt.abi;
+    return BBF_OK;
+}
+static const bb3d_gpu_backend *frt_get_bad(void) { static bb3d_gpu_backend b; memset(&b, 0, sizeof b); b.api_version = 1; return &b; }
+static void *frt_symbol(bbf_runtime_lease *l, const char *lib, const char *sym) {
+    (void)l; g_frt.symbol_calls++;
+    if (strcmp(lib, "bb3d_gpu_r3d.dll") || strcmp(sym, "bb3d_gpu_get_backend")) return NULL;
+    return g_frt.symbol_ok ? (void *)frt_get_bad : NULL;
+}
+static void frt_release(bbf_runtime_lease *l) { if (l == (bbf_runtime_lease *)&g_frt) g_frt.released++; }
+static int frt_asset_acq(void *c, const bbf_asset_ref *r, bbf_asset_lease **o, bbf_asset_info *i, bbf_error *e) { (void)c; (void)r; (void)o; (void)i; (void)e; return BBF_E_UNAVAILABLE; }
+static int frt_fopen(bbf_asset_lease *l, const char *p, bbf_asset_file **o, bbf_asset_view *v, bbf_error *e) { (void)l; (void)p; (void)o; (void)v; (void)e; return BBF_E_UNAVAILABLE; }
+static int frt_fread(bbf_asset_file *f, uint64_t off, void *d, size_t c, size_t *g, bbf_error *e) { (void)f; (void)off; (void)d; (void)c; (void)g; (void)e; return BBF_E_UNAVAILABLE; }
+static void frt_fclose(bbf_asset_file *f) { (void)f; }
+static int frt_inv(bbf_asset_lease *l, char **o, bbf_error *e) { (void)l; (void)o; (void)e; return BBF_E_UNAVAILABLE; }
+static int frt_list(void *c, const char *k, char **o, bbf_error *e) { (void)c; (void)k; (void)o; (void)e; return BBF_E_UNAVAILABLE; }
+static void frt_arel(bbf_asset_lease *l) { (void)l; }
+static void frt_hfree(void *c, void *p) { (void)c; free(p); }
+static void test_gpu_runtime_route(void) {
+    static const bbf_host_services_v1 SVC = { 1, (uint32_t)sizeof(bbf_host_services_v1), frt_hfree, frt_asset_acq, frt_fopen, frt_fread, frt_fclose,
+                                              frt_inv, frt_list, frt_acquire, frt_symbol, frt_arel, frt_release };
+    dir_asset_src src; char why[400]; int st; dir_gpu *g; int ctx = 7;
+    struct { const char *tag; int st; const char *ver, *abi; int symbol_ok; int want; int want_released; } C[] = {
+        { "gpu_rt.not_installed_unavailable",        BBF_E_UNAVAILABLE, NULL, NULL, 0, BBF_E_UNAVAILABLE, 0 },
+        { "gpu_rt.not_declared_forbidden",           BBF_E_FORBIDDEN,   NULL, NULL, 0, BBF_E_FORBIDDEN, 0 },
+        { "gpu_rt.wrong_bound_version_dependency",   BBF_E_DEPENDENCY,  NULL, NULL, 0, BBF_E_DEPENDENCY, 0 },
+        { "gpu_rt.tampered_verify",                  BBF_E_VERIFY,      NULL, NULL, 0, BBF_E_VERIFY, 0 },
+        { "gpu_rt.closure_unsafe",                   BBF_E_UNSAFE,      NULL, NULL, 0, BBF_E_UNSAFE, 0 },
+        { "gpu_rt.generation_ended_state",           BBF_E_STATE,       NULL, NULL, 0, BBF_E_STATE, 0 },
+        { "gpu_rt.leased_other_version_refused",     BBF_OK, "0.7.1", "bb3d_gpu@2", 1, BBF_E_INCOMPATIBLE, 1 },
+        { "gpu_rt.interface_abi_v1_refused",         BBF_OK, "0.7.0", "bb3d_gpu@1", 1, BBF_E_INCOMPATIBLE, 1 },
+        { "gpu_rt.no_interface_refused",             BBF_OK, "0.7.0", NULL,         1, BBF_E_INCOMPATIBLE, 1 },
+        { "gpu_rt.symbol_missing_refused",           BBF_OK, "0.7.0", "bb3d_gpu@2", 0, BBF_E_INCOMPATIBLE, 1 },
+        { "gpu_rt.backend_api_v1_refused",           BBF_OK, "0.7.0", "bb3d_gpu@2", 1, BBF_E_INCOMPATIBLE, 1 },
+    };
+    size_t k;
+    src.svc = &SVC; src.module_ctx = &ctx;
+    for (k = 0; k < sizeof C / sizeof C[0]; k++) {
+        memset(&g_frt, 0, sizeof g_frt); g_frt.st = C[k].st; g_frt.ver = C[k].ver; g_frt.abi = C[k].abi; g_frt.symbol_ok = C[k].symbol_ok;
+        g = dir_gpu_open_runtime(&src, NULL, 0, 64, 64, 2000, &st, why, sizeof why);
+        t_case(C[k].tag, !g && st == C[k].want && g_frt.released == C[k].want_released && g_frt.ctx_seen == (void *)&ctx && dir_gpu_runtime_leases_live() == 0 && dir_gpu_backends_held() == 0,
+               "st %d released %d: %s", st, g_frt.released, why);
+        if (g) dir_gpu_close(g, 2000);
+    }
+    g = dir_gpu_open_runtime(NULL, NULL, 0, 64, 64, 2000, &st, why, sizeof why);
+    t_case("gpu_rt.no_services_unavailable", !g && st == BBF_E_UNAVAILABLE, "%s", why);
+    t_case("gpu_rt.manifest_binds_exact_runtime_version", strstr(dir_engine_manifest_json(), "{\"package_id\":\"bb.director.gpu.r3d\",\"purpose\":\"runtime\",\"version\":\"" DIR_GPU_RUNTIME_VERSION "\"}") != NULL, NULL);
+    t_case("gpu_rt.product_build_does_not_expose_director_view", D->query(M, "director_view@1") == NULL, NULL);
 }
 
 int main(int argc, char **argv) {
@@ -973,6 +1036,7 @@ int main(int argc, char **argv) {
     test_m02();
     test_mutex_ownership_attribution();
     test_gpu_refusal_resources();
+    test_gpu_runtime_route();
     test_dll_lifecycle();
     t_case("lifecycle.active_work_zero_before_destroy", D->active_work(M) == 0, NULL);
     D->destroy(M);

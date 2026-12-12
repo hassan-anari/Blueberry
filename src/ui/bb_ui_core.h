@@ -153,6 +153,8 @@ void bb_router_init(bb_router *r, int locale);
 int bb_router_find_id(const char *id);                       /* screen/overlay/LIB index, or -1 */
 const char *bb_router_id(int index);
 const char *bb_router_pattern(int index);                    /* "" for overlays */
+/* PH04-AB-INT02: 1 when the screen's route pattern has a ":param" (an identity the opener must supply), else 0 */
+int bb_router_route_needs_param(int index);
 int bb_router_match(const char *path, bb_location *out);     /* 0 ok, BBF_E_NOT_FOUND */
 int bb_router_navigate_path(bb_router *r, const char *path, bbf_error *err);
 int bb_router_navigate_id(bb_router *r, const char *id, const char *const *params, int nparams, bbf_error *err);

@@ -42,7 +42,22 @@ typedef struct bbf_director_view_v1 {
     int  (*commit)(bbf_director_session *s, const char *base_revision_ref_json, char **out_scene_json);  /* new revision, host persists */
     void (*close)(bbf_director_session *s);
     void (*free_mem)(void *p);
+    /* PH05-DS-I02 AMENDMENT CANDIDATE (ADMISSION_AMENDMENT_A1.md, not admitted): optional tail entry, present when
+     * size >= BBF_DIRECTOR_VIEW_V1_INFO_SIZE. JSON (free_mem) describing the LAST successful render() of the session:
+     * {"backend":"cpu"|"gpu","requested":"cpu"|"gpu","status":<bbf status of the GPU path, 0 when used or not asked>,
+     *  "reason":"<engineering text>","budget_ms":<per-command GPU budget>} */
+    int  (*frame_info)(bbf_director_session *s, char **out_json);
 } bbf_director_view_v1;
+#endif
+
+/* minimum table size of director_view@1 on this target (abi,size + 7 function pointers), as text for the manifest */
+#include <stdint.h>
+#if UINTPTR_MAX > 0xFFFFFFFFu
+#define DIR_VIEW_MIN_SIZE_STR "64"
+#define DIR_VIEW_INFO_SIZE_STR "72"   /* native 1.6.0 interop minor A1: abi,size + 8 function pointers (frame_info) */
+#else
+#define DIR_VIEW_MIN_SIZE_STR "36"
+#define DIR_VIEW_INFO_SIZE_STR "40"
 #endif
 
 /* the engine's table (static, valid for the process); NOT returned by query() until the owner adopts §9 */
@@ -50,5 +65,6 @@ const bbf_director_view_v1 *dir_view_v1(void);
 /* lifecycle accounting used by dir_engine.c */
 int dir_view_open_sessions(bbf_module_inst *m);
 void dir_view_close_all(bbf_module_inst *m);
+void dir_view_release_runtime(bbf_module_inst *m);   /* PH05-DS-I02: the generation-held GPU runtime (destroy) */
 int dir_view_live_frames(void);
 #endif

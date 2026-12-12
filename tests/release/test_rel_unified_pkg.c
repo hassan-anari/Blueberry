@@ -64,11 +64,14 @@ static void t_case(const char *id, int ok, const char *fmt, ...) {
     fflush(stdout);
     if (ok) g_pass++; else g_fail++;
 }
+/* formatting through vsnprintf: bounded, truncation is acceptable for diagnostics and paths are far below the caps */
+static void fmtb(char *b, size_t cap, const char *f, ...) { va_list ap; va_start(ap, f); vsnprintf(b, cap, f, ap); va_end(ap); }
+static void app(char *b, size_t cap, const char *f, ...) { size_t n = strlen(b); va_list ap; if (n + 1 >= cap) return; va_start(ap, f); vsnprintf(b + n, cap - n, f, ap); va_end(ap); }
 static void sha_of(const char *dir, const char *name, char out[65]) {
     char p[1400];
     uint64_t b;
     out[0] = 0;
-    snprintf(p, sizeof p, "%s/%s", dir, name);
+    fmtb(p, sizeof p, "%s/%s", dir, name);
     if (bbf_sha256_file(p, out, &b) != BBF_OK) out[0] = 0;
 }
 static int is_loaded_cb(void *u, const char *id) { return bbf_host_is_loaded((bbf_host *)u, id); }
@@ -96,16 +99,16 @@ int main(int argc, char **argv) {
         int ok = 1;
         char detail[700] = "", h[65], name[200], dir[1300];
         for (i = 0; i < NPKG; i++) {
-            snprintf(dir, sizeof dir, "%s/%s", kit, k_accepted[i].sub);
-            snprintf(name, sizeof name, "%s-%s.zip", k_accepted[i].id, k_accepted[i].ver);
+            fmtb(dir, sizeof dir, "%s/%s", kit, k_accepted[i].sub);
+            fmtb(name, sizeof name, "%s-%s.zip", k_accepted[i].id, k_accepted[i].ver);
             sha_of(dir, name, h);
-            if (strcmp(h, k_accepted[i].zip)) { ok = 0; snprintf(detail + strlen(detail), sizeof detail - strlen(detail), "%s zip %.12s; ", k_accepted[i].id, h); }
-            snprintf(name, sizeof name, "%s-%s.manifest.json", k_accepted[i].id, k_accepted[i].ver);
+            if (strcmp(h, k_accepted[i].zip)) { ok = 0; app(detail, sizeof detail, "%s zip %.12s; ", k_accepted[i].id, h); }
+            fmtb(name, sizeof name, "%s-%s.manifest.json", k_accepted[i].id, k_accepted[i].ver);
             sha_of(dir, name, h);
-            if (strcmp(h, k_accepted[i].manifest)) { ok = 0; snprintf(detail + strlen(detail), sizeof detail - strlen(detail), "%s manifest %.12s; ", k_accepted[i].id, h); }
+            if (strcmp(h, k_accepted[i].manifest)) { ok = 0; app(detail, sizeof detail, "%s manifest %.12s; ", k_accepted[i].id, h); }
         }
         sha_of(kit, "director/bb.director-0.8.2.manifest.json.sig", h);
-        if (strcmp(h, DIRECTOR_SIG_SHA)) { ok = 0; snprintf(detail + strlen(detail), sizeof detail - strlen(detail), "director sig %.12s", h); }
+        if (strcmp(h, DIRECTOR_SIG_SHA)) { ok = 0; app(detail, sizeof detail, "director sig %.12s", h); }
         t_case("U4.acquired_packages_are_the_accepted_identities", ok, "%s", ok ? "9 packages byte-identical (archive + manifest; Director signature)" : detail);
     }
     memset(&c, 0, sizeof c);
@@ -126,23 +129,23 @@ int main(int argc, char **argv) {
         char detail[400] = "";
         for (i = 0; i < NPKG; i++) {
             int rc = bbf_pkg_trust_add(pm, k_accepted[i].key, k_accepted[i].pub, k_accepted[i].allow, &e);
-            if (rc != BBF_OK && rc != BBF_E_CONFLICT) { ok = 0; snprintf(detail + strlen(detail), sizeof detail - strlen(detail), "%s: %s; ", k_accepted[i].key, e.message); }
+            if (rc != BBF_OK && rc != BBF_E_CONFLICT) { ok = 0; app(detail, sizeof detail, "%s: %s; ", k_accepted[i].key, e.message); }
         }
         t_case("U4.test_trust_keys_accepted", ok, "%s", ok ? "test-director-ci, test-g-media-native, test-h-asr-native, test-bb-subtitle-ci" : detail);
     }
     for (i = 0; i < NPKG; i++) {
         char id[96], v[64] = "";
         int rc = BBF_OK, act;
-        snprintf(id, sizeof id, "U4.install.%s", k_accepted[i].id);
+        fmtb(id, sizeof id, "U4.install.%s", k_accepted[i].id);
         if (install) {
             memset(&e, 0, sizeof e);
             char dir[1300];
-            snprintf(dir, sizeof dir, "%s/%s", kit, k_accepted[i].sub);
+            fmtb(dir, sizeof dir, "%s/%s", kit, k_accepted[i].sub);
             rc = bbf_pkg_import(pm, dir, k_accepted[i].id, k_accepted[i].ver, NULL, &e);
             t_case(id, rc == BBF_OK, "%s %s %s", k_accepted[i].ver, bbf_status_name(rc), rc ? e.message : "");
         }
         act = bbf_pkg_active(pm, k_accepted[i].id, v, sizeof v, NULL, 0) == 1 && !strcmp(v, k_accepted[i].ver);
-        snprintf(id, sizeof id, "U5.active_and_verified.%s", k_accepted[i].id);
+        fmtb(id, sizeof id, "U5.active_and_verified.%s", k_accepted[i].id);
         memset(&e, 0, sizeof e);
         rc = act ? bbf_pkg_verify(pm, k_accepted[i].id, &e) : BBF_E_NOT_FOUND;
         t_case(id, act && rc == BBF_OK, "active=%s verify=%s %s", v[0] ? v : "-", bbf_status_name(rc), rc ? e.message : "");
@@ -168,7 +171,7 @@ int main(int argc, char **argv) {
             char id[96];
             memset(&e, 0, sizeof e);
             if (h) { bbf_host_declare(h, k_caps[k].module, k_caps[k].module, NULL); t = bbf_host_require(h, k_caps[k].cap, &mi, &e); }
-            snprintf(id, sizeof id, "U6.module_available.%s", k_caps[k].cap);
+            fmtb(id, sizeof id, "U6.module_available.%s", k_caps[k].cap);
             t_case(id, t != NULL, "%s %s", k_caps[k].module, t ? "resolved through the native host (signed package, test-trust gate)" : e.message);
         }
         if (h) { bbf_pkg_set_loaded_query(pm, NULL, NULL); bbf_host_free(h); }

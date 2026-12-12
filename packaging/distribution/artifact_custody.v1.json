@@ -825,6 +825,48 @@
     ],
     "restricted_files": 9,
     "other_files": 2
+   },
+   {
+    "id": 16633031632,
+    "name": "phase06-subtitle-windows-x64-1",
+    "run_id": 49011049345,
+    "zip_sha256": "e9865598d5464ee0eafef1847f77e304664e31df27495807e5134f8b35808de6",
+    "zip_bytes": 22790917,
+    "class": "INT05-leakage",
+    "restricted_identities": [
+     "bb.tpl.core@1.0.0",
+     "font.base@1.0.0"
+    ],
+    "restricted_files": 6,
+    "note": "BB-PRODUCT-INT05: phase06-subtitle on d28a551c (pre-final candidate); dist/packages copied the restricted asset packages into the artifact (custody audit of int06-pin run 49016525208: 12 findings). Deleted 2026-12-12 after recording the zip digest; phase06-subtitle.yml no longer copies packages into dist/."
+   },
+   {
+    "id": 16634275674,
+    "name": "phase06-subtitle-windows-x64-1",
+    "run_id": 49013427059,
+    "zip_sha256": "52320516b1e1ed846ad0d1ae25f9ed946c1cda063a35e378f9d83a35da9cbda6",
+    "zip_bytes": 22808998,
+    "class": "INT05-leakage",
+    "restricted_identities": [
+     "bb.tpl.core@1.0.0",
+     "font.base@1.0.0"
+    ],
+    "restricted_files": 6,
+    "note": "BB-PRODUCT-INT05: phase06-subtitle diagnostic on baseline 829e4509 (dispatched from the INT05 branch); dist/packages copied the restricted asset packages into the artifact (custody audit of int06-pin run 49016525208: 12 findings). Deleted 2026-12-12 after recording the zip digest; phase06-subtitle.yml no longer copies packages into dist/."
+   },
+   {
+    "id": 16635975895,
+    "name": "phase06-subtitle-windows-x64-1",
+    "run_id": 49016604268,
+    "zip_sha256": "2a834d3bd23aa7649ffcbc7676b134012a02f08ec1b48d994fa46a79ba41077e",
+    "zip_bytes": 22809050,
+    "class": "INT05-leakage",
+    "restricted_identities": [
+     "bb.tpl.core@1.0.0",
+     "font.base@1.0.0"
+    ],
+    "restricted_files": 6,
+    "note": "BB-PRODUCT-INT05: phase06-subtitle on fead0a64 (pre-final candidate); dist/packages copied the restricted asset packages into the artifact (custody audit of int06-pin run 49016525208: 12 findings). Deleted 2026-12-12 after recording the zip digest; phase06-subtitle.yml no longer copies packages into dist/."
    }
   ],
   "retained": [

@@ -72,7 +72,7 @@ typedef struct bb_rs_finding {
     char *data_json;                           /* owned */
 } bb_rs_finding;
 
-/* list parsing (bbf_research_list_json arrays); count (>= 0) or < 0 (out NULL) */
+/* list parsing (the arrays bb_rs_list_json assembles from bbf_research_list_json pages); count (>= 0) or < 0 (out NULL) */
 int bb_rs_sessions_parse(const char *json, bb_rs_session **out);
 int bb_rs_sources_parse(const char *json, bb_rs_source **out);
 int bb_rs_findings_parse(const char *json, bb_rs_finding **out);
@@ -114,7 +114,8 @@ char *bb_rs_handoff_build(const char *base_brief, const char *content_id, const 
  * author, note, url and tags; Persian ي/ك folded to ی/ک, ZWNJ ignored. 1 = match. */
 int bb_rs_source_matches(const bb_rs_source *s, const char *query);
 
-/* storage calls on the live scope (statuses unchanged) */
+/* storage calls on the live scope (statuses unchanged). bb_rs_list_json walks the bounded pages of
+ * bbf_research_list_json (PH04-DISC-I02) to the end and answers one JSON array of the traversal's snapshot */
 char *bb_rs_list_json(const bb_content_service *s, const char *kind, int include_deleted, bbf_error *err);
 int bb_rs_create(const bb_content_service *s, const char *kind, const char *data, char out_id[37], bbf_error *err);
 int bb_rs_update(const bb_content_service *s, const char *kind, const char *id, long long base_rev, const char *base_sha,

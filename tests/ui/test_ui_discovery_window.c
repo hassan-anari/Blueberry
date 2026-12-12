@@ -275,7 +275,7 @@ int main(void) {
     /* ---- DW-U durable results of the UIA invocations, read back from storage */
     {
         char *data = NULL, *hist, *brief, path[700];
-        cJSON *h, *b, *refs, *bd;
+        cJSON *h, *hb, *b, *refs, *bd;
         long long rev;
         int i, n, saw_archived = 0, last_open = 0, refs_https = 0, refs_http = 0;
         FILE *f;
@@ -313,8 +313,10 @@ int main(void) {
         CHECK(rev == sess_rev0 + 2);
         CHECK(data && strstr(data, "\"status\":\"open\""));
         bbf_free(data);
-        hist = bbf_research_history_json(wa, &s1, "research_session", sess, &e);
-        h = hist ? cJSON_Parse(hist) : NULL;
+        hist = bbf_research_history_json(wa, &s1, "research_session", sess, NULL, BBF_RESEARCH_PAGE_MAX, &e);   /* one bounded page */
+        hb = hist ? cJSON_Parse(hist) : NULL;
+        CHECK(hb && cJSON_IsNull(cJSON_GetObjectItem(hb, "next_cursor")));
+        h = cJSON_GetObjectItem(hb, "items");
         n = cJSON_IsArray(h) ? cJSON_GetArraySize(h) : 0;
         for (i = 0; i < n; i++) {
             cJSON *d = cJSON_GetObjectItem(cJSON_GetArrayItem(h, i), "data");
@@ -324,7 +326,7 @@ int main(void) {
         }
         CHECK(saw_archived == n - 1 && last_open);
         printf("DW-U session history: %d revisions, archived at %d, last open %d\n", n, saw_archived, last_open);
-        cJSON_Delete(h);
+        cJSON_Delete(hb);
         bbf_free(hist);
         /* 5: the reference the user marked verified on DISC-03 */
         rev = rs_head(wa, &s1, "research_source", r_silence, NULL, &data);

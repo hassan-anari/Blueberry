@@ -521,10 +521,43 @@ static int scope_of(const bb_content_service *s, bbf_scope *sc, bbf_error *err) 
     cpy(sc->brand_id, sizeof sc->brand_id, s->brand_id);
     return BBF_OK;
 }
+/* PH04-DISC-I02: storage answers bounded pages; the view follows next_cursor until it is null and hands its parsers the
+ * one array of every record of the traversal's snapshot (no record is dropped; a page error refuses the whole list) */
 char *bb_rs_list_json(const bb_content_service *s, const char *kind, int include_deleted, bbf_error *err) {
     bbf_scope sc;
+    cJSON *all, *page, *items, *x;
+    char cursor[BBF_RESEARCH_CURSOR_MAX] = "", *j, *out;
     if (scope_of(s, &sc, err)) return NULL;
-    return bbf_research_list_json((bbf_store *)s->store, &sc, kind, include_deleted, err);
+    if (!(all = cJSON_CreateArray())) { bbf_err(err, BBF_E_INTERNAL, "ui", "out of memory"); return NULL; }
+    for (;;) {
+        const char *next;
+        if (!(j = bbf_research_list_json((bbf_store *)s->store, &sc, kind, include_deleted, cursor[0] ? cursor : NULL, BBF_RESEARCH_PAGE_MAX, err))) {
+            cJSON_Delete(all);
+            return NULL;
+        }
+        page = cJSON_Parse(j);
+        bbf_free(j);
+        items = page ? cJSON_GetObjectItemCaseSensitive(page, "items") : NULL;
+        if (!cJSON_IsArray(items)) { cJSON_Delete(page); cJSON_Delete(all); bbf_err(err, BBF_E_FORMAT, "ui", "research page is not a list"); return NULL; }
+        while ((x = cJSON_DetachItemFromArray(items, 0)) != NULL) cJSON_AddItemToArray(all, x);
+        next = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(page, "next_cursor"));
+        if (!next) { cJSON_Delete(page); break; }
+        if (strlen(next) >= sizeof cursor || !strcmp(next, cursor)) {   /* a cursor that does not advance is refused, never looped on */
+            cJSON_Delete(page);
+            cJSON_Delete(all);
+            bbf_err(err, BBF_E_FORMAT, "ui", "research paging did not advance");
+            return NULL;
+        }
+        bbf_strlcpy(cursor, next, sizeof cursor);
+        cJSON_Delete(page);
+    }
+    out = cJSON_PrintUnformatted(all);
+    cJSON_Delete(all);
+    if (!out) { bbf_err(err, BBF_E_INTERNAL, "ui", "out of memory"); return NULL; }
+    j = bbf_strdup(out);
+    cJSON_free(out);
+    if (!j) bbf_err(err, BBF_E_INTERNAL, "ui", "out of memory");
+    return j;
 }
 int bb_rs_create(const bb_content_service *s, const char *kind, const char *data, char out_id[37], bbf_error *err) {
     bbf_scope sc;

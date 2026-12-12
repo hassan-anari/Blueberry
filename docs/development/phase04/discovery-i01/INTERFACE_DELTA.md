@@ -1,6 +1,6 @@
 # PH04-DISC-I01 — Interface delta and migration inventory (PROPOSED, NOT ADOPTED)
 
-Status: **CANDIDATE**. This document describes what the Discovery foundation adds. It does **not** admit
+Status: **CANDIDATE** (PH04-DISC-I02: bounded list / history, §1a). This document describes what the Discovery foundation adds. It does **not** admit
 `bbf_storage_research.h`, the `blueberry.research.*.v1` shapes or workspace schema step 10 into a contract.
 Admission and the final migration number belong to the next coordinated native contract change (owner decision).
 Nothing here changes the native contract (1.6.0 on the integrated baseline `3c5b00ea`; the slice was written against 1.5.0), `BBF_STORAGE_SYNC_ABI` (1), `bbf_rev_ref`, `contracts/v1`, the wire,
@@ -17,9 +17,9 @@ contract version). `BBF_STORAGE_SCHEMA_RESEARCH 10` names the provisional schema
 | `bbf_research_update(s, sc, kind, id, base_rev, base_sha256, data, out, err)` | exact-base update | stale rev **or** digest: `BBF_E_CONFLICT`, never retried, nothing written |
 | `bbf_research_delete(s, sc, kind, id, base_rev, base_sha256, err)` | exact-base tombstone | session with live findings: `BBF_E_STATE`; tombstone final |
 | `bbf_research_get_json(s, sc, kind, id, err)` | envelope of one record | `{kind,id,workspace_id,brand_id,rev,parent_rev,sha256,created_at,updated_at,deleted_at,identity_key,data}` |
-| `bbf_research_list_json(s, sc, kind, include_deleted, err)` | envelopes of the scope's brand | newest update first |
-| `bbf_research_history_json(s, sc, kind, id, err)` | revisions oldest first | `[{rev,sha256,parent_sha256,op,deleted,changed_fields,created_at,data}]` |
-| `bbf_research_source_key(url, out, err)` | canonical source key (pure, no network) | §3 |
+| `bbf_research_list_json(s, sc, kind, include_deleted, cursor, max_items, err)` | ONE bounded page of envelopes of the scope's brand (PH04-DISC-I02, §1a) | last change first; snapshot traversal |
+| `bbf_research_history_json(s, sc, kind, id, cursor, max_items, err)` | ONE bounded page of revisions, oldest first (§1a) | items `{rev,sha256,parent_sha256,op,deleted,changed_fields,created_at,data}` |
+| `bbf_research_source_key(url, out, err)` | canonical source key (pure, no network, no store) | §3; identical in the real and the stub configuration (PH04-DISC-I02) |
 
 Kinds: `research_session`, `research_source`, `research_finding`. These are **not** admitted `common.v1`
 EntityKinds (`entity_head` CHECKs the admitted kinds) and never enter `sync_outbox`.
@@ -32,7 +32,30 @@ tombstone digest is that of JSON `null`.
 Statuses: scope of another workspace `BBF_E_FORBIDDEN`; record absent from the workspace `BBF_E_NOT_FOUND`; record of
 another brand `BBF_E_FORBIDDEN`; stale base `BBF_E_CONFLICT`; tombstone `BBF_E_STATE`; invalid data `BBF_E_ARG` /
 `BBF_E_FORMAT`; store authority refuses `BBF_E_FORBIDDEN` (`bb_stg_authz`, before any outcome); workspace below
-schema 10 `BBF_E_STATE`; stub configuration (no SQLite) `BBF_E_NOT_IMPLEMENTED`.
+schema 10 `BBF_E_STATE`; page out of bounds or invalid cursor `BBF_E_ARG` (§1a); stub configuration (no SQLite) `BBF_E_NOT_IMPLEMENTED` for every function that needs a store (a failing `bbf_rev_ref` gate is `BBF_E_ARG` first, as in the real build), while `bbf_research_source_key` answers exactly as in the real build.
+
+## 1a. Bounded retrieval (PH04-DISC-I02, admission point DA-1, option L-B)
+
+Replaces the unbounded list / history of PH04-DISC-I01. No creation cap: a brand may hold any number of records and
+tombstones; every record and every revision stays reachable, one bounded page at a time.
+
+| Item | Rule |
+|---|---|
+| Result | `{"items":[...],"next_cursor":"<opaque>"\|null}` (owned, `bbf_free`); empty listing `{"items":[],"next_cursor":null}` |
+| Page size | `max_items` 1..`BBF_RESEARCH_PAGE_MAX` (100); 0, negative or > 100 is `BBF_E_ARG` (never clamped) |
+| Response size | the whole page string is at most `BBF_RESEARCH_PAGE_BYTES_MAX` (1 048 576) bytes; a page ends early only at an item boundary; an item can never exceed it (record ceiling 262 144 bytes) and would be refused `BBF_E_INTERNAL`, never cut |
+| No truncation | whenever an item remains after a page, `next_cursor` is non-null; a non-null cursor never comes with an empty page; following cursors until `null` reaches every item exactly once |
+| List order | each record's latest revision by its position `scope_seq` in the dense, strictly increasing revision sequence of its (workspace, brand, kind), descending: **last change first**, total, independent of wall-clock timestamps (equal instants or a clock stepped back cannot tie or reorder) |
+| List snapshot | the first page fixes S = the scope's highest `scope_seq`; every page answers each record's latest revision with `scope_seq <= S`. Revision rows are append-only and positions never reused, so a traversal returns exactly the records that existed at S, each once, in the revision that was its head at S; creates, updates and deletes made during the traversal (any handle, any thread) are seen by the next traversal. A snapshot revision is a real stored `(rev, sha256)`; once superseded, using it as a base is `BBF_E_CONFLICT` as always |
+| `include_deleted` | 0 omits records whose snapshot revision is a tombstone; 1 includes them (`deleted_at` set, `data: null`, rev = base + 1, digest of JCS `null`) |
+| History | revisions of one record keyed by `rev`, oldest first; append-only, so a traversal never moves or repeats a revision and a revision appended meanwhile (update or tombstone) appears on a later page |
+| Cursor | list `rl1.<S>.<after>.<tag>`, history `rh1.<after_rev>.<tag>`, ≤ 95 bytes (`BBF_RESEARCH_CURSOR_MAX` 96 with NUL), canonical decimals; `tag` = first 32 hex of SHA-256 over the listing shape (workspace, brand, kind, include_deleted or record id) and the digests of the revisions it stands on. `NULL` or `""` = first page |
+| Cursor validation | malformed, over-long, altered, of another scope / kind / include_deleted / record / listing type, or not backed by this store's revisions (e.g. after `bbf_store_restore`): `BBF_E_ARG` `invalid_cursor`, nothing returned — start from the first page. Scope check, schema and record scope (`NOT_FOUND` / `FORBIDDEN`) come first, as before |
+| Scope isolation | every page query is filtered by the caller's own scope; positions are per (workspace, brand, kind), so a cursor carries nothing about another brand's activity; the tag binds, it is not a secret and grants nothing |
+| Storage | m0010 `research_revision.scope_seq` (NOT NULL, ≥ 1), unique index `research_revision_scope(workspace_id, brand_id, kind, scope_seq)`, trigger `research_revision_seq` (a revision takes exactly the next position of its scope). Still step 10, still provisional |
+| Local UI | `bb_rs_list_json` follows `next_cursor` (pages of 100) to the end and parses one array of the traversal's snapshot; a page error refuses the whole list (never a partial list); a cursor that does not advance is refused |
+
+Evidence: RS-L / RS-H (`test_storage_research`), RS-K (`test_storage_research_key`, both configurations).
 
 ## 2. Data shapes (`blueberry.research.*.v1`, exact member rules)
 
@@ -165,8 +188,9 @@ user's browser only.
 | 9 | 0009_revision_provenance | no | PH03-W02-I01 |
 | **10** | **0010_research** | **while `research_revision` is empty** | **PH04-DISC-I01 (candidate, provisional number)** |
 
-Step 10 (`src/storage/migrations/m0010_research.h`): additive only — `research_revision`, `research_head`, two
-indexes, the partial unique identity index and the immutability / chain / no-resurrection triggers. Steps 1..9 are
+Step 10 (`src/storage/migrations/m0010_research.h`): additive only — `research_revision` (with `scope_seq`,
+PH04-DISC-I02), `research_head`, two indexes (`research_revision_scope` is UNIQUE on `(workspace_id, brand_id, kind,
+scope_seq)`), the partial unique identity index and the immutability / chain / sequence / no-resurrection triggers. Steps 1..9 are
 unchanged (bytes and checksums verified on open). One `BEGIN IMMEDIATE` transaction; the engine writes and verifies a
 `pre-migration-v9-to-v10-<ms>.db` backup first. Down (`M0010_DOWN`) drops both tables and is allowed only when
 `research_revision` holds no row; with data the rollback is the verified pre-migration backup (`bbf_store_restore`).

@@ -17,7 +17,11 @@
  *        1..9 kept, research API refused at 9) and re-applied on the next open; with research data the plan is NOT
  *        reversible, bbf_store_downgrade refuses (UNSUPPORTED, nothing changed) and rollback is the verified
  *        pre-migration backup (bbf_store_restore), which returns the v9 data exactly and drops only research records
- *  RS-O  no outbox: research writes never queue a sync operation */
+ *  RS-O  no outbox: research writes never queue a sync operation
+ *  RS-L  (PH04-DISC-I02) bounded list pages: empty pages, page-size bounds, exact boundaries, deterministic order under
+ *        equal / stepped-back timestamps, byte-bounded pages, cursor validation and scope binding, tombstones,
+ *        snapshot traversal under concurrent mutations (second handle, writer thread)
+ *  RS-H  (PH04-DISC-I02) bounded history pages: revision boundaries, tombstone, cursor binding, appended revisions */
 #include "stg_test_util.h"
 #include "bbf_check.h"
 #include "bbf/bbf_storage_research.h"
@@ -32,6 +36,7 @@
 #define ACC "1e2f3a4b-5c6d-4e1f-9a2b-3c4d5e6f7a8b"
 #define TEN "2f3a4b5c-6d7e-4f2a-8b3c-4d5e6f7a8b9c"
 #define DEV "0d1e2f3a-4b5c-4d0e-8f1a-2b3c4d5e6f7a"
+#define EMPTY_PAGE "{\"items\":[],\"next_cursor\":null}"
 #define FA_TITLE "\xd8\xb3\xd9\x81\xd8\xb1 \xd8\xac\xd9\x86\xda\xaf\xd9\x84"   /* سفر جنگل */
 
 static const char *g_self;
@@ -64,44 +69,7 @@ static int mk(bbf_store *s, const bbf_scope *sc, const char *kind, const char *d
 
 /* ------------------------------------------------------------------ RS-I key vectors (pure) */
 static void test_keys(void) {
-    /* PH04-DISC-INT01 C-2: only established equivalences merge (INTERFACE_DELTA.md §3) */
-    static const char *const v[][2] = {
-        /* named platform: https, www. / m., share tags, fragment, one trailing slash */
-        { "https://www.instagram.com/reel/ABC123/?igsh=xyz", "https://instagram.com/reel/ABC123" },
-        { "http://instagram.com/reel/ABC123", "https://instagram.com/reel/ABC123" },
-        { "HTTPS://WWW.Instagram.COM/reel/ABC123/#comments", "https://instagram.com/reel/ABC123" },
-        { "https://m.youtube.com/watch?v=Q1&si=abc", "https://youtube.com/watch?v=Q1" },
-        { "https://youtu.be/Q1?si=abc", "https://youtu.be/Q1" },
-        /* any host: RFC 3986 + universal campaign tags only */
-        { "  https://m.example-news.ir:443/a/b/?utm_source=x&id=7&fbclid=q  ", "https://m.example-news.ir/a/b/?id=7" },
-        { "https://example.com/", "https://example.com/" },
-        { "https://example.com", "https://example.com/" },
-        { "https://example.com/p%c3%a9", "https://example.com/p%C3%A9" },
-        { "https://example.com:8080/x", "https://example.com:8080/x" },
-        { "https://example.com/\xd8\xb3\xd9\x81\xd8\xb1", "https://example.com/\xd8\xb3\xd9\x81\xd8\xb1" },   /* IRI path kept verbatim */
-        { "https://example.com/x?b=2&a=1", "https://example.com/x?b=2&a=1" },                              /* order kept */
-        { "https://site.ir/#/post/1", "https://site.ir/#/post/1" },                                        /* hash route kept */
-        { "https://site.ir/page#:~:text=hello", "https://site.ir/page" },                                  /* text directive */
-        { "https://site.ir/page#", "https://site.ir/page" },
-        { "https://example.com/x?si=keep", "https://example.com/x?si=keep" },                              /* si only where established */
-        { "http://example.com:443/x", "http://example.com:443/x" },                                        /* other scheme's port kept */
-        { "http://example.com:80/x", "http://example.com/x" },
-        { "https://m.me/page", "https://m.me/page" },                                                      /* m. kept off-platform */
-        { "https://www.example.com/x", "https://www.example.com/x" },                                      /* www. kept off-platform */
-        { "https://[2001:DB8::1]:8443/x", "https://[2001:db8::1]:8443/x" },                                /* IPv6 literal */
-    };
-    /* pairs that must NOT share a key (C-2 false equivalences) */
-    static const char *const apart[][2] = {
-        { "https://site.ir/#/post/1", "https://site.ir/#/post/2" },
-        { "http://example.com/x", "https://example.com/x" },
-        { "http://h.ir:443/", "https://h.ir/" },
-        { "https://m.me/", "https://me/" },
-        { "https://example.com/a/", "https://example.com/a" },
-        { "https://example.com/x?si=1", "https://example.com/x?si=2" },
-    };
-    static const char *const bad[] = { "", "   ", "ftp://example.com/x", "javascript:alert(1)", "https://user:pw@example.com/x",
-                                       "https://exa mple.com", "https://", "https:///x", "example.com/x", "https://example.com:8a/x",
-                                       "https://[2001:db8::1", "https://[zz::1]/", "https://[]/", NULL };
+#include "research_key_vectors.h"
     char k[BBF_RESEARCH_KEY_MAX];
     bbf_error e;
     size_t i;
@@ -262,8 +230,8 @@ static void test_core(stg_env *v) {
     CHECK(j == NULL && e.code == BBF_E_FORBIDDEN);
     CHECK(bbf_research_update(s, &s2, "research_session", sess, rs.rev, rs.sha256, data, &out, &e) == BBF_E_FORBIDDEN);
     CHECK(bbf_research_delete(s, &s2, "research_source", src, rsrc.rev, rsrc.sha256, &e) == BBF_E_FORBIDDEN);
-    j = bbf_research_list_json(s, &s2, "research_session", 1, &e);
-    CHECK(j && !strcmp(j, "[]"));
+    j = bbf_research_list_json(s, &s2, "research_session", 1, NULL, BBF_RESEARCH_PAGE_MAX, &e);
+    CHECK(j && !strcmp(j, EMPTY_PAGE));
     bbf_free(j);
     {   /* brand 2 may not cite brand 1's source nor attach brand 1's content */
         char s2sess[37], id[37];
@@ -318,17 +286,17 @@ static void test_core(stg_env *v) {
     CHECK(stg_contains(j, "\"title\":\"Renamed\"") && stg_contains(j, "\"rev\":2") && stg_contains(j, b1) && stg_contains(j, ws)
           && stg_contains(j, cid) && stg_contains(j, rs.sha256));
     bbf_free(j);
-    j = bbf_research_history_json(s, &s1, "research_session", sess, &e);
+    j = bbf_research_history_json(s, &s1, "research_session", sess, NULL, BBF_RESEARCH_PAGE_MAX, &e);
     CHECK(stg_contains(j, "\"rev\":1") && stg_contains(j, "\"rev\":2") && stg_contains(j, "\"op\":\"update\"") && stg_contains(j, "\"/title\"")
           && stg_contains(j, FA_TITLE));
     bbf_free(j);
-    j = bbf_research_list_json(s, &s1, "research_source", 0, &e);
+    j = bbf_research_list_json(s, &s1, "research_source", 0, NULL, BBF_RESEARCH_PAGE_MAX, &e);
     CHECK(j && stg_contains(j, dup) && !stg_contains(j, src));
     bbf_free(j);
-    j = bbf_research_list_json(s, &s1, "research_source", 1, &e);
+    j = bbf_research_list_json(s, &s1, "research_source", 1, NULL, BBF_RESEARCH_PAGE_MAX, &e);
     CHECK(j && stg_contains(j, dup) && stg_contains(j, src));
     bbf_free(j);
-    j = bbf_research_list_json(s, &s1, "research_finding", 0, &e);
+    j = bbf_research_list_json(s, &s1, "research_finding", 0, NULL, BBF_RESEARCH_PAGE_MAX, &e);
     CHECK(j && stg_contains(j, fnd) && stg_contains(j, "\"status\":\"ready\""));
     bbf_free(j);
     /* immutable evidence (triggers) */
@@ -357,15 +325,15 @@ static void test_workspaces(stg_env *v) {
     CHECK(mk(a, &s1, "research_session", "{\"title\":\"one\",\"status\":\"open\"}", sess, &r) == BBF_OK);
     /* the other workspace's scope on this store */
     CHECK(bbf_research_create(a, &s2, "research_session", "{\"title\":\"x\",\"status\":\"open\"}", id, &out, &e) == BBF_E_FORBIDDEN);
-    j = bbf_research_list_json(a, &s2, "research_session", 1, &e);
+    j = bbf_research_list_json(a, &s2, "research_session", 1, NULL, BBF_RESEARCH_PAGE_MAX, &e);
     CHECK(j == NULL && e.code == BBF_E_FORBIDDEN);
     /* this workspace's record id through the other store */
     j = bbf_research_get_json(b, &s2, "research_session", sess, &e);
     CHECK(j == NULL && e.code == BBF_E_NOT_FOUND);
     CHECK(bbf_research_update(b, &s2, "research_session", sess, 1, r.sha256, "{\"title\":\"y\",\"status\":\"open\"}", &out, &e) == BBF_E_NOT_FOUND);
     CHECK(bbf_research_delete(b, &s2, "research_session", sess, 1, r.sha256, &e) == BBF_E_NOT_FOUND);
-    j = bbf_research_list_json(b, &s2, "research_session", 1, &e);
-    CHECK(j && !strcmp(j, "[]"));
+    j = bbf_research_list_json(b, &s2, "research_session", 1, NULL, BBF_RESEARCH_PAGE_MAX, &e);
+    CHECK(j && !strcmp(j, EMPTY_PAGE));
     bbf_free(j);
     CHECK(stg_sql_int(b, "SELECT count(*) FROM research_revision") == 0);
     {   /* a session of workspace two cannot name workspace one's content */
@@ -591,7 +559,7 @@ static void test_migration_rollback(stg_env *v) {
         char id[37];
         bbf_rev_ref out = ref0();
         CHECK(bbf_research_create(s, &s1, "research_session", "{\"title\":\"x\",\"status\":\"open\"}", id, &out, &e) == BBF_E_STATE);
-        CHECK(bbf_research_list_json(s, &s1, "research_session", 0, &e) == NULL && e.code == BBF_E_STATE);
+        CHECK(bbf_research_list_json(s, &s1, "research_session", 0, NULL, BBF_RESEARCH_PAGE_MAX, &e) == NULL && e.code == BBF_E_STATE);
     }
     bbf_store_close(s);
     s = bbf_store_open(&v->cfg, ws, &e);
@@ -866,11 +834,466 @@ static void test_archived_brand(stg_env *v) {
     CHECK(mk(s, &s1, "research_session", "{\"title\":\"under an archived brand\",\"status\":\"open\"}", id, NULL) == BBF_OK);
     CHECK(bb_entity_create(s, &s1, "content_item", NULL, "{\"title\":\"under an archived brand\",\"stage\":\"draft\"}", cid, &cr, NULL, &e) == BBF_OK);
     {
-        char *l = bbf_research_list_json(s, &s1, "research_session", 0, &e);
+        char *l = bbf_research_list_json(s, &s1, "research_session", 0, NULL, BBF_RESEARCH_PAGE_MAX, &e);
         CHECK(l && stg_contains(l, "under an archived brand"));
         bbf_free(l);
     }
     printf("RS-AB archived brand: research and content writes behave alike (archived_at is not an authority rule)\n");
+    bbf_store_close(s);
+}
+
+/* ------------------------------------------------------------------ RS-L / RS-H bounded retrieval (PH04-DISC-I02, L-B)
+ *  RS-L  list pages: empty pages, page-size bounds, exact page boundaries (1, n-1, n, n+1, 100), deterministic last-change
+ *        order (equal and stepped-back timestamps), byte-bounded pages (never truncated), cursor validation, scope
+ *        isolation of cursors, tombstones with and without include_deleted, snapshot traversal under concurrent
+ *        mutations on another handle and from a concurrently writing thread
+ *  RS-H  history pages: revision boundaries, tombstone revision, cursor binding to its record, appended revisions */
+#if defined(BB_STG_TEST_HOOKS)
+extern size_t bb_stg_research_page_bytes;
+#endif
+#define PG_IDS 400
+typedef struct pg_walk {
+    int n, pages, short_pages, last_null, bad;
+    size_t max_len;
+    char id[PG_IDS][37];
+    int64_t rev[PG_IDS];
+    int deleted[PG_IDS];
+} pg_walk;
+/* one page: appends its items; answers the next cursor in next ("" at the end) or -1 with e filled */
+static int pg_one(bbf_store *s, const bbf_scope *sc, const char *kind, int incl, const char *hist_id, const char *cursor, int max,
+                  pg_walk *w, char next[BBF_RESEARCH_CURSOR_MAX], bbf_error *e) {
+    char *j = hist_id ? bbf_research_history_json(s, sc, kind, hist_id, cursor, max, e)
+                      : bbf_research_list_json(s, sc, kind, incl, cursor, max, e);
+    bb_json *o;
+    const bb_json *items, *nc;
+    size_t i;
+    next[0] = 0;
+    if (!j) return -1;
+    if (strlen(j) > w->max_len) w->max_len = strlen(j);
+    if (strlen(j) > BBF_RESEARCH_PAGE_BYTES_MAX) w->bad++;
+    o = bb_json_parse(j, strlen(j), NULL, 0);
+    bbf_free(j);
+    items = o ? bb_json_get(o, "items") : NULL;
+    nc = o ? bb_json_get(o, "next_cursor") : NULL;
+    if (!items || items->t != BB_JARR || !nc || (nc->t != BB_JNULL && nc->t != BB_JSTR) || o->n != 2) { w->bad++; bb_json_free(o); return -1; }
+    if ((int)items->n > max) w->bad++;
+    if (nc->t == BB_JSTR && (int)items->n < max) w->short_pages++;
+    if (nc->t == BB_JSTR && items->n == 0) w->bad++;   /* a page with a cursor always carries an item */
+    for (i = 0; i < items->n && w->n < PG_IDS; i++) {
+        const bb_json *it = items->v[i];
+        const char *id = hist_id ? hist_id : bb_json_get_str(it, "id");
+        int64_t r = 0;
+        bb_json_get_int(it, "rev", &r);
+        bbf_strlcpy(w->id[w->n], id ? id : "", 37);
+        w->rev[w->n] = r;
+        w->deleted[w->n] = hist_id ? (bb_json_get(it, "deleted") && bb_json_get(it, "deleted")->t == BB_JTRUE) : bb_json_is(it, "deleted_at", BB_JSTR);
+        w->n++;
+    }
+    w->pages++;
+    w->last_null = nc->t == BB_JNULL;
+    if (nc->t == BB_JSTR) bbf_strlcpy(next, nc->s, BBF_RESEARCH_CURSOR_MAX);
+    bb_json_free(o);
+    return 0;
+}
+static int pg_walk_all(bbf_store *s, const bbf_scope *sc, const char *kind, int incl, const char *hist_id, int max, pg_walk *w) {
+    char cur[BBF_RESEARCH_CURSOR_MAX] = "", nx[BBF_RESEARCH_CURSOR_MAX];
+    bbf_error e;
+    memset(w, 0, sizeof *w);
+    for (;;) {
+        if (pg_one(s, sc, kind, incl, hist_id, cur[0] ? cur : NULL, max, w, nx, &e)) { printf("  page: %s %s\n", bbf_status_name(e.code), e.message); return -1; }
+        if (!nx[0]) return w->n;
+        if (w->pages > 1000) return -1;
+        bbf_strlcpy(cur, nx, sizeof cur);
+    }
+}
+static int pg_unique(const pg_walk *w) {
+    int i, k;
+    for (i = 0; i < w->n; i++) for (k = 0; k < i; k++) if (!strcmp(w->id[i], w->id[k])) return 0;
+    return 1;
+}
+static int pg_has(const pg_walk *w, const char *id) {
+    int i;
+    for (i = 0; i < w->n; i++) if (!strcmp(w->id[i], id)) return i;
+    return -1;
+}
+/* the expected order: heads by the scope position of their current revision, descending */
+static int pg_order_ok(bbf_store *s, const bbf_scope *sc, const char *kind, int incl, const pg_walk *w) {
+    char q[600], *want, *p;
+    int i, ok;
+    size_t cap = (size_t)w->n * 37 + 2;
+    snprintf(q, sizeof q, "SELECT group_concat(id, ',') FROM (SELECT h.id FROM research_head h JOIN research_revision r ON r.kind=h.kind AND r.id=h.id"
+                          " AND r.rev=h.rev WHERE h.workspace_id='%s' AND h.brand_id='%s' AND h.kind='%s' AND (%d=1 OR h.deleted_ms IS NULL)"
+                          " ORDER BY r.scope_seq DESC)", sc->workspace_id, sc->brand_id, kind, incl);
+    want = stg_sql_text(s, q);
+    p = (char *)bbf_alloc(cap);
+    if (!p) { bbf_free(want); return 0; }
+    p[0] = 0;
+    for (i = 0; i < w->n; i++) { if (i) strcat(p, ","); strcat(p, w->id[i]); }
+    ok = want ? !strcmp(want, p) : w->n == 0;
+    bbf_free(want);
+    bbf_free(p);
+    return ok;
+}
+static void sess_data(char *d, size_t cap, const char *title, int pad) {
+    char notes[2100];
+    int k;
+    for (k = 0; k < pad && k < 2000; k++) notes[k] = (char)('a' + k % 26);
+    notes[k] = 0;
+    if (pad) snprintf(d, cap, "{\"title\":\"%s\",\"status\":\"open\",\"notes\":\"%s\"}", title, notes);
+    else snprintf(d, cap, "{\"title\":\"%s\",\"status\":\"open\"}", title);
+}
+
+typedef struct pg_writer { stg_env *v; const char *ws, *brand; char ids[10][37]; volatile int *ready, *go; int rounds, ok; } pg_writer;
+static void pg_writer_main(void *u) {   /* another handle updates records while the main handle pages through a snapshot */
+    pg_writer *a = (pg_writer *)u;
+    bbf_error e;
+    bbf_scope sc;
+    bbf_store *s = bbf_store_open(&a->v->cfg, a->ws, &e);
+    int r, k;
+    if (!s || bbf_scope_for(s, a->brand, &sc, &e)) { (*a->ready)++; if (s) bbf_store_close(s); return; }
+    (*a->ready)++;
+    while (!*a->go) { }
+    for (r = 0; r < a->rounds; r++) {
+        for (k = 0; k < 10; k++) {
+            char *j = bbf_research_get_json(s, &sc, "research_session", a->ids[k], &e), d[200];
+            bb_json *o = j ? bb_json_parse(j, strlen(j), NULL, 0) : NULL;
+            int64_t rev = 0;
+            const char *sha = o ? bb_json_get_str(o, "sha256") : NULL;
+            bbf_rev_ref out = ref0();
+            if (o) bb_json_get_int(o, "rev", &rev);
+            snprintf(d, sizeof d, "{\"title\":\"writer %d %d\",\"status\":\"open\"}", r, k);
+            if (sha && bbf_research_update(s, &sc, "research_session", a->ids[k], rev, sha, d, &out, &e) == BBF_OK) a->ok++;
+            bb_json_free(o);
+            bbf_free(j);
+        }
+    }
+    bbf_store_close(s);
+}
+
+static void test_paging(stg_env *v) {
+    bbf_error e;
+    char ws[37], b1[37], b2[37], ids[40][37], d[2400], *j, nx[BBF_RESEARCH_CURSOR_MAX], nx2[BBF_RESEARCH_CURSOR_MAX];
+    bbf_scope s1, s2;
+    bbf_rev_ref r[40], out = ref0();
+    pg_walk w, w2;
+    int i, k, n = 23;
+    static const int sizes[] = { 1, 2, 5, 22, 23, 24, 100 };
+    bbf_store *s = fresh(v, "research paging", ws, b1, &s1), *t = NULL;
+    if (!s) { CHECK(0); return; }
+    CHECK(bbf_brand_create(s, "Other", "en", b2, &e) == BBF_OK);
+    stg_scope(s, b2, &s2);
+
+    /* empty pages: every kind, both include_deleted values, smallest and largest page */
+    {
+        static const char *const kinds[] = { "research_session", "research_source", "research_finding" };
+        for (k = 0; k < 3; k++) for (i = 0; i < 2; i++) {
+            j = bbf_research_list_json(s, &s1, kinds[k], i, NULL, i ? 1 : BBF_RESEARCH_PAGE_MAX, &e);
+            CHECK(j && !strcmp(j, EMPTY_PAGE));
+            bbf_free(j);
+        }
+    }
+    /* page-size bounds: refused, never clamped */
+    {
+        static const int bad[] = { 0, -1, BBF_RESEARCH_PAGE_MAX + 1, 1000000 };
+        for (i = 0; i < 4; i++) {
+            CHECK(bbf_research_list_json(s, &s1, "research_session", 0, NULL, bad[i], &e) == NULL && e.code == BBF_E_ARG);
+            CHECK(bbf_research_history_json(s, &s1, "research_session", ACC, NULL, bad[i], &e) == NULL);
+        }
+    }
+    for (i = 0; i < n; i++) {
+        char title[40];
+        r[i] = ref0();
+        snprintf(title, sizeof title, "S%02d", i);
+        sess_data(d, sizeof d, title, 0);
+        CHECK(mk(s, &s1, "research_session", d, ids[i], &r[i]) == BBF_OK);
+    }
+    /* brand two holds its own records: never in brand one's pages and vice versa */
+    {
+        char o2[37];
+        CHECK(mk(s, &s2, "research_session", "{\"title\":\"b2 only\",\"status\":\"open\"}", o2, NULL) == BBF_OK);
+        CHECK(pg_walk_all(s, &s2, "research_session", 1, NULL, 1, &w) == 1 && !strcmp(w.id[0], o2));
+        CHECK(pg_walk_all(s, &s1, "research_session", 1, NULL, 100, &w) == n && pg_has(&w, o2) < 0);
+    }
+    /* exact page boundaries: n items in ceil(n/max) pages, full pages before the last, no empty trailing page */
+    for (k = 0; k < (int)(sizeof sizes / sizeof sizes[0]); k++) {
+        int m = sizes[k], want_pages = (n + m - 1) / m;
+        CHECK(pg_walk_all(s, &s1, "research_session", 0, NULL, m, &w) == n);
+        CHECK(w.pages == want_pages && w.last_null && w.short_pages == 0 && !w.bad && pg_unique(&w));
+        CHECK(pg_order_ok(s, &s1, "research_session", 0, &w));
+        if (w.pages != want_pages) printf("  max %d: %d pages (want %d)\n", m, w.pages, want_pages);
+    }
+    CHECK(!strcmp(w.id[0], ids[n - 1]) && !strcmp(w.id[n - 1], ids[0]));   /* last change first */
+    printf("RS-L page boundaries: %d records at max 1/2/5/22/23/24/100: ceil(n/max) full pages, no empty page, total order\n", n);
+
+    /* cursor validation */
+    {
+        char tamper[BBF_RESEARCH_CURSOR_MAX], longc[200];
+        CHECK(pg_one(s, &s1, "research_session", 0, NULL, NULL, 5, &w, nx, &e) == 0 && nx[0]);
+        CHECK(strlen(nx) < BBF_RESEARCH_CURSOR_MAX && !strncmp(nx, "rl1.", 4));
+        static const char *const bad[] = { "x", "rl1.", "rl1..", "rl1.0.0.00000000000000000000000000000000", "rl1.5.6.00000000000000000000000000000000",
+                                           "rh1.1.00000000000000000000000000000000", "RL1.23.19.00000000000000000000000000000000",
+                                           "rl1.023.19.00000000000000000000000000000000", "rl1.+23.19.00000000000000000000000000000000",
+                                           "rl1.99999999999999999999.1.00000000000000000000000000000000", "rl1.23.19.zz", NULL };
+        for (i = 0; bad[i]; i++) {
+            j = bbf_research_list_json(s, &s1, "research_session", 0, bad[i], 5, &e);
+            CHECK(j == NULL && e.code == BBF_E_ARG && stg_contains(e.message, "invalid_cursor"));
+            bbf_free(j);
+        }
+        bbf_strlcpy(tamper, nx, sizeof tamper);   /* one digit of the tag changed */
+        tamper[strlen(tamper) - 1] = tamper[strlen(tamper) - 1] == '0' ? '1' : '0';
+        CHECK(bbf_research_list_json(s, &s1, "research_session", 0, tamper, 5, &e) == NULL && e.code == BBF_E_ARG);
+        bbf_strlcpy(tamper, nx, sizeof tamper);   /* trailing byte */
+        strcat(tamper, "0");
+        CHECK(bbf_research_list_json(s, &s1, "research_session", 0, tamper, 5, &e) == NULL && e.code == BBF_E_ARG);
+        {   /* the cursor's positions moved by one: tag no longer matches */
+            int64_t sn = 0, af = 0;
+            char tag[40];
+            CHECK(sscanf(nx, "rl1.%lld.%lld.%39s", (long long *)&sn, (long long *)&af, tag) == 3);
+            snprintf(tamper, sizeof tamper, "rl1.%lld.%lld.%s", (long long)sn, (long long)(af - 1), tag);
+            CHECK(bbf_research_list_json(s, &s1, "research_session", 0, tamper, 5, &e) == NULL && e.code == BBF_E_ARG);
+        }
+        memset(longc, 'a', sizeof longc - 1);
+        longc[sizeof longc - 1] = 0;
+        CHECK(bbf_research_list_json(s, &s1, "research_session", 0, longc, 5, &e) == NULL && e.code == BBF_E_ARG);
+        /* "" is the first page; the same cursor answers the same page; another page size continues the same snapshot */
+        j = bbf_research_list_json(s, &s1, "research_session", 0, "", 5, &e);
+        {
+            char *k1 = bbf_research_list_json(s, &s1, "research_session", 0, NULL, 5, &e);
+            CHECK(j && k1 && !strcmp(j, k1));
+            bbf_free(k1);
+        }
+        bbf_free(j);
+        CHECK(pg_one(s, &s1, "research_session", 0, NULL, NULL, 5, &w, nx, &e) == 0);
+        memset(&w2, 0, sizeof w2);
+        CHECK(pg_one(s, &s1, "research_session", 0, NULL, nx, 5, &w2, nx2, &e) == 0);
+        memset(&w, 0, sizeof w);
+        CHECK(pg_one(s, &s1, "research_session", 0, NULL, nx, 5, &w, nx2, &e) == 0 && w.n == w2.n && !strcmp(w.id[0], w2.id[0]));
+        memset(&w, 0, sizeof w);
+        CHECK(pg_one(s, &s1, "research_session", 0, NULL, nx, 100, &w, nx2, &e) == 0 && w.n == n - 5 && !nx2[0]);
+        /* scope isolation: the cursor binds its scope, kind, include_deleted and listing type */
+        CHECK(bbf_research_list_json(s, &s2, "research_session", 0, nx, 5, &e) == NULL && e.code == BBF_E_ARG);
+        CHECK(bbf_research_list_json(s, &s1, "research_source", 0, nx, 5, &e) == NULL && e.code == BBF_E_ARG);
+        CHECK(bbf_research_list_json(s, &s1, "research_session", 1, nx, 5, &e) == NULL && e.code == BBF_E_ARG);
+        CHECK(bbf_research_history_json(s, &s1, "research_session", ids[0], nx, 5, &e) == NULL && e.code == BBF_E_ARG);
+        {   /* another workspace: its scope is refused on this store; its own store refuses the cursor */
+            char w2id[37], wb[37];
+            bbf_scope so;
+            bbf_store *o = fresh(v, "research paging other ws", w2id, wb, &so);
+            CHECK(o != NULL);
+            if (o) {
+                CHECK(bbf_research_list_json(s, &so, "research_session", 0, nx, 5, &e) == NULL && e.code == BBF_E_FORBIDDEN);
+                CHECK(mk(o, &so, "research_session", "{\"title\":\"o\",\"status\":\"open\"}", w2id, NULL) == BBF_OK);
+                CHECK(bbf_research_list_json(o, &so, "research_session", 0, nx, 5, &e) == NULL && e.code == BBF_E_ARG);
+                bbf_store_close(o);
+            }
+        }
+    }
+    printf("RS-L cursor validation: malformed, altered, over-long, other scope / kind / include_deleted / listing / workspace -> invalid_cursor\n");
+
+    /* tombstones: deleted records leave include_deleted=0 pages and stay in include_deleted=1 pages as tombstones */
+    for (i = 3; i < 6; i++) CHECK(bbf_research_delete(s, &s1, "research_session", ids[i], r[i].rev, r[i].sha256, &e) == BBF_OK);
+    CHECK(pg_walk_all(s, &s1, "research_session", 0, NULL, 4, &w) == n - 3 && pg_unique(&w) && pg_order_ok(s, &s1, "research_session", 0, &w));
+    for (i = 3; i < 6; i++) CHECK(pg_has(&w, ids[i]) < 0);
+    CHECK(pg_walk_all(s, &s1, "research_session", 1, NULL, 4, &w) == n && pg_unique(&w) && pg_order_ok(s, &s1, "research_session", 1, &w));
+    CHECK(!strcmp(w.id[0], ids[5]) && !strcmp(w.id[1], ids[4]) && !strcmp(w.id[2], ids[3]) && w.deleted[0] && w.deleted[2] && !w.deleted[3]);
+    CHECK(w.rev[0] == 2);   /* deterministic tombstone revision: base_rev + 1 */
+    printf("RS-L tombstones: %d live of %d, tombstones first in include_deleted pages (rev 2, deleted_at)\n", n - 3, n);
+
+    /* equal and stepped-back timestamps: the order is the storage sequence, never the clock */
+    {
+        char q[900], rid[6][37];
+        int64_t base = 0;
+        for (i = 0; i < 6; i++) {
+            snprintf(rid[i], 37, "7a1e0000-0000-4000-8000-%012d", i);
+            base = stg_sql_int(s, "SELECT COALESCE(MAX(scope_seq),0) FROM research_revision WHERE kind='research_finding'");
+            /* raw rows (valid shape) with created_ms 1000 for five records and 500 for the last: equal, then earlier */
+            snprintf(q, sizeof q, "INSERT INTO research_revision(kind,id,rev,sha256,parent_sha256,workspace_id,brand_id,op,data,deleted,changed_fields,created_ms,scope_seq)"
+                                  " VALUES('research_finding','%s',1,'%064d',NULL,'%s','%s','create','{\"x\":%d}',0,NULL,%d,%lld)",
+                     rid[i], i, ws, b2, i, i == 5 ? 500 : 1000, (long long)(base + 1));
+            CHECK(stg_sql_exec(s, q) == 0);
+            snprintf(q, sizeof q, "INSERT INTO research_head(kind,id,workspace_id,brand_id,rev,sha256,data,deleted_ms,created_ms,updated_ms,identity_key)"
+                                  " VALUES('research_finding','%s','%s','%s',1,'%064d','{\"x\":%d}',NULL,%d,%d,NULL)",
+                     rid[i], ws, b2, i, i, i == 5 ? 500 : 1000, i == 5 ? 500 : 1000);
+            CHECK(stg_sql_exec(s, q) == 0);
+        }
+        /* the sequence refuses a reused or skipped position */
+        snprintf(q, sizeof q, "INSERT INTO research_revision(kind,id,rev,sha256,parent_sha256,workspace_id,brand_id,op,data,deleted,changed_fields,created_ms,scope_seq)"
+                              " VALUES('research_finding','7a1e0000-0000-4000-8000-000000000099',1,'%064d',NULL,'%s','%s','create','{}',0,NULL,1,1)", 9, ws, b2);
+        CHECK(stg_sql_exec(s, q) != 0);
+        snprintf(q, sizeof q, "INSERT INTO research_revision(kind,id,rev,sha256,parent_sha256,workspace_id,brand_id,op,data,deleted,changed_fields,created_ms,scope_seq)"
+                              " VALUES('research_finding','7a1e0000-0000-4000-8000-000000000099',1,'%064d',NULL,'%s','%s','create','{}',0,NULL,1,%lld)", 9, ws, b2,
+                 (long long)(base + 3));
+        CHECK(stg_sql_exec(s, q) != 0);
+        for (k = 1; k <= 7; k++) {
+            CHECK(pg_walk_all(s, &s2, "research_finding", 0, NULL, k, &w) == 6 && pg_unique(&w));
+            for (i = 0; i < 6; i++) CHECK(!strcmp(w.id[i], rid[5 - i]));   /* newest position first, the 500 ms record included */
+        }
+        CHECK(pg_order_ok(s, &s2, "research_finding", 0, &w));
+    }
+    printf("RS-L equal / stepped-back timestamps: 6 records, 5 with one instant and the newest with an earlier clock, same order at every page size\n");
+
+#if defined(BB_STG_TEST_HOOKS)
+    /* byte-bounded pages: a page ends at an item boundary below the bound, nothing is cut, the walk is complete */
+    {
+        char big[37];
+        size_t keep = bb_stg_research_page_bytes;
+        for (i = 0; i < 8; i++) { sess_data(d, sizeof d, "padded", 1500); CHECK(mk(s, &s1, "research_session", d, big, NULL) == BBF_OK); }
+        bb_stg_research_page_bytes = 4096;
+        CHECK(pg_walk_all(s, &s1, "research_session", 1, NULL, 100, &w) == n + 8 && pg_unique(&w) && w.max_len <= 4096 && w.short_pages > 0);
+        CHECK(pg_order_ok(s, &s1, "research_session", 1, &w));
+        printf("RS-L byte bound 4096: %d items in %d pages, longest page %u bytes, %d pages ended early at an item boundary\n", w.n, w.pages,
+               (unsigned)w.max_len, w.short_pages);
+        bb_stg_research_page_bytes = 600;   /* one item alone is larger than a page: refused, never truncated */
+        j = bbf_research_list_json(s, &s1, "research_session", 1, NULL, 100, &e);
+        CHECK(j == NULL && e.code == BBF_E_INTERNAL);
+        bbf_free(j);
+        bb_stg_research_page_bytes = keep;
+        n += 8;
+    }
+#endif
+
+    /* concurrent mutations on another handle between pages: the traversal is the snapshot of its first page */
+    t = bbf_store_open(&v->cfg, ws, &e);
+    CHECK(t != NULL);
+    if (t) {
+        bbf_scope ts;
+        char nid[37], cur[BBF_RESEARCH_CURSOR_MAX];
+        int live0, seen_before, pos;
+        stg_scope(t, b1, &ts);
+        live0 = pg_walk_all(s, &s1, "research_session", 0, NULL, 100, &w2);   /* the expected snapshot */
+        memset(&w, 0, sizeof w);
+        CHECK(pg_one(s, &s1, "research_session", 0, NULL, NULL, 5, &w, cur, &e) == 0 && cur[0]);
+        seen_before = w.n;
+        /* already returned: w.id[0]; not yet returned: ids[0], ids[1] (the oldest), ids[2] deleted */
+        {
+            char *g = bbf_research_get_json(t, &ts, "research_session", w.id[0], &e);
+            bb_json *o = g ? bb_json_parse(g, strlen(g), NULL, 0) : NULL;
+            int64_t rv = 0;
+            if (o) bb_json_get_int(o, "rev", &rv);
+            CHECK(o && bbf_research_update(t, &ts, "research_session", w.id[0], rv, bb_json_get_str(o, "sha256"), "{\"title\":\"moved\",\"status\":\"open\"}", &out, &e) == BBF_OK);
+            bb_json_free(o);
+            bbf_free(g);
+        }
+        CHECK(bbf_research_update(t, &ts, "research_session", ids[0], r[0].rev, r[0].sha256, "{\"title\":\"edited later\",\"status\":\"archived\"}", &out, &e) == BBF_OK);
+        CHECK(bbf_research_delete(t, &ts, "research_session", ids[2], r[2].rev, r[2].sha256, &e) == BBF_OK);
+        for (i = 0; i < 3; i++) CHECK(mk(t, &ts, "research_session", "{\"title\":\"created during the walk\",\"status\":\"open\"}", nid, NULL) == BBF_OK);
+        while (cur[0]) {
+            char nn[BBF_RESEARCH_CURSOR_MAX];
+            if (pg_one(s, &s1, "research_session", 0, NULL, cur, 5, &w, nn, &e)) { CHECK(0); break; }
+            bbf_strlcpy(cur, nn, sizeof cur);
+        }
+        CHECK(w.n == live0 && pg_unique(&w) && seen_before == 5);
+        for (i = 0; i < w2.n; i++) CHECK(pg_has(&w, w2.id[i]) == i && w.rev[i] == w2.rev[i]);   /* same records, same order, snapshot revisions */
+        CHECK(pg_has(&w, nid) < 0);
+        pos = pg_has(&w, ids[0]);
+        CHECK(pos >= 0 && w.rev[pos] == 1);                       /* the snapshot revision, not the later edit */
+        CHECK(pg_has(&w, ids[2]) >= 0 && !w.deleted[pg_has(&w, ids[2])]);   /* live at the snapshot */
+        /* the snapshot revision is no longer an exact base */
+        CHECK(bbf_research_update(s, &s1, "research_session", ids[0], r[0].rev, r[0].sha256, "{\"title\":\"x\",\"status\":\"open\"}", &out, &e) == BBF_E_CONFLICT);
+        /* a new traversal sees the writes */
+        CHECK(pg_walk_all(s, &s1, "research_session", 0, NULL, 5, &w) == live0 - 1 + 3 && pg_unique(&w) && pg_order_ok(s, &s1, "research_session", 0, &w));
+        CHECK(pg_has(&w, ids[2]) < 0 && pg_has(&w, nid) >= 0);
+        printf("RS-L concurrent mutations between pages: snapshot of %d kept exactly once (update before / after the cursor, delete, 3 creates)\n", live0);
+
+        /* a writer thread updating 10 records 4 times while the main handle walks one item per page */
+        {
+            pg_writer a;
+            bbf_thread *th;
+            volatile int ready = 0, go = 0;
+            memset(&a, 0, sizeof a);
+            a.v = v; a.ws = ws; a.brand = b1; a.ready = &ready; a.go = &go; a.rounds = 4;
+            for (i = 0; i < 10; i++) bbf_strlcpy(a.ids[i], w.id[w.n - 1 - i], 37);   /* the oldest: the walk reaches them last */
+            live0 = pg_walk_all(s, &s1, "research_session", 0, NULL, 100, &w2);
+            th = bbf_thread_start(pg_writer_main, &a);
+            CHECK(th != NULL);
+            if (th) {
+                char cur2[BBF_RESEARCH_CURSOR_MAX], nn[BBF_RESEARCH_CURSOR_MAX];
+                while (ready < 1) bbf_sleep_ms(1);
+                memset(&w, 0, sizeof w);
+                CHECK(pg_one(s, &s1, "research_session", 0, NULL, NULL, 1, &w, cur2, &e) == 0);
+                go = 1;
+                while (cur2[0]) {
+                    if (pg_one(s, &s1, "research_session", 0, NULL, cur2, 1, &w, nn, &e)) { CHECK(0); break; }
+                    bbf_strlcpy(cur2, nn, sizeof cur2);
+                }
+                bbf_thread_join(th);
+                CHECK(w.n == live0 && pg_unique(&w));
+                for (i = 0; i < w2.n; i++) CHECK(pg_has(&w, w2.id[i]) == i && w.rev[i] == w2.rev[i]);
+                CHECK(a.ok == 40);
+                printf("RS-L concurrent writer thread: %d writes during a %d-page walk; snapshot of %d returned exactly once\n", a.ok, w.pages, live0);
+            }
+        }
+        bbf_store_close(t);
+    }
+    CHECK(cnt(s, "SELECT count(*) FROM pending_operation") == 0);
+    bbf_store_close(s);
+}
+
+static void test_history_paging(stg_env *v) {
+    bbf_error e;
+    char ws[37], b1[37], b2[37], id[37], other[37], d[300], cur[BBF_RESEARCH_CURSOR_MAX], nx[BBF_RESEARCH_CURSOR_MAX], *j;
+    bbf_scope s1, s2;
+    bbf_rev_ref r = ref0(), o = ref0();
+    pg_walk w;
+    int i;
+    bbf_store *s = fresh(v, "research history paging", ws, b1, &s1);
+    if (!s) { CHECK(0); return; }
+    CHECK(bbf_brand_create(s, "Other", "en", b2, &e) == BBF_OK);
+    stg_scope(s, b2, &s2);
+    CHECK(mk(s, &s1, "research_session", "{\"title\":\"h0\",\"status\":\"open\"}", id, &r) == BBF_OK);
+    CHECK(mk(s, &s1, "research_session", "{\"title\":\"other\",\"status\":\"open\"}", other, NULL) == BBF_OK);
+    /* a single revision: one page, no cursor */
+    CHECK(pg_walk_all(s, &s1, "research_session", 0, id, 1, &w) == 1 && w.pages == 1 && w.last_null);
+    for (i = 1; i <= 10; i++) {
+        snprintf(d, sizeof d, "{\"title\":\"h%d\",\"status\":\"open\"}", i);
+        CHECK(bbf_research_update(s, &s1, "research_session", id, r.rev, r.sha256, d, &o, &e) == BBF_OK);
+        r = o;
+    }
+    CHECK(bbf_research_delete(s, &s1, "research_session", id, r.rev, r.sha256, &e) == BBF_OK);   /* rev 12 */
+    {
+        static const int sizes[] = { 1, 5, 11, 12, 13, 100 };
+        size_t k;
+        for (k = 0; k < sizeof sizes / sizeof sizes[0]; k++) {
+            int m = sizes[k];
+            CHECK(pg_walk_all(s, &s1, "research_session", 0, id, m, &w) == 12 && w.pages == (12 + m - 1) / m && w.short_pages == 0 && !w.bad);
+            for (i = 0; i < 12; i++) CHECK(w.rev[i] == i + 1);
+            CHECK(w.deleted[11] && !w.deleted[10]);
+        }
+    }
+    /* cursor binding: another record, another brand, a list call, tampering */
+    memset(&w, 0, sizeof w);
+    CHECK(pg_one(s, &s1, "research_session", 0, id, NULL, 5, &w, cur, &e) == 0 && !strncmp(cur, "rh1.5.", 6));
+    CHECK(bbf_research_history_json(s, &s1, "research_session", other, cur, 5, &e) == NULL && e.code == BBF_E_ARG);
+    CHECK(bbf_research_history_json(s, &s2, "research_session", id, cur, 5, &e) == NULL && e.code == BBF_E_FORBIDDEN);   /* record of another brand */
+    CHECK(bbf_research_list_json(s, &s1, "research_session", 0, cur, 5, &e) == NULL && e.code == BBF_E_ARG);
+    CHECK(bbf_research_history_json(s, &s1, "research_session", id, "rh1.99.00000000000000000000000000000000", 5, &e) == NULL && e.code == BBF_E_ARG);
+    CHECK(bbf_research_history_json(s, &s1, "research_session", id, "rh1.0.00000000000000000000000000000000", 5, &e) == NULL && e.code == BBF_E_ARG);
+    {
+        char tamper[BBF_RESEARCH_CURSOR_MAX];
+        bbf_strlcpy(tamper, cur, sizeof tamper);
+        tamper[4] = '6';
+        CHECK(bbf_research_history_json(s, &s1, "research_session", id, tamper, 5, &e) == NULL && e.code == BBF_E_ARG);
+    }
+    j = bbf_research_history_json(s, &s1, "research_session", ACC, NULL, 5, &e);
+    CHECK(j == NULL && e.code == BBF_E_NOT_FOUND);
+    /* appended revisions during a history walk appear on a later page */
+    memset(&w, 0, sizeof w);
+    CHECK(pg_one(s, &s1, "research_session", 0, other, NULL, 1, &w, cur, &e) == 0 && cur[0] == 0);   /* rev 1 only */
+    {
+        bbf_rev_ref ro;
+        char *g = bbf_research_get_json(s, &s1, "research_session", other, &e);
+        bb_json *x = g ? bb_json_parse(g, strlen(g), NULL, 0) : NULL;
+        ro = ref0();
+        CHECK(x && bbf_research_update(s, &s1, "research_session", other, 1, bb_json_get_str(x, "sha256"), "{\"title\":\"o2\",\"status\":\"open\"}", &ro, &e) == BBF_OK);
+        bb_json_free(x);
+        bbf_free(g);
+        memset(&w, 0, sizeof w);
+        CHECK(pg_one(s, &s1, "research_session", 0, other, NULL, 1, &w, cur, &e) == 0 && cur[0]);
+        CHECK(bbf_research_update(s, &s1, "research_session", other, ro.rev, ro.sha256, "{\"title\":\"o3\",\"status\":\"open\"}", &o, &e) == BBF_OK);
+        while (cur[0]) { if (pg_one(s, &s1, "research_session", 0, other, cur, 1, &w, nx, &e)) { CHECK(0); break; } bbf_strlcpy(cur, nx, sizeof cur); }
+        CHECK(w.n == 3 && w.rev[0] == 1 && w.rev[1] == 2 && w.rev[2] == 3);
+    }
+    printf("RS-H history pages: 12 revisions (tombstone last) at max 1/5/11/12/13/100, cursor bound to its record, appended revisions reached\n");
     bbf_store_close(s);
 }
 
@@ -891,5 +1314,7 @@ int main(int argc, char **argv) {
     test_race(&v);
     test_restore_consequence(&v);
     test_archived_brand(&v);
+    test_paging(&v);
+    test_history_paging(&v);
     return CHECK_DONE("test_storage_research");
 }

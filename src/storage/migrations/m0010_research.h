@@ -4,7 +4,8 @@
  * They are not an admitted common.v1 EntityKind (entity_head CHECKs the admitted kinds), never enter the sync outbox and
  * are never sent to a server. The tables mirror the entity revision rules of steps 5 / 6 exactly:
  *    research_revision   append-only revision evidence (kind, id, rev) with the RFC 8785 (JCS) SHA-256 of `data`, the
- *                        parent digest, op, changed fields; never updated, never deleted (triggers)
+ *                        parent digest, op, changed fields and its position scope_seq in the dense per-(workspace,
+ *                        brand, kind) revision sequence (PH04-DISC-I02 bounded listing); never updated, never deleted
  *    research_head       the current revision of each record; identity and scope (kind, id, workspace, brand) are
  *                        permanent, the head always names a stored revision with the same digest, a tombstone is final
  *                        (no resurrection), rows are never deleted (triggers)
@@ -39,12 +40,19 @@ static const char *const M0010_UP[] = {
 "  deleted INTEGER NOT NULL CHECK(deleted IN (0,1)),"
 "  changed_fields TEXT CHECK(changed_fields IS NULL OR (json_valid(changed_fields) AND json_type(changed_fields) = 'array')),"
 "  created_ms INTEGER NOT NULL,"
+"  scope_seq INTEGER NOT NULL CHECK(scope_seq >= 1),"
 "  PRIMARY KEY(kind, id, rev),"
 "  CHECK((rev = 1) = (parent_sha256 IS NULL)),"
 "  CHECK((rev = 1) = (op = 'create')),"
 "  CHECK((op = 'delete') = (deleted = 1)),"
 "  CHECK((deleted = 1) = (data IS NULL))) STRICT;\n",
-"CREATE INDEX research_revision_scope ON research_revision(workspace_id, brand_id, kind);\n",
+/* PH04-DISC-I02: the per-(workspace, brand, kind) revision sequence that orders bounded listings (keyset paging and
+ * snapshots, bbf_research_list_json): unique, dense, strictly increasing, assigned in the write transaction */
+"CREATE UNIQUE INDEX research_revision_scope ON research_revision(workspace_id, brand_id, kind, scope_seq);\n",
+"CREATE TRIGGER research_revision_seq BEFORE INSERT ON research_revision"
+"  WHEN NEW.scope_seq IS NOT (SELECT COALESCE(MAX(q.scope_seq), 0) + 1 FROM research_revision q WHERE q.workspace_id = NEW.workspace_id"
+"    AND q.brand_id = NEW.brand_id AND q.kind = NEW.kind) BEGIN"
+"  SELECT RAISE(ABORT, 'research revision must take the next position of its scope sequence'); END;\n",
 "CREATE TRIGGER research_revision_no_update BEFORE UPDATE ON research_revision BEGIN"
 "  SELECT RAISE(ABORT, 'immutable: research revision evidence is never changed'); END;\n",
 "CREATE TRIGGER research_revision_no_delete BEFORE DELETE ON research_revision BEGIN"

@@ -4,6 +4,11 @@
 # native 1.6.0 candidate: N-12 writer stays storage-private (every configuration)
 add_test(NAME test_storage_authority_writer_private COMMAND ${CMAKE_COMMAND} -DROOT=${CMAKE_SOURCE_DIR} -P ${CMAKE_CURRENT_SOURCE_DIR}/check_public_authority_writer.cmake)
 set_tests_properties(test_storage_authority_writer_private PROPERTIES LABELS "storage;contract" TIMEOUT 60)
+# PH04-DISC-I02 (DA-5): the pure research source key, same vectors in the real AND the stub configuration
+bb_add_test(test_storage_research_key storage test_storage_research_key.c)
+if(NOT BB_STORAGE_REAL)
+  target_compile_definitions(test_storage_research_key PRIVATE BB_RS_STUB=1)
+endif()
 if(NOT BB_STORAGE_REAL)
   bb_add_test(test_storage_seed storage test_storage_seed.c)
   bb_add_test(test_storage_revision_stub storage test_storage_revision_stub.c)   # PH03-W02-I01 proposal stubs

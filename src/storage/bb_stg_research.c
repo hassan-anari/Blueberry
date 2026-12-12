@@ -119,180 +119,8 @@ static int token_ok(const char *t) {   /* a tag: 1..40 code points, no whitespac
 }
 
 /* ---------------------------------------------------------------- source identity
- * Canonical key of a user-provided URL (no network). PH04-DISC-INT01 C-2: only ESTABLISHED equivalences merge two
- * spellings; anything else keeps them apart (two spellings of one page kept as two sources is the safe direction):
- *  RFC 3986 (every host): scheme and host case-insensitive (lower-cased); an empty path is "/"; the scheme's OWN
- *    default port is dropped (https :443, http :80 - never the other scheme's); percent-escapes upper-cased; an
- *    empty fragment "#" and a text-fragment directive ("#:~:text=...", browser-only highlighting) are removed;
- *    universal campaign / click tags utm_*, fbclid, gclid are removed from the query, other parameters kept in order;
- *    the key keeps the scheme ("https://..." / "http://...").
- *  Named platforms only (instagram.com, facebook.com, youtube.com, tiktok.com, x.com, twitter.com, threads.net,
- *    linkedin.com; HTTPS-only services that redirect http, www. and m. to one page): scheme folded to https, a leading
- *    "www." / "m." removed, the fragment removed (in-page UI state such as #comments), one trailing "/" removed, and
- *    their share tags removed (igsh / igshid on instagram.com, si on youtube.com / youtu.be / open.spotify.com).
- *  Every other host keeps its subdomains, its fragment (hash routes such as #/post/1 are different pages), its
- *    trailing slash and every non-tracking parameter (si included).
- * Refused: userinfo, spaces / controls / quotes / angle brackets / backslash, a non-numeric port, no host. A bracketed
- * IPv6 literal host is accepted (lower-cased). No guessing of media identity (/reel/ and /reels/ keep their own keys). */
-static const char *const RS_PLATFORMS[] = { "instagram.com", "facebook.com", "youtube.com", "tiktok.com", "x.com", "twitter.com",
-                                            "threads.net", "linkedin.com", NULL };
-static int lower_ascii(int c) { return (c >= 'A' && c <= 'Z') ? c + 32 : c; }
-static int hexd(int c) { return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F'); }
-static int is_platform(const char *h) {
-    int i;
-    for (i = 0; RS_PLATFORMS[i]; i++) if (!strcmp(h, RS_PLATFORMS[i])) return 1;
-    return 0;
-}
-/* 1 = drop this query parameter for this host */
-static int tracking_param(const char *host, const char *p, size_t n) {
-    static const char *const universal[] = { "fbclid", "gclid", NULL };
-    size_t k = 0;
-    int i;
-    while (k < n && p[k] != '=') k++;
-    if (k >= 4 && !strncmp(p, "utm_", 4)) return 1;
-    for (i = 0; universal[i]; i++) if (strlen(universal[i]) == k && !strncmp(p, universal[i], k)) return 1;
-    if (!strcmp(host, "instagram.com") && ((k == 4 && !strncmp(p, "igsh", 4)) || (k == 6 && !strncmp(p, "igshid", 6)))) return 1;
-    if ((!strcmp(host, "youtube.com") || !strcmp(host, "youtu.be") || !strcmp(host, "open.spotify.com")) && k == 2 && !strncmp(p, "si", 2))
-        return 1;
-    return 0;
-}
-
-int bbf_research_source_key(const char *url, char out[BBF_RESEARCH_KEY_MAX], bbf_error *err) {
-    const char *p, *end, *host, *host_end, *q, *frag, *pe;
-    size_t n, o = 0, i, hl;
-    int https = 1, plat;
-    char buf[BBF_RESEARCH_KEY_MAX + 16], h[300], port[8];
-    if (out) out[0] = 0;
-    if (!url || !out) return bbf_err(err, BBF_E_ARG, "storage", "url: NULL argument");
-    while (*url == ' ' || *url == '\t') url++;
-    n = strlen(url);
-    while (n && (url[n - 1] == ' ' || url[n - 1] == '\t')) n--;
-    end = url + n;
-    if (n == 0) return bbf_err(err, BBF_E_ARG, "storage", "missing: url is empty");
-    if (n > 2048) return bbf_err(err, BBF_E_ARG, "storage", "url is longer than 2048 bytes");
-    for (p = url; p < end; p++)
-        if ((unsigned char)*p <= 0x20 || *p == 0x7F || *p == '\\' || *p == '"' || *p == '<' || *p == '>')
-            return bbf_err(err, BBF_E_ARG, "storage", "url contains spaces or characters a link cannot hold");
-    {
-        char sch[9];
-        for (i = 0; i < 8 && i < n; i++) sch[i] = (char)lower_ascii((unsigned char)url[i]);
-        sch[i] = 0;
-        if (!strncmp(sch, "https://", 8)) p = url + 8;
-        else if (!strncmp(sch, "http://", 7)) { p = url + 7; https = 0; }
-        else return bbf_err(err, BBF_E_ARG, "storage", "url must start with https:// or http://");
-    }
-    host = p;
-    if (p < end && *p == '[') {   /* IPv6 literal */
-        while (p < end && *p != ']') p++;
-        if (p >= end) return bbf_err(err, BBF_E_ARG, "storage", "url has an unterminated IPv6 host");
-        p++;
-    }
-    while (p < end && *p != '/' && *p != '?' && *p != '#') p++;
-    host_end = p;
-    for (q = host; q < host_end; q++) if (*q == '@') return bbf_err(err, BBF_E_ARG, "storage", "url must not carry a user name or password");
-    if (host_end == host) return bbf_err(err, BBF_E_ARG, "storage", "url has no host");
-    /* host[:port] */
-    {
-        const char *he = host_end, *colon = NULL, *hs = host;
-        port[0] = 0;
-        if (*host == '[') {
-            const char *rb = host;
-            while (rb < host_end && *rb != ']') rb++;
-            for (q = host + 1; q < rb; q++)
-                if (!hexd((unsigned char)*q) && *q != ':' && *q != '.') return bbf_err(err, BBF_E_ARG, "storage", "url has an invalid IPv6 host");
-            if (rb == host + 1) return bbf_err(err, BBF_E_ARG, "storage", "url has no host");
-            if (rb + 1 < host_end) {
-                if (rb[1] != ':') return bbf_err(err, BBF_E_ARG, "storage", "url has an invalid host");
-                colon = rb + 1;
-            }
-            he = colon ? colon : host_end;
-        } else {
-            for (q = host; q < host_end; q++) if (*q == ':') colon = q;
-            if (colon) he = colon;
-        }
-        if (colon) {
-            const char *pt = colon + 1;
-            size_t pl = (size_t)(host_end - pt);
-            for (q = pt; q < host_end; q++) if (*q < '0' || *q > '9') return bbf_err(err, BBF_E_ARG, "storage", "url has an invalid port");
-            if (pl > 5) return bbf_err(err, BBF_E_ARG, "storage", "url has an invalid port");
-            if (pl && !((https && pl == 3 && !strncmp(pt, "443", 3)) || (!https && pl == 2 && !strncmp(pt, "80", 2)))) {
-                memcpy(port, pt, pl);
-                port[pl] = 0;
-            }
-        }
-        hl = (size_t)(he - hs);
-        if (hl == 0 || hl >= sizeof h) return bbf_err(err, BBF_E_ARG, "storage", hl ? "url host is too long" : "url has no host");
-        for (i = 0; i < hl; i++) h[i] = (char)lower_ascii((unsigned char)hs[i]);
-        h[hl] = 0;
-        if (h[0] == '.' || h[hl - 1] == '.') return bbf_err(err, BBF_E_ARG, "storage", "url has no host");
-    }
-    /* platform aliases: www. / m. of a named platform only */
-    {
-        const char *bare = h;
-        if (!strncmp(h, "www.", 4) && is_platform(h + 4)) bare = h + 4;
-        else if (!strncmp(h, "m.", 2) && is_platform(h + 2)) bare = h + 2;
-        if (bare != h) memmove(h, bare, strlen(bare) + 1);
-        plat = is_platform(h);
-    }
-    if (plat) https = 1;
-    o = (size_t)snprintf(buf, sizeof buf, "%s://%s%s%s", https ? "https" : "http", h, port[0] ? ":" : "", port);
-    /* path (up to ? or #), percent escapes upper-cased */
-    frag = host_end;
-    while (frag < end && *frag != '#') frag++;
-    pe = host_end;
-    while (pe < frag && *pe != '?') pe++;
-    {
-        size_t start = o;
-        for (q = host_end; q < pe; q++) {
-            if (o + 4 >= sizeof buf) return bbf_err(err, BBF_E_ARG, "storage", "url is too long");
-            if (*q == '%' && q + 2 < pe && hexd((unsigned char)q[1]) && hexd((unsigned char)q[2])) {
-                buf[o++] = '%';
-                buf[o++] = (char)((q[1] >= 'a' && q[1] <= 'f') ? q[1] - 32 : q[1]);
-                buf[o++] = (char)((q[2] >= 'a' && q[2] <= 'f') ? q[2] - 32 : q[2]);
-                q += 2;
-            } else buf[o++] = *q;
-        }
-        if (o == start) buf[o++] = '/';                                            /* RFC 3986: empty path == "/" */
-        if (plat && o > start + 1 && buf[o - 1] == '/') o--;                      /* platform: one trailing slash */
-    }
-    /* query: drop tracking parameters of this host, keep the rest in order */
-    if (pe < frag && *pe == '?') {
-        const char *a = pe + 1;
-        int first = 1;
-        while (a < frag) {
-            const char *b = a;
-            size_t len;
-            while (b < frag && *b != '&') b++;
-            len = (size_t)(b - a);
-            if (len && !tracking_param(h, a, len)) {
-                if (o + len + 2 >= sizeof buf) return bbf_err(err, BBF_E_ARG, "storage", "url is too long");
-                buf[o++] = first ? '?' : '&';
-                memcpy(buf + o, a, len);
-                o += len;
-                first = 0;
-            }
-            a = b < frag ? b + 1 : b;
-        }
-    }
-    /* fragment: kept on other hosts (hash routes are pages), less an empty "#" and a text-fragment directive */
-    if (!plat && frag < end) {
-        const char *f = frag + 1, *fe = end;
-        const char *dir = NULL;
-        for (q = f; q + 3 <= fe; q++) if (q[0] == ':' && q[1] == '~' && q[2] == ':') { dir = q; break; }
-        if (dir) fe = dir;
-        if (fe > f) {
-            size_t len = (size_t)(fe - f);
-            if (o + len + 2 >= sizeof buf) return bbf_err(err, BBF_E_ARG, "storage", "url is too long");
-            buf[o++] = '#';
-            memcpy(buf + o, f, len);
-            o += len;
-        }
-    }
-    if (o == 0 || o >= BBF_RESEARCH_KEY_MAX) return bbf_err(err, BBF_E_ARG, "storage", "url is too long");
-    buf[o] = 0;
-    memcpy(out, buf, o + 1);
-    return BBF_OK;
-}
+ * bbf_research_source_key (the canonical key of a user-provided URL, pure) lives in bb_stg_research_key.c, compiled in
+ * the real AND the stub configuration so both answer it identically (PH04-DISC-I02, admission point DA-5). */
 
 /* ---------------------------------------------------------------- data validation (blueberry.research.*.v1) */
 static const char *const SESSION_MEMBERS[] = { "title", "status", "topic", "notes", "content_id", "source_ids", NULL };
@@ -548,8 +376,9 @@ static int write_one(bbf_store *s, const bbf_scope *sc, const char *kind, const 
     }
     rev = create ? 1 : h.rev + 1;
     rc = bb_stg_step_done(bb_stg_prep(s->db,
-        "INSERT INTO research_revision(kind,id,rev,sha256,parent_sha256,workspace_id,brand_id,op,data,deleted,changed_fields,created_ms)"
-        " VALUES(?,?,?,?,?,?,?,?,json(?),?,?,?)", "ssIssssssIsI",
+        "INSERT INTO research_revision(kind,id,rev,sha256,parent_sha256,workspace_id,brand_id,op,data,deleted,changed_fields,created_ms,scope_seq)"
+        " VALUES(?,?,?,?,?,?,?,?,json(?),?,?,?,(SELECT COALESCE(MAX(q.scope_seq),0)+1 FROM research_revision q"
+        " WHERE q.workspace_id=?6 AND q.brand_id=?7 AND q.kind=?1))", "ssIssssssIsI",
         kind, id, rev, sha, create ? NULL : h.sha256, sc->workspace_id, sc->brand_id, op, del ? NULL : data_json,
         (int64_t)del, changed, now));
     if (rc) { rc = bb_stg_map(s->db, rc, err, "research revision"); goto done; }
@@ -640,29 +469,246 @@ char *bbf_research_get_json(bbf_store *s, const bbf_scope *sc, const char *kind,
     return out;
 }
 
-char *bbf_research_list_json(bbf_store *s, const bbf_scope *sc, const char *kind, int include_deleted, bbf_error *err) {
-    char *out;
+/* ---------------------------------------------------------------- bounded reads (PH04-DISC-I02, admission point DA-1, L-B)
+ * One page per call: {"items":[...],"next_cursor":"..."|null}, at most max_items (1..BBF_RESEARCH_PAGE_MAX) items and
+ * at most BBF_RESEARCH_PAGE_BYTES_MAX bytes for the whole string. A page ends only at an item boundary; whenever an item
+ * remains, next_cursor is non-null, so following it reaches every record / revision and nothing is truncated or omitted.
+ *
+ * Listing order and snapshot. Every research revision holds scope_seq, its position in the dense, strictly increasing
+ * revision sequence of its (workspace, brand, kind) (m0010 trigger research_revision_seq, unique index
+ * research_revision_scope). A listing is ordered by the scope_seq of each record's latest revision, descending (last
+ * change first; total, no wall-clock dependency). The first page fixes the snapshot S = the highest scope_seq of the
+ * scope; every page then answers, for each record, its latest revision with scope_seq <= S, keyed strictly below the
+ * previous page's last scope_seq. Revisions are append-only and positions are never reused, so everything at or below S
+ * is immutable: a traversal returns every record of the snapshot exactly once, in the revision that was its head at S,
+ * whatever is written meanwhile on any handle.
+ *
+ * Cursors. list "rl1.<S>.<after>.<tag>", history "rh1.<after_rev>.<tag>"; numbers are canonical decimal (no sign, no
+ * leading zero); tag = the first 32 hex digits of SHA-256 over the listing shape (workspace, brand, kind,
+ * include_deleted or record id) and the digests of the revisions the cursor stands on. A cursor of another scope, kind,
+ * include_deleted or record, an altered one, or one whose revisions are not this store's (restored database) does not
+ * reproduce its tag: BBF_E_ARG invalid_cursor, nothing returned. The tag binds; it is not a secret and grants nothing:
+ * every page query is filtered by the caller's own scope anyway. */
+#if defined(BB_STG_TEST_HOOKS)
+extern size_t bb_stg_research_page_bytes;
+size_t bb_stg_research_page_bytes = BBF_RESEARCH_PAGE_BYTES_MAX;   /* tests lower it to exercise byte-bounded pages */
+#define RS_PAGE_BYTES (bb_stg_research_page_bytes)
+#else
+#define RS_PAGE_BYTES ((size_t)BBF_RESEARCH_PAGE_BYTES_MAX)
+#endif
+#define RS_TAG_HEX 32
+
+/* canonical positive decimal (1..2^62), no sign, no leading zero; returns the end or NULL */
+static const char *num_parse(const char *p, int64_t *v) {
+    int64_t x = 0;
+    int n = 0;
+    if (*p < '1' || *p > '9') return NULL;
+    while (*p >= '0' && *p <= '9') {
+        if (++n > 18) return NULL;
+        x = x * 10 + (*p - '0');
+        p++;
+    }
+    *v = x;
+    return p;
+}
+static int tag_ok(const char *p) {
+    int i;
+    for (i = 0; i < RS_TAG_HEX; i++) if (!((p[i] >= '0' && p[i] <= '9') || (p[i] >= 'a' && p[i] <= 'f'))) return 0;
+    return p[RS_TAG_HEX] == 0;
+}
+static void tag_of(const char *shape, char out[RS_TAG_HEX + 1]) {
+    char h[65];
+    bbf_sha256_hex(shape, strlen(shape), h);
+    memcpy(out, h, RS_TAG_HEX);
+    out[RS_TAG_HEX] = 0;
+}
+/* digest of the revision at a scope position (list) or of a record's revision (history); 0 when absent */
+static int seq_sha(bbf_store *s, const bbf_scope *sc, const char *kind, int64_t seq, char sha[65]) {
+    sqlite3_stmt *st = bb_stg_prep(s->db, "SELECT sha256 FROM research_revision WHERE workspace_id=? AND brand_id=? AND kind=? AND scope_seq=?",
+                                   "sssI", sc->workspace_id, sc->brand_id, kind, seq);
+    int ok = st && sqlite3_step(st) == SQLITE_ROW;
+    if (ok) bbf_strlcpy(sha, bb_stg_col(st, 0), 65);
+    sqlite3_finalize(st);
+    return ok;
+}
+static int rev_sha(bbf_store *s, const bbf_scope *sc, const char *kind, const char *id, int64_t rev, char sha[65]) {
+    sqlite3_stmt *st = bb_stg_prep(s->db, "SELECT sha256 FROM research_revision WHERE kind=? AND id=? AND rev=? AND workspace_id=? AND brand_id=?",
+                                   "ssIss", kind, id, rev, sc->workspace_id, sc->brand_id);
+    int ok = st && sqlite3_step(st) == SQLITE_ROW;
+    if (ok) bbf_strlcpy(sha, bb_stg_col(st, 0), 65);
+    sqlite3_finalize(st);
+    return ok;
+}
+static void list_tag(const bbf_scope *sc, const char *kind, int incl, int64_t snap, const char *snap_sha, int64_t after,
+                     const char *after_sha, char tag[RS_TAG_HEX + 1]) {
+    char shape[400];
+    snprintf(shape, sizeof shape, "bbf.research.cursor.v1\nlist\n%s\n%s\n%s\n%d\n%lld\n%s\n%lld\n%s", sc->workspace_id, sc->brand_id, kind,
+             incl, (long long)snap, snap_sha, (long long)after, after_sha);
+    tag_of(shape, tag);
+}
+static void hist_tag(const bbf_scope *sc, const char *kind, const char *id, int64_t after, const char *after_sha, char tag[RS_TAG_HEX + 1]) {
+    char shape[400];
+    snprintf(shape, sizeof shape, "bbf.research.cursor.v1\nhistory\n%s\n%s\n%s\n%s\n%lld\n%s", sc->workspace_id, sc->brand_id, kind, id,
+             (long long)after, after_sha);
+    tag_of(shape, tag);
+}
+static int bad_cursor(bbf_error *err) {
+    return bbf_err(err, BBF_E_ARG, "storage", "invalid_cursor: not a cursor of this listing on this store; start again from the first page");
+}
+static int page_args(const char *cursor, int max_items, bbf_error *err) {
+    if (max_items < 1 || max_items > BBF_RESEARCH_PAGE_MAX)
+        return bbf_err(err, BBF_E_ARG, "storage", "max_items must be 1..%d", BBF_RESEARCH_PAGE_MAX);
+    if (cursor && strlen(cursor) >= BBF_RESEARCH_CURSOR_MAX) return bad_cursor(err);
+    return BBF_OK;
+}
+
+/* items: up to max_items + 1 rows (column 0 = key, column 1 = item JSON). Builds the page within RS_PAGE_BYTES; *last
+ * receives the key of the last item placed and *more whether any row was left out. Owned string or NULL (err). */
+static char *page_build(sqlite3_stmt *st, int max_items, size_t cursor_room, int64_t *last, int *more, bbf_error *err) {
+    char *item[BBF_RESEARCH_PAGE_MAX];
+    size_t len[BBF_RESEARCH_PAGE_MAX], total = 0, i, n = 0;
+    /* {"items":[ ... ],"next_cursor":"<cursor>"} : fixed framing + cursor room */
+    const size_t frame = strlen("{\"items\":[],\"next_cursor\":null}") + 2 + cursor_room;
+    char *out = NULL, *p;
+    int rc;
+    *more = 0;
+    *last = 0;
+    if (!st) { bbf_err(err, BBF_E_DB, "storage", "research page query failed"); return NULL; }
+    while ((rc = sqlite3_step(st)) == SQLITE_ROW) {
+        const char *j = bb_stg_col(st, 1);
+        size_t l = strlen(j) + (n ? 1 : 0);
+        if ((int)n >= max_items || frame + total + l > RS_PAGE_BYTES) {
+            if (n == 0) {   /* one item larger than a page cannot happen (record ceiling) - never truncate it */
+                sqlite3_finalize(st);
+                bbf_err(err, BBF_E_INTERNAL, "storage", "a research item exceeds the page byte bound");
+                return NULL;
+            }
+            *more = 1;
+            break;
+        }
+        item[n] = bbf_strdup(j);
+        len[n] = strlen(j);
+        if (!item[n]) { rc = SQLITE_NOMEM; break; }
+        *last = sqlite3_column_int64(st, 0);
+        total += l;
+        n++;
+    }
+    sqlite3_finalize(st);
+    if (rc != SQLITE_ROW && rc != SQLITE_DONE) {
+        for (i = 0; i < n; i++) bbf_free(item[i]);
+        bbf_err(err, rc == SQLITE_NOMEM ? BBF_E_INTERNAL : BBF_E_DB, "storage", "research page read failed");
+        return NULL;
+    }
+    out = (char *)bbf_alloc(frame + total + 1);
+    if (!out) { for (i = 0; i < n; i++) bbf_free(item[i]); bbf_err(err, BBF_E_INTERNAL, "storage", "out of memory"); return NULL; }
+    p = out;
+    memcpy(p, "{\"items\":[", 10); p += 10;
+    for (i = 0; i < n; i++) {
+        if (i) *p++ = ',';
+        memcpy(p, item[i], len[i]); p += len[i];
+        bbf_free(item[i]);
+    }
+    *p++ = ']';
+    *p = 0;   /* the caller appends ,"next_cursor":... } within the reserved frame */
+    return out;
+}
+static void page_finish(char *out, const char *cursor) {   /* fits the frame page_build reserved */
+    size_t o = strlen(out);
+    if (cursor) snprintf(out + o, BBF_RESEARCH_CURSOR_MAX + 24, ",\"next_cursor\":\"%s\"}", cursor);
+    else snprintf(out + o, BBF_RESEARCH_CURSOR_MAX + 24, ",\"next_cursor\":null}");
+}
+
+#define RS_ENVELOPE_AT \
+    "json_object('kind',r.kind,'id',r.id,'workspace_id',r.workspace_id,'brand_id',r.brand_id,'rev',r.rev," \
+    "'parent_rev',CASE WHEN r.rev>1 THEN r.rev-1 ELSE NULL END,'sha256',r.sha256,'created_at',bb_utc(h.created_ms)," \
+    "'updated_at',bb_utc(r.created_ms),'deleted_at',CASE WHEN r.deleted=1 THEN bb_utc(r.created_ms) ELSE NULL END," \
+    "'identity_key',h.identity_key,'data',json(r.data))"
+
+char *bbf_research_list_json(bbf_store *s, const bbf_scope *sc, const char *kind, int include_deleted, const char *cursor, int max_items,
+                             bbf_error *err) {
+    int64_t snap = 0, after = 0, last = 0;
+    int incl = include_deleted ? 1 : 0, more = 0;
+    char *out, next[BBF_RESEARCH_CURSOR_MAX];
+    sqlite3_stmt *st;
     if (need10(s, sc, err)) return NULL;
     if (!kind_ok(kind)) { bbf_err(err, BBF_E_ARG, "storage", "unknown research kind"); return NULL; }
-    out = bb_stg_query_json(s->db, "SELECT COALESCE(json_group_array(json(e)),'[]') FROM (SELECT " RS_ENVELOPE("h") " AS e FROM research_head h"
-                                   " WHERE h.kind=? AND h.workspace_id=? AND h.brand_id=? AND (?=1 OR h.deleted_ms IS NULL)"
-                                   " ORDER BY h.updated_ms DESC, h.id)", "sssI", kind, sc->workspace_id, sc->brand_id, (int64_t)(include_deleted ? 1 : 0));
-    if (!out) bbf_err(err, BBF_E_DB, "storage", "research list failed");
+    if (page_args(cursor, max_items, err)) return NULL;
+    if (cursor && cursor[0]) {   /* rl1.<snap>.<after>.<tag> */
+        const char *p = cursor;
+        char ssha[65], asha[65], want[RS_TAG_HEX + 1];
+        if (strncmp(p, "rl1.", 4) || !(p = num_parse(p + 4, &snap)) || *p != '.' || !(p = num_parse(p + 1, &after)) || *p != '.'
+            || !tag_ok(p + 1) || after > snap || !seq_sha(s, sc, kind, snap, ssha) || !seq_sha(s, sc, kind, after, asha)) {
+            bad_cursor(err);
+            return NULL;
+        }
+        list_tag(sc, kind, incl, snap, ssha, after, asha, want);
+        if (strcmp(want, p + 1)) { bad_cursor(err); return NULL; }
+    } else {
+        sqlite3_stmt *q = bb_stg_prep(s->db, "SELECT COALESCE(MAX(scope_seq),0) FROM research_revision WHERE workspace_id=? AND brand_id=? AND kind=?",
+                                      "sss", sc->workspace_id, sc->brand_id, kind);
+        if (!q || sqlite3_step(q) != SQLITE_ROW) { sqlite3_finalize(q); bbf_err(err, BBF_E_DB, "storage", "research list failed"); return NULL; }
+        snap = sqlite3_column_int64(q, 0);
+        sqlite3_finalize(q);
+        after = snap + 1;
+    }
+    /* each record's latest revision at or below the snapshot, strictly below the previous page, last change first */
+    st = bb_stg_prep(s->db,
+        "SELECT r.scope_seq, " RS_ENVELOPE_AT " FROM research_revision r JOIN research_head h ON h.kind=r.kind AND h.id=r.id"
+        " WHERE r.workspace_id=?1 AND r.brand_id=?2 AND r.kind=?3 AND r.scope_seq<=?4 AND r.scope_seq<?5 AND (?6=1 OR r.deleted=0)"
+        " AND NOT EXISTS (SELECT 1 FROM research_revision n WHERE n.kind=r.kind AND n.id=r.id AND n.rev=r.rev+1 AND n.scope_seq<=?4)"
+        " ORDER BY r.scope_seq DESC LIMIT ?7",
+        "sssIIII", sc->workspace_id, sc->brand_id, kind, snap, after, (int64_t)incl, (int64_t)max_items + 1);
+    out = page_build(st, max_items, BBF_RESEARCH_CURSOR_MAX, &last, &more, err);
+    if (!out) return NULL;
+    if (more) {
+        char ssha[65], asha[65], tag[RS_TAG_HEX + 1];
+        if (!seq_sha(s, sc, kind, snap, ssha) || !seq_sha(s, sc, kind, last, asha)) {
+            bbf_free(out);
+            bbf_err(err, BBF_E_DB, "storage", "research list failed");
+            return NULL;
+        }
+        list_tag(sc, kind, incl, snap, ssha, last, asha, tag);
+        snprintf(next, sizeof next, "rl1.%lld.%lld.%s", (long long)snap, (long long)last, tag);
+    }
+    page_finish(out, more ? next : NULL);
     return out;
 }
 
-char *bbf_research_history_json(bbf_store *s, const bbf_scope *sc, const char *kind, const char *id, bbf_error *err) {
+char *bbf_research_history_json(bbf_store *s, const bbf_scope *sc, const char *kind, const char *id, const char *cursor, int max_items,
+                                bbf_error *err) {
     rs_head h;
-    char *out;
+    int64_t after = 0, last = 0;
+    int more = 0;
+    char *out, next[BBF_RESEARCH_CURSOR_MAX];
+    sqlite3_stmt *st;
     if (need10(s, sc, err)) return NULL;
     if (!kind_ok(kind) || !id || !bb_stg_valid_id(id)) { bbf_err(err, BBF_E_ARG, "storage", "invalid research reference"); return NULL; }
+    if (page_args(cursor, max_items, err)) return NULL;
     head_load(s, kind, id, &h);
     if (head_scope(&h, kind, sc, err)) return NULL;
-    out = bb_stg_query_json(s->db, "SELECT COALESCE(json_group_array(json(e)),'[]') FROM (SELECT json_object('rev',r.rev,'sha256',r.sha256,"
-                                   "'parent_sha256',r.parent_sha256,'op',r.op,'deleted',json(CASE WHEN r.deleted=1 THEN 'true' ELSE 'false' END),"
-                                   "'changed_fields',json(COALESCE(r.changed_fields,'null')),'created_at',bb_utc(r.created_ms),'data',json(r.data)) AS e"
-                                   " FROM research_revision r WHERE r.kind=? AND r.id=? AND r.workspace_id=? AND r.brand_id=? ORDER BY r.rev)",
-                            "ssss", kind, id, sc->workspace_id, sc->brand_id);
-    if (!out) bbf_err(err, BBF_E_DB, "storage", "research history failed");
+    if (cursor && cursor[0]) {   /* rh1.<after_rev>.<tag> */
+        const char *p = cursor;
+        char asha[65], want[RS_TAG_HEX + 1];
+        if (strncmp(p, "rh1.", 4) || !(p = num_parse(p + 4, &after)) || *p != '.' || !tag_ok(p + 1) || !rev_sha(s, sc, kind, id, after, asha)) {
+            bad_cursor(err);
+            return NULL;
+        }
+        hist_tag(sc, kind, id, after, asha, want);
+        if (strcmp(want, p + 1)) { bad_cursor(err); return NULL; }
+    }
+    st = bb_stg_prep(s->db, "SELECT r.rev, json_object('rev',r.rev,'sha256',r.sha256,'parent_sha256',r.parent_sha256,'op',r.op,"
+                            "'deleted',json(CASE WHEN r.deleted=1 THEN 'true' ELSE 'false' END),'changed_fields',json(COALESCE(r.changed_fields,'null')),"
+                            "'created_at',bb_utc(r.created_ms),'data',json(r.data))"
+                            " FROM research_revision r WHERE r.kind=? AND r.id=? AND r.workspace_id=? AND r.brand_id=? AND r.rev>? ORDER BY r.rev LIMIT ?",
+                     "ssssII", kind, id, sc->workspace_id, sc->brand_id, after, (int64_t)max_items + 1);
+    out = page_build(st, max_items, BBF_RESEARCH_CURSOR_MAX, &last, &more, err);
+    if (!out) return NULL;
+    if (more) {
+        char asha[65], tag[RS_TAG_HEX + 1];
+        if (!rev_sha(s, sc, kind, id, last, asha)) { bbf_free(out); bbf_err(err, BBF_E_DB, "storage", "research history failed"); return NULL; }
+        hist_tag(sc, kind, id, last, asha, tag);
+        snprintf(next, sizeof next, "rh1.%lld.%s", (long long)last, tag);
+    }
+    page_finish(out, more ? next : NULL);
     return out;
 }

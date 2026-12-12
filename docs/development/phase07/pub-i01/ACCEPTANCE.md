@@ -1,4 +1,162 @@
-# PH07-PUB-I01 / I02 — acceptance matrix (self-verification; the independent acceptance is separate)
+# PH07-PUB-I01 / I02 / INT01 / INT02 — acceptance matrix (self-verification; the independent acceptance is separate)
+
+## PH07-PUB-INT02 — legacy ownership boundary, INT01 records, shared emission adoption (status PUBLISHING-MODULE-CLOSURE-COMPLETE)
+
+Final executable source: `688ee4310c7c9036811e220150333b44661dc18d` (pushed through the GitHub API in 7 parts:
+`3e927786` → `79933074` → `de728262` → `4369f3ba` → `c2827867` → `6b2c0789` (each `[skip ci]`) → `688ee431`; every
+pushed file's SHA-256 equals the local file and the remote `src/ tests/ assets/ .github/` trees equal the local ones).
+Base: INT01 executable `bb431339d3d24245bff4ec8c2848cc9d277ba8d6`. Records are docs-only `[skip ci]` commits after it.
+
+### 1. Legacy ownership boundary (INT02-L)
+
+**Verified gap on `bb431339`.** A local publication draft written by the I02 composer references (`media[].asset_id`) an
+export a pre-INT01 attach left as registry row + `asset` entity without the `pubown/asset/<id>` marker. INT01 classified
+that entity as an ordinary admitted asset (recovery disposition `unowned`), so a later `bb_sync_link` queued it and push
+sent its fingerprint and display name. Reproduced locally as control NC-L0 (the INT02 gate and hold removed): the link
+succeeds and queues 8 ops including the ambiguous export.
+
+**Change (storage-private, no public API, no contract change).**
+
+| Item | Where | Behaviour |
+|---|---|---|
+| Unresolved class | `BB_STG_PUB_UNRESOLVED_SQL`, `bb_stg_policy.h` | an `asset` with no marker, no `pubown/resolution/<id>`, never acknowledged, referenced through a reference field (`BB_STG_REF_COND`) by any revision of a local draft of the same workspace (deleted drafts included) |
+| Link refusal | `bb_stg_pub_unresolved_check`, called by `bb_sync_link` after the dependency check | `BBF_E_STATE` `publication_asset_unresolved: asset <id> ...`; nothing linked or queued; EN/FA `sync.link_refused_publication_unresolved` on the workspace page |
+| Hold | `BB_STG_PUB_EMIT_HOLD_SQL` = local-only OR unresolved, at the link queue, push claim and Phase 02 claim (the three existing sites; no new filter) | a workspace linked before the upgrade keeps the op a pre-INT01 build queued: not sent, not discarded |
+| Explicit resolution | `bb_stg_pub_resolve_asset` (`bb_storage_pub.h`), `bb_pub_asset_resolve`, composer panel `pub.unres.*` | **Keep on this device**: marker `{"owner":"publication",...,"by":"user_resolution"}` (refused `publication_asset_possibly_sent` for an op `in_flight`/`unknown`/`succeeded`, `publication_local_dependency` when synchronisable data references it). **Allow it to sync**: baseline sync. Both write `pubown/resolution/<id>` once, in one transaction; nothing deleted, no row/entity/draft/file written |
+| Unchanged | — | admitted `bbf_asset_register` (byte-identical since INT01), every unmarked asset no draft references, free-text mentions, explicit ownership, structural references, atomic attach, recovery dispositions, duplicate resolution, hashtag units |
+
+**Tests** (`tests/ui/test_pub_boundary.c`, markers required by the workflow):
+- `INT02-L link refused until resolved, Allow sync done` — listing (only the referenced export; not an unrelated unmarked
+  asset, not a free-text mention); link refused + reason + nothing queued; restart; recovery scan adopts nothing; asset
+  head, draft head, registry row, `asset_event` count unchanged; reserved namespace; invalid / unneeded resolutions
+  refused; draft deleted → still refused; Keep refused while a brief references the export; Allow sync → link, export
+  pushed with the brief, admitted and free-text assets pushed, no draft id or `publication_draft.v1` body.
+- `INT02-L Keep on this device done` — marker by `user_resolution`, local-only list, link proceeds, export never queued.
+- `INT02-L linked before the upgrade held until resolved done` — queued op held on push and Phase 02 claim, not discarded;
+  `unknown` op refuses Keep; Allow sync releases it.
+- `INT02-L composer resolution done` — panel, file name, both buttons (UIA), out-of-range row refused, Keep resolves, panel gone.
+
+### 2. Local verification of `688ee431` (Linux aarch64, gcc 14.2, Debug + asserts + fault injection, ASan/UBSan/LSan)
+
+| Suites | Result |
+|---|---|
+| test_pub_boundary | 666/0, clean (release `-O3 -Werror` build: 637/0) |
+| 26 storage/QA suites (all `test_storage_*` incl. authority_writer_private and policy_api, qa_int02_storage_boundary_copy, test_qa_w02_r01r02) + test_pub_boundary | 26/26 |
+| 38 UI suites (all `test_ui_*` except overlay and the Windows-only window test), incl. agent, agent_l02, local_action, agent_bidi (the INT01 base carries `6432b12a`: no LSan leak any more) | 38/38 |
+| test_ui_overlay | 113/0, clean (run directly; it exceeds the ctest timeout under ASan on this 2-core sandbox) |
+
+### 3. Negative controls — remaining INT01 controls and the INT02 controls (41/41 detected)
+
+Each mutation applied alone to `688ee431`, `test_pub_boundary` rebuilt (ASan/UBSan/LSan) and run. Every control exits 1 with
+ordinary check failures and no sanitizer report; `git diff src` is empty after the run; the restored source passes 666/0.
+Controls 0–10 are the I02 set re-run on this source (0, 1 re-targeted at `BB_STG_PUB_EMIT_HOLD_SQL`); 8 (NC-M1b) and 11–29
+are the INT01 controls left unfinished at INT01 (NC-M1b and NC-B6 had mutation-script defects — an unused-variable
+`-Werror` and an unterminated string — fixed in the script only); 30–40 are new.
+
+| # | Control | Mutation | Result | First failing check |
+|---|---|---|---|---|
+| 0 | NC-B1a | link queues local-only (filter removed) | FAIL 660/6 | draft op queued on link |
+| 1 | NC-B1b | push claims held ops (claim filter removed) | FAIL 662/4 | push body carries the held draft op |
+| 2 | NC-B1c | local-only writes allowed while linked | FAIL 657/9 | draft update while linked not refused |
+| 3 | NC-B1d | link dependency check removed | FAIL 660/6 | link with a synced reference to a draft not refused |
+| 4 | NC-B2a | attach in two commits (registry row committed before the entity) | FAIL 651/15 | injected failure leaves a registry row |
+| 5 | NC-B2b | publication attach not idempotent (case a removed) | FAIL 654/12 | duplicate attach mints a new id |
+| 6 | NC-B2c | deleted content not refused (UI + storage checks removed) | FAIL 659/7 | attach to deleted content succeeds |
+| 7 | NC-M1a | uniqueness check removed | FAIL 660/6 | second handle's draft not refused |
+| 8 | NC-M1b | resolution ignores what the user saw | FAIL 661/5 | stale duplicate resolution not refused |
+| 9 | NC-F01 | preview as one paragraph (pre-I02) | FAIL 655/11 | Persian paragraph not RTL |
+| 10 | NC-F02 | tile title not bounded | FAIL 664/2 | fitted tile name wider than 88 px |
+| 11 | NC-A1 | bbf_asset_register returns the existing record for a content id (I02 behaviour restored) | FAIL 659/3 | admitted bbf_asset_register answers the old record |
+| 12 | NC-A2 | every registry-backed asset classified publication-local (I02 classification) | FAIL 647/19 | admitted registry-backed entity refused (classified local-only) |
+| 13 | NC-A3 | ownership namespace not reserved (a caller can forge the marker) | FAIL 652/14 | pubown/ marker forgeable through bbf_ws_setting_set |
+| 14 | NC-B5 | substring reference detection restored (link + write) | FAIL 654/12 | free-text UUID refuses the link |
+| 15 | NC-B6 | field-agnostic exact match (any string member is a reference) | FAIL 654/12 | non-reference member refuses the link |
+| 16 | NC-B7 | RevisionRef ids not treated as references | FAIL 665/1 | RevisionRef reference to a draft accepted |
+| 17 | NC-B8 | reference check fails open on a query error | FAIL 646/20 | query error does not refuse |
+| 18 | NC-C1 | file hashed inside the workspace write lock | FAIL 665/1 | other handle blocked during the hash |
+| 19 | NC-C2 | identity not re-verified inside the transaction | FAIL 659/7 | changed file attached without re-verification |
+| 20 | NC-C3 | recovery scan never stats (missing files reported recoverable) | FAIL 664/2 | missing file reported recoverable |
+| 21 | NC-C4 | recovery scan unbounded (max_rows ignored) | FAIL 660/2 | scan examines more than max_rows |
+| 22 | NC-C5 | duplicate list capped at 16 (I02 cap restored) | FAIL 660/6 | 40 duplicates not listed |
+| 23 | NC-C6 | Keep buttons share one control id (no per-row scope) | FAIL 665/1 | Keep buttons not distinct (1 of 40) |
+| 24 | NC-D1 | hashtag paragraph laid out as one UAX#9 paragraph (I02) | FAIL 652/14 | Persian-first hashtag line not split into units |
+| 25 | NC-D2 | hashtag paragraph forced LTR | FAIL 662/4 | units not in RTL visual order |
+| 26 | NC-D3 | isolates written into the published/clipboard bytes | FAIL 654/12 | published bytes carry isolates |
+| 27 | NC-A4 | publication attach adopts an unmarked registry row (pre-correction case b restored) | FAIL 642/24 | unmarked registry row adopted by the attach |
+| 28 | NC-A5 | recovery scan marks unowned entities publication-owned (adoption by scan) | FAIL 650/16 | recovery scan marks an unowned entity |
+| 29 | NC-C7 | duplicate rows show the raw ISO timestamp (reorders in an RTL row) | FAIL 662/4 | raw ISO stamp rendered in a duplicate row |
+| 30 | NC-L1 | link gate removed (unresolved export not refused) | FAIL 647/19 | link with an unresolved export not refused |
+| 31 | NC-L2 | emission hold without the unresolved reason (ops of a linked-before workspace sent) | FAIL 664/2 | linked-before workspace pushes the held export op |
+| 32 | NC-L3 | link proceeds and silently keeps the export local (silent reclassification) | FAIL 647/19 | link proceeds without the user's choice |
+| 33 | NC-L4 | Keep-on-device ignores synchronisable references | FAIL 655/11 | Keep-on-device accepted while a brief references the export |
+| 34 | NC-L5 | Keep-on-device ignores a possibly sent op | FAIL 662/4 | Keep-on-device accepted for a possibly sent op |
+| 35 | NC-L6 | substring detection (a free-text mention makes an asset unresolved) | FAIL 658/8 | free-text mention listed as unresolved |
+| 36 | NC-L7 | resolution record ignored (Allow sync never releases) | FAIL 661/5 | Allow sync never releases the link |
+| 37 | NC-L8 | Keep-on-device writes no ownership marker | FAIL 660/6 | Keep-on-device leaves the export unmarked |
+| 38 | NC-L9 | composer does not list unresolved exports | FAIL 660/6 | composer lists no unresolved export |
+| 39 | NC-L10 | a deleted draft no longer protects the export it used | FAIL 659/7 | deleted draft no longer protects its export |
+| 40 | NC-L0 | bb431339 behaviour (link gate and unresolved hold both removed) | FAIL 646/20 | link proceeds and queues 8 ops including the ambiguous export |
+
+### 4. INT01 records — CI on `bb431339` reused (no rerun)
+
+All ten runs on `bb431339d3d24245bff4ec8c2848cc9d277ba8d6` completed successfully (attempt 1 unless noted):
+
+| Workflow (event) | Run | Jobs | Conclusion |
+|---|---|---|---|
+| phase07-pub-i01 (push) | [48836315109](https://github.com/hassan-anari/Blueberry/actions/runs/48836315109) | [release](https://github.com/hassan-anari/Blueberry/actions/runs/48836315109/job/150163933316), [debug-asserts](https://github.com/hassan-anari/Blueberry/actions/runs/48836315109/job/150163932895) | success |
+| phase03-build (push) | [48836315170](https://github.com/hassan-anari/Blueberry/actions/runs/48836315170) | release 179/179, debug-asserts 179/179, stubs 75/75 | success |
+| phase03-build (pull_request, merge `be82efc17bad`) | [48836322293](https://github.com/hassan-anari/Blueberry/actions/runs/48836322293) | release 179/179, debug-asserts 179/179, stubs 75/75 | success |
+| phase03-win-e2e (push / PR) | [48836315116](https://github.com/hassan-anari/Blueberry/actions/runs/48836315116) / [48836322090](https://github.com/hassan-anari/Blueberry/actions/runs/48836322090) | Windows desktop ↔ real backend over TLS | success / success |
+| phase03-e2e (PR) | [48836322088](https://github.com/hassan-anari/Blueberry/actions/runs/48836322088) | e2e | success |
+| server-ci (PR) | [48836322239](https://github.com/hassan-anari/Blueberry/actions/runs/48836322239) | test, compose | success (attempt 2) |
+| contracts-v1 (push / PR) | [48836315351](https://github.com/hassan-anari/Blueberry/actions/runs/48836315351) / [48836322092](https://github.com/hassan-anari/Blueberry/actions/runs/48836322092) | contracts | success / success |
+| qa-phase03-backend-validation (PR) | [48836322149](https://github.com/hassan-anari/Blueberry/actions/runs/48836322149) | qa | success |
+
+phase07-pub-i01 counts (release / debug-asserts): test_pub_boundary 511/0 / 540/0, test_ui_publish 210/0, test_ui_publish_window
+43/0 (21 Win32 captures, 8/8 UIA walks), test_ui_content 154/0, test_ui_content_bounds 1280/0, test_ui_router 388/0,
+test_ui_i18n 4697/0. INT01 artifacts (zips downloaded; SHA-256 equals the GitHub digest):
+
+| Artifact | SHA-256 (zip) |
+|---|---|
+| `blueberry-pub-i01-win64-bb431339d3d2` (3,066,533 B; `blueberry.exe` `15ff58a9d2279af78833fb000660a3388f432ec85ec6eb92045701d7d0a620b9`, `--version` `source=bb431339…`, Release, asserts 0, fault injection 0) | `e36c68b92eff6d5bf65b4d665afbdfc10019d2f38dcc74fce40bf94c70a55616` |
+| `blueberry-pub-i01-evidence-release-1` | `2b9f7e7949d8d203a32537a1bd2c89d0095697335fae86e4b767fd680501c2ce` |
+| `blueberry-pub-i01-evidence-debug-asserts-1` | `f0bcd3b07ccae21c3b9e5f4fea3722b709a0142a22242a2dfd51ae8972976697` |
+| `blueberry-ph03-win64-bb431339d3d2` (phase03-build push) | `2d7a828fe4026e90ea1fdab31d62d12d6ddc914c475fb0cbb9e6cbe0772b11c7` |
+
+### 5. Shared emission adoption — not available
+
+PR #119 head `e690237f` has no canonical emission filter (only `bb_stg_plan_link_gate`; A-D1 open in ADMISSION04). Not
+adopted; no second filter created. Exact requirements: `EMISSION_ADOPTION.md`.
+
+### 6. CI on `688ee431` (push, head-exact, attempt 1)
+
+| Workflow | Run | Jobs | Conclusion |
+|---|---|---|---|
+| phase07-pub-i01 | [48955464188](https://github.com/hassan-anari/Blueberry/actions/runs/48955464188) | [release](https://github.com/hassan-anari/Blueberry/actions/runs/48955464188/job/150572291547), [debug-asserts](https://github.com/hassan-anari/Blueberry/actions/runs/48955464188/job/150572291087) | success |
+| phase03-build | [48955464161](https://github.com/hassan-anari/Blueberry/actions/runs/48955464161) | release 179/179, debug-asserts 179/179, stubs 75/75 | success |
+| phase03-win-e2e | [48955464224](https://github.com/hassan-anari/Blueberry/actions/runs/48955464224) | Windows desktop ↔ real backend over TLS | success |
+| contracts-v1 | [48955464181](https://github.com/hassan-anari/Blueberry/actions/runs/48955464181) | contracts | success |
+
+phase07-pub-i01 counts (release / debug-asserts): test_pub_boundary 637/0 / 666/0 with all four INT02-L markers,
+test_ui_publish 210/0, test_ui_publish_window 43/0 (21 captures, 8/8 UIA), test_ui_content 154/0, content_bounds 1280/0,
+router 388/0, i18n 4713/0 (16 new EN/FA keys). Artifacts (downloaded; zip SHA-256 = GitHub digest):
+
+| Artifact | SHA-256 (zip) |
+|---|---|
+| `blueberry-pub-i01-win64-688ee4310c7c` (3,069,960 B; `blueberry.exe` `bbf50e0e8f0d692d01297c0967e3fd1163aa173792c3a242384975a32fe0c04c`, `--version` `source=688ee431…`) | `cc00cf6a0a20abed5b1536889e35a17df2e80bdc73a3a7bc8fb5c4c421941d88` |
+| `blueberry-pub-i01-evidence-release-1` | `d61e7fbee11de4b2aae8f35d5ea766e9a994eca022611654479f7eef3de4a40c` |
+| `blueberry-pub-i01-evidence-debug-asserts-1` | `6b2f5cab2a26bd5f75eadffb7c103bc7aa9c4007bff12280c5198b698cde1b9e` |
+| `blueberry-ph03-win64-688ee4310c7c` (phase03-build) | `439adcbb238cc3a67c7f9558a1070624f25fcbab9168303b5f6fba425b7818ec` |
+
+**No pull_request runs for `688ee431`.** `phase03/integration` moved today (PH06-MS-INT03, head `3e6a2517`) after the
+`bb431339` PR runs, so PR #120 is `dirty` again. Forward integration onto the new base is an owner/integration step
+and was not done here.
+
+### Disposition (INT02)
+**PUBLISHING-MODULE-CLOSURE-COMPLETE.** Not READY-FOR-PUBLISHING-FINAL-ADMISSION: that needs the canonical emission
+filter. PUB-CR-01/02 remain NOT ADMITTED; no contract, provider, promotion or merge.
+
+---
 
 ## PH07-PUB-I02 — boundary closure (scoped re-acceptance of QA verdict PH07-PUB-QA01 items 1–4)
 

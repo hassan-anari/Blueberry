@@ -1,10 +1,40 @@
-# PH07-PUB-I01 / I02 — HANDOFF
+# PH07-PUB-I01 / I02 / INT01 / INT02 — HANDOFF
 
-Status: **READY-FOR-PUBLISHING-FINAL-ACCEPTANCE** (PH07-PUB-I02 boundary closure, self-verified; scoped re-acceptance of
-QA01 items 1–4 and merge approval pending). Final executable source `0037a859786b7459da601565749a245914a1a417`.
-I01 status READY-FOR-PUBLISHING-COMPOSER-ACCEPTANCE (source `e8c2ec0`) was answered by QA01 CHANGES REQUIRED; see ACCEPTANCE.md.
-Branch `phase07/pub-i01-publishing-composer` from baseline `d64b27b4919062ade047cfb8a4f85ea6c2b34fd3`,
-Draft PR [#120](https://github.com/hassan-anari/Blueberry/pull/120) into `phase03/integration` (still Draft; not merged).
+Status: **PUBLISHING-MODULE-CLOSURE-COMPLETE** (PH07-PUB-INT02). Final executable source
+`688ee4310c7c9036811e220150333b44661dc18d`; INT01 executable `bb431339d3d24245bff4ec8c2848cc9d277ba8d6` (its ten CI
+runs reused, recorded in ACCEPTANCE.md §4). Not READY-FOR-PUBLISHING-FINAL-ADMISSION: the canonical storage emission
+filter (PR #119 / ADMISSION04 B.4) does not exist yet, so it was not adopted. Draft PR
+[#120](https://github.com/hassan-anari/Blueberry/pull/120) into `phase03/integration`, still Draft, not merged.
+
+## PH07-PUB-INT02 summary
+- **Legacy ownership boundary.** Verified on `bb431339`: a pre-INT01 unmarked export used by an existing local draft was
+  queued and pushed on a later link. Now `bb_sync_link` refuses (`publication_asset_unresolved`, EN/FA), its ops are held,
+  nothing is adopted or deleted, and only the user resolves it in the composer: Keep on this device (ownership marker by
+  `user_resolution`) or Allow it to sync (baseline). Admitted `bbf_asset_register` and every unreferenced asset unchanged.
+  Files: `src/storage/bb_stg_policy.{h,c}`, `bb_stg_sync.c`, `bb_stg_outbox.c`, `bb_stg_assets.c`, `bb_storage_pub.h`,
+  `bb_stg_pub_stub.c`, `src/ui/bb_publish.{h,c}`, `bb_shell_publish.c`, `bb_shell_workspace.c`, `bb_shell_priv.h`, EN/FA,
+  `tests/ui/test_pub_boundary.c` (INT02-L), workflow markers.
+- **Negative controls:** 41/41 detected (I02 set re-run, the 20 INT01 controls left open, 11 INT02 controls incl. NC-L0
+  reproducing the `bb431339` leak). ACCEPTANCE.md §3.
+- **Local ASan/UBSan/LSan:** test_pub_boundary 666/0 (release `-O3 -Werror` 637/0), 26/26 storage/QA, 38/38 UI suites,
+  overlay 113/0.
+- **CI on `688ee431` (push):** phase07-pub-i01 48955464188, phase03-build 48955464161 (179/179, 179/179, 75/75),
+  phase03-win-e2e 48955464224, contracts-v1 48955464181 — all success, attempt 1. ACCEPTANCE.md §6.
+- **Emission adoption:** not available; exact requirements and the adoption change in `EMISSION_ADOPTION.md`. Publishing
+  has one predicate (`BB_STG_PUB_EMIT_HOLD_SQL`) at the three existing emission sites and created no second filter.
+- **Contracts:** PUB-CR-01/02 NOT ADMITTED (CONTRACT_PROPOSALS.md, INT02 item + requirement 7). No `contracts/`, server,
+  pin, provider or promotion change.
+
+## Next action (INT02)
+1. Owner: forward-integrate PR #120 onto `phase03/integration` `3e6a2517` (moved after the `bb431339` PR runs; PR is
+   `dirty`), then let the pull_request runs build the merge ref.
+2. Storage owner: land the canonical emission filter per `EMISSION_ADOPTION.md` §3. Then Publishing applies §4 (replace
+   the three call sites, re-target NC-B1a/B1b/L2, verify) and returns READY-FOR-PUBLISHING-FINAL-ADMISSION.
+3. Independent acceptance of INT01 + INT02 on `blueberry-pub-i01-win64-688ee4310c7c`. Artifacts expire 30 days after
+   the run (about 2027-01-11).
+
+---
+## Earlier record (I02 / INT01)
 
 ## Checkpoints (remote, verified)
 | Remote SHA | Content | CI |

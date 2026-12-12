@@ -1,4 +1,4 @@
-# PH07-PUB-I01 / I02 / INT01 — contract proposals (NOT ADMITTED)
+# PH07-PUB-I01 / I02 / INT01 / INT02 — contract proposals (NOT ADMITTED)
 
 These are proposals for the next coordinated contract change. Nothing here changes `contracts/v1/**`, a public header
 or a native contract version. PH07-PUB-INT01 keeps both proposals NOT ADMITTED; its changes are recorded inline
@@ -122,15 +122,35 @@ admitted the product behaves conservatively, as stated.
   `bbf_entity_create` entity with the caller-chosen registry id, byte-for-byte what an admitted caller can write, with
   no provenance (no marker, no distinct event, op origin or data member). A local publication draft referencing the
   asset is not proof either (a local-only draft may reference an admitted asset). So the proof never holds and the
-  scan adopts nothing; the safe disposition is "recorded, untouched". Consequence: an asset entity a pre-INT01 build
-  (unadmitted I02 draft branch only) created stays an admitted asset and synchronises on link like any admitted asset
-  (fingerprint and display name, never the path); the user can re-attach the file to get a publication-owned record.
+  scan adopts nothing; the safe disposition is "recorded, untouched". Consequence (INT01): an asset entity a pre-INT01
+  build (unadmitted I02 draft branch only) created stays an admitted asset. INT02 narrows this for the case that can
+  leak private publication data: see the next item.
+- INT02 — legacy ownership boundary (explicit resolution, nothing adopted or sent silently). An `asset` entity with no
+  marker and no resolution record, never acknowledged by a server, that ANY revision of a local publication draft of the
+  same workspace references through a reference field (`media[].asset_id`; `BB_STG_PUB_UNRESOLVED_SQL`,
+  `bb_stg_policy.h`) is UNRESOLVED: typically an I02-era attach used by an I02-era draft, but storage cannot tell it from
+  an admitted caller's asset. For it:
+  - `bb_sync_link` is refused as a whole (`publication_asset_unresolved: asset <id> ...`, `BBF_E_STATE`; EN/FA reason
+    `sync.link_refused_publication_unresolved`); nothing is linked or queued. A deleted draft still counts (its history
+    references the export).
+  - The emission predicate holds its ops (push and Phase 02 claim): a workspace linked before the upgrade never sends the
+    op a pre-INT01 build queued, and never discards it.
+  - Nothing is adopted, deleted or changed: no marker, no entity, registry row, event, draft or file write.
+  - Only the user resolves it (`bb_stg_pub_resolve_asset`, private; composer panel `pub.unres.*`): **Keep on this
+    device** writes the ownership marker with `"by":"user_resolution"` (from then on local-only under every PUB-CR-01
+    rule); refused `publication_asset_possibly_sent` when an op of it is `in_flight`/`unknown`/`succeeded`, and
+    `publication_local_dependency` when synchronisable data references it. **Allow it to sync** records the choice and
+    the asset synchronises exactly as on baseline. Both write `pubown/resolution/<id>` = `{"choice","resolved_ms"}` in
+    one transaction; a second resolution, or one for an asset that is not unresolved (marked, resolved, acknowledged, or
+    only mentioned in free text), is refused `publication_asset_resolved` and changes nothing.
+  - Every other unmarked asset (no draft references it) keeps the admitted behaviour exactly (queued on link, pushed).
+  Proven by `test_pub_boundary` INT02-L (three workspaces + composer) and negative controls NC-L1..L10.
 - Sync exclusion: a publication-owned asset follows the PUB-CR-01 link / push / claim / write / dependency rules.
 - Cross-device: none. The registry (path, size, mtime, SHA-256) and the marker are device-local, and a publication-owned
   entity never leaves the device until admission. On another device an asset would show "Not on this device".
 - Limitations: an unmarked pre-I02 / pre-INT01 row is never adopted, so a re-attach leaves the old row beside the new
   marked one (one extra registry row per such file; no API lists or removes it yet). An entity a pre-INT01 build
-  created on such a row is NOT local-only any more (see the recovery rule). The same file through a different path
+  created on such a row is NOT local-only any more (see the recovery rule); when a local draft uses it, it is held until the user resolves it (INT02). The same file through a different path
   string is a separate record (paths are not canonicalised). The marker and recovery
   records live in the device-local `workspace_setting` table (no schema migration); a backup restore keeps them.
 - Exact remaining admission requirements (PUB-CR-02 stays NOT ADMITTED; none of these is done by INT01):
@@ -145,6 +165,8 @@ admitted the product behaves conservatively, as stated.
   4. Define relink and verification across devices, and path canonicalisation for "the same file".
   5. Decide whether publication assets synchronise (with consented upload, `object_id`) once PUB-CR-01 is admitted.
   6. The same G-OWNER and independent acceptance gates as PUB-CR-01.
+  7. (INT02) Admit or replace the legacy resolution record (`pubown/resolution/<id>`), the unresolved hold and the link
+     refusal; state whether the canonical emission filter reports the hold under `local_only` (EMISSION_ADOPTION.md §3).
 
 ## Not proposed here (Phase 07 gates)
 

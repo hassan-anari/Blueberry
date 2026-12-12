@@ -112,7 +112,7 @@ target_compile_options(bbsem_admission_probe_eng PRIVATE ${BBSEM_WARN})
 add_executable(bbsem_tests tests/bbsem_tests.c)
 set_target_properties(bbsem_tests PROPERTIES ${BBSEM_C99})
 target_link_libraries(bbsem_tests PRIVATE bbsem_testpins)
-target_compile_definitions(bbsem_tests PRIVATE BBSEM_TEST_PINS)  # tests compare against the pins of the library they link
+target_compile_definitions(bbsem_tests PRIVATE BBSEM_TEST_PINS BBSEM_ENGINEERING_RUNTIME)  # tests compare against the pins of the library they link (bbsem_testpins: both; PH06-SEM-INT06 D4 static-runtime pins)
 target_compile_options(bbsem_tests PRIVATE ${BBSEM_WARN})
 
 add_library(bbss_fake SHARED tests/fake_plugin.c)

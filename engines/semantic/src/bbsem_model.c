@@ -257,6 +257,19 @@ int bbsem_model_open(const bbsem_model_spec *spec, bbsem_cancel *cancel, bbsem_m
     if (have_manifest) {
         if (strcmp(rm.plugin.name, pbase)) { model_free(m); bbsem_seterr(e, BBSEM_E_INCOMPATIBLE, "plugin %s is not the plugin %s declared by the runtime manifest", pbase, rm.plugin.name); return BBSEM_E_INCOMPATIBLE; }
         if ((rc = verify_ent(pdir, &rm.plugin, m->plugin_sha, e))) { model_free(m); return rc; }
+#ifdef BBSEM_PIN_ORT_STATIC_RUNTIME_ID
+        /* PH06-SEM-INT06 D4 pin: the static runtime is accepted only with both accepted DLL digests, checked before any
+         * library of the bundle is loaded */
+        if (!strcmp(rm.runtime_id, BBSEM_PIN_ORT_STATIC_RUNTIME_ID)) {
+            if (strcmp(m->plugin_sha, BBSEM_PIN_ORT_STATIC_PLUGIN_SHA256)) {
+                model_free(m); bbsem_seterr(e, BBSEM_E_INCOMPATIBLE, "plugin %s is not the D4-pinned %s plugin", pbase, BBSEM_PIN_ORT_STATIC_RUNTIME_ID); return BBSEM_E_INCOMPATIBLE; }
+            if (rm.n != 1 || !rm.order[0].runtime) {
+                model_free(m); bbsem_seterr(e, BBSEM_E_INCOMPATIBLE, "runtime %s must declare exactly one runtime library (D4 pin)", BBSEM_PIN_ORT_STATIC_RUNTIME_ID); return BBSEM_E_INCOMPATIBLE; }
+            if ((rc = verify_ent(pdir, &rm.order[0], hex, e))) { model_free(m); return rc; }
+            if (strcmp(hex, BBSEM_PIN_ORT_STATIC_DLL_SHA256)) {
+                model_free(m); bbsem_seterr(e, BBSEM_E_INCOMPATIBLE, "runtime library %s is not the D4-pinned %s build", rm.order[0].name, BBSEM_PIN_ORT_STATIC_RUNTIME_ID); return BBSEM_E_INCOMPATIBLE; }
+        }
+#endif
         for (i = 0; i < rm.n; i++) {
             char got[1024]; int vr;
             if ((rc = verify_ent(pdir, &rm.order[i], hex, e))) { model_free(m); return rc; }
@@ -642,6 +655,18 @@ int bbsem_model_open_services(const bbsem_model_services_spec *spec, bbsem_cance
     if ((st = s->runtime_acquire(spec->module_ctx, spec->runtime_id, &rl, &ri, &be)) != BBF_OK) {
         free(vbuf); SVC_DROP(); model_free(m); rc = map_bbf(st); bbsem_seterr(e, rc, "runtime %s: %s", spec->runtime_id, be.message); return rc; }
     m->svc = s; m->rt_lease = rl;
+#ifdef BBSEM_PIN_ORT_STATIC_PACKAGE_ID
+    /* PH06-SEM-INT06 D4 pin: the static runtime package is accepted only as the exact accepted identity (version and
+     * TEST-signed manifest digest; the package manager verified both DLLs against that manifest). Checked before any
+     * runtime symbol is resolved or called. */
+    { const char *rid = ri.runtime_id ? ri.runtime_id : spec->runtime_id;
+      if (!strcmp(rid, BBSEM_PIN_ORT_STATIC_PACKAGE_ID) &&
+          (!ri.version || strcmp(ri.version, BBSEM_PIN_ORT_STATIC_PACKAGE_VERSION) || !ri.manifest_sha256 || strcmp(ri.manifest_sha256, BBSEM_PIN_ORT_STATIC_MANIFEST_SHA256))) {
+          free(vbuf); SVC_DROP(); model_free(m);
+          bbsem_seterr(e, BBSEM_E_INCOMPATIBLE, "runtime package %s %s (manifest %.12s) is not the D4-pinned %s %s", rid, ri.version ? ri.version : "?",
+                       ri.manifest_sha256 ? ri.manifest_sha256 : "?", BBSEM_PIN_ORT_STATIC_PACKAGE_ID, BBSEM_PIN_ORT_STATIC_PACKAGE_VERSION);
+          return BBSEM_E_INCOMPATIBLE; } }
+#endif
     abi = (abi_fn)s->runtime_symbol(rl, spec->plugin_library, "bbss_abi_version");
     inf = (info_fn)s->runtime_symbol(rl, spec->plugin_library, "bbss_info");
     op3 = (bbss_open3_fn)s->runtime_symbol(rl, spec->plugin_library, "bbss_open3");

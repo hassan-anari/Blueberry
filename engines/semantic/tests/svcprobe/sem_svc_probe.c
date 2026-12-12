@@ -373,13 +373,123 @@ static int run_j3(const char *mdir, const char *bdir, const char *sysfile, const
     return g_fail ? 1 : 0;
 }
 
+/* PH06-SEM-INT06 (owner decision D4 = PIN, D4_PIN_DECISION.md section 4). The runtime package id
+ * runtime.semantic-ort is accepted by the engineering component only as the exact accepted identity 1.32.0-bb.1,
+ * manifest da8b6079... (TEST key test-j-semantic-runtime); product builds still refuse the route.
+ *   pinfixture      a validly signed fixture runtime.semantic-ort 1.32.0-bb.1 carrying other DLL bytes (the fake
+ *                   plugin) is refused by the pin (E_INCOMPATIBLE) before any runtime symbol is used (any platform)
+ *   pin DIST_DIR    the EXACT accepted distribution package recovered from Draft Release 479430840 (flat DIST_DIR with
+ *                   the zip, manifest and signature) through the REAL package manager: refused without its TEST key,
+ *                   tampered manifest / archive refused, then imported, installed bytes = the pinned digests, verify OK,
+ *                   and the engineering component passes the D4 pin with it (the fake test model then fails in the real
+ *                   runtime, never at the pin); product component refuses. Windows x64 only. No weights anywhere. */
+#define PIN_ID "runtime.semantic-ort"
+#define PIN_VER "1.32.0-bb.1"
+#define PIN_MSHA "da8b607938b32e507bf552e9ba5989c630043a5d1afdea0d294123d2440e267e"
+#define PIN_ORT "67beeb1e504c8b2ea42d5cefd60ef01d0bc3080dd9e6fac72f39e4f653d1b11e"
+#define PIN_PLUGIN "2b90e559ed365f4208394a9d24496bcfd35d42bc9ec6ad039713fb0be6fe1b00"
+#define PIN_KEY_ID "test-j-semantic-runtime"
+#define PIN_KEY_PUB "7b9eb51f1a40781728ccb5e606bec1b11b4af0dba7acaf25e13ac2a70142a5c2"
+static int imp_from(const char *dir, const char *id, const char *ver, char *msg, size_t cap) {
+    bbf_error e; int r; memset(&e, 0, sizeof e); r = bbf_pkg_import(g_pm, dir, id, ver, NULL, &e);
+    snprintf(msg, cap, "%s %s", bbf_status_name(r), e.message); return r;
+}
+static int copy_flip(const char *src_dir, const char *dst_dir, const char *flip_name, long flip_from_end) {
+    static const char *N[3] = { PIN_ID "-" PIN_VER ".zip", PIN_ID "-" PIN_VER ".manifest.json", PIN_ID "-" PIN_VER ".manifest.json.sig" };
+    char a[1200], b[1200]; size_t n; char *d; int i;
+    bbf_mkdirs(dst_dir);
+    for (i = 0; i < 3; i++) {
+        snprintf(a, sizeof a, "%s/%s", src_dir, N[i]); snprintf(b, sizeof b, "%s/%s", dst_dir, N[i]);
+        if (!(d = fx_read(a, &n))) { printf("cannot read %s\n", a); return 1; }
+        if (!strcmp(N[i], flip_name) && n > (size_t)flip_from_end) d[n - (size_t)flip_from_end] ^= 1;
+        fx_write(b, d, n); free(d);
+    }
+    return 0;
+}
+static int run_pinfixture(void) {
+    static const char *const MODS[] = { "bb.test.semhost", "bb.test.semhost.prod" };
+    const char *plug[2] = { BB_SEM_FAKE_PLUGIN, BB_SEM_FAKE_PLUGIN }; char m1[65], cmd[700]; const char *o;
+    if (setup("semsvc-pinfx")) return 1;
+    env_set("BBSS_FAKE_ABI", "3");
+    rec("F00", "fixture runtime.semantic-ort 1.32.0-bb.1 (fake bytes, validly test-signed), fake model and host modules imported",
+        !rt_pkg(PIN_ID, PIN_VER, plug, 1, NULL, SYSIMP) &&
+        !model_pkg("bb.semantic.model.fake", "1.0.0", BB_SEM_FIXTURES "/fake_model", "fake_int8.onnx", NULL, m1) &&
+        !mod_pkg("bb.test.semhost", "bb.test.interop@1", BB_SEMHOST_MOD, "{\"package_id\":\"" PIN_ID "\",\"purpose\":\"runtime\"}") &&
+        !mod_pkg("bb.test.semhost.prod", "bb.test.interop@1", BB_SEMHOST_PROD_MOD, "{\"package_id\":\"" PIN_ID "\",\"purpose\":\"runtime\"}") &&
+        !imp(PIN_ID, PIN_VER) && !imp("bb.semantic.model.fake", "1.0.0") && !imp("bb.test.semhost", "1.0.0") && !imp("bb.test.semhost.prod", "1.0.0"),
+        "model manifest %s", m1);
+    (void)plug[1];
+    if (new_host(MODS, 1)) { rec("F00h", "host", 0, "no host"); return 1; }
+    rec("F01", "engineering host module loads", use("bb.test.semhost", "bb.test.interop@1") == BBF_OK, "loaded");
+    snprintf(cmd, sizeof cmd, "load bb.semantic.model.fake 1.0.0 %s " PIN_ID " bbss_fake" SFX " bbss_fake" SFX " 1", m1);
+    o = C(cmd);
+    rec("F02", "D4 pin: runtime.semantic-ort 1.32.0-bb.1 whose manifest is not da8b6079 (other DLL bytes) is refused before any runtime symbol (E_INCOMPATIBLE)",
+        starts(o, "E_INCOMPATIBLE") && strstr(o, "D4-pinned"), "%s", o);
+    o = C("analyze سلام,دنیا"); rec("F03", "after the refusal the component stays Rules-capable", starts(o, "OK rules"), "%s", o);
+    drop("bb.test.semhost"); bbf_host_free(g_h);
+    if (new_host(MODS + 1, 1)) { rec("F04h", "host", 0, "no host"); return 1; }
+    rec("F04", "product build of the component in a host module", use("bb.test.semhost.prod", "bb.test.interop@1") == BBF_OK, "loaded");
+    { char ca[800]; snprintf(ca, sizeof ca, "%s 2048 7168", cmd); o = C(ca);
+      rec("F05", "product build refuses the model route with explicit admission (E_UNAVAILABLE); Rules only", starts(o, "E_UNAVAILABLE"), "%s", o); }
+    drop("bb.test.semhost.prod");
+    bbf_host_free(g_h); bbf_jobs_free(g_js); bbf_pkg_close(g_pm);
+    printf("sem_svc_probe pinfixture: %d PASS, %d FAIL\n", g_pass, g_fail);
+    return g_fail ? 1 : 0;
+}
+static int run_pin(const char *dist) {
+    static const char *const MODS[] = { "bb.test.semhost", "bb.test.semhost.prod" };
+    char m1[65], cmd[700], msg[700], t1[900], t2[900], ver[64] = "", idir[1200] = "", p[1400], h1[65] = "", h2[65] = ""; const char *o; bbf_error e; int r;
+    if (setup("semsvc-pin")) return 1;
+    rec("P00", "fixture model + host modules (test key test-semsvc) built and imported",
+        !model_pkg("bb.semantic.model.fake", "1.0.0", BB_SEM_FIXTURES "/fake_model", "fake_int8.onnx", NULL, m1) &&
+        !mod_pkg("bb.test.semhost", "bb.test.interop@1", BB_SEMHOST_MOD, "{\"package_id\":\"" PIN_ID "\",\"purpose\":\"runtime\"}") &&
+        !mod_pkg("bb.test.semhost.prod", "bb.test.interop@1", BB_SEMHOST_PROD_MOD, "{\"package_id\":\"" PIN_ID "\",\"purpose\":\"runtime\"}") &&
+        !imp("bb.semantic.model.fake", "1.0.0") && !imp("bb.test.semhost", "1.0.0") && !imp("bb.test.semhost.prod", "1.0.0"), "model manifest %s", m1);
+    r = imp_from(dist, PIN_ID, PIN_VER, msg, sizeof msg);
+    rec("P01", "real package manager refuses the exact package while its TEST signing key is not trusted", r != BBF_OK, "%s", msg);
+    memset(&e, 0, sizeof e);
+    rec("P02", "TEST key " PIN_KEY_ID " (public seed) added to this test-trust manager for native packages",
+        bbf_pkg_trust_add(g_pm, PIN_KEY_ID, PIN_KEY_PUB, "native", &e) == BBF_OK, "%s", e.message);
+    snprintf(t1, sizeof t1, "%s/tam_manifest", g_base); snprintf(t2, sizeof t2, "%s/tam_archive", g_base);
+    copy_flip(dist, t1, PIN_ID "-" PIN_VER ".manifest.json", 40); copy_flip(dist, t2, PIN_ID "-" PIN_VER ".zip", 200);
+    r = imp_from(t1, PIN_ID, PIN_VER, msg, sizeof msg); rec("P03", "one flipped manifest byte: signature refused, nothing installed", r != BBF_OK, "%s", msg);
+    r = imp_from(t2, PIN_ID, PIN_VER, msg, sizeof msg); rec("P04", "one flipped archive byte: archive digest refused, nothing installed", r != BBF_OK, "%s", msg);
+    r = imp_from(dist, PIN_ID, PIN_VER, msg, sizeof msg);
+    rec("P05", "REAL package-manager import of the exact accepted runtime.semantic-ort 1.32.0-bb.1 (TEST signature, manifest, archive and every file verified)", r == BBF_OK, "%s", msg);
+    rec("P06", "installed and active as exactly 1.32.0-bb.1", bbf_pkg_active(g_pm, PIN_ID, ver, sizeof ver, idir, sizeof idir) == 1 && !strcmp(ver, PIN_VER), "version '%s' dir %s", ver, idir);
+    snprintf(p, sizeof p, "%s/bin/bbss_ort.dll", idir); bbf_sha256_file(p, h1, NULL);
+    snprintf(p, sizeof p, "%s/bin/bb_onnxruntime_mt.dll", idir); bbf_sha256_file(p, h2, NULL);
+    rec("P07", "installed bytes are the D4-pinned identities (plugin 2b90e559..., runtime 67beeb1e...)", !strcmp(h1, PIN_PLUGIN) && !strcmp(h2, PIN_ORT), "plugin %s runtime %s", h1, h2);
+    memset(&e, 0, sizeof e); r = bbf_pkg_verify(g_pm, PIN_ID, &e);
+    rec("P08", "package manager re-verification of the installed package", r == BBF_OK, "%s %s", bbf_status_name(r), e.message);
+    if (new_host(MODS, 1)) { rec("P09h", "host", 0, "no host"); return 1; }
+    rec("P09", "engineering host module loads through the real trust gate", use("bb.test.semhost", "bb.test.interop@1") == BBF_OK, "loaded");
+    snprintf(cmd, sizeof cmd, "load bb.semantic.model.fake 1.0.0 %s " PIN_ID " bbss_ort.dll bb_onnxruntime_mt.dll 1", m1);
+    o = C(cmd);
+    rec("P10", "D4 pin accepts the exact package: runtime leased through the trust gate, plugin ABI 3 resolved; the fake TEST model then fails inside the real runtime (E_INFERENCE), never at the pin",
+        (starts(o, "E_INFERENCE") || starts(o, "OK")) && !strstr(o, "D4"), "%s", o);
+    o = C("analyze سلام,دنیا"); rec("P11", "Rules unaffected", starts(o, "OK rules"), "%s", o);
+    drop("bb.test.semhost"); bbf_host_free(g_h);
+    if (new_host(MODS + 1, 1)) { rec("P12h", "host", 0, "no host"); return 1; }
+    rec("P12", "product build of the component in a host module", use("bb.test.semhost.prod", "bb.test.interop@1") == BBF_OK, "loaded");
+    { char ca[800]; snprintf(ca, sizeof ca, "%s 2048 7168", cmd); o = C(ca);
+      rec("P13", "product build refuses the D4-pinned runtime package even with valid pins and explicit admission (E_UNAVAILABLE)", starts(o, "E_UNAVAILABLE"), "%s", o); }
+    o = C("analyze سلام,دنیا"); rec("P14", "product build: Rules only", starts(o, "OK rules"), "%s", o);
+    drop("bb.test.semhost.prod");
+    bbf_host_free(g_h); bbf_jobs_free(g_js); bbf_pkg_close(g_pm);
+    printf("sem_svc_probe pin: %d PASS, %d FAIL\n", g_pass, g_fail);
+    return g_fail ? 1 : 0;
+}
+
 int main(int argc, char **argv) {
     { const char *pol = getenv("SEM_SVC_POLICY"); if (pol && (!strcmp(pol, "process") || !strcmp(pol, "lease"))) g_policy = pol; }
     if (argc >= 2 && !strcmp(argv[1], "fake")) return run_fake();
+    if (argc >= 2 && !strcmp(argv[1], "pinfixture")) return run_pinfixture();
+    if (argc >= 3 && !strcmp(argv[1], "pin")) return run_pin(argv[2]);
 #ifdef BB_SEMHOST_ENG_MOD
     if (argc >= 7 && !strcmp(argv[1], "j3")) return run_j3(argv[2], argv[3], argv[4], argv[5], argv[6]);
     if (argc >= 5 && !strcmp(argv[1], "ort")) return run_ort(argv[2], argv[3], argv[4], argc > 5 ? argv[5] : "int8", argc > 6 ? argv[6] : "onnxruntime.dll");
 #endif
-    fprintf(stderr, "usage: sem_svc_probe fake | ort MODEL_DIR BUNDLE_DIR SYSIMPORTS_JSON [VARIANT]\n");
+    fprintf(stderr, "usage: sem_svc_probe fake | pinfixture | pin DIST_DIR | ort MODEL_DIR BUNDLE_DIR SYSIMPORTS_JSON [VARIANT]\n");
     return 2;
 }

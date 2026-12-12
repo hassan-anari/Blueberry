@@ -34,6 +34,8 @@ frames, so a scroll into view has finished):
      text, shown on the scrolled MA-DETE captures).
   For K4 / K6 a "cv" stop is identified by name + tree index, like a drawer-list stop: its rectangle follows the page
   scroll, which legitimately differs between Tab (revealed at the bottom) and Shift+Tab (revealed at the top).
+  BB-UX03-INT02: a stop in the shell sidebar's module list is layer "sv" and is identified the same way, because the
+  accepted UX03 correction scrolls that list to reveal the keyboard focus at 1280x720 (direction-dependent offset).
   Stops outside the media page (shell sidebar list "sv", header) that are not wholly inside their viewport / the window
   are REPORTED (shell-owned, not part of the media delta), not gated.
 Coverage against the focusable, enabled nodes of the same frame's accessibility tree is reported (informational: a
@@ -88,7 +90,9 @@ def check(p):
     # accessibility-tree index, because its rectangle depends on the list's scroll offset, which legitimately differs
     # between Tab (the focused row is revealed at the bottom) and Shift+Tab (revealed at the top). K7 still requires
     # every such stop to be inside the list's visible viewport in both directions.
-    key = lambda r: (r["name"], r["idx"]) if r["layer"] in ("jcl", "cv") else (r["name"], r["rect"])
+    # BB-UX03-INT02: a stop in the shell sidebar's module list ("sv") likewise, since the accepted UX03 correction scrolls
+    # that list to reveal the keyboard focus (Tab reveals at the bottom, Shift+Tab at the top); the ORDER check is unchanged.
+    key = lambda r: (r["name"], r["idx"]) if r["layer"] in ("jcl", "cv", "sv") else (r["name"], r["rect"])
     res = {"file": os.path.basename(p), "forward": len(fwd), "backward": len(bwd), "checks": {}}
     c = res["checks"]
     c["K1_complete"] = bool(summary) and summary.get("complete") == "1" and len(fwd) >= MIN_STOPS

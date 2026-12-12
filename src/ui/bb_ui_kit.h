@@ -64,7 +64,16 @@ typedef struct bb_thumb {
     int badge_tone;                  /* BB_TONE_* */
     bool selected;
     float width;                     /* tile width in px; 0 = 220 */
+    /* BB-UX03 (L-2), appended (zero = the BB-UX02 behaviour, unchanged): how a BB_ASPECT_9_16 frame is presented */
+    int frame;                       /* BB_THUMB_FRAME_DEFAULT: 9:16 clamped to 1.2:1 (cropped; rows stay short);
+                                        BB_THUMB_FRAME_FULL_9_16: the whole 9:16 frame, never cropped */
+    float frame_height;              /* FULL_9_16 only: > 0 fixes the frame box height so rows align; the 9:16 frame is
+                                        centred in it (letterboxed when narrower than the tile); 0 = tile width x 16/9 */
 } bb_thumb;
+enum { BB_THUMB_FRAME_DEFAULT = 0, BB_THUMB_FRAME_FULL_9_16 = 1 };
+/* the frame box a tile draws for t (tests and owners aligning rows): outer box w x h and the image area inside it */
+typedef struct bb_thumb_geom { float box_w, box_h, img_w, img_h; } bb_thumb_geom;
+bb_thumb_geom bb_thumb_frame_geom(const bb_thumb *t);
 bool bb_thumb_tile(bb_shell *sh, const char *id, const bb_thumb *t);   /* true when clicked */
 /* grid that adapts its column count to the available width (min tile width) */
 void bb_thumb_grid_begin(bb_shell *sh, const char *id, float min_tile_width);

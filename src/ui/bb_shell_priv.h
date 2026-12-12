@@ -10,6 +10,9 @@
 #include "bbf/bbf_jobs.h"
 
 #define BB_JOBS_VIEW_MAX 48
+/* BB-UX03-I02: the shell OWNS the focused control's name (callers pass stack buffers, e.g. bb_ws_sidebar tip[300],
+ * bb_nav_row/calendar nm[160]); bounded, NUL-terminated, truncated on a UTF-8 boundary. */
+#define BB_FOCUS_NAME_MAX 320
 
 /* OV-03 overlay states and triggers */
 enum { BB_OV_NONE = 0, BB_OV_JOBS = 1, BB_OV_NOTIF = 2 };
@@ -66,7 +69,7 @@ struct bb_shell {
     bool ph_details_open;       /* BB-UX02: placeholder "Details" disclosure (collapsed by default) */
     char search[128];
     int palette_choice;
-    const char *focus_name;          /* last focused named control (headless probe) */
+    char focus_name[BB_FOCUS_NAME_MAX];   /* last focused named control (headless probe); owned copy, BB-UX03-I02 */
     unsigned applied_generation;
     int last_os_dark;
     bb_shell_settings_view set;
@@ -130,6 +133,8 @@ struct bb_shell {
     struct { int route, n, fresh; char label[4][128]; char route_id[4][16]; char param[4][64]; } ctx;
     /* BB-UX02 S-07: focused editors collapse the sidebar to a rail below 1600 px; the user's expand wins (session) */
     int rail_auto, rail_override;
+    cui_id nav_focus_row, nav_reveal_last;   /* BB-UX03: focused sidebar row this frame; last one handled by nav_reveal */
+    int nav_reveal_tries, nav_reveal_count;
     /* Phase 03 workspace / brand / account (bb_shell_workspace.c) */
     struct bb_ws_view *ws;
     /* Phase 04 Agent (bb_shell_agent.c, owner L-AGENT-UI): one model shared by AGENT-01 and the OV-01 dock */
@@ -153,7 +158,8 @@ cui_id bb_panel_begin_id(bb_shell *sh, const char *box_id, const char *title, co
 void bb_panel_end(bb_shell *sh);
 void bb_page_title(bb_shell *sh, const char *title, const char *sub);
 void bb_status_line(bb_shell *sh, const char *icon, int role, const char *text);
-void bb_note_focus(bb_shell *sh, const char *name);   /* records the focused control's accessible name */
+void bb_note_focus(bb_shell *sh, const char *name);   /* copies the focused control's accessible name (BB-UX03-I02:
+                                                         `name` is borrowed only for the call; any lifetime is safe) */
 /* BB-CUI-003: describe a control for UI Automation (id 0 = the previous component); no-op without a client */
 void bb_a11y(bb_shell *sh, cui_id id, int role, const char *name, const char *value, unsigned state);
 

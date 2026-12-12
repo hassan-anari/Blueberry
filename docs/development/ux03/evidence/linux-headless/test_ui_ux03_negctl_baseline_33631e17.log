@@ -1,0 +1,162 @@
+ux03: NAV en-dark 1280x720 expanded          Packages  focus="Packages" row y=711.0..751.0 viewport y=62.0..615.3 window_h=720 OUT-OF-VIEW
+FAIL /workspace/work/ux03-neg/tests/ui/test_ui_ux03.c:118 in_view(sh, "Packages", cfg)
+ux03: NAV en-dark 1280x720 expanded          Settings  focus="Settings" row y=753.0..793.0 viewport y=62.0..615.3 window_h=720 OUT-OF-VIEW
+FAIL /workspace/work/ux03-neg/tests/ui/test_ui_ux03.c:121 in_view(sh, "Settings", cfg)
+ux03: NAV en-dark 1280x720 expanded          Overview  focus="Overview" row y=62.0..102.0 viewport y=62.0..615.3 window_h=720 IN-VIEW
+ux03: NAV en-dark 1280x720 expanded          Settings  focus="Settings" row y=753.0..793.0 viewport y=62.0..615.3 window_h=720 OUT-OF-VIEW
+FAIL /workspace/work/ux03-neg/tests/ui/test_ui_ux03.c:130 n > 0 && in_view(sh, "Settings", cfg)
+ux03: NAV en-dark 1280x720 expanded          wheel-up  focus="Settings" row y 753.0 -> 753.0 (must move down, not snap back)
+FAIL /workspace/work/ux03-neg/tests/ui/test_ui_ux03.c:141 r1.y > r0.y + 20.0f
+ux03: NAV en-dark 1280x720 expanded          click     Calendar row y 272.0 -> 272.0
+ux03: NAV en-dark 1280x720 collapsed-rail    Settings  focus="Settings" row y=753.0..793.0 viewport y=62.0..656.0 window_h=720 OUT-OF-VIEW
+FAIL /workspace/work/ux03-neg/tests/ui/test_ui_ux03.c:183 in_view(sh, "Settings", cfg)
+ux03: NAV en-dark 1280x720 DIR-03-rail       Packages  focus="Packages" row y=711.0..751.0 viewport y=62.0..656.0 window_h=720 OUT-OF-VIEW
+FAIL /workspace/work/ux03-neg/tests/ui/test_ui_ux03.c:197 in_view(sh, "Packages", cfg)
+ux03: NAV en-dark 1280x720 DIR-03-rail       Settings  focus="Settings" row y=753.0..793.0 viewport y=62.0..656.0 window_h=720 OUT-OF-VIEW
+FAIL /workspace/work/ux03-neg/tests/ui/test_ui_ux03.c:199 in_view(sh, "Settings", cfg)
+ux03: NAV en-dark 1366x768 expanded          Packages  focus="Packages" row y=711.0..751.0 viewport y=62.0..663.3 window_h=768 OUT-OF-VIEW
+FAIL /workspace/work/ux03-neg/tests/ui/test_ui_ux03.c:209 in_view(sh, "Packages", cfg)
+ux03: NAV en-dark 1366x768 expanded          Settings  focus="Settings" row y=753.0..793.0 viewport y=62.0..663.3 window_h=768 OUT-OF-VIEW
+FAIL /workspace/work/ux03-neg/tests/ui/test_ui_ux03.c:211 in_view(sh, "Settings", cfg)
+ux03: NTC en-dark SET-05 button "Export redacted logs" present; focusable named "No update to describe": none; "Not recorded in this version": none
+FAIL /workspace/work/ux03-neg/tests/ui/test_ui_ux03.c:280 find(sh, CUI_A11Y_GROUP, bb_t(sh, "upd.notes_title"), &rg) >= 0
+FAIL /workspace/work/ux03-neg/tests/ui/test_ui_ux03.c:281 rn.w > 0 && rg.w > 0 && rn.y >= rg.y && rn.y + rn.h <= rg.y + rg.h + 0.5f
+ux03: NTC en-dark SET-05 focusable=29 unnamed=0
+ux03: NTC en-dark LIB-01 action "Retry" MISSING (renamed); group "Interrupted" missing
+FAIL /workspace/work/ux03-neg/tests/ui/test_ui_ux03.c:301 i >= 0
+FAIL /workspace/work/ux03-neg/tests/ui/test_ui_ux03.c:302 find_focusable_named(sh, bb_t(sh, "status.interrupted")) < 0
+FAIL /workspace/work/ux03-neg/tests/ui/test_ui_ux03.c:303 find_focusable_named(sh, bb_t(sh, "status.not_implemented")) < 0
+FAIL /workspace/work/ux03-neg/tests/ui/test_ui_ux03.c:304 find(sh, CUI_A11Y_GROUP, bb_t(sh, "status.interrupted"), NULL) >= 0
+FAIL /workspace/work/ux03-neg/tests/ui/test_ui_ux03.c:305 find(sh, CUI_A11Y_GROUP, bb_t(sh, "status.not_implemented"), NULL) >= 0
+ux03: NTC en-dark HOME-01 control renamed by a region notice: none
+FAIL /workspace/work/ux03-neg/tests/ui/test_ui_ux03.c:316 find(sh, CUI_A11Y_GROUP, bb_t(sh, "home.month_plan"), NULL) >= 0
+ux03: NTC en probe control "Probe save" RENAMED; control named "Probe notice compact": YES (defect); own text element: yes
+FAIL /workspace/work/ux03-neg/tests/ui/test_ui_ux03.c:252 b >= 0
+FAIL /workspace/work/ux03-neg/tests/ui/test_ui_ux03.c:253 r < 0
+ux03: NTC en probe control "Probe next" RENAMED; control named "Probe notice framed": YES (defect); own text element: yes
+FAIL /workspace/work/ux03-neg/tests/ui/test_ui_ux03.c:252 b >= 0
+FAIL /workspace/work/ux03-neg/tests/ui/test_ui_ux03.c:253 r < 0
+ux03: NTC en probe control "Probe apply" keeps its name; control named "Probe notice action": YES (defect); own group element: NO
+FAIL /workspace/work/ux03-neg/tests/ui/test_ui_ux03.c:253 r < 0
+FAIL /workspace/work/ux03-neg/tests/ui/test_ui_ux03.c:254 own >= 0
+ux03: NTC en probe control "Probe open" keeps its name; control named "Probe region notice": none; own text element: yes
+ux03: NTC en probe control "Probe close" RENAMED; control named "Probe region two notice": YES (defect); own text element: yes
+FAIL /workspace/work/ux03-neg/tests/ui/test_ui_ux03.c:252 b >= 0
+FAIL /workspace/work/ux03-neg/tests/ui/test_ui_ux03.c:253 r < 0
+FAIL /workspace/work/ux03-neg/tests/ui/test_ui_ux03.c:256 find(sh, CUI_A11Y_BUTTON, "Probe retry", NULL) >= 0
+FAIL /workspace/work/ux03-neg/tests/ui/test_ui_ux03.c:257 find(sh, CUI_A11Y_GROUP, "Probe region", NULL) >= 0
+FAIL /workspace/work/ux03-neg/tests/ui/test_ui_ux03.c:258 find(sh, CUI_A11Y_GROUP, "Probe region two", NULL) >= 0
+ux03: NAV en-light 1280x720 expanded         Packages  focus="Packages" row y=711.0..751.0 viewport y=62.0..615.3 window_h=720 OUT-OF-VIEW
+FAIL /workspace/work/ux03-neg/tests/ui/test_ui_ux03.c:118 in_view(sh, "Packages", cfg)
+ux03: NAV en-light 1280x720 expanded         Settings  focus="Settings" row y=753.0..793.0 viewport y=62.0..615.3 window_h=720 OUT-OF-VIEW
+FAIL /workspace/work/ux03-neg/tests/ui/test_ui_ux03.c:121 in_view(sh, "Settings", cfg)
+ux03: NAV en-light 1280x720 expanded         Overview  focus="Overview" row y=62.0..102.0 viewport y=62.0..615.3 window_h=720 IN-VIEW
+ux03: NAV en-light 1280x720 expanded         Settings  focus="Settings" row y=753.0..793.0 viewport y=62.0..615.3 window_h=720 OUT-OF-VIEW
+FAIL /workspace/work/ux03-neg/tests/ui/test_ui_ux03.c:130 n > 0 && in_view(sh, "Settings", cfg)
+ux03: NAV en-light 1280x720 expanded         wheel-up  focus="Settings" row y 753.0 -> 753.0 (must move down, not snap back)
+FAIL /workspace/work/ux03-neg/tests/ui/test_ui_ux03.c:141 r1.y > r0.y + 20.0f
+ux03: NAV en-light 1280x720 expanded         click     Calendar row y 272.0 -> 272.0
+ux03: NAV en-light 1280x720 collapsed-rail   Settings  focus="Settings" row y=753.0..793.0 viewport y=62.0..656.0 window_h=720 OUT-OF-VIEW
+FAIL /workspace/work/ux03-neg/tests/ui/test_ui_ux03.c:183 in_view(sh, "Settings", cfg)
+ux03: NAV en-light 1280x720 DIR-03-rail      Packages  focus="Packages" row y=711.0..751.0 viewport y=62.0..656.0 window_h=720 OUT-OF-VIEW
+FAIL /workspace/work/ux03-neg/tests/ui/test_ui_ux03.c:197 in_view(sh, "Packages", cfg)
+ux03: NAV en-light 1280x720 DIR-03-rail      Settings  focus="Settings" row y=753.0..793.0 viewport y=62.0..656.0 window_h=720 OUT-OF-VIEW
+FAIL /workspace/work/ux03-neg/tests/ui/test_ui_ux03.c:199 in_view(sh, "Settings", cfg)
+ux03: NAV en-light 1366x768 expanded         Packages  focus="Packages" row y=711.0..751.0 viewport y=62.0..663.3 window_h=768 OUT-OF-VIEW
+FAIL /workspace/work/ux03-neg/tests/ui/test_ui_ux03.c:209 in_view(sh, "Packages", cfg)
+ux03: NAV en-light 1366x768 expanded         Settings  focus="Settings" row y=753.0..793.0 viewport y=62.0..663.3 window_h=768 OUT-OF-VIEW
+FAIL /workspace/work/ux03-neg/tests/ui/test_ui_ux03.c:211 in_view(sh, "Settings", cfg)
+ux03: NTC en-light SET-05 button "Export redacted logs" present; focusable named "No update to describe": none; "Not recorded in this version": none
+FAIL /workspace/work/ux03-neg/tests/ui/test_ui_ux03.c:280 find(sh, CUI_A11Y_GROUP, bb_t(sh, "upd.notes_title"), &rg) >= 0
+FAIL /workspace/work/ux03-neg/tests/ui/test_ui_ux03.c:281 rn.w > 0 && rg.w > 0 && rn.y >= rg.y && rn.y + rn.h <= rg.y + rg.h + 0.5f
+ux03: NTC en-light SET-05 focusable=29 unnamed=0
+ux03: NTC en-light LIB-01 action "Retry" MISSING (renamed); group "Interrupted" missing
+FAIL /workspace/work/ux03-neg/tests/ui/test_ui_ux03.c:301 i >= 0
+FAIL /workspace/work/ux03-neg/tests/ui/test_ui_ux03.c:302 find_focusable_named(sh, bb_t(sh, "status.interrupted")) < 0
+FAIL /workspace/work/ux03-neg/tests/ui/test_ui_ux03.c:303 find_focusable_named(sh, bb_t(sh, "status.not_implemented")) < 0
+FAIL /workspace/work/ux03-neg/tests/ui/test_ui_ux03.c:304 find(sh, CUI_A11Y_GROUP, bb_t(sh, "status.interrupted"), NULL) >= 0
+FAIL /workspace/work/ux03-neg/tests/ui/test_ui_ux03.c:305 find(sh, CUI_A11Y_GROUP, bb_t(sh, "status.not_implemented"), NULL) >= 0
+ux03: NTC en-light HOME-01 control renamed by a region notice: none
+FAIL /workspace/work/ux03-neg/tests/ui/test_ui_ux03.c:316 find(sh, CUI_A11Y_GROUP, bb_t(sh, "home.month_plan"), NULL) >= 0
+ux03: NAV fa-dark 1280x720 expanded          Packages  focus="بسته‌ها" row y=711.0..751.0 viewport y=62.0..615.3 window_h=720 OUT-OF-VIEW
+FAIL /workspace/work/ux03-neg/tests/ui/test_ui_ux03.c:118 in_view(sh, "Packages", cfg)
+ux03: NAV fa-dark 1280x720 expanded          Settings  focus="تنظیمات" row y=753.0..793.0 viewport y=62.0..615.3 window_h=720 OUT-OF-VIEW
+FAIL /workspace/work/ux03-neg/tests/ui/test_ui_ux03.c:121 in_view(sh, "Settings", cfg)
+ux03: NAV fa-dark 1280x720 expanded          Overview  focus="نمای کلی" row y=62.0..102.0 viewport y=62.0..615.3 window_h=720 IN-VIEW
+ux03: NAV fa-dark 1280x720 expanded          Settings  focus="تنظیمات" row y=753.0..793.0 viewport y=62.0..615.3 window_h=720 OUT-OF-VIEW
+FAIL /workspace/work/ux03-neg/tests/ui/test_ui_ux03.c:130 n > 0 && in_view(sh, "Settings", cfg)
+ux03: NAV fa-dark 1280x720 expanded          wheel-up  focus="تنظیمات" row y 753.0 -> 753.0 (must move down, not snap back)
+FAIL /workspace/work/ux03-neg/tests/ui/test_ui_ux03.c:141 r1.y > r0.y + 20.0f
+ux03: NAV fa-dark 1280x720 expanded          click     Calendar row y 272.0 -> 272.0
+ux03: NAV fa-dark 1280x720 collapsed-rail    Settings  focus="تنظیمات" row y=753.0..793.0 viewport y=62.0..656.0 window_h=720 OUT-OF-VIEW
+FAIL /workspace/work/ux03-neg/tests/ui/test_ui_ux03.c:183 in_view(sh, "Settings", cfg)
+ux03: NAV fa-dark 1280x720 DIR-03-rail       Packages  focus="بسته‌ها" row y=711.0..751.0 viewport y=62.0..656.0 window_h=720 OUT-OF-VIEW
+FAIL /workspace/work/ux03-neg/tests/ui/test_ui_ux03.c:197 in_view(sh, "Packages", cfg)
+ux03: NAV fa-dark 1280x720 DIR-03-rail       Settings  focus="تنظیمات" row y=753.0..793.0 viewport y=62.0..656.0 window_h=720 OUT-OF-VIEW
+FAIL /workspace/work/ux03-neg/tests/ui/test_ui_ux03.c:199 in_view(sh, "Settings", cfg)
+ux03: NAV fa-dark 1366x768 expanded          Packages  focus="بسته‌ها" row y=711.0..751.0 viewport y=62.0..663.3 window_h=768 OUT-OF-VIEW
+FAIL /workspace/work/ux03-neg/tests/ui/test_ui_ux03.c:209 in_view(sh, "Packages", cfg)
+ux03: NAV fa-dark 1366x768 expanded          Settings  focus="تنظیمات" row y=753.0..793.0 viewport y=62.0..663.3 window_h=768 OUT-OF-VIEW
+FAIL /workspace/work/ux03-neg/tests/ui/test_ui_ux03.c:211 in_view(sh, "Settings", cfg)
+ux03: NTC fa-dark SET-05 button "خروجی گزارش‌های پاک‌سازی‌شده" present; focusable named "به‌روزرسانی‌ای برای توضیح نیست": none; "در این نسخه ثبت نمی‌شود": none
+FAIL /workspace/work/ux03-neg/tests/ui/test_ui_ux03.c:280 find(sh, CUI_A11Y_GROUP, bb_t(sh, "upd.notes_title"), &rg) >= 0
+FAIL /workspace/work/ux03-neg/tests/ui/test_ui_ux03.c:281 rn.w > 0 && rg.w > 0 && rn.y >= rg.y && rn.y + rn.h <= rg.y + rg.h + 0.5f
+ux03: NTC fa-dark SET-05 focusable=29 unnamed=0
+ux03: NTC fa-dark LIB-01 action "تلاش دوباره" MISSING (renamed); group "متوقف شد" missing
+FAIL /workspace/work/ux03-neg/tests/ui/test_ui_ux03.c:301 i >= 0
+FAIL /workspace/work/ux03-neg/tests/ui/test_ui_ux03.c:302 find_focusable_named(sh, bb_t(sh, "status.interrupted")) < 0
+FAIL /workspace/work/ux03-neg/tests/ui/test_ui_ux03.c:303 find_focusable_named(sh, bb_t(sh, "status.not_implemented")) < 0
+FAIL /workspace/work/ux03-neg/tests/ui/test_ui_ux03.c:304 find(sh, CUI_A11Y_GROUP, bb_t(sh, "status.interrupted"), NULL) >= 0
+FAIL /workspace/work/ux03-neg/tests/ui/test_ui_ux03.c:305 find(sh, CUI_A11Y_GROUP, bb_t(sh, "status.not_implemented"), NULL) >= 0
+ux03: NTC fa-dark HOME-01 control renamed by a region notice: none
+FAIL /workspace/work/ux03-neg/tests/ui/test_ui_ux03.c:316 find(sh, CUI_A11Y_GROUP, bb_t(sh, "home.month_plan"), NULL) >= 0
+ux03: NTC fa probe control "Probe save" RENAMED; control named "Probe notice compact": YES (defect); own text element: yes
+FAIL /workspace/work/ux03-neg/tests/ui/test_ui_ux03.c:252 b >= 0
+FAIL /workspace/work/ux03-neg/tests/ui/test_ui_ux03.c:253 r < 0
+ux03: NTC fa probe control "Probe next" RENAMED; control named "Probe notice framed": YES (defect); own text element: yes
+FAIL /workspace/work/ux03-neg/tests/ui/test_ui_ux03.c:252 b >= 0
+FAIL /workspace/work/ux03-neg/tests/ui/test_ui_ux03.c:253 r < 0
+ux03: NTC fa probe control "Probe apply" keeps its name; control named "Probe notice action": YES (defect); own group element: NO
+FAIL /workspace/work/ux03-neg/tests/ui/test_ui_ux03.c:253 r < 0
+FAIL /workspace/work/ux03-neg/tests/ui/test_ui_ux03.c:254 own >= 0
+ux03: NTC fa probe control "Probe open" keeps its name; control named "Probe region notice": none; own text element: yes
+ux03: NTC fa probe control "Probe close" RENAMED; control named "Probe region two notice": YES (defect); own text element: yes
+FAIL /workspace/work/ux03-neg/tests/ui/test_ui_ux03.c:252 b >= 0
+FAIL /workspace/work/ux03-neg/tests/ui/test_ui_ux03.c:253 r < 0
+FAIL /workspace/work/ux03-neg/tests/ui/test_ui_ux03.c:256 find(sh, CUI_A11Y_BUTTON, "Probe retry", NULL) >= 0
+FAIL /workspace/work/ux03-neg/tests/ui/test_ui_ux03.c:257 find(sh, CUI_A11Y_GROUP, "Probe region", NULL) >= 0
+FAIL /workspace/work/ux03-neg/tests/ui/test_ui_ux03.c:258 find(sh, CUI_A11Y_GROUP, "Probe region two", NULL) >= 0
+ux03: NAV fa-light 1280x720 expanded         Packages  focus="بسته‌ها" row y=711.0..751.0 viewport y=62.0..615.3 window_h=720 OUT-OF-VIEW
+FAIL /workspace/work/ux03-neg/tests/ui/test_ui_ux03.c:118 in_view(sh, "Packages", cfg)
+ux03: NAV fa-light 1280x720 expanded         Settings  focus="تنظیمات" row y=753.0..793.0 viewport y=62.0..615.3 window_h=720 OUT-OF-VIEW
+FAIL /workspace/work/ux03-neg/tests/ui/test_ui_ux03.c:121 in_view(sh, "Settings", cfg)
+ux03: NAV fa-light 1280x720 expanded         Overview  focus="نمای کلی" row y=62.0..102.0 viewport y=62.0..615.3 window_h=720 IN-VIEW
+ux03: NAV fa-light 1280x720 expanded         Settings  focus="تنظیمات" row y=753.0..793.0 viewport y=62.0..615.3 window_h=720 OUT-OF-VIEW
+FAIL /workspace/work/ux03-neg/tests/ui/test_ui_ux03.c:130 n > 0 && in_view(sh, "Settings", cfg)
+ux03: NAV fa-light 1280x720 expanded         wheel-up  focus="تنظیمات" row y 753.0 -> 753.0 (must move down, not snap back)
+FAIL /workspace/work/ux03-neg/tests/ui/test_ui_ux03.c:141 r1.y > r0.y + 20.0f
+ux03: NAV fa-light 1280x720 expanded         click     Calendar row y 272.0 -> 272.0
+ux03: NAV fa-light 1280x720 collapsed-rail   Settings  focus="تنظیمات" row y=753.0..793.0 viewport y=62.0..656.0 window_h=720 OUT-OF-VIEW
+FAIL /workspace/work/ux03-neg/tests/ui/test_ui_ux03.c:183 in_view(sh, "Settings", cfg)
+ux03: NAV fa-light 1280x720 DIR-03-rail      Packages  focus="بسته‌ها" row y=711.0..751.0 viewport y=62.0..656.0 window_h=720 OUT-OF-VIEW
+FAIL /workspace/work/ux03-neg/tests/ui/test_ui_ux03.c:197 in_view(sh, "Packages", cfg)
+ux03: NAV fa-light 1280x720 DIR-03-rail      Settings  focus="تنظیمات" row y=753.0..793.0 viewport y=62.0..656.0 window_h=720 OUT-OF-VIEW
+FAIL /workspace/work/ux03-neg/tests/ui/test_ui_ux03.c:199 in_view(sh, "Settings", cfg)
+ux03: NAV fa-light 1366x768 expanded         Packages  focus="بسته‌ها" row y=711.0..751.0 viewport y=62.0..663.3 window_h=768 OUT-OF-VIEW
+FAIL /workspace/work/ux03-neg/tests/ui/test_ui_ux03.c:209 in_view(sh, "Packages", cfg)
+ux03: NAV fa-light 1366x768 expanded         Settings  focus="تنظیمات" row y=753.0..793.0 viewport y=62.0..663.3 window_h=768 OUT-OF-VIEW
+FAIL /workspace/work/ux03-neg/tests/ui/test_ui_ux03.c:211 in_view(sh, "Settings", cfg)
+ux03: NTC fa-light SET-05 button "خروجی گزارش‌های پاک‌سازی‌شده" present; focusable named "به‌روزرسانی‌ای برای توضیح نیست": none; "در این نسخه ثبت نمی‌شود": none
+FAIL /workspace/work/ux03-neg/tests/ui/test_ui_ux03.c:280 find(sh, CUI_A11Y_GROUP, bb_t(sh, "upd.notes_title"), &rg) >= 0
+FAIL /workspace/work/ux03-neg/tests/ui/test_ui_ux03.c:281 rn.w > 0 && rg.w > 0 && rn.y >= rg.y && rn.y + rn.h <= rg.y + rg.h + 0.5f
+ux03: NTC fa-light SET-05 focusable=29 unnamed=0
+ux03: NTC fa-light LIB-01 action "تلاش دوباره" MISSING (renamed); group "متوقف شد" missing
+FAIL /workspace/work/ux03-neg/tests/ui/test_ui_ux03.c:301 i >= 0
+FAIL /workspace/work/ux03-neg/tests/ui/test_ui_ux03.c:302 find_focusable_named(sh, bb_t(sh, "status.interrupted")) < 0
+FAIL /workspace/work/ux03-neg/tests/ui/test_ui_ux03.c:303 find_focusable_named(sh, bb_t(sh, "status.not_implemented")) < 0
+FAIL /workspace/work/ux03-neg/tests/ui/test_ui_ux03.c:304 find(sh, CUI_A11Y_GROUP, bb_t(sh, "status.interrupted"), NULL) >= 0
+FAIL /workspace/work/ux03-neg/tests/ui/test_ui_ux03.c:305 find(sh, CUI_A11Y_GROUP, bb_t(sh, "status.not_implemented"), NULL) >= 0
+ux03: NTC fa-light HOME-01 control renamed by a region notice: none
+FAIL /workspace/work/ux03-neg/tests/ui/test_ui_ux03.c:316 find(sh, CUI_A11Y_GROUP, bb_t(sh, "home.month_plan"), NULL) >= 0
+FAIL test_ui_ux03: 131 passed, 90 failed
+rc=1

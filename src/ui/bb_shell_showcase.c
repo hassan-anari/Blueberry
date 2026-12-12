@@ -44,6 +44,9 @@ static void kit_specimens(bb_shell *sh) {
                         .duration_ms = 3723000, .width = 200, .selected = true };
         bb_thumb t3 = { .kind = BB_THUMB_IMAGE, .aspect = BB_ASPECT_9_16, .title = "", .subtitle = meta, .duration_ms = -1,
                         .badge = bb_t(sh, "status.interrupted"), .badge_tone = BB_TONE_WARNING, .width = 200 };
+        /* BB-UX03 (L-2): the explicit uncropped 9:16 frame, letterboxed in the default tiles' frame height so the row stays even */
+        bb_thumb t4 = { .kind = BB_THUMB_SCENE, .aspect = BB_ASPECT_9_16, .title = "Shot 2 \xC2\xB7 9:16", .subtitle = meta, .duration_ms = 4000,
+                        .width = 200, .frame = BB_THUMB_FRAME_FULL_9_16, .frame_height = 184.0f * 1.2f };
         bb_template_tile_opts tp = { .name = "Karaoke Bold", .traits = traits, .ntraits = 2, .in_use = true, .width = 200 };
         char untitled[64];
         bb_display_name(sh->st->locale, BB_NAME_ASSET, t3.title, untitled, sizeof untitled);
@@ -51,6 +54,7 @@ static void kit_specimens(bb_shell *sh) {
         bb_thumb_tile(sh, "kit-t1", &t1);
         bb_thumb_tile(sh, "kit-t2", &t2);
         bb_thumb_tile(sh, "kit-t3", &t3);
+        bb_thumb_tile(sh, "kit-t4", &t4);
         bb_template_tile(sh, "kit-tpl", &tp);
     }
     bb_thumb_grid_end(sh);

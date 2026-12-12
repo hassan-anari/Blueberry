@@ -57,7 +57,7 @@ Engineering baseline handed over: runtime `runtime.semantic-ort` **1.32.0-bb.2**
 ## 7. Shared Resource Admission and Job Center
 | # | Item | Reuse | Missing |
 |---|---|---|---|
-| 7.1 | Admission | component-level admission (product requires explicit `min_available_mib` 2048 / `min_total_mib` 7168; `E_ARG` without it; `E_NOMEM` refusal) | routing through the **shared** Resource Admission of the integrated product (PR #31; delivered with BB-PRODUCT-INT05 — not present as a shared component in baseline `829e4509`); no parallel resource manager |
+| 7.1 | Admission | component-level admission (product requires explicit `min_available_mib` 2048 / `min_total_mib` 7168; `E_ARG` without it; `E_NOMEM` refusal) | routing through the **shared** Resource Admission of the integrated product (PR #31). **Corrected by BB-PRODUCT-INT05:** no shared Resource Admission exists in the combined product either; bounded scope RA-1..RA-5 in `docs/development/product/bb-product-int05/RESOURCE_ADMISSION_HANDOFF.md`; no parallel resource manager |
 | 7.2 | Jobs | `bbf_jobs` + OV-03 Job Center (BB-CORE-011), per-row cancel; component concurrency limit 2 (T16), cancel within 1 s (C2) | Semantic load/analysis as Job Center jobs with progress, cancel and refusal |
 
 ## 8. Bounded session retention and safe release

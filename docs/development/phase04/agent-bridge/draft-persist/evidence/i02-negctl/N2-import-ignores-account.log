@@ -1,0 +1,9 @@
+mutant N2-import-ignores-account: src/ui/agent/bb_agent.c
+--- removed ---
+    if (strcmp(acc, account_id)) { bj_free(d); return BBF_E_FORBIDDEN; }   /* another account's state: never restored */
+--- added ---
+    /* NEGCTL N2: the account named in the state is not checked */
+--- run (rc=1) ---
+test_agent_recovery: 481 checks, 2 failed
+/workspace/work/Blueberry/tests/ui/agent/test_agent_recovery.c:912: CHECK failed: p.import_rc == BBF_E_FORBIDDEN
+/workspace/work/Blueberry/tests/ui/agent/test_agent_recovery.c:913: CHECK failed: !exists(path)

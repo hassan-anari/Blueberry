@@ -1,3 +1,10 @@
+# PH04-AG-DRAFT-PERSIST-I02 (latest): READY-FOR-AGENT-PERSISTENCE-FINAL-DELTA-ACCEPTANCE
+
+Executable `4b9d0a03b53e940ddc8dc9f2864e36bbc7141b86` on `phase04/agent-draft-persistence` (Draft PR #129, forward-integrated
+promoted `3e6a2517`). Closes QA01 B-1 (single-writer recovery ownership: no merge, read once, no eviction), B-2 (a failed
+write-ahead POSTs nothing; persistent EN/FA recovery-unavailable state with Retry) and R-1 (InitOnceExecuteOnce DPAPI);
+permanent negative controls gated in CI. Record: `draft-persist/PERSIST.md` §I02. (I01 `5448cd34`: superseded.)
+
 # PH04-AB-INT02 (latest): READY-FOR-AGENT-PROMOTION
 
 Integration candidate **`0fc64ae553c135cdb354f970791a12f7d017fa24`** on `integration/ph04-agent-int02`.

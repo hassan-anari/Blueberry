@@ -8,6 +8,9 @@
  * (apps/foundation_lab.c @ e078bf7): only the CUI frame/headless-render pattern (sw renderer + viewport); no Lab
  * composition is reused as product UI. */
 #include "bb_shell_priv.h"
+#ifdef BB_ENG_SUBTITLE_STUDIO
+#include "bb_subtitle.h"
+#endif
 #ifdef BB_ENG_DIRECTOR_STUDIO
 #include "bb_director.h"
 #endif
@@ -504,6 +507,12 @@ static void topbar(bb_shell *sh) {
             if (ct[0]) title = ct;
             if (cs[0]) sub = cs;
         }
+#ifdef BB_ENG_MEDIA_WORKFLOW
+        else if (avail && bb_media_header(sh, loc->index, ct, sizeof ct, cs, sizeof cs)) {   /* PH06-MA-I02 MEDIA-01 subtitle, MEDIA-02 breadcrumb */
+            if (ct[0]) title = ct;
+            if (cs[0]) sub = cs;
+        }
+#endif
         if (avail && bb_calendar_header(sh, loc->index, cs, sizeof cs) && cs[0]) sub = cs;   /* PH03-W03-A */
     }
     cui_row(ui, .height = CUI_PX(74), .width = CUI_FILL, .pad_x = 22, .gap = 10, .align = CUI_ALIGN_CENTER, .id = "topbar") {
@@ -523,6 +532,9 @@ static void topbar(bb_shell *sh) {
             }
         } else bb_page_title(sh, title, sub);
         cui_spacer(ui);
+#ifdef BB_ENG_SUBTITLE_STUDIO
+        if (loc->index < BB_SCREEN_COUNT && sh->st->router.state[loc->index] == BBF_ROUTE_AVAILABLE && !strncmp(bb_router_id(loc->index), "SUB-0", 5)) bb_ss_header_actions(sh);   /* PH06-SS-I01 / I03 */
+#endif
         if (loc->index == bb_router_find_id("AGENT-01")) bb_agent_topbar_actions(sh);   /* Phase 04 (L-AGENT-UI) */
         if (loc->index == bb_router_find_id("HOME-01")) {
             if (cui_button(ui, bb_t(sh, "shell.ask_agent"), .variant = CUI_BUTTON_GHOST, .icon = CUI_ICON_SPARKLES, .shortcut = "Ctrl J"))
@@ -536,6 +548,10 @@ static void topbar(bb_shell *sh) {
         }
         if (loc->index < BB_SCREEN_COUNT && sh->st->router.state[loc->index] == BBF_ROUTE_AVAILABLE) {
             bb_content_header_actions(sh, loc->index);
+#ifdef BB_ENG_MEDIA_WORKFLOW
+            if (!strncmp(bb_router_id(loc->index), "MEDIA-0", 7))
+                bb_media_header_actions(sh, loc->index);   /* PH06-MA-I02: Import (MEDIA-01); Relink, Transcribe, Open in Subtitle Studio (MEDIA-02) */
+#endif
             bb_calendar_header_actions(sh, loc->index);
             bb_brand_header_actions(sh, loc->index);   /* PH03-W05-I01 BRAND-01: Agent review (unavailable), History, Edit */
         }
@@ -567,6 +583,9 @@ static void tab_rail(bb_shell *sh) {
     if (loc->index >= BB_SCREEN_COUNT) return;
     if (!strcmp(bb_gen_screens[loc->index].module, "Settings")) return;   /* settings use the vertical rail (SET-01) */
     if (!strcmp(bb_router_id(loc->index), "PLAN-04")) return;   /* PH03-W01 D-2: a detail page has no planning tab bar */
+#ifdef BB_ENG_SUBTITLE_STUDIO
+    if (!strncmp(bb_router_id(loc->index), "SUB-0", 5) && sh->st->router.state[loc->index] == BBF_ROUTE_AVAILABLE) return;   /* the Studio draws its own tab row (SUB-01..04 design) */
+#endif
     n = bb_router_tabs(loc->index, tabs, 16);
     if (n < 2) return;
     for (i = 0; i < n; i++) {
@@ -691,6 +710,12 @@ static void content(bb_shell *sh) {
             else if (sh->st->router.state[i] == BBF_ROUTE_AVAILABLE && !strcmp(bb_router_id(i), "AUTH-03")) bb_view_workspaces(sh);
             else if (sh->st->router.state[i] == BBF_ROUTE_AVAILABLE && !strcmp(bb_router_id(i), "PLAN-01")) bb_view_board(sh);
             else if (sh->st->router.state[i] == BBF_ROUTE_AVAILABLE && !strcmp(bb_router_id(i), "PLAN-04")) bb_view_content(sh);
+#ifdef BB_ENG_MEDIA_WORKFLOW
+            else if (sh->st->router.state[i] == BBF_ROUTE_AVAILABLE && !strncmp(bb_router_id(i), "MEDIA-0", 7)) bb_view_media(sh);   /* PH06-MA-I01 */
+#endif
+#ifdef BB_ENG_SUBTITLE_STUDIO
+            else if (sh->st->router.state[i] == BBF_ROUTE_AVAILABLE && !strncmp(bb_router_id(i), "SUB-0", 5)) bb_view_subtitles(sh);   /* PH06-SS-I01 */
+#endif
 #ifdef BB_ENG_DIRECTOR_STUDIO
             else if (sh->st->router.state[i] == BBF_ROUTE_AVAILABLE && !strcmp(bb_router_id(i), "DIR-03")) bb_view_director(sh);
 #endif
@@ -704,6 +729,9 @@ static void content(bb_shell *sh) {
             else bb_view_placeholder(sh, i);
         }
     }
+#ifdef BB_ENG_MEDIA_WORKFLOW
+    bb_media_content_after(sh);   /* PH06-MA-I05 Q2-B1: MEDIA-02 keyboard focus scrolled into the content viewport */
+#endif
 }
 
 static void shortcuts(bb_shell *sh) {
@@ -1334,6 +1362,9 @@ static void selftest_step(bb_shell *sh, cui_app *app, selftest_cap *c, int frame
     c->kphase = 0;
     c->ext[0] = 0;
     if (g_st_prepare) g_st_prepare(sh, c->shot, g_st_user);
+#ifdef BB_ENG_MEDIA_WORKFLOW
+    if (s->label && !strncmp(s->label, "MA-", 3)) bb_media_selftest_prepare(sh, s->label);   /* PH06-MA-I01 page state */
+#endif
 }
 
 /* returns 1 when the self-test is finished */
@@ -1363,6 +1394,16 @@ static int selftest_after(bb_shell *sh, cui_app *app, selftest_cap *c) {
         c->frame = 0;
         return c->shot >= SELFTEST_SHOTS;
     }
+#ifdef BB_ENG_MEDIA_WORKFLOW
+    /* keyboard traversal running: hold the capture. FINAL: the hold must leave c->frame > 0 - selftest_step prepares a
+     * shot only on its frame 0, and with the counter stuck at 0 it re-ran the MA-KEY prepare every frame and restarted
+     * the traversal (run 48672926040: "forward 0, backward 0, INCOMPLETE" every frame until the step's timeout) */
+    if (s->label && !strncmp(s->label, "MA-", 3) && bb_media_selftest_holding()) { if (!c->frame) c->frame = 1; return 0; }
+#endif
+#ifdef BB_ENG_SUBTITLE_STUDIO
+    /* PH06-SS-I01: a Studio frame is captured only after the engine answered (bounded: 60 s per shot) */
+    if (c->frame >= SELFTEST_SETTLE - 2 && bb_ss_pending() && c->frame < SELFTEST_SETTLE + 3600) { c->frame++; Sleep(16); return 0; }
+#endif
 #ifdef BB_ENG_DIRECTOR_STUDIO
     /* PH05-DS-I01: a Studio frame is captured only after the engine delivered it (bounded: 60 s per shot) */
     if (c->frame >= SELFTEST_SETTLE - 2 && bb_ds_pending() && c->frame < SELFTEST_SETTLE + 3600) { c->frame++; Sleep(16); return 0; }
@@ -1382,6 +1423,9 @@ static int selftest_after(bb_shell *sh, cui_app *app, selftest_cap *c) {
         snprintf(path, sizeof path, "%s/%s", c->dir, name);
         if (px && cui_app_screenshot(app, px, w, h) && cui_write_png(path, px, w, h, w * 4)) {
             c->saved++;
+#ifdef BB_ENG_MEDIA_WORKFLOW
+            if (s->label && !strncmp(s->label, "MA-", 3)) bb_media_selftest_captured(sh, c->dir, name, w, h);   /* same frame */
+#endif
             if (selftest_after_obs) selftest_after_obs(selftest_obs_user, c->shot, name, cui_app_ui(app), px, w, h);
             if (c->manifest)
                 fprintf(c->manifest, "%s\t%s\t%s\t%s\t%dx%d\t%dx%d\t%.2f\t%s\n", name, s->label ? s->label : s->route, s->light ? "light" : "dark",
@@ -1497,6 +1541,11 @@ int bb_shell_run(bb_shell *sh, bbf_error *err) {
     }
     sh->fonts_ok = 1;
     if (selftest) selftest_open(&cap);
+#ifdef BB_ENG_MEDIA_WORKFLOW
+    /* PH06-MA-I01 engineering evidence (BB_MA_SELFTEST=1 with BB_UI_SELFTEST=1): the Media workflow shot list, after the
+     * shell opened the last selected workspace through the product's own switch path (OD-6) */
+    if (selftest && getenv("BB_MA_SELFTEST") && !strcmp(getenv("BB_MA_SELFTEST"), "1")) bb_media_selftest_begin(sh);
+#endif
     shell_subclass(sh, app, selftest);
     snprintf(sh->title_set, sizeof sh->title_set, "%s", d.title);
     if (!selftest) read_os_settings(sh);   /* the self-test sets its own themes; it never followed the OS */
@@ -1504,6 +1553,14 @@ int bb_shell_run(bb_shell *sh, bbf_error *err) {
         if (sh->os_settings_dirty && !selftest) { sh->os_settings_dirty = 0; read_os_settings(sh); }
         sh->minimized = cui_app_window_state(app) == CUI_WINDOW_MINIMIZED;
         if (selftest) selftest_step(sh, app, &cap, frames_run);
+#ifdef BB_ENG_MEDIA_WORKFLOW
+        /* PH06-MA-I02-CONT: cui_app_frame() ended the previous frame and began this one; a key must be applied here,
+         * before the shell builds, or cui_end_frame clears it (CONT-A injected after win_frame, i.e. inside the frame) */
+        /* BB-PRODUCT-I01: st_shot(), not selftest_shots[]: with the built-in shot list selftest_shots is NULL and the
+         * direct index crashed the self-test (reproduced on 538d4db2 in the integrated configuration, run 48845508936) */
+        if (selftest && cap.dir[0] && cap.shot < SELFTEST_SHOTS && st_shot(cap.shot)->label && !strncmp(st_shot(cap.shot)->label, "MA-", 3))
+            bb_media_selftest_before_build(sh);
+#endif
         win_frame(cui_app_ui(app), sh);
         /* CR-003 §6 step 8: once, after the first frame that left nothing to redraw (the shell is usable and idle) */
         if (!selftest && !probe && !sh->first_idle_done && !cui_needs_redraw(cui_app_ui(app))) {
@@ -1560,6 +1617,13 @@ int bb_shell_run(bb_shell *sh, bbf_error *err) {
 
 void bb_shell_destroy(bb_shell *sh) {
     if (!sh) return;
+#ifdef BB_ENG_MEDIA_WORKFLOW
+    bb_media_view_quiesce(sh, 10000);   /* PH06-MA-I01: per-job cancel of every media job, bounded; nothing outlives the shell */
+#endif
+#ifdef BB_ENG_SUBTITLE_STUDIO
+    bb_ss_quiesce(5000);        /* PH06-SS-I01: no Studio job outlives the shell */
+    bb_ss_forget_textures();    /* the preview texture belongs to the CUI context destroyed below */
+#endif
 #ifdef BB_ENG_DIRECTOR_STUDIO
     bb_ds_quiesce(5000);        /* PH05-DS-I01: close the Studio session while the host still exists */
     bb_ds_forget_textures();    /* they belong to the CUI context destroyed below */

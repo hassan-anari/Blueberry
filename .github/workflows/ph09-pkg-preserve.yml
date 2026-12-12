@@ -6,13 +6,23 @@
 #  - director-preserve: T-3, preserve Director source artifacts that are within the renewal window (default 30 days;
 #    input all=true for a full renewal), then recover the bundle by id and re-verify every accepted package file.
 # Downloads only by ARTIFACT ID. No rebuild, no reissue, no signing, no Release, no external transfer, no model weights.
-# Runs on push to the CI-only branch ci/ph09-pkg-i02-harness (same commit as the PR head) or by workflow_dispatch.
+# Push runs (CI-only branch ci/ph09-pkg-i02-harness, tree = PR head) and default dispatches are DRILL-ONLY against the
+# committed pins (bundle.json files, semantic-fp32-evidence.json): nothing is re-uploaded. Preservation (a new artifact)
+# happens only on workflow_dispatch with preserve_fp32 / preserve_director = true (first preservation: run 48954964663).
 name: ph09-pkg-preserve
 on:
   push:
     branches: [ci/ph09-pkg-i02-harness]
   workflow_dispatch:
     inputs:
+      preserve_fp32:
+        description: "re-preserve the FP32 evidence artifact (renewal only)"
+        type: boolean
+        default: false
+      preserve_director:
+        description: "preserve Director sources inside the renewal window"
+        type: boolean
+        default: false
       within_days:
         description: "preserve Director sources expiring within this many days"
         default: "30"
@@ -79,6 +89,7 @@ jobs:
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
       - name: "D-EV: download 16437793813 by id, verify digest and contents (text only)"
+        if: inputs.preserve_fp32 == true
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -107,6 +118,7 @@ jobs:
             echo "No model weights, no binaries, no new inference claim. Not a release. harness=${{ github.sha }} run=${{ github.run_id }}"; } > stage/README.txt
           (cd stage && sha256sum semantic-model-fp32.artifact-16437793813.zip > SHA256SUMS.txt && cat SHA256SUMS.txt)
       - id: up
+        if: inputs.preserve_fp32 == true
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
         with:
           name: ph09-engineering-evidence-semantic-fp32-run48616018911
@@ -114,22 +126,30 @@ jobs:
           retention-days: 90
           if-no-files-found: error
           compression-level: 0
-      - name: "Recovery drill: preserved copy by artifact id -> outer digest (API) -> inner digest"
+      - name: "Recovery drill: pinned preserved FP32 evidence by artifact id -> outer digest -> inner digest -> contents"
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -eo pipefail
-          id=${{ steps.up.outputs.artifact-id }}
-          d=$(curl -sSf -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/${{ github.repository }}/actions/artifacts/$id" | python3 -c "import json,sys;a=json.load(sys.stdin);print(a['digest'].split(':')[1]);print('expires', a['expires_at'], file=sys.stderr)")
-          python3 tools/release/fetch_artifact_by_id.py --id $id --sha256 $d --dest rec \
-            --require semantic-model-fp32.artifact-16437793813.zip=a18d7f4c19fc1491d46ac3807051b582570107984e2d9b84d2646aca8c794a12
-          echo "PRESERVED fp32 evidence artifact $id sha256:$d"
+          eval "$(python3 -c "import json;p=json.load(open('packaging/distribution/recovery/semantic-fp32-evidence.json'));print(f\"ID={p['artifact_id']} SHA={p['artifact_sha256']} IN={p['inner_name']} ISHA={p['inner_sha256']}\")")"
+          python3 tools/release/fetch_artifact_by_id.py --id $ID --sha256 $SHA --dest rec --require $IN=$ISHA | tee drill_fp32.txt
+          mkdir -p rec/inner && (cd rec/inner && unzip -q ../$IN) && ls rec/inner | tee -a drill_fp32.txt
+          if find rec/inner -type f | grep -iE '\.(dll|exe|onnx|zip|bin|pt|safetensors|ort|tzf|gguf)$'; then echo "binary present"; exit 1; fi
+          echo "FP32 EVIDENCE RECOVERY OK: artifact $ID, inner $ISHA, text only" | tee -a drill_fp32.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: ph09-evidence-fp32-recovery-drill
+          path: drill_fp32.txt
+          retention-days: 90
+          if-no-files-found: warn
 
   director-preserve:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
       - name: "T-3: preserve Director sources inside the renewal window (download by id, verify, unchanged)"
+        if: inputs.preserve_director == true
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -138,7 +158,7 @@ jobs:
           if [ "${{ inputs.all }}" = "true" ]; then python3 $P preserve --out bundle --all; else python3 $P preserve --out bundle --within-days "${{ inputs.within_days || '30' }}"; fi
           ls -la bundle
       - id: up
-        if: hashFiles('bundle/EMPTY') == ''
+        if: inputs.preserve_director == true && hashFiles('bundle/EMPTY') == ''
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
         with:
           name: ph09-director-preservation-bundle
@@ -146,32 +166,23 @@ jobs:
           retention-days: 90
           if-no-files-found: error
           compression-level: 0
-      - name: "Recovery drill: bundle by artifact id -> recover_from_bundle.py (pin built from this run) -> every accepted file"
-        if: steps.up.outcome == 'success'
+      - name: "Recovery drill: pinned Director bundle by artifact id -> recover_from_bundle.py -> every accepted file"
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -eo pipefail
-          id=${{ steps.up.outputs.artifact-id }}
-          python3 - "$id" <<'PY'
-          import json, sys, urllib.request, os
-          aid = sys.argv[1]
-          req = urllib.request.Request(f"https://api.github.com/repos/{os.environ['GITHUB_REPOSITORY']}/actions/artifacts/{aid}",
-                                       headers={"Authorization": f"Bearer {os.environ['GH_TOKEN']}"})
-          a = json.load(urllib.request.urlopen(req))
-          inner = {}
-          for l in open("bundle/EXPECTED.txt"):
-              i, d, n, r = l.split()
-              inner[i] = {"name": n, "sha256": d, "origin": r}
-          pin = {"bundle_id": int(aid), "bundle_name": a["name"], "bundle_sha256": a["digest"].split(":")[1], "expires": a["expires_at"], "inner": inner}
-          json.dump(pin, open("director_pin.json", "w"), indent=1)
-          print(json.dumps(pin, indent=1))
-          PY
-          args=""; while read -r i d n r; do args="$args --artifact $i=rec/$i"; done < bundle/EXPECTED.txt
-          python3 integrations/media_asr/recovery/recover_from_bundle.py --pin director_pin.json --cache /tmp/db.zip $args | tee drill.txt
-          cd /tmp && rm -rf dz && mkdir dz && cd dz && unzip -q /tmp/db.zip
-          while read -r i d n r; do python3 $GITHUB_WORKSPACE/packaging/distribution/recovery/director/preserve_director.py verify-zip $i ${i}_${n}.zip | tee -a $GITHUB_WORKSPACE/drill.txt; done < EXPECTED.txt
-          cp $GITHUB_WORKSPACE/director_pin.json $GITHUB_WORKSPACE/drill_pin.json
+          PIN=packaging/distribution/recovery/director/bundle.json
+          args=$(python3 -c "import json;print(' '.join(f'--artifact {i}=rec/{i}' for i in json.load(open('$PIN'))['inner']))")
+          python3 integrations/media_asr/recovery/recover_from_bundle.py --pin $PIN --cache /tmp/db.zip $args | tee drill.txt
+          rm -rf /tmp/dz && mkdir /tmp/dz && (cd /tmp/dz && unzip -q /tmp/db.zip)
+          python3 -c "import json;[print(i, v['name']) for i, v in json.load(open('$PIN'))['inner'].items()]" | while read -r i n; do
+            python3 packaging/distribution/recovery/director/preserve_director.py verify-zip $i /tmp/dz/${i}_${n}.zip | tee -a drill.txt; done
+          cp $PIN drill_pin.json
+          cp /tmp/db.zip /tmp/t.zip; printf 'X' | dd of=/tmp/t.zip bs=1 seek=1000 conv=notrunc status=none
+          if python3 integrations/media_asr/recovery/recover_from_bundle.py --pin $PIN --cache /tmp/t.zip; then echo "tampered bundle accepted"; exit 1; fi
+          echo "tampered Director bundle REFUSED" | tee -a drill.txt
+          echo "DIRECTOR RECOVERY DRILL PASS" | tee -a drill.txt
+
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
         if: always()
         with:

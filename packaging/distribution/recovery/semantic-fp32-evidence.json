@@ -1,0 +1,11 @@
+{
+  "note": "PH09-PKG-I02 D-EV: preserved ENGINEERING EVIDENCE (text/JSON only) of the only real Windows FP32 inference measurement (#105). The inner zip is the byte-identical original artifact. No model weights, no binaries, no new inference claim. Recover: tools/release/fetch_artifact_by_id.py --id <artifact_id> --sha256 <artifact_sha256> --dest D --require <inner_name>=<inner_sha256>. Interim Actions retention only: renew (ph09-pkg-preserve.yml, preserve_fp32=true) by 14 days before expires, or archive (#98).",
+  "artifact_id": 16608995959,
+  "artifact_name": "ph09-engineering-evidence-semantic-fp32-run48616018911",
+  "artifact_sha256": "b2a4869faa207381f5a765a99561974b26a688186049211c101cc01fe8354b65",
+  "expires": "Fri 2027-03-12 12:26 PM (UTC+03:30)",
+  "produced_by": "ph09-pkg-preserve run 48954964663 (ci/ph09-pkg-i02-harness @ 1959da17, tree = PR head 1742bb7a)",
+  "inner_name": "semantic-model-fp32.artifact-16437793813.zip",
+  "inner_sha256": "a18d7f4c19fc1491d46ac3807051b582570107984e2d9b84d2646aca8c794a12",
+  "origin": "artifact 16437793813 'semantic-model-fp32', run 48616018911, source 2242120ebc30926eb871b18b511ed97cd65a0ed0, expires 2027-01-09 22:05 +0330; 24 files, inner SHA256SUMS 23/23"
+}

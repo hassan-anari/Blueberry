@@ -65,7 +65,10 @@ env:
   # designated as the producer source, never before the authorization exists.
   ISSUANCE_AUTHORIZATION: "https://github.com/hassan-anari/Blueberry/issues/79#issuecomment-7616874958"
   RT_VERSION: "0.7.0"           # accepted GPU runtime, reused bytes (QA01 FINAL-DIRECTOR-GPU-TARGETED-VERDICT)
-  RT_RUN_ID: "48598081727"      # F4 run that produced the accepted runtime (artifact director-gpu-packages)
+  RT_RUN_ID: "48598081727"      # F4 run that produced the accepted runtime (artifact director-gpu-packages 16429669848, expires 2027-01-09): HISTORICAL EVIDENCE ONLY, no longer downloaded (PH09-PKG-I02 T-1)
+  RT_KIT_ARTIFACT_ID: "16514311812"   # T-1: verified copy of the accepted 0.7.0 bytes inside director-combined-kit (run 48769611455), recovered BY ARTIFACT ID
+  RT_KIT_ARTIFACT_SHA256: e2229682b11843ab56effa66e3c2b58c12afcc61e83ce0b72d660dd19494e614
+  RT_DOUBLES_PIN: packaging/distribution/recovery/director/bundle.json   # T-1/T-3: 0.7.1-test.1 refusal identity + fake doubles from the preserved 16429669848
   RT_MANIFEST_SHA256: f6de234c45c902b5e53f589a6cb65fdbafe2d39c38b3c6069f10503671af82db
   RT_SUMS: "12d4c0a49ff901261af81dd147184a7d7acba899aedb1c57682bf24b51a6e10b bb.director.gpu.r3d-0.7.0.zip;f6de234c45c902b5e53f589a6cb65fdbafe2d39c38b3c6069f10503671af82db bb.director.gpu.r3d-0.7.0.manifest.json;7902e4b8e04aca0c6c73015a00bc1192b1613cbae9712e007204e0fe225b44f8 bb.director.gpu.r3d-0.7.0.manifest.json.sig"
   FAKE_SUMS: "d1afecf7690d61d0083810bed1cf1ecc3733543a7453a903c6043769d770b210 bb.director.gpu.r3d-0.7.0.zip;ad143b99cc3e72853aa5d9c820aa39580a20d3ae87e75c6798d958d22bc54780 bb.director.gpu.r3d-0.7.0.manifest.json"
@@ -246,13 +249,27 @@ jobs:
           ./buildt/dir_describe.exe evidence/engine_test.manifest.json
           python tools/director/package.py --engine-dll buildt/bb_director.dll --engine-manifest evidence/engine_test.manifest.json --packs engines/director/packs --version $TEST_VERSION --out dist/test \
             --source-sha $BB_SHA --packs-source-sha $PACK_SOURCE_SHA --task "$DIR_TASK TEST IDENTITY (not for use)" | tee -a evidence/packages.txt
-      - name: Reuse the accepted GPU runtime bytes (F4 run, never rebuilt)
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
-        with:
-          name: director-gpu-packages
-          path: rtsrc
-          run-id: ${{ env.RT_RUN_ID }}
-          github-token: ${{ github.token }}
+      - name: Recover the accepted GPU runtime 0.7.0 bytes by artifact id (T-1; kit 16514311812, never rebuilt) + test doubles from the Director bundle
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force evidence | Out-Null
+          $req = @(); foreach ($e in ($env:RT_SUMS -split ';')) { $p = $e -split ' '; $req += '--require'; $req += "$($p[1])=$($p[0])" }
+          python tools/release/fetch_artifact_by_id.py --id $env:RT_KIT_ARTIFACT_ID --sha256 $env:RT_KIT_ARTIFACT_SHA256 --dest rtkit @req `
+            --only bb.director.gpu.r3d-0.7.0.zip --only bb.director.gpu.r3d-0.7.0.manifest.json --only bb.director.gpu.r3d-0.7.0.manifest.json.sig --record evidence/rt_recovery.txt
+          if ($LASTEXITCODE -ne 0) { throw "GPU runtime 0.7.0 recovery by artifact id failed" }
+          python integrations/media_asr/recovery/recover_from_bundle.py --pin $env:RT_DOUBLES_PIN --cache rt_hist.zip --artifact 16429669848=rtsrc --record evidence/rt_recovery.txt
+          if ($LASTEXITCODE -ne 0) { throw "test-double recovery from the Director bundle failed" }
+          foreach ($f in 'zip', 'manifest.json', 'manifest.json.sig') {
+            $a = (Get-FileHash "rtkit/bb.director.gpu.r3d-0.7.0.$f" -Algorithm SHA256).Hash.ToLower()
+            $b = (Get-FileHash "rtsrc/gpu/bb.director.gpu.r3d-0.7.0.$f" -Algorithm SHA256).Hash.ToLower()
+            "0.7.0.$f kit=$a historical=$b" | Tee-Object -FilePath evidence/rt_recovery.txt -Append
+            if ($a -ne $b) { throw "kit and historical 0.7.0 bytes differ ($f)" }
+            Copy-Item -Force "rtkit/bb.director.gpu.r3d-0.7.0.$f" "rtsrc/gpu/"
+          }
+          "T-1 RUNTIME SOURCE: kit artifact $env:RT_KIT_ARTIFACT_ID (by id); RT_RUN_ID $env:RT_RUN_ID not downloaded" | Tee-Object -FilePath evidence/rt_recovery.txt -Append
       - name: Verify runtime 0.7.0 (12d4c0a4) + test doubles, stage dist/rt (runtime + its 0.7.1-test.1 refusal identity) and dist/fake
         id: t_rt
         continue-on-error: true

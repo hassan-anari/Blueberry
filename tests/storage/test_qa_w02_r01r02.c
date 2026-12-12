@@ -206,7 +206,9 @@ static void test_qa(stg_env *v) {
 int main(int argc, char **argv) {
     stg_env v;
     (void)argc; (void)argv;
-    bb_stg_test_set_target_schema(0);
+    /* PH04-DISC-I01: this suite pins workspace schema 9 (the W02 revision-provenance step it was written for), exactly as
+     * it ran before the candidate research step 10 existed; step 10 has test_storage_research */
+    bb_stg_test_set_target_schema(9);
     stg_env_init(&v, "qa w02 r01r02");
     test_qa(&v);
     stg_rmtree(v.root);

@@ -586,6 +586,35 @@ char *bb_pub_recovery_json(const bb_content_service *s, bbf_error *err) {
     if (scope_of(s, &sc, err)) return NULL;
     return bb_stg_pub_recovery_json((bbf_store *)s->store, &sc, err);
 }
+int bb_pub_unresolved_of(const bb_content_service *s, const char *content_id, bb_pub_unresolved *out, int cap, bbf_error *err) {
+    bbf_scope sc;
+    char *j;
+    cJSON *a, *e;
+    int n = 0;
+    if (scope_of(s, &sc, err)) return -1;
+    if (!(j = bb_stg_pub_unresolved_json((bbf_store *)s->store, &sc, err))) return -1;
+    a = cJSON_Parse(j);
+    bbf_free(j);
+    if (!cJSON_IsArray(a)) { cJSON_Delete(a); bbf_err(err, BBF_E_FORMAT, "ui", "unresolved list"); return -1; }
+    cJSON_ArrayForEach(e, a) {
+        const char *cid = jstr(e, "content_id"), *id = jstr(e, "asset_id");
+        if (!id || (content_id && (!cid || strcmp(cid, content_id)))) continue;
+        if (out && n < cap) {
+            cpy(out[n].asset_id, sizeof out[n].asset_id, id);
+            cpy(out[n].name, sizeof out[n].name, jstr(e, "display_name") ? jstr(e, "display_name") : id);
+        }
+        n++;
+    }
+    cJSON_Delete(a);
+    return n;
+}
+int bb_pub_asset_resolve(const bb_content_service *s, const char *asset_id, int choice, bbf_error *err) {
+    bbf_scope sc;
+    int rc;
+    if ((rc = scope_of(s, &sc, err))) return rc;
+    return bb_stg_pub_resolve_asset((bbf_store *)s->store, &sc, asset_id,
+                                    choice == BB_PUB_RESOLVE_LOCAL ? BB_STG_PUB_RESOLVE_LOCAL : choice == BB_PUB_RESOLVE_SHARED ? BB_STG_PUB_RESOLVE_SHARED : 0, err);
+}
 char *bb_pub_doc_list_json(const bb_content_service *s, bbf_error *err) {
     bbf_scope sc;
     if (scope_of(s, &sc, err)) return NULL;

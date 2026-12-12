@@ -27,6 +27,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#define BB_PUB_UNRES_MAX 8   /* INT02: unresolved legacy exports listed per content (more are counted; resolve, then reload) */
 #define PUB_AUTOSAVE_S 1.5   /* seconds of quiet after a change before the unsaved edit is autosaved */
 
 typedef struct pub_view {
@@ -46,6 +47,8 @@ typedef struct pub_view {
     bb_pub_draft_ref *dups;          /* QA-M1: the live drafts when there is more than one (INT01: all of them, owned) */
     int ndups;
     int rec_rc, rec_examined;        /* INT01 C: last bounded recovery scan of this workspace/brand */
+    bb_pub_unresolved unres[BB_PUB_UNRES_MAX];   /* INT02: attached exports whose ownership waits for the user's choice */
+    int nunres, unres_total, unres_rc;
     bb_hist_row hist[BB_HIST_MAX];
     int nhist, hist_total, hist_rc;
     /* editor: ed is what the user sees; base_f the draft head it started from (edit_rev 0: no draft yet) */
@@ -127,6 +130,8 @@ static const char *err_key(int code, const char *message) {
     if (message && strstr(message, "publication_content_deleted")) return "pub.ro.deleted";
     if (message && (strstr(message, "publication_content_missing") || strstr(message, "publication_content_scope"))) return "pub.err.not_found";
     if (message && strstr(message, "publication_asset_binding")) return "pub.err.binding";
+    /* PH07-PUB-INT02 legacy ownership */
+    if (message && (strstr(message, "publication_asset_possibly_sent") || strstr(message, "publication_asset_resolved"))) return "pub.unres.refused";
     switch (code) {
     case BBF_E_CONFLICT: return "pub.err.stale";
     case BBF_E_STATE: return "pub.err.state";
@@ -211,6 +216,12 @@ static void load(bb_shell *sh, const bb_content_service *s, const char *id, int 
         v->assets_rc = n < 0 ? BBF_E_FORMAT : BBF_OK;
         v->nassets = n < 0 ? 0 : n;
     }
+    /* INT02: exports a draft uses whose ownership storage cannot establish (listed for the user's explicit choice) */
+    memset(&e, 0, sizeof e);
+    v->unres_total = bb_pub_unresolved_of(s, id, v->unres, BB_PUB_UNRES_MAX, &e);
+    v->unres_rc = v->unres_total < 0 ? (e.code ? e.code : BBF_E_IO) : BBF_OK;
+    v->nunres = v->unres_total < 0 ? 0 : v->unres_total < BB_PUB_UNRES_MAX ? v->unres_total : BB_PUB_UNRES_MAX;
+    if (v->unres_total < 0) v->unres_total = 0;
     /* the draft */
     memset(&e, 0, sizeof e);
     if (!(j = bb_pub_doc_list_json(s, &e))) v->draft_rc = e.code ? e.code : BBF_E_IO;
@@ -383,6 +394,27 @@ static int keep_draft(bb_shell *sh, const bb_content_service *s, int idx) {
     snprintf(v->msg, sizeof v->msg, "%s", bb_t(sh, "pub.dup.resolved"));
     v->save_rc = BBF_OK;
     return BBF_OK;
+}
+
+/* PH07-PUB-INT02: the user's explicit choice for an export whose ownership storage cannot establish (nothing deleted) */
+static int resolve_export(bb_shell *sh, const bb_content_service *s, int idx, int choice) {
+    pub_view *v = PV();
+    bbf_error e;
+    int rc;
+    memset(&e, 0, sizeof e);
+    if (idx < 0 || idx >= v->nunres) return BBF_E_ARG;
+    rc = bb_pub_asset_resolve(s, v->unres[idx].asset_id, choice, &e);
+    if (rc != BBF_OK) {
+        v->save_rc = rc;
+        v->refusals++;
+        say(sh, "pub.unres.refused", &e, v->msg, sizeof v->msg);
+    } else {
+        snprintf(v->msg, sizeof v->msg, "%s", bb_t(sh, choice == BB_PUB_RESOLVE_LOCAL ? "pub.unres.done_local" : "pub.unres.done_shared"));
+        v->save_rc = BBF_OK;
+    }
+    v->l_loaded = 0;
+    load(sh, s, v->id, 1);
+    return rc;
 }
 
 static void autosave_tick(bb_shell *sh, const bb_content_service *s) {
@@ -981,6 +1013,29 @@ static void banners(bb_shell *sh, const bb_content_service *s, pub_view *v) {
         }
         bb_panel_end(sh);
     }
+    if (v->nunres > 0) {   /* INT02: explicit resolution of legacy exports; nothing is adopted or sent for the user */
+        int i;
+        bb_panel_begin_id(sh, "pub-unres", NULL, "shield");
+        cui_text(ui, bb_t(sh, "pub.unres.title"), .font = sh->f_semibold, .size = 14, .color = bb_c(sh, BB_ROLE_TEXT));
+        cui_text(ui, bb_t(sh, "pub.unres.body"), .size = 12.5f, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY), .width = CUI_FILL);
+        for (i = 0; i < v->nunres; i++) {
+            char rid[32], nm[120];
+            snprintf(rid, sizeof rid, "pub-unres-%d", i);
+            cui_row(ui, .width = CUI_FILL, .gap = 10, .align = CUI_ALIGN_CENTER, .id = rid) {
+                cui_push_id_int(ui, i);
+                bb_fit_text(ui, sh->f_regular, 13, v->unres[i].name, 260, nm, sizeof nm);
+                cui_text(ui, nm, .size = 13, .color = bb_c(sh, BB_ROLE_TEXT), .direction = CUI_DIRECTION_AUTO, .width = CUI_FILL);
+                if (cui_button(ui, bb_t(sh, "pub.unres.local"), .variant = CUI_BUTTON_OUTLINE, .size = CUI_SIZE_SM))
+                    resolve_export(sh, s, i, BB_PUB_RESOLVE_LOCAL);
+                bb_a11y(sh, 0, CUI_A11Y_BUTTON, bb_t(sh, "pub.unres.local"), v->unres[i].name, 0u);
+                if (cui_button(ui, bb_t(sh, "pub.unres.shared"), .variant = CUI_BUTTON_GHOST, .size = CUI_SIZE_SM))
+                    resolve_export(sh, s, i, BB_PUB_RESOLVE_SHARED);
+                bb_a11y(sh, 0, CUI_A11Y_BUTTON, bb_t(sh, "pub.unres.shared"), v->unres[i].name, 0u);
+                cui_pop_id(ui);
+            }
+        }
+        bb_panel_end(sh);
+    }
     if (v->want_rev > 0 && !strcmp(v->want_id, v->id) && v->want_rev != v->item.rev) {
         fill(sh, bb_t(sh, "pub.rev_moved"), v->want_rev, v->item.rev, line, sizeof line);
         bb_status_line(sh, "triangle-alert", BB_ROLE_WARNING, line);
@@ -1329,6 +1384,8 @@ unsigned bb_publish_count(int which) {
     }
 }
 int bb_publish_dup_count(void) { return PV()->ndups; }
+int bb_publish_unresolved_count(void) { return PV()->unres_total; }
+int bb_publish_resolve_export(bb_shell *sh, int idx, int choice) { return resolve_export(sh, bb_content_svc(), idx, choice); }
 int bb_publish_recovery_examined(void) { return PV()->rec_rc == BBF_OK ? PV()->rec_examined : -1; }
 int bb_publish_keep_draft(bb_shell *sh, int idx) { return keep_draft(sh, bb_content_svc(), idx); }
 int bb_publish_asset_state(const char *asset_id) { bb_pub_asset *a = asset_by_id(PV(), asset_id); return a ? a->av : -1; }

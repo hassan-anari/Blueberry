@@ -160,6 +160,8 @@ int bbsem_install_remove(bbf_pkgmgr *pm, bbsem_act *act, const bbsem_install_pin
     memset(&e, 0, sizeof e);
     rc = bbf_pkg_remove(pm, p->runtime_id, p->runtime_version, 0, NULL, 0, &e);
     if (act) bbsem_act_refresh(act);
+    if (rc == BBF_E_BUSY)   /* runtime manifest unload_policy "process": the library stays mapped for this process */
+        return fail(err, cap, rc, "the model was removed; the runtime library stays loaded until Blueberry restarts (process-lifetime runtime), remove again after a restart to finish (%s)", e.message);
     if (rc != BBF_OK && rc != BBF_E_NOT_FOUND) return fail(err, cap, rc, "runtime package not removed: %s", e.message);
     return BBF_OK;
 }

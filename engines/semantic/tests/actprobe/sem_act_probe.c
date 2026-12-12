@@ -316,7 +316,7 @@ typedef struct { int n; double last; int cancel_at; volatile int cflag; } prog;
 static void pr_cb(void *u, double f, const char *s) { prog *p = (prog *)u; (void)s; p->n++; p->last = f; if (p->cancel_at && p->n >= p->cancel_at) p->cflag = 1; }
 static int plugin_mapped(const char *base) { return bbf_dl_is_loaded(base); }
 
-static int lifecycle(host_be *b, const char *rt_id, const char *plugin_base, const char *pfx, int expect_model_ok) {
+static int lifecycle(host_be *b, const char *rt_id, const char *plugin_base, const char *pfx, int expect_model_ok, int rt_process) {
     bbsem_act *a; bbsem_act_stats s; char err[400], msg[700], id[16]; int r = 0;
     /* launch 1 and "workspace restore" (launch 2): opt-in persisted, packages installed */
     snprintf(g_set_val, sizeof g_set_val, "1");
@@ -346,8 +346,14 @@ static int lifecycle(host_be *b, const char *rt_id, const char *plugin_base, con
     }
     bbsem_act_tick(a);
     snprintf(id, sizeof id, "%s4", pfx);
-    rec(id, "after the work (retention 0): session released, runtime lease released, hosting module given back",
-        !bbf_host_is_loaded(g_h, b->mod) && bbf_pkg_lease_count(g_pm, rt_id) == 0 && !s.session_loaded, "module loaded %d, leases %d", bbf_host_is_loaded(g_h, b->mod), bbf_pkg_lease_count(g_pm, rt_id));
+    if (!rt_process)
+        rec(id, "after the work (retention 0): session released, runtime lease released, hosting module given back",
+            !bbf_host_is_loaded(g_h, b->mod) && bbf_pkg_lease_count(g_pm, rt_id) == 0 && bbf_pkg_lease_count(g_pm, b->pins.model_id) == 0 && !s.session_loaded,
+            "module loaded %d, runtime leases %d, model leases %d", bbf_host_is_loaded(g_h, b->mod), bbf_pkg_lease_count(g_pm, rt_id), bbf_pkg_lease_count(g_pm, b->pins.model_id));
+    else
+        rec(id, "after the work (retention 0): model session and model lease released, hosting module given back; the runtime library stays leased for the process lifetime (its manifest's unload_policy \"process\", PR #31: released session vs retained runtime DLL)",
+            !bbf_host_is_loaded(g_h, b->mod) && bbf_pkg_lease_count(g_pm, b->pins.model_id) == 0 && bbf_pkg_lease_count(g_pm, rt_id) == 1 && !s.session_loaded,
+            "module loaded %d, model leases %d, runtime leases %d (process-lifetime)", bbf_host_is_loaded(g_h, b->mod), bbf_pkg_lease_count(g_pm, b->pins.model_id), bbf_pkg_lease_count(g_pm, rt_id));
     return 0;
     (void)a;
 }
@@ -389,14 +395,14 @@ static int run_host(void) {
     rec("H04", "cancel during installation: BBF_CANCELLED and the runtime this run added is removed again (no half install)",
         r == BBF_CANCELLED && active("bb.semantic.rt.fake") == 0 && active("bb.semantic.model.fake") == 0,
         "%s after %d progress reports", bbf_status_name(r), pg.n);
-    memset(&pg, 0, sizeof pg); pr.user = &pg; pr.cancel = &pg.cflag;
+    memset(&pg, 0, sizeof pg); pr.user = &pg; pr.cancel = &pg.cflag; err[0] = 0;
     r = bbsem_install_run(g_pm, g_root, g_user, &pins, &pl, &pr, err, sizeof err);
     rec("H05", "user-initiated installation through the real package manager (signature, archive, every file verified by it), progress to 100%",
         r == BBF_OK && bbsem_install_status(g_pm, &pins, NULL, 0) == 1 && pg.last >= 0.999, "%s, %d progress reports, last %.3f %s", bbf_status_name(r), pg.n, pg.last, err);
     if (new_host(MOD)) { rec("H06h", "host", 0, "no host"); return 1; }
     memset(&hb, 0, sizeof hb); hb.mod = MOD; hb.pins = pins;
     snprintf(hb.load_cmd, sizeof hb.load_cmd, "load bb.semantic.model.fake 1.0.0 %s bb.semantic.rt.fake bbss_fake" SFX " bbss_fake" SFX " 1", m_model);
-    lifecycle(&hb, "bb.semantic.rt.fake", "bbss_fake" SFX, "H1", 1);
+    lifecycle(&hb, "bb.semantic.rt.fake", "bbss_fake" SFX, "H1", 1, 0);
     /* removal guarded while in use, then removed through the package manager */
     a = mk_host(&hb, 0);
     { int rr = bbsem_install_remove(g_pm, a, &pins, err, sizeof err);
@@ -453,11 +459,16 @@ static int run_real(const char *dist) {
     if (new_host(MOD)) return 1;
     memset(&hb, 0, sizeof hb); hb.mod = MOD; hb.pins = pins;
     snprintf(hb.load_cmd, sizeof hb.load_cmd, "load bb.semantic.model.fake 1.0.0 %s runtime.semantic-ort bbss_ort.dll bb_onnxruntime_mt.dll 1", m_model);
-    lifecycle(&hb, "runtime.semantic-ort", "bb_onnxruntime_mt.dll", "R1", 0);
+    lifecycle(&hb, "runtime.semantic-ort", "bb_onnxruntime_mt.dll", "R1", 0, 1);
     {   bbsem_act *a = mk_host(&hb, 0); int rr = bbsem_install_remove(g_pm, a, &pins, err, sizeof err);
-        rec("R20", "safe removal of the engineering runtime and the fake model", rr == BBF_OK && bbsem_act_get_state(a, NULL, 0) == BBSEM_ACT_NOT_INSTALLED, "%s %s", bbf_status_name(rr), err);
+        rec("R20", "removal while the process still holds the process-lifetime runtime: the model is removed, the runtime removal is refused truthfully (finish after restart); state Not Installed",
+            rr == BBF_E_BUSY && !active(pins.model_id) && active(pins.runtime_id) && strstr(err, "restart") && bbsem_act_get_state(a, NULL, 0) == BBSEM_ACT_NOT_INSTALLED, "%s %s", bbf_status_name(rr), err);
         bbsem_act_free(a); }
-    bbf_host_free(g_h); bbf_jobs_free(g_js); bbf_pkg_close(g_pm);
+    bbf_host_free(g_h); g_h = NULL;   /* "restart": the host releases the process-lifetime runtime lease */
+    {   int rr = bbsem_install_remove(g_pm, NULL, &pins, err, sizeof err);
+        rec("R21", "after the restart the runtime package is removed through the package manager (nothing left installed or leased)",
+            rr == BBF_OK && !active(pins.runtime_id) && bbf_pkg_lease_count(g_pm, pins.runtime_id) == 0, "%s %s", bbf_status_name(rr), err); }
+    bbf_jobs_free(g_js); bbf_pkg_close(g_pm);
     printf("sem_act_probe real: %d PASS, %d FAIL\n", g_pass, g_fail);
     return g_fail ? 1 : 0;
 }

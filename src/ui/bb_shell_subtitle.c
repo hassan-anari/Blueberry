@@ -252,6 +252,10 @@ static void packages_panel(bb_shell *sh, const bb_ss *d) {
         bb_details_end(sh);
     }
     card_end(sh);
+}
+/* PH06-SEM-ACT01: the optional module card, below the import card so that neither the packages nor the import card
+ * move; its controls stay collapsed until the user opens them (bb_semopt_card) */
+static void optional_panel(bb_shell *sh) {
     card_begin(sh, "ss-optional", 16);
     section_title(sh, bb_t(sh, "ss.optional"));
     bb_semopt_card(sh);
@@ -353,6 +357,7 @@ static void projects_tab(bb_shell *sh, const bb_ss *d) {
         cui_column(sh->ui, .gap = 12, .width = stack ? CUI_FILL : CUI_PX(340)) {
             packages_panel(sh, d);
             import_panel(sh, d);
+            optional_panel(sh);
         }
     }
 }

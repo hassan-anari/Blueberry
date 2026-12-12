@@ -29,7 +29,7 @@ static struct {
     char folder[1024]; int plan_rc; bbsem_install_plan plan; char plan_msg[600];
     bbf_job *ij; inst_job *ia; int inst_rc; char inst_msg[600];
     int remove_rc; char remove_msg[600];
-    bool opt;
+    bool opt, open;
 } S;
 
 /* ---- controller wiring */
@@ -130,6 +130,8 @@ void bb_semopt_card(bb_shell *sh) {
         cui_badge(sh->ui, bb_t(sh, S.act ? bbsem_act_state_key(st) : "sem.state.error"), .tone = tone_of(st));
         bb_a11y(sh, 0, CUI_A11Y_TEXT, bb_t(sh, "ss.model_title"), bb_semopt_state_token(), 0);
     }
+    if ((st == BBSEM_ACT_ERROR || st == BBSEM_ACT_INSUFFICIENT_RESOURCES) && detail[0]) S.open = true;   /* a refusal is shown, not hidden */
+    if (!bb_details_begin(sh, "sem-details", &S.open)) return;   /* collapsed by default: one state row */
     cui_text(sh->ui, bb_t(sh, "sem.disclosure"), .size = 12, .color = bb_c(sh, BB_ROLE_TEXT_MUTED), .width = CUI_FILL);
     if (S.act) {
         bool before = S.opt;
@@ -180,6 +182,7 @@ void bb_semopt_card(bb_shell *sh) {
         if (S.remove_rc && S.remove_rc != BBF_OK) cui_alert(sh->ui, bb_t(sh, "sem.remove_failed"), .description = S.remove_msg, .tone = CUI_TONE_WARNING, .icon = CUI_ICON_CIRCLE_ALERT);
     }
     small(sh, bb_t(sh, "sem.rules_default"));
+    bb_details_end(sh);
 }
 
 int bb_semopt_quiesce(int timeout_ms) {

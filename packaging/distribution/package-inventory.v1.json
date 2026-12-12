@@ -1513,9 +1513,9 @@
      "role": "accepted custody copy (PR #131 staging draft; untouched)"
     }
    ],
-   "status": "VERIFIED-RECOVERABLE (restricted Draft Release)",
+   "status": "VERIFIED-RECOVERABLE (restricted Draft Release); SUPERSEDED by 1.32.0-bb.2 - not installable through the package manager (inner runtime_id differs from the package id; runs 48997553033 / 48999512065)",
    "trust": "engineering TEST signature (test-j-semantic-runtime; verified, tamper refused)",
-   "activation": "D4 PINNED (engineering identity only; owner decision D4 = PIN, PH06-SEM-INT06, 2026-12-12; engines/semantic/src/bbsem_pins.h BBSEM_PIN_ORT_STATIC_*); NOT activated; TEST trust; product builds refuse it; no semantic@1",
+   "activation": "SUPERSEDED (PH06-SEM-INT07, owner O-1): immutable record of the accepted bytes; refused by the package manager and by the D4 services-route pin; never activated",
    "model": "weights NOT stored anywhere in GitHub (model content pin 189cd1a588b9c7c18bb564a51638d0a5c65646d6d3aa4342a75e3eee89e3f6c2; upstream acquisition only)",
    "historical_identity_not_substituted": "runtime.semantic-ort 1.32.0 (5ce3f3fa / e9cb84df / 84a0486d) stays UNAVAILABLE; historical QA4 FAIL unchanged",
    "release_store": {
@@ -1551,16 +1551,89 @@
     },
     "adopted_from_release": 479392646
    },
+   "superseded_by": "runtime.semantic-ort@1.32.0-bb.2"
+  },
+  {
+   "id": "runtime.semantic-ort",
+   "version": "1.32.0-bb.2",
+   "group": "Semantic FP32 recovery (corrected package identity, PH06-SEM-INT07, owner O-1)",
+   "class": "runtime",
+   "license_declared": "MIT AND LicenseRef-Blueberry-Engineering",
+   "files": [
+    {
+     "name": "runtime.semantic-ort-1.32.0-bb.2.zip",
+     "sha256": "9efc7578fdd4d26838fda2fe84531b51fecca209e360a16e63b7047af3715a73",
+     "bytes": 8587578
+    },
+    {
+     "name": "runtime.semantic-ort-1.32.0-bb.2.manifest.json",
+     "sha256": "83129ba3db8b24d248f6c3e23fd237bcd72dd2e66608c139624b891e1fec630d",
+     "bytes": 1861
+    },
+    {
+     "name": "runtime.semantic-ort-1.32.0-bb.2.manifest.json.sig",
+     "sha256": "77d508a281b802490c5fb307d0b47444574957b60a3c66a0e6c382d7327e107b",
+     "bytes": 195
+    }
+   ],
+   "members": {
+    "bin/bb_onnxruntime_mt.dll": "67beeb1e504c8b2ea42d5cefd60ef01d0bc3080dd9e6fac72f39e4f653d1b11e",
+    "bin/bbss_ort.dll": "2b90e559ed365f4208394a9d24496bcfd35d42bc9ec6ad039713fb0be6fe1b00",
+    "runtime.manifest.json": "a0fe9e834c51e3f67df6aed43d5bb3df1c286bc398a70203d00109a7edc21841"
+   },
+   "installed_bytes": 24768339,
+   "source_sha": "82693450a90af91deb5548aa597e6f3379a6ffc4",
+   "producing_run": 49001315860,
+   "authority": "Owner decision O-1 (PH06-SEM-INT07 brief, 2026-12-12); INT07_PACKAGE_CORRECTION.md",
+   "derivation": "DLLs and licence files byte-identical to the 1.32.0-bb.1 members (not rebuilt); inner runtime.manifest.json runtime_id/version = package id/version; engineering runtime id ort-1.32.0-cpu-win-x64-staticcrt-brepro-bb.1-engineering kept in its provenance; archive, package manifest and TEST signature recomputed (deterministic, built twice identical)",
+   "locations": [],
+   "status": "VERIFIED-RECOVERABLE (restricted Draft Release)",
+   "trust": "engineering TEST signature (test-j-semantic-runtime, existing TEST trust policy)",
+   "activation": "D4 PINNED services-route identity (engineering only; bbsem_pins.h BBSEM_PIN_ORT_STATIC_PACKAGE_*); NOT activated; product builds refuse it; no semantic@1",
+   "model": "weights NOT stored anywhere in GitHub (model content pin 189cd1a588b9c7c18bb564a51638d0a5c65646d6d3aa4342a75e3eee89e3f6c2; upstream acquisition only)",
+   "release_store": {
+    "kind": "same-repository GitHub Draft Release (never published; push access required)",
+    "tag": "pkg/runtime.semantic-ort/v1.32.0-bb.2",
+    "release_id": 479658993,
+    "assets": {
+     "PROVENANCE.json": {
+      "asset_id": 870982919,
+      "bytes": 1817,
+      "sha256": "e7d5736447f2a4cdb3fba5d7badcde79a7ff946995b096c70be92e07bf883ee0"
+     },
+     "SHA256SUMS.txt": {
+      "asset_id": 870982994,
+      "bytes": 333,
+      "sha256": "bd4e18bc2e502b55f1f4dfd6b82962e140f2bff11fc2a5a6cde458ea286ed030"
+     },
+     "runtime.semantic-ort-1.32.0-bb.2.manifest.json": {
+      "asset_id": 870983111,
+      "bytes": 1861,
+      "sha256": "83129ba3db8b24d248f6c3e23fd237bcd72dd2e66608c139624b891e1fec630d"
+     },
+     "runtime.semantic-ort-1.32.0-bb.2.manifest.json.sig": {
+      "asset_id": 870983190,
+      "bytes": 195,
+      "sha256": "77d508a281b802490c5fb307d0b47444574957b60a3c66a0e6c382d7327e107b"
+     },
+     "runtime.semantic-ort-1.32.0-bb.2.zip": {
+      "asset_id": 870983271,
+      "bytes": 8587578,
+      "sha256": "9efc7578fdd4d26838fda2fe84531b51fecca209e360a16e63b7047af3715a73"
+     }
+    }
+   },
    "d4_pin": {
-    "decision": "PIN (owner, PH06-SEM-INT06 brief, 2026-12-12)",
+    "decision": "PIN (owner, PH06-SEM-INT06); services-route identity corrected to 1.32.0-bb.2 by owner O-1 (PH06-SEM-INT07)",
     "record": "docs/development/phase06/agents/J-MODEL/D4_PIN_DECISION.md",
-    "runtime_id": "ort-1.32.0-cpu-win-x64-staticcrt-brepro-bb.1-engineering",
     "plugin_sha256": "2b90e559ed365f4208394a9d24496bcfd35d42bc9ec6ad039713fb0be6fe1b00",
     "runtime_sha256": "67beeb1e504c8b2ea42d5cefd60ef01d0bc3080dd9e6fac72f39e4f653d1b11e",
-    "manifest_sha256": "da8b607938b32e507bf552e9ba5989c630043a5d1afdea0d294123d2440e267e",
+    "manifest_sha256": "83129ba3db8b24d248f6c3e23fd237bcd72dd2e66608c139624b891e1fec630d",
     "model_content_pin": "189cd1a588b9c7c18bb564a51638d0a5c65646d6d3aa4342a75e3eee89e3f6c2 (unchanged)",
     "production_successor": "a production-signed manifest is a NEW identity (#105 E1/E2), not issued",
-    "package_manager_import": "REFUSED by the real package manager: inner runtime.manifest.json runtime_id differs from the package id (src/packages/pkg_runtime.c; runs 48997553033 / 48999512065 P05). Corrected package needs owner option O-1 (INT06_PIN_RESULTS.md)."
+    "package_manager_import": "see INT07_PACKAGE_CORRECTION.md (targeted acceptance)",
+    "path_route_runtime_id": "ort-1.32.0-cpu-win-x64-staticcrt-brepro-bb.1-engineering (unchanged)",
+    "superseded_manifest": "da8b607938b32e507bf552e9ba5989c630043a5d1afdea0d294123d2440e267e (1.32.0-bb.1)"
    }
   },
   {

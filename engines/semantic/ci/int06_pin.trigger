@@ -1,1 +1,1 @@
-PH06-SEM-INT06 targeted D4 pin acceptance run 2 (evidence completion after run 48997553033)
+PH06-SEM-INT07 final targeted acceptance on runtime.semantic-ort 1.32.0-bb.2 (draft 479658993)

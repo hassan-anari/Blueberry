@@ -662,8 +662,8 @@ static void t_int06_static_pin(void) {
     /* pin constants are exactly the accepted identities */
     CHECK(!strcmp(BBSEM_PIN_ORT_STATIC_PLUGIN_SHA256, "2b90e559ed365f4208394a9d24496bcfd35d42bc9ec6ad039713fb0be6fe1b00") &&
           !strcmp(BBSEM_PIN_ORT_STATIC_DLL_SHA256, "67beeb1e504c8b2ea42d5cefd60ef01d0bc3080dd9e6fac72f39e4f653d1b11e") &&
-          !strcmp(BBSEM_PIN_ORT_STATIC_MANIFEST_SHA256, "da8b607938b32e507bf552e9ba5989c630043a5d1afdea0d294123d2440e267e") &&
-          !strcmp(BBSEM_PIN_ORT_STATIC_PACKAGE_VERSION, "1.32.0-bb.1") && !strcmp(S, "ort-1.32.0-cpu-win-x64-staticcrt-brepro-bb.1-engineering") &&
+          !strcmp(BBSEM_PIN_ORT_STATIC_MANIFEST_SHA256, "83129ba3db8b24d248f6c3e23fd237bcd72dd2e66608c139624b891e1fec630d") &&
+          !strcmp(BBSEM_PIN_ORT_STATIC_PACKAGE_VERSION, "1.32.0-bb.2") && !strcmp(S, "ort-1.32.0-cpu-win-x64-staticcrt-brepro-bb.1-engineering") &&
           !strcmp(BBSEM_PIN_ORT_DLL_SHA256, "348c3d29d6995eee37e3451825eaddb7ea7400be3afda6ca2286b12bc775f042"), "pin constants differ from the accepted identities");
     /* wrong plugin and wrong runtime (fake bytes for both) -> plugin pin refuses first */
     rc = pin_try("both", S, PLUGIN, PLUGIN, 1, &e);

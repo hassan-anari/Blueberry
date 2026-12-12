@@ -47,7 +47,22 @@ cui_color bb_c(bb_shell *sh, int role) { return bb_rgb(bb_theme_colors(&sh->st->
 cui_color bb_c_saved(bb_shell *sh, int role) { return bb_rgb(bb_theme_colors(&sh->st->theme, 0)[role]); }
 const char *bb_t(bb_shell *sh, const char *key) { return bb_tr(sh->st->locale, key); }
 int bb_rtl(bb_shell *sh) { return sh->st->locale == BBF_LOCALE_FA; }
-void bb_note_focus(bb_shell *sh, const char *name) { sh->focus_name = name; }
+/* BB-UX03-I02: copy, never retain. Callers hand in stack buffers (bb_ws_sidebar's tip, bb_nav_row/calendar nm) that die
+ * when they return; a later frame (bb_shell_focus_name, the keyboard probe) must read the shell's own bytes. A name longer
+ * than the buffer is cut on a UTF-8 code-point boundary so the stored name is always valid text. */
+void bb_note_focus(bb_shell *sh, const char *name) {
+    size_t n;
+    if (!sh) return;
+    if (!name) name = "";
+    if (name == sh->focus_name) return;
+    n = strlen(name);
+    if (n >= sizeof sh->focus_name) {
+        n = sizeof sh->focus_name - 1;
+        while (n > 0 && ((unsigned char)name[n] & 0xC0u) == 0x80u) n--;   /* do not split a multi-byte sequence */
+    }
+    memmove(sh->focus_name, name, n);
+    sh->focus_name[n] = '\0';
+}
 
 const bb_icon_glyph_def *bb_icon_glyph_find(const char *name) {
     int lo = 0, hi = bb_icon_glyph_count - 1;
@@ -922,7 +937,7 @@ int bb_shell_write_png(bb_shell *sh, const char *path) {
 }
 
 void *bb_shell_cui(bb_shell *sh) { return sh ? sh->ui : NULL; }
-const char *bb_shell_focus_name(bb_shell *sh) { return sh && sh->focus_name ? sh->focus_name : ""; }
+const char *bb_shell_focus_name(bb_shell *sh) { return sh ? sh->focus_name : ""; }   /* shell-owned; valid until the next focus change */
 
 const unsigned char *bb_shell_pixels(bb_shell *sh, int *w, int *h);
 const unsigned char *bb_shell_pixels(bb_shell *sh, int *w, int *h) {

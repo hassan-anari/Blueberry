@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Optional semantic packaging boundary (PH06-J01 J8). ENGINEERING / TEST ONLY.
 
-    make_packages.py model   --onnx-dir DIR --license FILE --out DIST [--variant int8] [--source-sha SHA] [--run-url URL]
+    make_packages.py model   --onnx-dir DIR --license FILE --out DIST [--variant int8] [--version 1.0.0] [--source-sha SHA] [--run-url URL]
     make_packages.py runtime --plugin DLL --out DIST [--source-sha SHA] [--run-url URL]
     make_packages.py fixture --out DIST                              test-signed package of the committed FAKE model
     make_packages.py descriptor --onnx FILE --vocab FILE --variant V --out bbsem-model.json
@@ -137,7 +137,7 @@ def cmd_model(a):
     src = {"repository": "https://github.com/hassan-anari/Blueberry", "revision": a.source_sha}
     prov = {"builder": "GitHub Actions (PH06-J01)", "run": a.run_url, "signing": "test fixture key (engineering only)",
             "redistribution": "not authorised; never published"}
-    finish(a.out, emit(a.out, f"bb.semantic.shenavasanj-{a.variant}", "1.0.0", files, f"ShenavaSanj-v1.0 {a.variant.upper()} (semantic model data)",
+    finish(a.out, emit(a.out, f"bb.semantic.shenavasanj-{a.variant}", a.version, files, f"ShenavaSanj-v1.0 {a.variant.upper()} (semantic model data)",
                        "Apache-2.0", src, prov, "Optional semantic-model data for the J-SEMANTIC provider (data only; no executable). Inactive: no public semantic capability."))
 
 
@@ -180,6 +180,8 @@ def main():
     ap.add_argument("--onnx-dir"); ap.add_argument("--license"); ap.add_argument("--variant", default="int8")
     ap.add_argument("--plugin"); ap.add_argument("--onnx"); ap.add_argument("--vocab")
     ap.add_argument("--out", required=True); ap.add_argument("--source-sha", default="unknown"); ap.add_argument("--run-url", default="")
+    # PH06-SEM-FP32-I04: a rebuild with different bytes gets a NEW version (never the historical 1.0.0); default unchanged
+    ap.add_argument("--version", default="1.0.0")
     a = ap.parse_args()
     {"model": cmd_model, "runtime": cmd_runtime, "fixture": cmd_fixture, "descriptor": cmd_descriptor}[a.cmd](a)
 

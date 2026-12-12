@@ -1,0 +1,13 @@
+{
+ "platform": "Windows-2025Server-10.0.26100-SP0",
+ "machine": "AMD64",
+ "Name": "AMD EPYC 7763 64-Core Processor                ",
+ "Manufacturer": "AuthenticAMD",
+ "NumberOfCores": 2,
+ "NumberOfLogicalProcessors": 4,
+ "MaxClockSpeed": 2445,
+ "ProcessorId": "0000000000000000",
+ "cpuinfo_error": "ModuleNotFoundError(\"No module named 'cpuinfo'\")",
+ "family_key": "amd-zen3-milan",
+ "family_source": "known-table"
+}

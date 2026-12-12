@@ -1,0 +1,1 @@
+{"label": "Q1 static-CRT ORT FP32 vs PyTorch FP32 (frozen reference, G3 tolerance)", "examples": 115, "words_compared": 1152, "max_abs_diff": 5.2e-06, "worst": "fa115[14] مطمئن", "tolerance": 0.0001, "top_word_mismatch": 0, "null_mismatch": 0, "failures": 0, "first_failures": []}

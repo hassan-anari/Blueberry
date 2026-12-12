@@ -1,0 +1,523 @@
+name: phase06-semantic-fp32-recovery
+# PH06-SEM-FP32-I04 deterministic Semantic runtime recovery (owner decision D-FP32, Issue #105 comment 7648052933).
+# Criteria: docs/development/phase06/agents/J-MODEL/RECOVERY_FP32_I04_CRITERIA.md (committed before this workflow first ran).
+# Started by the push that adds/changes engines/semantic/ci/fp32_recovery.trigger, or by dispatch.
+#   convert   Linux: pinned upstream snapshot -> FP32 ONNX with the unchanged PR #8 reference.py; must equal the frozen
+#             content pin 189cd1a5... Model travels to Windows in a run-scoped repository cache entry, NEVER an artifact
+#             or release asset (G11).
+#   build-a/b Windows: two INDEPENDENT from-source builds (separate runners) of the pinned ONNX Runtime 1.32.0 static-CRT
+#             route with /Brepro (cl + link), identical canonical paths, pinned build inputs; plus the bbss_ort plugin with
+#             the locked MinGW-w64 UCRT toolchain, -ffile-prefix-map and --no-insert-timestamp. Binaries move between
+#             jobs only through run-scoped repository cache entries (never artifacts).
+#   compare   byte-for-byte comparison of the two legs; PE header / section / byte-range diagnosis when they differ.
+#   fp32      Windows: real FP32 inference on the NEW candidate bytes (leg a) through the Foundation services route with
+#             the REAL package manager (test trust), REAL trust gate, REAL host: J3 (M1-M5, L1-L4, E1/E2 at 2048/7168,
+#             C1-C3, F1-F3, R2), Q1/Q2 against the frozen FP32 reference, I1 identities, network-blocked repeat (offline).
+#   stage     assembles the exact runtime + plugin assets, the engineering runtime package (manifest + TEST signature),
+#             the identity record and SHA256SUMS, and stages them in an access-restricted DRAFT release of this
+#             repository (custody copy for the package-distribution workstream, PR #130). Never published.
+# No weights in artifacts or releases. No production signing, no activation, no public semantic@1, no deployment.
+on:
+  workflow_dispatch:
+  push:
+    branches: [phase06/semantic-fp32-recovery]
+    paths: ["engines/semantic/ci/fp32_recovery.trigger"]
+
+concurrency:
+  group: phase06-semantic-fp32-recovery-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  PYTHONIOENCODING: utf-8
+  PYTHONUTF8: "1"
+  SEM: engines/semantic
+  HF_REPO: Reza2kn/ShenavaSanj-v1.0
+  HF_REV: c1f2c771b50e3febf38c095d2c2093063128e195
+  ORT_VERSION: "1.32.0"
+  ORT_ZIP_SHA256: aaa1d04fcf86bd31e84b90bc0cbde80e632bd0720dcc5d8ba05c4fe45c09d127
+  ORT_COMMIT: fab30a46491a40f5e4c968b80e8a59acbbb91b53
+  ORT_DEPS_SHA256: 55d7f2e164b3df46db354d945c028993e301c3dc73b8b8c53b9eae8fd0c129cf
+  PIN_FP32: 189cd1a588b9c7c18bb564a51638d0a5c65646d6d3aa4342a75e3eee89e3f6c2
+  HIST_ORT_SHA256: 5ce3f3fa46c48c85e15158d8282ebe3af1e0281a66e0f3f643cac62c925f3794
+  HIST_PLUGIN_SHA256: e9cb84dfb9b87b8e5b4b65e82f381f7c85a5450914c2e466de014ee0e5f2b3ca
+  REC_RUNTIME_ID: ort-1.32.0-cpu-win-x64-staticcrt-brepro-bb.1-engineering
+  REC_RUNTIME_PKG: runtime.semantic-ort
+  REC_RUNTIME_VER: 1.32.0-bb.1
+  REC_MODEL_VER: 1.0.0-bb.1
+  SOURCE_DATE_EPOCH: "1765411200"
+
+jobs:
+  convert:
+    name: Pinned FP32 ONNX re-derivation (dev-time, Linux; must equal the frozen content pin)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065   # v5.6.0
+        with:
+          python-version: "3.12"
+      - name: Pinned model snapshot (SHA-256 verified against model/PIN.txt)
+        run: |
+          set -eo pipefail
+          mkdir -p hf ev
+          for f in model.safetensors head.pt tokenizer.json vocab.txt config.json tokenizer_config.json special_tokens_map.json LICENSE; do
+            curl -fsSL --retry 3 -o hf/$f "https://huggingface.co/$HF_REPO/resolve/$HF_REV/$f"; done
+          grep '^sha256' $SEM/model/PIN.txt | awk '{print $3"  hf/"$2}' | sha256sum -c - | tee ev/upstream_snapshot.txt
+          sha256sum hf/LICENSE | tee -a ev/upstream_snapshot.txt
+      - name: Dev-time Python (PR #8 conversion versions)
+        run: |
+          pip install -q --index-url https://download.pytorch.org/whl/cpu torch==2.15.0
+          pip install -q transformers==5.26.0 tokenizers==0.23.3 onnx==1.23.2 onnx-ir==1.2.0 onnxruntime==1.32.0 numpy safetensors
+          pip freeze > ev/pip_freeze.txt
+      - name: FP32 ONNX reproduced (unchanged reference.py) = frozen pin
+        run: |
+          set -eo pipefail
+          mkdir -p onnx
+          REF_THREADS=4 python $SEM/model/reference.py hf $SEM/eval/semantic_eval_fa.jsonl onnx --export 2>&1 | tail -5
+          (cd onnx && sha256sum shenavasanj_fp32.onnx; stat -c '%s bytes' shenavasanj_fp32.onnx) | tee ev/onnx_sha256.txt
+          grep -q "$PIN_FP32  shenavasanj_fp32.onnx" ev/onnx_sha256.txt
+          echo "PASS FP32 ONNX = frozen content pin $PIN_FP32" | tee -a ev/onnx_sha256.txt
+          rm -rf model-cache && mkdir -p model-cache
+          cp onnx/shenavasanj_fp32.onnx hf/vocab.txt hf/LICENSE model-cache/
+          (cd model-cache && sha256sum *) | tee ev/model_cache_sha256.txt
+      - uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: model-cache
+          key: sem-fp32-rec-model-${{ github.run_id }}-${{ github.run_attempt }}
+          enableCrossOsArchive: true
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        with:
+          name: fp32-recovery-convert
+          path: ev
+          retention-days: 90
+
+  build:
+    name: Windows x64 - deterministic static-CRT ORT + plugin, leg ${{ matrix.leg }}
+    strategy:
+      fail-fast: false
+      matrix:
+        leg: [a, b]
+    runs-on: windows-2025
+    timeout-minutes: 340
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065   # v5.6.0
+        with:
+          python-version: "3.12"
+      - name: Pinned ONNX Runtime sources (tag -> exact commit, deps.txt, submodules) at the canonical path C:\o\s
+        run: |
+          $ErrorActionPreference = "Stop"
+          New-Item -ItemType Directory -Force ev, C:\o, rec-out | Out-Null
+          "leg=${{ matrix.leg }} source_sha=${{ github.sha }} run=${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }} attempt=${{ github.run_attempt }} runner=$env:RUNNER_NAME image=$env:ImageOS/$env:ImageVersion" | Tee-Object ev/run.txt
+          python $env:SEM/ci/cpu_family.py ev/cpu.json
+          git clone -q --depth 1 --branch "v$env:ORT_VERSION" https://github.com/microsoft/onnxruntime C:\o\s
+          $commit = (git -C C:\o\s rev-parse HEAD).Trim(); $deps = (Get-FileHash C:\o\s\cmake\deps.txt -Algorithm SHA256).Hash.ToLower()
+          if ($commit -ne $env:ORT_COMMIT -or $deps -ne $env:ORT_DEPS_SHA256) { throw "v$env:ORT_VERSION no longer resolves to the pinned sources ($commit / $deps)" }
+          git -C C:\o\s submodule update --init --recursive --depth 1 2>&1 | Select-Object -Last 2
+          git -C C:\o\s submodule status --recursive | Tee-Object ev/ort_submodules.txt
+          Copy-Item C:\o\s\cmake\deps.txt ev/ort_deps.txt
+          python -m pip install -q numpy==2.2.6 packaging==24.2
+          python -m pip freeze | Out-File ev/build_pip_freeze.txt
+      - name: Build ONNX Runtime (static CRT, /Brepro for cl and link; same flags as the accepted route otherwise)
+        run: |
+          $ErrorActionPreference = "Stop"
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -format json | ConvertFrom-Json
+          $gen = @{ 17 = "Visual Studio 17 2022"; 18 = "Visual Studio 18 2026" }[([version]$vs[0].installationVersion).Major]
+          $msvc = (Get-Content "$($vs[0].installationPath)\VC\Auxiliary\Build\Microsoft.VCToolsVersion.default.txt").Trim()
+          $sdk = (Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\Include" -Directory | Sort-Object { [version]$_.Name } | Select-Object -Last 1).Name
+          # /Brepro: cl.exe reads CL (prepended), link.exe reads _LINK_ (appended); the CMake flag set is NOT changed.
+          $env:CL = "/Brepro"; $env:_LINK_ = "/Brepro"
+          $args_ = @("--build_dir", "C:\o\b", "--config", "Release", "--build_shared_lib", "--parallel", "--skip_tests", "--enable_msvc_static_runtime",
+                     "--compile_no_warning_as_error", "--cmake_generator", $gen, "--cmake_extra_defines", "onnxruntime_BUILD_UNIT_TESTS=OFF")
+          @{ tag = "v$env:ORT_VERSION"; commit = (git -C C:\o\s rev-parse HEAD).Trim(); deps_txt_sha256 = (Get-FileHash C:\o\s\cmake\deps.txt -Algorithm SHA256).Hash.ToLower()
+             generator = $gen; vs = $vs[0].installationVersion; vs_display = $vs[0].catalog.productDisplayVersion; msvc_tools = $msvc; windows_sdk = $sdk
+             cmake = (cmake --version | Select-Object -First 1); python = (python --version); build_py_args = $args_; env_CL = $env:CL; env__LINK_ = $env:_LINK_
+             source_dir = "C:\o\s"; build_dir = "C:\o\b"; image = "$env:ImageOS/$env:ImageVersion"; runner = $env:RUNNER_NAME; leg = "${{ matrix.leg }}" } |
+            ConvertTo-Json -Depth 4 | Tee-Object ev/ort_build_config.json
+          $t0 = Get-Date
+          python C:\o\s\tools\ci_build\build.py @args_ *> C:\o\build_full.txt
+          $rc = $LASTEXITCODE
+          Get-Content C:\o\build_full.txt -Tail 40 | Out-File ev/ort_build_tail.txt
+          (Select-String -Path C:\o\build_full.txt -Pattern "Brepro" -SimpleMatch | Select-Object -First 3 | ForEach-Object { $_.Line.Substring(0, [math]::Min(400, $_.Line.Length)) }) | Out-File ev/ort_brepro_seen.txt
+          "build exit $rc, minutes $([math]::Round(((Get-Date) - $t0).TotalMinutes, 1))" | Tee-Object ev/ort_build_status.txt
+          if ($rc) { throw "onnxruntime build failed" }
+          Copy-Item C:\o\b\Release\Release\onnxruntime.dll rec-out/onnxruntime.dll
+          Copy-Item C:\o\s\ThirdPartyNotices.txt rec-out/ThirdPartyNotices-onnxruntime.txt
+          Copy-Item C:\o\s\LICENSE rec-out/LICENSE-onnxruntime.txt
+          Copy-Item ev/ort_build_config.json rec-out/ort_build_config.json
+      - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c   # v2.34.0
+        with:
+          msystem: UCRT64
+          release: true
+          update: false
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: msys2-pkg-cache
+          key: msys2-ucrt64-${{ hashFiles('tools/ci/msys2-ucrt64.lock') }}
+      - name: Official ONNX Runtime 1.32.0 zip (headers only, pinned) + plugin sources at the canonical path C:\o\p
+        run: |
+          $ErrorActionPreference = "Stop"
+          Invoke-WebRequest "https://github.com/microsoft/onnxruntime/releases/download/v$env:ORT_VERSION/onnxruntime-win-x64-$env:ORT_VERSION.zip" -OutFile C:\o\ort.zip
+          $h = (Get-FileHash C:\o\ort.zip -Algorithm SHA256).Hash.ToLower(); if ($h -ne $env:ORT_ZIP_SHA256) { throw "onnxruntime zip hash $h" }
+          Expand-Archive C:\o\ort.zip -DestinationPath C:\o\z
+          New-Item -ItemType Directory -Force C:\o\p\engines | Out-Null
+          Copy-Item -Recurse $env:SEM C:\o\p\engines\semantic; Copy-Item -Recurse cmake C:\o\p\cmake
+      - name: Build bbss_ort plugin (locked MinGW-w64 UCRT, static, deterministic flags)
+        shell: msys2 {0}
+        run: |
+          set -eo pipefail
+          bash tools/ci/msys2_install_locked.sh tools/ci/msys2-ucrt64.lock msys2-pkg-cache 2>&1 | tail -1
+          gcc --version | head -1 | tee ev/plugin_toolchain.txt
+          ld --version | head -1 | tee -a ev/plugin_toolchain.txt
+          cmake --version | head -1 | tee -a ev/plugin_toolchain.txt
+          CF="-ffile-prefix-map=C:/o/p=. -ffile-prefix-map=/c/o/p=."
+          LF="-static-libgcc -static -Wl,--no-insert-timestamp"
+          cmake -S /c/o/p/engines/semantic -B /c/o/pb -G Ninja -DCMAKE_BUILD_TYPE=Release -DBBSEM_ORT_INCLUDE=C:/o/z/onnxruntime-win-x64-$ORT_VERSION/include \
+            -DCMAKE_C_FLAGS="$CF" -DCMAKE_EXE_LINKER_FLAGS="-static -Wl,--no-insert-timestamp" -DCMAKE_SHARED_LINKER_FLAGS="$LF" > ev/plugin_configure.txt 2>&1 || { tail -30 ev/plugin_configure.txt; exit 1; }
+          cmake --build /c/o/pb --target bbss_ort -v 2>&1 | { grep -E "bbss_ort" || true; } | tail -3 > ev/plugin_build_cmdlines.txt
+          cp /c/o/pb/bbss_ort.dll rec-out/bbss_ort.dll
+          printf '{"c_flags":"%s","shared_linker_flags":"%s","source_dir":"C:/o/p/engines/semantic","build_dir":"C:/o/pb","ort_headers":"official onnxruntime-win-x64-%s.zip sha256 %s","source_date_epoch":"%s"}\n' \
+            "$CF" "$LF" "$ORT_VERSION" "$ORT_ZIP_SHA256" "$SOURCE_DATE_EPOCH" > rec-out/plugin_build_config.json
+          cp rec-out/plugin_build_config.json ev/
+      - name: Output identity (SHA-256, size, PE timestamp, REPRO debug entry, import closure)
+        run: |
+          python -m pip install -q pefile==2024.8.26
+          @'
+          import hashlib, json, os, re, pefile
+          out = {}
+          for n in ("onnxruntime.dll", "bbss_ort.dll"):
+              p = os.path.join("rec-out", n); b = open(p, "rb").read(); pe = pefile.PE(p)
+              dbg = [d.struct.Type for d in getattr(pe, "DIRECTORY_ENTRY_DEBUG", [])]
+              imp = sorted({e.dll.decode().lower() for e in getattr(pe, "DIRECTORY_ENTRY_IMPORT", [])})
+              out[n] = {"sha256": hashlib.sha256(b).hexdigest(), "bytes": len(b), "pe_timedatestamp": pe.FILE_HEADER.TimeDateStamp,
+                        "debug_types": dbg, "repro_debug_entry": 16 in dbg, "imports": imp,
+                        "vc_or_ucrt_redistributable_imports": [d for d in imp if re.match(r"(vcruntime|msvcp|concrt|vcomp|ucrtbase)", d)]}
+          for n in ("ThirdPartyNotices-onnxruntime.txt", "LICENSE-onnxruntime.txt"):
+              b = open(os.path.join("rec-out", n), "rb").read(); out[n] = {"sha256": hashlib.sha256(b).hexdigest(), "bytes": len(b)}
+          out["onnxruntime.dll"]["equals_historical_5ce3f3fa"] = out["onnxruntime.dll"]["sha256"] == os.environ["HIST_ORT_SHA256"]
+          out["bbss_ort.dll"]["equals_historical_e9cb84df"] = out["bbss_ort.dll"]["sha256"] == os.environ["HIST_PLUGIN_SHA256"]
+          json.dump(out, open("rec-out/identity.json", "w"), indent=1); json.dump(out, open("ev/identity.json", "w"), indent=1)
+          print(json.dumps(out, indent=1))
+          '@ | python -
+      - uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: rec-out
+          key: sem-fp32-rec-bin-${{ matrix.leg }}-${{ github.run_id }}-${{ github.run_attempt }}
+          enableCrossOsArchive: true
+      - name: Evidence check (no binaries)
+        run: if (Get-ChildItem ev -Recurse -Include *.onnx, *.dll, *.exe, *.zip, *.lib, *.pdb) { throw "binary in evidence" }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: fp32-recovery-build-${{ matrix.leg }}
+          path: ev
+          retention-days: 90
+
+  compare:
+    name: Reproducibility - leg a vs leg b (byte-for-byte; PE diagnosis on difference)
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          sparse-checkout: engines/semantic/ci
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065   # v5.6.0
+        with:
+          python-version: "3.12"
+      - uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: rec-out
+          key: sem-fp32-rec-bin-a-${{ github.run_id }}-${{ github.run_attempt }}
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
+      - run: mv rec-out rec-a
+      - uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: rec-out
+          key: sem-fp32-rec-bin-b-${{ github.run_id }}-${{ github.run_attempt }}
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
+      - run: mv rec-out rec-b
+      - name: Compare
+        run: |
+          mkdir -p ev
+          pip install -q pefile==2024.8.26
+          python engines/semantic/ci/pe_compare.py rec-a rec-b ev/reproducibility.json 2>&1 | tee ev/reproducibility.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: fp32-recovery-reproducibility
+          path: ev
+          retention-days: 90
+
+  fp32:
+    name: Windows x64 - real FP32 on the recovered candidate (services route, quality, identity, offline repeat)
+    needs: [convert, build, compare]
+    runs-on: windows-2025
+    timeout-minutes: 150
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065   # v5.6.0
+        with:
+          python-version: "3.12"
+      - name: Machine
+        run: |
+          New-Item -ItemType Directory -Force ev, out | Out-Null
+          "source_sha=${{ github.sha }} run=${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }} attempt=${{ github.run_attempt }} image=$env:ImageOS/$env:ImageVersion" | Tee-Object ev/run.txt
+          python $env:SEM/ci/cpu_family.py ev/cpu.json
+          [Environment]::OSVersion.VersionString | Tee-Object ev/os.txt
+          Get-CimInstance Win32_ComputerSystem | Select-Object TotalPhysicalMemory, NumberOfLogicalProcessors | Format-List | Out-String | Tee-Object -Append ev/os.txt
+      - uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: rec-out
+          key: sem-fp32-rec-bin-a-${{ github.run_id }}-${{ github.run_attempt }}
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
+      - name: Candidate identity (the bytes measured here are the bytes staged)
+        run: |
+          $o = (Get-FileHash rec-out/onnxruntime.dll -Algorithm SHA256).Hash.ToLower(); $p = (Get-FileHash rec-out/bbss_ort.dll -Algorithm SHA256).Hash.ToLower()
+          $id = Get-Content rec-out/identity.json -Raw | ConvertFrom-Json
+          "candidate onnxruntime.dll $o $((Get-Item rec-out/onnxruntime.dll).Length) B; bbss_ort.dll $p $((Get-Item rec-out/bbss_ort.dll).Length) B" | Tee-Object ev/runtime_identity.txt
+          if ($o -ne $id.'onnxruntime.dll'.sha256 -or $p -ne $id.'bbss_ort.dll'.sha256) { throw "restored bytes differ from the leg-a identity" }
+          if ($o -eq $env:HIST_ORT_SHA256 -or $p -eq $env:HIST_PLUGIN_SHA256) { "note: equals a historical digest" | Tee-Object -Append ev/runtime_identity.txt }
+      - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c   # v2.34.0
+        with:
+          msystem: UCRT64
+          release: true
+          update: false
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: msys2-pkg-cache
+          key: msys2-ucrt64-${{ hashFiles('tools/ci/msys2-ucrt64.lock') }}
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: deps-cache
+          key: bb-deps-${{ hashFiles('cmake/BBDepsLock.cmake') }}
+      - name: Official ONNX Runtime 1.32.0 zip (headers only)
+        run: |
+          Invoke-WebRequest "https://github.com/microsoft/onnxruntime/releases/download/v$env:ORT_VERSION/onnxruntime-win-x64-$env:ORT_VERSION.zip" -OutFile ort.zip
+          $h = (Get-FileHash ort.zip -Algorithm SHA256).Hash.ToLower(); if ($h -ne $env:ORT_ZIP_SHA256) { throw "onnxruntime zip hash $h" }
+          Expand-Archive ort.zip -DestinationPath . ; Rename-Item "onnxruntime-win-x64-$env:ORT_VERSION" ort
+      - name: Build Foundation (test trust) + svcprobe, component CLI + tests (locked MinGW-w64 UCRT, static) - unchanged recipe
+        shell: msys2 {0}
+        run: |
+          set -eo pipefail
+          bash tools/ci/msys2_install_locked.sh tools/ci/msys2-ucrt64.lock msys2-pkg-cache 2>&1 | tail -1
+          gcc --version | head -1 | tee ev/toolchain.txt
+          cmake -S . -B fb -G Ninja -DCMAKE_BUILD_TYPE=Release -DBB_FETCH_DEPS=ON -DBB_BUILD_TESTS=ON -DBB_WERROR=OFF \
+            -DBB_DEPS_DIR="$PWD/deps-cache" -DCMAKE_EXE_LINKER_FLAGS="-static" -DCMAKE_SHARED_LINKER_FLAGS="-static-libgcc -static" \
+            -DCMAKE_PROJECT_INCLUDE="$PWD/$SEM/tests/svcprobe/svc_inject.cmake" > ev/configure.txt 2>&1 || { tail -40 ev/configure.txt; exit 1; }
+          cmake --build fb --target sem_svc_probe -j4 2>&1 | tail -1
+          cmake -S $SEM -B semb -G Ninja -DCMAKE_BUILD_TYPE=Release -DBBSEM_ORT_INCLUDE="$PWD/ort/include" \
+            -DCMAKE_EXE_LINKER_FLAGS="-static" -DCMAKE_SHARED_LINKER_FLAGS="-static-libgcc -static" > /dev/null
+          cmake --build semb 2>&1 | grep -E "error" || true
+          semb/bbsem_tests.exe $SEM/tests/fixtures semb/bbss_fake.dll "$RUNNER_TEMP/semtests" contracts/v1/fixtures/native 2>&1 | tail -1 | tee ev/component_tests.txt
+          (cd semb && sha256sum bbsem.exe bbsem_tests.exe) | tee ev/binaries_sha256.txt
+          fb/sem_svc_probe.exe fake 2>&1 | tee ev/svc_fake.txt | tail -1
+      - uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: model-cache
+          key: sem-fp32-rec-model-${{ github.run_id }}-${{ github.run_attempt }}
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
+      - name: FP32 model folder (exact pin) + candidate runtime package payload (no VC++ files) + path-route bundle
+        run: |
+          $ErrorActionPreference = "Stop"
+          if ((Get-FileHash model-cache/shenavasanj_fp32.onnx -Algorithm SHA256).Hash.ToLower() -ne $env:PIN_FP32) { throw "fp32 pin" }
+          New-Item -ItemType Directory -Force C:\m\fp32, rtpkg, out/st | Out-Null
+          Copy-Item model-cache/shenavasanj_fp32.onnx, model-cache/vocab.txt C:\m\fp32\
+          python $env:SEM/packaging/make_packages.py descriptor --onnx C:\m\fp32\shenavasanj_fp32.onnx --vocab C:\m\fp32\vocab.txt --variant fp32 --out C:\m\fp32\bbsem-model.json
+          Copy-Item rec-out/bbss_ort.dll rtpkg/; Copy-Item rec-out/onnxruntime.dll rtpkg/bb_onnxruntime_mt.dll
+          python -m pip install -q pefile==2024.8.26
+          python -c "import pefile,json,os;own=set(os.listdir('rtpkg'));imp=set();[imp.update(e.dll.decode().lower() for n in own for pe in [pefile.PE(os.path.join('rtpkg',n))] for e in getattr(pe,'DIRECTORY_ENTRY_IMPORT',[])+getattr(pe,'DIRECTORY_ENTRY_DELAY_IMPORT',[]))];json.dump(sorted(i for i in imp if i not in {o.lower() for o in own}),open('ev/sysimports_static.json','w'))"
+          Get-Content ev/sysimports_static.json
+          Copy-Item rec-out/bbss_ort.dll, rec-out/onnxruntime.dll out/st/
+          @'
+          import json, hashlib, os
+          d = "out/st"; ent = lambda n: {"name": n, "bytes": os.path.getsize(os.path.join(d, n)), "sha256": hashlib.sha256(open(os.path.join(d, n), "rb").read()).hexdigest()}
+          o = ent("onnxruntime.dll"); o["role"] = "runtime"
+          json.dump({"schema": "blueberry.internal.semantic_runtime.v1", "runtime_id": os.environ["REC_RUNTIME_ID"],
+                     "activation": "engineering-candidate-not-activated", "trust": "NONE - engineering equivalence only",
+                     "plugin": ent("bbss_ort.dll"), "load_order": [o]}, open(os.path.join(d, "bbsem-runtime.json"), "w"), indent=1)
+          '@ | python -
+      - name: J3 - FP32 through the services route (prepare process, then measure process), unload_policy process
+        run: |
+          $env:SEM_J3_BASE = "$env:RUNNER_TEMP\semj3"; $env:SEM_SVC_POLICY = "process"
+          $env:SEM_J3_PHASE = "prepare"
+          fb/sem_svc_probe.exe j3 C:/m/fp32 "$((Resolve-Path rtpkg).Path)" ev/sysimports_static.json bb_onnxruntime_mt.dll ev/j3_prepare.json 2>&1 | Tee-Object ev/j3_prepare.txt
+          "j3 prepare exit $LASTEXITCODE" | Tee-Object -Append ev/status.txt
+          $env:SEM_J3_PHASE = "measure"
+          fb/sem_svc_probe.exe j3 C:/m/fp32 "$((Resolve-Path rtpkg).Path)" ev/sysimports_static.json bb_onnxruntime_mt.dll ev/j3.json 2>&1 | Tee-Object ev/j3.txt
+          "j3 measure exit $LASTEXITCODE" | Tee-Object -Append ev/status.txt
+          exit 0
+      - name: Q1/Q2 - FP32 on the candidate runtime vs the frozen PyTorch FP32 reference; services route vs path route
+        run: |
+          New-Item -ItemType Directory -Force ev/q | Out-Null
+          semb/bbsem.exe eval $env:SEM/eval/semantic_eval_fa.jsonl ev/q/fp32_static_eval.jsonl --provider model --model C:\m\fp32 --plugin out/st/bbss_ort.dll --threads 4 2>&1 | Select-Object -Last 2 | Tee-Object ev/q/eval_log.txt
+          "eval exit $LASTEXITCODE" | Tee-Object -Append ev/status.txt
+          python $env:SEM/ci/compare_scores.py $env:SEM/eval/fp32_reference.jsonl ev/q/fp32_static_eval.jsonl 0.0001 --label "Q1 recovered static-CRT ORT FP32 vs PyTorch FP32 (frozen reference, G3 tolerance)" --json ev/q/q1.json 2>&1 | Tee-Object ev/q/q1.txt
+          "q1 exit $LASTEXITCODE" | Tee-Object -Append ev/status.txt
+          @'
+          import json
+          j3 = json.load(open("ev/j3.json", encoding="utf-8"))
+          svc = [float(x) for x in j3["Q2_services_fa001"].split()[2:]]
+          path = next(json.loads(l) for l in open("ev/q/fp32_static_eval.jsonl", encoding="utf-8") if json.loads(l)["id"] == "fa001")["scores"]
+          d = max(abs(a - b) for a, b in zip(svc, path)) if len(svc) == len(path) else 1e9
+          r = {"services": svc, "path": path, "max_abs_diff": d, "tolerance": 5.000001e-6, "verdict": "PASS" if d <= 5.000001e-6 else "FAIL"}
+          json.dump(r, open("ev/q/q2.json", "w"), indent=1); print("Q2 services vs path route, fa001:", r["verdict"], "max_abs_diff", d)
+          '@ | python - 2>&1 | Tee-Object ev/q/q2.txt
+      - name: OF - offline repeat (outbound network blocked for the measuring processes by Windows Firewall program rules)
+        run: |
+          $ErrorActionPreference = "Continue"
+          New-Item -ItemType Directory -Force ev/offline | Out-Null
+          Copy-Item "$env:SystemRoot\System32\curl.exe" C:\m\netprobe.exe
+          $progs = @((Resolve-Path fb/sem_svc_probe.exe).Path, (Resolve-Path semb/bbsem.exe).Path, "C:\m\netprobe.exe")
+          $i = 0; foreach ($p in $progs) { $i++; New-NetFirewallRule -DisplayName "bb-offline-$i" -Direction Outbound -Program $p -Action Block -Profile Any | Out-Null }
+          Get-NetFirewallProfile | Select-Object Name, Enabled | Format-Table | Out-String | Tee-Object ev/offline/firewall.txt
+          & C:\m\netprobe.exe -s -m 15 -o NUL -w "%{http_code}" https://github.com 2>&1 | Out-Null
+          $probe = $LASTEXITCODE; "control: blocked netprobe.exe (curl copy) to https://github.com exit $probe (non-zero = block enforced)" | Tee-Object ev/offline/control.txt
+          semb/bbsem.exe eval $env:SEM/eval/semantic_eval_fa.jsonl ev/offline/fp32_eval_offline.jsonl --provider model --model C:\m\fp32 --plugin out/st/bbss_ort.dll --threads 4 2>&1 | Select-Object -Last 2 | Tee-Object ev/offline/eval_log.txt
+          "offline eval exit $LASTEXITCODE" | Tee-Object -Append ev/status.txt
+          $env:SEM_J3_BASE = "$env:RUNNER_TEMP\semj3"; $env:SEM_SVC_POLICY = "process"; $env:SEM_J3_PHASE = "measure"
+          fb/sem_svc_probe.exe j3 C:/m/fp32 "$((Resolve-Path rtpkg).Path)" ev/sysimports_static.json bb_onnxruntime_mt.dll ev/offline/j3_offline.json 2>&1 | Tee-Object ev/offline/j3_offline.txt
+          "offline j3 measure exit $LASTEXITCODE" | Tee-Object -Append ev/status.txt
+          Get-NetFirewallRule -DisplayName "bb-offline-*" | Remove-NetFirewallRule
+          @'
+          import json, re
+          on = {json.loads(l)["id"]: json.loads(l)["scores"] for l in open("ev/q/fp32_static_eval.jsonl", encoding="utf-8")}
+          off = {json.loads(l)["id"]: json.loads(l)["scores"] for l in open("ev/offline/fp32_eval_offline.jsonl", encoding="utf-8")}
+          same = set(on) == set(off) and all(on[k] == off[k] for k in on)
+          t = open("ev/offline/j3_offline.txt", encoding="utf-8", errors="replace").read()
+          m = re.search(r"sem_svc_probe j3: (\d+) PASS, (\d+) FAIL", t)
+          ctl = int(open("ev/offline/control.txt").read().split("exit ")[1].split()[0])
+          r = {"control_block_enforced": ctl != 0, "eval_cases_online": len(on), "eval_cases_offline": len(off), "eval_scores_identical": same,
+               "j3_offline_pass": int(m.group(1)) if m else None, "j3_offline_fail": int(m.group(2)) if m else None}
+          r["verdict_OF"] = "PASS" if r["control_block_enforced"] and same and m and int(m.group(2)) == 0 else "FAIL"
+          r["scope"] = "CI: outbound blocked for bbsem.exe and sem_svc_probe.exe only (program rules); not a network-disabled physical device (A9 stays OPEN)"
+          json.dump(r, open("ev/offline/of.json", "w"), indent=1); print(json.dumps(r, indent=1))
+          '@ | python - 2>&1 | Tee-Object ev/offline/of.txt
+          exit 0
+      - name: I1 - package identities under NEW versions, sizes, packaging reproducibility (built twice; never uploaded)
+        run: |
+          $ErrorActionPreference = "Stop"
+          New-Item -ItemType Directory -Force C:\m\pkgsrc | Out-Null
+          Copy-Item C:\m\fp32\shenavasanj_fp32.onnx, C:\m\fp32\vocab.txt C:\m\pkgsrc\
+          foreach ($n in 1, 2) {
+            python $env:SEM/packaging/make_packages.py model --onnx-dir C:\m\pkgsrc --variant fp32 --version $env:REC_MODEL_VER --license model-cache\LICENSE --out "C:\dist$n" --source-sha "${{ github.sha }}" --run-url "" | Out-Null
+            if ($LASTEXITCODE) { throw "model package $n" }
+            python $env:SEM/packaging/make_recovery_runtime_package.py --onnxruntime rec-out/onnxruntime.dll --plugin rec-out/bbss_ort.dll --notices rec-out/ThirdPartyNotices-onnxruntime.txt --ort-license rec-out/LICENSE-onnxruntime.txt `
+              --sysimports ev/sysimports_static.json --out "C:\rdist$n" --source-sha "${{ github.sha }}" | Out-Null
+            if ($LASTEXITCODE) { throw "runtime package $n" } }
+          @'
+          import hashlib, json, os
+          def same_dir(a, b):
+              fa = sorted(os.listdir(a)); fb = sorted(os.listdir(b))
+              return fa == fb and all(open(os.path.join(a, n), "rb").read() == open(os.path.join(b, n), "rb").read() for n in fa)
+          s1 = json.load(open(r"C:\dist1\SIZES.json")); s2 = json.load(open(r"C:\dist2\SIZES.json"))
+          m = s1["bb.semantic.shenavasanj-fp32"]
+          r1 = json.load(open(r"C:\rdist1\RUNTIME_PACKAGE.json")); r2 = json.load(open(r"C:\rdist2\RUNTIME_PACKAGE.json"))
+          r = {"model_package": {k: m[k] for k in ("id", "version", "archive_bytes", "archive_sha256", "installed_bytes", "manifest_sha256")} | {"files": m["files"]},
+               "model_package_rebuild_identical": same_dir(r"C:\dist1\packages\bb.semantic.shenavasanj-fp32", r"C:\dist2\packages\bb.semantic.shenavasanj-fp32") and s1 == s2,
+               "runtime_package": r1, "runtime_package_rebuild_identical": r1 == r2 and same_dir(r"C:\rdist1\packages\runtime.semantic-ort", r"C:\rdist2\packages\runtime.semantic-ort")}
+          r["download_bytes_total"] = r["model_package"]["archive_bytes"] + r1["archive_bytes"]
+          r["installed_bytes_total"] = r["model_package"]["installed_bytes"] + r1["installed_bytes"]
+          r["verdict_I1"] = "PASS" if r["model_package_rebuild_identical"] and r["runtime_package_rebuild_identical"] else "FAIL"
+          json.dump(r, open("ev/package_identity.json", "w"), indent=1)
+          print(json.dumps({k: v for k, v in r.items() if k != "model_package"}, indent=1)); print("model package", {k: r["model_package"][k] for k in ("version", "archive_bytes", "installed_bytes", "manifest_sha256", "archive_sha256")})
+          '@ | python - 2>&1 | Tee-Object ev/package_identity.txt
+          Remove-Item -Recurse -Force C:\dist1, C:\dist2, C:\rdist1, C:\rdist2
+      - name: Verdict table
+        if: always()
+        run: |
+          @'
+          import json, os, re
+          rows = []
+          if os.path.exists("ev/j3.txt"):
+              for l in open("ev/j3.txt", encoding="utf-8", errors="replace"):
+                  m = re.match(r"^(PASS|FAIL) (\S+)\s+(.*)$", l.rstrip())
+                  if m: rows.append((m.group(2), m.group(1), m.group(3)[:300]))
+          for name, f in (("Q1", "ev/q/q1.txt"), ("Q2", "ev/q/q2.json"), ("OF", "ev/offline/of.json"), ("I1", "ev/package_identity.json")):
+              if not os.path.exists(f): rows.append((name, "NOT RUN", "")); continue
+              t = open(f, encoding="utf-8", errors="replace").read()
+              if name == "Q1": rows.append((name, "FAIL" if "FAIL" in t else "PASS", t.strip().splitlines()[-1][:300] if t.strip() else ""))
+              elif name == "Q2": j = json.loads(t); rows.append((name, j["verdict"], "max_abs_diff %g" % j["max_abs_diff"]))
+              elif name == "OF": j = json.loads(t); rows.append((name, j["verdict_OF"], "block enforced %s, scores identical %s, j3 offline %s/%s" % (j["control_block_enforced"], j["eval_scores_identical"], j["j3_offline_pass"], j["j3_offline_fail"])))
+              else: j = json.loads(t); rows.append((name, j["verdict_I1"], "download %d B, installed %d B" % (j["download_bytes_total"], j["installed_bytes_total"])))
+          with open("ev/VERDICTS.md", "w", encoding="utf-8") as o:
+              o.write("| Id | Verdict | Detail |\n|---|---|---|\n")
+              for r in rows: o.write("| %s | %s | %s |\n" % (r[0], r[1], r[2].replace("|", "/")))
+          print(open("ev/VERDICTS.md", encoding="utf-8").read())
+          '@ | python -
+          Get-ChildItem ev -Recurse -File | ForEach-Object { "{0}  {1}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(), (Resolve-Path -Relative $_.FullName) } | Out-File "$env:RUNNER_TEMP/SHA256SUMS.txt"
+          Move-Item -Force "$env:RUNNER_TEMP/SHA256SUMS.txt" ev/SHA256SUMS.txt
+          if (Get-ChildItem ev -Recurse -Include *.onnx, *.ort, *.dll, *.exe, *.safetensors, *.zip) { throw "binary in evidence" }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: fp32-recovery-measurement
+          path: ev
+          retention-days: 90
+
+  stage:
+    name: Stage exact runtime + plugin assets in an access-restricted DRAFT release (custody for PR #130; never published)
+    needs: [compare, fp32]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065   # v5.6.0
+        with:
+          python-version: "3.12"
+      - uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: rec-out
+          key: sem-fp32-rec-bin-a-${{ github.run_id }}-${{ github.run_attempt }}
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
+        with:
+          pattern: fp32-recovery-*
+          path: evid
+      - name: Assemble assets (identity record, runtime package, manifests, TEST signature, SHA256SUMS; no weights)
+        run: |
+          set -eo pipefail
+          pip install -q pefile==2024.8.26
+          python $SEM/packaging/make_recovery_runtime_package.py --onnxruntime rec-out/onnxruntime.dll --plugin rec-out/bbss_ort.dll \
+            --notices rec-out/ThirdPartyNotices-onnxruntime.txt --ort-license rec-out/LICENSE-onnxruntime.txt \
+            --sysimports evid/fp32-recovery-measurement/sysimports_static.json --out rdist --source-sha "$GITHUB_SHA"
+          python $SEM/packaging/stage_recovery_assets.py --rec rec-out --rdist rdist --evid evid --out assets \
+            --source-sha "$GITHUB_SHA" --run-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --attempt "$GITHUB_RUN_ATTEMPT"
+          ls -l assets; cat assets/SHA256SUMS.txt
+          if ls assets | grep -Ei '\.(onnx|safetensors|pt)$'; then echo "weights in assets"; exit 1; fi
+      - name: Create the DRAFT release (draft = visible only to collaborators with push access; not published, no tag created)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eo pipefail
+          tag="staging/semantic-fp32-recovery-r1-run${GITHUB_RUN_ID}"
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" \
+            --title "STAGING (draft, not published) - Semantic FP32 recovery r1 - run $GITHUB_RUN_ID" \
+            --notes-file assets/RELEASE_NOTES.md assets/*
+          gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft,name,assets --jq '{isDraft, name, assets: [.assets[] | {name, size}]}' | tee staged.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        with:
+          name: fp32-recovery-staging-record
+          path: |
+            staged.json
+            assets/RECOVERY_IDENTITY.json
+            assets/SHA256SUMS.txt
+          retention-days: 90

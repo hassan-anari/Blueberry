@@ -1,0 +1,114 @@
+name: phase06-semantic-fp32-recovery-stage
+# PH06-SEM-FP32-I04 amendment A1 (RECOVERY_FP32_I04_CRITERIA.md): staging of the recorded run 48957649165 (attempt 1).
+# The recorded run measured and reproduced the candidate, then its own stage job failed before any upload (its output
+# directory collided with the repository's assets/ folder). Nothing is rebuilt or re-measured here: this job restores the
+# EXACT leg-a and leg-b bytes from that run's cache entries, requires them to equal the recorded identities, rebuilds the
+# engineering runtime package on the same OS/Python as the recorded I1 (Windows) and requires the recorded package identity,
+# then stages the assets in an access-restricted DRAFT release (custody for PR #130; never published). No weights.
+on:
+  workflow_dispatch:
+  push:
+    branches: [phase06/semantic-fp32-recovery]
+    paths: ["engines/semantic/ci/fp32_recovery_stage.trigger"]
+
+concurrency:
+  group: phase06-semantic-fp32-recovery-stage-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  actions: read
+
+env:
+  PYTHONIOENCODING: utf-8
+  PYTHONUTF8: "1"
+  SEM: engines/semantic
+  REC_RUN: "48957649165"
+  REC_ATTEMPT: "1"
+  REC_ORT_SHA256: 67beeb1e504c8b2ea42d5cefd60ef01d0bc3080dd9e6fac72f39e4f653d1b11e
+  REC_PLUGIN_SHA256: 2b90e559ed365f4208394a9d24496bcfd35d42bc9ec6ad039713fb0be6fe1b00
+  REC_RT_MANIFEST_SHA256: da8b607938b32e507bf552e9ba5989c630043a5d1afdea0d294123d2440e267e
+  REC_RT_ARCHIVE_SHA256: 0e40d40bb3bbae7ee06e906ba515cbee41b3b2c8d2d57985c3683efe1fe111f7
+
+jobs:
+  stage:
+    name: Stage the recorded run's exact runtime + plugin assets in a DRAFT release (never published)
+    runs-on: windows-2025
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065   # v5.6.0
+        with:
+          python-version: "3.12"
+      - uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: rec-out
+          key: sem-fp32-rec-bin-b-${{ env.REC_RUN }}-${{ env.REC_ATTEMPT }}
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
+      - run: Rename-Item rec-out rec-b
+      - uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: rec-out
+          key: sem-fp32-rec-bin-a-${{ env.REC_RUN }}-${{ env.REC_ATTEMPT }}
+          enableCrossOsArchive: true
+          fail-on-cache-miss: true
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
+        with:
+          pattern: fp32-recovery-*
+          path: evid
+          run-id: ${{ env.REC_RUN }}
+          github-token: ${{ github.token }}
+      - name: Restored bytes = the recorded (measured, reproduced) identities, both legs
+        run: |
+          $ErrorActionPreference = "Stop"
+          New-Item -ItemType Directory -Force ev | Out-Null
+          foreach ($d in "rec-out", "rec-b") {
+            $o = (Get-FileHash "$d/onnxruntime.dll" -Algorithm SHA256).Hash.ToLower(); $p = (Get-FileHash "$d/bbss_ort.dll" -Algorithm SHA256).Hash.ToLower()
+            "$d onnxruntime.dll $o, bbss_ort.dll $p" | Tee-Object -Append ev/restored_identity.txt
+            if ($o -ne $env:REC_ORT_SHA256 -or $p -ne $env:REC_PLUGIN_SHA256) { throw "$d is not the recorded candidate" } }
+          $m = (Get-FileHash evid/fp32-recovery-measurement/runtime_identity.txt).Hash; "measurement runtime_identity.txt sha256 $m" | Tee-Object -Append ev/restored_identity.txt
+          if (-not (Select-String -Path evid/fp32-recovery-measurement/runtime_identity.txt -Pattern $env:REC_ORT_SHA256 -SimpleMatch -Quiet)) { throw "measured runtime differs" }
+          if (-not (Select-String -Path evid/fp32-recovery-measurement/runtime_identity.txt -Pattern $env:REC_PLUGIN_SHA256 -SimpleMatch -Quiet)) { throw "measured plugin differs" }
+      - name: Runtime package = the identity recorded by I1 in the measured run
+        run: |
+          $ErrorActionPreference = "Stop"
+          python $env:SEM/packaging/make_recovery_runtime_package.py --onnxruntime rec-out/onnxruntime.dll --plugin rec-out/bbss_ort.dll `
+            --notices rec-out/ThirdPartyNotices-onnxruntime.txt --ort-license rec-out/LICENSE-onnxruntime.txt `
+            --sysimports evid/fp32-recovery-measurement/sysimports_static.json --out rdist --source-sha "4454b6961e99e106ef7422f908bea1c60da64842" | Out-Null
+          if ($LASTEXITCODE) { throw "runtime package" }
+          $r = Get-Content rdist/RUNTIME_PACKAGE.json -Raw | ConvertFrom-Json
+          "runtime package manifest $($r.manifest_sha256) archive $($r.archive_sha256)" | Tee-Object ev/runtime_package_check.txt
+          if ($r.manifest_sha256 -ne $env:REC_RT_MANIFEST_SHA256 -or $r.archive_sha256 -ne $env:REC_RT_ARCHIVE_SHA256) { throw "runtime package differs from the recorded I1 identity" }
+      - name: Assemble assets + self-verify (no weights)
+        run: |
+          $ErrorActionPreference = "Stop"
+          python $env:SEM/packaging/stage_recovery_assets.py --rec rec-out --rdist rdist --evid evid --out rec-assets `
+            --source-sha "4454b6961e99e106ef7422f908bea1c60da64842" --run-url "${{ github.server_url }}/${{ github.repository }}/actions/runs/$env:REC_RUN" --attempt $env:REC_ATTEMPT
+          if ($LASTEXITCODE) { throw "assemble" }
+          python rec-assets/verify_recovery_assets.py rec-assets --expect-runtime $env:REC_ORT_SHA256 --expect-plugin $env:REC_PLUGIN_SHA256
+          if ($LASTEXITCODE) { throw "verify" }
+          if (Get-ChildItem rec-assets -Include *.onnx, *.ort, *.safetensors, *.pt -Recurse) { throw "weights in assets" }
+          Get-Content rec-assets/SHA256SUMS.txt
+      - name: Create the DRAFT release (visible only to collaborators with push access; not published, no tag created)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $tag = "staging/semantic-fp32-recovery-r1-run$env:REC_RUN"
+          $files = (Get-ChildItem rec-assets -File | ForEach-Object { $_.FullName })
+          gh release create $tag --repo $env:GITHUB_REPOSITORY --draft --target 4454b6961e99e106ef7422f908bea1c60da64842 `
+            --title "STAGING (draft, not published) - Semantic FP32 recovery r1 - run $env:REC_RUN" --notes-file rec-assets/RELEASE_NOTES.md @files
+          if ($LASTEXITCODE) { throw "release create" }
+          gh release view $tag --repo $env:GITHUB_REPOSITORY --json isDraft,name,url,assets --jq '{isDraft, name, url, assets: [.assets[] | {name, size}]}' | Tee-Object ev/staged.json
+          Copy-Item rec-assets/RECOVERY_IDENTITY.json, rec-assets/SHA256SUMS.txt ev/
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: fp32-recovery-staging-record
+          path: ev
+          retention-days: 90

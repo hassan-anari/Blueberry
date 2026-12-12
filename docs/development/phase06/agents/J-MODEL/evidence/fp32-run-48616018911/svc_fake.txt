@@ -1,0 +1,33 @@
+PASS S00  test-signed packages built and imported (runtime, model, bad-pin model, engineering + product host modules) — model manifest 9fc091de8df3de90e116910e32a944c17cc4207ce41f6f64f5c7deff04bf2a41
+  ctl services -> NO_MODULE
+  ctl services -> size=96
+PASS S01  engineering host module loads through the trust gate and sees the 1.5.0 services — size=96
+  ctl analyze سلام,دنیا -> OK rules rules:0.52000 rules:0.52000
+PASS S02  before any model: Rules path (provider rules) — OK rules rules:0.52000 rules:0.52000
+  ctl load bb.semantic.model.fake 1.0.1 - bb.semantic.rt.fake bbss_fake.dll bbss_fake.dll 1 -> E_MISSING model package bb.semantic.model.fake 1.0.1: bb.semantic.model.fake@1.0.1 is not installed (never substituted)
+PASS S03  exact pin: a version that is not installed is refused (NOT_FOUND -> E_MISSING), never substituted — E_MISSING model package bb.semantic.model.fake 1.0.1: bb.semantic.model.fake@1.0.1 is not installed (never substituted)
+  ctl load bb.semantic.model.fake 1.0.0 0000000000000000000000000000000000000000000000000000000000000000 bb.semantic.rt.fake b -> E_CORRUPT model package bb.semantic.model.fake 1.0.0: bb.semantic.model.fake@1.0.0: package identity 9fc091de8df3de90e116910e32a944c17cc4207ce41f6f64f5c7deff04bf2a41 differs from the pinned 0000000000000000000000000000000000000000000000000000000000000000
+PASS S04  package identity pin mismatch is refused — E_CORRUPT model package bb.semantic.model.fake 1.0.0: bb.semantic.model.fake@1.0.0: package identity 9fc091de8df3de90e116910e32a944c17cc4207ce41f6f64f5c7deff04bf2a41 differs from the pinned 0000000000000000000000000000000000000000000000000000000000000000
+  ctl load bb.semantic.model.badpin 1.0.0 - bb.semantic.rt.fake bbss_fake.dll bbss_fake.dll 1 -> E_CORRUPT model package bb.semantic.model.badpin 1.0.0 content pin: bb.semantic.model.badpin@1.0.0: fake_int8.onnx does not have the pinned content hash
+PASS S05  validly signed package whose ONNX bytes are not the compiled pin: refused by the exact content pin (VERIFY -> E_CORRUPT) — E_CORRUPT model package bb.semantic.model.badpin 1.0.0 content pin: bb.semantic.model.badpin@1.0.0: fake_int8.onnx does not have the pinned content hash
+  ctl load bb.semantic.model.fake 1.0.0 - bb.semantic.rt.missing bbss_fake.dll bbss_fake.dll 1 -> E_UNAVAILABLE runtime bb.semantic.rt.missing: optional runtime bb.semantic.rt.missing is not installed
+PASS S06  runtime package not installed: refused, no fallback search — E_UNAVAILABLE runtime bb.semantic.rt.missing: optional runtime bb.semantic.rt.missing is not installed
+  ctl load bb.semantic.model.fake 1.0.0 - bb.semantic.rt.fake nope.dll nope.dll 1 -> E_INCOMPATIBLE runtime bb.semantic.rt.fake plugin nope.dll does not provide bbss ABI 3
+PASS S07  plugin symbols only through runtime_symbol of the leased runtime (unknown library -> E_INCOMPATIBLE) — E_INCOMPATIBLE runtime bb.semantic.rt.fake plugin nope.dll does not provide bbss ABI 3
+  ctl analyze سلام,دنیا -> OK rules rules:0.52000 rules:0.52000
+PASS S08  after every refusal the component stays Rules-capable — OK rules rules:0.52000 rules:0.52000
+  ctl load bb.semantic.model.fake 1.0.0 9fc091de8df3de90e116910e32a944c17cc4207ce41f6f64f5c7deff04bf2a41 bb.semantic.rt.fake b -> OK loaded load_ms=4.6 wall_ms=4.6
+PASS S09  exact model pin (package + version + manifest + content) + leased runtime: model loads — OK loaded load_ms=4.6 wall_ms=4.6
+  ctl analyze سلام,دنیا -> OK shenavasanj model:0.30928 model:0.49485
+PASS S10  model scores come from the leased runtime plugin (provider shenavasanj, model-scored words) — OK shenavasanj model:0.30928 model:0.49485
+  ctl unload -> OK
+PASS S11  unload releases the session and the runtime lease — OK
+  ctl load bb.semantic.model.fake 1.0.0 9fc091de8df3de90e116910e32a944c17cc4207ce41f6f64f5c7deff04bf2a41 bb.semantic.rt.fake b -> OK loaded load_ms=4.6 wall_ms=4.6
+PASS S12  reload after unload (lease re-acquired) — OK loaded load_ms=4.6 wall_ms=4.6
+PASS S13  host unload with the model loaded: instance-owned runtime lease released in destroy (module unloads) — loaded=0
+PASS S14  product build of the component in a host module — loaded
+  ctl load bb.semantic.model.fake 1.0.0 9fc091de8df3de90e116910e32a944c17cc4207ce41f6f64f5c7deff04bf2a41 bb.semantic.rt.fake b -> E_UNAVAILABLE optional semantic model is not activated in this build; Rules remains available
+PASS S15  product build refuses the model route even with valid pins and a trusted runtime (E_UNAVAILABLE) — E_UNAVAILABLE optional semantic model is not activated in this build; Rules remains available
+  ctl analyze سلام,دنیا -> OK rules rules:0.52000 rules:0.52000
+PASS S16  product build: Rules-only behaviour preserved — OK rules rules:0.52000 rules:0.52000
+sem_svc_probe fake: 17 PASS, 0 FAIL

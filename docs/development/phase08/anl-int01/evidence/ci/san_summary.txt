@@ -1,0 +1,12 @@
+san_testcases=9
+PASS test_ui_router: 392 passed, 0 failed
+PASS test_ui_i18n: 4975 passed, 0 failed
+PASS test_ui_analytics: 278 passed, 0 failed
+PASS test_anl_metrics: 162 passed, 0 failed
+PASS test_storage_outbox: 130 passed, 0 failed
+PASS test_storage_sync: 151 passed, 0 failed
+PASS test_storage_anl: 182 passed, 0 failed
+PASS test_storage_stage: 178 passed, 0 failed
+PASS test_storage_emit: 65 passed, 0 failed
+The following tests passed:
+100% tests passed, 0 tests failed out of 9

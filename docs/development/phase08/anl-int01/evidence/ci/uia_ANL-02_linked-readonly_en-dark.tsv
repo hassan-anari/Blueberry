@@ -1,0 +1,101 @@
+# index	framework	control_type	focusable	invoke	toggle	value	text	enabled	read_only	name
+0	-	50037	1	0	0	1	0	1	0	
+1	-	50010	1	0	0	0	0	1	-	System
+2	-	50011	1	1	0	0	0	1	-	System
+3	-	50000	0	1	0	0	0	1	-	Minimize
+4	-	50000	0	1	0	0	0	1	-	Maximize
+5	-	50000	0	1	0	0	0	1	-	Close
+6	CUI	50020	0	0	0	0	0	1	-	Blueberry
+7	CUI	50000	1	1	0	0	0	1	-	Collapse sidebar
+8	CUI	50007	1	0	0	0	0	1	-	Overview
+9	CUI	50007	1	0	0	0	0	1	-	AI Agent
+10	CUI	50007	1	0	0	0	0	1	-	Brand
+11	CUI	50007	1	0	0	0	0	1	-	Discovery
+12	CUI	50007	1	0	0	0	0	1	-	Content Board
+13	CUI	50007	1	0	0	0	0	1	-	Calendar
+14	CUI	50007	1	0	0	0	0	1	-	Director Studio
+15	CUI	50007	1	0	0	0	0	1	-	Media Library
+16	CUI	50007	1	0	0	0	0	1	-	Subtitle Studio
+17	CUI	50007	0	0	0	0	0	0	-	Video Editor, V2
+18	CUI	50007	1	0	0	0	0	1	-	Publishing
+19	CUI	50007	1	0	0	0	0	1	-	Automation
+20	CUI	50007	1	0	0	0	0	1	-	Inbox
+21	CUI	50007	1	0	0	0	0	1	-	Analytics
+22	CUI	50007	1	0	0	0	0	1	-	Templates
+23	CUI	50007	1	0	0	0	0	1	-	Packages
+24	CUI	50007	1	0	0	0	0	1	-	Settings
+25	CUI	50020	0	0	0	0	0	1	-	Workspace
+26	CUI	50020	0	0	0	0	0	1	-	Untitled workspace
+27	CUI	50020	0	0	0	0	0	1	-	Untitled brand
+28	CUI	50000	1	1	0	0	0	1	-	Switch workspace: Untitled workspace · Untitled brand
+29	CUI	50020	0	0	0	0	0	1	-	Linked to a server; sync status not available
+30	CUI	50000	1	1	0	0	0	1	-	Back
+31	CUI	50020	0	0	0	0	0	1	-	Analytics / Shared brand teaser
+32	CUI	50000	1	1	0	0	0	1	-	Search
+33	CUI	50000	1	1	0	0	0	1	-	Job center
+34	CUI	50000	1	1	0	0	0	1	-	Notifications
+35	CUI	50000	0	1	0	0	0	0	-	Help
+36	CUI	50000	1	1	0	0	0	1	-	Account
+37	CUI	50000	1	1	0	0	0	1	-	Overview
+38	CUI	50000	1	1	0	0	0	1	-	Content insights
+39	CUI	50000	1	1	0	0	0	1	-	Review & experiments
+40	CUI	50020	0	0	0	0	0	1	-	Content identity
+41	CUI	50020	0	0	0	0	0	1	-	Recorded against this revision (1)
+42	CUI	50020	0	0	0	0	0	1	-	Read only
+43	CUI	50020	0	0	0	0	0	1	-	Observations
+44	CUI	50000	1	1	0	0	0	1	-	Observed 6 December 2026 · Period 1 December 2026 – 5 December 2026
+45	CUI	50000	0	1	0	0	0	0	-	New observation
+46	CUI	50020	0	0	0	0	0	1	-	Observation
+47	CUI	50020	0	0	0	0	0	1	-	Observation period
+48	CUI	50020	0	0	0	0	0	1	-	Period start
+49	CUI	50004	1	0	0	1	1	1	1	Period start
+50	CUI	50020	0	0	0	0	0	1	-	Period end
+51	CUI	50004	1	0	0	1	1	1	1	Period end
+52	CUI	50020	0	0	0	0	0	1	-	Observed on
+53	CUI	50004	1	0	0	1	1	1	1	Observed on
+54	CUI	50020	0	0	0	0	0	1	-	Dates are YYYY-MM-DD and inclusive. The observation date cannot be before the period end or in the future.
+55	CUI	50020	0	0	0	0	0	1	-	Publication (provided by you)
+56	CUI	50020	0	0	0	0	0	1	-	Published on
+57	CUI	50004	1	0	0	1	1	1	1	Published on
+58	CUI	50020	0	0	0	0	0	1	-	Instagram media id
+59	CUI	50004	1	0	0	1	1	1	1	Instagram media id
+60	CUI	50020	0	0	0	0	0	1	-	As you know them; Blueberry does not look them up.
+61	CUI	50020	0	0	0	0	0	1	-	Values you read
+62	CUI	50020	0	0	0	0	0	1	-	Views
+63	CUI	50004	1	0	0	1	1	1	1	Views
+64	CUI	50020	0	0	0	0	0	1	-	Accounts reached
+65	CUI	50004	1	0	0	1	1	1	1	Accounts reached
+66	CUI	50020	0	0	0	0	0	1	-	Likes
+67	CUI	50004	1	0	0	1	1	1	1	Likes
+68	CUI	50020	0	0	0	0	0	1	-	Comments
+69	CUI	50004	1	0	0	1	1	1	1	Comments
+70	CUI	50020	0	0	0	0	0	1	-	Shares
+71	CUI	50004	1	0	0	1	1	1	1	Shares
+72	CUI	50020	0	0	0	0	0	1	-	Saves
+73	CUI	50004	1	0	0	1	1	1	1	Saves
+74	CUI	50020	0	0	0	0	0	1	-	Profile visits
+75	CUI	50004	1	0	0	1	1	1	1	Profile visits
+76	CUI	50020	0	0	0	0	0	1	-	Follows
+77	CUI	50004	1	0	0	1	1	1	1	Follows
+78	CUI	50020	0	0	0	0	0	1	-	Leave a field empty when the value was not shown to you. Empty means not provided; 0 means you saw zero.
+79	CUI	50020	0	0	0	0	0	1	-	Where you read these values
+80	CUI	50002	0	0	1	0	0	0	-	I read these values myself
+81	CUI	50020	0	0	0	0	0	1	-	confirmed by you
+82	CUI	50000	0	1	0	0	0	0	-	Save revision
+83	CUI	50020	0	0	0	0	0	1	-	Calculations
+84	CUI	50020	0	0	0	0	0	1	-	Engagement rate
+85	CUI	50020	0	0	0	0	0	1	-	Save rate
+86	CUI	50020	0	0	0	0	0	1	-	Share rate
+87	CUI	50020	0	0	0	0	0	1	-	Views per account reached
+88	CUI	50020	0	0	0	0	0	1	-	Follows per profile visit
+89	CUI	50020	0	0	0	0	0	1	-	Engagement = (likes + comments + shares + saves) ÷ reach. A part that was not provided makes the result unavailable; it is never counted as 0.
+90	CUI	50020	0	0	0	0	0	1	-	Provenance and revisions
+91	CUI	50020	0	0	0	0	0	1	-	Provenance
+92	CUI	50020	0	0	0	0	0	1	-	SYNTHETIC engineering fixture (not Instagram data)
+93	CUI	50020	0	0	0	0	0	1	-	Revision 1 (current)
+94	CUI	50020	0	0	0	0	0	1	-	Just now
+95	CUI	50020	0	0	0	0	0	1	-	Earlier revisions stay in the history; a corrected value never erases the original.
+96	CUI	50020	0	0	0	0	0	1	-	Retention
+97	CUI	50020	0	0	0	0	0	0	-	Not provided
+98	CUI	50020	0	0	0	0	0	1	-	Outcomes
+99	CUI	50020	0	0	0	0	0	0	-	Keyword and form outcomes are not available

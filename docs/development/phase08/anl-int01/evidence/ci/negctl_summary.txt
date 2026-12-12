@@ -1,0 +1,3 @@
+FAIL test_storage_anl: 151 passed, 31 failed
+negctl_rc=1
+PASS test_storage_anl: 182 passed, 0 failed

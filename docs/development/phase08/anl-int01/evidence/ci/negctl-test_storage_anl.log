@@ -1,0 +1,47 @@
+AS-05 done
+AS-07 done
+FAIL /home/runner/work/Blueberry/Blueberry/tests/storage/test_storage_anl.c:338 is_class(s, fnd, "analytics_findings")
+FAIL /home/runner/work/Blueberry/Blueberry/tests/storage/test_storage_anl.c:339 is_class(s, rec, "performance_record")
+AS-06 done
+AS-08 done
+FAIL /home/runner/work/Blueberry/Blueberry/tests/storage/test_storage_anl.c:380 is_class(s, rec, "performance_record") && is_class(s, fnd, "analytics_findings")
+FAIL /home/runner/work/Blueberry/Blueberry/tests/storage/test_storage_anl.c:387 bbf_sync_link(s, ACC, TEN, DEV, &e) == BBF_E_STATE (0 != -11)
+  error '' lacks 'local_dependency'
+FAIL /home/runner/work/Blueberry/Blueberry/tests/storage/test_storage_anl.c:388 has_reason(&e, "local_dependency")
+  link_state linked want local
+FAIL /home/runner/work/Blueberry/Blueberry/tests/storage/test_storage_anl.c:389 link_is(s, "local")
+FAIL /home/runner/work/Blueberry/Blueberry/tests/storage/test_storage_anl.c:390 stg_sql_int(s, "SELECT count(*) FROM pending_operation") == n0
+EVIDENCE AS-01 structural dependant refuses the link: 
+FAIL /home/runner/work/Blueberry/Blueberry/tests/storage/test_storage_anl.c:393 bbf_entity_delete(s, &sc, "document", dep, rev, sha, op, &e) == BBF_OK (-15 != 0)
+FAIL /home/runner/work/Blueberry/Blueberry/tests/storage/test_storage_anl.c:396 bbf_entity_create(s, &sc, "document", NULL, d, ftxt, &r, op, &e) == BBF_OK (-15 != 0)
+FAIL /home/runner/work/Blueberry/Blueberry/tests/storage/test_storage_anl.c:398 bbf_sync_link(s, ACC, TEN, DEV, &e) == BBF_OK (-11 != 0)
+FAIL /home/runner/work/Blueberry/Blueberry/tests/storage/test_storage_anl.c:400 ops_of(s, rec) == 0 && ops_of(s, fnd) == 0
+FAIL /home/runner/work/Blueberry/Blueberry/tests/storage/test_storage_anl.c:401 ops_of(s, note) >= 1 && ops_of(s, c1) >= 1 && ops_of(s, ftxt) == 1
+FAIL /home/runner/work/Blueberry/Blueberry/tests/storage/test_storage_anl.c:406 bbf_outbox_enqueue(s, &sc, "document", rec, rrev0, "update", "{}", op, &e) != BBF_OK
+  error '' lacks 'local_only'
+FAIL /home/runner/work/Blueberry/Blueberry/tests/storage/test_storage_anl.c:407 has_reason(&e, "local_only")
+FAIL /home/runner/work/Blueberry/Blueberry/tests/storage/test_storage_anl.c:408 ops_of(s, rec) == 0
+FAIL /home/runner/work/Blueberry/Blueberry/tests/storage/test_storage_anl.c:412 drain(s, &sc, sent, sizeof sent, &g_seq) >= 3
+FAIL /home/runner/work/Blueberry/Blueberry/tests/storage/test_storage_anl.c:413 stg_contains(sent, note) && stg_contains(sent, c1) && stg_contains(sent, ftxt)
+FAIL /home/runner/work/Blueberry/Blueberry/tests/storage/test_storage_anl.c:415 pending_of(s, dep) == 1 && held_reason(s, dep, BB_EMIT_DEPENDENCY)
+EVIDENCE AS-01 linked with live records: 9 ops sent, 0 of a record or findings document; dependant held
+AS-01 done
+FAIL /home/runner/work/Blueberry/Blueberry/tests/storage/test_storage_anl.c:432 ops_of(s, rec) == 0 && ops_of(s, fnd) == 0
+FAIL /home/runner/work/Blueberry/Blueberry/tests/storage/test_storage_anl.c:433 pending_of(s, g_dep) == 1 && held_reason(s, g_dep, BB_EMIT_DEPENDENCY)
+FAIL /home/runner/work/Blueberry/Blueberry/tests/storage/test_storage_anl.c:437 drain(s, &sc, sent, sizeof sent, &g_seq) >= 1 && stg_contains(sent, fresh) && !stg_contains(sent, rec) && !stg_contains(sent, g_dep)
+FAIL /home/runner/work/Blueberry/Blueberry/tests/storage/test_storage_anl.c:438 is_class(s, rec, "performance_record")
+AS-03 done
+AS-02 done
+FAIL /home/runner/work/Blueberry/Blueberry/tests/storage/test_storage_anl.c:477 pending_of(s, g_dep) == 1
+FAIL /home/runner/work/Blueberry/Blueberry/tests/storage/test_storage_anl.c:492 stg_sql_exec(s, "INSERT INTO pending_operation SELECT * FROM temp.anl_legacy; DROP TABLE temp.anl_legacy") == 0 (275 != 0)
+FAIL /home/runner/work/Blueberry/Blueberry/tests/storage/test_storage_anl.c:494 is_class(s, leg, "performance_record")
+FAIL /home/runner/work/Blueberry/Blueberry/tests/storage/test_storage_anl.c:500 pending_of(s, leg) == 1 && held_reason(s, leg, BB_EMIT_LOCAL_ONLY)
+FAIL /home/runner/work/Blueberry/Blueberry/tests/storage/test_storage_anl.c:506 bbf_outbox_claim(s, &sc, bbf_unix_ms(), &o, &e) != BBF_OK || strcmp(o.entity_id, leg)
+FAIL /home/runner/work/Blueberry/Blueberry/tests/storage/test_storage_anl.c:507 pending_of(s, leg) == 1
+FAIL /home/runner/work/Blueberry/Blueberry/tests/storage/test_storage_anl.c:509 hj && stg_contains(hj, leg) && stg_contains(hj, "\"reason\":\"local_only\"")
+EVIDENCE AS-04 held: []
+FAIL /home/runner/work/Blueberry/Blueberry/tests/storage/test_storage_anl.c:520 pending_of(s, leg) == 1 && held_reason(s, leg, BB_EMIT_LOCAL_ONLY)
+FAIL /home/runner/work/Blueberry/Blueberry/tests/storage/test_storage_anl.c:525 pending_of(s, leg) == 1 && pending_of(s, g_dep) == 1
+AS-04 done
+AS-09 done
+FAIL test_storage_anl: 151 passed, 31 failed

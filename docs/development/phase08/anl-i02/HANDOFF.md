@@ -1,3 +1,5 @@
+> **Superseded for sync behaviour by PH08-ANL-INT01** (`docs/development/phase08/anl-int01/HANDOFF.md`, executable `74a13470`): the interim link/resume/push/claim refusals are gone; records stay local through the canonical emission boundary.
+
 # PH08-ANL-I02 — handoff
 
 **Disposition: READY-FOR-ANALYTICS-FINAL-ADMISSION.** This is self-verified. The independent final admission and any owner merge approval are still pending.

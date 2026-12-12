@@ -1,3 +1,5 @@
+> **Superseded by PH08-ANL-INT01** (`74a13470`): adopted from the canonical boundary of PR #119 checkpoint `d57530f8`; the actual delta is `docs/development/phase08/anl-int01/ADOPTION_DELTA.md`. This file describes the anticipated adoption only.
+
 # PH08-ANL-I02 — Analytics classification and adoption of the shared emission filter
 
 ## Position

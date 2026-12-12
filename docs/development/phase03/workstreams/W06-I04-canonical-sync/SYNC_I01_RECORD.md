@@ -11,7 +11,7 @@ only; nothing admitted, merged, promoted, re-pinned by QA or deployed. Native 1.
 |---|---|
 | Branch | `phase03/plan-builder-w06` (PR #119) |
 | Forward integration | merge `98ead42cd952e3e108495e13a63fe79402c6afee` of `3c5b00ea` (Native 1.6.0 + Director) into `e690237f` |
-| Corrected consumer checkpoint | **BB-SYNC-I02, §8** (supersedes the row below for consumers; additive) |
+| Corrected consumer checkpoint | **`44df926b630b9ad04a6e5afcebf2adc280bc746b`** (BB-SYNC-I02 cp5, §8) — immutable consumer integration point; supersedes `d57530f8` for consumers, additively |
 | Executable checkpoint (I01) | **`d57530f8a539dfb3b06c33396330055c790cf7e0`** (cp2; source tree identical to cp1 `4de7c2da572ac257f60e435ff04014793d813290`, cp2 changes only the phase03-w06-plan suite-count guard 8 → 11) — immutable consumer integration point |
 | Private interface | `src/storage/bb_stg_emit.h` (+ registry `bb_stg_emit_classes.c`) — [CONSUMER_ADOPTION.md](CONSUMER_ADOPTION.md) |
 
@@ -87,8 +87,13 @@ phase03-build and phase03-cr002-linux are path-filtered and did not re-run for c
 Inputs: QA verdict PR #119 comment 7650373473 (ACCEPTED WITH ONE CONDITION, QA01-C1); QA branch
 `qa/bb-sync-qa01-canonical-emission` @ `755c7c68` (`C1_hold_cond_extension.patch`, `qa_sync_qa01_probe.c`, NC1..NC4,
 NC-X1); Publishing #120 INT02 exec `688ee431` / records `720f08e9` (`EMISSION_ADOPTION.md`); Analytics #123 adoption
-`74a13470` (on `d57530f8`); observation 7650374543. Base: records `9f5b3231`. Executable checkpoint: the commit that
-carries this section ("BB-SYNC-I02 cp3"); its SHA, CI and this section's final form are in the records commit after it.
+`74a13470` (on `d57530f8`); observation 7650374543. Base: records `9f5b3231`.
+
+| | |
+|---|---|
+| cp3 `8f95747dde5abfe1705011e2ce9c3b0d0fd1be25` | the change below |
+| cp4 `bf52820f2195316b3186b6b302b0cbff68b650dc` | test only: `test_storage_emit_hold` path buffer (gcc `-Werror=format-truncation`, not diagnosed by clang) |
+| **cp5 `44df926b630b9ad04a6e5afcebf2adc280bc746b`** | test only: `test_storage_emit_conc` buffers (MinGW gcc `-O2` `-Werror=format-truncation`). **The corrected checkpoint.** `git diff 8f95747d 44df926b -- src` is empty |
 
 ### 8.1 Change (storage-private, additive; no public header, contract, migration or outbox state change)
 
@@ -166,8 +171,27 @@ deliberately not made here.
 
 ### 8.5 Gates
 
-See the records commit for the run list. Local (aarch64, zig/clang 22, `-Werror`, Debug + asserts + fault injection,
-real SQLite) results are recorded there.
+Local (aarch64, zig/clang 22.1, `-Werror`, Debug + asserts + fault injection, real SQLite): full build 544/544;
+`ctest -L storage` 30/30; `test_storage_emit` 65/0, `test_storage_emit_conc` 54/0, `test_storage_emit_hold` 108/0,
+`test_storage_sync` 151/0, `test_storage_outbox` 130/0, `test_storage_batch` 293/0; `test_ui_plan_w06`, `test_ui_plan_w04`,
+`test_ui_router`, `test_online_link_lifetime` pass; `native_abi_test.c` (`-std=c99 -pedantic -Werror`) passes. Analytics
+compatibility: #123's `bb_stg_emit_classes.c` @ `74a13470` built unchanged with `-Werror`, emit 65/0, emit_hold 108/0,
+emit_conc 51/0. e2e suites run only in CI (no local server).
+
+CI on `44df926b` (push, attempt 1, all success):
+
+| Workflow | Run | Result |
+|---|---|---|
+| phase03-w06-plan (Windows MSVC release + debug-asserts) | 48975687332 | success: 13/13 suites (guard 13), storage_emit 65/0, **storage_emit_conc 54/0, storage_emit_hold 108/0** on both |
+| phase03-e2e (real servers) | 48975687352 | success: e2e_backend 174/0 (`reconcile: applied` branch this run), e2e_ui, e2e_sync_emit 9 steps / 0 failures |
+| phase03-win-e2e (WinHTTP TLS) | 48975687443 | success: e2e_backend 174/0, 20 steps |
+| phase03-build (MinGW release / debug-asserts / stubs) | 48975687345 | success: 183/183, 183/183, 76/76 |
+| phase03-cr002-linux (gcc native strict; gcc ASan+UBSan) | 48975687414 | success / success |
+| contracts-v1 push / PR | 48975687462 / 48975691454 | success / success |
+| server-ci | 48975691427 | success |
+
+cp3 / cp4 runs (48970641582/669/715, 48971839698/699) failed only on the two test-buffer diagnostics fixed in cp4 / cp5;
+their e2e and win-e2e runs passed.
 
 ### 8.6 Not done (unchanged)
 

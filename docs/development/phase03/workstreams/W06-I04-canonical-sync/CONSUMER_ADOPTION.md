@@ -1,7 +1,7 @@
 # BB-SYNC-I01 — Consumer adoption of the canonical emission boundary
 
-Status: **private storage interface, frozen for adoption at the corrected integration checkpoint named in
-[SYNC_I01_RECORD.md](SYNC_I01_RECORD.md) §8 (BB-SYNC-I02; supersedes `d57530f8` as the consumer checkpoint, additively).** Not a public header, not a contract change, not admitted. Publishing (#120)
+Status: **private storage interface, frozen for adoption at the corrected integration checkpoint `44df926b630b9ad04a6e5afcebf2adc280bc746b`
+([SYNC_I01_RECORD.md](SYNC_I01_RECORD.md) §8, BB-SYNC-I02; supersedes `d57530f8` as the consumer checkpoint, additively).** Not a public header, not a contract change, not admitted. Publishing (#120)
 and Analytics (#123) adopt it on their own branches; #119 merges neither product branch.
 
 ## 1. The interface (storage-private, `src/storage/bb_stg_emit.h`)

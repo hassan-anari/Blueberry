@@ -268,7 +268,7 @@ jobs:
         run: |
           mkdir -p evidence-u
           bash tools/ci/msys2_install_locked.sh tools/ci/msys2-ucrt64.lock msys2-pkg-cache 2>&1 | tail -3
-          (cd kit && sha256sum -c SHA256SUMS.txt) | tee evidence-u/kit_verify.txt
+          (cd kit && grep -v "SHA256SUMS.txt$" SHA256SUMS.txt | sha256sum -c -) | tee evidence-u/kit_verify.txt   # the list names itself; every other entry must match
           sha256sum kit/bb.director-0.8.2.zip kit/bb.director-0.8.2.manifest.json kit/bb.director-0.8.2.manifest.json.sig | tee evidence-u/kit_director_identity.txt
           grep -q "^e2aec9903598e11a9b5a60f22cd11fb32e9c0b4bf63c73b4d54184d4fc4a9485 " evidence-u/kit_director_identity.txt
           grep -q "^53c2c2ddf5b15fec7ce1221537f952c61fe244904bcc84fd301e4af4ca9c30db " evidence-u/kit_director_identity.txt

@@ -152,3 +152,36 @@ baseline `phase03/integration` @ `3c5b00ea` (Native 1.6.0 + Director, PH05-DS-IN
 
 ### 10.4 Verification added
 S14 (in-app update ↔ setup recovery, 13 checks) and S15 (identity, foreign receipt, link containment, wrong data root, concurrent update holding the installation, launcher wait, interrupted-update staging, trust labels, cleanup) in `install_scenarios.py`; `manifest-stable-channel` tamper variant (S3). All earlier scenarios are unchanged.
+
+## 11. PH09-REL-INT01 — pilot safety residuals and unified engineering installation path
+
+Inputs: accepted executable `fdaa19e8`, records `2faccb9f`, acceptance PH09-REL-QA02 (PR #124 comment 7647461985, residuals
+R0–R6). Product inputs read, **not merged**: PR #125 (Media/Subtitle), #126 (shared UX), #127 (integrated workflow,
+handoff `docs/development/product/bb-product-i01/HANDOFF.md`, dependency sequence: #125 promoted first, then #127). At
+the time of this work `phase03/integration` is still `3c5b00ea`, so no promoted product baseline with Media/Subtitle exists.
+
+### 11.1 Residual corrections (no installer redesign)
+| Item | Change | Regression |
+|---|---|---|
+| R0 | Repair probes `st_tree_in_use(versions/<v>)` (and an existing `.damaged`) before renaming; discarding an unactivated version probes first; the leftover sweep keeps a `.staging/.damaged` directory something runs from; uninstall re-probes `versions.removing` right after the rename and puts it back (refusal) if anything runs. The wrong "rename fails while it runs" comment is replaced. | S16.R0.* (3) |
+| R1/R2 | A build declares `"coordination":"install.lock/1"` in its manifest (bbrel; carried into update manifests). Setup treats a version whose metadata lacks it, any `<v>.staging`, and an installed launcher whose bytes are not the launcher of a lock-aware installed version as **legacy**. install / recover / rollback refuse (`stage=legacy_active`, nothing changed) while any legacy party is in use or cannot be probed. On upgrade the legacy launcher is replaced **before** `set_pending`; if it cannot be replaced (running) the upgrade refuses before any trial exists. Setup refuses to install a bundle without the declaration. | S16.R1.* (2), S16.R2.* (2), tamper `manifest-no-coordination` |
+| R3 | `--remove-user-data` removes data only after a **complete** program removal, with `data_fence` (incl. the any-Blueberry-process check) re-run immediately before deletion while the installation lock is still held; otherwise `user_data=kept_partial|kept_fence`, exit 6, receipt kept. | S16.R3.* (2) |
+| R4 | Setup accepts only bundles whose `trust` equals its own (`engineering-unsigned` setup ↔ `engineering-unsigned` bundle; test-trust ↔ test-trust); an installation keeps the trust in its receipt (switch = uninstall first); the receipt records the **bundle's** trust. bbf_update: `engineering` channel requires an engineering trust declaration; a manifest declaring an engineering trust is never accepted as `stable` in any build; unknown trust is malformed. | S16.R4.* (2), tamper `manifest-other-trust`, `manifest-unknown-trust` |
+| R5 | `st_version_verify` evaluates the in-app updater's metadata first when present: intact → `origin=update` with `stale_setup_record=true` if a setup record also exists; recover and same-version install remove the stale record (never a rollback). | S16.R5.* (3) |
+| R6 | Launcher: every non-OK `install.lock` acquisition refuses (exit 5, nothing started); setup refuses on every error (`stage=lock`); bbf_update already did. | S16.R6.* (2) |
+
+POSIX supplement: `st_tree_in_use` / `st_any_product_running` now also scan `/proc` on POSIX so the local Linux contract
+run exercises the same fences (Windows remains the supported platform).
+
+### 11.2 Unified engineering installation path (prepared)
+- Configuration: `-DBB_ENG_DIRECTOR_STUDIO=ON` (what the promoted baseline contains) → trust `engineering-test-trust`,
+  bundle `*-eng-testtrust-setup.zip`, labelled ENGINEERING-UNIFIED TEST-TRUST. When #125/#127 are promoted, the same job
+  adds `-DBB_ENG_MEDIA_WORKFLOW=ON -DBB_ENG_SUBTITLE_STUDIO=ON` (#127 §3) and the media/subtitle checks switch from NOT RUN.
+- `tools/release/unified_scenarios.py` + `tests/release/test_rel_unified_pkg.c` + job `windows-x64-unified-testtrust`:
+  U1 clean per-user install; U2 test-trust identity (bundle, receipt, runtime) and cross-trust refusal by the unsigned
+  setup; U3 core-only; U4 optional packages imported through `bbf_pkg_import` into the installed core's package root from
+  the **accepted** Director kit (run 48769611455: bb.director 0.8.2 `e2aec990…`, manifest `53c2c2dd…`, sig `60ae5997…`;
+  packs 1.0.1; verified byte for byte, never rebuilt); U5 `bbf_pkg_verify` + the product's `--diagnose-packages`;
+  U6 launch + `director_view@1` through the native host; U7 in-app update (existing update manager, test-trust fixture),
+  repair, rollback, each followed by a package/module re-check; U8 workspace and installed package store preserved;
+  U9 uninstall boundary. GPU runtime 0.7.0 is not installed (activation not authorized).

@@ -1,0 +1,103 @@
+# PH06-SEM-INT07 (owner decision O-1, finding F-1): issue exactly one corrected ENGINEERING package
+# runtime.semantic-ort 1.32.0-bb.2 inside this trusted job and store it in a new canonical restricted Draft Release
+# pkg/runtime.semantic-ort/v1.32.0-bb.2 (never published). Inputs: the accepted, immutable 1.32.0-bb.1 files recovered
+# from canonical draft 479430840 (GET only). The two DLLs are carried byte-identically (never rebuilt); only the inner
+# runtime manifest identity/version, the archive, the package manifest and the TEST signature (existing key
+# test-j-semantic-runtime) are recomputed. bb.1 and its draft are never modified. Built twice and compared before upload;
+# every uploaded asset is re-downloaded and digest-checked (release_store.upload_spec, which never replaces an asset).
+# No model weights, no Actions artifact or cache carries package bytes (the evidence is the identity record, text only).
+name: phase06-semantic-int07-issue
+on:
+  push:
+    branches: [integration/semantic-fp32-int05]
+    paths:
+      - engines/semantic/ci/int07_issue.trigger
+permissions:
+  contents: read
+jobs:
+  issue:
+    name: Issue runtime.semantic-ort 1.32.0-bb.2 (corrected identity, same DLLs) into a new restricted draft
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write   # create the draft release and upload its assets; read draft 479430840
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Recover bb.1, build bb.2 twice, verify, upload to pkg/runtime.semantic-ort/v1.32.0-bb.2
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eo pipefail
+          mkdir -p ev; T="$RUNNER_TEMP"
+          echo "source_sha=$GITHUB_SHA run=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID attempt=$GITHUB_RUN_ATTEMPT" | tee ev/run.txt
+          python3 packaging/distribution/release_store.py recover --package runtime.semantic-ort@1.32.0-bb.1 --dest "$T/bb1" --files-only | tee ev/bb1_recovery.txt
+          python3 engines/semantic/packaging/make_corrected_runtime_package.py --from "$T/bb1" --out "$T/bb2a" --source-sha "$GITHUB_SHA" > ev/RUNTIME_PACKAGE.json
+          python3 engines/semantic/packaging/make_corrected_runtime_package.py --from "$T/bb1" --out "$T/bb2b" --source-sha "$GITHUB_SHA" > /dev/null
+          for f in runtime.semantic-ort-1.32.0-bb.2.zip runtime.semantic-ort-1.32.0-bb.2.manifest.json runtime.semantic-ort-1.32.0-bb.2.manifest.json.sig; do
+            cmp "$T/bb2a/$f" "$T/bb2b/$f"; done
+          echo "REPRODUCIBLE: two builds byte-identical" | tee ev/reproducible.txt
+          pip install --quiet cryptography==44.0.0
+          python3 - <<'PY' | tee ev/bb2_verify.txt
+          import hashlib, io, json, os, zipfile
+          from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+          T = os.environ["RUNNER_TEMP"]; h = lambda b: hashlib.sha256(b).hexdigest()
+          r = lambda d, n: open(os.path.join(T, d, n), "rb").read()
+          b1z = zipfile.ZipFile(io.BytesIO(r("bb1", "runtime.semantic-ort-1.32.0-bb.1.zip")))
+          z = zipfile.ZipFile(io.BytesIO(r("bb2a", "runtime.semantic-ort-1.32.0-bb.2.zip")))
+          m = r("bb2a", "runtime.semantic-ort-1.32.0-bb.2.manifest.json"); mj = json.loads(m)
+          mem = {i.filename: z.read(i) for i in z.infolist()}
+          for k in ("bin/bbss_ort.dll", "bin/bb_onnxruntime_mt.dll", "licenses/LICENSE-onnxruntime.txt", "licenses/ThirdPartyNotices-onnxruntime.txt"):
+              assert mem[k] == b1z.read(k), k
+          assert h(mem["bin/bbss_ort.dll"]) == "2b90e559ed365f4208394a9d24496bcfd35d42bc9ec6ad039713fb0be6fe1b00"
+          assert h(mem["bin/bb_onnxruntime_mt.dll"]) == "67beeb1e504c8b2ea42d5cefd60ef01d0bc3080dd9e6fac72f39e4f653d1b11e"
+          rt = json.loads(mem["runtime.manifest.json"]); o = json.loads(b1z.read("runtime.manifest.json"))
+          assert rt["runtime_id"] == mj["id"] == "runtime.semantic-ort" and rt["version"] == mj["version"] == "1.32.0-bb.2"
+          assert rt["provenance"]["engineering_runtime_id"] == o["runtime_id"] == "ort-1.32.0-cpu-win-x64-staticcrt-brepro-bb.1-engineering"
+          for k in ("schema", "platform", "libraries", "interface", "system_imports", "unload_policy", "shadows_system"):
+              assert rt[k] == o[k], k
+          assert {k: h(v) for k, v in mem.items()} == {f["path"]: f["sha256"] for f in mj["files"]} and mj["archive"]["sha256"] == h(r("bb2a", "runtime.semantic-ort-1.32.0-bb.2.zip"))
+          assert not any(k.lower().endswith((".onnx", ".ort", ".safetensors", ".pt", ".pth", ".gguf", ".ckpt")) for k in mem)
+          s = json.loads(r("bb2a", "runtime.semantic-ort-1.32.0-bb.2.manifest.json.sig")); assert s["key_id"] == "test-j-semantic-runtime"
+          pk = Ed25519PublicKey.from_public_bytes(bytes.fromhex("7b9eb51f1a40781728ccb5e606bec1b11b4af0dba7acaf25e13ac2a70142a5c2"))
+          pk.verify(bytes.fromhex(s["sig"]), b"blueberry.package-manifest.v1\n" + m)
+          print("BB2 OK: DLLs and licences byte-identical to bb.1 members (2b90e559 / 67beeb1e); inner runtime_id/version = package id/version; engineering runtime id kept in provenance; other runtime fields unchanged; manifest binds archive and members; TEST signature valid; no weights")
+          print("archive", h(r("bb2a", "runtime.semantic-ort-1.32.0-bb.2.zip")), "manifest", h(m), "signature", h(r("bb2a", "runtime.semantic-ort-1.32.0-bb.2.manifest.json.sig")))
+          PY
+          python3 - <<'PY' | tee ev/upload.txt
+          import json, os, sys
+          sys.path.insert(0, "packaging/distribution"); import release_store as rs
+          T = os.environ["RUNNER_TEMP"]; d = os.path.join(T, "bb2a"); base = "runtime.semantic-ort-1.32.0-bb.2"
+          names = [base + ".zip", base + ".manifest.json", base + ".manifest.json.sig"]
+          files = {n: open(os.path.join(d, n), "rb").read() for n in names}
+          rec = json.load(open(os.path.join(d, "RUNTIME_PACKAGE.json")))
+          prov = {"schema": "blueberry.package-provenance.v1", "package": "runtime.semantic-ort", "version": "1.32.0-bb.2",
+                  "issued_by": "PH06-SEM-INT07 (owner decision O-1, finding F-1)", "source_sha": os.environ["GITHUB_SHA"],
+                  "builder": "engines/semantic/packaging/make_corrected_runtime_package.py (deterministic; built twice, identical)",
+                  "inputs": rec["supersedes"], "members": {k: v["sha256"] for k, v in rec["members"].items()},
+                  "engineering_runtime_id": rec["engineering_runtime_id"],
+                  "supersedes": "runtime.semantic-ort@1.32.0-bb.1 (draft 479430840, unchanged): not installable through the package manager (inner runtime_id != package id)",
+                  "transfer": "DLLs and licence files byte-identical to the bb.1 members; not rebuilt; runtime manifest, archive, package manifest and TEST signature recomputed",
+                  "trust": "engineering TEST signature (test-j-semantic-runtime); not production; not activated; D4 engineering pin"}
+          assets = dict(files)
+          assets["SHA256SUMS.txt"] = "".join(f"{rs.sha(files[n])}  {n}\n" for n in names).encode()
+          assets["PROVENANCE.json"] = (json.dumps(prov, indent=1, sort_keys=True) + "\n").encode()
+          spec = {"tag": "pkg/runtime.semantic-ort/v1.32.0-bb.2", "name": "ENGINEERING DRAFT - runtime.semantic-ort 1.32.0-bb.2 (restricted, never published)",
+                  "body": "Restricted engineering package store (OWNER_DECISIONS D-ARC). Corrected identity issued by PH06-SEM-INT07 (owner O-1): "
+                          "the accepted DLLs of 1.32.0-bb.1 (draft 479430840) byte-identical; inner runtime manifest identity/version corrected; "
+                          "TEST signature, not production, not activated. Supersedes 1.32.0-bb.1 for package-manager installation. Never publish.",
+                  "assets": assets}
+          r = rs.upload_spec(spec, rs.list_releases(), os.environ["GITHUB_SHA"])
+          st, rel = rs.api("GET", f"/releases/{r['release_id']}")
+          assert st == 200 and rel["draft"] and not rel["prerelease"], "not a plain draft"
+          print("RELEASE_RECORD " + json.dumps(r, sort_keys=True))
+          PY
+          rm -rf "$T/bb1" "$T/bb2a" "$T/bb2b"
+          if find ev -type f \( -name '*.dll' -o -name '*.zip' -o -name '*.sig' -o -name '*.onnx' \) | grep -q .; then echo "binary in evidence"; exit 1; fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: int07-evidence-issue
+          path: ev
+          retention-days: 90

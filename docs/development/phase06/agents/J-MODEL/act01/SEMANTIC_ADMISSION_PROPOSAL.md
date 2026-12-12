@@ -1,7 +1,45 @@
-# PH06-SEM-ACT01 A1 — `semantic@1` capability admission: decision-ready proposal
+# PH06-SEM-ACT01 A1 — Semantic model admission: decision-ready proposal (refined in ACT02)
 
-Status: **PROPOSAL — not admitted.** Exact contract admission is an owner decision (#105 E3). Nothing in this branch
-changes an admitted contract, a capability table, the native ABI or `bb.subtitle` 1.1.0.
+Status: **PROPOSAL — not admitted.** Exact admission is an owner decision (#105 E3). Nothing in this branch changes an
+admitted contract, a capability table, the native ABI or `bb.subtitle` 1.1.0. No engine has been built, issued or
+signed for this proposal.
+
+## 0. Decision package (ACT02): Option A is the preferred route
+
+**Decide:** adopt Option A — FP32 Semantic through the **existing `subtitle@1` capability** and the **existing
+`semantic_model` feature**, provided by a **new immutable `bb.subtitle` version**, with **no new public ABI and no
+contract wave**. OD-6 ("Semantic is not a capability") stays.
+
+| Item | Exact value / evidence | New? |
+|---|---|---|
+| Capability | `subtitle@1`, `table_abi` 1, `table_min_size` 32 (as 1.1.0) | no |
+| Feature | `semantic_model` (`BBF_FEATURE_SUBTITLE_SEMANTIC_MODEL`, `include/bbf/bbf_interop.h:189`, native 1.5.0) | no |
+| Request | `operations.v1.json#/$defs/SemanticOptions` `provider` model + `model_pin` (x-since 1.1.0) | no |
+| Gate | `bbf_host_interop.c` `gated_ok`: `model`/`model_pin` only to a signed manifest declaring `semantic_model` | no |
+| Manifest fields | `optional_packages[].purpose` `runtime` and the `consumes` pattern already in `contracts/v1/schemas/native/engine.v1.json` | no |
+| Engine | `bb.subtitle` **1.2.0** (proposed number; 1.1.0 bytes never changed, D5) | **yes — owner authorisation required** |
+| Signing | `BB_SUBTITLE_ENGINE_SIGNING_PLAN.md` (plan only) | **yes — E1/E2** |
+
+Engine manifest delta 1.1.0 → 1.2.0 (proposal; `engines/subtitle/engine_manifest.json`):
+
+```json
+"version": "1.2.0",
+"provides": [{ "id": "subtitle@1", "features": ["bidi","word_highlight","ass_export","preview","cancel","progress",
+              "semantic_rules","semantic_model"], "...": "unchanged" }],
+"optional_packages": [ {"package_id":"font.base","purpose":"assets"}, {"package_id":"bb.tpl.core","purpose":"templates"},
+                       {"package_id":"runtime.semantic-ort","purpose":"runtime"} ],
+"consumes": ["font","template-pack","subtitle-template","semantic-model"]
+```
+
+Engine behaviour required before issuance: `provider model` → Semantic component services route with mandatory
+product admission (2048 / 7168), any refusal returned as the compose error and **never** a Rules result; session
+released by `bbsem_ctx_unload_if_idle` / host unload; runtime pins re-pointed to the production successor identity
+(trust proposal §2) in the product variant. The Studio side is already in this branch (provider select, lazy
+controller, truthful states; `ACT01_RESULTS.md`).
+
+**Not decided by choosing A:** E1 keys/ceremony, E2 trust-store change, E4 product activation, E5 release, C1–C3
+licensing (including FriBidi LGPL RS-5 for any `bb.subtitle` distribution), physical acceptance #105 A1–A10, Persian
+review B1. Option B (public `semantic@1`) stays documented below as the rejected alternative.
 
 ## 1. What the admitted contract already provides (verified on `c0de6494`, native contract 1.7.0)
 

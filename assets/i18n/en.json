@@ -526,6 +526,8 @@
  "jobs.done": "Done",
  "jobs.cancelled": "Cancelled",
  "jobs.failed": "Failed",
+ "adm.refused.memory": "Not enough free memory to start this now. Finish or close other work, then try again.",
+ "adm.refused.unknown": "Free memory could not be checked, so this was not started.",
  "jobs.clear_done": "Clear done",
  "jobs.list_failed": "Could not read the job list",
  "jobs.more": "more not shown",

@@ -252,6 +252,8 @@ int pkg_engine_parse(const char *bytes, size_t n, const pkg_manifest *m, pkg_eng
     v = cJSON_GetObjectItemCaseSensitive(j, "threading");
     if (!cJSON_IsObject(v) || !keys_only(v, THR, bad, sizeof bad) || !intval(cJSON_GetObjectItemCaseSensitive(v, "max_concurrent_jobs"), 1, 64) ||
         !cJSON_IsBool(cJSON_GetObjectItemCaseSensitive(v, "uses_gpu"))) FAIL(BBF_E_FORMAT, "%s: threading {max_concurrent_jobs 1..64, uses_gpu} required", m->id);
+    out->max_concurrent_jobs = (int)cJSON_GetObjectItemCaseSensitive(v, "max_concurrent_jobs")->valuedouble;   /* validated 1..64 */
+    out->uses_gpu = cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(v, "uses_gpu"));
     v = cJSON_GetObjectItemCaseSensitive(j, "license");
     if (!cJSON_IsString(v) || !v->valuestring[0] || strlen(v->valuestring) > 128) FAIL(BBF_E_FORMAT, "%s: engine manifest license required", m->id);
     rc = BBF_OK;
@@ -453,6 +455,11 @@ char *bbf_pkg__native_binding_json(bbf_pkgmgr *pm, const char *package_id, bbf_e
         cJSON_AddStringToObject(c, "purpose", eng.opt[i].purpose);
         cJSON_AddStringToObject(c, "version", eng.opt[i].version);
         cJSON_AddItemToArray(a, c);
+    }
+    {   /* BB-CORE-RA01 (RA-2): the signed threading declaration, enforced by the host as running slots */
+        cJSON *th = cJSON_AddObjectToObject(j, "threading");
+        cJSON_AddNumberToObject(th, "max_concurrent_jobs", eng.max_concurrent_jobs);
+        cJSON_AddBoolToObject(th, "uses_gpu", eng.uses_gpu);
     }
     a = cJSON_AddArrayToObject(j, "requires");
     for (i = 0; i < eng.nreq; i++) cJSON_AddItemToArray(a, cJSON_CreateString(eng.requires[i]));

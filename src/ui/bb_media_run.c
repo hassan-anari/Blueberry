@@ -20,6 +20,8 @@
 #include "bbf/bbf_crypto.h"
 #include "bbf/bbf_file.h"
 #include "bbf/bbf_jobs.h"
+#include "../core/bbf_admission.h"             /* BB-CORE-RA01: shared heavy-job admission (internal) */
+#include "../core/bbf_admission_estimates.h"
 #include "bbf/bbf_pkg.h"
 #include "bbf/bbf_platform.h"
 #include "bbf/bbf_storage.h"
@@ -812,8 +814,26 @@ int bb_ma_transcribe(const bb_ma_rt *rt, const char *asset_id, const char *langu
     t->l = l;
     t->a = a;
     bbf_uuid_v4(t->request_id);
-    if ((rc = engines(rt, &l->media, &l->minst, 1, err)) != BBF_OK) goto refused;
-    l->hj = bbf_host_submit(rt->host, MOD_MEDIA, "ma.job.transcribe", transcribe_fn, t, err);
+    {   /* BB-CORE-RA01 (RA-1/RA-2): admission BEFORE the engines are loaded (the ASR model is heavy): memory against the
+         * OS figure and every other in-flight heavy job; the job also takes a module.asr running slot (signed
+         * max_concurrent_jobs 1: a second transcription waits QUEUED). The pinned model stays resident in module.asr
+         * after the job (retained session) until bb_ma_poll's idle unload. A refusal is a failed record + a Job Center
+         * row (adm.refused.*), never a silent queue or a substitute. */
+        bbf_adm_request aq;
+        bbf_adm_ticket *tk = NULL;
+        int why = 0;
+        memset(&aq, 0, sizeof aq);
+        aq.abi = 1; aq.size = (uint32_t)sizeof aq;
+        aq.klass = "asr";
+        aq.mem_mib = BBF_ADM_EST_ASR_TRANSCRIBE_MIB;
+        aq.also_modules[0] = MOD_ASR;
+        aq.retain_module = MOD_ASR;
+        aq.retain_key = BBF_ADM_KEY_ASR_MODEL;
+        aq.refusal_title = "ma.job.transcribe";
+        if ((rc = bbf_adm_reserve(rt->host, MOD_MEDIA, &aq, &tk, &why, err)) != BBF_OK) goto refused;
+        if ((rc = engines(rt, &l->media, &l->minst, 1, err)) != BBF_OK) { bbf_adm_ticket_drop(tk); goto refused; }
+        l->hj = bbf_host_submit_admitted(rt->host, &tk, "ma.job.transcribe", transcribe_fn, t, err);   /* consumes tk */
+    }
     if (!l->hj) { rc = err && err->code ? err->code : BBF_E_STATE; goto refused; }
     l->flag = bbf_job_cancel_flag(l->hj);
     bb_mt_reader_init(&l->rd, rt->host, l->media, l->minst, l->hj, l->flag);

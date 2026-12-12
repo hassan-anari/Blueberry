@@ -377,6 +377,7 @@ typedef struct pkg_engine {
     char requires[PKG_ENGINE_MAX_CAPS][64]; int nreq;
     pkg_engine_opt opt[PKG_ENGINE_MAX_OPT]; int nopt;      /* 1.5.0: optional_packages (+ optional exact version) */
     char consumes[PKG_ENGINE_MAX_NAMES][48]; int nconsumes;   /* 1.5.0: asset kinds this module may lease */
+    int max_concurrent_jobs, uses_gpu;                       /* BB-CORE-RA01: signed threading (binding JSON -> host) */
 } pkg_engine;
 uint32_t pkg_cap_min_size(const char *cap_id);       /* 0 when not approved */
 int pkg_cap_approved_count(void);

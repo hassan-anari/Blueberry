@@ -6,6 +6,7 @@
  *
  * Lock order: only the pool mutex is ever taken; job functions run without it. */
 #include "bbf/bbf_jobs.h"
+#include "bbf_jobs_internal.h"
 #include "bbf/bbf_platform.h"
 #include <stdlib.h>
 #include <limits.h>
@@ -25,6 +26,7 @@ struct bbf_job {
     bbf_jobs *pool;
     bbf_job *next;             /* queue link */
     bbf_job *all_next, *all_prev;
+    bbf_job_hooks hooks;       /* BB-CORE-RA01: internal start gate + completion hook (shared admission); zero = none */
 };
 
 struct bbf_jobs {
@@ -36,6 +38,7 @@ struct bbf_jobs {
     bbf_job *head, *tail, *all;
     int stop, freed;
     int live_jobs;             /* jobs not yet destroyed (keeps the pool memory alive) */
+    int gated;                 /* BB-CORE-RA01: a gated job was ever queued: wake every worker on changes */
     uint64_t seq;
     void (*wake)(void *);
     void *wake_user;
@@ -90,6 +93,12 @@ static void finish_locked(bbf_job *j, int result) {
     j->state = BBF_JOB_DONE;
     j->finished_ms = bbf_unix_ms();
     if (result == BBF_OK) j->frac = 1.0;
+    if (j->hooks.on_done) {   /* BB-CORE-RA01: exactly once, under the pool mutex, BEFORE DONE is observable (lock
+                               * order pool -> admission; the hook never takes the pool or the host mutex) */
+        void (*fn)(void *, int, int) = j->hooks.on_done;
+        j->hooks.on_done = NULL;
+        fn(j->hooks.user, result, j->hooks.started);
+    }
     h = &js->history[js->hist_next];
     memset(h, 0, sizeof *h);
     h->abi = 1;
@@ -98,20 +107,38 @@ static void finish_locked(bbf_job *j, int result) {
     js->hist_next = (js->hist_next + 1) % BBF_JOBS_HISTORY;
     if (js->hist_count < BBF_JOBS_HISTORY) js->hist_count++;
     bump(js);
+    if (js->gated) bbf_cond_broadcast(js->work);   /* a finished job may free a start slot a gated queued job waits for */
+}
+
+/* BB-CORE-RA01: the next job a worker may take, in submission order: a cancelled job (it only finishes, it never runs),
+ * an ungated job, or a gated job whose try_start claims its start slots now. A gated job that cannot start stays queued
+ * (visible as QUEUED in the Job Center) and later jobs may pass it. Called with js->mu held; unlinks the job. */
+static bbf_job *take_locked(bbf_jobs *js) {
+    bbf_job *j, *prev = NULL;
+    for (j = js->head; j; prev = j, j = j->next) {
+        int ok = j->cancel || js->stop || !j->hooks.try_start;
+        if (!ok && j->hooks.try_start(j->hooks.user)) { j->hooks.started = 1; ok = 1; }
+        if (!ok) continue;
+        if (prev) prev->next = j->next; else js->head = j->next;
+        if (js->tail == j) js->tail = prev;
+        j->next = NULL;
+        js->queued--;
+        return j;
+    }
+    return NULL;
 }
 
 static void worker_main(void *arg) {
     bbf_jobs *js = (bbf_jobs *)arg;
     bbf_mutex_lock(js->mu);
     for (;;) {
-        bbf_job *j;
+        bbf_job *j = NULL;
         int r;
-        while (!js->head && !js->stop) bbf_cond_wait(js->work, js->mu, -1);
-        if (!js->head && js->stop) break;
-        j = js->head;
-        js->head = j->next;
-        if (!js->head) js->tail = NULL;
-        js->queued--;
+        while (!js->stop && !(js->head && (j = take_locked(js)) != NULL)) bbf_cond_wait(js->work, js->mu, -1);
+        if (js->stop) {
+            if (!js->head) break;
+            j = take_locked(js);             /* stopping: every queued job is taken (and finished as cancelled) */
+        }
         if (j->cancel || js->stop) {            /* cancelled while queued: never runs its function */
             finish_locked(j, BBF_CANCELLED);
             unref_locked(j);
@@ -193,6 +220,11 @@ void bbf_jobs_free(bbf_jobs *js) {
 }
 
 bbf_job *bbf_job_submit(bbf_jobs *js, const char *owner, const char *title, bbf_job_fn fn, void *arg, bbf_error *err) {
+    return bbf_job__submit_hooked(js, owner, title, fn, arg, NULL, err);
+}
+
+bbf_job *bbf_job__submit_hooked(bbf_jobs *js, const char *owner, const char *title, bbf_job_fn fn, void *arg,
+                                const bbf_job_hooks *hooks, bbf_error *err) {
     bbf_job *j;
     if (!js) { bbf_err(err, BBF_E_ARG, "jobs", "NULL job pool"); return NULL; }
     if (!fn) { bbf_err(err, BBF_E_ARG, "jobs", "NULL job function"); return NULL; }
@@ -202,6 +234,7 @@ bbf_job *bbf_job_submit(bbf_jobs *js, const char *owner, const char *title, bbf_
     bbf_strlcpy(j->title, title ? title : "", sizeof j->title);
     j->fn = fn;
     j->arg = arg;
+    if (hooks) { j->hooks = *hooks; j->hooks.started = 0; }
     j->refs = 2;
     j->pool = js;
     j->submitted_ms = bbf_unix_ms();
@@ -216,7 +249,8 @@ bbf_job *bbf_job_submit(bbf_jobs *js, const char *owner, const char *title, bbf_
     if (js->tail) js->tail->next = j; else js->head = j;
     js->tail = j;
     js->queued++;
-    bbf_cond_signal(js->work);
+    if (j->hooks.try_start) js->gated = 1;
+    if (js->gated) bbf_cond_broadcast(js->work); else bbf_cond_signal(js->work);
     bump(js);
     bbf_mutex_unlock(js->mu);
     bbf_err_clear(err);
@@ -240,7 +274,7 @@ volatile int *bbf_job_cancel_flag(bbf_job *j) { return j ? &j->cancel : NULL; }
 void bbf_job_cancel(bbf_job *j) {
     if (!j) return;
     bbf_mutex_lock(j->pool->mu);
-    if (j->state != BBF_JOB_DONE && !j->cancel) { j->cancel = 1; bump(j->pool); }
+    if (j->state != BBF_JOB_DONE && !j->cancel) { j->cancel = 1; bump(j->pool); if (j->pool->gated) bbf_cond_broadcast(j->pool->work); }
     bbf_mutex_unlock(j->pool->mu);
 }
 
@@ -342,7 +376,7 @@ int bbf_jobs_cancel_owner(bbf_jobs *js, const char *owner) {
     bbf_mutex_lock(js->mu);
     for (j = js->all; j; j = j->all_next)
         if (j->state != BBF_JOB_DONE && !strcmp(owner, j->owner) && !j->cancel) { j->cancel = 1; n++; }
-    if (n) bump(js);
+    if (n) { bump(js); if (js->gated) bbf_cond_broadcast(js->work); }
     bbf_mutex_unlock(js->mu);
     return n;
 }
@@ -356,7 +390,7 @@ int bbf_jobs_cancel_id(bbf_jobs *js, uint64_t id) {
         if (j->id != id) continue;
         if (j->state == BBF_JOB_DONE) r = BBF_E_STATE;
         else {
-            if (!j->cancel) { j->cancel = 1; bump(js); }
+            if (!j->cancel) { j->cancel = 1; bump(js); if (js->gated) bbf_cond_broadcast(js->work); }
             r = BBF_OK;
         }
         break;
@@ -441,4 +475,28 @@ int bbf_jobs_list(bbf_jobs *js, bbf_job_info *out, int cap) {
     }
     bbf_mutex_unlock(js->mu);
     return total;
+}
+
+/* ------------------------------------------------------------------ BB-CORE-RA01 internal: refused admission row */
+int bbf_jobs__record_refused(bbf_jobs *js, const char *owner, const char *title, const char *stage, int result) {
+    bbf_job_info *h;
+    if (!js || result == BBF_OK) return BBF_E_ARG;
+    bbf_mutex_lock(js->mu);
+    if (js->stop || js->freed) { bbf_mutex_unlock(js->mu); return BBF_E_STATE; }
+    h = &js->history[js->hist_next];
+    memset(h, 0, sizeof *h);
+    h->abi = 1;
+    h->size = (uint32_t)sizeof *h;
+    h->id = ++js->next_id;
+    bbf_strlcpy(h->owner, owner ? owner : "core", sizeof h->owner);
+    bbf_strlcpy(h->title, title ? title : "", sizeof h->title);
+    bbf_strlcpy(h->stage, stage ? stage : "", sizeof h->stage);
+    h->state = BBF_JOB_DONE;
+    h->result = result;
+    h->submitted_ms = h->finished_ms = bbf_unix_ms();
+    js->hist_next = (js->hist_next + 1) % BBF_JOBS_HISTORY;
+    if (js->hist_count < BBF_JOBS_HISTORY) js->hist_count++;
+    bump(js);
+    bbf_mutex_unlock(js->mu);
+    return BBF_OK;
 }

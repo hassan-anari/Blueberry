@@ -1231,6 +1231,27 @@ static int binding_min_size(const char *binding, const char *cap) {
     bj_free(d);
     return (int)v;
 }
+/* BB-CORE-RA01 (RA-2): the signed engine manifest's threading block as carried by the verified binding */
+int host_binding_threading(const char *binding, int *max_concurrent_jobs, int *uses_gpu) {
+    bbf_error e;
+    bj_doc *d;
+    const bj_val *t;
+    int64_t v = -1;
+    int r = -1;
+    if (max_concurrent_jobs) *max_concurrent_jobs = 0;
+    if (uses_gpu) *uses_gpu = 0;
+    if (!binding || !(d = bj_parse(binding, strlen(binding), 16, &e))) return -1;
+    t = bj_get(bj_root(d), "threading");
+    if (t && bj_int(bj_get(t, "max_concurrent_jobs"), &v) == 1 && v >= 1 && v <= 64) {
+        const bj_val *g = bj_get(t, "uses_gpu");
+        if (max_concurrent_jobs) *max_concurrent_jobs = (int)v;
+        if (uses_gpu && g && g->type == BJ_TRUE) *uses_gpu = 1;
+        r = 0;
+    }
+    bj_free(d);
+    return r;
+}
+
 int host_media_cancel_allowed(bbf_host *h, int mi, const void *media_table) {
     module *m = &h->mods[mi];
     const bbf_media_v1 *t = (const bbf_media_v1 *)media_table;

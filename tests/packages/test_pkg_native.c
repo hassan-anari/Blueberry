@@ -437,6 +437,8 @@ static void t_dependencies(void) {
     {
         char *bj = bbf_pkg__native_binding_json(pm, "bb.asr.eng", &e);
         CHECK(bj && strstr(bj, "\"requires\":[\"media@1\"]") && strstr(bj, "\"active\":\"1.0.0\""));
+        /* BB-CORE-RA01 (RA-2): the signed threading declaration reaches the host through the verified binding */
+        CHECK(bj && strstr(bj, "\"threading\":{\"max_concurrent_jobs\":1,\"uses_gpu\":false}"));
         bbf_free(bj);
     }
     bbf_pkg_close(pm);

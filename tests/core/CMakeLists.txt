@@ -72,3 +72,7 @@ target_include_directories(test_app_recovery PRIVATE ${CMAKE_SOURCE_DIR}/src/app
 target_compile_definitions(test_app_recovery PRIVATE BB_TEST_WORK_DIR="${CMAKE_BINARY_DIR}/test-work"
   BB_REAL_PACKAGES=$<AND:$<BOOL:${BB_STORAGE_REAL}>,$<BOOL:${BB_PACKAGES_REAL}>>)
 set_tests_properties(test_app_recovery PROPERTIES TIMEOUT 120)
+
+# BB-CORE-RA01: shared heavy-job resource admission (RA-1) + per-module running slots (RA-2), deterministic (injected
+# OS memory probe, gated jobs)
+bb_add_test(test_admission core test_admission.c)

@@ -1,0 +1,49 @@
+EVIDENCE QB-1 two handles, push x claim: 30 ops emitted (push 24, claim 6), errors 0; content each exactly once: yes; gated/dependant claimed: 0; held rows byte-identical: yes
+EVIDENCE QB-2a same-origin downgrade 1.2.0->1.1.0 by another handle after 12 claims: legitimately in flight before it 9, claimed after it 0 (violations), held pending 71 of 80; ordinary content each once: yes; errors 0
+EVIDENCE QB-2b invalidation (capabilities_failed) by another handle after 12 claims: legitimately in flight before it 9, claimed after it 0 (violations), held pending 71 of 80; ordinary content each once: yes; errors 0
+VIOLATION QB-3 marked doc 5e6035c9-6397-41b6-8a58-327f2bb0de95 claimed after the marker commit
+VIOLATION QB-3 marked doc 3c9fe131-cd8a-4c47-91c2-17832667f3e1 claimed after the marker commit
+VIOLATION QB-3 marked doc 0b363a8a-fc72-4725-8f70-3b70bd5b8c11 claimed after the marker commit
+VIOLATION QB-3 marked doc ba72cdf2-4ac0-4766-b619-7b974a794196 claimed after the marker commit
+VIOLATION QB-3 marked doc d1932c51-f1ea-49c8-9757-52f09a6e6a1f claimed after the marker commit
+VIOLATION QB-3 marked doc c9e01840-5c23-4931-8370-31f72efbcde5 claimed after the marker commit
+VIOLATION QB-3 marked doc df555574-55c5-4a8a-b8d7-46b4aa4bebb8 claimed after the marker commit
+VIOLATION QB-3 marked doc dbd3e52a-73da-4678-8045-86bc93eedd31 claimed after the marker commit
+VIOLATION QB-3 marked doc 13c04e44-c0db-4e76-a557-b3f4a7b867d5 claimed after the marker commit
+VIOLATION QB-3 marked doc 5debfad1-4832-4e39-bf7b-2be5f02411fb claimed after the marker commit
+VIOLATION QB-3 marked doc 875ebd45-3ca7-4efd-8912-c6fd927c203e claimed after the marker commit
+VIOLATION QB-3 marked doc ef48aaa9-dcfd-4b93-a975-e1042f8209e3 claimed after the marker commit
+VIOLATION QB-3 marked doc f71896e9-ca9e-492e-a70b-0d675a705098 claimed after the marker commit
+VIOLATION QB-3 marked doc ed583107-b11f-4096-abb7-84981c3ea4c3 claimed after the marker commit
+VIOLATION QB-3 marked doc 2f31dd21-7bb7-45b0-91f7-1b0d50a7e2a6 claimed after the marker commit
+VIOLATION QB-3 marked doc be026d70-d8a1-4700-a556-5d8af6573e66 claimed after the marker commit
+VIOLATION QB-3 marked doc 9db57b3b-7b07-4cf0-9451-e1648337b0c0 claimed after the marker commit
+VIOLATION QB-3 marked doc 08f39b3a-69a4-44e0-a459-634c421563e6 claimed after the marker commit
+VIOLATION QB-3 marked doc 78bd4724-2f50-474b-bc54-8d6325fb3099 claimed after the marker commit
+VIOLATION QB-3 marked doc 858c6cf6-7adb-4461-896d-9828f81daf65 claimed after the marker commit
+VIOLATION QB-3 marked doc aeba146b-1c8b-42bf-b179-8fb7eeaf2628 claimed after the marker commit
+VIOLATION QB-3 marked doc b762537a-3a45-47ba-8cc7-f5e8130ceb5e claimed after the marker commit
+VIOLATION QB-3 marked doc eb4c2cc0-2c4a-4f03-a441-c35a877af9e7 claimed after the marker commit
+VIOLATION QB-3 marked doc 13a29732-011d-4808-9f22-675668c63de0 claimed after the marker commit
+VIOLATION QB-3 marked doc ed1d2874-6bcb-4fd1-ab3a-dda9a99bb255 claimed after the marker commit
+VIOLATION QB-3 marked doc bdbed74c-89fd-4037-ba09-49183cd04f73 claimed after the marker commit
+VIOLATION QB-3 marked doc 88adf28d-1767-4a2f-a0b8-0c70731f205f claimed after the marker commit
+VIOLATION QB-3 marked doc dbdc9872-146f-4181-af5e-f71e4a2dc19b claimed after the marker commit
+VIOLATION QB-3 marked doc bb82e3f7-7341-4cae-88c4-224d58807018 claimed after the marker commit
+VIOLATION QB-3 marked doc 8ab5ecf6-7598-4c03-9aa3-69990e0e677b claimed after the marker commit
+VIOLATION QB-3 marked doc c703624b-2217-40ba-9b46-5eaf15ef28be claimed after the marker commit
+EVIDENCE QB-3 ownership markers committed by a third connection after 15 claims: in flight before 29, claimed after 31 (violations), held pending 0 of 60; unrelated content each once: yes; errors 0
+FAIL tests/storage/qa_sync_qa01_probe.c:386 viol == 0 && inflight + still == N_D && still >= 1 && oko && g_errors == 0
+EVIDENCE QB-4 emitted (in order): 3deb5818-d2dc-4e72-995a-47db430a4778,5f61f9ab-3e2d-41a0-b420-23ee4b35e4d6,3e73655e-cc44-42dc-8e49-e927f1c7dc37
+EVIDENCE QB-4 ack of a held pending op: push_result rc -11, outbox_ack rc -11, ack_exact rc -11; rows unchanged: yes
+EVIDENCE QB-4 after 1.2.0 evidence: 3deb5818-d2dc-4e72-995a-47db430a4778,b0fb3ec0-7c12-43fd-a41c-330686da2041,3deb5818-d2dc-4e72-995a-47db430a4778
+EVIDENCE QB-4 op in flight under 1.2.0, retried after the downgrade: held (state retry_wait)
+EVIDENCE QB-5.1 push_begin with the held set uncomputable (bb_emit_held): rc -18 "emission boundary could not be computed (nothing is sent): cannot modify bb_emit_held because it is a view"
+EVIDENCE QB-5.1 outbox_claim: rc -18 "emission boundary could not be computed (nothing is sent): cannot modify bb_emit_held because it is a view"
+EVIDENCE QB-5.2 push_begin with the held set uncomputable (bb_emit_lo): rc -18 "emission boundary could not be computed (nothing is sent): cannot modify bb_emit_lo because it is a view"
+EVIDENCE QB-5.2 outbox_claim: rc -18 "emission boundary could not be computed (nothing is sent): cannot modify bb_emit_lo because it is a view"
+EVIDENCE QB-5 a healthy connection afterwards: ordinary op sent, gated op held
+EVIDENCE QC-1 held set: [{"op_id":"d1f4576b-c74a-4834-a5cd-dd3b313788b6","seq":5,"entity":"document","entity_id":"45849956-f076-4243-9725-8460653e4d2b","rev":1,"op":"create","reason":"local_only","blocker":"qa_publication_draft"}]
+EVIDENCE QC-1 emitted: 79c2e149-c9a6-4279-83eb-b4044d6c2d8d,9afb0839-9648-4ab4-a70a-7c8f93da893f
+EVIDENCE QC-1 unmarked entity referenced BY the local-only draft is EMITTED: no registrable class holds it (draft held)
+FAIL qa_sync_qa01_probe: 47 passed, 1 failed

@@ -1,0 +1,27 @@
+VIOLATION QB-1 dependant 95ca8f8e-3341-4d09-8421-b7b64674eb6c claimed
+VIOLATION QB-1 dependant 6ab7b9ba-cf12-4b94-b95f-960e9a927178 claimed
+VIOLATION QB-1 dependant b36e65bd-43cb-40c5-8ab7-82dcb46b979a claimed
+VIOLATION QB-1 dependant 604a2fcc-a325-449e-9e75-e082bd7735ee claimed
+VIOLATION QB-1 dependant d399c643-2b13-4bc2-a2fe-45a4d303e146 claimed
+EVIDENCE QB-1 two handles, push x claim: 35 ops emitted (push 26, claim 9), errors 0; content each exactly once: yes; gated/dependant claimed: 5; held rows byte-identical: NO
+FAIL tests/storage/qa_sync_qa01_probe.c:269 ok_c && viol == 0 && unchanged && g_errors == 0
+FAIL tests/storage/qa_sync_qa01_probe.c:270 qi(w.s, "SELECT count(*) FROM pending_operation WHERE entity='plan' AND state='pending'", NULL) == N_P + 5
+EVIDENCE QB-2a same-origin downgrade 1.2.0->1.1.0 by another handle after 12 claims: legitimately in flight before it 9, claimed after it 0 (violations), held pending 71 of 80; ordinary content each once: yes; errors 0
+EVIDENCE QB-2b invalidation (capabilities_failed) by another handle after 12 claims: legitimately in flight before it 9, claimed after it 0 (violations), held pending 71 of 80; ordinary content each once: yes; errors 0
+EVIDENCE QB-3 ownership markers committed by a third connection after 15 claims: in flight before 11, claimed after 0 (violations), held pending 49 of 60; unrelated content each once: yes; errors 0
+EVIDENCE QB-4 emitted (in order): 7bd6bc5d-fcad-4945-a9a2-4c7d967dbb89,6cb7f763-5fd9-402a-a748-d57b8533e756,eee1892c-3b91-4e6e-bfcb-2641eff4b66a,9cdf9cbb-9ff1-41e1-8e7f-c52150bb67fb
+FAIL tests/storage/qa_sync_qa01_probe.c:423 stg_contains(sent, y) && stg_contains(sent, q) && !stg_contains(sent, z)
+EVIDENCE QB-4 ack of a held pending op: push_result rc -11, outbox_ack rc -11, ack_exact rc -11; rows unchanged: yes
+FAIL tests/storage/qa_sync_qa01_probe.c:447 drain(&w, sent, sizeof sent) == 3
+FAIL tests/storage/qa_sync_qa01_probe.c:448 strstr(sent, x) && strstr(sent, z) && strstr(sent, x) < strstr(sent, z)
+EVIDENCE QB-4 after 1.2.0 evidence: 7bd6bc5d-fcad-4945-a9a2-4c7d967dbb89,7bd6bc5d-fcad-4945-a9a2-4c7d967dbb89
+EVIDENCE QB-4 op in flight under 1.2.0, retried after the downgrade: held (state retry_wait)
+EVIDENCE QB-5.1 push_begin with the held set uncomputable (bb_emit_held): rc -18 "emission boundary could not be computed (nothing is sent): cannot modify bb_emit_held because it is a view"
+EVIDENCE QB-5.1 outbox_claim: rc -18 "emission boundary could not be computed (nothing is sent): cannot modify bb_emit_held because it is a view"
+EVIDENCE QB-5.2 push_begin with the held set uncomputable (bb_emit_lo): rc -18 "emission boundary could not be computed (nothing is sent): cannot modify bb_emit_lo because it is a view"
+EVIDENCE QB-5.2 outbox_claim: rc -18 "emission boundary could not be computed (nothing is sent): cannot modify bb_emit_lo because it is a view"
+EVIDENCE QB-5 a healthy connection afterwards: ordinary op sent, gated op held
+EVIDENCE QC-1 held set: [{"op_id":"7c3d3725-ff67-4c37-99a1-8bebaddb7670","seq":5,"entity":"document","entity_id":"71218d96-1f2e-46bf-abe1-b6d944d6379c","rev":1,"op":"create","reason":"local_only","blocker":"qa_publication_draft"}]
+EVIDENCE QC-1 emitted: 76491579-04e1-4d7e-86d6-b68b76a30864,24e48fe9-79ee-428f-9d04-6ea3d38eb58c
+EVIDENCE QC-1 unmarked entity referenced BY the local-only draft is EMITTED: no registrable class holds it (draft held)
+FAIL qa_sync_qa01_probe: 43 passed, 5 failed

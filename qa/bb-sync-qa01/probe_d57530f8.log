@@ -1,0 +1,18 @@
+EVIDENCE QB-1 two handles, push x claim: 30 ops emitted (push 2, claim 28), errors 0; content each exactly once: yes; gated/dependant claimed: 0; held rows byte-identical: yes
+EVIDENCE QB-2a same-origin downgrade 1.2.0->1.1.0 by another handle after 12 claims: legitimately in flight before it 16, claimed after it 0 (violations), held pending 64 of 80; ordinary content each once: yes; errors 0
+EVIDENCE QB-2b invalidation (capabilities_failed) by another handle after 12 claims: legitimately in flight before it 15, claimed after it 0 (violations), held pending 65 of 80; ordinary content each once: yes; errors 0
+EVIDENCE QB-3 ownership markers committed by a third connection after 15 claims: in flight before 11, claimed after 0 (violations), held pending 49 of 60; unrelated content each once: yes; errors 0
+EVIDENCE QB-4 emitted (in order): 272206be-6f42-4312-b14b-19177f18824c,6b7b58a1-e0b0-45f4-b297-56412d5279eb,62765161-c3d2-4706-9aa3-54cc024503f6
+EVIDENCE QB-4 ack of a held pending op: push_result rc -11, outbox_ack rc -11, ack_exact rc -11; rows unchanged: yes
+EVIDENCE QB-4 after 1.2.0 evidence: 272206be-6f42-4312-b14b-19177f18824c,08ca60d9-33e6-4fba-a18e-77934d5e625e,272206be-6f42-4312-b14b-19177f18824c
+EVIDENCE QB-4 op in flight under 1.2.0, retried after the downgrade: held (state retry_wait)
+EVIDENCE QB-5.1 push_begin with the held set uncomputable (bb_emit_held): rc -18 "emission boundary could not be computed (nothing is sent): cannot modify bb_emit_held because it is a view"
+EVIDENCE QB-5.1 outbox_claim: rc -18 "emission boundary could not be computed (nothing is sent): cannot modify bb_emit_held because it is a view"
+EVIDENCE QB-5.2 push_begin with the held set uncomputable (bb_emit_lo): rc -18 "emission boundary could not be computed (nothing is sent): cannot modify bb_emit_lo because it is a view"
+EVIDENCE QB-5.2 outbox_claim: rc -18 "emission boundary could not be computed (nothing is sent): cannot modify bb_emit_lo because it is a view"
+EVIDENCE QB-5 a healthy connection afterwards: ordinary op sent, gated op held
+EVIDENCE QC-1 held set: [{"op_id":"27b6b44a-815c-459f-8e64-7c956cd364ec","seq":5,"entity":"document","entity_id":"9918ce1d-df0f-489d-a194-3867e6e3c1bf","rev":1,"op":"create","reason":"local_only","blocker":"qa_publication_draft"}]
+EVIDENCE QC-1 emitted: 095233df-23c9-4fb6-9517-2ad4fd4187c0,a3ec8512-79a3-42ba-9c06-46ad098dc789
+EVIDENCE QC-1 unmarked entity referenced BY the local-only draft is EMITTED: no registrable class holds it (draft held)
+EVIDENCE QC-2 skipped: canonical boundary without the hold_cond extension
+PASS qa_sync_qa01_probe: 48 passed, 0 failed

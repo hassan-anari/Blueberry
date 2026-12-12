@@ -1,0 +1,25 @@
+EVIDENCE QB-1 two handles, push x claim: 30 ops emitted (push 0, claim 30), errors 0; content each exactly once: yes; gated/dependant claimed: 0; held rows byte-identical: yes
+EVIDENCE QB-2a same-origin downgrade 1.2.0->1.1.0 by another handle after 12 claims: legitimately in flight before it 9, claimed after it 0 (violations), held pending 71 of 80; ordinary content each once: yes; errors 0
+EVIDENCE QB-2b invalidation (capabilities_failed) by another handle after 12 claims: legitimately in flight before it 10, claimed after it 0 (violations), held pending 70 of 80; ordinary content each once: yes; errors 0
+EVIDENCE QB-3 ownership markers committed by a third connection after 15 claims: in flight before 11, claimed after 0 (violations), held pending 49 of 60; unrelated content each once: yes; errors 0
+EVIDENCE QB-4 emitted (in order): 0f662bb3-20da-4ade-80d6-68a4dce09b30,ebdf8323-b66d-48d8-8bfd-2bcdd1e52151,12103974-64b4-400d-84ef-0ae4b2b83cdc
+EVIDENCE QB-4 ack of a held pending op: push_result rc -11, outbox_ack rc -11, ack_exact rc -11; rows unchanged: yes
+EVIDENCE QB-4 after 1.2.0 evidence: 0f662bb3-20da-4ade-80d6-68a4dce09b30,13fcf017-75df-4b5d-8d5d-a8b48391daa9,0f662bb3-20da-4ade-80d6-68a4dce09b30
+EVIDENCE QB-4 op in flight under 1.2.0, retried after the downgrade: held (state retry_wait)
+EVIDENCE QB-5.1 push_begin with the held set uncomputable (bb_emit_held): rc -18 "emission boundary could not be computed (nothing is sent): cannot modify bb_emit_held because it is a view"
+EVIDENCE QB-5.1 outbox_claim: rc -18 "emission boundary could not be computed (nothing is sent): cannot modify bb_emit_held because it is a view"
+EVIDENCE QB-5.2 push_begin with the held set uncomputable (bb_emit_lo): rc -18 "emission boundary could not be computed (nothing is sent): cannot modify bb_emit_lo because it is a view"
+EVIDENCE QB-5.2 outbox_claim: rc -18 "emission boundary could not be computed (nothing is sent): cannot modify bb_emit_lo because it is a view"
+EVIDENCE QB-5 a healthy connection afterwards: ordinary op sent, gated op held
+EVIDENCE QC-1 skipped: registry carries product rows
+EVIDENCE QC-2.0 link while unresolved: rc -11 "publication_asset_unresolved: document e37e0a57-442d-48e9-9eba-c5434ad3ace5 (ownership_unresolved, class publication_asset_unresolved); the workspace stays local and nothing was queued"
+EVIDENCE QC-2.0 (unresolved) held: []
+EVIDENCE QC-2.0 legacy entity SENT; draft held
+FAIL tests/storage/qa_sync_qa01_probe.c:604 !stg_contains(sent, legacy) && held && stg_contains(held, "\"reason\":\"ownership_unresolved\"") && stg_sql_int(w.s, "SELECT count(*) FROM pending_operation WHERE state='pending' AND entity='document'") == 1
+EVIDENCE QC-2.1 link while unresolved: rc -11 "publication_asset_unresolved: document 26ba4534-6f5e-4dad-9dde-fa1701414c02 (ownership_unresolved, class publication_asset_unresolved); the workspace stays local and nothing was queued"
+EVIDENCE QC-2.1 (Keep on this device) held: [{"op_id":"c3d011fb-e5d0-43c0-9cff-7cb1af112ab3","seq":1,"entity":"document","entity_id":"26ba4534-6f5e-4dad-9dde-fa1701414c02","rev":2,"op":"update","reason":"local_only","blocker":"publication_asset"}]
+EVIDENCE QC-2.1 legacy entity held; draft held
+EVIDENCE QC-2.2 link while unresolved: rc -11 "publication_asset_unresolved: document 94ff02b6-659f-4494-beee-ae7b33556b91 (ownership_unresolved, class publication_asset_unresolved); the workspace stays local and nothing was queued"
+EVIDENCE QC-2.2 (Allow it to sync) held: []
+EVIDENCE QC-2.2 legacy entity SENT; draft held
+FAIL qa_sync_qa01_probe: 73 passed, 1 failed

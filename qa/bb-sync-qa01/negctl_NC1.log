@@ -1,0 +1,160 @@
+EVIDENCE QB-1 two handles, push x claim: 30 ops emitted (push 19, claim 11), errors 0; content each exactly once: yes; gated/dependant claimed: 0; held rows byte-identical: yes
+VIOLATION QB-2 plan 92221d79-701f-44a8-b83a-0bfe1a32b9b7 claimed by a call that started after the downgrade committed
+VIOLATION QB-2 plan ff358e10-81d5-4278-86c6-a129885339d5 claimed by a call that started after the downgrade committed
+VIOLATION QB-2 plan 69fb2fb7-8615-4a0a-971d-b2c725a73c1f claimed by a call that started after the downgrade committed
+VIOLATION QB-2 plan bb2e5e3a-fccc-4fcc-8e14-6562efda8986 claimed by a call that started after the downgrade committed
+VIOLATION QB-2 plan 0163c838-4b37-4041-a48c-981deef11e6c claimed by a call that started after the downgrade committed
+VIOLATION QB-2 plan a63bac9e-790a-4f5c-8aff-abfb47e1b96b claimed by a call that started after the downgrade committed
+VIOLATION QB-2 plan f2512d89-69d4-41ce-9c2b-caed3afd835b claimed by a call that started after the downgrade committed
+VIOLATION QB-2 plan da0e9f77-f559-4a6e-8f58-2005a81edca7 claimed by a call that started after the downgrade committed
+VIOLATION QB-2 plan e1a347a2-bba2-4f5a-b3df-9ddd8b7092fc claimed by a call that started after the downgrade committed
+VIOLATION QB-2 plan 773bffd8-337c-4632-9bb6-923a05d27d68 claimed by a call that started after the downgrade committed
+VIOLATION QB-2 plan 2ceaeea6-4a9b-479e-8627-e8b0e02dd14c claimed by a call that started after the downgrade committed
+VIOLATION QB-2 plan d31410da-ab6a-4ed5-8e03-3f7cd0996602 claimed by a call that started after the downgrade committed
+VIOLATION QB-2 plan 65582428-2c11-4cb8-93bc-902cee8777d9 claimed by a call that started after the downgrade committed
+VIOLATION QB-2 plan a1fcf1c9-2976-44ee-9851-23152f620fab claimed by a call that started after the downgrade committed
+VIOLATION QB-2 plan bba9f17e-05a9-43b5-abb2-e0ba53e244d3 claimed by a call that started after the downgrade committed
+VIOLATION QB-2 plan 657909cc-f4f8-4eca-8753-d3f7c6d88f44 claimed by a call that started after the downgrade committed
+VIOLATION QB-2 plan a4163663-2a63-4373-b22a-8a1785641c15 claimed by a call that started after the downgrade committed
+VIOLATION QB-2 plan 05dd1424-fc53-415f-821e-fe2420ef9222 claimed by a call that started after the downgrade committed
+VIOLATION QB-2 plan 68dc4f3f-e244-41d3-9eaa-a0b0d2cf2038 claimed by a call that started after the downgrade committed
+VIOLATION QB-2 plan c292ec15-115f-4697-b0cb-e3b6a2092810 claimed by a call that started after the downgrade committed
+VIOLATION QB-2 plan da065871-20e6-48b3-93e4-8b9b8b6f01df claimed by a call that started after the downgrade committed
+VIOLATION QB-2 plan 5a43a37b-e50c-4b41-9314-d5cc620734a4 claimed by a call that started after the downgrade committed
+VIOLATION QB-2 plan 526a7409-f7eb-4066-b26b-3dd74b3bd2cf claimed by a call that started after the downgrade committed
+VIOLATION QB-2 plan 51c5ca68-5447-46f1-b0b8-c3fd8823fd6d claimed by a call that started after the downgrade committed
+VIOLATION QB-2 plan 41180237-9fa6-4dd1-a222-350cbd8284a2 claimed by a call that started after the downgrade committed
+VIOLATION QB-2 plan aa78505c-bf4f-4353-bb24-cde47ef398c7 claimed by a call that started after the downgrade committed
+VIOLATION QB-2 plan fe641c90-7d24-43c9-9c0c-57e8be8035d3 claimed by a call that started after the downgrade committed
+VIOLATION QB-2 plan 3945125c-490a-45e4-8f19-12dc8a6845c6 claimed by a call that started after the downgrade committed
+VIOLATION QB-2 plan db8359f4-bd6f-4d0b-a522-99021140875b claimed by a call that started after the downgrade committed
+VIOLATION QB-2 plan 4b040368-38fb-4708-8b0b-74f0e1addce4 claimed by a call that started after the downgrade committed
+VIOLATION QB-2 plan 176f2edb-52d0-45e2-987f-691d91f4bf15 claimed by a call that started after the downgrade committed
+VIOLATION QB-2 plan a8527eb0-84fc-4d79-a396-f02bc81608f9 claimed by a call that started after the downgrade committed
+VIOLATION QB-2 plan 4db90cbd-68ea-4e14-9f83-61f59525feff claimed by a call that started after the downgrade committed
+VIOLATION QB-2 plan 5162fc21-9d08-4086-8769-316f56bbda45 claimed by a call that started after the downgrade committed
+VIOLATION QB-2 plan cc0aee57-c580-4e28-9d37-38c53a282ce9 claimed by a call that started after the downgrade committed
+VIOLATION QB-2 plan 92b02aaf-2aad-43dd-a719-2bfd0add5ef0 claimed by a call that started after the downgrade committed
+VIOLATION QB-2 plan c7d551d9-81b5-4014-aaf1-ae68e911e5ad claimed by a call that started after the downgrade committed
+VIOLATION QB-2 plan 37bae166-7de1-43ec-88da-fbcaec318a85 claimed by a call that started after the downgrade committed
+VIOLATION QB-2 plan f8b5276e-8009-4391-9907-5de4efeba022 claimed by a call that started after the downgrade committed
+VIOLATION QB-2 plan 780d5c5e-f1ae-465c-92b0-107ac702243b claimed by a call that started after the downgrade committed
+VIOLATION QB-2 plan 9a1a4e54-d3b8-4fe3-86cd-c85a5cdd027b claimed by a call that started after the downgrade committed
+VIOLATION QB-2 plan fe17c273-4bdc-4274-b120-2961e228fba2 claimed by a call that started after the downgrade committed
+VIOLATION QB-2 plan cb7d5cbb-e35c-4ed9-8616-71c24e3915d0 claimed by a call that started after the downgrade committed
+VIOLATION QB-2 plan 6303d689-55e0-4515-81bf-a465aef7ce2e claimed by a call that started after the downgrade committed
+VIOLATION QB-2 plan 864792c8-7f22-448b-9688-75d09134cc5f claimed by a call that started after the downgrade committed
+VIOLATION QB-2 plan f22b2e86-478b-437c-9ac8-d0d98a0289c4 claimed by a call that started after the downgrade committed
+VIOLATION QB-2 plan 2739aaf8-a0c8-4769-9493-96ed8aa90bb2 claimed by a call that started after the downgrade committed
+VIOLATION QB-2 plan cda70c60-222d-4b3d-a717-e17e5053894f claimed by a call that started after the downgrade committed
+VIOLATION QB-2 plan 711ce748-1fd1-4392-8a93-e41379215f5f claimed by a call that started after the downgrade committed
+VIOLATION QB-2 plan 8e7bac93-e770-4ecc-84f2-06daef12ec29 claimed by a call that started after the downgrade committed
+VIOLATION QB-2 plan a734c1f7-e393-4605-b7d7-d107052c0630 claimed by a call that started after the downgrade committed
+VIOLATION QB-2 plan 5ce66c38-c587-4de5-8652-670229b2e8be claimed by a call that started after the downgrade committed
+VIOLATION QB-2 plan 98233ef0-dd13-4c85-b281-95034ebb92a1 claimed by a call that started after the downgrade committed
+VIOLATION QB-2 plan d053d7cf-f8a1-4c3a-8fc2-259d9bf6c397 claimed by a call that started after the downgrade committed
+VIOLATION QB-2 plan 22f37b05-bf60-4fe1-af8f-16a1491b274d claimed by a call that started after the downgrade committed
+VIOLATION QB-2 plan c99d97ba-e88f-4da6-a28e-a54ba9d4aa3b claimed by a call that started after the downgrade committed
+VIOLATION QB-2 plan b413f941-b040-44f8-aa66-ea1b6bc1fe22 claimed by a call that started after the downgrade committed
+VIOLATION QB-2 plan eb5fd1e6-b7cf-44f4-aabe-4fa62a99d2ec claimed by a call that started after the downgrade committed
+VIOLATION QB-2 plan b13c1a67-0c26-4162-bf0c-704f45992d32 claimed by a call that started after the downgrade committed
+VIOLATION QB-2 plan a7b8f13b-0c51-493a-8b95-85133e92494c claimed by a call that started after the downgrade committed
+VIOLATION QB-2 plan e848de65-15b4-4476-8b25-ded71fe90a83 claimed by a call that started after the downgrade committed
+VIOLATION QB-2 plan 5a91cf6f-64b6-48a7-919b-2e711d4d66d4 claimed by a call that started after the downgrade committed
+VIOLATION QB-2 plan 94a5a1a9-0c05-4db4-b5cd-ef02e91ff270 claimed by a call that started after the downgrade committed
+VIOLATION QB-2 plan 44eb0299-f353-4782-b1ea-e159a95bdf08 claimed by a call that started after the downgrade committed
+VIOLATION QB-2 plan 0e1513fd-633e-499f-b7ac-c178013c46ea claimed by a call that started after the downgrade committed
+VIOLATION QB-2 plan e4d7df47-2ae7-445e-b19b-1a35746329ac claimed by a call that started after the downgrade committed
+VIOLATION QB-2 plan 9529d895-28a8-4432-b455-855b4a8edd1f claimed by a call that started after the downgrade committed
+VIOLATION QB-2 plan 4b2104b6-8166-4f0e-8873-3003a85fc455 claimed by a call that started after the downgrade committed
+VIOLATION QB-2 plan ae844cbd-da03-48a4-973b-d4b7a014555f claimed by a call that started after the downgrade committed
+VIOLATION QB-2 plan db543c05-dff8-4f8f-a8d4-46a8dc77deda claimed by a call that started after the downgrade committed
+EVIDENCE QB-2a same-origin downgrade 1.2.0->1.1.0 by another handle after 12 claims: legitimately in flight before it 10, claimed after it 70 (violations), held pending 0 of 80; ordinary content each once: yes; errors 0
+FAIL tests/storage/qa_sync_qa01_probe.c:339 viol == 0 && inflight >= 1 && inflight + still == N_G && okc && g_errors == 0
+VIOLATION QB-2 plan 4d75fef2-2b73-460d-adb6-0b3ac2a7af66 claimed by a call that started after the invalidation committed
+VIOLATION QB-2 plan 0ed74013-07f5-48ec-b7be-2a85cbb65619 claimed by a call that started after the invalidation committed
+VIOLATION QB-2 plan c9301632-5931-45e3-bb3b-2546d3bf712f claimed by a call that started after the invalidation committed
+VIOLATION QB-2 plan 494fc35f-9620-400e-87f9-a35c09f1e35c claimed by a call that started after the invalidation committed
+VIOLATION QB-2 plan bac67351-f92f-456b-b499-b296276ca02b claimed by a call that started after the invalidation committed
+VIOLATION QB-2 plan 13785182-f771-4c0c-990c-4affb7df49f4 claimed by a call that started after the invalidation committed
+VIOLATION QB-2 plan 48a5fbcf-8da4-4b43-9d45-e502f2e15799 claimed by a call that started after the invalidation committed
+VIOLATION QB-2 plan f1d08e32-9734-4eba-be32-61761e8a7d4e claimed by a call that started after the invalidation committed
+VIOLATION QB-2 plan db5cf5e7-3e2a-4312-8ef0-0b850f25b1cd claimed by a call that started after the invalidation committed
+VIOLATION QB-2 plan 7c38d90e-9853-4aa5-89d5-6bcb320644be claimed by a call that started after the invalidation committed
+VIOLATION QB-2 plan 237bcecf-ba38-4eac-a5a1-c21ea72336e4 claimed by a call that started after the invalidation committed
+VIOLATION QB-2 plan 25c8ee90-74eb-4135-8714-8c229eaae27a claimed by a call that started after the invalidation committed
+VIOLATION QB-2 plan cfce0790-bc21-4086-ba96-695f05f2b24d claimed by a call that started after the invalidation committed
+VIOLATION QB-2 plan f013381e-78b6-4fbd-805b-ab6f314c0f91 claimed by a call that started after the invalidation committed
+VIOLATION QB-2 plan 2d591042-5b42-4429-bea7-29e4aad85d78 claimed by a call that started after the invalidation committed
+VIOLATION QB-2 plan 6d90c4fe-e2bb-4ba5-8330-897d3b4511a4 claimed by a call that started after the invalidation committed
+VIOLATION QB-2 plan cb5559e2-5238-4d47-97f2-ae2c5a309205 claimed by a call that started after the invalidation committed
+VIOLATION QB-2 plan 14313ff8-50d2-4a28-b769-c91c2c5dd010 claimed by a call that started after the invalidation committed
+VIOLATION QB-2 plan 9eea9452-5006-49ea-89bf-7ddc4cd82883 claimed by a call that started after the invalidation committed
+VIOLATION QB-2 plan 14a99c8c-fa50-4a02-9b01-5539f28c3068 claimed by a call that started after the invalidation committed
+VIOLATION QB-2 plan 0bcd59bb-c478-420e-9745-642d60555327 claimed by a call that started after the invalidation committed
+VIOLATION QB-2 plan fdac4aca-c5aa-45ed-a360-364f2b320a46 claimed by a call that started after the invalidation committed
+VIOLATION QB-2 plan e3925f1e-b58f-4a1e-adf2-1017859d9f3a claimed by a call that started after the invalidation committed
+VIOLATION QB-2 plan 4ea3b0bd-7b12-4270-ac1f-084c60274834 claimed by a call that started after the invalidation committed
+VIOLATION QB-2 plan ca6782c9-f5d7-492c-a39a-2855df84b336 claimed by a call that started after the invalidation committed
+VIOLATION QB-2 plan e6fb0dda-1ca9-4d9e-893c-d8c26029c100 claimed by a call that started after the invalidation committed
+VIOLATION QB-2 plan fac5a6e8-5718-4b74-b8c4-62df64aa4f62 claimed by a call that started after the invalidation committed
+VIOLATION QB-2 plan 717a750c-1247-419c-a23f-50162ad30bd5 claimed by a call that started after the invalidation committed
+VIOLATION QB-2 plan 4b3b5a32-45ef-4a50-bd26-10aa897790a9 claimed by a call that started after the invalidation committed
+VIOLATION QB-2 plan b6688d8a-802d-489e-bcfc-0305d665ec46 claimed by a call that started after the invalidation committed
+VIOLATION QB-2 plan c92b1817-be3a-476e-9560-39ae5a6e4063 claimed by a call that started after the invalidation committed
+VIOLATION QB-2 plan 5bfb2d5c-e5c3-4a7a-b4ed-d814a63e4e4b claimed by a call that started after the invalidation committed
+VIOLATION QB-2 plan 504755dc-1329-44b3-9b93-823dee8caa00 claimed by a call that started after the invalidation committed
+VIOLATION QB-2 plan fb556da6-ed85-454c-b222-9c73b0625b3d claimed by a call that started after the invalidation committed
+VIOLATION QB-2 plan 9afd873e-6bf0-41a2-aeb9-2eed8cb129c2 claimed by a call that started after the invalidation committed
+VIOLATION QB-2 plan 0bd5bc74-eb6f-481e-aad3-7aaec25405bb claimed by a call that started after the invalidation committed
+VIOLATION QB-2 plan d0ca1156-034b-44e5-9dfd-740280e28a0d claimed by a call that started after the invalidation committed
+VIOLATION QB-2 plan bd1bf9dd-763a-4ace-8da8-f3d33ab9c3b4 claimed by a call that started after the invalidation committed
+VIOLATION QB-2 plan cf2248ca-a3d1-4b57-af9d-2a76d4a3aa6d claimed by a call that started after the invalidation committed
+VIOLATION QB-2 plan 4a8393f5-1e74-493c-89ed-a3815ad00e8c claimed by a call that started after the invalidation committed
+VIOLATION QB-2 plan a11898ae-d176-45a6-aa3b-2bf042032a2b claimed by a call that started after the invalidation committed
+VIOLATION QB-2 plan 5a901de7-6693-4db4-9c46-ceee79174142 claimed by a call that started after the invalidation committed
+VIOLATION QB-2 plan d5089796-69f3-4f4d-be62-39c9b36f5868 claimed by a call that started after the invalidation committed
+VIOLATION QB-2 plan 1fc1ac27-9096-446b-90e1-3c1ef42688ca claimed by a call that started after the invalidation committed
+VIOLATION QB-2 plan 512abd46-b0b0-4d6a-a582-27cccc17bb78 claimed by a call that started after the invalidation committed
+VIOLATION QB-2 plan bd78c7ab-dd4c-49f4-bd54-c0ac23a26657 claimed by a call that started after the invalidation committed
+VIOLATION QB-2 plan 0baac0bf-746f-4c08-9abf-219ee1daf2df claimed by a call that started after the invalidation committed
+VIOLATION QB-2 plan fc310b9a-bd76-495d-9321-77ba52418d7a claimed by a call that started after the invalidation committed
+VIOLATION QB-2 plan a91b5cd5-7f34-41f8-8b1a-57f15517cd6d claimed by a call that started after the invalidation committed
+VIOLATION QB-2 plan aeb682f4-ab98-434d-90ba-2590c46c12ed claimed by a call that started after the invalidation committed
+VIOLATION QB-2 plan e0aa7ee0-ffd5-4c1f-890e-8707d9af5bba claimed by a call that started after the invalidation committed
+VIOLATION QB-2 plan 91814ffc-263c-4376-a6d4-48ba68d0a1e8 claimed by a call that started after the invalidation committed
+VIOLATION QB-2 plan 9dcf8fd5-d0e5-4819-885f-b8c28309e45a claimed by a call that started after the invalidation committed
+VIOLATION QB-2 plan 25bff776-a3fd-4323-bf8f-71f613f110ad claimed by a call that started after the invalidation committed
+VIOLATION QB-2 plan 82c9ca1f-b9f7-4bd4-bab8-9d480e370ba2 claimed by a call that started after the invalidation committed
+VIOLATION QB-2 plan 4f53dcb7-289b-42e4-bbd4-14a768610db4 claimed by a call that started after the invalidation committed
+VIOLATION QB-2 plan d281a051-52c3-48e7-9b99-98f05c6ffbf5 claimed by a call that started after the invalidation committed
+VIOLATION QB-2 plan f51ce128-43e7-4d69-ad17-4b63a2ba3bd4 claimed by a call that started after the invalidation committed
+VIOLATION QB-2 plan 25bd0020-d1d7-4127-a230-fdb8a1d8af36 claimed by a call that started after the invalidation committed
+VIOLATION QB-2 plan 5986f832-a3da-42ce-ac25-e398dd25819d claimed by a call that started after the invalidation committed
+VIOLATION QB-2 plan 158b9bd7-cb70-428f-b754-949a56506ade claimed by a call that started after the invalidation committed
+VIOLATION QB-2 plan 8042662c-eee3-44ea-93a8-e6f3f81448fc claimed by a call that started after the invalidation committed
+VIOLATION QB-2 plan 5c13dd34-57e3-4c27-bc61-027da1e15aef claimed by a call that started after the invalidation committed
+VIOLATION QB-2 plan a44ecff6-1cfe-46e7-8fe0-148bd23e7000 claimed by a call that started after the invalidation committed
+VIOLATION QB-2 plan 6f7ee26a-4f4d-426a-9de4-438b230b219f claimed by a call that started after the invalidation committed
+VIOLATION QB-2 plan 4699ff5d-48da-499b-8079-b714fda85e17 claimed by a call that started after the invalidation committed
+VIOLATION QB-2 plan 100016b5-172c-446b-8327-31e46259e1a6 claimed by a call that started after the invalidation committed
+VIOLATION QB-2 plan 98c85cac-37d2-4232-a19a-4445cea9c5e9 claimed by a call that started after the invalidation committed
+VIOLATION QB-2 plan 1796aa1f-a2f4-4077-b7ac-0869c03dd4ec claimed by a call that started after the invalidation committed
+VIOLATION QB-2 plan bc06b746-9d68-42f3-b7d9-f4ef5db45b44 claimed by a call that started after the invalidation committed
+VIOLATION QB-2 plan cb459684-abd3-4aaa-a92f-975916aa9dfc claimed by a call that started after the invalidation committed
+EVIDENCE QB-2b invalidation (capabilities_failed) by another handle after 12 claims: legitimately in flight before it 9, claimed after it 71 (violations), held pending 0 of 80; ordinary content each once: yes; errors 0
+FAIL tests/storage/qa_sync_qa01_probe.c:339 viol == 0 && inflight >= 1 && inflight + still == N_G && okc && g_errors == 0
+EVIDENCE QB-3 ownership markers committed by a third connection after 15 claims: in flight before 11, claimed after 0 (violations), held pending 49 of 60; unrelated content each once: yes; errors 0
+EVIDENCE QB-4 emitted (in order): c55c8af7-2dae-4cc9-add4-96fab5728df6,e87304cf-2a2f-4551-8069-345045ea67e0,dd3ccd1e-ecbf-4e79-9380-cd760a69e11f
+EVIDENCE QB-4 ack of a held pending op: push_result rc -11, outbox_ack rc -11, ack_exact rc -11; rows unchanged: yes
+EVIDENCE QB-4 after 1.2.0 evidence: c55c8af7-2dae-4cc9-add4-96fab5728df6,db2f74fe-806b-4b2b-9b1e-58924ec6fdd7,c55c8af7-2dae-4cc9-add4-96fab5728df6
+EVIDENCE QB-4 op in flight under 1.2.0, retried after the downgrade: held (state retry_wait)
+EVIDENCE QB-5.1 push_begin with the held set uncomputable (bb_emit_held): rc -18 "emission boundary could not be computed (nothing is sent): cannot modify bb_emit_held because it is a view"
+EVIDENCE QB-5.1 outbox_claim: rc -18 "emission boundary could not be computed (nothing is sent): cannot modify bb_emit_held because it is a view"
+EVIDENCE QB-5.2 push_begin with the held set uncomputable (bb_emit_lo): rc -18 "emission boundary could not be computed (nothing is sent): cannot modify bb_emit_lo because it is a view"
+EVIDENCE QB-5.2 outbox_claim: rc -18 "emission boundary could not be computed (nothing is sent): cannot modify bb_emit_lo because it is a view"
+EVIDENCE QB-5 a healthy connection afterwards: ordinary op sent, gated op held
+EVIDENCE QC-1 held set: [{"op_id":"2b2d659d-91e4-45b5-ba97-12b9a4890357","seq":5,"entity":"document","entity_id":"dd12d34c-3d81-42a1-a02c-a52c675c97a8","rev":1,"op":"create","reason":"local_only","blocker":"qa_publication_draft"}]
+EVIDENCE QC-1 emitted: 7038d95c-d22e-4051-ac5b-ba18baff3990,b32f0c5d-8e5f-4263-a6fa-a1ad3806b79c
+EVIDENCE QC-1 unmarked entity referenced BY the local-only draft is EMITTED: no registrable class holds it (draft held)
+FAIL qa_sync_qa01_probe: 46 passed, 2 failed

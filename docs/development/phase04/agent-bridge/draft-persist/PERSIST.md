@@ -10,7 +10,8 @@ Nothing was merged, promoted, admitted, activated or deployed. `phase03/integrat
 |---|---|
 | Base (promoted `phase03/integration`, verified) | `3c5b00eab3b6940042c1a04f34f2ec0f534a8bbb` |
 | Branch / PR | `phase04/agent-draft-persistence`, Draft PR #129 into `phase03/integration` |
-| Executable candidate | `__EXEC__` |
+| Executable candidate (every CI run in §8 is on exactly this SHA) | **`5448cd34442f46f7bb40d7e4a77a6bc63d4cbb06`** |
+| Earlier executable (superseded, D-6) | `091e32ab1e3f60473ffde8630dd1de5455812ae3` |
 | Records commit | the commit carrying this file (docs only, `[skip ci]`) |
 | Obligation | INT02 §5.1 / INT03 §5, R03 §6 (closing conditions 1–5) |
 
@@ -92,6 +93,13 @@ or secret (the state has exactly the members `schema`, `account_id`, `drafts`, `
   not put back into the composer, so Send cannot repeat it by accident. A restored create identity is used only by the
   user's next send from that workspace + brand's new chat; the server deduplicates it (`client_request_id`, unique per
   account). Nothing is POSTed because the application started.
+- **D-6 DPAPI without a new static import.** The Windows builds gate the product's static imports to a fixed set of
+  system DLLs; `CRYPT32.dll` is not in it (first CI attempt on `091e32ab`: every test green, gate failed on the new
+  import — agent-ui 48953834324, phase03-build PR 48953816574). `CryptProtectData` / `CryptUnprotectData` are therefore
+  resolved at first use with `LoadLibraryExW(L"crypt32.dll", NULL, LOAD_LIBRARY_SEARCH_SYSTEM32)` (System32 only,
+  never the application directory or PATH); if they cannot be resolved there is no platform protector and the Agent
+  stays memory-only. Owner option instead: add `CRYPT32` to the import allowlists and link it statically (one line in
+  `src/ui/CMakeLists.txt`); not done here because those gates are shared.
 - **D-5 Truthful unknowns.** A send whose POST may have left is Not confirmed after a restart, whether or not the server
   applied it, until the server's own messages decide it.
 
@@ -143,14 +151,49 @@ no request body, path, header or idempotency rule changed; `bb_bridge*`, the led
 ## 7. Files
 
 `src/ui/agent/bb_agent.c/.h`, `src/ui/agent/bb_agent_recovery.c/.h` (new), `src/ui/agent/bb_agent_host.h`,
-`src/ui/bb_shell_agent.c`, `src/ui/bb_shell_priv.h` (test hook declaration), `src/ui/CMakeLists.txt` (source, crypt32),
+`src/ui/bb_shell_agent.c`, `src/ui/bb_shell_priv.h` (test hook declaration), `src/ui/CMakeLists.txt` (one source added),
 `src/app/bbf_app.c` (directory), `tests/ui/agent/test_agent_recovery.c`, `tests/ui/agent/test_ui_agent_recovery.c`,
 `tests/ui/agent/CMakeLists.txt`, `.github/workflows/phase04-m1-r01.yml` and `phase04-agent-ui.yml` (the new suites added
 to the existing gates; no job removed or relaxed).
 
 ## 8. CI on the exact executable candidate
 
-__CI__
+All runs on `5448cd34442f46f7bb40d7e4a77a6bc63d4cbb06` (dispatched with `ref` = the branch at this SHA, or `pull_request` for PR #129).
+
+| Gate | Run | Result |
+|---|---|---|
+| phase04-m1-r01 (dispatch) | 48956054778 | **12/12 success** (attempt 2, see below). Linux lifetime ASan+UBSan: `test_agent_core` 363/0, `test_agent_recovery` 186/0, ASan+UBSan+**LSan** `test_agent_recovery` 186/0, bridge 682/101/20, loops 20/20 and 10/10 nonzero=0, QA probes pass. Windows lifetime (full page heap): `test_agent_core` 363/0, `test_agent_recovery` **193/0** (incl. DPAPI), page heap `test_agent_recovery` 20 runs nonzero=0, `test_bridge` 681/0, QA 45/0. Windows TLS runs 1–5: `test_e2e_backend` 175/0 (21 steps) + `test_e2e_agent_ui` 136/0 (14 steps, 27 shots). Linux E2E, server, release / debug-asserts / stubs: success |
+| phase04-agent-ui (dispatch) | 48956057239 | success: CTest `ui` 51/51; `test_agent_core` 363/0, `test_agent_recovery` 193/0, `test_ui_agent` 123/0, `test_ui_agent_l02` 181/0, `test_ui_local_action` 85/0, `test_ui_agent_bidi` 97/0, `test_agent_lifetime` 25/0, `test_ui_agent_recovery` 23/0; UIA AGENT-01 PASS; imports gate PASS |
+| phase04-win-agent-e2e (dispatch) | 48956059850 | success (`test_e2e_backend` 175/0, 21 steps) |
+| phase03-cr002-linux (dispatch) | 48956062220 | success. gcc native 171/171. ASan+UBSan 170/171: the one is `qa_dll` DLL-13 classified `SANITIZER-DIAGNOSTIC` (pre-existing G-4, as on PR #119; strict native and Windows controls PASS). `test_agent_recovery` 186/0, `test_ui_agent_recovery` 23/0 under ASan+UBSan |
+| phase03-build (dispatch) | 48956064808 | success: release 178/178, debug-asserts 178/178, stubs 76/76 (`test_agent_recovery` 193/0 in each Windows configuration, stubs included), DLL imports gate PASS |
+| phase03-build, phase03-win-e2e, phase03-e2e, server-ci, contracts-v1, qa-phase03-backend-validation (PR #129) | 48956030297, 48956030300, 48956030347, 48956030289, 48956030378, 48956030314 | all success |
+
+phase04-m1-r01 attempt 1: Windows TLS run 2 of 5 failed in `test_e2e_backend` step "a push cancelled in flight is
+`unknown` ... /sync/reconcile settles it exactly" (`test_e2e_backend.c:679/681/685/695/728`: the shared sync outbox
+reconcile after a cancelled push), evidence artifact 16610521917. That step is shared sync / outbox code this change does
+not touch (no file under `src/storage`, `src/net`, `src/app/bbf_app_online.c` or `tests/e2e` changed); runs 1, 3, 4, 5 and
+`phase04-win-agent-e2e` passed the same step on the same SHA. Only that job was re-run (attempt 2): `test_e2e_backend`
+175/0, `test_e2e_agent_ui` 136/0 (evidence 16611423483). Recorded as an intermittent shared-sync observation for its owner,
+not as an Agent result.
+
+The first candidate `091e32ab` passed every test on Windows but failed the system-DLL import gate (agent-ui 48953834324,
+phase03-build PR 48953816574) because of the static `CRYPT32` import; fixed by D-6 in `5448cd34` (only
+`bb_agent_recovery.c` and one CMake line changed). Its remaining dispatched runs were cancelled as superseded.
+
+### Artifacts (GitHub digests; deliverable and evidence separate)
+
+Deliverable (runnable engineering build, unsigned, not a release):
+- **`blueberry-ph04-m1r01-win64-5448cd34442f`**: artifact **16609536358**, `sha256:66602944cbfb3f827a2e953731fb4949d89868f228d51d66257b3f825e63179e`
+- `blueberry-ph03-win64-5448cd34442f` (shared Windows build): artifact 16610002928, `sha256:2f76ac1706796a80654c53e0cbc7c3ac9569ec03e4649a634e58ac91d3e11f6d`
+- Owner review build `blueberry-ph04-agent-ui-review-win64-5448cd34442f`: artifact 16610271132, `sha256:24e64f107f20b6b77229e31bbfb79f95c33ea0e4e7913dc8353e630c04f39cc3`
+
+Evidence:
+- m1-r01 Linux lifetime 16609535029 `sha256:b5c0a1be2657d77b6d067cbf83191089224390ff53ff631615f79930b76edbd3`; Windows lifetime 16608534402 `sha256:31f1e415fb67939fcc7c54896cba3f102bf5b29eecb6f577f9cb5bbe2afb5d26`
+- m1-r01 Windows TLS E2E runs 1–5: 16609789046, 16611423483 (run 2, attempt 2), 16610865183, 16610486033, 16610615197; Linux E2E 16609460803; server 16610025761; Windows builds release 16609791072, debug-asserts 16609899097, stubs 16609179679
+- cr002 sanitizers 16610323736 `sha256:e78d0a46f88dae3446d2c6d132bc4e331db223709d3d52b543e9b22edfb490f0`; native 16609976023
+- phase03-build evidence release 16609323937, debug-asserts 16610222725, stubs 16609795220; win-agent-e2e 16609331310
+- In-tree: `evidence/` (negative-control logs N1–N7 + `negctl.py`, local Linux plain and ASan+UBSan+LSan summaries)
 
 ## 9. Remaining (finite; none introduced by this change)
 

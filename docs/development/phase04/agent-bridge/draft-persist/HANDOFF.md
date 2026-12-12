@@ -1,22 +1,22 @@
 # PH04-AG-DRAFT-PERSIST — handoff
 
-Branch `phase04/agent-draft-persistence`, Draft PR into `phase03/integration`.
-Verified starting SHA (promoted baseline): `3c5b00eab3b6940042c1a04f34f2ec0f534a8bbb`.
+**Status: READY-FOR-AGENT-DRAFT-PERSISTENCE-ACCEPTANCE.** Record: `PERSIST.md`.
 
-## Checkpoint 1 (plan, unverified, docs only)
+- Branch `phase04/agent-draft-persistence`, Draft PR #129 into `phase03/integration` (not merged).
+- Base (promoted, verified): `3c5b00eab3b6940042c1a04f34f2ec0f534a8bbb`.
+- Executable candidate: **`5448cd34442f46f7bb40d7e4a77a6bc63d4cbb06`** (all CI in PERSIST.md §8 on exactly this SHA).
+- Records commit: the commit carrying this file (docs only, `[skip ci]`).
+- Runnable ZIP: `blueberry-ph04-m1r01-win64-5448cd34442f`, artifact 16609536358.
 
-Baseline local Linux (aarch64, gcc 14, Debug, asserts, fault injection) on `3c5b00ea`:
-`test_agent_core` 363/0, `test_bridge` 682/0, `test_bridge_ctl` 101/0, `test_bridge_lifetime` 20/0.
+Commands (local Linux):
+- `cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBB_FETCH_DEPS=ON -DBB_ASSERTS=ON -DBB_FAULT_INJECTION=ON`
+- `cmake --build build --target test_agent_recovery test_ui_agent_recovery && build/tests/ui/agent/test_agent_recovery`
+- Negative controls: `python3 evidence/negctl.py` (paths at its top; a worktree of the candidate + a build dir).
 
-Plan (obligation INT02 §5.1 / R03 §6):
-1. Model (`bb_agent.c/.h`), additive only: export / import of one account's durable state (drafts, scope-less draft,
-   Not-sent and Not-confirmed records, uncertain-create identities) and a durability hook called before a send, edit or
-   conversation create is submitted. No behaviour change when no hook is set.
-2. Device-local store `src/ui/agent/bb_agent_recovery.c/.h`: one protected file per account under the user root
-   (Windows DPAPI, account-bound entropy; atomic write via `bbf_write_file_atomic`; cross-process lock via
-   `bbf_file_lock_acquire`; revision check so a stale writer merges instead of clobbering; corrupt / foreign files are
-   set aside, never deleted; newer formats are left untouched). No SQLite table, no migration, no sync outbox.
-3. Shell wiring (`bb_shell_agent.c`): load on account bind, save on account change, durability points, a 1 s dirty check
-   and shutdown. Composition passes the directory through the composition-internal `bb_agent_host` (no public ABI).
-4. Tests: restart, real child-process death (`bbf_crash_point`), duplicate prevention, unknown outcome, stale revision,
-   account / workspace switch, corrupted records, authority change; negative controls.
+CI dispatch (workflow files on `main` take `ref`): phase04-m1-r01, phase04-agent-ui, phase04-win-agent-e2e,
+phase03-cr002-linux, phase03-build.
+
+Next action: independent focused acceptance of the recovery delta (PERSIST.md §4–§5); owner decision on D-6 (keep the
+System32 dynamic resolution, or allowlist `CRYPT32`); then integration with the next baseline.
+
+Known: one intermittent shared-sync E2E step (m1-r01 TLS run 2, attempt 1) recorded in PERSIST.md §8 for its owner.

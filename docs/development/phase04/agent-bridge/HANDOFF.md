@@ -1,3 +1,9 @@
+# PH04-AG-DRAFT-PERSIST (latest): READY-FOR-AGENT-DRAFT-PERSISTENCE-ACCEPTANCE
+
+Executable `5448cd34442f46f7bb40d7e4a77a6bc63d4cbb06` on `phase04/agent-draft-persistence` (Draft PR #129, base `3c5b00ea`). Drafts, Not-sent / Not-confirmed
+records and uncertain-create identities now survive restart and process death in a device-local, DPAPI-protected file per
+account; nothing is re-sent on restart. Record: `draft-persist/PERSIST.md`. Obligation INT02 §5.1 is proposed closed.
+
 # PH04-AB-INT02 (latest): READY-FOR-AGENT-PROMOTION
 
 Integration candidate **`0fc64ae553c135cdb354f970791a12f7d017fa24`** on `integration/ph04-agent-int02`.

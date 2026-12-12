@@ -69,11 +69,16 @@ typedef struct bb_thumb {
                                         BB_THUMB_FRAME_FULL_9_16: the whole 9:16 frame, never cropped */
     float frame_height;              /* FULL_9_16 only: > 0 fixes the frame box height so rows align; the 9:16 frame is
                                         centred in it (letterboxed when narrower than the tile); 0 = tile width x 16/9 */
+    bool title_fit;                  /* PUB-F02: one line bounded to the tile (middle ellipsis keeping the file extension);
+                                      * the full title stays the tile's accessible name */
 } bb_thumb;
 enum { BB_THUMB_FRAME_DEFAULT = 0, BB_THUMB_FRAME_FULL_9_16 = 1 };
 /* the frame box a tile draws for t (tests and owners aligning rows): outer box w x h and the image area inside it */
 typedef struct bb_thumb_geom { float box_w, box_h, img_w, img_h; } bb_thumb_geom;
 bb_thumb_geom bb_thumb_frame_geom(const bb_thumb *t);
+/* the longest form of `text` that fits `maxw` px on one line: the text itself when it fits, else head + U+2026 + tail,
+ * where the tail is the file extension (".mp4") when there is a short one; never cuts a code point; out always fits cap */
+void bb_fit_text(cui_ctx *ui, cui_font font, float size, const char *text, float maxw, char *out, size_t cap);
 bool bb_thumb_tile(bb_shell *sh, const char *id, const bb_thumb *t);   /* true when clicked */
 /* grid that adapts its column count to the available width (min tile width) */
 void bb_thumb_grid_begin(bb_shell *sh, const char *id, float min_tile_width);

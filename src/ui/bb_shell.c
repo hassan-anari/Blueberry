@@ -517,6 +517,7 @@ static void topbar(bb_shell *sh) {
 #endif
         if (avail && bb_calendar_header(sh, loc->index, cs, sizeof cs) && cs[0]) sub = cs;   /* PH03-W03-A */
         if (avail && bb_analytics_header(sh, loc->index, ct, sizeof ct) && ct[0]) title = ct;   /* PH08-ANL-I01 */
+        if (avail && bb_publish_header(sh, loc->index, ct, sizeof ct) && ct[0]) title = ct;   /* PH07-PUB-I01 */
         if (avail && bb_plan_header(sh, loc->index, cs, sizeof cs) && cs[0]) sub = cs;       /* PH03-W06-I01 */
         if (avail && bb_discovery_header(sh, loc->index, ct, sizeof ct, cs, sizeof cs)) {   /* PH04-DISC-I01 */
             if (ct[0]) title = ct;
@@ -599,6 +600,7 @@ static void tab_rail(bb_shell *sh) {
     if (!strncmp(bb_router_id(loc->index), "SUB-0", 5) && sh->st->router.state[loc->index] == BBF_ROUTE_AVAILABLE) return;   /* the Studio draws its own tab row (SUB-01..04 design) */
 #endif
     if (!strcmp(bb_router_id(loc->index), "DISC-03")) return;   /* PH04-DISC-I01: the reference detail is a detail page */
+    if (!strcmp(bb_router_id(loc->index), "SOC-03")) return;    /* PH07-PUB-I01: composer is a detail (breadcrumb, no tab strip) */
     n = bb_router_tabs(loc->index, tabs, 16);
     if (n < 2) return;
     for (i = 0; i < n; i++) {
@@ -742,6 +744,8 @@ static void content(bb_shell *sh) {
             else if (sh->st->router.state[i] == BBF_ROUTE_AVAILABLE && !strcmp(bb_router_id(i), "ANL-01")) bb_view_analytics(sh);          /* PH08-ANL-I01 */
             else if (sh->st->router.state[i] == BBF_ROUTE_AVAILABLE && !strcmp(bb_router_id(i), "ANL-02")) bb_view_content_insights(sh);   /* PH08-ANL-I01 */
             else if (sh->st->router.state[i] == BBF_ROUTE_AVAILABLE && !strcmp(bb_router_id(i), "ANL-03")) bb_view_analytics_review(sh);   /* PH08-ANL-I01 */
+            else if (sh->st->router.state[i] == BBF_ROUTE_AVAILABLE && !strcmp(bb_router_id(i), "SOC-02")) bb_view_publishing(sh);   /* PH07-PUB-I01 */
+            else if (sh->st->router.state[i] == BBF_ROUTE_AVAILABLE && !strcmp(bb_router_id(i), "SOC-03")) bb_view_composer(sh);     /* PH07-PUB-I01 */
             else if (sh->st->router.state[i] == BBF_ROUTE_AVAILABLE && !strcmp(bb_router_id(i), "AUTH-01")) bb_view_account(sh);
             else if (sh->st->router.state[i] == BBF_ROUTE_AVAILABLE && !strcmp(bb_router_id(i), "AUTH-02")) bb_view_recovery(sh);
             else if (sh->st->router.state[i] == BBF_ROUTE_AVAILABLE && !strncmp(bb_router_id(i), "SET-0", 5)) bb_view_settings(sh);

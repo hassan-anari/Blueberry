@@ -41,7 +41,7 @@ int main(void) {
     {
         static const char *const integrated[] = { "HOME-01", "SET-01", "SET-02", "SET-05", "OV-02", "OV-03", "OV-05",
                                                   "AUTH-01", "AUTH-02", "AUTH-03", "PLAN-01", "PLAN-04", "PLAN-02",
-                                                  "AGENT-01", "BRAND-01", "AUTH-04", "DISC-01", "DISC-02", "DISC-03", "ANL-01", "ANL-02", "ANL-03", "LIB-01",
+                                                  "AGENT-01", "BRAND-01", "AUTH-04", "DISC-01", "DISC-02", "DISC-03", "ANL-01", "ANL-02", "ANL-03", "SOC-02", "SOC-03", "LIB-01",
                                                   "PLAN-03" /* PH03-W06-I01 Plan Builder */ };
         int k, n_int = (int)(sizeof integrated / sizeof integrated[0]);
         for (k = 0; k < n_int; k++) {
@@ -69,7 +69,7 @@ int main(void) {
             CHECK_EQ_INT(r.state[bb_router_find_id("DIR-03")], BBF_ROUTE_AVAILABLE);
             n_eng += 1;
 #endif
-            CHECK_EQ_INT(avail, n_int + n_eng);   /* = 24 in the product configuration (Discovery, Analytics, PLAN-03): nothing else is AVAILABLE */
+            CHECK_EQ_INT(avail, n_int + n_eng);   /* = 26 in the product configuration (Discovery, Analytics, Publishing SOC-02/03, PLAN-03): nothing else is AVAILABLE */
         }
     }
     CHECK_EQ_INT(r.state[bb_router_find_id("BRAND-02")], BBF_ROUTE_NOT_IMPLEMENTED);

@@ -16,7 +16,7 @@ on:
         default: ""
   push:
     # PH03-INT03: head-exact runs of the combined candidate (the pull_request run of PR #55 is its merge-tree)
-    branches: [phase03/integration-candidate, phase03/content-domain-int01, integration/brand-profile-int01, phase03/plan-builder-w06]   # PH03-W02-INT01 / BB-SYNC-I01: head-exact runs of the integration candidate
+    branches: [phase03/integration-candidate, phase03/content-domain-int01, integration/brand-profile-int01, phase03/plan-builder-w06, phase07/pub-i01-publishing-composer]   # PH03-W02-INT01 / BB-SYNC-I01 / PH07-PUB-INT03: head-exact runs of the integration candidate
   pull_request:
     branches: [phase03/integration, main]
     paths:

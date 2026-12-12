@@ -324,7 +324,16 @@ static int online_status(bb_online_status *os) {
 static void bb_account_error_detail(bb_shell *sh) {
     bb_online_status os;
     if (online_status(&os) == BBF_OK && os.last_error[0]) {
-        char l[240];
+        char l[400];
+        /* PH07-PUB-I02: storage refused the link because synced data would reference a local-only publication record */
+        if (strstr(os.last_error, "publication_asset_unresolved")) {   /* PH07-PUB-INT02: a legacy export waits for the user */
+            bb_status_line(sh, "circle-alert", BB_ROLE_WARNING, bb_t(sh, "sync.link_refused_publication_unresolved"));
+            return;
+        }
+        if (strstr(os.last_error, "publication_local_dependency")) {
+            bb_status_line(sh, "circle-alert", BB_ROLE_WARNING, bb_t(sh, "sync.link_refused_publication"));
+            return;
+        }
         snprintf(l, sizeof l, "%s %s", bb_t(sh, "acct.server_said"), os.last_error);
         /* PH03-W06-I03 AC-2: a link refused by the plan emission gate is said in the UI language */
         bb_status_line(sh, "circle-alert", BB_ROLE_WARNING, strstr(os.last_error, "plan_schema_unsupported") ? bb_t(sh, "pb.compat.link_refused") : l);

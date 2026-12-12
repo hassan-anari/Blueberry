@@ -363,6 +363,41 @@ long long bb_analytics_record_rev(void);
 int bb_analytics_copy_findings(bb_shell *sh);
 const char *bb_analytics_findings_text(void);
 unsigned bb_analytics_count(int which);   /* 0 saves 1 refusals 2 conflicts 3 autosaves 4 recovered 5 copies */
+/* PH07-PUB-I01 local Publishing workspace (SOC-02) and Post Composer (SOC-03) (bb_shell_publish.c) */
+void bb_view_publishing(bb_shell *sh);      /* SOC-02 publish: local drafts of the open brand */
+void bb_view_composer(bb_shell *sh);        /* SOC-03 publish/:id on the exact content id */
+/* open SOC-03 on an exact content id; rev > 0 = the revision the opener displayed (a mismatch is reported) */
+void bb_publish_request(bb_shell *sh, const char *id, long long rev);
+int bb_publish_header(bb_shell *sh, int screen, char *title, size_t tcap);   /* "Publishing / <title>" */
+/* tests */
+void bb_publish_reset_view(void);
+int bb_publish_save_now(bb_shell *sh, int confirmed);
+void bb_publish_set_caption(const char *text);
+void bb_publish_set_tags(const char *tags);
+void bb_publish_set_format(int fmt);
+int bb_publish_select(const char *asset_id);
+void bb_publish_attach_path(bb_shell *sh, const char *path);
+void bb_publish_verify_now(void);   /* "Verify files again" (the button may be scrolled out of a test's viewport) */
+int bb_publish_manual_copy(bb_shell *sh);
+int bb_publish_manual_open(bb_shell *sh);
+int bb_publish_ready(void);
+int bb_publish_check_state(int chk);
+const char *bb_publish_message(void);
+int bb_publish_dirty(void);
+int bb_publish_stale(void);
+int bb_publish_confirm_pending(void);
+int bb_publish_recovery_offered(void);
+void bb_publish_restore_now(void);
+unsigned bb_publish_count(int which);   /* 0 saves 1 refusals 2 copies 3 opens 4 attaches 5 autosaves 6 recovered */
+int bb_publish_asset_state(const char *asset_id);
+int bb_publish_dup_count(void);                      /* QA-M1: live drafts listed for resolution (0 when one or none) */
+int bb_publish_recovery_examined(void);              /* INT01 C: rows the last bounded recovery scan examined (-1 failed) */
+int bb_publish_keep_draft(bb_shell *sh, int idx);    /* QA-M1: the "Keep this draft" action of row idx */
+int bb_publish_unresolved_count(void);               /* INT02: exports of the open content waiting for the user's ownership choice */
+int bb_publish_resolve_export(bb_shell *sh, int idx, int choice);   /* INT02: the Keep-on-device (1) / Allow-sync (2) action of row idx */
+const char *bb_publish_draft_id(void);
+long long bb_publish_draft_rev(void);
+int bb_publish_list_rows(void);
 /* Windows engineering evidence (tests only): replace the BB_UI_SELFTEST route list for this process. route is a screen
  * id ("PLAN-01") or a route path ("work/content/<uuid>"); label (may be NULL) names the screenshot. NULL restores. */
 /* route NULL: keep the current page (a capture after an invoked action) */

@@ -27,6 +27,10 @@ static const char *const k_available[] = { "HOME-01", "SET-01", "SET-02", "SET-0
                                            /* PH08-ANL-I01: local Analytics workspace on manual, user-verified performance
                                             * records (bb_shell_analytics.c); live Insights / AI review stated as gated */
                                            "ANL-01", "ANL-02", "ANL-03",
+                                           /* PH07-PUB-I01: local Publishing workspace (local drafts) and Post Composer on
+                                            * the canonical content model (bb_shell_publish.c); live provider actions are
+                                            * stated as gated on the pages */
+                                           "SOC-02", "SOC-03",
                                            /* PH03-W06-I01: Plan Builder on the canonical plan + content_item model (bb_shell_plan.c) */
                                            "PLAN-03" };
 

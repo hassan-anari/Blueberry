@@ -246,7 +246,13 @@ int bb_sync_link(bbf_store *s, const char *account_id, const char *tenant_id, co
                                              " updated_ms=? WHERE workspace_id=?", "sssIIs", account_id, tenant_id, device_id, bbf_unix_ms(), bbf_unix_ms(), s->id));
     if (rc) rc = bb_stg_map(s->db, rc, err, "link");
     if (!rc) rc = bb_stg_authority_on_link(s, err);   /* PH03-W02-I02 P-01 (bb_stg_policy.c) */
-    /* queue every never-acknowledged live entity: workspace, brands, profiles, then the rest by creation */
+    /* PH07-PUB-INT03: references to local-only publication drafts / exports and unresolved legacy exports are refused by
+     * bb_stg_emit_link_check above (registered classes publication_draft / publication_asset / publication_asset_unresolved,
+     * bb_stg_emit_classes.c; tokens publication_local_dependency / publication_asset_unresolved). The Publishing product
+     * guard stays as a second check (same leading token, never reached when the boundary refused). */
+    if (!rc) rc = bb_stg_pub_unresolved_check(s, err);
+    /* queue every never-acknowledged live entity: workspace, brands, profiles, then the rest by creation; local-only
+     * entities (temp.bb_emit_lo, filled by the boundary) are never queued */
     if (!rc) st = bb_stg_prep(s->db, "SELECT kind, id, brand_id, rev, sha256 FROM entity_head WHERE workspace_id=? AND synced_rev IS NULL AND deleted_ms IS NULL"
                                      " AND NOT EXISTS (SELECT 1 FROM temp.bb_emit_lo l WHERE l.kind=entity_head.kind AND l.id=entity_head.id)"   /* BB-SYNC-I01 */
                                      " ORDER BY CASE kind WHEN 'workspace' THEN 0 WHEN 'brand' THEN 1 WHEN 'brand_profile' THEN 2 ELSE 3 END, created_ms, id", "s", s->id);

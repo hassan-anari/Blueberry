@@ -7,6 +7,7 @@
  * exact-revision ack, per-entity head-of-line blocking, scope on every statement. */
 #include "bb_stg_internal.h"
 #include "bb_stg_sync_internal.h"
+#include "bb_stg_policy.h"
 #include "bb_stg_emit.h"   /* BB-SYNC-I01 canonical emission boundary */
 #include <string.h>
 

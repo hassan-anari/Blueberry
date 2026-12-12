@@ -1,0 +1,14 @@
+inventory package-inventory.v1.json sha256=41aa649e9d8763b2debc96ca6ac8e4722daf1a340a9ecf13198720c842a3de11
+checked 2026-12-12T08:11:33+00:00 packages=3 failures=0
+  OK    bb.director 0.8.2: artifact 16514246940 (primary (designated producing run)) expires 2027-03-11 14:34 +0330
+  OK    bb.director 0.8.2: artifact 16535019432 (copy (reuse run 48807704387)) expires 2027-03-11 18:25 +0330
+  OK    bb.director 0.8.2: artifact 16514311812 (copy (engineering kit)) expires 2027-03-11 14:34 +0330
+  OK    bb.director 0.8.2: artifact 16532929424 (copy (engineering kit, reuse run)) expires 2027-03-11 18:25 +0330
+= bb.director 0.8.2: RECOVERABLE (4 verified location(s))
+  OK    bb.director.gpu.r3d 0.7.0: artifact 16429669848 (primary (RT_RUN_ID, read by run-id)) expires 2027-01-09 20:25 +0330 WARN expires in 28 d
+  OK    bb.director.gpu.r3d 0.7.0: artifact 16514311812 (copy (engineering kit)) expires 2027-03-11 14:34 +0330
+  OK    bb.director.gpu.r3d 0.7.0: artifact 16532929424 (copy (engineering kit, reuse run)) expires 2027-03-11 18:25 +0330
+= bb.director.gpu.r3d 0.7.0: RECOVERABLE (3 verified location(s))
+  OK    bb.director 0.8.1: artifact 16456518930 (primary) expires 2027-03-11 00:31 +0330
+= bb.director 0.8.1: RECOVERABLE (1 verified location(s))
+RESULT: OK

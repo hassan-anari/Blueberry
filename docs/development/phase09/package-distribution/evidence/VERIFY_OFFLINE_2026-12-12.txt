@@ -1,0 +1,63 @@
+inventory package-inventory.v1.json sha256=41aa649e9d8763b2debc96ca6ac8e4722daf1a340a9ecf13198720c842a3de11
+checked 2026-12-12T08:11:56+00:00 packages=19 failures=0
+  OK    bb.director 0.8.2: artifact 16514246940 (primary (designated producing run)) expires 2027-03-11 14:34 +0330
+  OK    bb.director 0.8.2: artifact 16535019432 (copy (reuse run 48807704387)) expires 2027-03-11 18:25 +0330
+  OK    bb.director 0.8.2: artifact 16514311812 (copy (engineering kit)) expires 2027-03-11 14:34 +0330
+  OK    bb.director 0.8.2: artifact 16532929424 (copy (engineering kit, reuse run)) expires 2027-03-11 18:25 +0330
+= bb.director 0.8.2: RECOVERABLE (4 verified location(s))
+  OK    bb.materials.core 1.0.1: artifact 16514246940 (primary) expires 2027-03-11 14:34 +0330
+  OK    bb.materials.core 1.0.1: artifact 16535019432 (copy) expires 2027-03-11 18:25 +0330
+  OK    bb.materials.core 1.0.1: artifact 16514311812 (copy (kit)) expires 2027-03-11 14:34 +0330
+  OK    bb.materials.core 1.0.1: artifact 16532929424 (copy (kit)) expires 2027-03-11 18:25 +0330
+  OK    bb.materials.core 1.0.1: artifact 16429669848 (copy (GPU run, expires first)) expires 2027-01-09 20:25 +0330 WARN expires in 28 d
+= bb.materials.core 1.0.1: RECOVERABLE (5 verified location(s))
+  OK    bb.assets.interior 1.0.1: artifact 16514246940 (primary) expires 2027-03-11 14:34 +0330
+  OK    bb.assets.interior 1.0.1: artifact 16535019432 (copy) expires 2027-03-11 18:25 +0330
+  OK    bb.assets.interior 1.0.1: artifact 16514311812 (copy (kit)) expires 2027-03-11 14:34 +0330
+  OK    bb.assets.interior 1.0.1: artifact 16532929424 (copy (kit)) expires 2027-03-11 18:25 +0330
+  OK    bb.assets.interior 1.0.1: artifact 16429669848 (copy (GPU run, expires first)) expires 2027-01-09 20:25 +0330 WARN expires in 28 d
+= bb.assets.interior 1.0.1: RECOVERABLE (5 verified location(s))
+  OK    bb.director.gpu.r3d 0.7.0: artifact 16429669848 (primary (RT_RUN_ID, read by run-id)) expires 2027-01-09 20:25 +0330 WARN expires in 28 d
+  OK    bb.director.gpu.r3d 0.7.0: artifact 16514311812 (copy (engineering kit)) expires 2027-03-11 14:34 +0330
+  OK    bb.director.gpu.r3d 0.7.0: artifact 16532929424 (copy (engineering kit, reuse run)) expires 2027-03-11 18:25 +0330
+= bb.director.gpu.r3d 0.7.0: RECOVERABLE (3 verified location(s))
+  OK    bb.director 0.8.1: artifact 16456518930 (primary) expires 2027-03-11 00:31 +0330
+= bb.director 0.8.1: RECOVERABLE (1 verified location(s))
+  OK    runtime.ffmpeg-min 8.1.4-bb.4: artifact 16438076294 (preservation bundle (inner 16423014801; NOT pinned in bundle.json)) expires 2027-03-10 21:46 +0330
+  OK    runtime.ffmpeg-min 8.1.4-bb.4: artifact 16438076294 (preservation bundle (inner 16431669912)) expires 2027-03-10 21:46 +0330
+  OK    runtime.ffmpeg-min 8.1.4-bb.4: artifact 16417892839 (original issuing artifact) expires 2027-01-09 18:29 +0330 WARN expires in 28 d
+  OK    runtime.ffmpeg-min 8.1.4-bb.4: artifact 16423014801 (reproduction artifact) expires 2027-01-09 19:25 +0330 WARN expires in 28 d
+= runtime.ffmpeg-min 8.1.4-bb.4: RECOVERABLE (4 verified location(s))
+  OK    module.media 1.1.1: artifact 16438076294 (preservation bundle (inner 16423014801; NOT pinned in bundle.json)) expires 2027-03-10 21:46 +0330
+  OK    module.media 1.1.1: artifact 16438076294 (preservation bundle (inner 16431669912)) expires 2027-03-10 21:46 +0330
+  OK    module.media 1.1.1: artifact 16423014801 (original issuing artifact) expires 2027-01-09 19:25 +0330 WARN expires in 28 d
+= module.media 1.1.1: RECOVERABLE (3 verified location(s))
+  OK    runtime.ffmpeg-min 8.1.4-bb.3: artifact 16438076294 (preservation bundle (pinned)) expires 2027-03-10 21:46 +0330
+  OK    runtime.ffmpeg-min 8.1.4-bb.3: artifact 16297403212 (original) expires 2027-01-08 18:23 +0330 WARN expires in 27 d
+= runtime.ffmpeg-min 8.1.4-bb.3: RECOVERABLE (2 verified location(s))
+  OK    module.asr 1.1.0: artifact 16438076294 (preservation bundle (pinned)) expires 2027-03-10 21:46 +0330
+  OK    module.asr 1.1.0: artifact 16438076294 (preservation bundle (inner 16433029875)) expires 2027-03-10 21:46 +0330
+  OK    module.asr 1.1.0: artifact 16425675775 (original issuing artifact) expires 2027-01-09 19:32 +0330 WARN expires in 28 d
+= module.asr 1.1.0: RECOVERABLE (3 verified location(s))
+  INFO  bb.asr.fa.shenava-rizeh-v1.5 1.5.0: manifest + sig text only {"git_path": "integrations/media_asr/issued/bb.asr.fa.shenava-rizeh-v1.5-1.5.0.manifest.json"}
+= bb.asr.fa.shenava-rizeh-v1.5 1.5.0: UNAVAILABLE/IDENTITY-ONLY (declared)
+  INFO  bb.asr.fa.shenava-rizeh-v1.6 1.6.0: manifest + sig text only {"git_path": "integrations/media_asr/issued/bb.asr.fa.shenava-rizeh-v1.6-1.6.0.manifest.json"}
+= bb.asr.fa.shenava-rizeh-v1.6 1.6.0: UNAVAILABLE/IDENTITY-ONLY (declared)
+  INFO  bb.asr.fa.tinyasr-en-fa 2026.12.5: manifest + sig text only {"git_path": "integrations/media_asr/issued/bb.asr.fa.tinyasr-en-fa-2026.12.5.manifest.json"}
+= bb.asr.fa.tinyasr-en-fa 2026.12.5: UNAVAILABLE/IDENTITY-ONLY (declared)
+  OK    bb.subtitle 1.1.0: artifact 16431312166 (preservation artifact (RS-1 #89)) expires 2027-03-10 20:33 +0330
+  OK    bb.subtitle 1.1.0: artifact 16424446582 (original) expires 2027-01-09 19:30 +0330 WARN expires in 28 d
+= bb.subtitle 1.1.0: RECOVERABLE (2 verified location(s))
+  OK    font.base 1.0.0: artifact 16431312166 (preservation artifact (RS-1 #89)) expires 2027-03-10 20:33 +0330
+  OK    font.base 1.0.0: artifact 16424446582 (original) expires 2027-01-09 19:30 +0330 WARN expires in 28 d
+= font.base 1.0.0: RECOVERABLE (2 verified location(s))
+  OK    bb.tpl.core 1.0.0: artifact 16431312166 (preservation artifact (RS-1 #89)) expires 2027-03-10 20:33 +0330
+  OK    bb.tpl.core 1.0.0: artifact 16424446582 (original) expires 2027-01-09 19:30 +0330 WARN expires in 28 d
+= bb.tpl.core 1.0.0: RECOVERABLE (2 verified location(s))
+= bb.semantic.shenavasanj-fp32 1.0.0: UNAVAILABLE/IDENTITY-ONLY (declared)
+= runtime.semantic-ort 1.32.0: UNAVAILABLE/IDENTITY-ONLY (declared)
+  INFO  bb_onnxruntime_mt.dll (static-CRT ONNX Runtime) 1.32.0: only copy ever recorded {"actions_cache_key": "ort-static-1.32.0-mt-v1", "state": "absent from the repository cache list on 2026-12-12 (evicted)"}
+= bb_onnxruntime_mt.dll (static-CRT ONNX Runtime) 1.32.0: UNAVAILABLE/IDENTITY-ONLY (declared)
+  INFO  bbss_ort.dll (provider plugin) run 48616018911: run artifact is text/JSON only (checked); the DLL was never uploaded {"artifact_id": 16437793813}
+= bbss_ort.dll (provider plugin) run 48616018911: UNAVAILABLE/IDENTITY-ONLY (declared)
+RESULT: OK

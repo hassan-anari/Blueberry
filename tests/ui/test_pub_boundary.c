@@ -55,6 +55,7 @@
 #include "bbf/bbf_crypto.h"
 #include "bb_storage_ext.h"     /* storage test hooks (bb_stg_test_set_vfs) */
 #include "bb_stg_policy.h"      /* bb_stg_test_legacy_stage_writes, bb_stg_local_only_json */
+#include "bb_stg_emit.h"        /* PH07-PUB-INT03: canonical registry and diagnostics */
 #include "stg_test_util.h"
 #include "bb_storage_pub.h"     /* PH07-PUB-INT01 private publication attach / ownership / recovery */
 #include <cJSON.h>
@@ -404,6 +405,7 @@ static void b1_sync(stg_env *v, const char *media) {
 }
 
 /* 04 an op a pre-I02 build queued (link, then a draft written while linked by that build) is held */
+static int held_as(bbf_store *s, const bbf_scope *sc, const char *id, const char *reason);
 static void b1_legacy_held(stg_env *v) {
     bbf_error e;
     bbf_store *s;
@@ -431,6 +433,7 @@ static void b1_legacy_held(stg_env *v) {
     lo = bb_stg_local_only_json(s, &sc, &e);
     CHECK(lo && strstr(lo, d1) && strstr(lo, "\"held_ops\":1"));
     bbf_free(lo);
+    CHECK_EQ_INT(held_as(s, &sc, d1, "local_only"), 1);   /* INT03: the canonical diagnostics name the reason */
     /* the Phase 02 claim path holds it too */
     {
         bbf_outbox_op op;
@@ -1321,6 +1324,168 @@ static void int02_legacy(stg_env *v, const char *media, int fa_differs) {
 }
 
 /* ------------------------------------------------------------------ PB-M1 */
+/* ------------------------------------------------------------------ INT03-C canonical emission boundary */
+/* PH07-PUB-INT03: Publishing no longer filters link, claim or push itself; the three registered classes
+ * (bb_stg_emit_classes.c) drive the canonical boundary of #119 @ 44df926b. These checks read its diagnostics. */
+#define SEQ(a, b) ((a) != NULL && !strcmp((a), (b)))   /* NULL-safe: a mutated row reports a FAIL, not a crash */
+static int held_as(bbf_store *s, const bbf_scope *sc, const char *id, const char *reason) {
+    bbf_error e;
+    char *h, want[120];
+    const char *p;
+    int n = 0;
+    memset(&e, 0, sizeof e);
+    h = bb_stg_emit_held_json(s, sc, &e);
+    snprintf(want, sizeof want, "\"entity_id\":\"%s\"", id);
+    for (p = h; p && (p = strstr(p, want)) != NULL; p += strlen(want)) {
+        const char *end = strchr(p, '}'), *r = strstr(p, "\"reason\":\"");
+        if (r && end && r < end && !strncmp(r + 10, reason, strlen(reason)) && r[10 + strlen(reason)] == '"') n++;
+    }
+    bbf_free(h);
+    return n;
+}
+#define OPS_SNAPSHOT "SELECT COALESCE(group_concat(j, '|'), '') FROM (SELECT json_array(op_id,seq,entity,entity_id,entity_rev,kind,op_kind," \
+                     "sha256,idempotency_key,payload,base_rev,base_sha256,changed_fields) AS j FROM pending_operation WHERE workspace_id='%s' ORDER BY seq)"
+/* a workspace linked before the upgrade: the legacy export `pre` (queued by that build), the local draft using it, and an
+ * ordinary brief written after the upgrade that structurally references `pre` */
+static bbf_store *c_setup(stg_env *v, const char *media, const char *name, char ws[37], char c1[37], char pre[37], char d1[37], char bid[37],
+                          bbf_scope *sc) {
+    bbf_error e;
+    bbf_store *s;
+    char b[37], fsha[65], path[1600];
+    memset(&e, 0, sizeof e);
+    if (bbf_store_create_workspace(&v->cfg, name, ws, &e) != BBF_OK) { CHECK(0); return NULL; }
+    s = bbf_store_open(&v->cfg, ws, &e);
+    if (!s) { CHECK(0); return NULL; }
+    CHECK_EQ_INT(bbf_brand_create(s, "Kooch", "fa", b, &e), BBF_OK);
+    stg_scope(s, b, sc);
+    CHECK_EQ_INT(item(s, sc, "linked earlier", c1), BBF_OK);
+    CHECK_EQ_INT(bbf_sync_link(s, ACC, TEN, DEV, &e), BBF_OK);
+    CHECK_EQ_INT(bb_store_set_authority(s, "admin", 1, ACC, 0, &e), BBF_OK);
+    snprintf(path, sizeof path, "%s/%s.mp4", media, name);
+    CHECK_EQ_INT(write_bytes(path, "SYNTHETIC-FIXTURE INT03-C"), 0);
+    CHECK_EQ_INT(legacy_attach(s, sc, c1, path, "linked-export.mp4", pre, fsha), BBF_OK);
+    CHECK_EQ_INT(legacy_media_draft(s, sc, c1, pre, fsha, "queued draft", d1), BBF_OK);
+    if (bid) CHECK_EQ_INT(brief_ref(s, sc, c1, pre, bid, &e), BBF_OK);   /* ordinary write after the upgrade: accepted */
+    return s;
+}
+static void int03_canonical(stg_env *v, const char *media) {
+    bbf_error e;
+    bbf_store *s;
+    bbf_scope sc;
+    bb_content_service svc;
+    l_ws w;
+    char ws[37], c1[37], pre[37], d1[37], bid[37], *snap0, *snap1, *body, *sum;
+    size_t i;
+    int n_pub = 0;
+    memset(&e, 0, sizeof e);
+
+    /* ---- C1 the registration rows: exactly the three Publishing classes of CONSUMER_ADOPTION.md §2 */
+    for (i = 0; i < BB_STG_EMIT_NCLASSES; i++) {
+        const bb_emit_class *c = &BB_STG_EMIT_CLASSES[i];
+        if (!c->owner || strcmp(c->owner, "PH07-PUB")) continue;
+        n_pub++;
+        CHECK(((c->schema_id != NULL) + (c->marker_prefix != NULL) + (c->hold_cond != NULL)) == 1);
+        if (SEQ(c->name, "publication_draft"))
+            CHECK(SEQ(c->kind, "document") && c->schema_id && SEQ(c->schema_id, BB_STG_PUB_DRAFT_SCHEMA) &&
+                  SEQ(c->dependency_refusal, "publication_local_dependency"));
+        else if (SEQ(c->name, "publication_asset"))
+            CHECK(SEQ(c->kind, "asset") && c->marker_prefix && SEQ(c->marker_prefix, "pubown/asset/") &&
+                  SEQ(c->dependency_refusal, "publication_local_dependency"));
+        else if (SEQ(c->name, "publication_asset_unresolved"))
+            CHECK(SEQ(c->kind, "asset") && c->hold_cond && SEQ(c->hold_cond, BB_STG_PUB_UNRESOLVED_SQL("h.kind", "h.id", "h.workspace_id")) &&
+                  SEQ(c->dependency_refusal, "publication_asset_unresolved"));
+        else CHECK(0);
+    }
+    CHECK_EQ_INT(n_pub, 3);
+    printf("INT03-C registry rows publication_draft publication_asset publication_asset_unresolved done\n");
+
+    /* ---- C2 unresolved: the canonical link refusal (before anything is updated or queued) with Publishing's token */
+    s = l_setup(v, media, "INT03-C2", &w, &sc);
+    if (!s) return;
+    memset(&e, 0, sizeof e);
+    CHECK_EQ_INT(bbf_sync_link(s, ACC, TEN, DEV, &e), BBF_E_STATE);
+    CHECK(strstr(e.message, "publication_asset_unresolved: asset ") != NULL);   /* the leading token is Publishing's (EN/FA mapping) */
+    CHECK(strstr(e.message, w.pre) != NULL && strstr(e.message, "ownership_unresolved") != NULL &&
+          strstr(e.message, "class publication_asset_unresolved") != NULL);
+    CHECK_EQ_INT(q(s, "SELECT count(*) FROM pending_operation%s", ""), 0);
+    CHECK(q(s, "SELECT count(*) FROM sync_state WHERE link_state='local'%s", "") == 1);
+    sum = bb_stg_emit_summary_json(s, &e);
+    CHECK(sum && strstr(sum, "\"ownership_unresolved_entities\":1"));   /* pre only: adm and txt are ordinary */
+    bbf_free(sum);
+    CHECK(!bb_stg_pub_owned(s, w.pre) && !bb_stg_pub_owned(s, w.adm) && !bb_stg_pub_owned(s, w.txt));
+    bbf_store_close(s);
+    /* linked before the upgrade: the export's op held ownership_unresolved, the draft's local_only, the ordinary brief
+     * written afterwards is durable and held dependency; nothing is claimable, nothing discarded */
+    s = c_setup(v, media, "INT03-C2b", ws, c1, pre, d1, bid, &sc);
+    if (!s) return;
+    CHECK_EQ_INT(q(s, "SELECT count(*) FROM pending_operation WHERE entity_id='%s'", bid), 1);
+    CHECK_EQ_INT(held_as(s, &sc, pre, "ownership_unresolved"), 1);
+    CHECK_EQ_INT(held_as(s, &sc, d1, "local_only"), 1);
+    CHECK_EQ_INT(held_as(s, &sc, bid, "dependency"), 1);
+    snap0 = qtext(s, OPS_SNAPSHOT, ws);
+    body = push_all(s, &sc);
+    CHECK(body && strstr(body, c1) && !strstr(body, pre) && !strstr(body, d1) && !strstr(body, bid));
+    bbf_free(body);
+    body = push_all(s, &sc);
+    CHECK(body == NULL);
+    bbf_free(body);
+    {
+        bbf_outbox_op op;
+        BBF_STRUCT_INIT_HEADER(op, bbf_outbox_op, 1);
+        memset(&e, 0, sizeof e);
+        CHECK_EQ_INT(bbf_outbox_claim(s, &sc, bbf_unix_ms(), &op, &e), BBF_E_NOT_FOUND);
+    }
+    CHECK_EQ_INT(q(s, "SELECT count(*) FROM pending_operation WHERE state='pending' AND entity_id='%s'", pre), 1);   /* durable */
+    CHECK_EQ_INT(q(s, "SELECT count(*) FROM pending_operation WHERE state='pending' AND entity_id='%s'", d1), 1);
+    CHECK_EQ_INT(q(s, "SELECT count(*) FROM pending_operation WHERE state='pending' AND entity_id='%s'", bid), 1);
+    printf("INT03-C unresolved held ownership_unresolved, dependants held, link refused done\n");
+
+    /* ---- C4 Allow it to sync: the held ops are released unchanged and in their original seq order */
+    svc_of(&svc, s, &sc);
+    {
+        CHECK_EQ_INT(bb_pub_asset_resolve(&svc, pre, BB_PUB_RESOLVE_SHARED, &e), BBF_OK);
+        snap1 = qtext(s, OPS_SNAPSHOT, ws);
+        CHECK(snap0 && snap1 && !strcmp(snap0, snap1));   /* resolution rewrote no op */
+        CHECK_EQ_INT(held_as(s, &sc, pre, "ownership_unresolved"), 0);
+        CHECK_EQ_INT(held_as(s, &sc, bid, "dependency"), 0);
+        CHECK_EQ_INT(held_as(s, &sc, d1, "local_only"), 1);   /* the draft stays local */
+        body = push_all(s, &sc);
+        CHECK(body && strstr(body, pre) && strstr(body, bid) && !strstr(body, d1) && !strstr(body, BB_PUB_SCHEMA));
+        if (body && strstr(body, pre) && strstr(body, bid)) CHECK(strstr(body, pre) < strstr(body, bid));   /* original order */
+        bbf_free(body);
+        {   /* the sent ops are the stored ones, byte for byte */
+            char *after = qtext(s, OPS_SNAPSHOT, ws);
+            CHECK(after && snap0 && !strcmp(after, snap0));
+            bbf_free(after);
+        }
+    }
+    bbf_free(snap0);
+    bbf_free(snap1);
+    bbf_store_close(s);
+    printf("INT03-C Allow it to sync released unchanged in original order done\n");
+
+    /* ---- C3 Keep on this device: explicit local ownership wins over unresolved; the op is held local_only, never sent */
+    s = c_setup(v, media, "INT03-C3", ws, c1, pre, d1, NULL, &sc);
+    if (!s) return;
+    svc_of(&svc, s, &sc);
+    CHECK_EQ_INT(held_as(s, &sc, pre, "ownership_unresolved"), 1);
+    snap0 = qtext(s, OPS_SNAPSHOT, ws);
+    CHECK_EQ_INT(bb_pub_asset_resolve(&svc, pre, BB_PUB_RESOLVE_LOCAL, &e), BBF_OK);
+    CHECK_EQ_INT(q(s, "SELECT count(*) FROM workspace_setting WHERE k='pubown/asset/%s' AND json_extract(v,'$.by')='user_resolution'", pre), 1);
+    CHECK_EQ_INT(held_as(s, &sc, pre, "local_only"), 1);
+    CHECK_EQ_INT(held_as(s, &sc, pre, "ownership_unresolved"), 0);
+    body = push_all(s, &sc);
+    CHECK(body == NULL || (!strstr(body, pre) && !strstr(body, d1)));
+    bbf_free(body);
+    snap1 = qtext(s, OPS_SNAPSHOT, ws);
+    CHECK(snap0 && snap1 && !strcmp(snap0, snap1));   /* held, not rewritten or discarded */
+    bbf_free(snap0);
+    bbf_free(snap1);
+    CHECK(bb_stg_local_only(s, "asset", pre, NULL));   /* the Publishing classification is the canonical one */
+    bbf_store_close(s);
+    printf("INT03-C Keep on this device local_only precedence done\n");
+}
+
 static void m1_race(stg_env *v) {
     bbf_error e;
     bbf_store *ha, *hb;
@@ -1819,6 +1984,7 @@ int main(int argc, char **argv) {
     m1_race(&v);
     int01_contract(&v, media);
     int02_legacy(&v, media, fa_differs);
+    int03_canonical(&v, media);
     shell_part(&v, media);
     stg_rmtree(v.root);
     printf("pub_boundary=checked real_storage=1 provider=none network=none\n");

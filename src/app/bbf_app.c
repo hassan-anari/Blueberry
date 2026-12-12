@@ -670,6 +670,7 @@ int bbf_app_workspace_open(bbf_app *a, const char *workspace_id, const char *bra
     if (a->settings) bbf_settings_set(a->settings, "app.workspace", sel, NULL);
     reconcile(a);
     ctx_sync(a);
+    bb_online_workspace_opened(a->online);   /* BB-SYNC-I01: the switched-to workspace's evidence is re-read */
     bbf_err_clear(err);
     return BBF_OK;
 }

@@ -24,7 +24,9 @@ static const char *const k_available[] = { "HOME-01", "SET-01", "SET-02", "SET-0
                                            /* PH07-PUB-I01: local Publishing workspace (local drafts) and Post Composer on
                                             * the canonical content model (bb_shell_publish.c); live provider actions are
                                             * stated as gated on the pages */
-                                           "SOC-02", "SOC-03" };
+                                           "SOC-02", "SOC-03",
+                                           /* PH03-W06-I01: Plan Builder on the canonical plan + content_item model (bb_shell_plan.c) */
+                                           "PLAN-03" };
 
 int bb_router_route_needs_param(int index) {
     const char *p = bb_router_pattern(index);

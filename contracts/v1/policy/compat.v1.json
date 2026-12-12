@@ -1,7 +1,7 @@
 {
  "x-contract": {
   "name": "blueberry.compat",
-  "version": "1.0.0"
+  "version": "1.1.0"
  },
  "description": "Forward compatibility within API major v1 (SPEC §1). The published schemas are WRITER schemas: what a sender emits at the schema version the receiver advertises, and what a server accepts. Readers validate inbound payloads with the READER PROFILE, which tools/contracts/contractlib.py generates from the writer schemas with exactly the rules below; there are no hand-maintained reader schemas.",
  "reader_profile": {
@@ -165,6 +165,18 @@
   {
    "pointer": "domain.v1.json#/$defs/ObjectState",
    "fallback": "not ready: no download intent"
+  },
+  {
+   "pointer": "domain.v1.json#/$defs/PlanData/properties/blocked_dates/items/properties/kind",
+   "fallback": "other (display only; the stored kind is kept verbatim and written back unchanged) (since 1.2.0, S-W06-1)"
+  },
+  {
+   "pointer": "domain.v1.json#/$defs/PlanData/properties/horizon_kind",
+   "fallback": "derive from horizon (7 days: week, 30 days: 30_days, else custom) (since 1.2.0, S-W06-1)"
+  },
+  {
+   "pointer": "domain.v1.json#/$defs/PlanData/properties/publishing_days/items",
+   "fallback": "ignore the unknown day for scheduling; kept verbatim (since 1.2.0, S-W06-1)"
   },
   {
    "pointer": "domain.v1.json#/$defs/PlanData/properties/status",

@@ -11,6 +11,7 @@
  * there: bbf_entity_create/update/delete, the Phase 02 bbf_content_* bridge, autosave commit, restore, undo and conflict
  * resolution. Nothing is written and no op is queued when it refuses (the caller's transaction rolls back). */
 #include "bb_stg_sync_internal.h"
+#include "bb_stg_emit.h"
 #include "bb_stg_policy.h"
 #include "bbf/bbf_platform.h"
 #include <stdio.h>
@@ -126,10 +127,12 @@ static int setting_put(bbf_store *s, const char *k, const char *v, bbf_error *er
 #define AUTH_KEY BB_AUTHORITY_NS "v1"
 #define CLOCK_KEY BB_AUTHORITY_NS "clock"   /* R01 B-2: highest device time seen with a cached authority (rollback detection) */
 
-/* "authority/" (R01 B-2) and, PH07-PUB-INT01, "pubown/" (publication ownership + recovery records, bb_storage_pub.h)
- * are managed only by storage's own entry points */
+/* "authority/" (R01 B-2); PH07-PUB-INT01 "pubown/" (publication ownership, recovery and resolution records,
+ * bb_storage_pub.h); BB-SYNC-I01: the capability evidence "syncap/" and the former I03 version key, which is no longer
+ * authoritative, so no caller can establish server compatibility by writing a setting */
 int bb_stg_setting_reserved(const char *key) {
-    return key && (!strncmp(key, BB_AUTHORITY_NS, strlen(BB_AUTHORITY_NS)) || !strncmp(key, "pubown/", 7));
+    return key && (!strncmp(key, BB_AUTHORITY_NS, strlen(BB_AUTHORITY_NS)) || !strncmp(key, "pubown/", 7) ||
+                   !strncmp(key, BB_STG_EMIT_CAP_NS, strlen(BB_STG_EMIT_CAP_NS)) || !strcmp(key, BB_STG_EMIT_LEGACY_VERSION_KEY));
 }
 
 static void jstr(sqlite3 *db, const char *json, const char *path, char *out, size_t cap) {
@@ -384,15 +387,13 @@ static int data_is_pub_draft(bbf_store *s, const char *json) {
     bbf_free(v);
     return yes;
 }
+/* PH07-PUB-INT03: the canonical classification (bb_stg_emit_local_only over the registered classes), restricted to the
+ * Publishing rows so that another workstream's local-only class never takes Publishing's linked-write path */
 int bb_stg_local_only(bbf_store *s, const char *kind, const char *id, const char *data_json) {
+    const bb_emit_class *cls = NULL;
     if (!s || !kind || !id || s->schema < BB_STG_SCHEMA_SYNC) return 0;
-    if (!strcmp(kind, "document"))
-        return data_is_pub_draft(s, data_json) ||
-               q_exists(s, "SELECT 1 FROM entity_revision WHERE kind='document' AND id=?1 AND json_extract(data,'$.schema')=?2 LIMIT 1",
-                        "ss", id, BB_STG_PUB_DRAFT_SCHEMA, NULL, NULL);
-    if (!strcmp(kind, "asset"))   /* INT01: the stored publication ownership marker, never the registry row alone */
-        return q_exists(s, "SELECT 1 FROM workspace_setting WHERE k='pubown/asset/'||?1", "s", id, NULL, NULL, NULL);
-    return 0;
+    if (strcmp(kind, "document") && strcmp(kind, "asset")) return 0;
+    return bb_stg_emit_local_only(s, kind, id, data_json, &cls) && cls && cls->owner && !strcmp(cls->owner, "PH07-PUB");
 }
 /* a synchronisable revision must not REFERENCE a local-only entity (it would dangle on every other device). INT01:
  * structural (BB_STG_REF_TREE / BB_STG_REF_COND over the schemas' reference fields), never a substring search */
@@ -407,28 +408,6 @@ static int references_local_only(bbf_store *s, const char *self_id, const char *
     rc = st ? sqlite3_step(st) : SQLITE_ERROR;
     sqlite3_finalize(st);
     return rc != SQLITE_DONE;   /* a reference, or a query that cannot answer: fail closed */
-}
-int bb_stg_local_dependency_check(bbf_store *s, bbf_error *err) {
-    sqlite3_stmt *st;
-    char hit[200];
-    int rc;
-    if (!s || s->schema < BB_STG_SCHEMA_SYNC) return BBF_OK;
-    /* INT01: STRUCTURAL references only (the schemas' reference fields), never a substring of the body */
-    st = bb_stg_prep(s->db,
-        "SELECT x.kind||' '||x.id||' references '||lo.kind||' '||lo.id FROM entity_head x"
-        " JOIN entity_revision xr ON xr.kind=x.kind AND xr.id=x.id AND xr.data IS NOT NULL AND json_valid(xr.data)"
-        " JOIN" BB_STG_REF_TREE("xr.data", "rt")
-        " JOIN entity_head lo ON lo.workspace_id=x.workspace_id AND lo.id<>x.id AND lo.id=rt.atom"
-        " WHERE x.workspace_id=?1 AND x.synced_rev IS NULL AND x.deleted_ms IS NULL AND " BB_STG_REF_COND("xr.data", "rt")
-        " AND NOT " BB_STG_LOCAL_ONLY_SQL("x.kind", "x.id", "x.workspace_id")
-        " AND " BB_STG_LOCAL_ONLY_SQL("lo.kind", "lo.id", "lo.workspace_id") " LIMIT 1", "s", s->id);
-    rc = st ? sqlite3_step(st) : SQLITE_ERROR;
-    hit[0] = 0;
-    if (rc == SQLITE_ROW) bbf_strlcpy(hit, bb_stg_col(st, 0), sizeof hit);
-    sqlite3_finalize(st);
-    if (rc == SQLITE_DONE) return BBF_OK;
-    if (rc != SQLITE_ROW) return refuse(err, BBF_E_DB, "publication_local_dependency", "the reference check could not run");
-    return refuse(err, BBF_E_STATE, "publication_local_dependency", hit);
 }
 /* PH07-PUB-INT02: a live asset whose publication ownership is unresolved (bb_stg_policy.h) is neither transmitted nor
  * adopted: the link waits for the user's explicit resolution (bb_stg_pub_resolve_asset) */

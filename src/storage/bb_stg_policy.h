@@ -3,6 +3,7 @@
 #ifndef BB_STG_POLICY_H
 #define BB_STG_POLICY_H
 #include "bb_storage_sync.h"
+#include "bb_stg_emit.h"   /* INT03: canonical emission boundary (structural reference definition, classification) */
 
 /* permission_cache_max_age: owner decision D-1 APPROVED (2026-12-10, OWNER_DECISION_D1.md): a cached linked-workspace
  * authority is valid for at most seven days (604800 s) after its last server confirmation; older -> unknown/read-only
@@ -85,11 +86,8 @@ char *bb_brief_duplicates_json(bbf_store *s, const bbf_scope *sc, bbf_error *err
  * BB_STG_REF_TREE(D, T) is the json_tree table to join as T; BB_STG_REF_COND(D, T) selects its reference atoms (T.atom).
  * Matching is by exact equality of the whole atom with an entity id; json_tree never parses a string, so an escaped
  * JSON document inside a string is text. */
-#define BB_STG_REF_TREE(D, T) " json_tree(" D ") " T " "
-#define BB_STG_REF_COND(D, T) \
-    "(" T ".type='text' AND (" T ".key IN ('asset_id','document_id','transcript_id','content_id')" \
-    " OR (" T ".key='id' AND " T ".path<>'$' AND json_type(" D ", " T ".path||'.kind')='text' AND json_type(" D ", " T ".path||'.rev')='integer')" \
-    " OR (json_type(" D ", " T ".path)='array' AND " T ".path LIKE '%.depends_on')))"
+#define BB_STG_REF_TREE(D, T) BB_STG_EMIT_REF_TREE(D, T)   /* INT03: aliases of the canonical definition (byte-identical) */
+#define BB_STG_REF_COND(D, T) BB_STG_EMIT_REF_COND(D, T)
 /* PH07-PUB-INT02 legacy ownership boundary. An asset whose publication ownership is UNRESOLVED: it carries neither the
  * ownership marker nor an explicit resolution record ("pubown/resolution/<id>", written only by bb_stg_pub_resolve_asset
  * on the user's choice), no server ever acknowledged it, and a revision of a local publication draft of the same
@@ -104,18 +102,15 @@ char *bb_brief_duplicates_json(bbf_store *s, const bbf_scope *sc, bbf_error *err
     " AND EXISTS (SELECT 1 FROM entity_revision un_r JOIN json_tree(un_r.data) un_t WHERE un_r.workspace_id=" W " AND un_r.kind='document'" \
     " AND un_r.data IS NOT NULL AND json_extract(un_r.data,'$.schema')='" BB_STG_PUB_DRAFT_SCHEMA "' AND un_t.atom=" I \
     " AND " BB_STG_REF_COND("un_r.data", "un_t") "))"
-/* THE Publishing emission predicate (one filter, two reasons: local_only, unresolved): an entity / op matching it is
- * never queued by bb_sync_link and never selected by the push or Phase 02 claim. It is the single call-site expression
- * the canonical storage emission filter (ADMISSION04 B.4 / overlapping responsibilities) replaces on adoption. */
-#define BB_STG_PUB_EMIT_HOLD_SQL(K, I, W) "(" BB_STG_LOCAL_ONLY_SQL(K, I, W) " OR " BB_STG_PUB_UNRESOLVED_SQL(K, I, W) ")"
+/* PH07-PUB-INT03: emission is enforced by the canonical boundary (bb_stg_emit.h): BB_STG_PUB_DRAFT_SCHEMA, the marker
+ * "pubown/asset/" and BB_STG_PUB_UNRESOLVED_SQL are registered as the classes publication_draft, publication_asset and
+ * publication_asset_unresolved (bb_stg_emit_classes.c). BB_STG_LOCAL_ONLY_SQL remains the product-side classification
+ * for the linked-write and reference guards (pub_boundary) and the diagnostics list; it is the disjunction of rows 1-2. */
 /* 1 when (kind, id) is local-only by its stored history / ownership marker, or (document) data_json carries the schema */
 int bb_stg_local_only(bbf_store *s, const char *kind, const char *id, const char *data_json);
-/* link guard: BBF_OK, or BBF_E_STATE "publication_local_dependency: ..." when a never-synchronised live entity's revision
- * data structurally references a local-only id (BBF_E_DB when the check cannot run: fail closed) */
-int bb_stg_local_dependency_check(bbf_store *s, bbf_error *err);
 /* [{"kind","id","content_id"|null,"deleted":bool,"held_ops":N}, ...] local-only entities of the scope (diagnostics/tests) */
 char *bb_stg_local_only_json(bbf_store *s, const bbf_scope *sc, bbf_error *err);
-/* PH07-PUB-INT02 link guard: BBF_OK, or BBF_E_STATE "publication_asset_unresolved: asset <id>" when a live asset matches
+/* PH07-PUB-INT02 link guard (INT03: a second guard after bb_stg_emit_link_check, same token): BBF_OK, or BBF_E_STATE "publication_asset_unresolved: asset <id>" when a live asset matches
  * BB_STG_PUB_UNRESOLVED_SQL (BBF_E_DB when the check cannot run: fail closed) */
 int bb_stg_pub_unresolved_check(bbf_store *s, bbf_error *err);
 

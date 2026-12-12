@@ -20,7 +20,9 @@ static const char *const k_available[] = { "HOME-01", "SET-01", "SET-02", "SET-0
                                            /* PH03-W05-I01: Brand profile & strategy and the manual onboarding on the
                                             * admitted brand / brand_profile entities (bb_shell_brand.c) */
                                            "BRAND-01", "AUTH-04",
-                                           "AGENT-01" /* Phase 04 (L-AGENT-UI): states its own availability (OV-07) */ };
+                                           "AGENT-01", /* Phase 04 (L-AGENT-UI): states its own availability (OV-07) */
+                                           /* PH03-W06-I01: Plan Builder on the canonical plan + content_item model (bb_shell_plan.c) */
+                                           "PLAN-03" };
 
 int bb_router_route_needs_param(int index) {
     const char *p = bb_router_pattern(index);

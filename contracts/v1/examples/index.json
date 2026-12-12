@@ -38,6 +38,13 @@
    "semantic": "Entity"
   },
   {
+   "file": "valid/entity-plan-builder.json",
+   "valid": true,
+   "schema": "domain.v1.json#/$defs/Entity",
+   "semantic": "Entity",
+   "why": "PLAN-03 members (x-since 1.2.0, S-W06-1)"
+  },
+  {
    "file": "valid/entity-brief.json",
    "valid": true,
    "schema": "domain.v1.json#/$defs/Entity",
@@ -132,6 +139,27 @@
    "valid": false,
    "schema": "domain.v1.json#/$defs/Entity",
    "why": "IANA zone name"
+  },
+  {
+   "file": "invalid/entity-plan-days-duplicate.json",
+   "valid": false,
+   "schema": "domain.v1.json#/$defs/Entity",
+   "semantic": "Entity",
+   "why": "publishing_days uniqueItems"
+  },
+  {
+   "file": "invalid/entity-plan-blocked-reversed.json",
+   "valid": false,
+   "schema": "domain.v1.json#/$defs/Entity",
+   "semantic": "Entity",
+   "why": "blocked range end_date before start_date (server structural rule)"
+  },
+  {
+   "file": "invalid/entity-plan-blocked-span.json",
+   "valid": false,
+   "schema": "domain.v1.json#/$defs/Entity",
+   "semantic": "Entity",
+   "why": "blocked range longer than 366 days (server structural rule)"
   },
   {
    "file": "invalid/entity-hash-mismatch.json",

@@ -94,3 +94,11 @@ Deleted by owner authorization (branch deletion only; never reset or force-pushe
 - int02 history and records preserved (`integration/ux03-final-delta-int02`, promoted head `bbbab5af`).
 Workflow run history is kept by GitHub (e.g. I02 gates 48949379276, 48949381904; blocking run 48836839604; cancelled
 48960494367/-379/-421 on `fd979ed1`).
+
+## 8. Follow-on promotion (BB-PRODUCT-INT04)
+
+`phase03/integration` moved again by fast-forward from `bbbab5af` (this record's promotion) to the combined Package
+Distribution + Product Navigation records head; INT02-F1 independently confirmed (PR #126 comment 7651919615) and
+re-verified there (phase06-ma-i01 48979723953, ma_keyboard 10 traversals PASS). See
+`docs/development/product/bb-product-i01/INT04_COMBINED_PROMOTION.md`.
+

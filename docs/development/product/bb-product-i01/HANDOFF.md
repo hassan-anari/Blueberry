@@ -1,6 +1,6 @@
 # BB-PRODUCT-I01 — Integrated Content Workflow and Navigation Closure (HANDOFF)
 
-Status: **engineering candidate on Draft PR #127** (branch `bb-product-i01-integrated-navigation`). Nothing promoted,
+Status: **PROMOTED (BB-PRODUCT-INT04, 2026-12-12)**: combined with PR #130 and fast-forwarded onto `phase03/integration`; record `INT04_COMBINED_PROMOTION.md`. Earlier status: engineering candidate on Draft PR #127 (branch `bb-product-i01-integrated-navigation`). Nothing promoted,
 issued, signed, activated or merged. PR #125 is not modified.
 
 ## 1. Frozen inputs and baseline dependency
@@ -230,3 +230,18 @@ integration failure was found, so no fix iteration was needed.
 | 12 | `ebf3a3fc` | merge of promoted `phase03/integration` `3e6a2517` (#125) — parents `7f093917`, `3e6a2517` |
 | 13 | `53c81ef3` | w05-brand union trigger; **combined executable**, all automatic gates green (§7.3) |
 | 14 | this commit | records (§7.2–7.3) |
+
+## 8. BB-PRODUCT-INT03 / INT04 — forward integration, combined promotion (2026-12-12)
+
+- INT03: genuine merge `527acbac` (parents `76af51da` + promoted `bbbab5af`), records `f04112db`; 14 gates green; four
+  package consumers held at the PH09 boundary (PR #127 comment 7651953313).
+- INT04 (owner: one combined candidate): merge `f3871634` (parents `f04112db` + PR #130 records `a7d899a8`), consumer
+  boundary completion `5969b7ab`, final candidate **`ad3668e6cf8cdb779d94147785da13233af8245b`**; 20 runs green
+  (18 product/shared + PH09 access and preserve); 0 restricted bytes in every artifact; then the records commit was
+  fast-forwarded onto `phase03/integration` (no force). Details, run ids, custody and the owner acquisition procedure:
+  `INT04_COMBINED_PROMOTION.md`.
+- The engineering build carries no restricted packages: `blueberry-product-i01-integrated-eng-win64-ad3668e6cf8c`
+  (run 48979679518) + `ACQUIRE_PACKAGES.txt`
+  (`docs/development/phase09/package-distribution/ACQUIRE_INTEGRATED_ENGINEERING_PACKAGES.txt`).
+- Unchanged limits: G-OWNER physical validation, physical screen reader and non-100% DPI not run; no signing,
+  activation, release or main merge.

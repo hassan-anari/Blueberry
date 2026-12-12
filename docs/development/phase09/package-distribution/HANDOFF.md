@@ -104,3 +104,13 @@ With the drafts verified, letting these artifacts lapse loses no package. **No r
 2. Optionally remove the artifact fallbacks after promotion, in a separate change.
 3. D-FP32 rebuild workstream ([SEMANTIC_FP32_REBUILD_PLAN.md](SEMANTIC_FP32_REBUILD_PLAN.md)); its outputs go to new `pkg/` drafts in the same run.
 4. Deferred owner and counsel items: D-SRC, D-ASR-GPL, D-CRT, D-FRIBIDI, D-LIC, D-PAT, D-WEIGHTS, D-SIGN.
+
+## BB-PRODUCT-INT04 — promoted with Product Navigation (2026-12-12)
+
+PR #130 (`de05a883` / records `a7d899a8`) was merged into the PR #127 candidate (merge `f3871634`) and promoted in one
+fast-forward of `phase03/integration` with final candidate `ad3668e6`. phase06-ma-i01, phase06-subtitle-studio and
+product-i01-integrated now recover their packages from the Draft Releases inside the consuming job
+(`stage_from_release.py` parts `subtitle`, `media`) and carry the restricted-boundary job. Director artifacts
+16514246940 / 16514311812 / 16456518930 / 16456417253 remain RETAINED (consumers on other branches). Record:
+`docs/development/product/bb-product-i01/INT04_COMBINED_PROMOTION.md`.
+

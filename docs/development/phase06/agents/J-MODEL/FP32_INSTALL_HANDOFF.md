@@ -5,18 +5,24 @@ does not admit a public `semantic@1` capability, and does not activate the model
 shared product until the owner accepts the gates in `J-MODEL03_RESULTS.md` plus physical-device validation, human
 Persian quality, redistribution (G11/D3), signing and production trust.
 
-## 1. What the user installs (measured, run 48616018911)
-| Package | Kind | Download (archive) | Installed | Identity (engineering, test trust) |
+## 1. What the user installs — re-issued PH06-SEM-INT06 against the D4-pinned identities (run 48957649165)
+Re-issued after owner decision D4 = PIN (`D4_PIN_DECISION.md`), QA verdict 7650731735 minor observation 1. The
+historical 1.32.0 identities (`5ce3f3fa…3794`, `e9cb84df…b3ca`, payload `84a0486d…3d03`, model manifest `87616216…7414`)
+are unrecoverable and are **not** what a user would install; they stay in `J-MODEL03_RESULTS.md` as history.
+| Package | Kind | Download (archive) | Installed | Identity (engineering, **TEST trust**) |
 |---|---|---|---|---|
-| `bb.semantic.shenavasanj-fp32` 1.0.0 | data (`semantic-model`, signing class model) | 600 570 165 B (**600.6 MB** = 572.8 MiB) | 650 474 106 B (**650.5 MB** = 620.3 MiB) | distribution-format manifest `87616216…7414` (TEST key), archive `b33d6ccd…af12` |
-| `runtime.semantic-ort` 1.32.0 (static CRT) | runtime (native) | 8 554 616 B (**8.6 MB** = 8.2 MiB) + manifest/sig | 24 441 902 B (**24.4 MB** = 23.3 MiB) | payload archive `84a0486d…3d03`; `bb_onnxruntime_mt.dll` `5ce3f3fa…3794`, `bbss_ort.dll` `e9cb84df…b3ca` |
-| **Total** | | **609 124 781 B = 609 MB (581 MiB)** | **674 916 008 B = 675 MB (644 MiB)** | |
-No VC++ runtime package is needed (static CRT). The ONNX weights do not compress (FP32): plan for a 609 MB (581 MiB)
-transfer. Units (PH06-J-MODEL-INT01 correction, QA03 finding 3): **MB = 10^6 bytes, MiB = 2^20 bytes**. The earlier
-user-facing copy said "about 581 MB / 644 MB", which mislabelled MiB values as MB and understated the size. User-facing
-text shows either the decimal figures 609 MB / 675 MB or the binary figures explicitly labelled 581 MiB / 644 MiB, never
-"581 MB" / "644 MB" and never a lower figure.
-Disk: require ≥ 1.3 GiB free before download (archive + extraction staging + installed copy), released after install.
+| `bb.semantic.shenavasanj-fp32` 1.0.0-bb.1 | data (`semantic-model`, signing class model) | 600 570 165 B (**600.6 MB** = 572.8 MiB) | 650 474 106 B (**650.5 MB** = 620.3 MiB) | manifest `afc80cf5…4763` (TEST key, never uploaded), archive `b33d6ccd…af12`; content pin `189cd1a5…f3e6c2` |
+| `runtime.semantic-ort` **1.32.0-bb.1** (static CRT, /Brepro) | runtime (native) | 8 587 311 B (**8.6 MB** = 8.2 MiB) + manifest/sig | 24 767 793 B (**24.8 MB** = 23.6 MiB) | manifest `da8b6079…e267e` (TEST key `test-j-semantic-runtime`), archive `0e40d40b…11f7`; `bb_onnxruntime_mt.dll` `67beeb1e…1b11e`, `bbss_ort.dll` `2b90e559…1b00` — **D4-pinned** in `bbsem_pins.h` |
+| **Total** | | **609 157 476 B = 609.2 MB (581.0 MiB)** | **675 241 899 B = 675.2 MB (644.0 MiB)** | |
+**Package-manager caveat (PH06-SEM-INT06 F-1):** the real package manager refuses `runtime.semantic-ort` 1.32.0-bb.1 because its inner
+`runtime_id` is not the package id; a corrected package (owner option O-1, `INT06_PIN_RESULTS.md` §3) is needed before
+any import. A production-signed runtime manifest and a production model package are **new** identities (#105 E1/E2, D4 production
+re-issue); until they exist nothing here is installable in a product build. No VC++ runtime package is needed (static
+CRT). The ONNX weights do not compress (FP32): plan for a 609 MB (581 MiB) transfer. Units (PH06-J-MODEL-INT01
+correction, QA03 finding 3): **MB = 10^6 bytes, MiB = 2^20 bytes**. User-facing text shows either the decimal figures
+609 MB / 675 MB or the binary figures explicitly labelled 581 MiB / 644 MiB, never "581 MB" / "644 MB" and never a lower
+figure. Disk: require ≥ 1.3 GiB free before download (archive + extraction staging + installed copy), released after
+install.
 
 ## 2. Resource disclosure shown before installation (proposed copy; EN, FA translation by Studio)
 > **Optional Persian semantic model (ShenavaSanj FP32)** — improves emphasis and highlight suggestions. Rules-based
@@ -24,14 +30,13 @@ Disk: require ≥ 1.3 GiB free before download (archive + extraction staging + i
 > Download about **609 MB**, about **675 MB** on disk. While analysing it uses up to about **1.6 GB of memory**
 > (about 0.7 GB while kept loaded). Loading takes several seconds. You can remove it at any time.
 
-(Corrected in PH06-J-MODEL-INT01: sizes 609 MB / 675 MB, previously mislabelled 581 MB / 644 MB. The memory figures are
-**measured** M1 1 563.7 MiB = 1.64 GB and M2 660.2 MiB = 0.69 GB on CI hardware, not physical-device figures. "Works
-offline after installation" is removed from the copy until the offline gate is measured; offline operation is an
-outstanding gate, see `INTEGRATION_J_MODEL_INT01.md` §7.)
-
-Numbers come from §1 and J-MODEL03 M1/M2 (measured) on CI hardware; Studio must not show a lower figure, and must update
-the text if the physical-device acceptance measures higher. M4 (1 749.1 MiB) is a **calculated** budget figure (M3 +
-50 MiB UI target + 128 MiB ASR allowance), not a measurement, and must not be shown as measured memory.
+The memory figures are **measured on CI hardware** for the pinned identities (run 48957649165): M1 1 564.0 MiB = 1.64 GB,
+M2 660.2 MiB = 0.69 GB — not physical-device figures (#105 A1–A10 open). "Works offline after installation" stays out of
+the copy: offline was established **in CI scope only** (outbound blocked for the measuring processes); the
+network-disabled physical check A9 is open. Studio must not show a lower figure and must update the text if the
+physical-device acceptance measures higher. M4 (**1 752.0 MiB**, previously 1 749.1 for the historical identity) is a
+**calculated** budget figure (M3 1 574.0 + 50 MiB UI target + 128 MiB ASR allowance), **not a measurement**, and must
+not be shown as measured memory.
 
 ## 3. Eligibility states
 | State | Condition (host evaluates; `bbsem_system_memory_mib`) | UI behaviour |

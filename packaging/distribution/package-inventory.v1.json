@@ -1559,7 +1559,8 @@
     "runtime_sha256": "67beeb1e504c8b2ea42d5cefd60ef01d0bc3080dd9e6fac72f39e4f653d1b11e",
     "manifest_sha256": "da8b607938b32e507bf552e9ba5989c630043a5d1afdea0d294123d2440e267e",
     "model_content_pin": "189cd1a588b9c7c18bb564a51638d0a5c65646d6d3aa4342a75e3eee89e3f6c2 (unchanged)",
-    "production_successor": "a production-signed manifest is a NEW identity (#105 E1/E2), not issued"
+    "production_successor": "a production-signed manifest is a NEW identity (#105 E1/E2), not issued",
+    "package_manager_import": "REFUSED by the real package manager: inner runtime.manifest.json runtime_id differs from the package id (src/packages/pkg_runtime.c; runs 48997553033 / 48999512065 P05). Corrected package needs owner option O-1 (INT06_PIN_RESULTS.md)."
    }
   },
   {

@@ -1,5 +1,7 @@
 # PH06-SEM-INT05 — Final Semantic engineering closure (PR #131 workstream)
 
+> **PH06-SEM-INT06 (2026-12-12):** D4 = PIN applied (`5df93499`, final executable `fff5e8ef`); targeted acceptance incomplete — the real package manager refuses the accepted runtime package (F-1); legacy branches `phase06/semantic` and `phase06/semantic-model` retired by non-force commits, `phase06/semantic-fp32-recovery` held for #131 with a prepared commit; 8 retired workflow files disabled in Actions. See [`INT06_PIN_RESULTS.md`](INT06_PIN_RESULTS.md). The INT05 token is superseded by the INT06 status; the INT06 token is withheld.
+
 Delivery: **SEMANTIC-ENGINEERING-READY-FOR-FINAL-CLOSURE** (2026-12-12, +03:30). Engineering integration handoff only.
 Nothing was rebuilt, re-measured, re-signed, published, activated or promoted. No model weights were downloaded or
 uploaded. Rules stays the default and only product provider; FP32 stays unavailable in product builds; no public

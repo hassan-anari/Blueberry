@@ -1,8 +1,12 @@
 # PH06-SEM-INT05 — Owner decision D4: exact pin proposal for the recovered Semantic FP32 candidate
 
-Status: **PREPARED FOR OWNER DECISION — NOT APPLIED.** No pin, constant, inventory field or code path is changed by
-PH06-SEM-INT05. This record states the exact decision text, the exact identities, and every file the decision touches,
-so that a single owner answer ("D4: PIN" or "D4: DO NOT PIN") closes it without further research.
+Status: **DECIDED: PIN (owner, PH06-SEM-INT06 brief, 2026-12-12). §3a APPLIED** in `5df93499` (final executable
+`fff5e8ef`) on `integration/semantic-fp32-int05` (draft PR #132). **§4 targeted acceptance: INCOMPLETE** — all pin,
+refusal, identity, signature, product-refusal and boundary checks PASS (runs 48997553033, 48999512065), but the real
+package manager refuses the accepted `runtime.semantic-ort` 1.32.0-bb.1 (inner `runtime_id` ≠ package id, finding F-1).
+Results, deviations and owner options O-1/O-2: [`INT06_PIN_RESULTS.md`](INT06_PIN_RESULTS.md).
+
+(Original PH06-SEM-INT05 preparation text follows unchanged.)
 
 Authority: Issue #105 §D (D1–D4), PR #131 verdict comment 7650731735 (§D "D4 owner pinning decision: OPEN (owner)"),
 `RECOVERY_FP32_I04_RESULTS.md` §5/§8 @ `598e9679`, `I04_CUSTODY_CLOSURE.md` §3 (canonical store adoption, draft

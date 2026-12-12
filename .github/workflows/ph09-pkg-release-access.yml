@@ -1,0 +1,48 @@
+# PH09-PKG-I02: access-control check for same-repository Draft Release package storage.
+# Proves, from a GitHub-hosted runner, that (1) an anonymous caller and (2) a read-only token (GITHUB_TOKEN with
+# contents: read, which has no push access) can neither list the draft releases named in
+# packaging/distribution/releases.v1.json nor download their assets, and (3) a token with push access can.
+# Prints only HTTP status codes and digests, never a signed download URL (no -L output, no Location header echo).
+name: ph09-pkg-release-access
+on:
+  push:
+    branches: [ci/ph09-pkg-i02-harness]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  anonymous-and-read-only:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+      - name: Draft releases and assets are invisible without push access
+        env:
+          RO_TOKEN: ${{ github.token }}
+        run: |
+          set -eo pipefail
+          python3 packaging/distribution/release_store.py access-check --expect hidden --as anonymous | tee access_anonymous.txt
+          GH_TOKEN="$RO_TOKEN" python3 packaging/distribution/release_store.py access-check --expect hidden --as read-only-token | tee access_read_only.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        with:
+          name: ph09-evidence-release-access-denied
+          path: access_*.txt
+          retention-days: 90
+  push-access:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write   # required by GitHub to read draft releases; this job only performs GET requests
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+      - name: With push access every draft asset is listed and its re-download matches the recorded digest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eo pipefail
+          python3 packaging/distribution/release_store.py access-check --expect visible --as push-token | tee access_push.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        with:
+          name: ph09-evidence-release-access-push
+          path: access_push.txt
+          retention-days: 90

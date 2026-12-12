@@ -1,0 +1,19 @@
+{
+ "decision": "OWNER_DECISIONS.md D-ARC (2026-12-12)",
+ "releases": {
+  "probe/ph09-pkg-i02-access@r1": {
+   "assets": {
+    "probe.txt": {
+     "asset_id": 869389098,
+     "bytes": 83,
+     "sha256": "cfb19e025f5f430ab690d1f99353a3507c7c1302bcaae780d21c379763a099cc"
+    }
+   },
+   "release_id": 479328448,
+   "tag": "probe/ph09-pkg-i02-access/r1"
+  }
+ },
+ "repository": "hassan-anari/Blueberry",
+ "schema": "blueberry.package-release-store.v1",
+ "storage": "same-repository GitHub Draft Releases (never published)"
+}

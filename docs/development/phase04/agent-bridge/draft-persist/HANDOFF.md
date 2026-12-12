@@ -1,5 +1,29 @@
 # PH04-AG-DRAFT-PERSIST — handoff
 
+## I02 (current): final recovery safety closure — B-1, B-2, R-1 (verdict #129 7650374279)
+
+Status: **executable candidate under CI** (records follow in PERSIST.md).
+
+Checkpoints (all remote-verified):
+- `6cabdf88` forward-integrate promoted `phase03/integration` `3e6a2517` (clean merge).
+- `69df5c16` single-writer ownership, recovery session, write-ahead status gating, EN/FA banner, InitOnce DPAPI.
+- `a078b228` permanent negative controls `tools/agent/recovery_negctl.py` (14 mutants) gated in phase04-m1-r01.
+- this commit: executable candidate marker (code identical to `a078b228`).
+
+Local (Linux aarch64, gcc 14.2, Debug, asserts, fault injection, -Werror): `test_agent_recovery` 481/0 plain and
+ASan+UBSan+LSan; `test_ui_agent_recovery` 44/0 plain and ASan; Agent suites unchanged counts; negctl 14/14 detected,
+restored 481/0. mingw `-Werror` compile of store, session, model and test OK.
+
+Commands:
+- `cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBB_FETCH_DEPS=ON -DBB_ASSERTS=ON -DBB_FAULT_INJECTION=ON`
+- `cmake --build build --target test_agent_recovery test_ui_agent_recovery && build/tests/ui/agent/test_agent_recovery`
+- `python3 tools/agent/recovery_negctl.py --build build --out negctl-out`
+
+Next action: CI on the executable candidate (phase04-m1-r01, phase04-agent-ui, phase04-win-agent-e2e,
+phase03-cr002-linux, phase03-build + PR workflows), then records.
+
+## I01 (superseded by I02)
+
 **Status: READY-FOR-AGENT-DRAFT-PERSISTENCE-ACCEPTANCE.** Record: `PERSIST.md`.
 
 - Branch `phase04/agent-draft-persistence`, Draft PR #129 into `phase03/integration` (not merged).

@@ -1,6 +1,8 @@
 # BB-PRODUCT-INT05 — Final coordinated Native 1.7.0 integration
 
-**Status: PREPARED — WAITING FOR PUBLISHING (#120 PH07-PUB-INT03 final adoption checkpoint).** All completed inputs are
+**Status: PREPARED — checkpoint `3dc527f3` accepted by the owner (2026-12-12). WAITING FOR: Publishing #120 final accepted
+identity (`5977244c` is not final: its Publishing gates fail; not integrated), Semantic #132 final accepted D4 identity,
+and the independent E-QA Native 1.7.0 pin correction.** All completed inputs are
 merged and the 1.7.0 admission is implemented. No gate matrix has been run (instruction B). Not promoted.
 
 Branch `integration/native-1.7.0-int05`, created from the exact promoted baseline
@@ -17,7 +19,9 @@ Branch `integration/native-1.7.0-int05`, created from the exact promoted baselin
 | M5 | `2019f2a5e1ccd48dedf08fcb29093cc4ccdf7636` | M4 + `7e50a32d` | #128 admission preparation records |
 | A1 | `26d6338c2cb0e77b950c25c3ba52b53dba9930cd` | M5 | Native 1.7.0 admission (CONTRACT_DELTA_1_7_0.md) |
 | R1 | this record | A1 | records [skip ci] |
-| M6 | pending | — | #120 Publishing, final PH07-PUB-INT03 checkpoint only (old executables `688ee431` / `720f08e9` not substituted) |
+| M6 | pending | — | #120 Publishing, final PH07-PUB-INT03 checkpoint only (`688ee431` / `720f08e9` / `5977244c` not substituted) |
+| M7 | pending | — | #132 Semantic engineering closure incl. D4 (final accepted identity to be supplied; current draft head `fff5e8ef`, based on `829e4509`) |
+| M8 | pending | — | independent E-QA pin correction (QA-owned commit, merged as supplied) |
 
 Each input tip equals its stated records commit; each records commit's parent chain contains its stated executable.
 #123 already contains #119's earlier checkpoint `d57530f8` (shared history, merged once).
@@ -73,11 +77,26 @@ to the baseline) — the five UI/storage tests that timed out under `-j8` pass s
 `contract_version 1.7.0`, `validate.py --native-abi` 4613/0, transcript fixtures current, `contract_delta.py` 48/48 OK.
 Push runs on A1 (contracts-v1 48998315196, server-ci 48998315230) are informational only.
 
-## 7. Proposed final gate matrix (head-exact, on the final candidate after M6)
+## 7. Architecture policy carried (PR #31 comment 7655409679; Issue #105 comment 7655376728)
+
+Lightweight core, modular acquisition, lazy initialization, existing Resource Admission / Job Center, bounded retention.
+INT05 adds no engine, package, loader or admission code: `engines/`, `packaging/`, `src/packages`, the Media / Subtitle /
+Director UI engine modules are byte-identical to `829e4509`. The only composition-root changes are #129's device-local
+`agent-recovery` directory path (legitimate active-work recovery; no provider started) and #119's capability re-read at
+sign-in / sync round / link / open (lightweight HTTP metadata when online; no engine). No eager engine loading, model
+payload I/O, GPU context or resource lease is introduced at launch or workspace restore. #132 is checked against the
+same rule on merge (Rules default; FP32 inactive at launch; no warmup; no silent substitution).
+
+## 8. Proposed final gate matrix (head-exact, on the final candidate after M6)
 
 INT04's 20: phase03-build, phase03-cr002-linux, phase03-e2e, phase03-win-e2e, phase03-w01-content, phase03-w03a-calendar,
 phase03-w05-brand (push-only: trigger commit as in INT04), phase04-agent-ui, phase04-win-agent-e2e, phase04-m1-r01,
 qa-phase03-backend-validation (after the QA pin), qa-phase04-agent-backend-validation, contracts-v1, server-ci,
 phase05-director-studio, phase06-ma-i01, phase06-subtitle-studio, product-i01-integrated, ph09-pkg-release-access,
 ph09-pkg-preserve. Plus the inputs' own suites: phase03-w06-plan, phase04-discovery-i01, phase08-anl-i01,
-phase07-pub-i01. **24 workflows**, then a full artifact boundary re-scan (0 restricted bytes) and custody audit.
+phase07-pub-i01. Semantic component gates affected by #132 (no repeat of accepted model benchmarks): phase06-subtitle
+(engines/semantic component tests, Rules-only build, N2 probe) and, if the accepted identity carries the D4 pin,
+phase06-semantic-int06-pin (component tests, services route, recovered exact runtime pin, boundary; push-only, so a
+trigger-union / trigger-file commit as for w05). **25–26 workflows**, dispatched only once #120, #132 and the QA pin are
+in the exact candidate; then a full artifact boundary re-scan (0 restricted bytes) and custody audit. Legacy Semantic
+workflows retired by #132 are not re-added.

@@ -126,6 +126,10 @@ jobs:
           echo "SUITE asan+lsan test_agent_recovery rc=$rc $(tail -1 out/asan-test_agent_recovery.log)" | tee -a out/loops.txt
           [ $rc = 0 ] || fail=1
           exit $fail
+      - name: PH04-AG-DRAFT-PERSIST permanent negative controls (each mutant must fail test_agent_recovery; tree restored)
+        run: |
+          python3 tools/agent/recovery_negctl.py --build build --out out/negctl
+          git diff --exit-code -- src tests   # every mutant was reverted byte for byte
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
         if: always()
         with:

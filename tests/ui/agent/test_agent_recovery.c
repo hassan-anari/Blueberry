@@ -760,14 +760,14 @@ static void t_write_ahead_failure(void) {
     p_die(&p);
     /* P4: the atomic write fails at send time (fault injection builds), then the process dies: the send was never
      * POSTed, so nothing is lost and nothing is unrecoverable */
-    if (bbf_fault_set(BBF_FAULT_IO, g_dir, 0) == BBF_OK) {
+    if (bbf_fault_set(BBF_FAULT_IO, NULL, 0) == BBF_OK) {
         bbf_fault_clear_all();
         fresh_dir("rec-p4");
         p_start(&p, s, ACC_A, FX_WS, FX_BRAND);
         expect_sends(&p, s, x, "edit target p4");
         CHECK(user_msg_with(p.a, "edit target p4", mid, sizeof mid));
         CHECK(bb_agrs_check(p.rs) == BBF_OK);
-        bbf_fault_set(BBF_FAULT_IO, g_dir, 0);
+        bbf_fault_set(BBF_FAULT_IO, NULL, 0);
         CHECK(bb_agrs_check(p.rs) == BBF_OK);              /* nothing changed: nothing written */
         {
             int sends0 = fx_get_stats(s)->sends;
@@ -786,12 +786,27 @@ static void t_write_ahead_failure(void) {
         p_die(&p);
         /* write fails, then recovers: retry */
         p_start(&p, s, ACC_A, FX_WS, FX_BRAND);
-        bbf_fault_set(BBF_FAULT_IO, g_dir, 0);
+        bbf_fault_set(BBF_FAULT_IO, NULL, 0);
         CHECK(bb_agent_send(p.a, "P4b must not go", NULL) == BBF_E_UNAVAILABLE);
         bbf_fault_clear_all();
         CHECK(bb_agrs_retry(p.rs) == BBF_OK);
         expect_sends(&p, s, x, "P4b after the disk recovered");
         p_die(&p);
+        /* a dismissal whose writes failed across account switches is never undone by reading the file again:
+         * ownership is kept, the file is read once per process, the retried write carries the dismissal */
+        fresh_dir("rec-p4-switch");
+        p_start(&p, s, ACC_A, FX_WS, FX_BRAND);
+        plant_record(&p);
+        bbf_fault_set(BBF_FAULT_IO, NULL, 0);
+        CHECK(bb_agent_unsent_resolve(p.a, "cid-R1") == BBF_OK);   /* its write fails: the file still holds R */
+        p_switch_account(&p, ACC_B);                                /* A's final write fails too (kept for retry) */
+        p_switch_account(&p, ACC_A);                                /* back: A is not read again */
+        CHECK(bb_agent_unsent_count(p.a) == 0);
+        bbf_fault_clear_all();
+        CHECK(bb_agrs_check(p.rs) == BBF_OK);
+        CHECK(bb_agent_unsent_count(p.a) == 0);
+        p_shutdown(&p);
+        CHECK(read_records(ACC_A) == 0);
     } else {
         printf("INFO P4 atomic-write fault: not a fault-injection build (covered by the unwritable directory below)\n");
     }

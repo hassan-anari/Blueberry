@@ -57,9 +57,6 @@ target_include_directories(bb_agent PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/agent)
 target_link_libraries(bb_agent PUBLIC bbf_api bbf_json_internal bb_storage bbf_core bbf_platform)
 if(NOT WIN32)
   target_link_libraries(bb_agent PUBLIC m)
-else()
-  # PH04-AG-DRAFT-PERSIST: device-local Agent recovery is protected with DPAPI (CryptProtectData), current user only
-  target_link_libraries(bb_agent PUBLIC crypt32)
 endif()
 bb_target_defaults(bb_agent)
 

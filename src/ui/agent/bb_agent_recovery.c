@@ -85,6 +85,26 @@ static unsigned char *b64_dec(const char *in, size_t n, size_t *out_n) {
 
 /* ------------------------------------------------------------------ protectors */
 #if defined(_WIN32)
+/* DPAPI lives in crypt32.dll, which is not in the product's static import set (system DLL gate of the Windows builds).
+ * It is resolved at first use from %SystemRoot%\System32 only (LOAD_LIBRARY_SEARCH_SYSTEM32: never the application
+ * directory or PATH). Unavailable -> no platform protector: the Agent stays memory-only (truthfully). PERSIST.md D-6. */
+typedef BOOL (WINAPI *dpapi_fn)(DATA_BLOB *, LPCWSTR, DATA_BLOB *, PVOID, CRYPTPROTECT_PROMPTSTRUCT *, DWORD, DATA_BLOB *);
+typedef BOOL (WINAPI *undpapi_fn)(DATA_BLOB *, LPWSTR *, DATA_BLOB *, PVOID, CRYPTPROTECT_PROMPTSTRUCT *, DWORD, DATA_BLOB *);
+static dpapi_fn g_protect;
+static undpapi_fn g_unprotect;
+static int dpapi_resolve(void) {
+    static int done;
+    if (!done) {
+        HMODULE m = LoadLibraryExW(L"crypt32.dll", NULL, LOAD_LIBRARY_SEARCH_SYSTEM32);
+        done = 1;
+        if (m) {
+            g_protect = (dpapi_fn)(void (*)(void))GetProcAddress(m, "CryptProtectData");
+            g_unprotect = (undpapi_fn)(void (*)(void))GetProcAddress(m, "CryptUnprotectData");
+        }
+        if (!g_protect || !g_unprotect) g_protect = NULL, g_unprotect = NULL;
+    }
+    return g_protect != NULL;
+}
 static int dpapi_entropy(const char *account_id, char *buf, size_t cap) {
     int n = snprintf(buf, cap, "%s|%s", BB_AGREC_FORMAT, account_id);
     return n > 0 && (size_t)n < cap ? n : -1;
@@ -97,7 +117,8 @@ static int dpapi_protect(void *u, const char *acc, const unsigned char *in, size
     if (en < 0 || n > 0xFFFFFFFFu) return BBF_E_ARG;
     din.pbData = (BYTE *)in; din.cbData = (DWORD)n;
     ent.pbData = (BYTE *)e; ent.cbData = (DWORD)en;
-    if (!CryptProtectData(&din, L"Blueberry Agent recovery", &ent, NULL, NULL, CRYPTPROTECT_UI_FORBIDDEN, &dout)) return BBF_E_IO;
+    if (!dpapi_resolve()) return BBF_E_UNSUPPORTED;
+    if (!g_protect(&din, L"Blueberry Agent recovery", &ent, NULL, NULL, CRYPTPROTECT_UI_FORBIDDEN, &dout)) return BBF_E_IO;
     *out = (unsigned char *)malloc(dout.cbData ? dout.cbData : 1);
     if (!*out) { SecureZeroMemory(dout.pbData, dout.cbData); LocalFree(dout.pbData); return BBF_E_INTERNAL; }
     memcpy(*out, dout.pbData, dout.cbData);
@@ -113,7 +134,8 @@ static int dpapi_unprotect(void *u, const char *acc, const unsigned char *in, si
     if (en < 0 || n > 0xFFFFFFFFu) return BBF_E_ARG;
     din.pbData = (BYTE *)in; din.cbData = (DWORD)n;
     ent.pbData = (BYTE *)e; ent.cbData = (DWORD)en;
-    if (!CryptUnprotectData(&din, NULL, &ent, NULL, NULL, CRYPTPROTECT_UI_FORBIDDEN, &dout)) return BBF_E_VERIFY;
+    if (!dpapi_resolve()) return BBF_E_UNSUPPORTED;
+    if (!g_unprotect(&din, NULL, &ent, NULL, NULL, CRYPTPROTECT_UI_FORBIDDEN, &dout)) return BBF_E_VERIFY;
     *out = (unsigned char *)malloc(dout.cbData + 1);
     if (!*out) { SecureZeroMemory(dout.pbData, dout.cbData); LocalFree(dout.pbData); return BBF_E_INTERNAL; }
     memcpy(*out, dout.pbData, dout.cbData);
@@ -123,7 +145,7 @@ static int dpapi_unprotect(void *u, const char *acc, const unsigned char *in, si
     return BBF_OK;
 }
 static const bb_agrec_protector k_dpapi = { "dpapi", NULL, dpapi_protect, dpapi_unprotect };
-const bb_agrec_protector *bb_agrec_platform_protector(void) { return &k_dpapi; }
+const bb_agrec_protector *bb_agrec_platform_protector(void) { return dpapi_resolve() ? &k_dpapi : NULL; }
 #else
 const bb_agrec_protector *bb_agrec_platform_protector(void) { return NULL; }
 #endif

@@ -78,6 +78,8 @@ def api(method, url, body=None, accept="application/vnd.github+json", ctype=None
             raw = r.read()
             return r.status, (json.loads(raw) if raw and "json" in (r.headers.get("Content-Type") or "") else raw)
     except urllib.error.HTTPError as e:
+        if e.code in (403, 429) and e.headers.get("X-RateLimit-Remaining") == "0":
+            return 429, None   # rate limited: inconclusive, never counted as "denied"
         return e.code, None
 
 
@@ -88,6 +90,8 @@ def asset_bytes(asset_id):
         r = urllib.request.build_opener(_NoRedirect).open(req)
         return r.status, r.read()
     except urllib.error.HTTPError as e:
+        if e.code in (403, 429) and e.headers.get("X-RateLimit-Remaining") == "0":
+            return 429, None
         if e.code not in (301, 302, 307):
             return e.code, None
         loc = e.headers["Location"]
@@ -344,9 +348,12 @@ def cmd_access_check(a):
     fails, lines = 0, [f"access-check as {a.as_} (expect {a.expect}); repository {REPO}; list HTTP {st}"]
     for key, rec in sorted(rels.items()):
         st_r, _ = api("GET", f"/releases/{rec['release_id']}")
-        st_t, _ = api("GET", f"/releases/tags/{urllib.parse.quote(rec['tag'], safe='')}")
         aid = next(iter(rec["assets"].values()))["asset_id"]
-        st_m, _ = api("GET", f"/releases/assets/{aid}")
+        if a.light:   # unauthenticated API budget is 60 requests/hour per IP
+            st_t = st_m = st_r
+        else:
+            st_t, _ = api("GET", f"/releases/tags/{urllib.parse.quote(rec['tag'], safe='')}")
+            st_m, _ = api("GET", f"/releases/assets/{aid}")
         st_b, b = asset_bytes(aid)
         in_list = rec["release_id"] in listed_ids
         if a.expect == "hidden":
@@ -369,6 +376,7 @@ def main():
     r = sp.add_parser("recover"); r.add_argument("--package", required=True); r.add_argument("--dest", required=True)
     r.add_argument("--files-only", action="store_true"); r.add_argument("--unflatten", action="store_true")
     c = sp.add_parser("access-check"); c.add_argument("--expect", choices=["hidden", "visible"], required=True); c.add_argument("--as", dest="as_", default="caller")
+    c.add_argument("--light", action="store_true", help="release + asset download only (anonymous rate budget)")
     sp.add_parser("verify-all")
     a = ap.parse_args()
     {"upload": cmd_upload, "recover": cmd_recover, "access-check": cmd_access_check, "verify-all": cmd_verify_all}[a.cmd](a)

@@ -1,6 +1,6 @@
 # PH09-PKG-I01 — Package preservation and distribution readiness
 
-**PH09-PKG-I01 status: READY-FOR-PACKAGE-DISTRIBUTION-DECISIONS.** **PH09-PKG-I02:** owner decisions in [OWNER_DECISIONS.md](OWNER_DECISIONS.md) D.0. Same-repository Draft Release store and private acquisition: [RELEASE_STORE_AND_ACQUISITION.md](RELEASE_STORE_AND_ACQUISITION.md). Recovery closure (T-1, T-2, D-EV, T-3): [I02_RECOVERY_CLOSURE.md](I02_RECOVERY_CLOSURE.md). FP32 rebuild plan: [SEMANTIC_FP32_REBUILD_PLAN.md](SEMANTIC_FP32_REBUILD_PLAN.md). Engineering records only; Draft PR #130; not merged, not a release.
+**PH09-PKG-I01 status: READY-FOR-PACKAGE-DISTRIBUTION-DECISIONS.** **PH09-PKG-I02:** owner decisions in [OWNER_DECISIONS.md](OWNER_DECISIONS.md) D.0. Same-repository Draft Release store and private acquisition: [RELEASE_STORE_AND_ACQUISITION.md](RELEASE_STORE_AND_ACQUISITION.md). Recovery closure (T-1, T-2, D-EV, T-3): [I02_RECOVERY_CLOSURE.md](I02_RECOVERY_CLOSURE.md). FP32 rebuild plan: [SEMANTIC_FP32_REBUILD_PLAN.md](SEMANTIC_FP32_REBUILD_PLAN.md). **PH09-PKG-I03 status: RESTRICTED-PACKAGE-DISTRIBUTION-READY-FOR-PROMOTION.** Restricted acquisition boundary: [RESTRICTED_BOUNDARY.md](RESTRICTED_BOUNDARY.md). Engineering records only; Draft PR #130; not merged, not a release.
 
 Baseline `phase03/integration` @ `3c5b00eab3b6940042c1a04f34f2ec0f534a8bbb`. Independent of PR #124 (no file in common).
 

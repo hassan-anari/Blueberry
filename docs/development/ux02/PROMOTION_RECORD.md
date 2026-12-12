@@ -138,3 +138,18 @@ Feature adoption obligations in `SHARED_UI_HANDOFF.md` §2 remain open in owners
 Markdown/chat bidi stays #67). UX-P01…UX-P09 remain owner proposals, not applied.
 
 **Verdict: SHARED-UX-FOUNDATION-INTEGRATED** at `phase03/integration` `48edf0f5ab469bc21d915116a863760da8808c48`.
+
+## Obligation register update — BB-UX03 (finite shared corrections, Draft PR #126)
+
+Recorded by BB-UX03 on branch `ux/ux03-shared-corrections` (baseline `phase03/integration` `33631e176d03702f22b77a5499a60167804af8bd`).
+Dispositions below are **self-verified, pending BB-UX03 final delta acceptance and integration**; nothing is promoted by
+this record. Evidence, SHAs and run links: `docs/development/ux03/REVIEW.md`; consumer steps: `docs/development/ux03/MIGRATION.md`.
+
+| Id | Item | Disposition after BB-UX03 | Remaining, owner |
+|---|---|---|---|
+| L-1 | Capability-notice accessibility naming | **Fixed in the kit** (candidate): `bb_capability_notice` owns an id'd Text/Group element; never annotates the previous component. Negative control: baseline renames the preceding control (probe "Probe save/next", LIB-01 "Retry"). | Director #86 keeps `ds_notice` until the MIGRATION §2 removal conditions hold (owner choice; harmless if kept). |
+| L-1b | `bb_region_unavailable` (inspected) | **Same defect confirmed and fixed**: its notice annotation landed on the region header's decorative icon canvas, or — with no header icon — renamed the control before the region (probe "Probe close"). Region frame is now a named Group containing the notice element. | none |
+| L-2 | Portrait 9:16 thumbnail crop | **Option added** (candidate): `bb_thumb.frame = BB_THUMB_FRAME_FULL_9_16` (+ optional `frame_height` for row alignment, letterboxed); default clamp unchanged. | Director #86 / Subtitle #93 adopt in their own branches when they choose; not edited by BB-UX03. |
+| L-4 (new) | Sidebar keyboard focus below the fold — Media I05-F1 (#117), Publishing PH07-PUB-QA01 keyboard note (#120) | **Fixed in the shell** (candidate): keyboard-focused sidebar rows are revealed inside `sidebar-nav` (expanded, collapsed rail, focused-editor rail); pointer and wheel behaviour unchanged. Negative control: baseline Packages y=711–751, Settings y=753–793 under a viewport ending at 615 (1280×720). | none; Media/Publishing records may close their shared-backlog notes after integration. |
+| L-3 | S-07 rail overlap with #86 | Unchanged (not in BB-UX03 scope). | Director #86 at its own integration. |
+| O-1…O-4 | as above | Unchanged (not in BB-UX03 scope). | as above |

@@ -369,7 +369,11 @@ int main(void) {
     CHECK(tree_has(sh, bb_t(sh, "cnt.stepper")));
     CHECK(tree_has(sh, bb_t(sh, "cnt.step.filming")));
     CHECK(state_of(sh, bb_t(sh, "cnt.change_stage")) != 0xFFFFFFFFu && !(state_of(sh, bb_t(sh, "cnt.change_stage")) & CUI_A11Y_DISABLED));
+#ifndef BB_ENG_DIRECTOR_STUDIO
     CHECK(state_of(sh, bb_t(sh, "cnt.open_director")) & CUI_A11Y_DISABLED);   /* truthful: not in this build */
+#else
+    CHECK(!(state_of(sh, bb_t(sh, "cnt.open_director")) & CUI_A11Y_DISABLED));   /* BB-PRODUCT-I01: exact-UUID launch */
+#endif
     rev = head(wa, &s1, desert, sha, stage, title);
     CHECK(!strcmp(title, "Desert Road at dusk: the long way") && !strcmp(stage, "filming"));
     bb_content_rev_tab(0);

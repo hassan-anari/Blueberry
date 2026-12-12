@@ -60,7 +60,7 @@ jobs:
       - name: "DUR-5 guard: no run-id artifact download remains; every pinned dependency is recovered from the verified bundle"
         run: |
           if grep -nE '^\s+run-id:' .github/workflows/phase06-media-asr-adoption.yml; then echo "run-id download present"; exit 1; fi
-          python3 -c "import json;p=json.load(open('integrations/media_asr/recovery/bundle.json'));assert len(p['bundle_sha256'])==64 and set(p['inner'])=={'16297403212','16311140382','16425675775'};print('bundle pin', p['bundle_id'], p['bundle_sha256'])" | tee /tmp/dur5_guard.txt
+          python3 -c "import json;p=json.load(open('integrations/media_asr/recovery/bundle.json'));assert len(p['bundle_sha256'])==64 and set(p['inner'])>={'16297403212','16311140382','16425675775'} and all(len(v['sha256'])==64 and v['name'] for v in p['inner'].values());print('bundle pin', p['bundle_id'], p['bundle_sha256'], 'inner', sorted(p['inner']))" | tee /tmp/dur5_guard.txt
       - name: "DUR-5 recovery self-test: verified bundle accepted; tampered bundle and wrong inner pin refused"
         env:
           GH_TOKEN: ${{ github.token }}

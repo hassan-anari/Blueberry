@@ -46,7 +46,29 @@ int main(void) {
             CHECK(bb_router_find_id(integrated[k]) >= 0);
             if (bb_router_find_id(integrated[k]) >= 0) CHECK_EQ_INT(r.state[bb_router_find_id(integrated[k])], BBF_ROUTE_AVAILABLE);
         }
-        CHECK_EQ_INT(avail, n_int);   /* = 17: nothing else is AVAILABLE */
+        {   int n_eng = 0;   /* engineering configurations only: each adds exactly its own routes */
+#ifdef BB_ENG_MEDIA_WORKFLOW
+            /* PH06-MA-I01: + MEDIA-01, MEDIA-02 */
+            CHECK_EQ_INT(r.state[bb_router_find_id("MEDIA-01")], BBF_ROUTE_AVAILABLE);
+            CHECK_EQ_INT(r.state[bb_router_find_id("MEDIA-02")], BBF_ROUTE_AVAILABLE);
+            n_eng += 2;
+#else
+            CHECK_EQ_INT(r.state[bb_router_find_id("MEDIA-01")], BBF_ROUTE_NOT_IMPLEMENTED);
+#endif
+#ifdef BB_ENG_SUBTITLE_STUDIO
+            /* PH06-SS-I01: + SUB-01, SUB-02, SUB-04 */
+            CHECK_EQ_INT(r.state[bb_router_find_id("SUB-01")], BBF_ROUTE_AVAILABLE);
+            CHECK_EQ_INT(r.state[bb_router_find_id("SUB-02")], BBF_ROUTE_AVAILABLE);
+            CHECK_EQ_INT(r.state[bb_router_find_id("SUB-04")], BBF_ROUTE_AVAILABLE);
+            n_eng += 3;
+#endif
+#ifdef BB_ENG_DIRECTOR_STUDIO
+            /* PH05-DS-I01: + DIR-03 (BB-PRODUCT-I01 integrated configuration: all three modules side by side) */
+            CHECK_EQ_INT(r.state[bb_router_find_id("DIR-03")], BBF_ROUTE_AVAILABLE);
+            n_eng += 1;
+#endif
+            CHECK_EQ_INT(avail, n_int + n_eng);   /* = 17 in the product configuration: nothing else is AVAILABLE */
+        }
     }
     CHECK_EQ_INT(r.state[bb_router_find_id("BRAND-02")], BBF_ROUTE_NOT_IMPLEMENTED);
     CHECK_EQ_INT(r.state[bb_router_find_id("BRAND-04")], BBF_ROUTE_NOT_IMPLEMENTED);
@@ -60,7 +82,9 @@ int main(void) {
     CHECK_EQ_INT(r.state[bb_router_find_id("SET-03")], BBF_ROUTE_NOT_IMPLEMENTED);
     CHECK_EQ_INT(r.state[bb_router_find_id("HOME-01")], BBF_ROUTE_AVAILABLE);
     CHECK_EQ_INT(r.state[bb_router_find_id("SET-01")], BBF_ROUTE_AVAILABLE);
+#ifndef BB_ENG_DIRECTOR_STUDIO
     CHECK_EQ_INT(r.state[bb_router_find_id("DIR-03")], BBF_ROUTE_NOT_IMPLEMENTED);
+#endif
     CHECK_EQ_INT(r.state[bb_router_find_id("OV-01")], BBF_ROUTE_NOT_IMPLEMENTED);
 
     /* sidebar targets are registered routes; the V2 editor is disabled and has no route */
@@ -130,8 +154,20 @@ int main(void) {
     {
         bb_router q;
         bb_router_init(&q, BBF_LOCALE_EN);
-        /* SUB-04 exists but is NOT_IMPLEMENTED in Phase 02: never restored (REQ-5 review), Overview instead */
+        /* REQ-5 review: only an AVAILABLE screen is restored, anything else opens Overview. SUB-04 is the saved route here:
+         * NOT_IMPLEMENTED in the product configuration (Overview), AVAILABLE in the Subtitle Studio engineering configuration
+         * (restored as saved). PH06-MS-INT02 MS-O1: the expectation follows the screen's state in the configuration under test. */
+#ifdef BB_ENG_SUBTITLE_STUDIO
+        CHECK_EQ_INT(bb_router_restore(&q, buf, &e), BBF_OK);
+        CHECK(q.locale == BBF_LOCALE_FA && !strcmp(bb_router_current(&q)->path, "subtitles/sp1/export"));
+        CHECK(!strcmp(bb_router_id(bb_router_current(&q)->index), "SUB-04"));
+#else
         CHECK_EQ_INT(bb_router_restore(&q, buf, &e), BBF_E_FORMAT);
+        CHECK(!strcmp(bb_router_current(&q)->path, "home"));
+#endif
+        /* a screen NOT_IMPLEMENTED in every configuration (SET-03) is never restored: Overview instead */
+        CHECK_EQ_INT(r.state[bb_router_find_id("SET-03")], BBF_ROUTE_NOT_IMPLEMENTED);
+        CHECK_EQ_INT(bb_router_restore(&q, "bb-route/1|fa|/settings/storage", &e), BBF_E_FORMAT);
         CHECK(!strcmp(bb_router_current(&q)->path, "home"));
         CHECK_EQ_INT(bb_router_restore(&q, "bb-route/1|fa|settings/general", &e), BBF_OK);
         CHECK_EQ_INT(bb_router_restore(&q, "bb-route/1|fa|/settings/general", &e), BBF_OK);

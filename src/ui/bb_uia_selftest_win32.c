@@ -19,6 +19,7 @@ static const IID BB_IID_IUIAutomation = { 0x30cbe57d, 0xd9d0, 0x452a, { 0xab, 0x
 typedef struct bb_uia_walk {
     HWND hwnd;
     char tsv[520];
+    char ext[520];   /* BB-UX03: optional second TSV with each element's BoundingRectangle (screen pixels); "" none */
     int elements, cui_elements, focusable, focusable_named, buttons, invokable, edits, text_pattern;
     int ok;
 } bb_uia_walk;
@@ -34,7 +35,7 @@ static DWORD WINAPI walk_thread(LPVOID arg) {
     IUIAutomationElement *root = NULL;
     IUIAutomationCondition *all = NULL;
     IUIAutomationElementArray *arr = NULL;
-    FILE *f = NULL;
+    FILE *f = NULL, *fx = NULL;
     int tries, n = 0, i;
     if (FAILED(CoInitializeEx(NULL, COINIT_MULTITHREADED))) return 0;
     if (FAILED(CoCreateInstance(&BB_CLSID_CUIAutomation, NULL, CLSCTX_INPROC_SERVER, &BB_IID_IUIAutomation, (void **)&uia))) goto done;
@@ -50,6 +51,8 @@ static DWORD WINAPI walk_thread(LPVOID arg) {
     if (!arr) goto done;
     f = fopen(w->tsv, "wb");
     if (f) fprintf(f, "# index\tframework\tcontrol_type\tfocusable\tinvoke\ttoggle\tvalue\ttext\tname\n");
+    if (w->ext[0]) fx = fopen(w->ext, "wb");
+    if (fx) fprintf(fx, "# index\tframework\tcontrol_type\tfocusable\tleft\ttop\tright\tbottom\tname\n");
     for (i = 0; i < n; i++) {
         IUIAutomationElement *e = NULL;
         BSTR name = NULL, fw = NULL;
@@ -79,6 +82,13 @@ static DWORD WINAPI walk_thread(LPVOID arg) {
         if (ct == UIA_EditControlTypeId) w->edits++;
         if (px) w->text_pattern++;
         if (f) fprintf(f, "%d\t%s\t%ld\t%d\t%d\t%d\t%d\t%d\t%s\n", i, fws[0] ? fws : "-", (long)ct, foc ? 1 : 0, pi != NULL, pt != NULL, pv != NULL, px != NULL, nm);
+        if (fx) {
+            RECT br;
+            memset(&br, 0, sizeof br);
+            IUIAutomationElement_get_CurrentBoundingRectangle(e, &br);
+            fprintf(fx, "%d\t%s\t%ld\t%d\t%ld\t%ld\t%ld\t%ld\t%s\n", i, fws[0] ? fws : "-", (long)ct, foc ? 1 : 0, (long)br.left, (long)br.top,
+                    (long)br.right, (long)br.bottom, nm);
+        }
         if (pi) IUnknown_Release(pi);
         if (pt) IUnknown_Release(pt);
         if (pv) IUnknown_Release(pv);
@@ -90,6 +100,7 @@ static DWORD WINAPI walk_thread(LPVOID arg) {
     w->ok = w->cui_elements > 10 && w->focusable > 0 && w->focusable_named == w->focusable && w->invokable > 0;
 done:
     if (f) fclose(f);
+    if (fx) fclose(fx);
     if (arr) IUIAutomationElementArray_Release(arr);
     if (all) IUIAutomationCondition_Release(all);
     if (root) IUIAutomationElement_Release(root);
@@ -101,16 +112,19 @@ done:
 static bb_uia_walk g_walk;
 static HANDLE g_thread;
 
-/* starts a walk; returns 0 when a walk could not start */
-int bb_uia_walk_start(void *hwnd, const char *tsv_path);
-int bb_uia_walk_start(void *hwnd, const char *tsv_path) {
+/* starts a walk; returns 0 when a walk could not start. ext_path (may be NULL): BB-UX03 bounds TSV */
+int bb_uia_walk_start_ex(void *hwnd, const char *tsv_path, const char *ext_path);
+int bb_uia_walk_start_ex(void *hwnd, const char *tsv_path, const char *ext_path) {
     if (g_thread) return 0;
     memset(&g_walk, 0, sizeof g_walk);
     g_walk.hwnd = (HWND)hwnd;
     snprintf(g_walk.tsv, sizeof g_walk.tsv, "%s", tsv_path);
+    snprintf(g_walk.ext, sizeof g_walk.ext, "%s", ext_path ? ext_path : "");
     g_thread = CreateThread(NULL, 0, walk_thread, &g_walk, 0, NULL);
     return g_thread != NULL;
 }
+int bb_uia_walk_start(void *hwnd, const char *tsv_path);
+int bb_uia_walk_start(void *hwnd, const char *tsv_path) { return bb_uia_walk_start_ex(hwnd, tsv_path, NULL); }
 
 /* -1 still running, else 1 pass / 0 fail with the summary written */
 int bb_uia_walk_poll(char *summary, size_t cap);

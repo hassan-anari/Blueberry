@@ -1,0 +1,20 @@
+Blueberry integrated engineering build - restricted package acquisition (BB-PRODUCT-INT04)
+
+The engineering build contains NO restricted packages. The exact accepted identities live only in this repository's
+Draft Releases (push access required). Acquire them on your own machine with your own GitHub CLI login:
+
+  1. gh auth login                      (an account with push access to hassan-anari/Blueberry)
+  2. git clone https://github.com/hassan-anari/Blueberry && cd Blueberry && git checkout <the build's source SHA>
+  3. python -m pip install pyyaml
+  4. GH_TOKEN=$(gh auth token) python packaging/distribution/recovery/acquire_integrated_engineering.py --into <unzipped build folder>
+     (PowerShell: $env:GH_TOKEN = gh auth token; python ...)
+     Every file is verified against the release record, the canonical inventory and the gate's pins
+     (DIR_CANON_SUMS, DIR_PACK_SUMS, SUBTITLE_SUMS, MEDIA_SUMS, ASR_SUMS in .github/workflows/product-i01-integrated.yml);
+     a mismatch writes nothing.
+  5. Start blueberry.exe:
+       Director Studio  -> Install engineering packages   (engineering/director)
+       Subtitle Studio  -> Install engineering packages   (engineering/subtitle: packages + TEST key + samples)
+       Packages         -> import engineering/media/packages/runtime.ffmpeg-min, .../module.media, engineering/asr/module.asr
+     A transcription model package is not included (upstream weights; owner decision G11).
+
+Never store the token in the build folder, and never upload, cache or commit the engineering/ packages.

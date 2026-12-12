@@ -86,9 +86,13 @@ target_link_libraries(bbf_json_internal INTERFACE bbf_api)
 add_subdirectory(src/ui)         # B-UI      -> bb_ui
 add_subdirectory(src/storage)    # C-STORAGE -> bb_storage
 add_subdirectory(src/packages)   # D-PACKAGES-> bb_packages
+# PH06-SS-I01: isolated Subtitle Studio engineering configuration (default OFF: the shared baseline is unchanged)
+option(BB_ENG_SUBTITLE_STUDIO "Subtitle Studio engineering build: TEST trust for the canonical bb.subtitle 1.1.0 kit (never a release)" OFF)
 # PH05-DS-I01: isolated Director Studio engineering configuration (default OFF: the shared baseline is unchanged)
 option(BB_ENG_DIRECTOR_STUDIO "Director Studio engineering build: director_view@1 admission candidate + TEST trust (never a release)" OFF)
 
+# PH09-REL-INT02: declared before the build identity so the recipe and the trust mode see it (used further below)
+option(BB_ENG_MEDIA_WORKFLOW "Media workflow engineering build: TEST trust for the issued Media/ASR identities (never a release)" OFF)
 include(cmake/BBBuildIdentity.cmake)   # PH09-REL-I02: BB_BUILD_ID over the complete recipe (all switches known here)
 
 # configuration record (CI smoke and test_stubs are configuration-aware; PH02-CR-001). 1 = owner's real implementation
@@ -105,6 +109,9 @@ file(WRITE ${BB_STAGE}/BUILD_CONFIG.txt
   "fetch_deps=${_BB_FETCH_DEPS}\nasserts=${_BB_ASSERTS}\nfault_injection=${_BB_FAULT_INJECTION}\n"
   "build_type=${CMAKE_BUILD_TYPE}\nsource=${BB_SOURCE_SHA}\nrelease_version=${BB_RELEASE_VERSION}\nbuild_id=${BB_BUILD_ID}\n"
   "contract=${BB_CONTRACT_VERSION}\nchannel=${BB_DIST_CHANNEL}\ntrust=${BB_TRUST_MODE}\n")
+if(BB_ENG_SUBTITLE_STUDIO)
+  include(${CMAKE_SOURCE_DIR}/cmake/BBEngSubtitleStudio.cmake)   # PH06-SS-I01 (after BUILD_CONFIG.txt is written)
+endif()
 if(BB_ENG_DIRECTOR_STUDIO)
   include(${CMAKE_SOURCE_DIR}/engines/director/studio/eng_config.cmake)   # PH05-DS-I01 (after BUILD_CONFIG.txt is written)
 endif()
@@ -125,6 +132,10 @@ if(BB_API_ORIGIN_DEFAULT AND NOT BB_API_ORIGIN_DEFAULT MATCHES "^https://[A-Za-z
 endif()
 target_compile_definitions(bbf_app PRIVATE BB_API_ORIGIN_DEFAULT="${BB_API_ORIGIN_DEFAULT}")
 file(APPEND ${BB_STAGE}/BUILD_CONFIG.txt "api_origin_default=${BB_API_ORIGIN_DEFAULT}\n")   # empty = no server
+# PH06-MA-I01: isolated Media workflow engineering configuration (default OFF: nothing below is read)
+if(BB_ENG_MEDIA_WORKFLOW)
+  include(cmake/BBEngMediaWorkflow.cmake)
+endif()
 
 add_executable(blueberry src/app/main.c)
 target_link_libraries(blueberry PRIVATE bbf_app)

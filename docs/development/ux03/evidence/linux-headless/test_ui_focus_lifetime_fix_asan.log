@@ -1,0 +1,9 @@
+# BB-UX03-I02 fix tree (2a6b77d8 + shell-owned focus name), gcc 14 Debug ASan+UBSan, aarch64 sandbox
+ux03-i02: DIR focus after caller return = "Workspace: Demo · Brand"
+ux03-i02: EDGE long name stored 318 bytes (cap 319)
+ux03-i02: E2E en workspace switcher reached after 18 Tab
+ux03-i02: E2E en focus "Switch workspace: No workspace open" tree "Switch workspace: No workspace open"
+ux03-i02: E2E fa workspace switcher reached after 25 Tab
+ux03-i02: E2E fa focus "تغییر فضای کار: هیچ فضای کاری باز نیست" tree "تغییر فضای کار: هیچ فضای کاری باز نیست"
+PASS test_ui_focus_lifetime: 17 passed, 0 failed
+rc=0

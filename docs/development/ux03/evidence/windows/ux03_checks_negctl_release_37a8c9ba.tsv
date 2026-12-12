@@ -1,0 +1,35 @@
+# result	check	shot	config	detail
+FAIL	nav-key	UX03-NAV-KEY	en-dark_1280x720	focus="Packages" tabs=16 row_y=711.0..751.0 viewport_y=62.0..615.3 window_h=720 ring=1
+FAIL	nav-key	UX03-NAV-KEY	en-dark_1280x720	focus="Settings" tabs=17 row_y=753.0..793.0 viewport_y=62.0..615.3 window_h=720 ring=1
+FAIL	uia-nav	UX03-NAV-KEY	en-dark_1280x720	ListItem "Settings" found=1 bounds_px=22,784..246,824 sidebar_viewport_px=22,93..246,646
+FAIL	nav-key	UX03-NAV-KEY	en-light_1280x720	focus="Packages" tabs=16 row_y=711.0..751.0 viewport_y=62.0..615.3 window_h=720 ring=1
+FAIL	nav-key	UX03-NAV-KEY	en-light_1280x720	focus="Settings" tabs=17 row_y=753.0..793.0 viewport_y=62.0..615.3 window_h=720 ring=1
+FAIL	uia-nav	UX03-NAV-KEY	en-light_1280x720	ListItem "Settings" found=1 bounds_px=22,784..246,824 sidebar_viewport_px=22,93..246,646
+FAIL	nav-key	UX03-NAV-KEY	fa-dark_1280x720	focus="بسته‌ها" tabs=16 row_y=711.0..751.0 viewport_y=62.0..615.3 window_h=720 ring=1
+FAIL	nav-key	UX03-NAV-KEY	fa-dark_1280x720	focus="تنظیمات" tabs=17 row_y=753.0..793.0 viewport_y=62.0..615.3 window_h=720 ring=1
+FAIL	uia-nav	UX03-NAV-KEY	fa-dark_1280x720	ListItem "تنظیمات" found=1 bounds_px=1050,784..1274,824 sidebar_viewport_px=1050,93..1274,646
+FAIL	nav-key	UX03-NAV-KEY	fa-light_1280x720	focus="بسته‌ها" tabs=16 row_y=711.0..751.0 viewport_y=62.0..615.3 window_h=720 ring=1
+FAIL	nav-key	UX03-NAV-KEY	fa-light_1280x720	focus="تنظیمات" tabs=17 row_y=753.0..793.0 viewport_y=62.0..615.3 window_h=720 ring=1
+FAIL	uia-nav	UX03-NAV-KEY	fa-light_1280x720	ListItem "تنظیمات" found=1 bounds_px=1050,784..1274,824 sidebar_viewport_px=1050,93..1274,646
+FAIL	nav-key	UX03-NAV-KEY-rail	en-dark_1280x720	focus="Packages" tabs=16 row_y=711.0..751.0 viewport_y=62.0..656.0 window_h=720 ring=1
+FAIL	nav-key	UX03-NAV-KEY-rail	en-dark_1280x720	focus="Settings" tabs=17 row_y=753.0..793.0 viewport_y=62.0..656.0 window_h=720 ring=1
+FAIL	uia-nav	UX03-NAV-KEY-rail	en-dark_1280x720	ListItem "Settings" found=1 bounds_px=22,784..62,824 sidebar_viewport_px=22,93..62,687
+FAIL	nav-key	UX03-NAV-KEY-rail	fa-light_1280x720	focus="بسته‌ها" tabs=16 row_y=711.0..751.0 viewport_y=62.0..656.0 window_h=720 ring=1
+FAIL	nav-key	UX03-NAV-KEY-rail	fa-light_1280x720	focus="تنظیمات" tabs=17 row_y=753.0..793.0 viewport_y=62.0..656.0 window_h=720 ring=1
+FAIL	uia-nav	UX03-NAV-KEY-rail	fa-light_1280x720	ListItem "تنظیمات" found=1 bounds_px=1234,784..1274,824 sidebar_viewport_px=1234,93..1274,687
+FAIL	nav-key	UX03-NAV-KEY-DIR03	en-dark_1280x720	focus="Packages" tabs=16 row_y=711.0..751.0 viewport_y=62.0..656.0 window_h=720 ring=1
+FAIL	nav-key	UX03-NAV-KEY-DIR03	en-dark_1280x720	focus="Settings" tabs=17 row_y=753.0..793.0 viewport_y=62.0..656.0 window_h=720 ring=1
+FAIL	uia-nav	UX03-NAV-KEY-DIR03	en-dark_1280x720	ListItem "Settings" found=1 bounds_px=22,784..62,824 sidebar_viewport_px=22,93..62,687
+FAIL	nav-key	UX03-NAV-KEY-DIR03	fa-light_1280x720	focus="بسته‌ها" tabs=16 row_y=711.0..751.0 viewport_y=62.0..656.0 window_h=720 ring=1
+FAIL	nav-key	UX03-NAV-KEY-DIR03	fa-light_1280x720	focus="تنظیمات" tabs=17 row_y=753.0..793.0 viewport_y=62.0..656.0 window_h=720 ring=1
+FAIL	uia-nav	UX03-NAV-KEY-DIR03	fa-light_1280x720	ListItem "تنظیمات" found=1 bounds_px=1234,784..1274,824 sidebar_viewport_px=1234,93..1274,687
+FAIL	nav-key	UX03-NAV-KEY	en-light_1366x768	focus="Packages" tabs=16 row_y=711.0..751.0 viewport_y=62.0..663.3 window_h=768 ring=1
+FAIL	nav-key	UX03-NAV-KEY	en-light_1366x768	focus="Settings" tabs=17 row_y=753.0..793.0 viewport_y=62.0..663.3 window_h=768 ring=1
+FAIL	nav-key	UX03-NAV-KEY	fa-dark_1366x768	focus="بسته‌ها" tabs=16 row_y=711.0..751.0 viewport_y=62.0..663.3 window_h=768 ring=1
+FAIL	nav-key	UX03-NAV-KEY	fa-dark_1366x768	focus="تنظیمات" tabs=17 row_y=753.0..793.0 viewport_y=62.0..663.3 window_h=768 ring=1
+FAIL	uia-notice	UX03-NTC-SET-05	en-dark_1280x720	Button "Export redacted logs"=1 focusable_named_title=0/0 Text "No update to describe"=2 region Group=0
+FAIL	uia-notice	UX03-NTC-SET-05	en-light_1280x720	Button "Export redacted logs"=1 focusable_named_title=0/0 Text "No update to describe"=2 region Group=0
+FAIL	uia-notice	UX03-NTC-SET-05	fa-dark_1280x720	Button "خروجی گزارش‌های پاک‌سازی‌شده"=1 focusable_named_title=0/0 Text "به‌روزرسانی‌ای برای توضیح نیست"=2 region Group=0
+FAIL	uia-notice	UX03-NTC-SET-05	fa-light_1280x720	Button "خروجی گزارش‌های پاک‌سازی‌شده"=1 focusable_named_title=0/0 Text "به‌روزرسانی‌ای برای توضیح نیست"=2 region Group=0
+FAIL	uia-notice	UX03-NTC-LIB-01	en-dark_1600x1000	Button "Retry"=0 Group "Interrupted"=0 Group "Not in this version yet"=0 focusable_named_title=1/1
+FAIL	uia-notice	UX03-NTC-LIB-01	fa-light_1600x1000	Button "تلاش دوباره"=0 Group "متوقف شد"=0 Group "هنوز در این نسخه نیست"=0 focusable_named_title=1/1

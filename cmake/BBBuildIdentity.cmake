@@ -5,11 +5,12 @@
 # shared an id). Two builds of the same recipe still get the same id (rebuild comparison); the CI run id is
 # provenance evidence, never compiled in.
 #   BB_TRUST_MODE  engineering-unsigned    production package trust (roots EMPTY, PH02-DEC-009), unsigned bundle
-#                  engineering-test-trust  a test-trust library is compiled into the product (BB_ENG_DIRECTOR_STUDIO):
+#                  engineering-test-trust  a test-trust library is compiled into the product (any of BB_ENG_DIRECTOR_STUDIO,
+#                                          BB_ENG_MEDIA_WORKFLOW, BB_ENG_SUBTITLE_STUDIO; PH09-REL-INT02):
 #                                          an engineering-unified test-trust build, never production, never stable
 #   BB_DIST_CHANNEL engineering (the only channel any Phase 09 build produces or accepts)
 set(BB_DIST_CHANNEL "engineering")
-if(BB_ENG_DIRECTOR_STUDIO)
+if(BB_ENG_DIRECTOR_STUDIO OR BB_ENG_MEDIA_WORKFLOW OR BB_ENG_SUBTITLE_STUDIO)
   set(BB_TRUST_MODE "engineering-test-trust")
 else()
   set(BB_TRUST_MODE "engineering-unsigned")
@@ -25,7 +26,7 @@ file(STRINGS ${CMAKE_CURRENT_SOURCE_DIR}/include/bbf/bbf_contract.h _bb_contract
 string(REGEX REPLACE ".*\"([^\"]+)\".*" "\\1" BB_CONTRACT_VERSION "${_bb_contract_line}")
 set(_bb_recipe "source=${BB_SOURCE_SHA};release=${BB_RELEASE_VERSION};contract=${BB_CONTRACT_VERSION};type=${CMAKE_BUILD_TYPE}")
 foreach(_v BB_FETCH_DEPS BB_ASSERTS BB_FAULT_INJECTION BB_REPRODUCIBLE BB_BUILD_TESTS BB_WERROR BB_UI_NATIVE BB_STORAGE_REAL
-           BB_PACKAGES_REAL BB_ENG_DIRECTOR_STUDIO BB_API_ORIGIN_DEFAULT CMAKE_EXE_LINKER_FLAGS CMAKE_C_FLAGS)
+           BB_PACKAGES_REAL BB_ENG_DIRECTOR_STUDIO BB_ENG_MEDIA_WORKFLOW BB_ENG_SUBTITLE_STUDIO BB_API_ORIGIN_DEFAULT CMAKE_EXE_LINKER_FLAGS CMAKE_C_FLAGS)
   string(APPEND _bb_recipe ";${_v}=${${_v}}")
 endforeach()
 string(APPEND _bb_recipe ";trust=${BB_TRUST_MODE};channel=${BB_DIST_CHANNEL};deps=${_bb_deps_lock_sha};toolchain=${_bb_tc_lock_sha};c=${CMAKE_C_COMPILER_ID}-${CMAKE_C_COMPILER_VERSION};target=${CMAKE_SYSTEM_NAME}-${CMAKE_SYSTEM_PROCESSOR}")

@@ -67,17 +67,23 @@ bool bb_capability_notice(bb_shell *sh, const char *id, const bb_notice *n) {
     cui_ctx *ui = sh->ui;
     bool hit = false;
     static bool open_details[4];
+    cui_id nid;
     if (!n) return false;
     cui_push_id(ui, id);
+    /* BB-UX03 (L-1): the notice is its own accessible element. Its outer box carries the id "notice" (layout unchanged:
+     * an id on an existing box adds no node), annotated with that id below. Before this, the annotation used id 0 ("the
+     * previous component"), which renamed whatever control was drawn before the notice (DIR-03 header Save, SET-05
+     * Export, the notice's own action button). */
+    nid = cui_make_id(ui, "notice");
     if (n->compact) {
-        cui_row(ui, .width = CUI_FILL, .gap = 8, .align = CUI_ALIGN_CENTER) {
+        cui_row(ui, .id = "notice", .width = CUI_FILL, .gap = 8, .align = CUI_ALIGN_CENTER) {
             cui_icon(ui, notice_icon(n->kind), 15, bb_c(sh, notice_role(n->kind)));
             cui_text(ui, n->title, .size = 13, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY), .width = CUI_FILL);
             if (n->action) hit = cui_button(ui, n->action, .variant = CUI_BUTTON_OUTLINE, .size = CUI_SIZE_SM, .icon = n->action_icon);
         }
         if (n->body) cui_text(ui, n->body, .size = 12.5f, .color = bb_c(sh, BB_ROLE_TEXT_MUTED));
     } else {
-        cui_column(ui, .width = CUI_FILL, .pad = 14, .gap = 8, .radius = 10, .border = 1,
+        cui_column(ui, .id = "notice", .width = CUI_FILL, .pad = 14, .gap = 8, .radius = 10, .border = 1,
                    .border_color = bb_c(sh, BB_ROLE_BORDER), .bg = bb_c(sh, BB_ROLE_ELEVATED)) {
             cui_row(ui, .width = CUI_FILL, .gap = 10, .align = CUI_ALIGN_CENTER) {
                 cui_icon(ui, notice_icon(n->kind), 18, bb_c(sh, notice_role(n->kind)));
@@ -91,7 +97,10 @@ bool bb_capability_notice(bb_shell *sh, const char *id, const bb_notice *n) {
             }
         }
     }
-    bb_a11y(sh, 0, CUI_A11Y_TEXT, n->title, n->body ? n->body : "", 0);
+    /* a notice with a control inside (action, Details) is a named group that keeps its controls reachable; a plain
+     * notice is one text element: name = title, value = the sentence */
+    bb_a11y(sh, nid, (n->action || (!n->compact && n->status != BBF_OK)) ? CUI_A11Y_GROUP : CUI_A11Y_TEXT, n->title,
+            n->body ? n->body : "", 0);
     cui_pop_id(ui);
     return hit;
 }
@@ -99,14 +108,18 @@ bool bb_capability_notice(bb_shell *sh, const char *id, const bb_notice *n) {
 bool bb_region_unavailable(bb_shell *sh, const char *id, const char *title, const char *icon, const bb_notice *n,
                            float min_height) {
     bool hit;
+    cui_id rid;
     cui_push_id(sh->ui, id);
-    bb_panel_begin(sh, title, icon);
+    /* BB-UX03 (L-1, inspected): the region frame is its own named group (its title), so its notice is reported inside
+     * the region it belongs to; nothing here annotates "the previous component" */
+    rid = bb_panel_begin_id(sh, "region-frame", title, icon);
     cui_column(sh->ui, .width = CUI_FILL, .min_height = min_height, .justify = CUI_JUSTIFY_CENTER, .gap = 8) {
         bb_notice c = *n;
         c.compact = true;
         hit = bb_capability_notice(sh, "region", &c);
     }
     bb_panel_end(sh);
+    bb_a11y(sh, rid, CUI_A11Y_GROUP, title ? title : "", "", 0);
     cui_pop_id(sh->ui);
     return hit;
 }
@@ -132,15 +145,27 @@ static float aspect_h(int aspect, float w) {
     }
 }
 
-bool bb_thumb_tile(bb_shell *sh, const char *id, const bb_thumb *t) {
-    cui_ctx *ui = sh->ui;
+bb_thumb_geom bb_thumb_frame_geom(const bb_thumb *t) {
+    bb_thumb_geom g;
     float w = t->width > 0 ? t->width : 220.0f, fw = w - 16.0f, fh = aspect_h(t->aspect, fw);
-    char title[600], key[40], dur[32];
-    bool clicked;
+    if (t->frame == BB_THUMB_FRAME_FULL_9_16 && t->aspect == BB_ASPECT_9_16) {
+        g.box_w = fw;
+        g.box_h = t->frame_height > 0 ? t->frame_height : fh;
+        g.img_h = g.box_h;
+        g.img_w = g.box_h * 9.0f / 16.0f;
+        if (g.img_w > fw) { g.img_w = fw; g.img_h = fw * 16.0f / 9.0f; }   /* never wider than the tile: letterbox */
+        return g;
+    }
     if (fh > 1.2f * fw && t->aspect == BB_ASPECT_9_16) fh = fw * 1.2f;   /* portrait frames are cropped to keep rows even */
-    cui_push_id(ui, id);
-    clicked = cui_card_begin(ui, &(cui_card_opts){ .id = "tile", .width = CUI_PX(w), .pad = 8, .gap = 6, .hoverable = true,
-                                                    .selected = t->selected });
+    g.box_w = g.img_w = fw;
+    g.box_h = g.img_h = fh;
+    return g;
+}
+
+/* poster or typed placeholder, and the duration, inside a frame of fw x fh */
+static void thumb_frame(bb_shell *sh, const bb_thumb *t, float fw, float fh) {
+    cui_ctx *ui = sh->ui;
+    char key[40], dur[32];
     cui_box(ui, .dir = CUI_STACK, .width = CUI_PX(fw), .height = CUI_PX(fh), .radius = 8, .clip = true,
             .bg = bb_c(sh, BB_ROLE_ELEVATED)) {
         if (t->poster) cui_image(ui, t->poster, .width = CUI_PX(fw), .height = CUI_PX(fh), .radius = 8);
@@ -158,6 +183,23 @@ bool bb_thumb_tile(bb_shell *sh, const char *id, const bb_thumb *t) {
             }
         }
     }
+}
+
+bool bb_thumb_tile(bb_shell *sh, const char *id, const bb_thumb *t) {
+    cui_ctx *ui = sh->ui;
+    float w = t->width > 0 ? t->width : 220.0f, fw = w - 16.0f;
+    bb_thumb_geom g = bb_thumb_frame_geom(t);
+    char title[600];
+    bool clicked;
+    cui_push_id(ui, id);
+    clicked = cui_card_begin(ui, &(cui_card_opts){ .id = "tile", .width = CUI_PX(w), .pad = 8, .gap = 6, .hoverable = true,
+                                                    .selected = t->selected });
+    if (g.img_w == g.box_w && g.img_h == g.box_h) thumb_frame(sh, t, g.box_w, g.box_h);   /* default: unchanged layout */
+    else   /* BB-UX03 FULL_9_16: the whole 9:16 frame centred in a fixed box (neutral letterbox) */
+        cui_column(ui, .width = CUI_PX(g.box_w), .height = CUI_PX(g.box_h), .align = CUI_ALIGN_CENTER, .justify = CUI_JUSTIFY_CENTER,
+                   .radius = 8, .bg = bb_c(sh, BB_ROLE_SURFACE)) {
+            thumb_frame(sh, t, g.img_w, g.img_h);
+        }
     bb_fmt_user_name(t->title ? t->title : "", title, sizeof title);
     cui_text(ui, title, .font = sh->f_medium, .size = 13, .color = bb_c(sh, BB_ROLE_TEXT), .width = CUI_PX(fw),
              .direction = CUI_DIRECTION_AUTO);

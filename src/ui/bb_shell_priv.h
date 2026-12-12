@@ -10,6 +10,9 @@
 #include "bbf/bbf_jobs.h"
 
 #define BB_JOBS_VIEW_MAX 48
+/* BB-UX03-I02: the shell OWNS the focused control's name (callers pass stack buffers, e.g. bb_ws_sidebar tip[300],
+ * bb_nav_row/calendar nm[160]); bounded, NUL-terminated, truncated on a UTF-8 boundary. */
+#define BB_FOCUS_NAME_MAX 320
 
 /* OV-03 overlay states and triggers */
 enum { BB_OV_NONE = 0, BB_OV_JOBS = 1, BB_OV_NOTIF = 2 };
@@ -66,7 +69,7 @@ struct bb_shell {
     bool ph_details_open;       /* BB-UX02: placeholder "Details" disclosure (collapsed by default) */
     char search[128];
     int palette_choice;
-    const char *focus_name;          /* last focused named control (headless probe) */
+    char focus_name[BB_FOCUS_NAME_MAX];   /* last focused named control (headless probe); owned copy, BB-UX03-I02 */
     unsigned applied_generation;
     int last_os_dark;
     bb_shell_settings_view set;
@@ -130,6 +133,8 @@ struct bb_shell {
     struct { int route, n, fresh; char label[4][128]; char route_id[4][16]; char param[4][64]; } ctx;
     /* BB-UX02 S-07: focused editors collapse the sidebar to a rail below 1600 px; the user's expand wins (session) */
     int rail_auto, rail_override;
+    cui_id nav_focus_row, nav_reveal_last;   /* BB-UX03: focused sidebar row this frame; last one handled by nav_reveal */
+    int nav_reveal_tries, nav_reveal_count;
     /* Phase 03 workspace / brand / account (bb_shell_workspace.c) */
     struct bb_ws_view *ws;
     /* Phase 04 Agent (bb_shell_agent.c, owner L-AGENT-UI): one model shared by AGENT-01 and the OV-01 dock */
@@ -153,7 +158,8 @@ cui_id bb_panel_begin_id(bb_shell *sh, const char *box_id, const char *title, co
 void bb_panel_end(bb_shell *sh);
 void bb_page_title(bb_shell *sh, const char *title, const char *sub);
 void bb_status_line(bb_shell *sh, const char *icon, int role, const char *text);
-void bb_note_focus(bb_shell *sh, const char *name);   /* records the focused control's accessible name */
+void bb_note_focus(bb_shell *sh, const char *name);   /* copies the focused control's accessible name (BB-UX03-I02:
+                                                         `name` is borrowed only for the call; any lifetime is safe) */
 /* BB-CUI-003: describe a control for UI Automation (id 0 = the previous component); no-op without a client */
 void bb_a11y(bb_shell *sh, cui_id id, int role, const char *name, const char *value, unsigned state);
 
@@ -228,6 +234,38 @@ int bb_ws_dirty(bb_shell *sh);              /* drafts in the workspace / account
 /* PH03-W01 Content Workspace (bb_shell_content.c): PLAN-01 board, PLAN-04 detail on the canonical content model */
 void bb_view_board(bb_shell *sh);           /* PLAN-01 work/board */
 void bb_view_content(bb_shell *sh);         /* PLAN-04 work/content/:id */
+#ifdef BB_ENG_MEDIA_WORKFLOW
+void bb_view_media(bb_shell *sh);           /* PH06-MA-I01 MEDIA-01/02 + OV-06 + OV-10 + media jobs (engineering configuration only) */
+void bb_media_view_select(const char *asset_id, int open_tx);
+/* PH06-MA-I02: the shared header's title/breadcrumb and actions for MEDIA-01/02 (like bb_content_header) */
+int bb_media_header(bb_shell *sh, int screen, char *title, size_t tcap, char *sub, size_t scap);
+void bb_media_header_actions(bb_shell *sh, int screen);
+void bb_media_view_provenance(const char *job_id);
+int bb_media_view_quiesce(bb_shell *sh, int timeout_ms);
+void bb_media_selftest_begin(bb_shell *sh);                       /* BB_MA_SELFTEST: open the last workspace, install the shot list */
+void bb_media_selftest_prepare(bb_shell *sh, const char *label);   /* per shot: selection, dialog, provenance, a live job */
+/* I02-CONT A: the shell finished a frame of an MA- shot (keyboard traversal keys go in BETWEEN frames); the shell captured
+ * <png_name> from that frame (its accessibility tree is written under the same name for the contrast measurement) */
+void bb_media_selftest_before_build(bb_shell *sh);   /* CONT: after cui_begin_frame, before the shell builds the frame */
+int bb_media_selftest_holding(void);                   /* 1 while a keyboard traversal runs: the shot is not captured yet */
+void bb_media_selftest_captured(bb_shell *sh, const char *dir, const char *png_name, int frame_w, int frame_h);
+/* PH06-MA-I04 (self-test evidence only; no effect unless BB_MA_SELFTEST=1): geometry of non-text indicators and of the
+ * OV-03 drawer written beside each capture (ma_geom_<shot>.tsv), the drawer's accessibility ids (so the contrast harness
+ * measures the drawer's own nodes and skips page nodes it covers), and the "drawer scrolled to its end" shot state */
+void bb_media_selftest_geom(const char *kind, cui_rect r, const char *value);
+void bb_media_selftest_drawer_ids(cui_id panel, cui_id rows);
+int bb_media_selftest_jc_end(void);
+/* PH06-MA-I05 Q2-B1: called by the shell right after the page's "content" scroll is closed, in the id scope that made it.
+ * On MEDIA-02 a control that receives keyboard focus (focus ring showing) is scrolled into the content viewport with a
+ * margin for its ring; CUI does not follow the focus. Pointer focus, other pages and open dialogs/drawers are left alone. */
+void bb_media_content_after(bb_shell *sh);
+#endif
+#ifdef BB_ENG_SUBTITLE_STUDIO
+int bb_ss_header_actions(bb_shell *sh);      /* PH06-SS-I03: Studio header actions in the foundation top bar */
+void bb_view_subtitles(bb_shell *sh);       /* PH06-SS-I01 SUB-01/02/04 Subtitle Studio (engineering configuration only) */
+int bb_ss_view_tab(void);
+void bb_ss_view_set_tab(int tab);
+#endif
 #ifdef BB_ENG_DIRECTOR_STUDIO
 void bb_view_director(bb_shell *sh);        /* PH05-DS-I01 DIR-03 Director Studio (engineering configuration only) */
 #endif

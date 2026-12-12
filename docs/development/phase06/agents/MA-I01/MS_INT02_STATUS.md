@@ -105,3 +105,109 @@ part of this integration.
 3. Long-transcript Studio editing stays gated unless explicitly authorized.
 
 No baseline advance, no merge, no engine rebuild, no package change, no activation, signing or release.
+
+## Checkpoint 2026-12-11T21:40+03:30 — MS-O1 closed, Native 1.6.0 + Director forward-integrated, final gates (NOT READY)
+
+### MS-O1 (closed)
+- Diagnosis: outdated fixture, not a router defect. `bb_router_restore` restores only an AVAILABLE screen (REQ-5 review,
+  B-UI HANDOFF). `test_ui_router.c` assumed SUB-04 is NOT_IMPLEMENTED, which is false in the Subtitle Studio configuration.
+- Fix (test only, `6d2383c9`): the SUB-04 expectation follows its state in the configuration under test (restored as saved
+  with BB_ENG_SUBTITLE_STUDIO, Overview otherwise); new control: SET-03 (NOT_IMPLEMENTED in every configuration) is never
+  restored. Router code and accepted navigation behaviour unchanged.
+- phase06-ma-i01 now builds and tests Subtitle-only and Media+Subtitle in addition to Media-only and default.
+  Run 48819025173: ctest Media 163/0, default 164/0, Subtitle-only 160/0, both 164/0. Subtitle-studio 48819025184 success.
+
+### Forward integration of the promoted baseline
+- phase03/integration `3c5b00eab3b6940042c1a04f34f2ec0f534a8bbb` (PH05-DS-INT03 NATIVE-1.6.0-AND-DIRECTOR-INTEGRATED,
+  PROMOTION_INT03.md). Merge `538d4db2`. Conflicts (7): CMakeLists, bb_router.c, bb_shell.c, bb_shell_packages.c,
+  bb_shell_priv.h, i18n en/fa; all resolved by keeping the Media, Subtitle and Director engineering blocks side by side.
+  i18n three-way union 1774 + 1394 -> 1944 keys, no value conflicts.
+- contracts/, schemas/, server/, tools/contracts/, docs/development/phase03/contracts/ and the Agent lifetime files
+  (6432b12a) are byte-identical to 3c5b00ea: QA02-C1 consumed as promoted; no pin edited by this work.
+- `3933bb15` (trigger only): phase03-w05-brand also runs head-exact on this branch (same as DS-INT03 0cb21e06).
+
+### Gates on the exact candidate 3933bb15a8cd378a8d525f4225d896cf5e957d7d
+| Gate | Run | Result |
+|---|---|---|
+| phase06-ma-i01 (MA-06 D1 on committed tree, 4 configurations) | 48832423579 | success: ma_ss_handoff 32/0 (H06c-f, H04e, H05b); ctest 168/169/165/169; ma_conformance 577/574; ma_core 249/0; 83 screenshots; keyboard PASS |
+| phase06-subtitle-studio | 48832753661 | **FAILURE** Linux sanitizers: ss_studio_ui 261/3 (U185b, U186, U187); Windows + kit success |
+| server-ci | 48832441481 | success (was failing before QA02-C1) |
+| qa-phase03-backend-validation | 48832441384 | success (was failing before QA02-C1) |
+| contracts-v1 / phase03-build / phase03-e2e / phase03-win-e2e | 48832441404 / 48832441518 / 48832441514 / 48832441465 | success |
+| phase05-director-studio | 48832447510 | success |
+| phase03-cr002-linux | 48832456948 | success |
+| phase04-agent-ui | 48832464129 | **NO VERDICT**: hosted runner lost communication during Build (infrastructure) |
+| phase04-win-agent-e2e / qa-phase04-agent-backend / phase04-m1-r01 | 48832470495 / 48832476962 / 48832483207 | success |
+| phase03-w03a-calendar / phase03-w01-content / phase03-w05-brand | 48832488969 / 48832494085 / 48832423498 | success |
+
+### Open blockers (not waived)
+- SS-INT-1 (Subtitle-owned): ss_studio_ui U185b save returned BBF_E_NOT_FOUND `ss.reason.template_missing`; U186/U187
+  follow from the unsaved edit. The same suite passed 264/0 on 538d4db2 (identical source; 3933bb15 changes only a
+  workflow trigger), 6d2383c9 and 0b5ca339. `pin_verify_now` maps every template-pack lease failure from `catalog_job`
+  to NOT_FOUND, so a transient lease failure under sanitizers is reported as a missing template. Intermittent; needs the
+  Subtitle owner's disposition. Not patched here.
+- phase04-agent-ui: no verdict (runner lost). Needs an authorized re-run of the failed job on 3933bb15.
+- Status: **NOT READY-FOR-MEDIA-SUBTITLE-PROMOTION**. H-ASR, MS-C1 and presentation acceptance remain closed.
+
+## PH06-MS-INT03 final closure (2026-12-12)
+
+**Verdict: READY-FOR-MEDIA-SUBTITLE-PROMOTION** on executable `d91312a23166fcd79ba3d39e8914ba4cd02b4c6b` (branch
+`ph06-ms-int02-media-subtitle`, Draft PR #125, base `phase03/integration` `3c5b00eab3b6940042c1a04f34f2ec0f534a8bbb`).
+
+### Commits over the INT02 candidate 3933bb15 (records 6ba1c599)
+| Commit | Content |
+|---|---|
+| `f4cfc9c9` | SS-INT-1 discriminating regression U185c (test only) |
+| `19164bb4` | SS-INT-1 fix (`src/ui/bb_subtitle.c`) + i18n `ss.reason.packages_busy` (en, fa) |
+| `d91312a2` | #127 `65a7bc2b` self-test crash fix adopted verbatim (`src/ui/bb_shell.c` st_shot hunk, identical diff) |
+
+No contract, schema, pin, package identity, engine, or Media/Director/Agent source changed.
+
+### SS-INT-1 disposition: PRODUCT DEFECT, CORRECTED (not infrastructure)
+- Path: `bb_ss_save` -> `pin_verify_now` -> `catalog_job` -> `bbf_pkg_lease_asset` -> `pkg_owner_enter_bounded`. On the main
+  thread `enter_mode` waits 0 ms (N-12 rule: the main thread never waits) and returns `BBF_E_BUSY` when another thread owns
+  the package manager. `pin_verify_now` mapped every non-VERIFY failure to `BBF_E_NOT_FOUND`, so `bb_ss_save` refused with
+  `ss.reason.template_missing` and set the pin state to NOT_FOUND although the template was installed and unchanged.
+- Trigger in U185b: `bb_ss_select(4)` queues a preview; the save ran 4 frames later without settling, so on a slow
+  (sanitizer, queued) runner the preview still held the package manager. Same source passed when the preview had finished
+  (538d4db2 run 48826616821); failed on 3933bb15 (48832753661) and on #127 d7ffd5a6 (48839103712).
+- Lease lifetime checked: `bbf_pkg_lease_release` / `lease_inventory_json` / `lease_file` take no owner; catalog_job releases
+  its lease on every path. No leak or use-after-free (ASan/LSan clean).
+- Fix: `BBF_E_BUSY` is propagated; save refuses with `BBF_E_BUSY`, reason `ss.reason.packages_busy`, nothing written, pin
+  state and edits kept; the package manager's own message is recorded in place of a stale one. U185b now settles before saving.
+- Discriminating control U185c: a second thread owns the package manager (package-private owner calls, test fixture only)
+  during the save. Before the fix (probe branch `ph06-ms-int03-ssint1-probe` = f4cfc9c9, run 48948291569): FAIL on Linux
+  sanitizers and Windows, `BBF_E_NOT_FOUND ss.reason.template_missing pin 1->2`. After the fix (d91312a2, run 48948421689):
+  PASS `BBF_E_BUSY ss.reason.packages_busy pin 1->1 dirty 1 footprint 1`; Linux sanitizers exit 0 pass 221 fail 0, asan/ubsan/lsan 0;
+  Windows 222/0; U185b, U186, U187, U187b PASS.
+
+### Agent UI
+- 48832464129 (3933bb15) re-run attempt 2: success (runner loss was infrastructure; verdict now recorded).
+- 48948436654 on final d91312a2: success.
+
+### Gates on the final executable d91312a2 (17/17 success)
+| Gate | Run |
+|---|---|
+| phase06-ma-i01 (MA-06 D1 on committed tree: ma_ss_handoff 32/0, H06c POSITIVE; ctest 168/169/165/169 for Media, default, Subtitle, Media+Subtitle; 83 screenshots) | 48948421665 |
+| phase06-subtitle-studio (kit, Linux sanitizers, Windows) | 48948421689 |
+| phase03-w05-brand | 48948421711 |
+| phase03-build | 48948426740 |
+| phase03-e2e | 48948426732 |
+| phase03-win-e2e | 48948426856 |
+| contracts-v1 | 48948426742 |
+| server-ci | 48948426865 |
+| qa-phase03-backend-validation | 48948426844 |
+| phase05-director-studio | 48948432152 |
+| phase03-cr002-linux | 48948434356 |
+| phase04-agent-ui | 48948436654 |
+| phase04-win-agent-e2e | 48948438886 |
+| qa-phase04-agent-backend-validation | 48948441132 |
+| phase04-m1-r01 | 48948443401 |
+| phase03-w03a-calendar | 48948445826 |
+| phase03-w01-content | 48948448071 |
+
+### Preserved
+MS-C1, MS-O1 (4-configuration router test), H-ASR (ASR-TIMING-QUALITY-RESOLVED, 40 ms emission limitation), MA-06 D1.
+Pins and packages unchanged: runtime.ffmpeg-min 8.1.4-bb.4, module.media 1.1.1, module.asr 1.1.0, model 1.5.0, bb.subtitle
+1.1.0 kit, bb.director 0.8.2 / packs 1.0.1, Native 1.6.0. Still gated: long-transcript editing, production activation.
+No baseline advance, merge, signing, or release. #127's navigation feature not imported.

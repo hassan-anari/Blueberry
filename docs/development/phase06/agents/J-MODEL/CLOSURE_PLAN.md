@@ -23,8 +23,12 @@ item; nothing closes on author verification alone. Independent QA records stay s
 - **D2** Physical acceptance on RD-A (8 GB) and RD-B: J3 harness + cold load, peak commit, full-app concurrency,
   installation peak, uninstall, offline — owner-run, reported as found.
 - **D3** Redistribution: model weights (G11, upstream Apache-2.0, training-data rights unverified) and static MSVC runtime.
-- **D4** Production pins: one built `bbss_ort.dll` (e.g. `e9cb84df…b3ca`) + `bb_onnxruntime_mt.dll` `5ce3f3fa…3794`, the
-  runtime package manifest, and the model package manifest re-issued under production trust (new identity), or an
-  authorised `/Brepro` deterministic rebuild as a new identity.
+- **D4** **PINNED (owner, PH06-SEM-INT06, 2026-12-12; engineering identity only)**: plugin `bbss_ort.dll`
+  `2b90e559…1b00`, runtime `bb_onnxruntime_mt.dll` `67beeb1e…1b11e` (`/Brepro` rebuild, new identity, PR #131),
+  `runtime.semantic-ort` 1.32.0-bb.2 manifest `83129ba3…630d` (TEST trust; PH06-SEM-INT07 corrected identity of the same
+  DLLs, draft 479658993; 1.32.0-bb.1 `da8b6079…` superseded, not PM-installable), model content pin `189cd1a5…f3e6c2`
+  unchanged (`D4_PIN_DECISION.md`, `bbsem_pins.h`). The historical example identities (`e9cb84df…b3ca`,
+  `5ce3f3fa…3794`) are unrecoverable and never substituted. Still OPEN under D4/D6: the production-signed runtime
+  manifest and the production model package (new identities).
 - **D5** Human Persian quality acceptance (#58).
 - **D6** Signing, production trust, activation, public capability (none authorised).

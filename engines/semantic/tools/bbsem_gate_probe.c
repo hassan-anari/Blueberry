@@ -20,6 +20,6 @@ int main(int argc, char **argv) {
            r ? bbsem_result_provenance(r)->fallback_reason : "-");
     rr = (rc == BBSEM_E_UNAVAILABLE && rr == BBSEM_OK && r && !strcmp(bbsem_result_provenance(r)->provider_id, "rules")) ? 0 : 1;
     bbsem_result_release(r); bbsem_input_release(in); bbsem_ctx_destroy(c);
-    printf("%s product build refuses executable runtime plugins (D4 open) and keeps Rules\n", rr ? "FAIL" : "PASS");
+    printf("%s product build refuses executable runtime plugins (engineering only, incl. the D4-pinned static runtime) and keeps Rules\n", rr ? "FAIL" : "PASS");
     return rr;
 }

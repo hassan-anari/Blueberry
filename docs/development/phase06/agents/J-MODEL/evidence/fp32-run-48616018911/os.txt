@@ -1,0 +1,6 @@
+Microsoft Windows NT 10.0.26100.0
+
+TotalPhysicalMemory       : 17174360064
+NumberOfLogicalProcessors : 4
+
+

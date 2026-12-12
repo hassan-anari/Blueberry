@@ -7,7 +7,6 @@
  * exact-revision ack, per-entity head-of-line blocking, scope on every statement. */
 #include "bb_stg_internal.h"
 #include "bb_stg_sync_internal.h"
-#include "bb_stg_anl.h"
 #include "bb_stg_emit.h"   /* BB-SYNC-I01 canonical emission boundary */
 #include <string.h>
 
@@ -152,7 +151,6 @@ int bbf_outbox_claim(bbf_store *s, const bbf_scope *sc, int64_t now_ms, bbf_outb
     int rc, found = 0;
     if (!out || out->abi != 1 || out->size < sizeof(bbf_outbox_op)) return bbf_err(err, BBF_E_ARG, "storage", "invalid bbf_outbox_op");
     rc = bb_stg_check_scope(s, sc, err);
-    if (!rc && s->schema >= BB_STG_SCHEMA_SYNC) rc = bb_stg_anl_emission_check(s, "push", err);   /* PH08-ANL-I02 F01 */
     if (rc) return rc;
     if (s->schema < 2) return bbf_err(err, BBF_E_STATE, "storage", "outbox requires schema 2");
     rc = bb_stg_wbegin(s, err);

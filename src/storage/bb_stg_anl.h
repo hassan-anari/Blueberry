@@ -1,32 +1,20 @@
-/* C-STORAGE PRIVATE: Analytics module classification and write policy (PH08-ANL-I02; proposals ANL-CR-01/02, NOT
- * admitted). Not a public header: not under include/bbf, no BBF_API, no contract version, no new DocumentKind.
+/* C-STORAGE PRIVATE: Analytics write policy (PH08-ANL-I02; proposals ANL-CR-01/02, NOT admitted). Not a public header:
+ * not under include/bbf, no BBF_API, no contract version, no new DocumentKind.
  *
- * MODULE CLASSIFICATION (reason "local_only", the reason ADMISSION04 reserves for #120/#123 in the one storage emission
- * filter owned by storage). A `document` is ANALYTICS-LOCAL-ONLY when ANY stored revision of it, or the data being
- * written, carries data.schema == BB_STG_ANL_RECORD_SCHEMA (a performance record) or BB_STG_ANL_FINDINGS_SCHEMA (an
- * unadmitted findings interchange; the product never stores one, the class exists so that none can ever be emitted).
- * The classification is stable: a document never changes into or out of these schemas (refused below), so a stored
- * history decides it for every revision, live or deleted.
+ * EMISSION (PH08-ANL-INT01). What may leave the device is decided by the canonical storage emission boundary
+ * (bb_stg_emit.h, BB-SYNC-I01) alone. Analytics registers two schema-classified local-only classes in
+ * BB_STG_EMIT_CLASSES (bb_stg_emit_classes.c): "performance_record" (BB_STG_ANL_RECORD_SCHEMA) and "analytics_findings"
+ * (BB_STG_ANL_FINDINGS_SCHEMA). The boundary never queues them at link, refuses them at enqueue, and HOLDS (durable,
+ * counted, never sent, never rewritten) any op of them an older build queued, plus every op that structurally depends
+ * on one. This module has no emission predicate, no checkpoint and no outbox filter of its own; the I02 interim
+ * checkpoint (link/resume/push/claim refusals) was removed on adoption.
  *
- * This module adds NO outbox filter and changes NO claim/push/link SELECT. Until the shared emission filter exists
- * (ADMISSION04 "one storage emission filter with reasons local_only and version_gated; owner: storage"), the
- * classification is enforced FAIL-CLOSED at the canonical storage emission points through ONE checkpoint,
- * bb_stg_anl_emission_check():
- *   - write  (bb_stg_policy_write -> bb_stg_anl_policy_write): a local write of a classified document is refused
- *            unless the workspace link_state is exactly 'local' (never linked): BBF_E_UNSUPPORTED "local_only". Nothing
- *            is written and no op is queued. Origins "remote"/"adopt" never reach the policy (they are not emissions).
- *   - link   (bb_sync_link, inside its write transaction, before any op is queued): refused BBF_E_STATE "local_only"
- *            while the workspace holds a live classified document (the link stays local; nothing queued). Deleted
- *            classified documents are never queued by link (baseline: tombstones of never-synchronised entities are
- *            not queued), so they do not block it.
- *   - resume (bb_sync_resume) and push generation (bb_sync_push_begin, bbf_outbox_claim): refused BBF_E_STATE
- *            "local_only" while any non-succeeded op of a classified document exists (only a pre-I02 build or a
- *            foreign writer could have queued one). The op is kept, visible and never discarded or rewritten.
- * Every check runs in SQL over the stored state, so it holds across restart, reconnect, logout/login and every handle.
+ * SCHEMA IMMUTABILITY keeps the classification stable (CONSUMER_ADOPTION.md rule 2): a document never changes into or
+ * out of either schema ("analytics_schema_immutable").
  *
- * CONSUMPTION. When the storage-owned emission filter lands, BB_STG_ANL_LOCAL_ONLY_SQL is registered as its
- * `local_only` member and the link/resume/push refusals above are replaced by the filter's holding (records stay in
- * the workspace, the link proceeds). The exact adoption delta is docs/development/phase08/anl-i02/EMISSION_ADOPTION.md.
+ * LINKED WRITES. A local write of a classified document is refused unless the workspace link_state is exactly 'local'
+ * (never linked): BBF_E_UNSUPPORTED "local_only" with the product's own wording, before the boundary's enqueue backstop.
+ * Records written while local stay readable after linking; they are not added or edited while linked.
  *
  * WRITE POLICY of a performance record (BB_STG_ANL_RECORD_SCHEMA), applied by storage to every local writer
  * (bbf_entity_create/update, autosave commit, restore, undo, conflict resolution):
@@ -52,26 +40,11 @@
 #define BB_STG_ANL_REASON "local_only"
 #define BB_STG_ANL_METRIC_MAX 1000000000000LL
 
-/* the module classification as an SQL predicate over (kind K, id I); usable in any statement of the workspace db */
-#define BB_STG_ANL_LOCAL_ONLY_SQL(K, I) \
-    "(" K "='document' AND EXISTS (SELECT 1 FROM entity_revision anl_r WHERE anl_r.kind='document' AND anl_r.id=" I \
-    " AND anl_r.data IS NOT NULL AND json_valid(anl_r.data) AND json_extract(anl_r.data,'$.schema') IN ('" \
-    BB_STG_ANL_RECORD_SCHEMA "','" BB_STG_ANL_FINDINGS_SCHEMA "')))"
-
 struct bb_stg_head;
-
-/* 1 when (kind, id) is classified by its stored history, or (document) data_json carries a classified schema */
-int bb_stg_anl_local_only(bbf_store *s, const char *kind, const char *id, const char *data_json);
-
-/* the single emission checkpoint (see above). point: "link" | "resume" | "push". BBF_OK, BBF_E_STATE "local_only: ...",
- * or BBF_E_DB when the check cannot run (fail closed). */
-int bb_stg_anl_emission_check(bbf_store *s, const char *point, bbf_error *err);
 
 /* the write side, called by bb_stg_policy_write inside the writer's transaction. *handled = 1 when the entity is
  * classified (the caller then skips the deliverable rule for children). BBF_OK or a refusal (nothing written). */
 int bb_stg_anl_policy_write(bbf_store *s, const bbf_scope *sc, const char *kind, const char *id, const char *op,
                             const struct bb_stg_head *h, const char *data_json, int *handled, bbf_error *err);
 
-/* diagnostics/tests: [{"id","schema","content_id","deleted":bool,"held_ops":N}, ...] classified documents of the scope */
-char *bb_stg_anl_local_only_json(bbf_store *s, const bbf_scope *sc, bbf_error *err);
 #endif

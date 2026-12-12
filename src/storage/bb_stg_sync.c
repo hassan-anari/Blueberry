@@ -4,7 +4,6 @@
  * purge. No network activity: the transport (A) sends the bodies built here and hands back result items / pages.
  * New for Phase 03. */
 #include "bb_stg_sync_internal.h"
-#include "bb_stg_anl.h"
 #include "bb_stg_policy.h"
 #include "bb_stg_emit.h"    /* BB-SYNC-I01 canonical emission boundary */
 #include <stdlib.h>
@@ -247,9 +246,6 @@ int bb_sync_link(bbf_store *s, const char *account_id, const char *tenant_id, co
                                              " updated_ms=? WHERE workspace_id=?", "sssIIs", account_id, tenant_id, device_id, bbf_unix_ms(), bbf_unix_ms(), s->id));
     if (rc) rc = bb_stg_map(s->db, rc, err, "link");
     if (!rc) rc = bb_stg_authority_on_link(s, err);   /* PH03-W02-I02 P-01 (bb_stg_policy.c) */
-    /* PH08-ANL-I02 F01: local-only performance records are never queued; until the storage emission filter exists the
-     * link is refused as a whole (it stays local, nothing queued) while one is live (bb_stg_anl.h checkpoint) */
-    if (!rc) rc = bb_stg_anl_emission_check(s, "link", err);
     /* queue every never-acknowledged live entity: workspace, brands, profiles, then the rest by creation */
     if (!rc) st = bb_stg_prep(s->db, "SELECT kind, id, brand_id, rev, sha256 FROM entity_head WHERE workspace_id=? AND synced_rev IS NULL AND deleted_ms IS NULL"
                                      " AND NOT EXISTS (SELECT 1 FROM temp.bb_emit_lo l WHERE l.kind=entity_head.kind AND l.id=entity_head.id)"   /* BB-SYNC-I01 */
@@ -316,7 +312,6 @@ int bb_sync_account_check(bbf_store *s, const char *account_id, bbf_error *err) 
 int bb_sync_resume(bbf_store *s, const char *account_id, bbf_error *err) {
     int rc;
     if ((rc = bb_sync_account_check(s, account_id, err))) return rc;
-    if ((rc = bb_stg_anl_emission_check(s, "resume", err))) return rc;   /* PH08-ANL-I02 F01 */
     rc = bb_stg_wbegin(s, err);
     if (rc) return rc;
     rc = bb_stg_step_done(bb_stg_prep(s->db, "UPDATE sync_state SET link_state='linked', paused_reason=NULL, updated_ms=? WHERE workspace_id=?"
@@ -366,7 +361,6 @@ char *bb_sync_push_begin(bbf_store *s, const bbf_scope *sc, int64_t now_ms, int 
     if (max_ops < 1 || max_ops > 500) { bbf_err(err, BBF_E_ARG, "storage", "max_ops must be 1..500 (sync.push_max_ops ceiling)"); return NULL; }
     load_meta(s, &m);
     if (strcmp(m.link, "linked")) { bbf_err(err, BBF_E_STATE, "storage", "workspace is %s: nothing is pushed", m.link[0] ? m.link : "local"); return NULL; }
-    if (bb_stg_anl_emission_check(s, "push", err)) return NULL;   /* PH08-ANL-I02 F01: fail closed, nothing claimed */
     if (bb_stg_wbegin(s, err)) return NULL;
     /* BB-SYNC-I01 A-D1: the held set of THIS round, on the capability evidence of THIS session; failure = nothing sent */
     if ((rc = bb_stg_emit_prepare(s, err))) { bb_stg_wend(s, rc, err); return NULL; }

@@ -155,31 +155,26 @@ int main(void) {
         CHECK_EQ_INT(rec(g_wa, &g_sa, c5, "2026-11-10", "2026-11-17", "2026-11-18", NULL, m5), BBF_OK);
     }
 
-    /* ---- workspace B: linked (ANL-CR-01 not admitted). PH08-ANL-I02 F01: a workspace that holds a live performance record
-     * is never linked (storage refuses the link, local_only), so B links with its content only and ANL-02 shows the
-     * read-only reason with no record (records are never written there) */
+    /* ---- workspace B: linked WITH a local observation (PH08-ANL-INT01: the canonical emission boundary keeps the
+     * performance_record class on the device, so the link proceeds and nothing of the record is queued). ANL-02 shows
+     * the record read-only with the linked explanation (QA01 F08). */
     CHECK_EQ_INT(item(g_wb, &g_sb, "Shared brand teaser", "reel", lk), BBF_OK);
     {
         static const long long ml[6] = { 1200, 1500, 80, 4, 6, 12 };
-        bbf_error le;
-        memset(&le, 0, sizeof le);
         CHECK_EQ_INT(rec(g_wb, &g_sb, lk, "2026-12-01", "2026-12-05", "2026-12-06", "2026-12-01", ml), BBF_OK);
-        CHECK_EQ_INT(bbf_sync_link(g_wb, "0a0a0a0a-0000-4000-8000-0000000000a1", "0b0b0b0b-0000-4000-8000-0000000000b1",
-                                   "0d0d0d0d-0000-4000-8000-0000000000d1", &le), BBF_E_STATE);   /* refused: local_only */
-        CHECK(strstr(le.message, "local_only") != NULL);
-        {   /* the user removes the local record, then links */
-            char *j = bbf_entity_list_json(g_wb, &g_sb, "document", 0, &le), op[37];
-            cJSON *arr = j ? cJSON_Parse(j) : NULL, *e0 = cJSON_GetArrayItem(arr, 0);
-            const cJSON *id = cJSON_GetObjectItem(e0, "id"), *rv = cJSON_GetObjectItem(e0, "rev"), *sh = cJSON_GetObjectItem(e0, "sha256");
-            CHECK(cJSON_IsString(id) && cJSON_IsNumber(rv) && cJSON_IsString(sh));
-            if (cJSON_IsString(id) && cJSON_IsNumber(rv) && cJSON_IsString(sh))
-                CHECK_EQ_INT(bbf_entity_delete(g_wb, &g_sb, "document", id->valuestring, (int64_t)rv->valuedouble, sh->valuestring, op, &le), BBF_OK);
-            cJSON_Delete(arr);
-            bbf_free(j);
-        }
     }
     CHECK_EQ_INT(bbf_sync_link(g_wb, "0a0a0a0a-0000-4000-8000-0000000000a1", "0b0b0b0b-0000-4000-8000-0000000000b1",
                                "0d0d0d0d-0000-4000-8000-0000000000d1", &e), BBF_OK);
+    {   /* the record stays live and local; nothing of it was queued */
+        char *j = bbf_entity_list_json(g_wb, &g_sb, "document", 0, &e), *o = bbf_outbox_list_json(g_wb, &g_sb, &e);
+        cJSON *arr = j ? cJSON_Parse(j) : NULL, *e0 = cJSON_GetArrayItem(arr, 0);
+        const cJSON *id = cJSON_GetObjectItem(e0, "id");
+        CHECK(cJSON_GetArraySize(arr) == 1 && cJSON_IsString(id));
+        CHECK(o && cJSON_IsString(id) && !strstr(o, id->valuestring));
+        cJSON_Delete(arr);
+        bbf_free(j);
+        bbf_free(o);
+    }
     CHECK_EQ_INT(bb_store_set_authority(g_wb, "admin", 1, "0a0a0a0a-0000-4000-8000-0000000000a1", 0, &e), BBF_OK);
     g_ctx.workspace = g_wa;
     g_ctx.scope = g_sa;
@@ -236,6 +231,58 @@ int main(void) {
         CHECK_EQ_INT(rc, BBF_OK);
         bb_shell_destroy(sh);
         bb_shell_selftest_shots(NULL, 0);
+    }
+    /* QA01 F08: the real UIA client's IsEnabled / ValuePattern.IsReadOnly as answered (linked vs local contrast) */
+    {
+        char path[700];
+        int k;
+        static const char *const tsvs[2] = { "uia_ANL-02_linked-readonly_en-dark.tsv", "uia_ANL-02_content-insights_en-dark.tsv" };
+        FILE *ev;
+        sfmt(path, sizeof path, "%s/anl_f08_uia.txt", BB_UI_WINDOW_EVIDENCE);
+        ev = fopen(path, "wb");
+        if (ev) fprintf(ev, "PH08-ANL-INT01 QA01 F08: UIA values read by the in-process client (columns: control_type enabled read_only name)\n");
+        for (k = 0; k < 2; k++) {
+            FILE *f;
+            char line[1400];
+            int new_seen = 0, new_enabled = -1, save_enabled = -1, edits = 0, ro_banner = 0, local_only = 0;
+            sfmt(path, sizeof path, "%s/%s", BB_UI_WINDOW_EVIDENCE, tsvs[k]);
+            f = fopen(path, "rb");
+            CHECK(f != NULL);
+            if (ev) fprintf(ev, "# %s\n", tsvs[k]);
+            while (f && fgets(line, sizeof line, f)) {
+                char *col[12];
+                int n = 0;
+                char *c = line, *nl = strchr(line, '\n');
+                if (nl) *nl = 0;
+                if (line[0] == '#') continue;
+                while (n < 11 && c) { col[n++] = c; c = strchr(c, '\t'); if (c) *c++ = 0; }
+                if (n < 11) continue;
+                if (strstr(col[10], "Local only") || strstr(col[10], "not synced")) local_only = 1;
+                if (!strcmp(col[10], "Read only")) ro_banner = 1;
+                if (!strcmp(col[10], "New observation") && atoi(col[2]) == 50000) { new_seen = 1; new_enabled = atoi(col[8]); }
+                if (!strncmp(col[10], "Save", 4) && atoi(col[2]) == 50000) save_enabled = atoi(col[8]);
+                if (atoi(col[2]) == 50004 || atoi(col[2]) == 50002 || !strcmp(col[10], "New observation") || !strncmp(col[10], "Save", 4) || !strcmp(col[10], "Read only")) {
+                    if (atoi(col[2]) == 50004) edits++;
+                    if (ev) fprintf(ev, "%s\t%s\t%s\t%s\n", col[2], col[8], col[9], col[10]);
+                }
+            }
+            if (f) fclose(f);
+            if (ev) fprintf(ev, "summary new_observation_enabled=%d save_enabled=%d edits=%d read_only_status=%d local_only_text=%d\n", new_enabled,
+                            save_enabled, edits, ro_banner, local_only);
+            printf("anl f08 uia %s: new_observation_enabled=%d save_enabled=%d edits=%d read_only_status=%d local_only_text=%d\n", tsvs[k],
+                   new_enabled, save_enabled, edits, ro_banner, local_only);
+            CHECK(new_seen);
+            if (k == 0) {   /* linked: the action is disabled, the reason is exposed, no "Local only" text anywhere */
+                CHECK_EQ_INT(new_enabled, 0);
+                CHECK_EQ_INT(save_enabled, 0);
+                CHECK(ro_banner);
+                CHECK(!local_only);
+            } else {        /* local: the same action is enabled */
+                CHECK_EQ_INT(new_enabled, 1);
+                CHECK(!ro_banner);
+            }
+        }
+        if (ev) fclose(ev);
     }
     /* the window changed no stage and wrote nothing */
     {

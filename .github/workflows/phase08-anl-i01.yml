@@ -15,6 +15,10 @@ name: phase08-anl-i01
 # checkpoint at link / reconnect / push / claim / write, provenance + identity + metrics policy, validation fixtures), the
 # metric-correctness suite (test_anl_metrics AM-01..AM-08), the storage sync/outbox/stage neighbours, a Linux
 # ASan+UBSan job on the same focused suites, and the ANL-CR-01/02 schema fixtures (JSON Schema 2020-12).
+# PH08-ANL-INT01 adds: the canonical storage emission boundary suite (test_storage_emit, BB-SYNC-I01 checkpoint d57530f8)
+# beside the Analytics suites, AS-01/AS-03/AS-04 rewritten for the boundary (link with records, held ops), the negative
+# control INT01_NEGCTL.patch (Analytics registration removed: test_storage_anl must FAIL) under sanitizers, and the
+# QA01 F08 UIA evidence (IsEnabled / ValuePattern.IsReadOnly columns, anl_f08_uia.txt).
 on:
   workflow_dispatch:
   push:
@@ -27,6 +31,7 @@ on:
       - "docs/development/phase08/anl-i02/schemas/**"
       - "docs/development/phase08/anl-i02/examples/**"
       - "docs/development/phase08/anl-i02/validate_examples.py"
+      - "docs/development/phase08/anl-int01/evidence/linux-local/INT01_NEGCTL.patch"
       - "assets/i18n/**"
       - "CMakeLists.txt"
       - "cmake/**"
@@ -106,22 +111,24 @@ jobs:
       - name: ANL suites (I01 analytics + window, I02 storage boundary + metrics, storage sync/outbox/stage, content, router, i18n)
         run: |
           set +e
-          ctest --test-dir build --output-on-failure -V -R "^(test_ui_analytics|test_ui_analytics_window|test_anl_metrics|test_storage_anl|test_storage_sync|test_storage_outbox|test_storage_stage|test_ui_content|test_ui_content_bounds|test_ui_router|test_ui_i18n)$" \
+          ctest --test-dir build --output-on-failure -V -R "^(test_ui_analytics|test_ui_analytics_window|test_anl_metrics|test_storage_anl|test_storage_emit|test_storage_sync|test_storage_outbox|test_storage_stage|test_ui_content|test_ui_content_bounds|test_ui_router|test_ui_i18n)$" \
             --output-junit "$PWD/evidence/ctest-anl-junit.xml" 2>&1 | tee evidence/ctest-anl.log
           rc=${PIPESTATUS[0]}
           set -e
-          grep -E "PASS test_|FAIL test_|ui selftest|ui_analytics|ANL-T[0-9]+|AS-0[0-9]|AM-0[0-9]|tests passed" evidence/ctest-anl.log | sed 's/^[0-9]*: //' | tee evidence/anl_summary.txt
+          grep -E "PASS test_|FAIL test_|ui selftest|ui_analytics|anl f08 uia|ANL-T[0-9]+|AS-0[0-9]|AM-0[0-9]|EVIDENCE (AS|EM)-|tests passed" evidence/ctest-anl.log | sed 's/^[0-9]*: //' | tee evidence/anl_summary.txt
           n=$(grep -c '<testcase' evidence/ctest-anl-junit.xml || true); echo "anl_testcases=$n" | tee -a evidence/anl_summary.txt
-          test "$n" = 11 || { echo "::error::expected 11 ANL suites, got $n"; exit 1; }
+          test "$n" = 12 || { echo "::error::expected 12 ANL suites, got $n"; exit 1; }
           np=$(ls evidence/ui-window-anl/*.png 2>/dev/null | wc -l); echo "ui_window_anl_png=$np" | tee -a evidence/anl_summary.txt
           nu=$(ls evidence/ui-window-anl/uia_*.tsv 2>/dev/null | wc -l); echo "ui_window_anl_uia=$nu" | tee -a evidence/anl_summary.txt
           nh=$(ls evidence/ui/ANL_*.png 2>/dev/null | wc -l); echo "ui_headless_anl_png=$nh" | tee -a evidence/anl_summary.txt
           for m in "ANL-T01 done" "ANL-T02 done" "ANL-T03 done" "ANL-T04 done" "ANL-T05 done" "ANL-T06 done" "ANL-T07 done" "ANL-T08 done" "ANL-T09 done" "ANL-T10 done" "ANL-T11 done" \
                    "AS-01 done" "AS-02 done" "AS-03 done" "AS-04 done" "AS-05 done" "AS-06 done" "AS-07 done" "AS-08 done" "AS-09 done" \
-                   "AM-01 done" "AM-02 done" "AM-03 done" "AM-04 done" "AM-05 done" "AM-06 done" "AM-07 done" "AM-08 done"; do
+                   "AM-01 done" "AM-02 done" "AM-03 done" "AM-04 done" "AM-05 done" "AM-06 done" "AM-07 done" "AM-08 done" \
+                   "PASS test_storage_emit" "anl f08 uia uia_ANL-02_linked-readonly_en-dark.tsv: new_observation_enabled=0"; do
             grep -q "$m" evidence/ctest-anl.log || { echo "::error::marker '$m' missing"; rc=1; }
           done
           test "$np" -ge 19 || { echo "::error::expected >= 19 window captures, got $np"; rc=1; }
+          test -f evidence/ui-window-anl/anl_f08_uia.txt || { echo "::error::anl_f08_uia.txt missing"; rc=1; }
           test "$nh" -ge 24 || { echo "::error::expected >= 24 headless captures, got $nh"; rc=1; }
           exit $rc
       - name: Smoke + native self-test (shipped shell, no workspace)
@@ -200,22 +207,38 @@ jobs:
             -DBB_DEPS_DIR="$PWD/deps-cache" -DBB_SOURCE_SHA=$GITHUB_SHA \
             -DCMAKE_C_FLAGS="-fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer" \
             -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined" 2>&1 | tee evidence/configure.log
-          cmake --build build -j4 --target test_storage_anl test_anl_metrics test_ui_analytics test_storage_sync test_storage_outbox test_storage_stage test_ui_router test_ui_i18n 2>&1 | tee evidence/build.log
+          cmake --build build -j4 --target test_storage_anl test_storage_emit test_anl_metrics test_ui_analytics test_storage_sync test_storage_outbox test_storage_stage test_ui_router test_ui_i18n 2>&1 | tee evidence/build.log
       - name: Focused suites under sanitizers
         env:
           ASAN_OPTIONS: detect_leaks=1:abort_on_error=1:strict_string_checks=1
           UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
         run: |
           set +e
-          ctest --test-dir build --output-on-failure -V -R "^(test_storage_anl|test_anl_metrics|test_ui_analytics|test_storage_sync|test_storage_outbox|test_storage_stage|test_ui_router|test_ui_i18n)$" \
+          ctest --test-dir build --output-on-failure -V -R "^(test_storage_anl|test_storage_emit|test_anl_metrics|test_ui_analytics|test_storage_sync|test_storage_outbox|test_storage_stage|test_ui_router|test_ui_i18n)$" \
             --output-junit "$PWD/evidence/ctest-san-junit.xml" 2>&1 | tee evidence/ctest-san.log
           rc=${PIPESTATUS[0]}
           set -e
           n=$(grep -c '<testcase' evidence/ctest-san-junit.xml || true); echo "san_testcases=$n" | tee evidence/san_summary.txt
           grep -E "PASS test_|FAIL test_|tests passed|ERROR: AddressSanitizer|runtime error" evidence/ctest-san.log | sed 's/^[0-9]*: //' | tee -a evidence/san_summary.txt
           if grep -qE "ERROR: AddressSanitizer|runtime error:|LeakSanitizer" evidence/ctest-san.log; then echo "::error::sanitizer report"; rc=1; fi
-          test "$n" = 8 || { echo "::error::expected 8 suites, got $n"; rc=1; }
+          test "$n" = 9 || { echo "::error::expected 9 suites, got $n"; rc=1; }
           exit $rc
+      - name: Negative control (INT01_NEGCTL.patch removes the Analytics registration; test_storage_anl must fail)
+        run: |
+          set -o pipefail
+          git apply docs/development/phase08/anl-int01/evidence/linux-local/INT01_NEGCTL.patch
+          cmake --build build -j4 --target test_storage_anl 2>&1 | tail -3
+          set +e
+          ./build/tests/storage/test_storage_anl > evidence/negctl-test_storage_anl.log 2>&1
+          nrc=$?
+          set -e
+          git apply -R docs/development/phase08/anl-int01/evidence/linux-local/INT01_NEGCTL.patch
+          tail -1 evidence/negctl-test_storage_anl.log | tee evidence/negctl_summary.txt
+          echo "negctl_rc=$nrc" | tee -a evidence/negctl_summary.txt
+          test "$nrc" != 0 || { echo "::error::negative control passed: the registration is not what AS-01/AS-04 prove"; exit 1; }
+          grep -qE "^FAIL test_storage_anl: [0-9]+ passed, [1-9][0-9]* failed" evidence/negctl-test_storage_anl.log
+          cmake --build build -j4 --target test_storage_anl 2>&1 | tail -1
+          ./build/tests/storage/test_storage_anl | tail -1 | tee -a evidence/negctl_summary.txt
       - name: Evidence hashes
         if: always()
         run: cd evidence && find . -type f ! -name SHA256SUMS.txt -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS.txt

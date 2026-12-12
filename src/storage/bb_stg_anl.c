@@ -1,4 +1,5 @@
-/* C-STORAGE PRIVATE Analytics classification, emission checkpoint and write policy (PH08-ANL-I02). See bb_stg_anl.h. */
+/* C-STORAGE PRIVATE Analytics record write policy (PH08-ANL-I02; emission adopted from the canonical boundary in
+ * PH08-ANL-INT01). See bb_stg_anl.h. */
 #include "bb_stg_internal.h"
 #include "bb_stg_sync_internal.h"
 #include "bb_stg_json.h"
@@ -24,49 +25,6 @@ static void stored_schema(bbf_store *s, const char *id, char out[64]) {
     out[0] = 0;
     if (v) bbf_strlcpy(out, v, 64);
     bbf_free(v);
-}
-
-int bb_stg_anl_local_only(bbf_store *s, const char *kind, const char *id, const char *data_json) {
-    char st[64];
-    char *sc;
-    int yes;
-    if (!s || !kind || strcmp(kind, "document") || s->schema < BB_STG_SCHEMA_SYNC) return 0;
-    sc = schema_of(s, data_json);
-    yes = classified_schema(sc);
-    bbf_free(sc);
-    if (yes) return 1;
-    if (!id) return 0;
-    stored_schema(s, id, st);
-    return st[0] != 0;
-}
-
-/* ------------------------------------------------------------------ the emission checkpoint */
-static int count_q(bbf_store *s, const char *sql, int64_t *n) {
-    sqlite3_stmt *st = bb_stg_prep(s->db, sql, "s", s->id);
-    int rc = st ? sqlite3_step(st) : SQLITE_ERROR;
-    *n = rc == SQLITE_ROW ? sqlite3_column_int64(st, 0) : -1;
-    sqlite3_finalize(st);
-    return rc == SQLITE_ROW ? 0 : -1;
-}
-int bb_stg_anl_emission_check(bbf_store *s, const char *point, bbf_error *err) {
-    int64_t held = 0, live = 0;
-    if (!s || s->schema < BB_STG_SCHEMA_SYNC) return BBF_OK;
-    /* an op of a classified document that is not settled (any state but succeeded) */
-    if (count_q(s, "SELECT count(*) FROM pending_operation o WHERE o.workspace_id=?1 AND o.state<>'succeeded' AND "
-                   BB_STG_ANL_LOCAL_ONLY_SQL("o.entity", "o.entity_id"), &held))
-        return refuse(err, BBF_E_DB, BB_STG_ANL_REASON, "the analytics emission check could not run");
-    if (held > 0)
-        return refuse(err, BBF_E_STATE, BB_STG_ANL_REASON,
-                      "the workspace holds queued operations of local-only performance records (ANL-CR-01 not admitted); they are kept and never sent");
-    if (point && !strcmp(point, "link")) {
-        if (count_q(s, "SELECT count(*) FROM entity_head e WHERE e.workspace_id=?1 AND e.deleted_ms IS NULL AND "
-                       BB_STG_ANL_LOCAL_ONLY_SQL("e.kind", "e.id"), &live))
-            return refuse(err, BBF_E_DB, BB_STG_ANL_REASON, "the analytics emission check could not run");
-        if (live > 0)
-            return refuse(err, BBF_E_STATE, BB_STG_ANL_REASON,
-                          "the workspace holds local-only performance records (ANL-CR-01 not admitted); linking waits for the storage emission filter");
-    }
-    return BBF_OK;
 }
 
 /* ------------------------------------------------------------------ the write policy */
@@ -183,21 +141,4 @@ int bb_stg_anl_policy_write(bbf_store *s, const bbf_scope *sc, const char *kind,
     }
     bbf_free(now);
     return rc;
-}
-
-char *bb_stg_anl_local_only_json(bbf_store *s, const bbf_scope *sc, bbf_error *err) {
-    char *out;
-    if (!s) { bbf_err(err, BBF_E_ARG, "storage", "NULL handle"); return NULL; }
-    if (bb_stg_check_scope(s, sc, err)) return NULL;
-    if (s->schema < BB_STG_SCHEMA_SYNC) return bbf_strdup("[]");
-    out = bb_stg_query_json(s->db,
-        "SELECT COALESCE(json_group_array(json_object('id',e.id,"
-        " 'schema',(SELECT json_extract(r.data,'$.schema') FROM entity_revision r WHERE r.kind='document' AND r.id=e.id AND r.data IS NOT NULL ORDER BY r.rev LIMIT 1),"
-        " 'content_id',(SELECT json_extract(r.data,'$.content_id') FROM entity_revision r WHERE r.kind='document' AND r.id=e.id AND r.data IS NOT NULL ORDER BY r.rev LIMIT 1),"
-        " 'deleted',json(CASE WHEN e.deleted_ms IS NULL THEN 'false' ELSE 'true' END),"
-        " 'held_ops',(SELECT count(*) FROM pending_operation p WHERE p.entity=e.kind AND p.entity_id=e.id AND p.state<>'succeeded'))),'[]')"
-        " FROM (SELECT * FROM entity_head e WHERE e.workspace_id=?1 AND e.brand_id=?2 AND " BB_STG_ANL_LOCAL_ONLY_SQL("e.kind", "e.id")
-        " ORDER BY e.created_ms, e.id) e", "ss", sc->workspace_id, sc->brand_id);
-    if (!out) bbf_err(err, BBF_E_DB, "storage", "local-only list");
-    return out;
 }

@@ -1,0 +1,15 @@
+--- a/src/storage/bb_stg_emit_classes.c	2026-12-12 10:52:28.088000000 +0000
++++ b/src/storage/bb_stg_emit_classes.c	2026-12-12 10:52:28.088000000 +0000
+@@ -12,10 +12,9 @@
+  * immutable at write (bb_stg_anl_policy_write "analytics_schema_immutable"), so the classification is stable (rule 2).
+  * ANL-CR-01/02 stay unadmitted proposals; these rows keep both document schemas on the device. */
+ const bb_emit_class BB_STG_EMIT_CLASSES[] = {
+-    { "performance_record", "PH08-ANL", "document", "blueberry.performance_record.v1", NULL, NULL },
+-    { "analytics_findings", "PH08-ANL", "document", "blueberry.analytics_findings.v1", NULL, NULL },
++    { 0, 0, 0, 0, 0, 0 }   /* NEGATIVE CONTROL (INT01_NEGCTL.patch): the Analytics registration removed */
+ };
+-const size_t BB_STG_EMIT_NCLASSES = sizeof BB_STG_EMIT_CLASSES / sizeof BB_STG_EMIT_CLASSES[0];
++const size_t BB_STG_EMIT_NCLASSES = 0;
+ 
+ /* version-gated members. S-W06-1 (domain.v1 1.2.0, x-since 1.2.0): the four PLAN-03 PlanData members. */
+ static const char *const k_plan_s_w06_1[] = { "horizon_kind", "publishing_days", "item_format", "blocked_dates", 0 };

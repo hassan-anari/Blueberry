@@ -34,6 +34,11 @@ static int sfmt(char *out, size_t cap, const char *fmt, ...) {
     va_end(ap);
     return n;
 }
+/* QA01 F08: an empty state never invites an action the workspace refuses (a linked workspace cannot add observations) */
+static const char *empty_key(void) {
+    const char *b = bb_anl_write_block(bb_content_svc());
+    return b && strcmp(b, "anl.ro.no_workspace") ? "anl.compare_empty_ro" : "anl.compare_empty";
+}
 #define ANL_AUTOSAVE_S 1.5
 #define ANL_FIND_MAX 256
 #define ANL_HIST_MAX 32
@@ -459,7 +464,7 @@ static void comparison_panel(bb_shell *sh, anl_view *v) {
         cui_text(ui, line, .size = 12, .color = bb_c(sh, BB_ROLE_TEXT_MUTED));
     }
     if (!v->nent) {
-        cui_text(ui, bb_t(sh, v->nrec ? "anl.compare_empty_range" : "anl.compare_empty"), .size = 13.5f, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY), .width = CUI_FILL);
+        cui_text(ui, bb_t(sh, v->nrec ? "anl.compare_empty_range" : empty_key()), .size = 13.5f, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY), .width = CUI_FILL);
         if (cui_button(ui, bb_t(sh, "anl.to_board"), .variant = CUI_BUTTON_OUTLINE, .size = CUI_SIZE_SM, .icon = CUI_ICON_LAYOUT_DASHBOARD)) {
             bbf_error e;
             bb_router_navigate_id(&sh->st->router, "PLAN-01", NULL, 0, &e);
@@ -944,7 +949,7 @@ static void editor_panel(bb_shell *sh, const bb_content_service *s, anl_view *v,
     char hint[200];
     bb_panel_begin_id(sh, "anl-editor", bb_t(sh, v->mode == ED_NEW ? "anl.editor_new" : "anl.editor_revise"), "notebook-pen");
     if (v->mode == ED_NONE) {
-        cui_text(ui, bb_t(sh, "anl.editor_none"), .size = 13, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY), .width = CUI_FILL);
+        cui_text(ui, bb_t(sh, ro ? "anl.editor_none_ro" : "anl.editor_none"), .size = 13, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY), .width = CUI_FILL);
         bb_panel_end(sh);
         return;
     }
@@ -1156,7 +1161,7 @@ static void picker(bb_shell *sh, anl_view *v) {
         sfmt(nm, sizeof nm, "%s \xC2\xB7 %s", v->cs[i].title, fmt_label(sh, v->cs[i].format));
         bb_a11y(sh, 0, CUI_A11Y_BUTTON, nm, v->cs[i].id, 0u);
     }
-    if (!v->nc) cui_text(ui, bb_t(sh, "anl.compare_empty"), .size = 13, .color = bb_c(sh, BB_ROLE_TEXT_MUTED), .width = CUI_FILL);
+    if (!v->nc) cui_text(ui, bb_t(sh, empty_key()), .size = 13, .color = bb_c(sh, BB_ROLE_TEXT_MUTED), .width = CUI_FILL);
     bb_panel_end(sh);
 }
 

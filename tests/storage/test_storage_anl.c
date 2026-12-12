@@ -1,15 +1,21 @@
 /* PH08-ANL-I02 — C-STORAGE Analytics boundary (bb_stg_anl.h). Real SQLite, isolated roots, no network, no provider.
  * Every metric value is a SYNTHETIC fixture (not Instagram data).
  *
- *  AS-01 link (F01): a live performance record refuses the link as a whole ("local_only"): link_state stays local,
- *        nothing is queued; after the record is deleted the link succeeds and NO op, payload or history row of the
- *        record (nor of a findings document) is ever queued or pushed, while ordinary entities are
+ *  AS-01 link (F01, C-1; canonical boundary bb_stg_emit.h, classes "performance_record"/"analytics_findings"): a
+ *        workspace holding live local records (and a findings document) LINKS; no op, payload or history row of them is
+ *        queued at link or ever pushed, while ordinary entities are queued and pushed; a record cannot be enqueued
+ *        through the public outbox either. Structural dependants: a never-acknowledged note that REFERENCES a record
+ *        refuses the link ("local_dependency", nothing updated or queued); a later linked op referencing a record is
+ *        held ("dependency") and never sent; free text naming a record is not a reference
  *  AS-02 write while linked (F02): bbf_entity_create/update/delete of a record or a findings document is refused at
  *        storage (BBF_E_UNSUPPORTED "local_only"), nothing written, nothing queued; also on a paused (reconnecting)
  *        and an unlinked workspace; an ordinary note is unaffected
- *  AS-03 restart: a new process-level handle (close + reopen) keeps every refusal (stored state, no memory flag)
- *  AS-04 held op (pre-I02 history): an op queued by a pre-I02 writer is never sent: push generation (bbf_sync_push_begin
- *        and bbf_outbox_claim) and resume (reconnect) are refused "local_only"; the op is kept, untouched, visible
+ *  AS-03 restart: a new handle (close + reopen) keeps the same behaviour: records stay local and readable, held ops
+ *        stay held, ordinary ops keep synchronising
+ *  AS-04 held op (pre-INT01 history): an op of a record queued by an older build is HELD by the canonical boundary
+ *        (reason local_only): durable, pending, counted, never claimed (bbf_sync_push_begin, bbf_outbox_claim), never
+ *        rewritten; other ops of the same workspace keep synchronising; pause/resume (reconnect) is not refused; a
+ *        restart keeps the op held and the rest flowing
  *  AS-05 provenance at storage (F02/F05): source other than manual_entry, verified_by_user false/absent,
  *        provider_fetched true/absent refused "analytics_provenance"; nothing written
  *  AS-06 exact content identity (F08): body.content must name a STORED revision of the content item; content_id,
@@ -17,12 +23,16 @@
  *        a document never changes into or out of the record schema; another brand's content is FORBIDDEN
  *  AS-07 metrics at storage: null = not provided; negative, fractional, > 10^12, all-null refused
  *  AS-08 observation, not deliverable: a record of published
- *        content is accepted (the deliverable rule still protects ordinary children) */
+ *        content is accepted (the deliverable rule still protects ordinary children)
+ *  PH08-ANL-INT01: AS-01/AS-03/AS-04 rewritten for the canonical boundary (the I02 interim refusals are gone);
+ *        AS-02, AS-05..AS-09 unchanged in outcome. Negative control: INT01_NEGCTL.patch removes the two class rows. */
 #include "stg_test_util.h"
 #include "bbf_check.h"
 #include "bb_stg_sync_internal.h"
 #include "bb_stg_policy.h"
 #include "bb_stg_anl.h"
+#include "bb_stg_emit.h"
+#include "bb_stg_json.h"
 #include "bbf/bbf_storage_sync.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -115,6 +125,82 @@ static int has_reason(const bbf_error *e, const char *r) {
     if (!ok) printf("  error '%s' lacks '%s'\n", e ? e->message : "", r);
     return ok;
 }
+
+/* ---- canonical-boundary helpers (same shape as tests/storage/test_storage_emit.c) */
+/* one push round of an in-test server acknowledging every op exactly; out = pushed entity ids joined by ',' */
+static int push_round(bbf_store *s, const bbf_scope *sc, char *out, size_t cap, int64_t *server_seq) {
+    bbf_error e;
+    char *body;
+    bb_json *j;
+    const bb_json *ops;
+    size_t i;
+    int n = 0;
+    if (out && cap) out[0] = 0;
+    memset(&e, 0, sizeof e);
+    body = bbf_sync_push_begin(s, sc, bbf_unix_ms(), 100, &e);
+    if (!body) return e.code == BBF_E_NOT_FOUND ? 0 : -1;
+    if (strstr(body, BB_STG_ANL_RECORD_SCHEMA) || strstr(body, BB_STG_ANL_FINDINGS_SCHEMA)) n = -100000;   /* never on the wire */
+    j = bb_json_parse(body, strlen(body), NULL, 0);
+    ops = bb_json_get(j, "ops");
+    for (i = 0; ops && i < ops->n; i++) {
+        const bb_json *op = ops->v[i];
+        const char *sha = bb_json_get_str(op, "sha256");
+        int64_t rev = 0;
+        char res[400], st[16];
+        bb_json_get_int(op, "entity_rev", &rev);
+        if (out && cap && strlen(out) + 40 < cap) { if (out[0]) strcat(out, ","); strcat(out, bb_json_get_str(op, "entity_id")); }
+        snprintf(res, sizeof res, "{\"op_id\":\"%s\",\"status\":\"accepted\",\"acked_rev\":%lld,\"acked_sha256\":%s%s%s,\"server_seq\":%lld,\"duplicate\":false}",
+                 bb_json_get_str(op, "op_id"), (long long)rev, sha ? "\"" : "", sha ? sha : "null", sha ? "\"" : "", (long long)++*server_seq);
+        if (bbf_sync_push_result(s, sc, bb_json_get_str(op, "op_id"), res, bbf_unix_ms(), 0, st, &e) == BBF_OK && !strcmp(st, "succeeded")) n++;
+        else n = -1000;
+    }
+    bb_json_free(j);
+    bbf_free(body);
+    return n;
+}
+/* pushes the workspace scope and the brand scope until nothing is sent; every pushed id in out */
+static int drain(bbf_store *s, const bbf_scope *sc, char *out, size_t cap, int64_t *seq) {
+    bbf_scope ws_scope;
+    char part[8192];
+    int n = 0, k, guard;
+    memset(&ws_scope, 0, sizeof ws_scope);
+    bbf_strlcpy(ws_scope.workspace_id, sc->workspace_id, sizeof ws_scope.workspace_id);
+    if (out && cap) out[0] = 0;
+    for (guard = 0; guard < 20; guard++) {
+        int a = push_round(s, &ws_scope, part, sizeof part, seq), b;
+        if (a > 0 && out && strlen(out) + strlen(part) + 2 < cap) { if (out[0]) strcat(out, ","); strcat(out, part); }
+        b = push_round(s, sc, part, sizeof part, seq);
+        if (b > 0 && out && strlen(out) + strlen(part) + 2 < cap) { if (out[0]) strcat(out, ","); strcat(out, part); }
+        if (a < 0 || b < 0) return -1;
+        k = a + b;
+        if (!k) break;
+        n += k;
+    }
+    return n;
+}
+static long long pending_of(bbf_store *s, const char *id) {
+    char *t = bb_stg_query_json((sqlite3 *)bb_stg_test_sqlite(s), "SELECT count(*) FROM pending_operation WHERE entity_id=?1 AND state='pending'", "s", id);
+    long long v = t ? atoll(t) : -1;
+    bbf_free(t);
+    return v;
+}
+static int held_reason(bbf_store *s, const char *entity_id, const char *reason) {
+    char *sum = bb_stg_emit_summary_json(s, NULL), *t;   /* (re)computes the held set */
+    long long n;
+    bbf_free(sum);
+    t = bb_stg_query_json((sqlite3 *)bb_stg_test_sqlite(s), "SELECT count(*) FROM temp.bb_emit_held h JOIN pending_operation o ON o.op_id=h.op_id"
+                          " WHERE o.entity_id=?1 AND h.reason=?2", "ss", entity_id, reason);
+    n = t ? atoll(t) : -1;
+    bbf_free(t);
+    return n > 0;
+}
+static int is_class(bbf_store *s, const char *id, const char *name) {
+    const bb_emit_class *c = NULL;
+    return bb_stg_emit_local_only(s, "document", id, NULL, &c) == 1 && c && !strcmp(c->name, name) && !strcmp(c->owner, "PH08-ANL");
+}
+
+static int64_t g_seq;
+static char g_dep[37];
 
 int main(int argc, char **argv) {
     stg_env v;
@@ -248,9 +334,10 @@ int main(int argc, char **argv) {
         /* a findings document (never written by the product; the class still covers it) */
         snprintf(d, sizeof d, "{\"content_id\":\"%s\",\"doc_kind\":\"note\",\"schema\":\"" BB_STG_ANL_FINDINGS_SCHEMA "\",\"title\":null,\"body\":{}}", c2);
         CHECK_EQ_INT(bbf_entity_create(s, &sc, "document", NULL, d, fnd, &r, op, &e), BBF_OK);
-        CHECK(bb_stg_anl_local_only(s, "document", fnd, NULL) == 1);
-        CHECK(bb_stg_anl_local_only(s, "document", rec, NULL) == 1);
-        CHECK(bb_stg_anl_local_only(s, "document", note, NULL) == 0);
+        /* classification is the canonical registry's (bb_stg_emit_classes.c), not a module predicate */
+        CHECK(is_class(s, fnd, "analytics_findings"));
+        CHECK(is_class(s, rec, "performance_record"));
+        CHECK(bb_stg_emit_local_only(s, "document", note, NULL, NULL) == 0);
     }
     printf("AS-06 done\n");
 
@@ -284,41 +371,73 @@ int main(int argc, char **argv) {
     printf("AS-08 done\n");
         bbf_store_close(s8);
     }
-    /* ---- AS-01 link refused while a record is live */
-    n0 = stg_sql_int(s, "SELECT count(*) FROM pending_operation");
-    memset(&e, 0, sizeof e);
-    CHECK_EQ_INT(bbf_sync_link(s, ACC, TEN, DEV, &e), BBF_E_STATE);
-    CHECK(has_reason(&e, BB_STG_ANL_REASON));
-    CHECK(link_is(s, "local"));
-    CHECK(stg_sql_int(s, "SELECT count(*) FROM pending_operation") == n0);
-    printf("AS-01a done\n");
+    /* ---- AS-01 (C-1) a workspace holding local records links; records never leave the device */
+    {
+        char dep[37], ftxt[37], sent[8192];
+        long long rrev0;
+        char rsha0[65];
+        headref(s, "document", rec, &rrev0, rsha0);
+        CHECK(is_class(s, rec, "performance_record") && is_class(s, fnd, "analytics_findings"));
+        /* a structural dependant (a never-acknowledged note whose body REFERENCES the record) cannot bypass the boundary */
+        BBF_STRUCT_INIT_HEADER(r, bbf_rev_ref, 1);
+        snprintf(d, sizeof d, "{\"content_id\":\"%s\",\"doc_kind\":\"note\",\"title\":\"cites the record\",\"body\":{\"source\":{\"document_id\":\"%s\"}}}", c1, rec);
+        CHECK_EQ_INT(bbf_entity_create(s, &sc, "document", NULL, d, dep, &r, op, &e), BBF_OK);
+        n0 = stg_sql_int(s, "SELECT count(*) FROM pending_operation");
+        memset(&e, 0, sizeof e);
+        CHECK_EQ_INT(bbf_sync_link(s, ACC, TEN, DEV, &e), BBF_E_STATE);
+        CHECK(has_reason(&e, "local_dependency"));
+        CHECK(link_is(s, "local"));
+        CHECK(stg_sql_int(s, "SELECT count(*) FROM pending_operation") == n0);
+        printf("EVIDENCE AS-01 structural dependant refuses the link: %s\n", e.message);
+        headref(s, "document", dep, &rev, sha);
+        CHECK_EQ_INT(bbf_entity_delete(s, &sc, "document", dep, rev, sha, op, &e), BBF_OK);
+        /* free text naming the record is not a reference */
+        snprintf(d, sizeof d, "{\"content_id\":\"%s\",\"doc_kind\":\"note\",\"title\":\"see %s\",\"body\":{\"text\":\"record %s\"}}", c1, rec, rec);
+        CHECK_EQ_INT(bbf_entity_create(s, &sc, "document", NULL, d, ftxt, &r, op, &e), BBF_OK);
+        /* the link proceeds with the records present (the I02 interim refusal is gone) */
+        CHECK_EQ_INT(bbf_sync_link(s, ACC, TEN, DEV, &e), BBF_OK);
+        CHECK(link_is(s, "linked"));
+        CHECK(ops_of(s, rec) == 0 && ops_of(s, fnd) == 0);
+        CHECK(ops_of(s, note) >= 1 && ops_of(s, c1) >= 1 && ops_of(s, ftxt) == 1);   /* ordinary entities are queued as before */
+        CHECK(stg_sql_int(s, "SELECT count(*) FROM pending_operation WHERE payload LIKE '%performance_record%' OR payload LIKE '%analytics_findings%'") == 0);
+        CHECK_EQ_INT(bb_store_set_authority(s, "admin", 1, ACC, 0, &e), BBF_OK);
+        /* the public outbox cannot carry a record either */
+        memset(&e, 0, sizeof e);
+        CHECK(bbf_outbox_enqueue(s, &sc, "document", rec, rrev0, "update", "{}", op, &e) != BBF_OK);
+        CHECK(has_reason(&e, "local_only"));
+        CHECK(ops_of(s, rec) == 0);
+        /* a LINKED op that structurally references the record is queued but held (dependency), never sent */
+        snprintf(d, sizeof d, "{\"content_id\":\"%s\",\"doc_kind\":\"note\",\"title\":\"linked citation\",\"body\":{\"source\":{\"document_id\":\"%s\"}}}", c1, rec);
+        CHECK_EQ_INT(bbf_entity_create(s, &sc, "document", NULL, d, dep, &r, op, &e), BBF_OK);
+        CHECK(drain(s, &sc, sent, sizeof sent, &g_seq) >= 3);
+        CHECK(stg_contains(sent, note) && stg_contains(sent, c1) && stg_contains(sent, ftxt));
+        CHECK(!stg_contains(sent, rec) && !stg_contains(sent, fnd) && !stg_contains(sent, dep));
+        CHECK(pending_of(s, dep) == 1 && held_reason(s, dep, BB_EMIT_DEPENDENCY));
+        bbf_strlcpy(g_dep, dep, sizeof g_dep);
+        /* the records stay local, live and readable, unchanged */
+        headref(s, "document", rec, &rev, sha);
+        CHECK(rev == rrev0 && !strcmp(sha, rsha0) && revs_of(s, rec) == rrev0);
+        printf("EVIDENCE AS-01 linked with live records: %lld ops sent, 0 of a record or findings document; dependant held\n",
+               (long long)stg_sql_int(s, "SELECT count(*) FROM pending_operation WHERE state='succeeded'"));
+    }
+    printf("AS-01 done\n");
 
-    /* ---- AS-03 restart keeps the refusal */
+    /* ---- AS-03 restart: same behaviour on a new handle */
     bbf_store_close(s);
     s = bbf_store_open(&v.cfg, ws, &e);
     CHECK(s != NULL);
-    CHECK_EQ_INT(bbf_sync_link(s, ACC, TEN, DEV, &e), BBF_E_STATE);
-    CHECK(link_is(s, "local"));
-    printf("AS-03 done\n");
-
-    /* the user removes the local records (and the findings document) to link: deletes are local, never emitted */
-    headref(s, "document", rec, &rev, sha);
-    CHECK_EQ_INT(bbf_entity_delete(s, &sc, "document", rec, rev, sha, op, &e), BBF_OK);
-    headref(s, "document", fnd, &rev, sha);
-    CHECK_EQ_INT(bbf_entity_delete(s, &sc, "document", fnd, rev, sha, op, &e), BBF_OK);
-    CHECK_EQ_INT(bbf_sync_link(s, ACC, TEN, DEV, &e), BBF_OK);
-    CHECK(link_is(s, "linked"));
-    CHECK(ops_of(s, rec) == 0 && ops_of(s, fnd) == 0);
-    CHECK(ops_of(s, note) >= 1 && ops_of(s, c1) >= 1);   /* ordinary entities are queued as before */
-    CHECK(revs_of(s, rec) >= 3);                         /* the local history stays (never emitted) */
-    CHECK_EQ_INT(bb_store_set_authority(s, "admin", 1, ACC, 0, &e), BBF_OK);
-    {   /* push generation: ordinary ops only (one batch holds every queued op of this small workspace) */
-        char *body = bbf_sync_push_begin(s, &sc, bbf_unix_ms(), 500, &e);
-        CHECK(body != NULL);
-        CHECK(body && strstr(body, note) && !strstr(body, rec) && !strstr(body, fnd) && !strstr(body, BB_STG_ANL_RECORD_SCHEMA));
-        bbf_free(body);
+    {
+        char sent[8192], fresh[37];
+        CHECK(link_is(s, "linked"));
+        CHECK(ops_of(s, rec) == 0 && ops_of(s, fnd) == 0);
+        CHECK(pending_of(s, g_dep) == 1 && held_reason(s, g_dep, BB_EMIT_DEPENDENCY));
+        snprintf(d, sizeof d, "{\"content_id\":\"%s\",\"doc_kind\":\"note\",\"title\":\"after restart\",\"body\":{}}", c2);
+        BBF_STRUCT_INIT_HEADER(r, bbf_rev_ref, 1);
+        CHECK_EQ_INT(bbf_entity_create(s, &sc, "document", NULL, d, fresh, &r, op, &e), BBF_OK);
+        CHECK(drain(s, &sc, sent, sizeof sent, &g_seq) >= 1 && stg_contains(sent, fresh) && !stg_contains(sent, rec) && !stg_contains(sent, g_dep));
+        CHECK(is_class(s, rec, "performance_record"));
     }
-    printf("AS-01 done\n");
+    printf("AS-03 done\n");
 
     /* ---- AS-02 writes refused while linked / paused / unlinked */
     {
@@ -343,38 +462,67 @@ int main(int argc, char **argv) {
     }
     printf("AS-02 done\n");
 
-    /* ---- AS-04 a pre-I02 op (legacy writer while linked) is held at push, claim and resume; kept, never discarded */
+    /* ---- AS-04 a pre-INT01 op of a record (an older build queued it) is HELD: kept, counted, never sent; the rest flows */
     {
-        char *body;
+        char leg[37], other[37], sent[8192], d2[2048], csha[65];
+        long long crev;
         bbf_outbox_op o;
-        bb_stg_test_legacy_stage_writes(s, 1);
-        CHECK_EQ_INT(put_rec(s, &sc, c1, NULL, NULL, tmp, &e), BBF_OK);
-        bb_stg_test_legacy_stage_writes(s, 0);
-        CHECK(ops_of(s, tmp) == 1);
-        memset(&e, 0, sizeof e);
-        body = bbf_sync_push_begin(s, &sc, bbf_unix_ms(), 500, &e);
-        CHECK(body == NULL);
-        CHECK(has_reason(&e, BB_STG_ANL_REASON));
-        bbf_free(body);
+        char *hj;
+        /* the stored state an older build (I01, before any Analytics boundary) leaves: an op of the live record, queued
+         * while linked. The canonical enqueue refuses to create one now, so the row is reproduced exactly as such a build
+         * wrote it: a copy of an ordinary queued document op re-pointed at the record (fresh op id, seq and idempotency
+         * key; payload = the record's stored data; state pending). Nothing existing is rewritten. */
+        bbf_strlcpy(leg, rec, sizeof leg);
+        (void)crev; (void)csha; (void)d2;
+        CHECK(pending_of(s, g_dep) == 1);
+        CHECK_EQ_INT(stg_sql_exec(s, "CREATE TEMP TABLE anl_legacy AS SELECT * FROM pending_operation WHERE entity_id IN"
+                                     " (SELECT entity_id FROM pending_operation WHERE state='pending' AND entity='document' ORDER BY seq LIMIT 1)"), 0);
+        {
+            sqlite3 *db = (sqlite3 *)bb_stg_test_sqlite(s);
+            sqlite3_stmt *st;
+            CHECK(sqlite3_prepare_v2(db, "UPDATE temp.anl_legacy SET op_id=?3, idempotency_key=?4, entity_id=?1, entity_rev=(SELECT rev FROM entity_head WHERE id=?1),"
+                                         " payload=(SELECT data FROM entity_head WHERE id=?1), kind='create', state='pending', attempts=0,"
+                                         " seq=(SELECT max(seq)+1 FROM pending_operation)", -1, &st, NULL) == SQLITE_OK);
+            sqlite3_bind_text(st, 1, rec, -1, SQLITE_TRANSIENT);
+            sqlite3_bind_text(st, 3, "7a1e0000-0000-4000-8000-0000000000a4", -1, SQLITE_STATIC);
+            sqlite3_bind_text(st, 4, "7a1e0000-0000-4000-8000-0000000000b4", -1, SQLITE_STATIC);
+            CHECK(sqlite3_step(st) == SQLITE_DONE);
+            sqlite3_finalize(st);
+        }
+        CHECK_EQ_INT(stg_sql_exec(s, "INSERT INTO pending_operation SELECT * FROM temp.anl_legacy; DROP TABLE temp.anl_legacy"), 0);
+        CHECK(pending_of(s, leg) == 1);
+        CHECK(is_class(s, leg, "performance_record"));
+        /* another eligible op of the same workspace */
+        snprintf(d, sizeof d, "{\"content_id\":\"%s\",\"doc_kind\":\"note\",\"title\":\"eligible\",\"body\":{}}", c2);
+        CHECK_EQ_INT(bbf_entity_create(s, &sc, "document", NULL, d, other, &r, op, &e), BBF_OK);
+        CHECK(drain(s, &sc, sent, sizeof sent, &g_seq) >= 1);
+        CHECK(stg_contains(sent, other) && !stg_contains(sent, leg));
+        CHECK(pending_of(s, leg) == 1 && held_reason(s, leg, BB_EMIT_LOCAL_ONLY));
+        /* Phase 02 claim never claims it */
         memset(&o, 0, sizeof o);
         o.abi = 1;
         o.size = sizeof o;
-        CHECK_EQ_INT(bbf_outbox_claim(s, &sc, bbf_unix_ms(), &o, &e), BBF_E_STATE);
+        memset(&e, 0, sizeof e);
+        CHECK(bbf_outbox_claim(s, &sc, bbf_unix_ms(), &o, &e) != BBF_OK || strcmp(o.entity_id, leg));
+        CHECK(pending_of(s, leg) == 1);
+        hj = bb_stg_emit_held_json(s, &sc, &e);
+        CHECK(hj && stg_contains(hj, leg) && stg_contains(hj, "\"reason\":\"local_only\""));
+        printf("EVIDENCE AS-04 held: %s\n", hj ? hj : "(null)");
+        bbf_free(hj);
+        /* reconnect is not refused any more; the op stays held */
         CHECK_EQ_INT(bbf_sync_pause(s, "network", &e), BBF_OK);
-        CHECK_EQ_INT(bbf_sync_resume(s, ACC, &e), BBF_E_STATE);
-        CHECK(has_reason(&e, BB_STG_ANL_REASON));
-        CHECK(link_is(s, "paused"));
-        CHECK(stg_sql_int(s, "SELECT count(*) FROM pending_operation WHERE state='pending' AND entity='document'") >= 1);   /* kept */
-        /* restart: still held */
+        CHECK_EQ_INT(bbf_sync_resume(s, ACC, &e), BBF_OK);
+        CHECK(link_is(s, "linked"));
+        /* restart: still held, never sent, never rewritten; ordinary ops still synchronise */
         bbf_store_close(s);
         s = bbf_store_open(&v.cfg, ws, &e);
         CHECK(s != NULL);
-        CHECK_EQ_INT(bbf_sync_resume(s, ACC, &e), BBF_E_STATE);
-        {
-            char *lj = bb_stg_anl_local_only_json(s, &sc, &e);
-            CHECK(lj && strstr(lj, tmp) && strstr(lj, "\"held_ops\":1"));
-            bbf_free(lj);
-        }
+        CHECK(pending_of(s, leg) == 1 && held_reason(s, leg, BB_EMIT_LOCAL_ONLY));
+        CHECK(stg_sql_int(s, "SELECT count(*) FROM pending_operation WHERE state='failed'") == 0);
+        snprintf(d, sizeof d, "{\"content_id\":\"%s\",\"doc_kind\":\"note\",\"title\":\"eligible 2\",\"body\":{}}", c2);
+        CHECK_EQ_INT(bbf_entity_create(s, &sc, "document", NULL, d, other, &r, op, &e), BBF_OK);
+        CHECK(drain(s, &sc, sent, sizeof sent, &g_seq) >= 1 && stg_contains(sent, other) && !stg_contains(sent, leg) && !stg_contains(sent, g_dep));
+        CHECK(pending_of(s, leg) == 1 && pending_of(s, g_dep) == 1);
     }
     printf("AS-04 done\n");
     bbf_store_close(s);

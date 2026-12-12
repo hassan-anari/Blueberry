@@ -756,7 +756,7 @@ static void t_write_ahead_failure(void) {
     free(raw);
     expect_blocked(&p, s, x, BB_AGRS_CHANGED, mid);
     CHECK(bb_agrs_retry(p.rs) == BBF_OK);
-    expect_sends(&p, s, x, "after re-reading the changed file");
+    expect_sends(&p, s, x, "after setting the changed file aside");
     p_die(&p);
     /* P4: the atomic write fails at send time (fault injection builds), then the process dies: the send was never
      * POSTed, so nothing is lost and nothing is unrecoverable */
@@ -829,6 +829,118 @@ static void t_write_ahead_failure(void) {
         expect_blocked(&p, s, x, BB_AGRS_NO_PROTECTION, NULL);
         CHECK(!exists(acc_path(ACC_A)));
         p_die(&p);
+    }
+    fx_free(s);
+}
+
+/* ------------------------------------------------------------------ 6b. Retry on an externally replaced file (I03 B-3,
+ * QA02 R1 / R2): an owner that already holds the account's state never imports a replaced file into its live model */
+static void t_retry_replaced_file(void) {
+    fx_server *s = fx_new();
+    proc p;
+    char x[BB_AG_ID], *old, *now;
+    const char *nf = "{\"format\":\"blueberry.agent.recovery.v2\",\"rev\":9}";
+    int asides0, s0, i;
+    fx_seed(s);
+    for (i = 0; i < 2; i++) {   /* the shell's Retry button and its automatic retry both call bb_agrs_retry; 1: a periodic check first */
+        /* R1: CHANGED after an out-of-protocol replacement by an older copy that still holds a dismissed record */
+        fresh_dir(i ? "rec-b3-r1-auto" : "rec-b3-r1");
+        p_start(&p, s, ACC_A, FX_WS, FX_BRAND);
+        snprintf(x, sizeof x, "%s", conv_at(p.a, 0));
+        plant_record(&p);
+        old = slurp(acc_path(ACC_A), NULL);
+        CHECK(bb_agent_unsent_resolve(p.a, "cid-R1") == BBF_OK);
+        CHECK(bb_agent_unsent_count(p.a) == 0);
+        spit(acc_path(ACC_A), old, strlen(old));            /* backup/restore-type replacement while owned */
+        snprintf(bb_agent_draft(p.a), BB_AG_TEXT_MAX + 1, "%s", "typing after the replacement");
+        CHECK(p_save(&p) == BBF_E_CONFLICT);
+        CHECK(bb_agrs_reason_now(p.rs) == BB_AGRS_CHANGED);
+        snprintf(bb_agent_draft(p.a), BB_AG_TEXT_MAX + 1, "%s", "");
+        expect_blocked(&p, s, x, BB_AGRS_CHANGED, NULL);    /* fail closed until Retry */
+        asides0 = count_set_aside();
+        if (i) {   /* the periodic check alone neither imports nor writes over the replaced file */
+            CHECK(bb_agrs_check(p.rs) != BBF_OK);
+            CHECK(bb_agrs_reason_now(p.rs) == BB_AGRS_CHANGED && bb_agent_unsent_count(p.a) == 0);
+        }
+        CHECK(bb_agrs_retry(p.rs) == BBF_OK);
+        CHECK(bb_agrs_reason_now(p.rs) == BB_AGRS_OK);
+        CHECK(bb_agent_unsent_count(p.a) == 0);              /* R1: the dismissed record is not back in memory */
+        CHECK(count_set_aside() == asides0 + 1);             /* the replaced file is kept beside, never deleted */
+        now = slurp(acc_path(ACC_A), NULL);
+        CHECK(now && strcmp(now, old));                      /* the owner's state was written in its place */
+        free(now);
+        free(old);
+        p_shutdown(&p);
+        CHECK(read_records(ACC_A) == 0);                     /* ...nor after restart */
+    }
+    /* R2: the same after a send: the sent text never comes back into the composer, no further POST */
+    fresh_dir("rec-b3-r2");
+    p_start(&p, s, ACC_A, FX_WS, FX_BRAND);
+    CHECK(bb_agent_select(p.a, x) == BBF_OK);
+    pump(p.a, 6);
+    snprintf(bb_agent_draft(p.a), BB_AG_TEXT_MAX + 1, "%s", "send me once");
+    CHECK(p_save(&p) == BBF_OK);
+    old = slurp(acc_path(ACC_A), NULL);
+    fx_set_script(s, FX_SCRIPT_SHORT);
+    s0 = fx_get_stats(s)->sends;
+    CHECK(bb_agent_send(p.a, "send me once", NULL) == BBF_OK);
+    pump_until_idle(p.a, s);
+    CHECK(fx_get_stats(s)->sends == s0 + 1);
+    spit(acc_path(ACC_A), old, strlen(old));
+    snprintf(bb_agent_draft(p.a), BB_AG_TEXT_MAX + 1, "%s", "x");
+    CHECK(p_save(&p) == BBF_E_CONFLICT);
+    snprintf(bb_agent_draft(p.a), BB_AG_TEXT_MAX + 1, "%s", "");
+    CHECK(bb_agrs_retry(p.rs) == BBF_OK);
+    CHECK(bb_agent_select(p.a, x) == BBF_OK);
+    pump(p.a, 6);
+    CHECK(bb_agent_draft(p.a)[0] == 0);                      /* R2: not restored into the composer */
+    pump(p.a, 20);
+    CHECK(fx_get_stats(s)->sends == s0 + 1);                 /* no additional POST, no replay */
+    CHECK(server_msgs_with(p.a, "send me once") == 1);
+    free(old);
+    p_shutdown(&p);
+    p_start(&p, s, ACC_A, FX_WS, FX_BRAND);
+    CHECK(bb_agent_select(p.a, x) == BBF_OK);
+    pump(p.a, 6);
+    CHECK(bb_agent_draft(p.a)[0] == 0);                      /* nor after restart */
+    CHECK(fx_get_stats(s)->sends == s0 + 1);
+    p_die(&p);
+    /* NEWER while owned, then replaced by an older supported copy holding the dismissed record */
+    fresh_dir("rec-b3-newer");
+    p_start(&p, s, ACC_A, FX_WS, FX_BRAND);
+    plant_record(&p);
+    old = slurp(acc_path(ACC_A), NULL);
+    CHECK(bb_agent_unsent_resolve(p.a, "cid-R1") == BBF_OK);
+    spit(acc_path(ACC_A), nf, strlen(nf));
+    snprintf(bb_agent_draft(p.a), BB_AG_TEXT_MAX + 1, "%s", "typing under a newer file");
+    CHECK(p_save(&p) == BBF_E_INCOMPATIBLE);
+    CHECK(bb_agrs_reason_now(p.rs) == BB_AGRS_NEWER);
+    snprintf(bb_agent_draft(p.a), BB_AG_TEXT_MAX + 1, "%s", "");
+    expect_blocked(&p, s, x, BB_AGRS_NEWER, NULL);
+    CHECK(bb_agrs_retry(p.rs) == BBF_E_UNAVAILABLE);         /* still newer: unavailable... */
+    now = slurp(acc_path(ACC_A), NULL);
+    CHECK(now && !strcmp(now, nf));                          /* ...and byte-identical, never overwritten or moved */
+    free(now);
+    spit(acc_path(ACC_A), old, strlen(old));                 /* replaced by an older supported copy */
+    asides0 = count_set_aside();
+    CHECK(bb_agrs_retry(p.rs) == BBF_OK);
+    CHECK(bb_agent_unsent_count(p.a) == 0);                  /* not imported */
+    CHECK(count_set_aside() == asides0 + 1);
+    free(old);
+    p_shutdown(&p);
+    CHECK(read_records(ACC_A) == 0);
+    /* a session that never loaded the account still restores it on its first read (hand-over is unchanged) */
+    fresh_dir("rec-b3-handover");
+    {
+        proc q;
+        p_start(&p, s, ACC_A, FX_WS, FX_BRAND);
+        plant_record(&p);
+        p_start(&q, s, ACC_A, FX_WS, FX_BRAND);
+        CHECK(bb_agrs_reason_now(q.rs) == BB_AGRS_BUSY);
+        p_shutdown(&p);
+        CHECK(bb_agrs_retry(q.rs) == BBF_OK);
+        CHECK(bb_agent_unsent_count(q.a) == 1);              /* the owner's record arrives in the new owner */
+        p_shutdown(&q);
     }
     fx_free(s);
 }
@@ -1139,6 +1251,7 @@ int main(int argc, char **argv) {
     t_process_death();
     t_single_writer();
     t_write_ahead_failure();
+    t_retry_replaced_file();
     t_corrupt();
     t_authority();
     t_capacity_secrets_purge();

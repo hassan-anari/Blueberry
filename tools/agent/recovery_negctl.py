@@ -66,6 +66,10 @@ M = {
         """            if (durable(a, 1) != BBF_OK && 0) {   /* NEGCTL: create POSTs without a durable identity */
                 a->inflight_mut = 0;
                 echo_restore(a);"""),
+    # ---- I03 B-3 (QA02 R1 / R2)
+    "B3-retry-reimports-changed-file": ("src/ui/agent/bb_agent_recsess.c",
+        """        if (st->init && s->store && bb_agrec_owns(s->store, acc)) {""",
+        """        if (0 && st->init && s->store && bb_agrec_owns(s->store, acc)) {   /* NEGCTL B3: Retry re-imports the replaced file */"""),
     "P4P5-session-silent-success": ("src/ui/agent/bb_agent_recsess.c",
         """    if (!st->loaded || !s->store) return BBF_E_UNAVAILABLE;""",
         """    if (!st->loaded || !s->store) return BBF_OK;   /* NEGCTL: unavailable recovery reported as written */"""),

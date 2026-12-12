@@ -8,6 +8,8 @@
 typedef struct accst {
     char acc[40];
     int loaded;                /* this session owns the account and has read its file once */
+    int init;                  /* I03 B-3: the model holds this account's restored state (read once, ever): a file
+                                * replaced afterwards is never imported into it again */
     int pending;               /* a write of this account failed: retried by bb_agrs_check */
     bb_agrs_reason reason;
     char saved_sha[65];        /* SHA-256 of the export last written ("" = write on the next check) */
@@ -121,6 +123,7 @@ static void activate(bb_agrs *s, const char *acc) {
     }
     if (j) { memset(j, 0, n); free(j); }
     st->loaded = 1;
+    st->init = 1;
     st->saved_sha[0] = 0;
     st->reason = BB_AGRS_OK;   /* saved_sha "": the next check or write-ahead writes the restored state, including
                                 * anything this session held in memory before it owned the account */
@@ -189,21 +192,25 @@ int bb_agrs_retry(bb_agrs *s) {
     st = acc_get(s, acc);
     if (!st) return BBF_E_INTERNAL;
     if (!st->loaded) {
-        if (st->reason == BB_AGRS_CHANGED && s->store && bb_agrec_owns(s->store, acc)) {
-            /* the file was changed outside the protocol: read it again (additively) before writing */
+        if (st->init && s->store && bb_agrec_owns(s->store, acc)) {
+            /* I03 B-3: this session already holds the account's authoritative state (a dismissed record stays
+             * dismissed, a sent draft stays consumed). A file that changed outside the protocol, or a newer file that
+             * was later replaced by a supported copy, is only inspected, never imported: a supported file is set aside
+             * (renamed beside itself, never deleted) and the owner's state is written; a newer file still present is
+             * left byte-identical. If setting aside or writing fails, recovery stays unavailable (save refuses while
+             * any file other than the owner's revision is there) and submissions stay blocked. */
             char *j = NULL;
             size_t n = 0;
-            int rc = bb_agrec_load(s->store, acc, &j, &n, &s->last_status);
-            if (rc == BBF_OK && j) {
-                s->loading = 1;
-                bb_agent_recovery_import(s->m, acc, j, n, &s->last_stats);
-                s->loading = 0;
-            }
+            bb_agrec_status z = BB_AGREC_NONE;
+            int rc = bb_agrec_load(s->store, acc, &j, &n, &z);   /* inspection only: the content is discarded */
             if (j) { memset(j, 0, n); free(j); }
-            if (rc == BBF_OK || rc == BBF_E_NOT_FOUND || rc == BBF_E_VERIFY) { st->loaded = 1; st->saved_sha[0] = 0; }
-            else st->reason = rc == BBF_E_INCOMPATIBLE ? BB_AGRS_NEWER : BB_AGRS_UNWRITABLE;
+            if (rc == BBF_E_INCOMPATIBLE) { st->reason = BB_AGRS_NEWER; return BBF_E_UNAVAILABLE; }
+            if (rc == BBF_OK && bb_agrec_set_aside(s->store, acc) != BBF_OK) { st->reason = BB_AGRS_CHANGED; return BBF_E_UNAVAILABLE; }
+            if (rc != BBF_OK && rc != BBF_E_NOT_FOUND && rc != BBF_E_VERIFY) { st->reason = BB_AGRS_UNWRITABLE; return BBF_E_UNAVAILABLE; }
+            st->loaded = 1;   /* the file is gone (set aside or absent): the owner's state is written below */
         } else if (st->reason == BB_AGRS_NEWER && s->store && bb_agrec_owns(s->store, acc)) {
-            /* the newer file may have been removed by the user: read again (the file itself is never touched) */
+            /* never restored in this session (a newer file was there at the first read): the newer file may have
+             * been removed or replaced by the user; this is the session's first read of the account (initial load) */
             char *j = NULL;
             size_t n = 0;
             int rc = bb_agrec_load(s->store, acc, &j, &n, &s->last_status);
@@ -213,9 +220,9 @@ int bb_agrs_retry(bb_agrs *s) {
                 s->loading = 0;
             }
             if (j) { memset(j, 0, n); free(j); }
-            if (rc == BBF_OK || rc == BBF_E_NOT_FOUND || rc == BBF_E_VERIFY) { st->loaded = 1; st->saved_sha[0] = 0; }
+            if (rc == BBF_OK || rc == BBF_E_NOT_FOUND || rc == BBF_E_VERIFY) { st->loaded = 1; st->init = 1; st->saved_sha[0] = 0; }
         } else {
-            activate(s, acc);
+            activate(s, acc);   /* never owned here: acquire and read once (initial load, ownership hand-over) */
         }
         if (!st->loaded) return BBF_E_UNAVAILABLE;
     }

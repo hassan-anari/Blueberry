@@ -174,6 +174,8 @@ jobs:
           ! grep -q '^FAIL' ev/semantic_tests_windows.txt ev/semantic_tests_rules_only_windows.txt
           grep -q '^PASS T25 D4 pin: static runtime requires both accepted DLL digests' ev/semantic_tests_windows.txt
       - name: REAL package-manager import of the exact package + D4 pin through the services route; fixture refusal; fake route
+        id: pm
+        continue-on-error: true   # run 48997553033: the real package manager refuses the accepted package (inner runtime_id); keep collecting the other evidence, verdict below
         shell: msys2 {0}
         run: |
           set -o pipefail
@@ -208,6 +210,11 @@ jobs:
           if ($LASTEXITCODE) { throw "product gate" }
           ./semb/bbsem_admission_probe.exe 2>&1 | Tee-Object ev/admission_product_windows.txt
           if ($LASTEXITCODE) { throw "admission probe" }
+      - name: Verdict (the real package-manager import is a required check)
+        if: always()
+        run: |
+          "pm_import_step=${{ steps.pm.outcome }}" | Tee-Object ev/verdict_windows.txt
+          if ("${{ steps.pm.outcome }}" -ne "success") { "REAL PACKAGE-MANAGER IMPORT: FAIL (see svc_pin_windows.txt)" | Tee-Object -Append ev/verdict_windows.txt }
       - name: Remove every recovered byte; evidence is text only
         if: always()
         run: |
@@ -216,6 +223,7 @@ jobs:
           if (Get-ChildItem ev -Recurse -Include *.onnx, *.ort, *.dll, *.exe, *.safetensors, *.zip, *.sig) { throw "binary in evidence" }
           Get-ChildItem ev -Recurse -File | ForEach-Object { "{0}  {1}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(), $_.Name } | Out-File "$env:RUNNER_TEMP/SHA256SUMS.txt"
           Move-Item -Force "$env:RUNNER_TEMP/SHA256SUMS.txt" ev/SHA256SUMS.txt
+          if ("${{ steps.pm.outcome }}" -ne "success") { throw "real package-manager import failed" }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
         if: always()
         with:

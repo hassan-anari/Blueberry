@@ -37,6 +37,16 @@ typedef struct bb_online_host {
 } bb_online_host;
 
 bb_online *bb_online_new(const bb_online_host *h);
+
+/* PH04-AB-M1 R4 (IR-L-01/02, composition-internal): the Agent transport over the main client. Request-id routing:
+ * bb_online_pump hands events of Agent-submitted requests to the Agent queue (deep copies, owned there and lent to
+ * the Agent's poll until its next poll); refused with BBF_E_OFFLINE "not_signed_in" while signed out. */
+struct bb_agent_transport;
+const struct bb_agent_transport *bb_online_agent_transport(bb_online *o);
+int bb_online_device(bb_online *o, char account_id[37], char device_id[37]);   /* 1 signed in */
+/* the UI wake for every client (any thread calls fn; it must only post) */
+int bb_online_set_wakeup(bb_online *o, void (*fn)(void *u), void *u);
+int bb_online_agent_pending(bb_online *o);
 /* internal (PH03-INT03 lifetime regression): builds the /workspaces/{id}/link body from an entity list JSON. Takes
  * ownership of ents (scrubbed and freed on every path, after the last use of the parse's raw spans); *body owned. */
 int bb_online__link_body(char *ents, const char *tenant_id, char **body, bbf_error *err);
@@ -60,6 +70,8 @@ int bb_online_account(bb_online *o, char account_id[37], char tenant_id[37]);   
 /* ---- workspace (composition; explicit user actions) */
 /* the workspace is about to close/switch: stops its stream and cancels its sync round (ops stay durable) */
 void bb_online_workspace_closing(bb_online *o);
+/* BB-SYNC-I01: after a workspace was opened or switched to: when signed in, its capability evidence is re-read now */
+void bb_online_workspace_opened(bb_online *o);
 /* links the OPEN local workspace to the signed-in account (PUT /workspaces/{id}/link, then bbf_sync_link). Async. */
 int bb_online_link(bb_online *o, bbf_error *err);
 /* one sync round of the OPEN linked workspace: push every scope, reconcile unknown ops, pull (snapshot on 409

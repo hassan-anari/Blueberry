@@ -39,6 +39,11 @@ struct bbf_store {
     int64_t auth_live_ms;            /* role confirmed by the server in this session (0 = cached only) */
     char auth_live_account[37];
     char resolve_sides[2][24];
+    /* BB-SYNC-I01 (bb_stg_emit.c): this handle's capability session evidence (0 = none: unknown, fail closed) */
+    int emit_session;
+    char emit_origin[256];
+    char emit_version[24];
+    int64_t emit_read_ms;
     int test_linked_approval_primitives; /* BB_STG_TEST_HOOKS only: characterise the approval binding layer on linked fixtures */       /* PH03-W02-I02-R01 B-1: stages of the local revisions a resolution may keep ("" = none) */
 };
 

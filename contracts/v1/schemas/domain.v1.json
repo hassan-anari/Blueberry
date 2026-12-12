@@ -3,7 +3,7 @@
  "title": "Blueberry domain model",
  "x-contract": {
   "name": "blueberry.domain",
-  "version": "1.1.0"
+  "version": "1.2.0"
  },
  "description": "Canonical identities, relationships and revisioned entity envelopes shared by SQLite (local) and PostgreSQL (authoritative server). See contracts/v1/SPEC.md §2.",
  "$defs": {
@@ -343,6 +343,79 @@
        "type": "null"
       }
      ]
+    },
+    "horizon_kind": {
+     "x-since": "1.2.0",
+     "type": "string",
+     "enum": [
+      "week",
+      "30_days",
+      "custom"
+     ],
+     "description": "PLAN-03 (S-W06-1): the horizon the builder chose. horizon stays authoritative for the dates; a 7-day custom range stays custom. Absent from 1.1 writers: derive it from horizon."
+    },
+    "publishing_days": {
+     "x-since": "1.2.0",
+     "type": "array",
+     "items": {
+      "type": "string",
+      "enum": [
+       "mon",
+       "tue",
+       "wed",
+       "thu",
+       "fri",
+       "sat",
+       "sun"
+      ]
+     },
+     "uniqueItems": true,
+     "maxItems": 7,
+     "description": "PLAN-03 (S-W06-1): selected publishing weekdays (ISO order mon..sun); cadence.posts_per_week mirrors their count."
+    },
+    "item_format": {
+     "x-since": "1.2.0",
+     "$ref": "#/$defs/ContentFormat",
+     "description": "PLAN-03 (S-W06-1): the format of the content items an application of this plan creates (PLAN-03 offers reel, carousel, image)."
+    },
+    "blocked_dates": {
+     "x-since": "1.2.0",
+     "type": "array",
+     "maxItems": 64,
+     "items": {
+      "type": "object",
+      "properties": {
+       "start_date": {
+        "$ref": "common.v1.json#/$defs/Date"
+       },
+       "end_date": {
+        "$ref": "common.v1.json#/$defs/Date"
+       },
+       "kind": {
+        "type": "string",
+        "enum": [
+         "holiday",
+         "day_off",
+         "crew_unavailable",
+         "equipment_unavailable",
+         "travel",
+         "other"
+        ],
+        "description": "Extensible (policy/compat.v1.json): readers accept any token and keep it verbatim; fallback other."
+       },
+       "note": {
+        "type": "string",
+        "maxLength": 200
+       }
+      },
+      "additionalProperties": false,
+      "required": [
+       "start_date",
+       "end_date",
+       "kind"
+      ]
+     },
+     "description": "PLAN-03 (S-W06-1): typed blocked date ranges; no slot is placed on a blocked day. Rules the schema cannot express (server structural rules, domain.py): end_date >= start_date and a range spans at most 366 days (inclusive)."
     }
    },
    "additionalProperties": false,
@@ -621,7 +694,7 @@
     "schema",
     "body"
    ],
-   "description": "Revisioned typed document attached to a content item (scripts, shot lists, captions, transcripts, subtitle documents, director scenes, render specs). Large bodies are bounded by entity.snapshot_max_bytes."
+   "description": "Revisioned typed document attached to a content item (scripts, shot lists, captions, transcripts, subtitle documents, director scenes, render specs). Large bodies are bounded by entity.snapshot_max_bytes. Transcript documents (doc_kind transcript, schema blueberry.transcript.v1) are immutable (revision 1 only); a transcript larger than the limit is stored as range parts, each a complete transcript.v1 body over a contiguous source.range_us, all written in one storage transaction, and is referenced only through blueberry.subtitle_project.v1 transcript_ref (native/subtitle_project.v1.json; candidate, BB-PRODUCT-ADMISSION02)."
   },
   "AssetData": {
    "type": "object",

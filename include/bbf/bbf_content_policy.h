@@ -1,11 +1,12 @@
-/* Blueberry Content Domain policy API — ENGINEERING CANDIDATE, NOT ADMITTED (PH03-W04-I01, N-7..N-13).
+/* Blueberry Content Domain policy API - native contract 1.6.0 ADMISSION CANDIDATE (BB-PRODUCT-ADMISSION02, N-7..N-13).
  *
- * Status: isolated engineering candidate of the public forms listed in
- * docs/development/phase03/workstreams/W02-INT01-content-domain-integration/NATIVE_ADMISSION.md §1 (N-7..N-13). It is NOT
- * part of native contract 1.5.0: BBF_CONTRACT_VERSION, BBF_STORAGE_SYNC_ABI (1), bbf_rev_ref and every admitted
- * signature are unchanged, no other public header includes it and contracts/v1/native does not mirror it. A consumer opts
- * in by including this header. Admission (proposed coordinated minor 1.6.0, shared with Director Studio director_view@1)
- * is the native-contract owner's decision: docs/development/phase03/workstreams/W04-I01-board-detail/ADMISSION_PROPOSAL.md.
+ * Status: draft admission candidate on branch admission/native-1.6.0-candidate. Admitted only when the native-contract owner
+ * records the 1.6.0 admission on Issue #79; until then BBF_CONTRACT_VERSION "1.6.0" on this branch is a candidate number.
+ * Source: PH03-W04-I01 engineering candidate (PR #108 @ 2a41a133, QA01 accepted with conditions), reused unchanged except
+ * N-12 set_authority, which is NOT public (NATIVE_ADMISSION.md O-1 / BB-PRODUCT-ADMISSION01 A.2-2): the only writer is
+ * the composition root through the storage-private bb_store_set_authority (src/storage/bb_stg_policy.h).
+ * Normative text: docs/development/phase03/contracts/native-1.6.0/CONTRACT_DELTA_1_6_0.md (carries NATIVE_ADMISSION.md
+ * §2, §5 O-6, §6 O-7 option (a), §7 O-8/D-1 and O-9/D-2 verbatim).
  *
  * Every bbf_<x> below is the 1:1 public form of the storage-private bb_<x> (src/storage/bb_stg_policy.h; normative
  * behaviour, status codes and JSON shapes: W02-I01-revision-restore/INTERFACE_DELTA.md §5/§6). Conventions are those of
@@ -20,7 +21,7 @@
 #include "bbf/bbf_storage_sync.h"
 BBF_EXTERN_C_BEGIN
 
-#define BBF_CONTENT_POLICY_CANDIDATE 1   /* engineering-candidate marker, not a contract version */
+#define BBF_CONTENT_POLICY_API 1   /* present from native contract 1.6.0 (candidate) */
 
 /* N-7 read-only verdict for moving content_id from the exact head *base to to_stage:
  * {"allowed":bool,"from","to","event","via","head":{"rev","sha256"},"reasons":[{"code"}]} (closed reason list incl.
@@ -42,11 +43,7 @@ BBF_API int   bbf_content_create_staged(bbf_store *s, const bbf_scope *sc, const
  * "approvals":[{"id","approver","granted_at","revoked_at","bound":{rev,sha256}|null,"state"}]}; state in effective | stale |
  * revoked | purged | unbound | deleted | stage_not_approved | linked_approval_unavailable */
 BBF_API char *bbf_content_approval_state_json(bbf_store *s, const bbf_scope *sc, const char *content_id, bbf_error *err);
-/* N-12 (P-01) composition-root writer only (refresh_authority from a verified /me); UI and Agent never call it.
- * role NULL clears (-> unknown); live = confirmed by the server in this session; account must be the link's. */
-BBF_API int   bbf_store_set_authority(bbf_store *s, const char *role, int live, const char *account_id, int64_t as_of_ms,
-                                      bbf_error *err);
-/* N-12 (P-02) permissions view: {"basis":"local_owner"|"linked_cached"|"linked_live"|"unknown","role","account_id",
+/* N-12 permissions view (P-02; the writer P-01 stays storage-private): {"basis":"local_owner"|"linked_cached"|"linked_live"|"unknown","role","account_id",
  * "as_of_ms","reason","actions":[...]} (roles.v1 order; unknown -> ["read"]) */
 BBF_API char *bbf_store_get_authority(bbf_store *s, bbf_error *err);
 /* N-12 reclaim form: only on a confirmed unlink whose recorded binding equals account_id + device_id, with user consent */

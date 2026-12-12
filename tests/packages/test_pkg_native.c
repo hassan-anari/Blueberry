@@ -6,6 +6,7 @@
 #include "pkg_fixture.h"
 #include "bbf_check.h"
 #include "bbf/bbf_host.h"
+#include "bbf/bbf_interop.h"
 #include "bbf/bbf_jobs.h"
 #include "bbf/bbf_platform.h"
 #include <stdlib.h>
@@ -84,6 +85,7 @@ static void t_contract(void) {
         CHECK_EQ_INT(pkg_cap_min_size("subtitle@1"), 32);
         CHECK_EQ_INT(pkg_cap_min_size("render@1"), 32);
         CHECK_EQ_INT(pkg_cap_min_size("director@1"), 32);
+        CHECK_EQ_INT(pkg_cap_min_size("director_view@1"), 64);   /* native 1.6.0 candidate: base 64, A1 minor 72 */
     }
     cJSON_Delete(root);
     free(t);
@@ -191,6 +193,95 @@ static void t_install_refusal(void) {
     CHECK(bbf_pkg_import(pm, repo, "bb.badeng", "1.0.0", NULL, &e) == BBF_E_INCOMPATIBLE && strstr(e.message, "table_min_size"));
     CHECK(bbf_pkg_active(pm, "bb.noeng", NULL, 0, NULL, 0) == 0 && bbf_pkg_active(pm, "bb.badeng", NULL, 0, NULL, 0) == 0);
     bbf_pkg_close(pm);
+}
+
+/* ------------------------------------------------------------------ 3b. director_view@1 + A1 under ABI-06 (native 1.6.0 candidate)
+ * BB-PRODUCT-ADMISSION02 C: the A1 interop minor (frame_info, 8 + 8 pointers) is the established media@1 shape.
+ *  DV-01 manifest: table_min_size == BBF_DIRECTOR_VIEW_V1_MIN_SIZE, no feature            -> accepted (base)
+ *  DV-02 manifest: table_min_size == BBF_DIRECTOR_VIEW_V1_INFO_SIZE + feature frame_info -> accepted (A1)
+ *  DV-03 manifest: minor size without frame_info / frame_info at the base size           -> BBF_E_INCOMPATIBLE
+ *  DV-04 manifest: operations on a struct table, feature outside the vocabulary, table_abi 2, director_view@1 without
+ *        director@1 in the same module -> refused
+ *  DV-05 table (ABI-06b): a table reaching frame_info while the signed manifest declares the base size is refused
+ *        (the accepted bb.director 0.8.1 shape: size 72, manifest 64, no feature) -> BBF_E_INCOMPATIBLE
+ *  DV-06 table: base table under a base manifest, A1 table under an A1 manifest -> BBF_OK; A1 manifest + base table
+ *        (below the signed minimum) and a table below the base -> BBF_E_INCOMPATIBLE */
+typedef struct dv_table { uint32_t abi, size; void (*fn[8])(void); } dv_table;
+static void dv_nop(void) {}
+static void t_director_view_a1(void) {
+    static const char *const caps[] = { "director@1", "director_view@1" };
+    static const char *const DIR = "{\"id\":\"director@1\",\"table_abi\":1,\"table_min_size\":32,\"features\":[\"preview\"],\"operations\":[\"validate_scene\"]}";
+    char prov[1024], em[2048], root[800], repo[900];
+    unsigned base = (unsigned)BBF_DIRECTOR_VIEW_V1_MIN_SIZE, a1 = (unsigned)BBF_DIRECTOR_VIEW_V1_INFO_SIZE;
+    pkg_manifest m;
+    bbf_pkgmgr *pm;
+    bbf_error e;
+    dv_table t;
+    size_t k;
+    struct { const char *dv; unsigned size; int want; const char *what; } V[] = {
+        { "\"features\":[],\"operations\":[]", 0, BBF_OK, "DV-01 base" },
+        { "\"features\":[\"frame_info\"],\"operations\":[]", 1, BBF_OK, "DV-02 A1" },
+        { "\"features\":[],\"operations\":[]", 1, BBF_E_INCOMPATIBLE, "DV-03 minor size without frame_info" },
+        { "\"features\":[\"frame_info\"],\"operations\":[]", 0, BBF_E_INCOMPATIBLE, "DV-03 frame_info at the base size" },
+        { "\"features\":[],\"operations\":[\"render\"]", 0, BBF_E_UNTRUSTED, "DV-04 operations on a struct table" },
+        { "\"features\":[\"gpu\"],\"operations\":[]", 0, BBF_E_UNTRUSTED, "DV-04 feature outside the vocabulary" },
+    };
+    CHECK_EQ_INT((int)pkg_cap_min_size("director_view@1"), (int)base);
+    CHECK(pkg_cap_has("director_view@1", 0, BBF_DIRECTOR_VIEW_V1_FEATURE_FRAME_INFO) && !pkg_cap_has("director_view@1", 1, "render"));
+    CHECK(a1 == base + (unsigned)sizeof(void (*)(void)));
+    if (sizeof(void *) == 8) CHECK(base == 64 && a1 == 72);
+    base_manifest(&m, "bb.director", "0.8.2", caps, 2);
+    for (k = 0; k < sizeof V / sizeof V[0]; k++) {
+        int rc;
+        snprintf(prov, sizeof prov, "[%s,{\"id\":\"director_view@1\",\"table_abi\":1,\"table_min_size\":%u,%s}]", DIR, V[k].size ? a1 : base, V[k].dv);
+        fx_engine_manifest(em, sizeof em, "bb.director", "0.8.2", prov, "[]");
+        rc = parse_str(em, &m, &e);
+        if (rc != V[k].want) printf("%s: %s %s\n", V[k].what, bbf_status_name(rc), e.message);
+        CHECK_EQ_INT(rc, V[k].want);
+    }
+    snprintf(prov, sizeof prov, "[%s,{\"id\":\"director_view@1\",\"table_abi\":2,\"table_min_size\":%u,\"features\":[],\"operations\":[]}]", DIR, base);
+    fx_engine_manifest(em, sizeof em, "bb.director", "0.8.2", prov, "[]");
+    CHECK_EQ_INT(parse_str(em, &m, &e), BBF_E_INCOMPATIBLE);   /* DV-04 table_abi 2 */
+    {   /* DV-04 director_view@1 without director@1 in the same module */
+        static const char *const solo[] = { "director_view@1" };
+        pkg_manifest ms;
+        base_manifest(&ms, "bb.director", "0.8.2", solo, 1);
+        snprintf(prov, sizeof prov, "[{\"id\":\"director_view@1\",\"table_abi\":1,\"table_min_size\":%u,\"features\":[],\"operations\":[]}]", base);
+        fx_engine_manifest(em, sizeof em, "bb.director", "0.8.2", prov, "[]");
+        CHECK_EQ_INT(parse_str(em, &ms, &e), BBF_E_UNTRUSTED);
+    }
+    /* DV-05/06: installed signed packages, synthetic tables (no engine binary is loaded) */
+    snprintf(root, sizeof root, "%s/dview", g_base);
+    snprintf(repo, sizeof repo, "%s/repo", root);
+    bbf_mkdirs(repo);
+    snprintf(prov, sizeof prov, "[%s,{\"id\":\"director_view@1\",\"table_abi\":1,\"table_min_size\":%u,\"features\":[],\"operations\":[]}]", DIR, base);
+    fx_engine_manifest(em, sizeof em, "bb.test.dvbase", "1.0.0", prov, "[]");
+    native_pkg(repo, "bb.test.dvbase", "1.0.0", "m.dll", "MZ-dv-base", 10, "[\"director@1\",\"director_view@1\"]", NULL, em);
+    snprintf(prov, sizeof prov, "[%s,{\"id\":\"director_view@1\",\"table_abi\":1,\"table_min_size\":%u,\"features\":[\"frame_info\"],\"operations\":[]}]", DIR, a1);
+    fx_engine_manifest(em, sizeof em, "bb.test.dva1", "1.0.0", prov, "[]");
+    native_pkg(repo, "bb.test.dva1", "1.0.0", "m.dll", "MZ-dv-a1", 8, "[\"director@1\",\"director_view@1\"]", NULL, em);
+    pm = open_pm(root);
+    CHECK(pm != NULL);
+    if (!pm) return;
+    CHECK_EQ_INT(bbf_pkg_import(pm, repo, "bb.test.dvbase", "1.0.0", NULL, &e), BBF_OK);
+    CHECK_EQ_INT(bbf_pkg_import(pm, repo, "bb.test.dva1", "1.0.0", NULL, &e), BBF_OK);
+    memset(&t, 0, sizeof t);
+    for (k = 0; k < 8; k++) t.fn[k] = dv_nop;
+    t.abi = 1;
+    t.size = base;
+    CHECK_EQ_INT(bbf_pkg__check_cap_table(pm, "bb.test.dvbase", "director_view@1", &t, &e), BBF_OK);              /* DV-06 */
+    t.size = a1;
+    CHECK_EQ_INT(bbf_pkg__check_cap_table(pm, "bb.test.dvbase", "director_view@1", &t, &e), BBF_E_INCOMPATIBLE);  /* DV-05 (0.8.1 shape) */
+    CHECK(strstr(e.message, "frame_info") != NULL);
+    CHECK_EQ_INT(bbf_pkg__check_cap_table(pm, "bb.test.dva1", "director_view@1", &t, &e), BBF_OK);                /* DV-06 */
+    t.size = base;
+    CHECK_EQ_INT(bbf_pkg__check_cap_table(pm, "bb.test.dva1", "director_view@1", &t, &e), BBF_E_INCOMPATIBLE);    /* DV-06 below A1 */
+    t.size = base - (uint32_t)sizeof(void (*)(void));
+    CHECK_EQ_INT(bbf_pkg__check_cap_table(pm, "bb.test.dvbase", "director_view@1", &t, &e), BBF_E_INCOMPATIBLE);  /* DV-06 below base */
+    t.size = base; t.abi = 2;
+    CHECK_EQ_INT(bbf_pkg__check_cap_table(pm, "bb.test.dvbase", "director_view@1", &t, &e), BBF_E_INCOMPATIBLE);  /* table_abi 2 */
+    bbf_pkg_close(pm);
+    printf("director_view_a1=checked base=%u a1=%u\n", base, a1);
 }
 
 /* ------------------------------------------------------------------ 4. real host lifecycle with the test module */
@@ -432,6 +523,7 @@ int main(void) {
     t_contract();
     t_matrix();
     t_install_refusal();
+    t_director_view_a1();
     t_host_lifecycle();
     t_dependencies();
     t_single_owner();

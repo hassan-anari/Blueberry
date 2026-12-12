@@ -246,6 +246,28 @@ def _check_stage_policy(conn, kind, op, head, data, ws, brand) -> None:
             refuse(("/data/content_id", "brief_exists"))   # existing duplicates are kept; only a new one is refused
 
 
+PLAN_BLOCK_SPAN_MAX = 366   # S-W06-1 (domain 1.2.0): longest blocked range, inclusive days
+
+
+def plan_structural_errors(data: dict, base: str = "") -> list[dict]:
+    """S-W06-1 rules the schema cannot express for PlanData (domain.v1 1.2.0): every blocked range has
+    end_date >= start_date (code blocked_range_reversed) and spans at most 366 days inclusive (blocked_range_too_long).
+    Counts (<= 64 ranges) and unique publishing_days are schema rules (maxItems / uniqueItems). Runs after the writer
+    schema, so dates are valid common.v1 Date strings. Mirrored by tools/contracts/contractlib.py plan_blocked_errors."""
+    errs = []
+    for i, b in enumerate(data.get("blocked_dates") or []):
+        try:
+            a, z = dt.date.fromisoformat(b["start_date"]), dt.date.fromisoformat(b["end_date"])
+        except (KeyError, TypeError, ValueError):
+            errs.append({"pointer": f"{base}/blocked_dates/{i}", "code": "invalid_date"})
+            continue
+        if z < a:
+            errs.append({"pointer": f"{base}/blocked_dates/{i}/end_date", "code": "blocked_range_reversed"})
+        elif (z - a).days + 1 > PLAN_BLOCK_SPAN_MAX:
+            errs.append({"pointer": f"{base}/blocked_dates/{i}/end_date", "code": "blocked_range_too_long"})
+    return errs[:50]
+
+
 def apply_op(conn, actor: Actor, device_id: str | None, ws_row, req_brand, op: dict, origin_op_id: str | None) -> dict:
     """Applies one op inside `conn` (a scoped transaction). Returns an Accepted result or raises OpOutcome."""
     kind = op["entity"]
@@ -278,6 +300,10 @@ def apply_op(conn, actor: Actor, device_id: str | None, ws_row, req_brand, op: d
             raise _rej(op, "payload_too_large")
         if kind == "content_item" and len(data.get("tags") or []) > limit("entity.tags_max"):
             raise _rej(op, "validation_failed", errors=[{"pointer": "/data/tags", "code": "max_items"}])
+        if kind == "plan":
+            errs = plan_structural_errors(data, "/data")
+            if errs:
+                raise _rej(op, "validation_failed", errors=errs)
 
     # Serialise per workspace: this row lock orders server_seq allocation with commit order.
     seq_row = db.one(conn, "SELECT last_seq FROM workspace_links WHERE workspace_id=:w FOR UPDATE", w=ws)

@@ -60,6 +60,52 @@ def build(out, pid, version, kind, sclass, files, license_, provenance, platform
             "manifest_sha256": sha(mb)}
 
 
+def pe_imports(b):
+    """PH05-M-GPU01: DLL names imported (import + delay-import tables) by a PE32+ image (same rule the 1.5 package
+    manager applies at install, src/packages/pkg_runtime.c pe_imports)."""
+    import struct
+    if b[:2] != b"MZ":
+        raise SystemExit("not a PE image")
+    pe = struct.unpack_from("<I", b, 0x3C)[0]
+    if b[pe:pe + 4] != b"PE\0\0":
+        raise SystemExit("not a PE image")
+    nsec = struct.unpack_from("<H", b, pe + 6)[0]
+    optsz = struct.unpack_from("<H", b, pe + 20)[0]
+    opt = pe + 24
+    magic = struct.unpack_from("<H", b, opt)[0]
+    dd = opt + (112 if magic == 0x20B else 96)
+    secs = []
+    for i in range(nsec):
+        o = opt + optsz + 40 * i
+        vs, va, rs, ro = struct.unpack_from("<IIII", b, o + 8)
+        secs.append((va, max(vs, rs), ro))
+
+    def off(rva):
+        for va, sz, ro in secs:
+            if va <= rva < va + sz:
+                return rva - va + ro
+        return None
+
+    def cstr(o):
+        e = b.index(b"\0", o)
+        return b[o:e].decode("ascii")
+    names = []
+    for idx, ent in ((1, 20), (13, 32)):
+        rva, size = struct.unpack_from("<II", b, dd + 8 * idx)
+        if not rva:
+            continue
+        o = off(rva)
+        while o is not None:
+            nrva = struct.unpack_from("<I", b, o + (12 if idx == 1 else 4))[0]
+            if not nrva:
+                break
+            n = cstr(off(nrva))
+            if n.lower() not in [x.lower() for x in names]:
+                names.append(n)
+            o += ent
+    return names
+
+
 def tree(root, prefix=""):
     root = pathlib.Path(root)
     return [(prefix + str(p.relative_to(root)).replace(os.sep, "/"), p.read_bytes()) for p in sorted(root.rglob("*")) if p.is_file()]
@@ -71,7 +117,9 @@ def main():
     a.add_argument("--engine-manifest", help="PH05-M-ADOPT01: describe() output (dir_describe) signed as engine.manifest.json; "
                    "required by the native contract 1.5.0 package manager (N-12) for a native engine package")
     a.add_argument("--canonical", help="directory holding the canonical bb.director package this GPU package depends on")
-    a.add_argument("--gpu-dll")
+    a.add_argument("--gpu-dll", help="PH05-M01/M02 path (0.5.x, kind runtime with a DLL entry): refused by the 1.5 package manager")
+    a.add_argument("--gpu-runtime-dll", help="PH05-M-GPU01: bb3d_gpu_r3d.dll packaged as a native contract 1.5.0 runtime library package "
+                   "(entry runtime.manifest.json, interface bb3d_gpu@2, no Mesa, unload_policy lease)")
     a.add_argument("--gpu-licenses", nargs="*", default=[])
     a.add_argument("--packs")
     a.add_argument("--licenses", nargs="*", default=[])
@@ -80,16 +128,59 @@ def main():
     a.add_argument("--engine-entry", default="bb_director.dll", help="entry file name inside the engine package")
     a.add_argument("--out", required=True)
     a.add_argument("--source-sha", default="")
+    a.add_argument("--task", default="PH05-M01/M02",
+                   help="provenance.task recorded in every manifest this run signs (QA03 Q3-02: the producing task; 0.6.0 and "
+                        "earlier keep their historical value, they are never re-signed)")
     a.add_argument("--packs-source-sha", default=None,
                    help="provenance source_sha recorded in the asset-pack manifests (default --source-sha). PH05-M02: asset packs "
                         "keep one immutable identity per id@version, so they are re-produced with the revision that defined them")
     o = a.parse_args()
     out = pathlib.Path(o.out); out.mkdir(parents=True, exist_ok=True)
-    prov = {"repository": "hassan-anari/Blueberry", "source_sha": o.source_sha, "task": "PH05-M01/M02", "signing": "TEST ONLY (test-director-ci)"}
+    prov = {"repository": "hassan-anari/Blueberry", "source_sha": o.source_sha, "task": o.task, "signing": "TEST ONLY (test-director-ci)"}
     rows = []
     requires = []
     if o.canonical and (o.engine_dll or o.packs):
         a.error("--canonical consumes the authoritative bb.director/asset packages; it must not be combined with --engine-dll/--packs")
+    if o.gpu_runtime_dll:
+        dll = pathlib.Path(o.gpu_runtime_dll).read_bytes()
+        if dll[:4] == b"\x7fELF":   # local Linux engineering runs only (the product runtime is windows-x64)
+            import subprocess
+            out_ = subprocess.run(["readelf", "-d", o.gpu_runtime_dll], capture_output=True, text=True).stdout
+            imps = [l.split("[")[1].split("]")[0] for l in out_.splitlines() if "(NEEDED)" in l]
+        else:
+            imps = pe_imports(dll)
+        bad = [n for n in imps if n.lower().startswith(("vcruntime", "msvcp", "concrt", "vccorlib"))]
+        if bad:
+            sys.exit(f"bb3d_gpu_r3d.dll imports a Visual C++ runtime ({bad}); it must be closed over system DLLs only")
+        sysimp = sorted([(n.lower() if not dll[:4] == b"\x7fELF" else n) for n in imps if not n.lower().startswith(("api-ms-win-", "ext-ms-win-"))])
+        tc = [n for n in sysimp if n.startswith(("libgcc", "libwinpthread", "libstdc++", "libssp"))]
+        if tc:
+            sys.exit(f"toolchain runtime imported ({tc}): link the GPU runtime with -static-libgcc and static winpthreads")
+        mesa = [n for n in ("libgallium_wgl.dll", "libglapi.dll", "dxil.dll") if n in sysimp]
+        if mesa:
+            sys.exit(f"Mesa library imported ({mesa}): Mesa is never part of the product package (OD-7)")
+        rt = {"schema": "blueberry.runtime_manifest.v1", "runtime_id": "bb.director.gpu.r3d", "version": o.version, "platform": o.platform,
+              "libraries": [{"path": "bb3d_gpu_r3d.dll", "role": "interface"}],
+              "interface": {"library": "bb3d_gpu_r3d.dll", "symbol": "bb3d_gpu_get_backend", "abi": "bb3d_gpu@2"},
+              "system_imports": sysimp, "unload_policy": "lease", "shadows_system": [],
+              "provenance": {"upstream": "R3D v0.11.0 86303391c92e32418181a8133848a15ba02f060d + raylib c1ab645ca298a2801097931d1079b10ff7eb9df8 (Zlib)",
+                             "opengl": "system OpenGL driver (opengl32.dll from System32); Mesa is not shipped (OD-7)"}}
+        rtb = (json.dumps(rt, indent=1) + "\n").encode("utf-8")
+        files = [("bb3d_gpu_r3d.dll", dll), ("runtime.manifest.json", rtb)] + [("licenses/" + pathlib.Path(l).name, pathlib.Path(l).read_bytes()) for l in o.gpu_licenses]
+        prov_rt = dict(prov, task="PH05-M-GPU01")
+        rows.append(build(out, "bb.director.gpu.r3d", o.version, "runtime", "native", files, "Zlib AND MIT", prov_rt, [o.platform],
+                          {"module_abi": 1, "entry": "runtime.manifest.json",
+                           "title": {"en": "Director optional GPU renderer runtime (R3D v0.11.0 + raylib, bb3d_gpu@2)"}}))
+        meta = {"test_key_id": TEST_KEY_ID, "test_public_key": keypair_from_seed(TEST_SEED)[1].hex(), "packages": rows}
+        (out / "packages.json").write_text(json.dumps(meta, indent=1) + "\n", encoding="utf-8")
+        with open(out / "SHA256SUMS.txt", "w", encoding="utf-8") as f:
+            for p in sorted(out.iterdir()):
+                if p.name != "SHA256SUMS.txt":
+                    f.write(f"{sha(p.read_bytes())}  {p.name}\n")
+        for r in rows:
+            print(f"{r['id']}@{r['version']} {r['kind']} zip {r['compressed_bytes']} B installed {r['installed_bytes']} B files {r['files']} sha256 {r['archive_sha256']}")
+        print("system_imports " + " ".join(sysimp))
+        return
     if not o.canonical and not o.engine_dll:
         a.error("either --engine-dll (canonical producer) or --canonical + --gpu-dll (GPU backend) is required")
     if o.gpu_dll and not o.canonical:
@@ -109,6 +200,7 @@ def main():
         if cmeta["test_public_key"] != keypair_from_seed(TEST_SEED)[1].hex():
             sys.exit("canonical packages were signed with a different test key")
         requires.append({"id": "bb.director", "version": o.version, "manifest_sha256": row["manifest_sha256"], "archive_sha256": row["archive_sha256"]})
+    caps = ["director@1"]
     if o.engine_dll:
         eng = [(o.engine_entry, pathlib.Path(o.engine_dll).read_bytes())] + [("licenses/" + pathlib.Path(l).name, pathlib.Path(l).read_bytes()) for l in o.licenses]
         if o.engine_manifest:
@@ -117,9 +209,14 @@ def main():
             if em.get("module_id") != "bb.director" or em.get("version") != o.version:
                 sys.exit(f"engine manifest names {em.get('module_id')}@{em.get('version')}, package is bb.director@{o.version}")
             eng.append(("engine.manifest.json", emb))
+            # the package manifest's capabilities equal the engine manifest's provides (N-12); PH05-DS-I01 0.7.0 adds
+            # director_view@1 there only when the engine was built with DIR_ADVERTISE_VIEW
+            caps = [p["id"] for p in em.get("provides", [])] or caps
         rows.append(build(out, "bb.director", o.version, "director-engine", "native", eng, "MIT", prov, [o.platform],
-                          {"module_abi": 1, "entry": o.engine_entry, "capabilities": ["director@1"], "locales": ["any"],
-                           "title": {"en": "Director 3D engine (CPU)", "fa": "موتور کارگردان سه‌بعدی"}}))
+                          {"module_abi": 1, "entry": o.engine_entry, "capabilities": caps, "locales": ["any"],
+                           "title": ({"en": "Director 3D engine (CPU, optional GPU runtime)", "fa": "موتور کارگردان سه‌بعدی (CPU، اجرای اختیاری GPU)"}
+                                     if "director_view@1" in caps and tuple(int(x) for x in o.version.split("-")[0].split(".")) >= (0, 8, 0)
+                                     else {"en": "Director 3D engine (CPU)", "fa": "موتور کارگردان سه‌بعدی"})}))
     if o.gpu_dll:
         gpu = [("bb3d_gpu_r3d.dll", pathlib.Path(o.gpu_dll).read_bytes())] + [("licenses/" + pathlib.Path(l).name, pathlib.Path(l).read_bytes()) for l in o.gpu_licenses]
         rows.append(build(out, "bb.director.gpu.r3d", o.version, "runtime", "native", gpu, "Zlib AND MIT", prov, ["windows-x64"],
@@ -136,6 +233,8 @@ def main():
         pj = json.loads((pdir / "pack.json").read_text(encoding="utf-8"))
         if pj.get("id") != pid or pj.get("version") != pdir.name:
             sys.exit(f"{pdir}: pack.json id/version {pj.get('id')}@{pj.get('version')} differs from its directory")
+        # PH05-DS-I01: the accepted packs 1.0.1 keep their one immutable identity, so their provenance keeps the task that
+        # defined them ("PH05-M01/M02") whatever --task this run records for a new engine version
         # F2: package-manifest schema 1 allows no undeclared top-level keys; the asset-content identity (SHA-256 of
         # pack.json, the value scenes pin) is recorded inside the free-form "provenance" object instead
         extra = {"title": pj.get("title", {})}
@@ -146,7 +245,7 @@ def main():
         if deps:
             extra["dependencies"] = deps
         rows.append(build(out, pid, pj["version"], "asset-pack", "asset", tree(pdir), pj.get("license", "CC0-1.0"),
-                          dict(prov, source_sha=o.packs_source_sha if o.packs_source_sha is not None else o.source_sha, inventory=pj.get("provenance"), pack_identity_sha256=sha((pdir / "pack.json").read_bytes())), ["any"], extra))
+                          dict(prov, task="PH05-M01/M02", source_sha=o.packs_source_sha if o.packs_source_sha is not None else o.source_sha, inventory=pj.get("provenance"), pack_identity_sha256=sha((pdir / "pack.json").read_bytes())), ["any"], extra))
     (out / "packages.json").write_text(json.dumps({"test_key_id": TEST_KEY_ID, "test_public_key": keypair_from_seed(TEST_SEED)[1].hex(), "packages": rows, **({"requires": requires} if requires else {})}, indent=1) + "\n", encoding="utf-8")
     sums = "".join(f"{sha((out / f).read_bytes())}  {f}\n" for f in sorted(os.listdir(out)) if f != "SHA256SUMS.txt")
     (out / "SHA256SUMS.txt").write_text(sums, encoding="utf-8")

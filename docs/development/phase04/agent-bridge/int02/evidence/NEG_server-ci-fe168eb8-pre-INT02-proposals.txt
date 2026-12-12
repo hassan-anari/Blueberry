@@ -1,0 +1,7 @@
+______ test_int02_unauthorized_stage_controlled_agent_proposal_is_refused ______
+    def test_int02_unauthorized_stage_controlled_agent_proposal_is_refused(ag, api, http):
+tests/test_int02_agent_stage_authority.py:64: 
+E       AssertionError: ({'type': 'urn:blueberry:problem:revision_conflict', 'title': 'Revision conflict', 'status': 409, 'code': 'revision_conflict', 'trace_id': '7c0ca3c36bb38b61f9b8fd24ce81c75b', 'retryable': False, 'detail': 'a target changed; the proposal is stale'}, 'validation_failed')
+tests/helpers.py:37: AssertionError
+FAILED tests/test_int02_agent_stage_authority.py::test_int02_unauthorized_stage_controlled_agent_proposal_is_refused - AssertionError: ({'type': 'urn:blueberry:problem:revision_conflict', 'title': 'Revision conflict', 'status': 409, 'code': 'revision_conflict', 'trace_id': '7c0ca3c36bb38b61f9b8fd24ce81c75b', 'retryable': False, 'detail': 'a target changed; the proposal is stale'}, 'validation_failed')
+1 failed, 339 passed, 2 skipped, 35 warnings in 107.74s (0:01:47)

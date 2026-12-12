@@ -22,6 +22,7 @@
 #include "bbf/bbf_storage_ext.h"
 #include "bbf/bbf_storage_sync.h"
 #include "bbf/bbf_content_policy.h"
+#include "../../src/storage/bb_stg_policy.h"   /* native 1.6.0: N-12 writer is storage-private (composition root only) */
 #include "w04_fixture.h"
 #include <cJSON.h>
 #include <stdio.h>
@@ -552,7 +553,7 @@ int main(void) {
         CHECK(state_of(sh, bb_t(sh, "home.new_content")) & CUI_A11Y_DISABLED);
         CHECK(bb_content_board_act(sh, "move", lid, "planned") != BBF_OK);    /* storage refuses: unknown authority */
         snap(sh, "PLAN-01_linked-awaiting_en-dark_1600x1000");
-        CHECK_EQ_INT(bbf_store_set_authority(wl, "admin", 1, ACC, 0, &e), BBF_OK);   /* the composition root's verified /me */
+        CHECK_EQ_INT(bb_store_set_authority(wl, "admin", 1, ACC, 0, &e), BBF_OK);   /* the composition root's verified /me (storage-private writer, native 1.6.0 O-1) */
         go(sh, &st, "home");
         go(sh, &st, "work/board");
         CHECK(!tree_has(sh, bb_t(sh, "cnt.auth.awaiting_membership")));

@@ -70,11 +70,18 @@ if(WIN32)
   target_link_libraries(bbf_api PUBLIC advapi32)
 endif()
 bb_target_defaults(bbf_api)
+# IR-L-03 (PH04-AB-M1): the strict JSON reader src/net/bbf_json.h (compiled into bbf_api) is a documented INTERNAL
+# library header for in-tree consumers (Agent UI/bridge). Not installed, not public ABI; its owner stays A-CORE.
+add_library(bbf_json_internal INTERFACE)
+target_include_directories(bbf_json_internal INTERFACE ${CMAKE_SOURCE_DIR}/src/net)
+target_link_libraries(bbf_json_internal INTERFACE bbf_api)
 
 # ---------------------------------------------------------------- owner workstreams (each directory owned by its role)
 add_subdirectory(src/ui)         # B-UI      -> bb_ui
 add_subdirectory(src/storage)    # C-STORAGE -> bb_storage
 add_subdirectory(src/packages)   # D-PACKAGES-> bb_packages
+# PH05-DS-I01: isolated Director Studio engineering configuration (default OFF: the shared baseline is unchanged)
+option(BB_ENG_DIRECTOR_STUDIO "Director Studio engineering build: director_view@1 admission candidate + TEST trust (never a release)" OFF)
 
 # configuration record (CI smoke and test_stubs are configuration-aware; PH02-CR-001). 1 = owner's real implementation
 # compiled in this build. Owners set: B BB_UI_NATIVE, C BB_STORAGE_REAL, D BB_PACKAGES_REAL.
@@ -89,10 +96,15 @@ file(WRITE ${BB_STAGE}/BUILD_CONFIG.txt
   "ui_native=${_BB_UI_NATIVE}\nreal_storage=${_BB_STORAGE_REAL}\nreal_packages=${_BB_PACKAGES_REAL}\n"
   "fetch_deps=${_BB_FETCH_DEPS}\nasserts=${_BB_ASSERTS}\nfault_injection=${_BB_FAULT_INJECTION}\n"
   "build_type=${CMAKE_BUILD_TYPE}\nsource=${BB_SOURCE_SHA}\n")
+if(BB_ENG_DIRECTOR_STUDIO)
+  include(${CMAKE_SOURCE_DIR}/engines/director/studio/eng_config.cmake)   # PH05-DS-I01 (after BUILD_CONFIG.txt is written)
+endif()
 
 # ---------------------------------------------------------------- A-CORE: composition root + entrypoint
 add_library(bbf_app STATIC src/app/bbf_app.c src/app/bbf_pkg_gate.c src/app/bbf_app_recovery.c src/app/bbf_app_online.c)
 target_link_libraries(bbf_app PUBLIC bbf_core bbf_api bb_ui bb_storage bb_packages)
+# PH04-AB-M1 R4: the composition publishes the Agent host (src/ui/agent/bb_agent_host.h, internal)
+target_link_libraries(bbf_app PUBLIC bb_agent)
 bb_target_defaults(bbf_app)
 # PH03-INT02 R2 (F-INT-02): controlled server-origin configuration. Empty by default: a stock build names no server and
 # never touches the network until the user enters one (AUTH-01 Server) and acts. A staging/production build sets this

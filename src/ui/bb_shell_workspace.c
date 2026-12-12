@@ -311,7 +311,8 @@ static void bb_account_error_detail(bb_shell *sh) {
     if (online_status(&os) == BBF_OK && os.last_error[0]) {
         char l[240];
         snprintf(l, sizeof l, "%s %s", bb_t(sh, "acct.server_said"), os.last_error);
-        bb_status_line(sh, "circle-alert", BB_ROLE_WARNING, l);
+        /* PH03-W06-I03 AC-2: a link refused by the plan emission gate is said in the UI language */
+        bb_status_line(sh, "circle-alert", BB_ROLE_WARNING, strstr(os.last_error, "plan_schema_unsupported") ? bb_t(sh, "pb.compat.link_refused") : l);
     }
 }
 
@@ -377,7 +378,7 @@ static void bb_ws_online_controls(bb_shell *sh) {
     }
     if (os.last_error[0]) {
         snprintf(l, sizeof l, "%s %s", bb_t(sh, "acct.server_said"), os.last_error);
-        bb_status_line(sh, "circle-alert", BB_ROLE_WARNING, l);
+        bb_status_line(sh, "circle-alert", BB_ROLE_WARNING, strstr(os.last_error, "plan_schema_unsupported") ? bb_t(sh, "pb.compat.link_refused") : l);   /* I03 AC-2 */
     }
 }
 

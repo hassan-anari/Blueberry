@@ -132,6 +132,8 @@ struct bb_shell {
     int rail_auto, rail_override;
     /* Phase 03 workspace / brand / account (bb_shell_workspace.c) */
     struct bb_ws_view *ws;
+    /* Phase 04 Agent (bb_shell_agent.c, owner L-AGENT-UI): one model shared by AGENT-01 and the OV-01 dock */
+    struct bb_agent_view *ag;
 };
 
 /* tokens -> CUI */
@@ -226,6 +228,9 @@ int bb_ws_dirty(bb_shell *sh);              /* drafts in the workspace / account
 /* PH03-W01 Content Workspace (bb_shell_content.c): PLAN-01 board, PLAN-04 detail on the canonical content model */
 void bb_view_board(bb_shell *sh);           /* PLAN-01 work/board */
 void bb_view_content(bb_shell *sh);         /* PLAN-04 work/content/:id */
+#ifdef BB_ENG_DIRECTOR_STUDIO
+void bb_view_director(bb_shell *sh);        /* PH05-DS-I01 DIR-03 Director Studio (engineering configuration only) */
+#endif
 /* open PLAN-04 on an exact content id; rev > 0 = the revision the opener displayed (a mismatch is reported) */
 void bb_content_request(bb_shell *sh, const char *id, long long rev);
 /* tests */
@@ -261,10 +266,69 @@ const char *bb_content_board_message(void);     /* the board's last create messa
 /* D-1 / D-5: page header of PLAN-01 (subtitle: counts + sync) and PLAN-04 (breadcrumb title); 1 = title/sub set */
 int bb_content_header(bb_shell *sh, int screen, char *title, size_t tcap, char *sub, size_t scap);
 void bb_content_header_actions(bb_shell *sh, int screen);   /* PLAN-01: Stage settings (unavailable), New content */
+/* PH03-W05-I01 Brand Profile & Strategy (bb_shell_brand.c): BRAND-01 brand/profile, AUTH-04 manual onboarding */
+void bb_view_brand(bb_shell *sh);           /* BRAND-01 */
+void bb_view_onboarding(bb_shell *sh);      /* AUTH-04 */
+int bb_brand_header(bb_shell *sh, int screen, char *title, size_t tcap, char *sub, size_t scap);
+void bb_brand_header_actions(bb_shell *sh, int screen);
+/* tests */
+struct bb_brand_profile;
+unsigned bb_brand_saves(void);
+unsigned bb_brand_refusals(void);
+int bb_brand_editing(void);
+int bb_brand_read_only(void);
+int bb_brand_last_rc(void);
+const char *bb_brand_message(void);
+void bb_brand_set_tab(int tab);
+int bb_brand_step(void);
+void bb_brand_set_step(int step);
+void bb_brand_edit_now(int section);
+void bb_brand_cancel_edit(void);
+struct bb_brand_profile *bb_brand_draft(void);
+const struct bb_brand_profile *bb_brand_current(void);
+int bb_brand_save_now(bb_shell *sh);
+void bb_brand_reload(void);
+/* PH03-W05-INT02 presentation seams (bb_present.h): a stored "YYYY-MM-DD" as a localized date in the user's calendar and
+ * digits (the stored text as is when it is not a valid date); "<label><sep><user text>" with the user text isolated */
+void bb_brand_date_text(bb_shell *sh, const char *ymd, char *out, size_t cap);
+void bb_brand_labelled_text(const char *label, const char *sep, const char *user, char *out, size_t cap);
+void bb_brand_reset_view(void);
 /* Windows engineering evidence (tests only): replace the BB_UI_SELFTEST route list for this process. route is a screen
  * id ("PLAN-01") or a route path ("work/content/<uuid>"); label (may be NULL) names the screenshot. NULL restores. */
+/* route NULL: keep the current page (a capture after an invoked action) */
 typedef struct bb_selftest_shot { const char *route; int light, fa, w, h, collapsed, jobs, uia; const char *label; } bb_selftest_shot;
 void bb_shell_selftest_shots(const bb_selftest_shot *shots, int n);
+/* PH03-W06-I01 opt-in: invoke[k] (NULL = none) is a UIA Name ("Name*" = prefix) the in-process UIA client invokes after
+ * shot k's capture and walk (shot k needs uia = 1); the next shot shows the result. Call after bb_shell_selftest_shots
+ * with the same n; NULL / 0 turns it off (the default, so every existing self-test is unchanged). */
+void bb_shell_selftest_invokes(const char *const *invoke, int n);
+/* Windows engineering evidence (tests only, PH05-DS-I02): observers of the BB_UI_SELFTEST loop. before(shot) runs on the
+ * UI thread when shot `index` is set up (a test may act on the page: change the camera, pick ...); after(shot) receives
+ * the pixels the Win32 backend presented for it (RGBA, device pixels) with the live cui_ctx, so a test can check what was
+ * really drawn. NULL removes them. Nothing is called outside BB_UI_SELFTEST. */
+typedef void (*bb_selftest_before_fn)(void *user, int index, void *cui);
+typedef void (*bb_selftest_after_fn)(void *user, int index, const char *file, void *cui, const unsigned char *rgba, int w, int h);
+void bb_shell_selftest_observe(bb_selftest_before_fn before, bb_selftest_after_fn after, void *user);
+/* PH04-AB-INT02 (IP-1): prepare(sh, index, user) runs before each shot of the caller's list settles (the Agent
+ * owner-review preview's fixture states, never blueberry.exe). Cleared with the list (bb_shell_selftest_shots(NULL, 0)). */
+void bb_shell_selftest_set_prepare(void (*prepare)(bb_shell *, int, void *), void *user);
+/* Phase 04 Agent (bb_shell_agent.c, owner L-AGENT-UI) */
+void bb_view_agent(bb_shell *sh);            /* AGENT-01 (full height, no page scroll) */
+void bb_agent_dock_body(bb_shell *sh);       /* OV-01 content (same model) */
+void bb_agent_topbar_actions(bb_shell *sh);  /* AGENT-01 header: New chat */
+void bb_agent_overlays(bb_shell *sh);        /* OV-04 / OV-06 / OV-09 / link / save dialogs */
+void bb_shell_agent_tick(bb_shell *sh);      /* scope + transport events, every frame */
+const char *bb_shell_agent_device_id(bb_shell *sh);   /* originating device of the bound session, "" none */
+void bb_shell_agent_free(bb_shell *sh);
+/* tests and the owner-review preview only: bind a LABELLED fixture transport (never the product) */
+struct bb_agent_transport;
+void bb_shell_agent_set_transport(bb_shell *sh, const struct bb_agent_transport *t);
+void bb_shell_agent_set_download_dir(bb_shell *sh, const char *dir);
+struct bb_agent *bb_shell_agent_model(bb_shell *sh);
+struct bb_brc *bb_shell_agent_bridge(bb_shell *sh);   /* PH04-AB-M1 R5: the bridge controller (tests read its cards) */
+void bb_shell_agent_test_dialog(bb_shell *sh, int which);   /* preview: 0 none, 1 OV-04, 2 OV-06, 3 OV-09 */
+/* R03 test hook (labelled fixture binding only): the account switch host_bind performs for the product transport */
+void bb_shell_agent_test_account(bb_shell *sh, const char *account_id);
 /* F-22 local-path guidance; returns 1 when "Try again" was pressed (the caller classifies again) */
 int bb_path_guidance(bb_shell *sh, int verdict);
 #endif

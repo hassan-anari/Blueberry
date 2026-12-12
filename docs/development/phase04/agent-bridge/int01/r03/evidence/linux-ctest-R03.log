@@ -1,0 +1,327 @@
+Test project /workspace/work/build-r02
+        Start  19: test_file
+        Start  96: test_pkg_cr002_mech
+        Start  71: test_ui_agent_l02
+        Start  55: test_ui_overlay
+        Start  70: test_ui_agent
+        Start  63: test_ui_header
+  1/148 Test  #19: test_file .............................***Failed    5.85 sec
+FAIL /workspace/work/r02/tests/core/test_file.c:140 bbf_file_open(h1, BBF_FILE_APPEND, 100, &f, &e) == BBF_OK (-15 != 0)
+file_hardlink=checked
+file_symlink=checked
+FAIL test_file: 276 passed, 1 failed
+
+        Start  58: test_ui_idle
+  2/148 Test  #96: test_pkg_cr002_mech ...................   Passed   13.78 sec
+        Start  51: test_ui_shell
+  3/148 Test  #51: test_ui_shell .........................   Passed  178.83 sec
+        Start  72: test_ui_local_action
+  4/148 Test  #58: test_ui_idle ..........................   Passed  201.03 sec
+        Start  59: test_ui_motion
+  5/148 Test  #63: test_ui_header ........................   Passed  254.46 sec
+        Start  73: test_ui_agent_bidi
+  6/148 Test  #55: test_ui_overlay .......................***Timeout 297.50 sec
+ov-03 en trigger [1414,18 38x38] panel [1032,62 420x194]
+ov-03 fa trigger [148,18 38x38] panel [148,62 420x194]
+
+        Start  64: test_ui_workspace
+  7/148 Test  #59: test_ui_motion ........................   Passed  162.67 sec
+        Start  86: test_storage_contract
+  8/148 Test  #72: test_ui_local_action ..................   Passed  188.34 sec
+        Start  60: test_ui_loading
+  9/148 Test  #73: test_ui_agent_bidi ....................   Passed  142.84 sec
+        Start  56: test_ui_icondir
+ 10/148 Test  #64: test_ui_workspace .....................   Passed  123.35 sec
+        Start  61: test_ui_services
+ 11/148 Test  #60: test_ui_loading .......................   Passed   55.23 sec
+        Start 143: qa_cr002
+ 12/148 Test  #56: test_ui_icondir .......................   Passed   42.69 sec
+        Start  35: test_api_transport
+ 13/148 Test  #86: test_storage_contract .................   Passed   78.63 sec
+        Start  82: test_storage_membership
+ 14/148 Test #143: qa_cr002 ..............................   Passed   16.78 sec
+        Start  81: test_storage_pkgreg
+ 15/148 Test  #35: test_api_transport ....................   Passed   11.12 sec
+        Start  54: test_ui_jobs
+ 16/148 Test  #61: test_ui_services ......................   Passed   38.74 sec
+        Start  84: test_storage_measure
+ 17/148 Test  #54: test_ui_jobs ..........................   Passed   16.69 sec
+        Start  90: test_storage_m0008
+ 18/148 Test  #84: test_storage_measure ..................   Passed   16.70 sec
+        Start  79: test_storage_faults
+ 19/148 Test  #82: test_storage_membership ...............   Passed   35.56 sec
+        Start  88: test_storage_m0006
+ 20/148 Test  #81: test_storage_pkgreg ...................   Passed   33.70 sec
+        Start   1: qa_e03_n12_validation
+ 21/148 Test   #1: qa_e03_n12_validation .................   Passed    8.10 sec
+        Start  87: test_storage_sync
+ 22/148 Test  #70: test_ui_agent .........................   Passed  494.20 sec
+        Start  62: test_ui_live_services
+ 23/148 Test  #62: test_ui_live_services .................   Passed    7.39 sec
+        Start  95: test_pkg_cr002_interop_pkgreg_fx
+ 24/148 Test  #90: test_storage_m0008 ....................   Passed   35.27 sec
+ 25/148 Test  #88: test_storage_m0006 ....................   Passed   24.04 sec
+ 26/148 Test  #79: test_storage_faults ...................   Passed   28.82 sec
+        Start 114: test_pkg_recovery
+        Start 115: test_pkg_recovery_pkgreg_fx
+        Start  75: test_storage_migrate
+ 27/148 Test  #87: test_storage_sync .....................   Passed   15.00 sec
+ 28/148 Test #114: test_pkg_recovery .....................   Passed    2.43 sec
+ 29/148 Test #115: test_pkg_recovery_pkgreg_fx ...........   Passed    1.41 sec
+        Start 102: test_pkg_host_cr
+        Start  97: test_pkg_cr002_mech_pkgreg_fx
+        Start  17: test_sqlite_observer
+ 30/148 Test  #95: test_pkg_cr002_interop_pkgreg_fx ......   Passed   10.18 sec
+ 31/148 Test  #75: test_storage_migrate ..................   Passed    5.85 sec
+ 32/148 Test #102: test_pkg_host_cr ......................   Passed    5.23 sec
+        Start  94: test_pkg_cr002_interop
+        Start 121: test_pkg_trust_pkgreg_fx
+        Start 120: test_pkg_trust
+ 33/148 Test #121: test_pkg_trust_pkgreg_fx ..............   Passed    2.13 sec
+        Start  52: test_ui_a11y
+ 34/148 Test #120: test_pkg_trust ........................   Passed    3.70 sec
+ 35/148 Test  #97: test_pkg_cr002_mech_pkgreg_fx .........   Passed    9.23 sec
+        Start 104: test_pkg_lifecycle
+        Start 110: test_pkg_net
+ 36/148 Test  #94: test_pkg_cr002_interop ................   Passed    8.18 sec
+ 37/148 Test #104: test_pkg_lifecycle ....................   Passed    3.17 sec
+        Start  67: test_bridge
+        Start 109: test_pkg_native_pkgreg_fx
+ 38/148 Test #109: test_pkg_native_pkgreg_fx .............   Passed    1.24 sec
+        Start  89: test_storage_m0007
+ 39/148 Test #110: test_pkg_net ..........................   Passed    3.93 sec
+        Start  85: test_storage_m0005
+ 40/148 Test  #52: test_ui_a11y ..........................   Passed    8.14 sec
+        Start 111: test_pkg_net_pkgreg_fx
+ 41/148 Test  #17: test_sqlite_observer ..................   Passed   12.76 sec
+        Start  76: test_storage_outbox
+ 42/148 Test #111: test_pkg_net_pkgreg_fx ................   Passed    4.38 sec
+        Start  53: test_ui_textedit
+ 43/148 Test  #89: test_storage_m0007 ....................   Passed    9.46 sec
+        Start 108: test_pkg_native
+ 44/148 Test  #53: test_ui_textedit ......................   Passed    6.41 sec
+        Start 113: test_pkg_owner_close_wait_pkgreg_fx
+ 45/148 Test  #67: test_bridge ...........................   Passed   14.68 sec
+ 46/148 Test #108: test_pkg_native .......................   Passed    3.45 sec
+ 47/148 Test  #85: test_storage_m0005 ....................   Passed   12.15 sec
+        Start  91: qa_int02_storage_boundary_copy
+        Start   2: qa_e03_n13_validation
+        Start 107: test_pkg_n13_pkgreg_fx
+ 48/148 Test  #76: test_storage_outbox ...................   Passed   15.33 sec
+ 49/148 Test #113: test_pkg_owner_close_wait_pkgreg_fx ...   Passed    5.94 sec
+ 50/148 Test  #91: qa_int02_storage_boundary_copy ........   Passed    4.95 sec
+        Start  34: test_net_grants
+        Start 105: test_pkg_lifecycle_pkgreg_fx
+        Start 119: test_pkg_setaside_crash_pkgreg_fx
+ 51/148 Test #107: test_pkg_n13_pkgreg_fx ................   Passed    5.32 sec
+ 52/148 Test   #2: qa_e03_n13_validation .................   Passed    7.47 sec
+ 53/148 Test #105: test_pkg_lifecycle_pkgreg_fx ..........   Passed    2.66 sec
+        Start 118: test_pkg_setaside_crash
+        Start  74: test_storage_core
+        Start 137: qa_storage
+ 54/148 Test #119: test_pkg_setaside_crash_pkgreg_fx .....   Passed    6.57 sec
+ 55/148 Test  #34: test_net_grants .......................   Passed    7.96 sec
+ 56/148 Test #118: test_pkg_setaside_crash ...............   Passed    5.12 sec
+        Start 112: test_pkg_owner_close_wait
+        Start 139: qa_packages
+        Start 116: test_pkg_schema
+ 57/148 Test #137: qa_storage ............................   Passed    5.02 sec
+ 58/148 Test  #74: test_storage_core .....................   Passed    7.45 sec
+ 59/148 Test  #71: test_ui_agent_l02 .....................   Passed  553.78 sec
+ 60/148 Test #112: test_pkg_owner_close_wait .............   Passed    3.78 sec
+ 61/148 Test #139: qa_packages ...........................   Passed    1.27 sec
+        Start 100: test_pkg_fuzz
+        Start 140: qa_ui
+        Start 148: qa_g3
+        Start  93: test_pkg_f04_artifacts
+        Start 117: test_pkg_schema_pkgreg_fx
+ 62/148 Test #116: test_pkg_schema .......................   Passed    7.20 sec
+ 63/148 Test #100: test_pkg_fuzz .........................   Passed    6.89 sec
+ 64/148 Test #140: qa_ui .................................   Passed    3.30 sec
+ 65/148 Test #148: qa_g3 .................................   Passed    1.89 sec
+        Start  98: test_pkg_cr003
+        Start 106: test_pkg_n13
+        Start 136: qa_dll
+        Start  78: test_storage_settings
+ 66/148 Test #117: test_pkg_schema_pkgreg_fx .............   Passed    6.97 sec
+ 67/148 Test  #93: test_pkg_f04_artifacts ................   Passed    6.98 sec
+ 68/148 Test  #98: test_pkg_cr003 ........................   Passed    6.54 sec
+ 69/148 Test #106: test_pkg_n13 ..........................   Passed    4.71 sec
+ 70/148 Test #136: qa_dll ................................   Passed    3.73 sec
+        Start  28: test_ui_context
+        Start  20: test_net
+        Start 138: qa_settings
+        Start  11: test_platform
+        Start 122: test_upd_update
+ 71/148 Test  #78: test_storage_settings .................   Passed    9.24 sec
+ 72/148 Test  #28: test_ui_context .......................   Passed    7.59 sec
+ 73/148 Test  #20: test_net ..............................   Passed    4.57 sec
+ 74/148 Test #138: qa_settings ...........................   Passed    3.72 sec
+        Start  21: test_activation
+        Start  80: test_storage_ext
+        Start  77: test_storage_assets_pins
+        Start 124: test_reg_pkgreg
+ 75/148 Test #122: test_upd_update .......................   Passed    7.81 sec
+ 76/148 Test  #11: test_platform .........................   Passed    9.07 sec
+ 77/148 Test  #21: test_activation .......................   Passed    6.76 sec
+ 78/148 Test  #80: test_storage_ext ......................   Passed    6.23 sec
+        Start 103: test_pkg_host_cr_pkgreg_fx
+        Start  18: test_lifecycle_soak
+        Start  83: test_storage_winpaths
+        Start  68: test_bridge_ctl
+ 79/148 Test #124: test_reg_pkgreg .......................   Passed    8.62 sec
+ 80/148 Test  #77: test_storage_assets_pins ..............   Passed   11.58 sec
+ 81/148 Test #103: test_pkg_host_cr_pkgreg_fx ............   Passed    7.96 sec
+ 82/148 Test  #18: test_lifecycle_soak ...................   Passed    5.76 sec
+ 83/148 Test  #83: test_storage_winpaths .................   Passed    4.62 sec
+        Start  99: test_pkg_cr003_pkgreg_fx
+        Start 101: test_pkg_fuzz_pkgreg_fx
+        Start 125: test_pkg_production_cr002
+        Start 141: qa_app
+        Start  50: test_ui_settings_store
+ 84/148 Test  #68: test_bridge_ctl .......................   Passed    8.74 sec
+ 85/148 Test  #99: test_pkg_cr003_pkgreg_fx ..............   Passed    5.55 sec
+ 86/148 Test #101: test_pkg_fuzz_pkgreg_fx ...............   Passed    5.21 sec
+ 87/148 Test #125: test_pkg_production_cr002 .............   Passed    4.45 sec
+ 88/148 Test #141: qa_app ................................   Passed    3.43 sec
+        Start  24: test_longpath
+        Start  29: test_app_n13
+        Start 123: test_upd_update_pkgreg_fx
+        Start 128: qa_abi
+        Start  10: test_asserts
+ 89/148 Test  #50: test_ui_settings_store ................   Passed    8.31 sec
+ 90/148 Test  #24: test_longpath .........................   Passed    7.17 sec
+ 91/148 Test  #29: test_app_n13 ..........................   Passed    6.49 sec
+ 92/148 Test #123: test_upd_update_pkgreg_fx .............   Passed    4.93 sec
+ 93/148 Test #128: qa_abi ................................   Passed    1.30 sec
+        Start  12: test_jobs
+        Start 135: qa_host
+        Start  69: test_bridge_lifetime
+        Start 134: qa_version
+        Start 129: qa_crypto
+ 94/148 Test  #10: test_asserts ..........................   Passed    5.15 sec
+        Start  26: test_app_compose_real
+ 95/148 Test  #12: test_jobs .............................   Passed    6.84 sec
+ 96/148 Test #135: qa_host ...............................   Passed    5.94 sec
+ 97/148 Test  #69: test_bridge_lifetime ..................   Passed    5.40 sec
+ 98/148 Test #134: qa_version ............................   Passed    3.99 sec
+        Start   8: test_crypto
+        Start 147: qa_registry_real
+        Start  57: test_ui_icons
+        Start   9: test_url_policy
+ 99/148 Test #129: qa_crypto .............................   Passed    7.70 sec
+        Start  23: test_jobs_cancel_id
+100/148 Test  #26: test_app_compose_real .................   Passed    7.43 sec
+101/148 Test   #8: test_crypto ...........................   Passed    5.01 sec
+102/148 Test #147: qa_registry_real ......................   Passed    4.38 sec
+103/148 Test  #57: test_ui_icons .........................   Passed    2.69 sec
+        Start 142: qa_storage_mp
+        Start   5: test_stubs
+        Start  16: test_deps
+        Start  22: test_trust_gate
+104/148 Test   #9: test_url_policy .......................   Passed    6.63 sec
+        Start  13: test_log
+105/148 Test  #23: test_jobs_cancel_id ...................   Passed    6.58 sec
+106/148 Test #142: qa_storage_mp .........................   Passed    6.18 sec
+107/148 Test   #5: test_stubs ............................   Passed    5.53 sec
+108/148 Test  #16: test_deps .............................   Passed    4.39 sec
+        Start   7: test_version
+        Start 133: qa_jobs_list
+        Start  15: test_ed25519
+        Start  14: test_host
+109/148 Test  #22: test_trust_gate .......................   Passed    7.58 sec
+        Start  40: test_online_link_lifetime
+110/148 Test  #13: test_log ..............................   Passed    7.34 sec
+111/148 Test   #7: test_version ..........................   Passed    6.68 sec
+112/148 Test #133: qa_jobs_list ..........................   Passed    6.27 sec
+113/148 Test  #15: test_ed25519 ..........................   Passed    5.41 sec
+        Start  47: test_ui_contract
+        Start  48: test_ui_settings
+        Start  30: test_app_recovery
+        Start 145: qa_packages_signed
+114/148 Test  #14: test_host .............................   Passed   11.40 sec
+        Start  92: test_pkg_production
+115/148 Test  #40: test_online_link_lifetime .............   Passed   11.26 sec
+116/148 Test  #47: test_ui_contract ......................   Passed    8.83 sec
+117/148 Test  #48: test_ui_settings ......................   Passed    7.50 sec
+118/148 Test  #30: test_app_recovery .....................   Passed    6.36 sec
+        Start  42: test_interop_validate
+        Start  49: test_ui_paths
+        Start  25: test_app_compose
+        Start   4: test_abi
+119/148 Test #145: qa_packages_signed ....................   Passed    7.31 sec
+        Start 130: qa_net_policy
+120/148 Test  #92: test_pkg_production ...................   Passed    4.66 sec
+121/148 Test  #42: test_interop_validate .................   Passed    2.71 sec
+122/148 Test  #49: test_ui_paths .........................   Passed    2.01 sec
+123/148 Test  #25: test_app_compose ......................   Passed    1.84 sec
+124/148 Test   #4: test_abi ..............................   Passed    1.31 sec
+        Start  36: test_api_origin
+        Start   3: test_status
+        Start  66: test_agent_core
+        Start   6: test_abi_layout
+        Start 144: qa_cr003
+125/148 Test #130: qa_net_policy .........................   Passed    5.11 sec
+        Start 132: qa_jobs
+126/148 Test  #36: test_api_origin .......................   Passed    5.20 sec
+127/148 Test   #3: test_status ...........................   Passed    3.81 sec
+128/148 Test  #66: test_agent_core .......................   Passed    3.08 sec
+129/148 Test   #6: test_abi_layout .......................   Passed    1.54 sec
+        Start  32: test_api_recovery
+        Start 131: qa_platform
+        Start  33: test_api_reconcile
+        Start  44: test_ui_theme
+130/148 Test #144: qa_cr003 ..............................   Passed    4.21 sec
+        Start 146: qa_pkg_isolation
+131/148 Test #132: qa_jobs ...............................   Passed    3.39 sec
+132/148 Test  #32: test_api_recovery .....................   Passed    2.99 sec
+133/148 Test #131: qa_platform ...........................   Passed    2.02 sec
+134/148 Test  #33: test_api_reconcile ....................   Passed    1.59 sec
+        Start  45: test_ui_router
+        Start  27: test_app_quarantine
+        Start  65: test_ui_sysdll
+        Start  31: test_api_sse
+135/148 Test  #44: test_ui_theme .........................   Passed    2.56 sec
+        Start  46: test_ui_i18n
+136/148 Test #146: qa_pkg_isolation ......................   Passed    2.39 sec
+137/148 Test  #45: test_ui_router ........................   Passed    2.38 sec
+138/148 Test  #27: test_app_quarantine ...................   Passed    1.65 sec
+139/148 Test  #65: test_ui_sysdll ........................   Passed    1.65 sec
+        Start  41: test_interop_abi
+        Start  43: test_ui_tokens
+        Start 127: test_engine_imports_selftest
+        Start 126: test_engine_imports
+140/148 Test  #31: test_api_sse ..........................   Passed    2.00 sec
+        Start  37: test_e2e_backend
+141/148 Test  #46: test_ui_i18n ..........................   Passed    4.02 sec
+142/148 Test  #41: test_interop_abi ......................   Passed    3.57 sec
+143/148 Test  #43: test_ui_tokens ........................   Passed    3.15 sec
+        Start  38: test_e2e_ui
+        Start  39: test_e2e_agent_ui
+144/148 Test #126: test_engine_imports ...................   Passed    5.67 sec
+145/148 Test #127: test_engine_imports_selftest ..........   Passed    5.67 sec
+146/148 Test  #37: test_e2e_backend ......................   Passed    5.67 sec
+147/148 Test  #38: test_e2e_ui ...........................   Passed    2.97 sec
+148/148 Test  #39: test_e2e_agent_ui .....................   Passed    2.06 sec
+
+99% tests passed, 2 tests failed out of 148
+
+Label Time Summary:
+acceptance              =  99.35 sec*proc (21 tests)
+contract                =  18.46 sec*proc (6 tests)
+core                    = 161.82 sec*proc (24 tests)
+e2e                     =  10.69 sec*proc (3 tests)
+heavy                   =   5.76 sec*proc (1 test)
+interop                 =  63.44 sec*proc (9 tests)
+net                     =  30.85 sec*proc (6 tests)
+packages                = 217.24 sec*proc (38 tests)
+qa_native_validation    =  15.57 sec*proc (2 tests)
+storage                 = 354.56 sec*proc (18 tests)
+ui                      = 2847.27 sec*proc (31 tests)
+
+Total Test time (real) = 659.58 sec
+
+The following tests FAILED:
+	 19 - test_file (Failed)                                core
+	 55 - test_ui_overlay (Timeout)                         ui
+Errors while running CTest

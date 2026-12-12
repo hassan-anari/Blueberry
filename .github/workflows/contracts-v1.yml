@@ -53,6 +53,8 @@ jobs:
           cat out/native_abi.json
       - name: Native ABI fixture (Windows x64 target, cross-compilation only, not executed)
         run: x86_64-w64-mingw32-gcc -std=c99 -pedantic -Wall -Wextra -Werror -Iinclude tools/contracts/native_abi_test.c tools/contracts/native_abi_1_5.c -o out/native_abi_test.exe
+      - name: Shared transcript conformance fixtures are current (native 1.6.0 / transcript admission candidate)
+        run: .venv/bin/python tools/contracts/gen_transcript_conformance.py --check
       - name: Validate contract v1
         run: .venv/bin/python tools/contracts/validate.py --native-abi out/native_abi.json --report out/contract-report.json
       - name: Upload report

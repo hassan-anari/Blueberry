@@ -1,10 +1,13 @@
 # Owner: C-STORAGE. Register tests with bb_add_test(<name> storage <sources>) (cmake/BBTests.cmake, A).
 # BB_STORAGE_REAL is set by src/storage/CMakeLists.txt: ON when SQLite is available (BB_FETCH_DEPS=ON or A's target),
 # OFF for the G0-style stub build, in which case only the honesty seed test runs.
+# native 1.6.0 candidate: N-12 writer stays storage-private (every configuration)
+add_test(NAME test_storage_authority_writer_private COMMAND ${CMAKE_COMMAND} -DROOT=${CMAKE_SOURCE_DIR} -P ${CMAKE_CURRENT_SOURCE_DIR}/check_public_authority_writer.cmake)
+set_tests_properties(test_storage_authority_writer_private PROPERTIES LABELS "storage;contract" TIMEOUT 60)
 if(NOT BB_STORAGE_REAL)
   bb_add_test(test_storage_seed storage test_storage_seed.c)
   bb_add_test(test_storage_revision_stub storage test_storage_revision_stub.c)   # PH03-W02-I01 proposal stubs
-  bb_add_test(test_storage_policy_stub storage test_storage_policy_stub.c)       # PH03-W04-I01 N-7..N-13 candidate stubs
+  bb_add_test(test_storage_policy_stub storage test_storage_policy_stub.c)       # native 1.6.0 candidate N-7..N-13 stubs
   return()
 endif()
 
@@ -53,7 +56,11 @@ bb_storage_test(test_storage_stage)       # PH03-W02-I02: stage policy vectors, 
 target_compile_definitions(test_storage_stage PRIVATE BB_STG_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures" BB_REPO_ROOT="${CMAKE_SOURCE_DIR}")
 bb_storage_test(test_storage_i02r01)      # PH03-W02-I02-R01: QA02 B-1..B-3 regressions (QP-01..QP-03), resolution vectors
 target_compile_definitions(test_storage_i02r01 PRIVATE BB_STG_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures" BB_REPO_ROOT="${CMAKE_SOURCE_DIR}")
-bb_storage_test(test_storage_policy_api)  # PH03-W04-I01: N-7..N-13 candidate wrappers == storage-private forms (parity, guards)
+bb_storage_test(test_storage_policy_api)  # native 1.6.0 candidate: N-7..N-13 wrappers == storage-private forms (parity, guards)
+bb_storage_test(test_storage_emit)        # BB-SYNC-I01: canonical emission boundary (held ops, gates, classes, dependencies, evidence)
+bb_storage_test(test_storage_emit_conc)   # BB-SYNC-I02: adopted QA01 probes QB-1..QB-5, QC-1 (concurrency, fail closed; NC1..NC4)
+bb_storage_test(test_storage_emit_hold)   # BB-SYNC-I02: QA01-C1 held-pending ownership class on a real asset, three states (NC-X1)
+bb_storage_test(test_storage_batch)       # PH03-W06-I01: N-14..N-16 atomic plan application (k-of-n injection), exact local plan approval
 bb_storage_test(test_storage_d1)          # PH03-W02-INT01: owner decision D-1 7-day authority ceiling, local-first boundary, live restore
 target_compile_definitions(test_storage_d1 PRIVATE BB_REPO_ROOT="${CMAKE_SOURCE_DIR}")
 # PH03-W02-QA01 independent R-01/R-02 regression set (QA PR #83 @ 9a9802f, reused unchanged except the QN-04

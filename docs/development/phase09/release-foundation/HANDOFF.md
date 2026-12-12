@@ -1,3 +1,5 @@
+> **INT03 (2026-12-13): NATIVE-1.7.0-UNIFIED-INSTALLER-ACCEPTED.** Baseline `c0de6494` (gated `13effd27`) forward-merged as `ce5f81e2`. Accepted executable `8046ab8e`. Run 49035401794: core 127/0/0 reproducible, prep P1–P5 PASS, full matrix U1–U9 45/0/0, boundary 0 hits. Installer artifact 16643435758, inner zip SHA-256 `d42598295f71ad6b89dae5946d40ee0215c17d08bef91b6867ffb37cd2872412`. See `UNIFIED_INSTALLER_INT03.md`. The INT02 text below is kept as history.
+
 # PH09-REL-INT02 — HANDOFF
 
 **Status: UNIFIED-INSTALLER-READY-FOR-FINAL-BASELINE**. This is engineering only: unsigned, test trust, not production, not a release. Nothing has been published, activated, promoted or merged to `main`, and no package has been reissued.

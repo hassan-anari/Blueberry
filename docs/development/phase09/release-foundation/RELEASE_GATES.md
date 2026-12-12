@@ -17,6 +17,10 @@ Completed here = engineering foundations with CI evidence (see HANDOFF.md). NOT 
 | Data-migration rollback with real workspaces | D-PACKAGES/C-STORAGE + pilot | first release with `data_migration:true` must exercise backup/restore on real workspaces |
 
 
+## PH09-REL-INT03 update (2026-12-13)
+- **Closed (engineering):** the full unified matrix on the Native 1.7.0 baseline. Head `8046ab8e` (over `c0de6494`), run 49035401794: U1–U9 45/0/0, core 127/0/0 REPRODUCIBLE, boundary 0 hits. Result: NATIVE-1.7.0-UNIFIED-INSTALLER-ACCEPTED.
+- **Still open:** every production gate below; a physical Windows pilot; Semantic/Resource Admission delta verification once those integrate.
+
 ## PH09-REL-INT02 update (2026-12-12)
 - **UNIFIED-INSTALLER-READY-FOR-FINAL-BASELINE.** The branch carries promoted baseline `829e4509`. Optional packages come only from the restricted Draft Releases (owner acquisition), and no legacy artifact dependency is left.
 - **Verified checkpoint `c3dbc484`:**

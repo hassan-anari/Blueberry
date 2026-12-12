@@ -134,7 +134,7 @@ digests verified); runtime.ffmpeg-min 8.1.4-bb.4 + module.media 1.1.1 + module.a
 | L02 | 2 scene creation bound to X | saved `document` (doc_kind director_scene) `data.content_id` = `body.content_id` = X; content items unchanged; scenes of X +1 |
 | L03a-c | 3 refusal of another item's scene | `bb_ds_open_scene_of(scene of Y, X)` = VERIFY; route naming it stated, nothing opened; clean Y scene closed under X |
 | L04 | 4 Media import into X | registry asset `content_id` = X, `sha256` = the file's; Media record bound to X; content items unchanged |
-| L05a-e | 5 deleted / other brand / unknown target | Media import job refused (STATE / FORBIDDEN / NOT_FOUND), nothing registered, no content item; Director creation refused, no scene document |
+| L05a-e | 5 deleted / other brand / unknown target | Media import job refused (STATE / FORBIDDEN / NOT_FOUND), nothing registered, no content item; Director creation refused (deleted: FORMAT, the tombstone is no live item; other brand: FORBIDDEN), no scene document |
 | L06a-o | 6 Subtitle filtering on persisted projects + F1 | project `data.content_id` per item; SUB-01?cnt lists only that item's projects; F1 clean / dirty / route / Export / non-live / standalone / restart cases; dirty edits saved afterwards (rev +1) |
 | L07a-c | 7 Back to the exact origin | Director, Media, Subtitle -> `work/content/<X>` |
 
@@ -154,6 +154,11 @@ digests verified); runtime.ffmpeg-min 8.1.4-bb.4 + module.media 1.1.1 + module.a
 Artifacts of 48952272207: Windows evidence `b0c4476c…` (16606839476), Linux evidence `8b5d7388…` (16607612998), kit
 evidence `dbe8090a…` (16607322722), engineering build `blueberry-product-i01-integrated-eng-win64-a81488ce60f3` `e6f8e7ca…`
 (16606774700). The first push `8a581771` failed to build (N09 `snap()` arity, fixed in `a81488ce`).
+On the records head `ccd8558d` the live run (product-i01-integrated 48954746489, Windows job) reported every case as a
+check-run annotation: L00a-c, L01, L02, L03a-c, L04, L05a-e, L06a-o (L06o ran: the deleted origin stops the page), L07a-c
+all PASS, with the stored identities of the run (workspace, brands, items, scene, asset and project ids). The L07 evidence
+strings there printed the route read before the click (C argument order); the pass condition already checked PLAN-04 of
+the exact uuid after it. The final commit only evaluates the click first.
 Not re-run here: the ten workflow_dispatch-only gates of the I01 table (phase05-director-studio, phase06-ma-i01,
 phase06-subtitle-studio, phase03-cr002-linux, -w01-content, -w03a-calendar, phase04-agent-ui, -m1-r01, -win-agent-e2e,
 qa-phase04-agent-backend-validation): dispatch needs the owner's credentials. They run on the forward-integrated head.
@@ -178,4 +183,5 @@ forward-integrate its promoted head without force (trigger union in `phase03-w05
 | 6 | `468e377e` | self-test fix + records; accepted executable (QA01 ACCEPTED) |
 | 7 | `8a581771` | I02: QA01-F1 Subtitle scoping + N09, QA01-R1 live suite + workflow (build failed: N09 `snap()`) |
 | 8 | `a81488ce` | I02: N09 fix + failure annotations; F1/R1 code head, gated (§7.1) |
-| 9 | this commit | I02 records + live-case annotations; final gated head (run ids on PR #127) |
+| 9 | `ccd8558d` | I02 records + live-case annotations (product-i01-integrated 48954746489) |
+| 10 | this commit | L07 evidence order in test_ui_product_live; final gated head (run ids on PR #127) |

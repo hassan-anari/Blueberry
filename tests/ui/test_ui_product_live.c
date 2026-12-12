@@ -591,7 +591,8 @@ int main(int argc, char **argv) {
                 saved, bbf_status_name(r1), sd->doc_id, sd->content_id);
         }
         /* Back to content from the Studio (L07 for Subtitle) */
-        rep("L07c.subtitle_back_to_exact_content", back_to(c1), "Back to content -> %s %s", cur_id(), cur()->path);
+        ok = back_to(c1);   /* evaluated before the evidence line reads the route */
+        rep("L07c.subtitle_back_to_exact_content", ok, "Back to content -> %s %s", cur_id(), cur()->path);
         bb_ss_close();
         go("subtitles"); settle_ss(30);
         snprintf(saved, sizeof saved, "bb-route/1|en|/subtitles/%s?cnt=%s", p2, c1);
@@ -617,11 +618,13 @@ int main(int argc, char **argv) {
     snprintf(path, sizeof path, "director/%s/scene/:scene?cnt=%s", x, x);
     go(path);
     settle_ds(60);
-    rep("L07a.director_back_to_exact_content", back_to(x) && tree_has("Chalus road tea houses"), "Back to content -> %s %s", cur_id(), cur()->path);
+    ok = back_to(x) && tree_has("Chalus road tea houses");
+    rep("L07a.director_back_to_exact_content", ok, "Back to content -> %s %s", cur_id(), cur()->path);
     snprintf(path, sizeof path, "media?cnt=%s", x);
     go(path);
     settle_ma(30);
-    rep("L07b.media_back_to_exact_content", back_to(x) && tree_has("Chalus road tea houses"), "Back to content -> %s %s", cur_id(), cur()->path);
+    ok = back_to(x) && tree_has("Chalus road tea houses");
+    rep("L07b.media_back_to_exact_content", ok, "Back to content -> %s %s", cur_id(), cur()->path);
 
     {
         char out[1300], *s = cJSON_Print(g_rep);

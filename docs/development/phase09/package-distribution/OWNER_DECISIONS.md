@@ -18,6 +18,9 @@ The owner approved the following direction. It is binding for this workstream an
 
 > **PH09-PKG-I02 update (2026-12-12):** D-GPU implemented (T-1), D-EV done (16608995959), D-DIR prepared (near-expiry part preserved, full renewal by 2027-02-25). E-1 closed, E-2 captured, E-4 and E-5 partial. D-FP32 now has a finite plan. See I02_RECOVERY_CLOSURE.md.
 
+> **PH09-PKG-I03 (2026-12-12): the restricted-access boundary is closed.** Restricted package bytes are recovered only inside the consuming trusted job. No Actions artifact, cache or log holds them, and CI enforces this with the `restricted-boundary` job. Privileged (`contents: write`) jobs run only on owner `push` and `workflow_dispatch`, with no persisted credentials. Retained plaintext package artifacts are inventoried in [RESTRICTED_BOUNDARY.md](RESTRICTED_BOUNDARY.md) section 4.
+> **Open owner decision D-CLEAN (new, not blocking):** whether to authorize deletion of the I02 leakage artifacts (16609918024, 16608567293 and the Director gate outputs of runs 48955623139 and 48957813238) and of the historical accepted source artifacts, now that recovery from the drafts is confirmed. Until then they are kept as evidence and expire on GitHub's schedule.
+
 Technical evidence (what this task verified) is kept separate from decisions only the owner or counsel can make.
 Decisions marked APPROVED/SETTLED/DEFERRED were made by the owner (D.0). No other item is decided by this task.
 

@@ -574,10 +574,11 @@ int main(int argc, char **argv) {
         tk_frames(g_sh, 3);
         STEP("U022e.failed_import_reason_shown_localized", found("ss.import_failed") && found(d->import_reason_key), "%s", d->import_reason_key);
         snap("SS03b_import-rolled-back_en-dark_1600x1000"); }
-    /* ---- PH06-SEM-ACT02 (B1): the Optional card's state row is its own accessibility node and never absorbs the Import
-     * card. Run 49035165554: the row was annotated with id 0 (cui last_id = the Import card box closed just before), so
-     * the tree folded the Import card into one TEXT node named after the model and U023 found no "Import sample
-     * transcript". Both nodes are located and their rects logged (SS_DEBUG dumps the whole tree). */
+    /* ---- PH06-SEM-ACT02 (B1): the Optional card's state row is its own accessibility node and never renames one of
+     * the Import card's controls. Run 49035165554: the row was annotated with id 0 (cui last_id = the "Import sample transcript"
+     * button, the last control with an id before the card), so that button became a TEXT node named after the model
+     * (SS_DEBUG run 49037203020) and U023 found no "Import sample transcript". Both nodes are located, they must be
+     * different nodes and the model row a single line; their rects are logged (SS_DEBUG dumps the whole tree). */
     {   const cui_a11y_tree *t = cui_a11y_tree_get(tk_ui(g_sh)); int i, mi = -1, ii = tk_find(g_sh, bb_t(g_sh, "ss.import_sample"), NULL);
         for (i = 0; t && i < t->count; i++) if (t->nodes[i].name && !strcmp(t->nodes[i].name, bb_t(g_sh, "ss.model_title"))) { mi = i; break; }
         if (getenv("SS_DEBUG")) dump_tree("U022f");

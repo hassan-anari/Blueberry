@@ -125,9 +125,10 @@ void bb_semopt_card(bb_shell *sh) {
     busy = S.ij != NULL || st == BBSEM_ACT_LOADING || st == BBSEM_ACT_PROCESSING;
     if (S.act) bbsem_act_tick(S.act);
     /* ACT02 (B1): the state row carries its OWN id and is annotated by it. An id-less annotation (bb_a11y id 0) takes
-     * cui's last_id, and none of the icon / text / badge in this row has an id: the note landed on the previously
-     * closed box, the Import card, whose controls the accessibility tree then folded into one TEXT node ("control not
-     * found: Import sample transcript", run 49035165554 U023). */
+     * cui's last_id, and none of the icon / text / badge in this row has an id: the note landed on the last control
+     * with an id drawn before this card, the Import card's "Import sample transcript" button, renaming it to a TEXT
+     * node "Semantic emphasis model" (SS_DEBUG tree, run 49037203020: node 64, rect 1250,841 212x36), so U023 found
+     * no control of that name (run 49035165554). */
     cui_row(sh->ui, .id = "sem-model-row", .gap = 8, .width = CUI_FILL, .align = CUI_ALIGN_CENTER) {
         cui_icon(sh->ui, CUI_ICON_SPARKLES, 15, bb_c(sh, BB_ROLE_TEXT_MUTED));
         cui_text(sh->ui, bb_t(sh, "ss.model_title"), .size = 13, .color = bb_c(sh, BB_ROLE_TEXT), .width = CUI_FILL);

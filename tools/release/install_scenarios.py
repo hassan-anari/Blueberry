@@ -176,6 +176,33 @@ def make_link(target, link):
         return False
 
 
+def sleeper(directory, name="sleeper"):
+    """a process whose IMAGE lives in `directory` (stands in for a running legacy launcher/app/updater there): a copy
+    of the system's PING.EXE (Windows) or sleep (POSIX), running ~2 minutes; returns the Popen"""
+    os.makedirs(directory, exist_ok=True)
+    if WIN:
+        dst = os.path.join(directory, name if name.lower().endswith(".exe") else name + ".exe")
+        shutil.copyfile(os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "PING.EXE"), dst)
+        args = [dst, "-n", "150", "127.0.0.1"]
+    else:
+        dst = os.path.join(directory, name)
+        shutil.copyfile(shutil.which("sleep") or "/bin/sleep", dst)
+        os.chmod(dst, 0o755)
+        args = [dst, "150"]
+    p = subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL)
+    time.sleep(1.0)
+    return p, dst
+
+
+def stop(p):
+    try:
+        p.kill()
+        p.wait(timeout=30)
+    except Exception:
+        pass
+    time.sleep(1.0)
+
+
 def gui_session(env, until, timeout=90, settle=3):
     """Windows: start the native UI through the launcher (as a user would), wait for until(), then close it."""
     lp = os.path.join(env.prefix, "blueberry-launcher" + EXE)
@@ -641,6 +668,153 @@ def main():
     shutil.rmtree(junk, ignore_errors=True)
     rc, out = n.setup(bn, "uninstall", "--remove-user-data")
     check("S15.uninstall.after_negatives_completes", rc == 0 and not os.path.exists(n.prefix), f"exit={rc}")
+
+    # ------------------------------------------------------------ S16 pilot safety residuals R0-R6 (PH09-REL-INT01)
+    mfn = json.load(open(os.path.join(bn, "release-manifest.json")))
+    # R4 receipt trust is the bundle's trust (truthful), and an installation keeps its trust
+    q = Env(work, "r-trust")
+    rc, out = q.setup(bn, "install")
+    rec = json.load(open(os.path.join(q.prefix, "install.json")))
+    check("S16.R4.receipt_records_bundle_trust", rc == 0 and rec.get("trust") == mfn.get("trust") and rec.get("channel") == "engineering",
+          f"receipt trust={rec.get('trust')} bundle trust={mfn.get('trust')}")
+    other = "engineering-test-trust" if mfn.get("trust") == "engineering-unsigned" else "engineering-unsigned"
+    rp = os.path.join(q.prefix, "install.json")
+    rec_text = open(rp, "rb").read()
+    rec["trust"] = other
+    json.dump(rec, open(rp, "w"))
+    a0 = q.activation()
+    rc, out = q.setup(bn1, "install")
+    check("S16.R4.installation_trust_mismatch_refused", rc == 3 and "stage=trust" in out and q.activation() == a0, f"exit={rc} (receipt says {other})")
+    open(rp, "wb").write(rec_text)
+    # R6 lock acquisition error (not BUSY): launcher and setup refuse, nothing selected or counted
+    lockp = os.path.join(q.prefix, "install.lock")
+    if os.path.exists(lockp):
+        os.remove(lockp)
+    os.makedirs(lockp)
+    a0 = q.activation()
+    rc_l, out_l = q.launcher("--version")
+    rc_s, out_s = q.setup(bn1, "install")
+    check("S16.R6.lock_error_refuses_launcher_and_setup", rc_l == 5 and rc_s == 5 and "stage=lock" in out_s and q.activation() == a0,
+          f"launcher={rc_l} setup={rc_s}")
+    os.rmdir(lockp)
+    rc_l, out_l = q.launcher("--version")
+    check("S16.R6.launcher_starts_with_lock", rc_l == 0 and f"release={vn}" in out_l, out_l.strip()[-50:])
+
+    # R0 repair is fenced: a damaged version that something runs from is never renamed
+    sp, sdst = sleeper(os.path.join(q.prefix, "versions", vn))
+    rc, out = q.setup(bn, "install")
+    alive = sp.poll() is None
+    check("S16.R0.repair_refused_while_version_runs", rc == 5 and "cannot repair" in out and os.path.isfile(sdst) and alive
+          and not os.path.exists(os.path.join(q.prefix, "versions", vn + ".damaged")), f"exit={rc} sleeper_alive={alive}")
+    stop(sp)
+    rc, out = q.setup(bn, "install")
+    st = q.status()
+    v0 = next((v for v in st.get("versions", []) if v.get("version") == vn), {})
+    check("S16.R0.repair_after_exit", rc == 0 and "repairing" in out and v0.get("verified") is True and not os.path.exists(sdst), f"exit={rc} {json.dumps(v0)}")
+    # R0 sweep: a moved-aside directory that something runs from is kept, removed once free
+    dmg = os.path.join(q.prefix, "versions", vn + ".damaged")
+    sp, sdst = sleeper(dmg)
+    rc, out = q.installed_setup("recover")
+    kept = os.path.isdir(dmg)
+    stop(sp)
+    rc2, out2 = q.installed_setup("recover")
+    check("S16.R0.sweep_keeps_running_aside_dir", rc == 0 and kept and "kept versions/" in out and rc2 == 0 and not os.path.exists(dmg), f"kept={kept} then removed={not os.path.exists(dmg)}")
+
+    # R1 legacy staging contention: a lock-unaware updater's live staging (process running from it) blocks setup
+    stg = os.path.join(q.prefix, "versions", vn1 + ".staging")
+    sp, sdst = sleeper(stg)
+    a0 = q.activation()
+    rc1, o1 = q.setup(bn1, "install")
+    rc2, o2 = q.installed_setup("recover")
+    rc3, o3 = q.installed_setup("rollback")
+    alive = sp.poll() is None
+    check("S16.R1.legacy_staging_blocks_install_recover_rollback",
+          rc1 == 5 and rc2 == 5 and rc3 == 5 and all("stage=legacy_active" in o for o in (o1, o2, o3)) and os.path.isfile(sdst) and alive and q.activation() == a0,
+          f"install={rc1} recover={rc2} rollback={rc3} staging_intact={os.path.isfile(sdst)}")
+    stop(sp)
+    shutil.rmtree(stg, ignore_errors=True)
+    # R1 a running legacy version (metadata without coordination) blocks setup; a lock-aware one is recognised
+    mrec = os.path.join(q.prefix, "manifests", vn + ".json")
+    mtext = open(mrec, "rb").read()
+    mj = json.loads(mtext)
+    mj.pop("coordination", None)
+    open(mrec, "w").write(json.dumps(mj, indent=2))
+    st = q.status()
+    v0 = next((v for v in st.get("versions", []) if v.get("version") == vn), {})
+    sp, sdst = sleeper(os.path.join(q.prefix, "versions", vn), "legacy-app")
+    rc1, o1 = q.setup(bn1, "install")
+    stop(sp)
+    os.remove(sdst)
+    check("S16.R1.running_legacy_version_blocks_upgrade", v0.get("lock_aware") is False and rc1 == 5 and "stage=legacy_active" in o1 and not (q.activation() or {}).get("pending"),
+          f"lock_aware={v0.get('lock_aware')} install={rc1}")
+    open(mrec, "wb").write(mtext)
+
+    # R2 legacy launcher: replaced BEFORE the trial is made pending; refused while it runs
+    lp = os.path.join(q.prefix, "blueberry-launcher" + EXE)
+    good = open(lp, "rb").read()
+    os.remove(lp)
+    sp, sdst = sleeper(q.prefix, "blueberry-launcher" + EXE)
+    a0 = q.activation()
+    rc, out = q.setup(bn1, "install")
+    a1 = q.activation() or {}
+    check("S16.R2.running_legacy_launcher_refuses_before_trial", rc == 5 and "stage=legacy_active" in out and a1 == a0 and vn1 not in a1.get("failed", []),
+          f"exit={rc} activation_unchanged={a1 == a0}")
+    stop(sp)
+    rc, out = q.setup(bn1, "install")
+    a2 = q.activation() or {}
+    newl = os.path.join(q.prefix, "versions", vn1, "blueberry-launcher" + EXE)
+    same = os.path.exists(newl) and open(lp, "rb").read() == open(newl, "rb").read()
+    check("S16.R2.legacy_launcher_replaced_before_trial", rc == 0 and "replaced the legacy launcher before the trial" in out
+          and out.index("replaced the legacy launcher") < out.index("health probe") and same and a2.get("current") == vn1, f"exit={rc} launcher_is_new={same} current={a2.get('current')}")
+
+    # R3 user data never removed after a partial program removal
+    fxq = seed_user_data(q)
+    hold = None
+    blocker = os.path.join(q.prefix, "manifests")
+    if WIN:
+        hold = open(os.path.join(q.prefix, "activation.json"), "rb")   # open handle without FILE_SHARE_DELETE: delete fails
+    else:
+        os.chmod(blocker, 0o555)
+    rc, out = q.setup(bn1, "uninstall", "--remove-user-data")
+    if hold:
+        hold.close()
+    else:
+        os.chmod(blocker, 0o755)
+    check("S16.R3.no_data_removal_after_partial_program_removal", rc == 6 and "user_data=kept_partial" in out and fixture_hashes(q) == fxq
+          and os.path.exists(os.path.join(q.prefix, "install.json")), f"exit={rc} data_intact={fixture_hashes(q) == fxq}")
+    rc, out = q.setup(bn1, "uninstall", "--remove-user-data")
+    check("S16.R3.completes_after_release", rc == 0 and "user_data=removed" in out and not os.path.exists(q.prefix) and not os.path.exists(q.data), f"exit={rc}")
+
+    # R5 stale setup record next to a verified in-app installation
+    if a.inapp_test and a.fixture:
+        s5 = Env(work, "r-stale")
+        s5.setup(bn, "install")
+        fx5 = os.path.join(s5.base, "fixture")
+        shutil.copytree(a.fixture, fx5)
+        fxs = seed_user_data(s5)
+        rc, out = s5.run(os.path.abspath(a.inapp_test), fx5, s5.prefix, vn, vn1, os.path.join(s5.data, "user", "ph09-fixture-workspace"),
+                         os.path.join(s5.base, "updater-work"), timeout=600)
+        if not WIN:
+            for x in ("blueberry", "blueberry-launcher"):
+                px = os.path.join(s5.prefix, "versions", vn1, x)
+                if os.path.exists(px):
+                    os.chmod(px, 0o755)
+        # the record an interrupted setup run of the same version would have left (setup.switched reached, then an
+        # in-app update installed that version)
+        shutil.copyfile(os.path.join(bn1, "release-manifest.json"), os.path.join(s5.prefix, "manifests", vn1 + ".json"))
+        st = s5.status()
+        v1 = next((v for v in st.get("versions", []) if v.get("version") == vn1), {})
+        check("S16.R5.stale_record_classified", rc == 0 and v1.get("verified") is True and v1.get("origin") == "update" and v1.get("stale_setup_record") is True, json.dumps(v1))
+        rc, out = s5.installed_setup("recover")
+        a5 = s5.activation() or {}
+        check("S16.R5.recover_keeps_valid_inapp_version_and_drops_stale_record", rc == 0 and a5.get("pending") == vn1 and vn1 not in a5.get("failed", [])
+              and not os.path.exists(os.path.join(s5.prefix, "manifests", vn1 + ".json")) and "stale setup record" in out, f"exit={rc} {json.dumps(a5)}")
+        rc, out = s5.setup(bn1, "install")
+        a6 = s5.activation() or {}
+        check("S16.R5.inapp_version_completes", rc == 0 and a6.get("current") == vn1 and fixture_hashes(s5) == fxs, f"exit={rc} current={a6.get('current')}")
+        s5.setup(bn1, "uninstall", "--remove-user-data")
+    else:
+        not_run("S16.R5.stale_record_classified", "no --inapp-test/--fixture")
 
     res = {"versions": {"n": vn, "n1": vn1}, "gui": gui, "platform": sys.platform, "checks": CHECKS,
            "summary": {k: sum(1 for c in CHECKS if c["result"] == k) for k in ("PASS", "FAIL", "NOT RUN")}}

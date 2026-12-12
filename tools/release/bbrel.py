@@ -107,6 +107,7 @@ def cmd_bundle(a):
         "build_id": info["build_id"], "source_sha": info["source_sha"], "core_version": info["core_version"],
         "contract_version": info["contract_version"], "module_abi": int(info["module_abi"]),
         "signing": "unsigned-engineering", "trust": trust, "release": False, "production": False,
+        "coordination": "install.lock/1",   # PH09-REL-INT01: this build takes <prefix>/install.lock (launcher, setup, updater)
         "label": ("ENGINEERING-UNIFIED TEST-TRUST BUILD - not production, not a stable release" if trust == "engineering-test-trust"
                   else "ENGINEERING BUILD - unsigned, not production, not a stable release"),
     }
@@ -358,6 +359,11 @@ def cmd_tamper(a):
     variant("manifest-prerelease-channel", lambda d: edit_manifest(d, lambda m: m.update(channel="beta")), 3)
     # PH09-REL-I02 trust boundary: an engineering setup never accepts a bundle that claims the stable channel
     variant("manifest-stable-channel", lambda d: edit_manifest(d, lambda m: m.update(channel="stable")), 3)
+    # PH09-REL-INT01 (R4): bundle trust must equal the setup's trust; a legacy build (no install.lock coordination) is refused
+    variant("manifest-other-trust", lambda d: edit_manifest(d, lambda m: m.update(
+        trust="engineering-test-trust" if m.get("trust") == "engineering-unsigned" else "engineering-unsigned")), 3)
+    variant("manifest-unknown-trust", lambda d: edit_manifest(d, lambda m: m.update(trust="production")), 3)
+    variant("manifest-no-coordination", lambda d: edit_manifest(d, lambda m: m.pop("coordination", None)), 3)
     variant("manifest-wrong-platform", lambda d: edit_manifest(d, lambda m: m.update(platform="macos-arm64")), 5)
     json.dump(plan, open(os.path.join(out, "plan.json"), "w"), indent=2)
     print(json.dumps(plan, indent=2))

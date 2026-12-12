@@ -82,34 +82,48 @@ int st_version_verify(const char *prefix, const char *ver, st_vinfo *vi) {
     if (!rec[0] || !vd[0] || !um[0] || !us[0]) { vi->state = ST_V_DAMAGED; bbf_strlcpy(vi->why, "path too long", sizeof vi->why); return vi->state; }
     if (!bbf_version_package_valid(ver)) { vi->state = ST_V_DAMAGED; bbf_strlcpy(vi->why, "not a version directory", sizeof vi->why); return vi->state; }
 
+    /* R5: when the directory carries the in-app updater's metadata, that metadata decides first. A setup record of the
+     * same version can be stale (setup interrupted after recording, then an in-app update of that version); it never
+     * makes a verified in-app installation "damaged". */
+    if (bbf_exists(um) || bbf_exists(us)) {
+        /* origin update: the manifest bbf_update verified (signature, then inventory) before staging */
+        static const char *const extra[] = { UPD_MANIFEST, UPD_SIG, NULL };
+        int urc = BBF_E_VERIFY;
+        char uwhy[320] = "";
+        if (bbf_path_is_link(um) == 1 || bbf_path_is_link(us) == 1) bbf_strlcpy(uwhy, "update metadata is a link", sizeof uwhy);
+        else if (bbf_read_file(um, &d, &n) != BBF_OK) bbf_strlcpy(uwhy, "update manifest missing or unreadable", sizeof uwhy);
+        else if (bbf_read_file(us, &sd, &sn) != BBF_OK) bbf_strlcpy(uwhy, "update signature document missing", sizeof uwhy);
+        else if (!sig_document_ok(sd, sn, uwhy, sizeof uwhy)) {}
+        else if (st_manifest_parse(d, n, &m, &e) != BBF_OK) snprintf(uwhy, sizeof uwhy, "update manifest malformed: %s", e.message);
+        else {
+            bbf_strlcpy(vi->channel, m.channel, sizeof vi->channel);
+            bbf_strlcpy(vi->trust, m.trust, sizeof vi->trust);
+            vi->lock_aware = m.lock_aware;
+            if (!bbf_version_identical(m.version, ver)) urc = bbf_err(&e, BBF_E_VERIFY, "setup", "update manifest names %s", m.version);
+            else if (strcmp(m.platform, bbf_platform_tag())) urc = bbf_err(&e, BBF_E_VERIFY, "setup", "update manifest is for %s", m.platform);
+            else urc = st_verify_tree_ex(vd, &m, extra, &e);
+            if (urc != BBF_OK) bbf_strlcpy(uwhy, e.message, sizeof uwhy);
+            st_manifest_free(&m);
+        }
+        bbf_free(d); bbf_free(sd); d = sd = NULL;
+        bbf_strlcpy(vi->origin, "update", sizeof vi->origin);
+        if (urc == BBF_OK) { vi->state = ST_V_INTACT; vi->stale_record = bbf_exists(rec); return vi->state; }
+        if (!bbf_exists(rec)) { vi->state = ST_V_DAMAGED; bbf_strlcpy(vi->why, uwhy, sizeof vi->why); return vi->state; }
+        /* invalid in-app metadata next to a setup record: the record's exact inventory refuses those files, so the
+         * directory is damaged either way */
+        snprintf(vi->why, sizeof vi->why, "in-app metadata invalid (%s)", uwhy);
+        vi->state = ST_V_DAMAGED;
+        return vi->state;
+    }
     if (bbf_exists(rec)) {
         /* origin setup: the exact bundle manifest bytes setup verified; the directory holds exactly its inventory */
         bbf_strlcpy(vi->origin, "setup", sizeof vi->origin);
         if (st_manifest_load(rec, &m, &e) != BBF_OK) { vi->state = ST_V_DAMAGED; snprintf(vi->why, sizeof vi->why, "setup record unreadable: %s", e.message); return vi->state; }
         bbf_strlcpy(vi->channel, m.channel, sizeof vi->channel);
+        bbf_strlcpy(vi->trust, m.trust, sizeof vi->trust);
+        vi->lock_aware = m.lock_aware;
         if (!bbf_version_identical(m.version, ver)) rc = bbf_err(&e, BBF_E_VERIFY, "setup", "setup record names %s", m.version);
         else rc = st_verify_tree(vd, &m, &e);
-        st_manifest_free(&m);
-        if (rc != BBF_OK) { vi->state = ST_V_DAMAGED; bbf_strlcpy(vi->why, e.message, sizeof vi->why); return vi->state; }
-        vi->state = ST_V_INTACT;
-        return vi->state;
-    }
-    if (bbf_exists(um) || bbf_exists(us)) {
-        /* origin update: the manifest bbf_update verified (signature, then inventory) before staging */
-        static const char *const extra[] = { UPD_MANIFEST, UPD_SIG, NULL };
-        bbf_strlcpy(vi->origin, "update", sizeof vi->origin);
-        if (bbf_path_is_link(um) == 1 || bbf_path_is_link(us) == 1) { vi->state = ST_V_DAMAGED; bbf_strlcpy(vi->why, "update metadata is a link", sizeof vi->why); return vi->state; }
-        if (bbf_read_file(um, &d, &n) != BBF_OK) { vi->state = ST_V_DAMAGED; bbf_strlcpy(vi->why, "update manifest missing or unreadable", sizeof vi->why); return vi->state; }
-        if (bbf_read_file(us, &sd, &sn) != BBF_OK) { bbf_free(d); vi->state = ST_V_DAMAGED; bbf_strlcpy(vi->why, "update signature document missing", sizeof vi->why); return vi->state; }
-        if (!sig_document_ok(sd, sn, vi->why, sizeof vi->why)) { bbf_free(d); bbf_free(sd); vi->state = ST_V_DAMAGED; return vi->state; }
-        bbf_free(sd);
-        rc = st_manifest_parse(d, n, &m, &e);
-        bbf_free(d);
-        if (rc != BBF_OK) { vi->state = ST_V_DAMAGED; snprintf(vi->why, sizeof vi->why, "update manifest malformed: %s", e.message); return vi->state; }
-        bbf_strlcpy(vi->channel, m.channel, sizeof vi->channel);
-        if (!bbf_version_identical(m.version, ver)) rc = bbf_err(&e, BBF_E_VERIFY, "setup", "update manifest names %s", m.version);
-        else if (strcmp(m.platform, bbf_platform_tag())) rc = bbf_err(&e, BBF_E_VERIFY, "setup", "update manifest is for %s", m.platform);
-        else rc = st_verify_tree_ex(vd, &m, extra, &e);
         st_manifest_free(&m);
         if (rc != BBF_OK) { vi->state = ST_V_DAMAGED; bbf_strlcpy(vi->why, e.message, sizeof vi->why); return vi->state; }
         vi->state = ST_V_INTACT;

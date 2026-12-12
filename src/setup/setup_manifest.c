@@ -93,6 +93,14 @@ int st_manifest_parse(const char *buf, size_t n, st_manifest *m, bbf_error *err)
      * production signature that no Phase 09 build can verify. Any other value is malformed. */
     if (strcmp(sget(r, "channel"), "stable") && strcmp(sget(r, "channel"), "engineering")) BAD("channel must be engineering or stable");
     bbf_strlcpy(m->channel, sget(r, "channel"), sizeof m->channel);
+    /* PH09-REL-INT01 (R4): trust is optional (pre-I02 manifests carry none) but never free text */
+    v = bj_get(r, "trust");
+    if (v && (!bj_str(v) || (strcmp(bj_str(v), "engineering-unsigned") && strcmp(bj_str(v), "engineering-test-trust")))) BAD("trust must be engineering-unsigned or engineering-test-trust");
+    bbf_strlcpy(m->trust, v ? bj_str(v) : "", sizeof m->trust);
+    /* PH09-REL-INT01 (R1/R2): builds that take install.lock declare it; a manifest without it is a legacy build */
+    v = bj_get(r, "coordination");
+    if (v && (!bj_str(v) || strcmp(bj_str(v), ST_COORDINATION))) BAD("coordination must be %s", ST_COORDINATION);
+    m->lock_aware = v != NULL;
     if (strcmp(sget(r, "entry"), BBF_ACTIVATION_ENTRY)) BAD("entry must be %s for this platform's launcher", BBF_ACTIVATION_ENTRY);
     bbf_strlcpy(m->entry, BBF_ACTIVATION_ENTRY, sizeof m->entry);
     v = bj_get(r, "registry_format");

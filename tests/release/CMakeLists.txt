@@ -17,3 +17,15 @@ endif()
 if(WIN32)
   target_link_libraries(test_rel_inapp_update PRIVATE ws2_32)
 endif()
+
+# PH09-REL-INT01: optional packages through the existing package manager on an INSTALLED test-trust core (reused
+# accepted Director kit); arguments are the scenario's data root and the kit, so not a CTest case. Never staged/shipped.
+add_executable(test_rel_unified_pkg test_rel_unified_pkg.c ${CMAKE_SOURCE_DIR}/src/app/bbf_pkg_gate.c)
+target_link_libraries(test_rel_unified_pkg PRIVATE bb_packages_testtrust bbf_core bb_dep_cjson)
+target_include_directories(test_rel_unified_pkg PRIVATE ${CMAKE_SOURCE_DIR}/src/packages)
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+  target_compile_options(test_rel_unified_pkg PRIVATE -Wall -Wextra -Wno-unused-parameter $<$<BOOL:${BB_WERROR}>:-Werror>)
+endif()
+if(WIN32)
+  target_link_libraries(test_rel_unified_pkg PRIVATE shell32)
+endif()

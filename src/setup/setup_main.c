@@ -96,6 +96,16 @@ static int channel_policy(const st_manifest *m, char *why, size_t cap) {
         snprintf(why, cap, "stable bundles require a production signature; production trust roots are empty (fail-closed)");
         return BBF_E_UNTRUSTED;
     }
+    /* PH09-REL-INT01 (R4): the bundle's trust must be this setup's trust (an engineering-unsigned setup never installs an
+     * engineering-test-trust bundle and vice versa), and the bundle must be a build that takes install.lock */
+    if (strcmp(m->trust, BB_TRUST_MODE)) {
+        snprintf(why, cap, "bundle trust \"%s\" is not accepted by this %s setup", m->trust[0] ? m->trust : "(none)", BB_TRUST_MODE);
+        return BBF_E_UNTRUSTED;
+    }
+    if (!m->lock_aware) {
+        snprintf(why, cap, "bundle does not declare install.lock coordination (%s): a legacy build is not installed by this setup", ST_COORDINATION);
+        return BBF_E_UNTRUSTED;
+    }
     return BBF_OK;
 }
 /* N1: the installation's coordination lock (shared with the launcher and the in-app update manager) */
@@ -108,7 +118,8 @@ static int lock_install(const char *prefix, bbf_file_lock **lk, char *why, size_
     if (bbf_path_join(lock, sizeof lock, prefix, ST_LOCK_NAME) != BBF_OK) { snprintf(why, cap, "path too long"); return BBF_E_ARG; }
     if (bbf_path_is_link(lock) == 1) { snprintf(why, cap, "%s is a link: refused", ST_LOCK_NAME); return BBF_E_FORBIDDEN; }
     rc = bbf_file_lock_acquire(lock, 0, lk, &e);
-    if (rc != BBF_OK) bbf_strlcpy(why, rc == BBF_E_BUSY ? "another setup, a starting launcher or an in-app update holds the installation" : e.message, cap);
+    /* R6: every acquisition error refuses (BUSY or not); nothing proceeds without the lock */
+    if (rc != BBF_OK) snprintf(why, cap, "%s", rc == BBF_E_BUSY ? "another setup, a starting launcher or an in-app update holds the installation" : e.message[0] ? e.message : bbf_status_name(rc));
     return rc;
 }
 static int exit_for(int rc) {
@@ -146,6 +157,78 @@ static void mpath(char *out, size_t cap, const char *prefix, const char *ver) {
     pj(out, cap, m, f);
 }
 
+/* ------------------------------------------------------------------ legacy (lock-unaware) coexistence, R0-R2
+ * A build is lock-aware when its verified metadata declares "coordination":"install.lock/1". The installed launcher is
+ * lock-aware when its bytes are the launcher of a lock-aware installed version. Setup cannot coordinate with a legacy
+ * launcher, app or in-app updater, so it refuses to change program files while one is active. */
+typedef struct lscan { const char *prefix; int legacy_running; char why[400]; } lscan;
+static int scan_legacy(void *user, const char *rel, int is_dir, bbf_error *err) {
+    lscan *l = (lscan *)user;
+    char vd[ST_PATH], busy[300];
+    st_vinfo vi;
+    size_t n = strlen(rel);
+    char ver[64];
+    (void)err;
+    if (!is_dir || l->legacy_running) return BBF_OK;
+    /* version directories and the legacy updater's "<v>.staging" (a staging is always treated as legacy-capable) */
+    if (n > 8 && n - 8 < sizeof ver && !strcmp(rel + n - 8, ".staging")) { memcpy(ver, rel, n - 8); ver[n - 8] = 0; }
+    else if (n < sizeof ver) bbf_strlcpy(ver, rel, sizeof ver);
+    else return BBF_OK;
+    if (!bbf_version_package_valid(ver)) return BBF_OK;
+    if (!strcmp(rel, ver)) {
+        /* the BUILD's coordination is what matters: a damaged file does not make a lock-aware build legacy (its
+         * repair is fenced separately, R0); metadata that cannot be read counts as legacy */
+        st_version_verify(l->prefix, ver, &vi);
+        if (vi.lock_aware) return BBF_OK;
+    }
+    vdir(vd, sizeof vd, l->prefix, rel);
+    if (st_tree_in_use(vd, busy, sizeof busy)) {
+        l->legacy_running = 1;
+        snprintf(l->why, sizeof l->why, "versions/%s is a build without install.lock coordination and is in use or cannot be probed (%s)", rel, busy);
+    }
+    return BBF_OK;
+}
+static int launcher_lock_aware(const char *prefix) {
+    char vers[ST_PATH], l[ST_PATH];
+    bbf_activation a;
+    const char *cand[3];
+    int i;
+    pj(l, sizeof l, prefix, LAUNCHER);
+    pj(vers, sizeof vers, prefix, "versions");
+    if (!bbf_exists(l)) return 1;                       /* nothing to coordinate with */
+    BBF_STRUCT_INIT_HEADER(a, bbf_activation, 1);
+    if (bbf_activation_read(prefix, &a, NULL) != BBF_OK) return 0;
+    cand[0] = a.current; cand[1] = a.pending; cand[2] = a.previous;
+    for (i = 0; i < 3; i++) {
+        char vd[ST_PATH], vl[ST_PATH];
+        st_vinfo vi;
+        if (!cand[i][0]) continue;
+        vdir(vd, sizeof vd, prefix, cand[i]);
+        pj(vl, sizeof vl, vd, LAUNCHER);
+        st_version_verify(prefix, cand[i], &vi);   /* the build's declaration, even when another file of it is damaged */
+        if (vi.lock_aware && st_files_equal(vl, l)) return 1;
+    }
+    return 0;
+}
+/* 1 when a legacy party is (or may be) active in this installation; why says which */
+static int legacy_active(const char *prefix, char *why, size_t cap) {
+    char vers[ST_PATH], busy[300];
+    lscan ls;
+    bbf_error e;
+    memset(&e, 0, sizeof e);
+    memset(&ls, 0, sizeof ls);
+    ls.prefix = prefix;
+    pj(vers, sizeof vers, prefix, "versions");
+    if (bbf_exists(vers) && st_list(vers, scan_legacy, &ls, &e) != BBF_OK) { snprintf(why, cap, "cannot list versions/ (%s)", e.message); return 1; }
+    if (ls.legacy_running) { bbf_strlcpy(why, ls.why, cap); return 1; }
+    if (!launcher_lock_aware(prefix) && st_tree_in_use(prefix, busy, sizeof busy)) {
+        snprintf(why, cap, "the installed launcher is a build without install.lock coordination and Blueberry is in use or cannot be probed (%s)", busy);
+        return 1;
+    }
+    return 0;
+}
+#define LEGACY_REFUSAL "close every Blueberry window (the installed build cannot coordinate with setup) and run setup again; nothing was changed"
+
 /* ------------------------------------------------------------------ leftovers of an interrupted run */
 typedef struct sweep { const char *dir; int removed; } sweep;
 static int sweep_one(void *user, const char *rel, int is_dir, bbf_error *err) {
@@ -162,6 +245,10 @@ static int sweep_one(void *user, const char *rel, int is_dir, bbf_error *err) {
         if (!bbf_version_package_valid(ver)) return BBF_OK;
         pj(full, sizeof full, s->dir, rel);
         if (bbf_path_is_link(full) == 1) return BBF_OK;
+        {   /* R0: a directory something still runs from (a moved-aside running version) is left for a later run */
+            char busy[300];
+            if (st_tree_in_use(full, busy, sizeof busy)) { say("kept versions/%s: in use or cannot be probed (%s)", rel, busy); return BBF_OK; }
+        }
         if (bbf_rmtree(full) == BBF_OK) { s->removed++; say("discarded interrupted leftover versions/%s", rel); }
     }
     return BBF_OK;
@@ -229,7 +316,7 @@ static int write_receipt(const char *prefix, const st_manifest *m, const char *d
              "{\"schema\":1,\"product\":\"blueberry-core\",\"installed_version\":\"%s\",\"mode\":\"%s\",\"build_id\":\"%s\","
              "\"source_sha\":\"%s\",\"prefix\":\"%s\",\"user_data_root\":\"%s\",\"per_user\":true,\"signed\":false,"
              "\"channel\":\"%s\",\"trust\":\"%s\",\"setup\":{\"release_version\":\"%s\",\"build_id\":\"%s\"}}\n",
-             m->version, mode, m->build_id, m->source_sha, esc_prefix, esc_data, m->channel, BB_TRUST_MODE, BB_RELEASE_VERSION, BB_BUILD_ID);
+             m->version, mode, m->build_id, m->source_sha, esc_prefix, esc_data, m->channel, m->trust, BB_RELEASE_VERSION, BB_BUILD_ID);
     pj(p, sizeof p, prefix, "install.json");
     if (bbf_write_file_atomic(p, body, strlen(body)) != BBF_OK) return bbf_err(err, BBF_E_IO, "setup", "cannot write install.json");
     return BBF_OK;
@@ -268,6 +355,31 @@ static int health_probe(const char *prefix, const char *ver, char *why, size_t c
     return BBF_OK;
 }
 
+typedef struct receipt { int ok; char prefix[ST_PATH], data[ST_PATH], trust[32], why[200]; } receipt;
+static void read_receipt(const char *prefix, receipt *r) {
+    char p[ST_PATH], *d = NULL;
+    size_t n = 0;
+    bj_doc *doc;
+    bbf_error e;
+    memset(r, 0, sizeof *r);
+    memset(&e, 0, sizeof e);
+    pj(p, sizeof p, prefix, "install.json");
+    if (bbf_path_is_link(p) == 1 || bbf_read_file(p, &d, &n) != BBF_OK) { bbf_strlcpy(r->why, "no setup receipt (install.json)", sizeof r->why); return; }
+    doc = bj_parse(d, n, 8, &e);
+    bbf_free(d);
+    if (!doc) { bbf_strlcpy(r->why, "setup receipt malformed", sizeof r->why); return; }
+    {
+        const bj_val *o = bj_root(doc);
+        const char *prod = bj_str(bj_get(o, "product")), *pf = bj_str(bj_get(o, "prefix")), *ud = bj_str(bj_get(o, "user_data_root"));
+        if (!prod || strcmp(prod, "blueberry-core") || !pf || !ud) bbf_strlcpy(r->why, "setup receipt is not a blueberry-core receipt", sizeof r->why);
+        else {
+            const char *tr = bj_str(bj_get(o, "trust"));
+            bbf_strlcpy(r->prefix, pf, sizeof r->prefix); bbf_strlcpy(r->data, ud, sizeof r->data);
+            bbf_strlcpy(r->trust, tr ? tr : "", sizeof r->trust); r->ok = 1;
+        }
+    }
+    bj_free(doc);
+}
 typedef struct opts { const char *source, *prefix; int remove_user_data; unsigned long wait_pid; } opts;
 
 /* ------------------------------------------------------------------ install / upgrade */
@@ -337,6 +449,18 @@ static int cmd_install(const opts *o) {
             say("completed an interrupted uninstall before installing");
         }
     }
+    {   /* R1/R2: a legacy (lock-unaware) launcher, app or in-app updater may be active: refuse before any change */
+        char lw[400];
+        receipt r;
+        if (legacy_active(prefix, lw, sizeof lw)) { say("%s: %s", lw, LEGACY_REFUSAL); st_manifest_free(&m); bbf_free(mbytes); bbf_file_unlock(lk); return result("install", ST_EXIT_REFUSED, "stage=legacy_active"); }
+        /* R4: an installation keeps the trust it was installed with; switching needs an uninstall first */
+        read_receipt(prefix, &r);
+        if (r.ok && r.trust[0] && strcmp(r.trust, m.trust)) {
+            say("this installation is %s; the bundle is %s: uninstall first to change trust (nothing was changed)", r.trust, m.trust);
+            st_manifest_free(&m); bbf_free(mbytes); bbf_file_unlock(lk);
+            return result("install", ST_EXIT_VERIFY, "stage=trust");
+        }
+    }
     sweep_leftovers(prefix);
 
     /* 3. decide: fresh install, same version (repair registration), upgrade (pending trial) or refuse */
@@ -371,7 +495,14 @@ static int cmd_install(const opts *o) {
                 reuse_update_origin = st_inventory_equal(&um, &m);
                 st_manifest_free(&um);
             }
-            if (reuse_update_origin) say("versions/%s already present (installed by the in-app updater) and verified", m.version);
+            if (reuse_update_origin) {
+                say("versions/%s already present (installed by the in-app updater) and verified", m.version);
+                if (vi.stale_record) {   /* R5: a setup record older than the in-app installation is stale: drop it */
+                    char sr[ST_PATH];
+                    mpath(sr, sizeof sr, prefix, m.version);
+                    if (bbf_remove(sr) == BBF_OK) say("removed the stale setup record of %s (the in-app installation is the verified one)", m.version);
+                }
+            }
             else { bbf_strlcpy(vi.why, "in-app installed build differs from this bundle", sizeof vi.why); vi.state = ST_V_DAMAGED; }
         }
         if (reuse_update_origin) {}
@@ -379,13 +510,22 @@ static int cmd_install(const opts *o) {
         else if (have_act && referenced(&act, m.version)) {
             /* repair of the same (or pending) version: move the damaged copy aside, then stage a verified one. Renaming
              * fails while that version runs (Windows keeps the image open): nothing changes then. */
-            char aside[ST_PATH + 16];
+            char aside[ST_PATH + 16], busy[300];
+            /* R0: renaming the parent of a running image succeeds on Windows 10+, so "rename fails while it runs" is
+             * not a fence: probe first and refuse while anything runs from (or cannot be probed in) this version */
+            if (st_tree_in_use(vd, busy, sizeof busy)) { say("cannot repair versions/%s while it is in use (%s); close Blueberry and run setup again", m.version, busy); rc = ST_EXIT_REFUSED; goto done_code; }
             snprintf(aside, sizeof aside, "%s.damaged", vd);
+            if (bbf_exists(aside) && st_tree_in_use(aside, busy, sizeof busy)) { say("versions/%s.damaged is still in use (%s): refused", m.version, busy); rc = ST_EXIT_REFUSED; goto done_code; }
             bbf_rmtree(aside);
             say("installed versions/%s is damaged or differs (%s): repairing", m.version, vi.state == ST_V_INTACT ? e.message : vi.why);
             if (st_rename_dir(vd, aside) != BBF_OK) { say("cannot repair versions/%s while it is running", m.version); rc = ST_EXIT_REFUSED; goto done_code; }
         }
-        else { say("discarding unactivated, unverifiable versions/%s (%s)", m.version, vi.state == ST_V_INTACT ? e.message : vi.why); bbf_rmtree(vd); }
+        else {
+            char busy[300];
+            if (st_tree_in_use(vd, busy, sizeof busy)) { say("unactivated versions/%s is in use (%s): refused", m.version, busy); rc = ST_EXIT_REFUSED; goto done_code; }
+            say("discarding unactivated, unverifiable versions/%s (%s)", m.version, vi.state == ST_V_INTACT ? e.message : vi.why);
+            bbf_rmtree(vd);
+        }
     }
     if (!bbf_exists(vd)) {
         uint64_t freeb = 0;
@@ -423,6 +563,18 @@ static int cmd_install(const opts *o) {
         bbf_free(back);
     }
     bbf_crash_point("setup.switched");
+
+    /* R2: before a trial is made pending, the installed launcher must be one that takes install.lock (a legacy launcher
+     * could otherwise select and count the probe's trial). Replace it now; refuse while a legacy launcher runs. */
+    if ((!strcmp(mode, "upgrade") || !strcmp(mode, "resume-pending")) && !launcher_lock_aware(prefix)) {
+        char l[ST_PATH];
+        pj(l, sizeof l, vd, LAUNCHER);
+        if (!bbf_exists(l) || place_file(l, prefix, LAUNCHER, &e) != BBF_OK) {
+            say("the installed launcher cannot coordinate with setup and cannot be replaced now (%s): %s", e.message[0] ? e.message : "missing in payload", LEGACY_REFUSAL);
+            rc = ST_EXIT_REFUSED; goto done_code;
+        }
+        say("replaced the legacy launcher before the trial");
+    }
 
     /* 5. activation (Core): first install -> current; upgrade -> pending trial confirmed by a healthy start */
     if (!strcmp(mode, "fresh")) rc = bbf_activation_init(prefix, m.version, &e);
@@ -559,27 +711,6 @@ static int contained(const char *dir, char *why, size_t cap) {
     return 1;
 }
 
-typedef struct receipt { int ok; char prefix[ST_PATH], data[ST_PATH], why[200]; } receipt;
-static void read_receipt(const char *prefix, receipt *r) {
-    char p[ST_PATH], *d = NULL;
-    size_t n = 0;
-    bj_doc *doc;
-    bbf_error e;
-    memset(r, 0, sizeof *r);
-    memset(&e, 0, sizeof e);
-    pj(p, sizeof p, prefix, "install.json");
-    if (bbf_path_is_link(p) == 1 || bbf_read_file(p, &d, &n) != BBF_OK) { bbf_strlcpy(r->why, "no setup receipt (install.json)", sizeof r->why); return; }
-    doc = bj_parse(d, n, 8, &e);
-    bbf_free(d);
-    if (!doc) { bbf_strlcpy(r->why, "setup receipt malformed", sizeof r->why); return; }
-    {
-        const bj_val *o = bj_root(doc);
-        const char *prod = bj_str(bj_get(o, "product")), *pf = bj_str(bj_get(o, "prefix")), *ud = bj_str(bj_get(o, "user_data_root"));
-        if (!prod || strcmp(prod, "blueberry-core") || !pf || !ud) bbf_strlcpy(r->why, "setup receipt is not a blueberry-core receipt", sizeof r->why);
-        else { bbf_strlcpy(r->prefix, pf, sizeof r->prefix); bbf_strlcpy(r->data, ud, sizeof r->data); r->ok = 1; }
-    }
-    bj_free(doc);
-}
 static const char *base_name(const char *p) {
     const char *s = strrchr(p, '/'), *b = strrchr(p, '\\');
     const char *c = s > b ? s : b;
@@ -636,7 +767,8 @@ static int cmd_uninstall(const opts *o) {
     bbf_file_lock *lk = NULL;
     bbf_error e;
     receipt rc_;
-    int rc, partial = 0, self_inside = 0, data_kept_unrelated = 0;
+    int rc, partial = 0, self_inside = 0, data_kept_unrelated = 0, data_done = 0;
+    const char *data_state = "kept";
     memset(&e, 0, sizeof e);
     if ((rc = default_prefix(prefix, sizeof prefix, data_root, sizeof data_root)) != BBF_OK) return result("uninstall", ST_EXIT_IO, "stage=paths");
     if (o->prefix) bbf_strlcpy(prefix, o->prefix, sizeof prefix);
@@ -706,6 +838,14 @@ static int cmd_uninstall(const opts *o) {
                 say("Blueberry appears to be running (%s): close it and run uninstall again; nothing was removed", bbf_status_name(rc));
                 return result("uninstall", ST_EXIT_REFUSED, "stage=fence");
             }
+            /* R0: the rename is not a fence on Windows 10+ (a running image's parent can be renamed); close the window
+             * between the probe and the rename by probing again and putting the folder back when anything runs */
+            if (st_tree_in_use(removing, why, sizeof why)) {
+                int back = st_rename_dir(removing, vers);
+                bbf_file_unlock(lk);
+                say("Blueberry started while uninstalling (%s): %s; nothing was removed", why, back == BBF_OK ? "versions restored" : "versions are kept in versions.removing");
+                return result("uninstall", ST_EXIT_REFUSED, "stage=in_use");
+            }
         }
         bbf_crash_point("uninstall.fenced");
         if (st_reg_delete_if_location(prefix) == BBF_E_CONFLICT) say("the Apps & features entry belongs to another installation: left unchanged");
@@ -717,6 +857,21 @@ static int cmd_uninstall(const opts *o) {
             st_list(prefix, rm_prefix_entry, &c, &e);
             partial |= c.partial;
             if (!self_inside && bbf_exists(inst_setup) && bbf_remove(inst_setup) != BBF_OK) { partial = 1; say("could not remove %s", SETUP); }
+            say("program files removed from %s%s", prefix, partial ? " (partially)" : "");
+            /* R3: user data is removed only after a COMPLETE program removal, with the fence re-checked immediately
+             * before deletion while the installation lock is still held (no launcher can start meanwhile) */
+            if (o->remove_user_data) {
+                if (partial) { say("user data NOT removed: program removal was partial (something may still be running)"); data_state = "kept_partial"; }
+                else if (!data_fence(data_root, prefix, rc_.data, why, sizeof why)) { say("user data NOT removed: %s", why); data_state = "kept_fence"; partial = 1; }
+                else {
+                    char kn[64] = "";
+                    int kept = 0;
+                    if (remove_user_data(data_root, &kept, kn, sizeof kn)) { partial = 1; say("could not remove all user data at %s", data_root); }
+                    else say("user data removed at %s (explicitly requested)%s", data_root, kept ? "; unrelated entries were kept" : "");
+                    data_kept_unrelated = kept;
+                    data_state = "removed";
+                }
+            }
             bbf_file_unlock(lk);
             lk = NULL;
             {   /* the receipt and the lock go last: an interrupted uninstall stays identifiable and can be completed */
@@ -728,18 +883,21 @@ static int cmd_uninstall(const opts *o) {
             if (c.kept) say("kept %s: it contains files setup did not install (%s)", prefix, c.kept_names);
             else if (st_dir_empty(prefix)) bbf_rmtree(prefix);
         }
-        say("program files removed from %s", prefix);
+        data_done = 1;
     }
-    if (o->remove_user_data) {
+    if (o->remove_user_data && !data_done) {
+        /* nothing installed at this prefix: there is no installation lock; the fence is re-checked immediately before */
         char kn[64] = "";
         int kept = 0;
+        if (!data_fence(data_root, NULL, NULL, why, sizeof why)) { say("user data NOT removed: %s", why); return result("uninstall", ST_EXIT_REFUSED, "stage=data_fence user_data=kept"); }
         if (remove_user_data(data_root, &kept, kn, sizeof kn)) { partial = 1; say("could not remove all user data at %s", data_root); }
         else say("user data removed at %s (explicitly requested)%s", data_root, kept ? "; unrelated entries were kept" : "");
         data_kept_unrelated = kept;
-    } else {
+        data_state = "removed";
+    } else if (!o->remove_user_data) {
         say("user data kept at %s (use --remove-user-data to delete it)", data_root);
     }
-    snprintf(detail, sizeof detail, "%s%s", o->remove_user_data ? "user_data=removed" : "user_data=kept", data_kept_unrelated ? " unrelated_kept=yes" : "");
+    snprintf(detail, sizeof detail, "user_data=%s%s", data_state, data_kept_unrelated ? " unrelated_kept=yes" : "");
     return result("uninstall", partial ? ST_EXIT_PARTIAL : ST_EXIT_OK, detail);
 }
 
@@ -763,6 +921,7 @@ static int cmd_rollback(const opts *o) {
             return result("rollback", ST_EXIT_REFUSED, "stage=verify");
         }
         if (lock_install(prefix, &lk, why, sizeof why) != BBF_OK) { say("%s", why); return result("rollback", ST_EXIT_REFUSED, "stage=lock"); }
+        if (legacy_active(prefix, why, sizeof why)) { bbf_file_unlock(lk); say("%s: %s", why, LEGACY_REFUSAL); return result("rollback", ST_EXIT_REFUSED, "stage=legacy_active"); }
         rc = bbf_activation_recover_previous(prefix, &e);
         bbf_file_unlock(lk);
     }
@@ -797,6 +956,7 @@ static int cmd_recover(const opts *o) {
     {
         char lwhy[300];
         if (lock_install(prefix, &lk, lwhy, sizeof lwhy) != BBF_OK) { say("%s", lwhy); return result("recover", ST_EXIT_REFUSED, "stage=lock"); }
+        if (legacy_active(prefix, lwhy, sizeof lwhy)) { bbf_file_unlock(lk); say("%s: %s", lwhy, LEGACY_REFUSAL); return result("recover", ST_EXIT_REFUSED, "stage=legacy_active"); }
     }
     actions += sweep_leftovers(prefix);
     BBF_STRUCT_INIT_HEADER(a, bbf_activation, 1);
@@ -808,6 +968,18 @@ static int cmd_recover(const opts *o) {
         bbf_activation_fail(prefix, a.pending, "setup recover: damaged pending version", NULL);
         actions++;
         bbf_activation_read(prefix, &a, NULL);
+    }
+    {   /* R5: a stale setup record next to a verified in-app installation is removed (never a reason to roll back) */
+        const char *vs[3];
+        int k;
+        vs[0] = a.current; vs[1] = a.pending; vs[2] = a.previous;
+        for (k = 0; k < 3; k++) {
+            st_vinfo sv;
+            char sr[ST_PATH];
+            if (!vs[k][0] || st_version_verify(prefix, vs[k], &sv) != ST_V_INTACT || !sv.stale_record) continue;
+            mpath(sr, sizeof sr, prefix, vs[k]);
+            if (bbf_remove(sr) == BBF_OK) { actions++; say("removed the stale setup record of %s (verified in-app installation kept)", vs[k]); }
+        }
     }
     if (!a.pending[0] && st_version_verify(prefix, a.current, &cv) == ST_V_NOMETA) {
         /* cannot be verified either way: never switch versions on an undecidable result (fail-closed = no change) */
@@ -856,9 +1028,10 @@ static int list_ver(void *user, const char *rel, int is_dir, bbf_error *err) {
         st_vinfo vi;
         (void)why;
         st_version_verify(l->prefix, rel, &vi);
-        l->n += (size_t)snprintf(l->out + l->n, sizeof l->out - l->n, "%s{\"version\":\"%s\",\"verified\":%s,\"state\":\"%s\",\"origin\":\"%s\",\"channel\":\"%s\"}",
+        l->n += (size_t)snprintf(l->out + l->n, sizeof l->out - l->n, "%s{\"version\":\"%s\",\"verified\":%s,\"state\":\"%s\",\"origin\":\"%s\",\"channel\":\"%s\",\"trust\":\"%s\",\"lock_aware\":%s,\"stale_setup_record\":%s}",
                                  l->n ? "," : "", rel, vi.state == ST_V_INTACT ? "true" : "false",
-                                 vi.state == ST_V_INTACT ? "intact" : vi.state == ST_V_DAMAGED ? "damaged" : "unverifiable", vi.origin, vi.channel);
+                                 vi.state == ST_V_INTACT ? "intact" : vi.state == ST_V_DAMAGED ? "damaged" : "unverifiable", vi.origin, vi.channel,
+                                 vi.trust, vi.lock_aware ? "true" : "false", vi.stale_record ? "true" : "false");
     }
     if (l->n >= sizeof l->out) l->n = sizeof l->out - 1;
     return BBF_OK;

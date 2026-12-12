@@ -220,3 +220,125 @@ jobs:
           path: release-fixture/
           if-no-files-found: warn
           retention-days: 30
+
+  # PH09-REL-INT01 (B): engineering-unified TEST-TRUST installation path on the promoted baseline this branch carries
+  # (phase03/integration 3c5b00ea: Native 1.6.0 + Director). Optional packages are the ACCEPTED Director kit reused from
+  # its designated producing run (never rebuilt, never re-issued). Not a deliverable: its bundle is uploaded as a labelled
+  # engineering test-trust artifact, separate from the core deliverable and from evidence.
+  windows-x64-unified-testtrust:
+    name: Windows x64 unified engineering TEST-TRUST installation (Director kit reused; media/subtitle pending promotion)
+    runs-on: windows-2025
+    timeout-minutes: 120
+    env:
+      DIR_KIT_RUN_ID: "48769611455"
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - name: Git line endings
+        shell: pwsh
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          fetch-depth: 1
+      - name: Source SHA
+        shell: pwsh
+        run: |
+          $sha = (git rev-parse HEAD).Trim()
+          if ($sha.Length -ne 40) { throw "bad SHA $sha" }
+          "BB_SHA=$sha" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - name: Accepted Director engineering kit (reuse of run 48769611455; bb.director 0.8.2 + packs 1.0.1)
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
+        with:
+          name: director-combined-kit
+          path: kit
+          run-id: ${{ env.DIR_KIT_RUN_ID }}
+          github-token: ${{ github.token }}
+      - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c   # v2.34.0
+        with:
+          msystem: UCRT64
+          release: true
+          update: false
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: msys2-pkg-cache
+          key: msys2-ucrt64-${{ hashFiles('tools/ci/msys2-ucrt64.lock') }}
+      - name: Locked toolchain + kit identity
+        run: |
+          mkdir -p evidence-u
+          bash tools/ci/msys2_install_locked.sh tools/ci/msys2-ucrt64.lock msys2-pkg-cache 2>&1 | tail -3
+          (cd kit && sha256sum -c SHA256SUMS.txt) | tee evidence-u/kit_verify.txt
+          sha256sum kit/bb.director-0.8.2.zip kit/bb.director-0.8.2.manifest.json kit/bb.director-0.8.2.manifest.json.sig | tee evidence-u/kit_director_identity.txt
+          grep -q "^e2aec9903598e11a9b5a60f22cd11fb32e9c0b4bf63c73b4d54184d4fc4a9485 " evidence-u/kit_director_identity.txt
+          grep -q "^53c2c2ddf5b15fec7ce1221537f952c61fe244904bcc84fd301e4af4ca9c30db " evidence-u/kit_director_identity.txt
+          grep -q "^60ae59979b3285fda9e2a3de25bf93865344402c0fc0307e3fab36d5763fe670 " evidence-u/kit_director_identity.txt
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: deps-cache
+          key: bb-deps-${{ hashFiles('cmake/BBDepsLock.cmake') }}
+      - name: Build U (unified test-trust, N) + core build C (unsigned, N) for the cross-trust check
+        run: |
+          # Director sources carry pre-existing GCC warnings: configurations with Director build with BB_WERROR=OFF, as Director's own CI does
+          U="-G Ninja -DCMAKE_BUILD_TYPE=Release -DBB_FETCH_DEPS=ON -DBB_ASSERTS=OFF -DBB_FAULT_INJECTION=OFF -DBB_BUILD_TESTS=OFF -DBB_DEPS_DIR=$PWD/deps-cache -DBB_SOURCE_SHA=$BB_SHA -DCMAKE_EXE_LINKER_FLAGS=-static"
+          cmake -S . -B build-u $U -DBB_WERROR=OFF -DBB_ENG_DIRECTOR_STUDIO=ON -DBB_RELEASE_VERSION=$REL_N > evidence-u/configure-u.log 2>&1 || { tail -40 evidence-u/configure-u.log; exit 1; }
+          cmake --build build-u -j4 --target blueberry blueberry-launcher blueberry-setup > evidence-u/build-u.log 2>&1 || { grep -E "error" evidence-u/build-u.log | head -40; exit 1; }
+          cmake -S . -B build-c $U -DBB_WERROR=ON -DBB_RELEASE_VERSION=$REL_N > evidence-u/configure-c.log 2>&1
+          cmake --build build-c -j4 --target blueberry blueberry-launcher blueberry-setup > evidence-u/build-c.log 2>&1 || { grep -E "error" evidence-u/build-c.log | head -40; exit 1; }
+          ./build-u/stage/Blueberry/blueberry.exe --build-info | tr -d '\r' | tee evidence-u/build-info-u-n.json
+          ./build-c/stage/Blueberry/blueberry.exe --build-info | tr -d '\r' > evidence-u/build-info-c-n.json
+          mkdir -p distu distc
+          python tools/release/bbrel.py bundle --stage build-u/stage/Blueberry --setup build-u/setup/blueberry-setup.exe --version $REL_N \
+            --build-info evidence-u/build-info-u-n.json --source-sha $BB_SHA --out distu | tee evidence-u/bundle-u-n.json
+          python tools/release/bbrel.py bundle --stage build-c/stage/Blueberry --setup build-c/setup/blueberry-setup.exe --version $REL_N \
+            --build-info evidence-u/build-info-c-n.json --source-sha $BB_SHA --out distc > evidence-u/bundle-c-n.json
+      - name: Build U N+1 + test-trust drivers (never staged or shipped) + identity distinctness
+        run: |
+          cmake -S . -B build-u -DBB_RELEASE_VERSION=$REL_N1 > evidence-u/configure-u-n1.log 2>&1
+          cmake --build build-u -j4 --target blueberry blueberry-launcher blueberry-setup > evidence-u/build-u-n1.log 2>&1
+          ./build-u/stage/Blueberry/blueberry.exe --build-info | tr -d '\r' | tee evidence-u/build-info-u-n1.json
+          mkdir -p distu1
+          python tools/release/bbrel.py bundle --stage build-u/stage/Blueberry --setup build-u/setup/blueberry-setup.exe --version $REL_N1 \
+            --build-info evidence-u/build-info-u-n1.json --source-sha $BB_SHA --out distu1 | tee evidence-u/bundle-u-n1.json
+          cmake -S . -B build-ut -G Ninja -DCMAKE_BUILD_TYPE=Release -DBB_WERROR=OFF -DBB_FETCH_DEPS=ON -DBB_BUILD_TESTS=ON -DBB_ENG_DIRECTOR_STUDIO=ON \
+            -DBB_DEPS_DIR="$PWD/deps-cache" -DBB_SOURCE_SHA=$BB_SHA -DCMAKE_EXE_LINKER_FLAGS="-static" > evidence-u/configure-ut.log 2>&1
+          cmake --build build-ut -j4 --target test_rel_inapp_update test_rel_unified_pkg > evidence-u/build-ut.log 2>&1 || { grep -E "error" evidence-u/build-ut.log | head -40; exit 1; }
+          python - <<'EOF'
+          import json
+          u, c, u1 = (json.load(open(f"evidence-u/build-info-{x}.json")) for x in ("u-n", "c-n", "u-n1"))
+          r = {"unified_n": u["build_id"], "core_n": c["build_id"], "unified_n1": u1["build_id"], "unified_trust": u["trust"], "core_trust": c["trust"],
+               "unified_differs_from_core": u["build_id"] != c["build_id"], "n_differs_from_n1": u["build_id"] != u1["build_id"]}
+          json.dump(r, open("evidence-u/build-identity-unified.json", "w"), indent=2); print(json.dumps(r, indent=2))
+          assert r["unified_differs_from_core"] and r["n_differs_from_n1"] and u["trust"] == "engineering-test-trust" and c["trust"] == "engineering-unsigned"
+          EOF
+          python tools/release/bbrel.py fixture --bundle distu/Blueberry-$REL_N-windows-x64 --payload-zip distu/Blueberry-core-windows-x64-$REL_N.zip \
+            --bundle distu1/Blueberry-$REL_N1-windows-x64 --payload-zip distu1/Blueberry-core-windows-x64-$REL_N1.zip --out release-fixture-u > evidence-u/release-fixture-u.json
+      - name: Unified installation verification (install, identity, optional packages, integrity, launch + module, in-app update, repair, rollback, workspaces, uninstall)
+        shell: pwsh
+        run: |
+          python tools/release/unified_scenarios.py --bundle-n "distu/Blueberry-$env:REL_N-windows-x64" --bundle-n1 "distu1/Blueberry-$env:REL_N1-windows-x64" `
+            --kit kit --pkg-test build-ut/tests/release/test_rel_unified_pkg.exe --inapp-test build-ut/tests/release/test_rel_inapp_update.exe `
+            --fixture release-fixture-u --core-bundle "distc/Blueberry-$env:REL_N-windows-x64" --work "$env:RUNNER_TEMP\ph09-unified" `
+            --report evidence-u/unified-scenarios.json --gui 2>&1 | Tee-Object -FilePath evidence-u/unified-scenarios.log
+          $rc = $LASTEXITCODE
+          Get-ChildItem -Recurse -Filter commands.log "$env:RUNNER_TEMP\ph09-unified" | ForEach-Object {
+            Copy-Item $_.FullName (Join-Path evidence-u ("scenario-" + $_.Directory.Name + ".log")) }
+          exit $rc
+      - name: Hashes
+        if: always()
+        run: |
+          ls distu/*.zip distu1/*.zip 2>/dev/null && python tools/release/bbrel.py sha256 distu/*-eng-testtrust-setup.zip distu1/*-eng-testtrust-setup.zip | tee evidence-u/SHA256SUMS-unified.txt || true
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: blueberry-ph09-unified-evidence-${{ github.run_attempt }}
+          path: evidence-u/
+          if-no-files-found: warn
+          retention-days: 30
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: success()
+        with:
+          name: blueberry-ph09-unified-ENGINEERING-TEST-TRUST-win64-${{ github.sha }}
+          path: distu/Blueberry-${{ env.REL_N }}-windows-x64-eng-testtrust-setup.zip
+          if-no-files-found: error
+          retention-days: 14

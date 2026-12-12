@@ -296,6 +296,41 @@ static int process_scan(const char *dir, char *why, size_t cap) {
     return hit;
 }
 #endif
+#if !defined(_WIN32)
+/* POSIX supplement (local contract runs; Windows is the supported platform): /proc/<pid>/exe below dir, or any
+ * process named blueberry* when dir is NULL. No /proc at all = undecidable = in use (fail-closed). */
+static int proc_scan_posix(const char *dir, char *why, size_t cap) {
+    DIR *d = opendir("/proc");
+    struct dirent *de;
+    int hit = 0;
+    long self = (long)getpid();
+    if (!d) { snprintf(why, cap, "process list unavailable (/proc)"); return 1; }
+    while (!hit && (de = readdir(d)) != NULL) {
+        char lp[64], exe[ST_PATH], cp[64], comm[64] = "";
+        ssize_t n;
+        FILE *f;
+        const char *q = de->d_name;
+        while (*q >= '0' && *q <= '9') q++;
+        if (*q || !de->d_name[0] || atol(de->d_name) == self) continue;
+        snprintf(cp, sizeof cp, "/proc/%s/comm", de->d_name);
+        if ((f = fopen(cp, "r")) != NULL) { if (!fgets(comm, sizeof comm, f)) comm[0] = 0; fclose(f); }
+        if (!dir) {
+            if (!strncmp(comm, "blueberry", 9) && strncmp(comm, "blueberry-setup", 15) && strncmp(comm, "blueberry-unins", 15)) {
+                hit = 1; snprintf(why, cap, "a Blueberry process (pid %s) is running", de->d_name);
+            }
+            continue;
+        }
+        snprintf(lp, sizeof lp, "/proc/%s/exe", de->d_name);
+        n = readlink(lp, exe, sizeof exe - 1);
+        if (n <= 0) continue;   /* another user's process: not ours to run from a per-user folder */
+        exe[n] = 0;
+        if (st_path_below(exe, dir)) { hit = 1; snprintf(why, cap, "process %s runs from the install folder", de->d_name); }
+    }
+    closedir(d);
+    return hit;
+}
+#endif
+
 int st_tree_in_use(const char *dir, char *why, size_t cap) {
     iu_ctx c;
     bbf_error e;
@@ -306,6 +341,8 @@ int st_tree_in_use(const char *dir, char *why, size_t cap) {
     memset(&e, 0, sizeof e);
 #if defined(_WIN32)
     if (process_scan(dir, why, cap)) return 1;
+#else
+    if (proc_scan_posix(dir, why, cap)) return 1;
 #endif
     c.root = dir; c.hit = 0; c.why = why; c.cap = cap;
     rc = walk_rec(dir, "", in_use_one, &c, 0, &e);
@@ -319,8 +356,7 @@ int st_any_product_running(char *why, size_t cap) {
 #if defined(_WIN32)
     return process_scan(NULL, why, cap);
 #else
-    (void)why; (void)cap;
-    return 0;   /* POSIX: local contract checks only (Windows is the supported platform) */
+    return proc_scan_posix(NULL, why, cap);
 #endif
 }
 

@@ -49,7 +49,7 @@ int main(int argc, char **argv) {
             return 4;
         }
     }
-    {   /* N1: shared hold of the installation lock (absent install folder or a read-only one: no coordinating party) */
+    {   /* N1: shared hold of the installation lock; R6: no start without it */
         char lp[1100];
         double until = bbf_now() + 30.0;
         if (bbf_path_join(lp, sizeof lp, root, "install.lock") != BBF_OK || bbf_path_is_link(lp) == 1) {
@@ -62,7 +62,13 @@ int main(int argc, char **argv) {
             if (bbf_now() > until) { fprintf(stderr, "launcher: setup or an update is changing this installation; try again\n"); return 5; }
             bbf_sleep_ms(200);
         }
-        if (rc != BBF_OK) ilk = NULL;   /* cannot create the lock file (read-only folder): no writer can hold it either */
+        if (rc != BBF_OK) {
+            /* PH09-REL-INT01 (R6): never start without the installation lock. Every acquisition error refuses: an
+             * installation folder where the lock cannot be taken is one where activation could not be recorded
+             * safely either (the trial attempt is written to activation.json in the same folder). */
+            fprintf(stderr, "launcher: installation lock unavailable (%s: %s); nothing started\n", bbf_status_name(rc), e.message);
+            return 5;
+        }
     }
     rc = bbf_activation_select(root, ver, sizeof ver, &trial, &e);
     if (rc != BBF_OK) { bbf_file_unlock(ilk); fprintf(stderr, "launcher: %s: %s\n", bbf_status_name(rc), e.message); return 3; }

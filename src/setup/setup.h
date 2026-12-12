@@ -19,6 +19,8 @@ typedef struct st_file { char *path; char sha[65]; uint64_t bytes; } st_file;
 /* update-manifest.v1 (packaging/manifests/update-manifest.v1.md) — the same document the in-app updater verifies */
 typedef struct st_manifest {
     char version[64], platform[32], channel[16], entry[64], build_id[64], source_sha[64], payload_name[256], payload_sha[65];
+    char trust[32];          /* PH09-REL-INT01 (R4): "engineering-unsigned" | "engineering-test-trust"; "" when absent */
+    int lock_aware;          /* PH09-REL-INT01 (R1/R2): manifest declares "coordination":"install.lock/1" */
     int registry_format;
     uint32_t core_api;
     uint64_t unpacked, payload_bytes;
@@ -49,7 +51,10 @@ int st_verify_tree_ex(const char *dir, const st_manifest *m, const char *const *
  * DAMAGED = integrity failure (inventory/hash/size mismatch, malformed or mismatching metadata, missing signature
  * document for an update-origin version). NOMETA = no verification metadata at all (cannot be verified). */
 enum { ST_V_INTACT = 0, ST_V_DAMAGED = 1, ST_V_NOMETA = 2 };
-typedef struct st_vinfo { int state; char origin[16]; char channel[16]; char why[320]; } st_vinfo;
+/* stale_record: a setup record exists for this version but the directory is a verified in-app installation (R5);
+ * lock_aware: the verified metadata declares install.lock coordination (absent = legacy, lock-unaware build) */
+typedef struct st_vinfo { int state; char origin[16]; char channel[16]; char trust[32]; char why[320]; int stale_record; int lock_aware; } st_vinfo;
+#define ST_COORDINATION "install.lock/1"
 int st_version_verify(const char *prefix, const char *ver, st_vinfo *vi);
 /* 1 when both inventories list the same paths with the same sizes and SHA-256 */
 int st_inventory_equal(const st_manifest *a, const st_manifest *b);

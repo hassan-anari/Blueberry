@@ -242,6 +242,14 @@ static int parse_update_manifest(bbf_update *u, const char *d, size_t n, const c
         if (strcmp(chan, "stable") && !(pkg_trust_is_test_build() && !strcmp(chan, "engineering"))) {
             rc = bbf_err(err, BBF_E_UNSUPPORTED, "update", "channel \"%s\" is not accepted by this %s build", chan, pkg_trust_is_test_build() ? "test-trust" : "production"); goto out;
         }
+        {   /* PH09-REL-INT01 (R4): engineering channel separation. An "engineering" manifest must declare its engineering
+             * trust; a manifest that declares an engineering trust is never accepted as "stable", in any build. */
+            const char *tr = jstr(j, "trust");
+            int eng_trust = !strcmp(tr, "engineering-unsigned") || !strcmp(tr, "engineering-test-trust");
+            if (tr[0] && !eng_trust) { rc = bbf_err(err, BBF_E_FORMAT, "update", "unknown trust \"%s\"", tr); goto out; }
+            if (!strcmp(chan, "engineering") && !eng_trust) { rc = bbf_err(err, BBF_E_UNSUPPORTED, "update", "engineering manifest without an engineering trust declaration"); goto out; }
+            if (!strcmp(chan, "stable") && eng_trust) { rc = bbf_err(err, BBF_E_UNSUPPORTED, "update", "a %s build is never a stable update", tr); goto out; }
+        }
         if (!entry[0] || !bbf_path_component_safe(entry)) { rc = bbf_err(err, BBF_E_FORMAT, "update", "entry missing/unsafe"); goto out; }
         /* the launcher starts exactly versions/<v>/BBF_ACTIVATION_ENTRY (bbf_activation.h) */
         if (strcmp(entry, BBF_ACTIVATION_ENTRY)) { rc = bbf_err(err, BBF_E_FORMAT, "update", "entry must be %s for this platform's launcher", BBF_ACTIVATION_ENTRY); goto out; }

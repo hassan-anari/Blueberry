@@ -163,12 +163,53 @@ Not re-run here: the ten workflow_dispatch-only gates of the I01 table (phase05-
 phase06-subtitle-studio, phase03-cr002-linux, -w01-content, -w03a-calendar, phase04-agent-ui, -m1-r01, -win-agent-e2e,
 qa-phase04-agent-backend-validation): dispatch needs the owner's credentials. They run on the forward-integrated head.
 
-### 7.2 Stop rule (ticket C)
+### 7.2 Stop rule (ticket C) — lifted
 
-PR #125 is not promoted (open draft, head `d91312a2`; `phase03/integration` still `3c5b00ea`). Per the ticket, F1/R1 are
-recorded here and work stops: no forward integration, no re-test of obsolete baselines. Next, after #125's promotion:
-forward-integrate its promoted head without force (trigger union in `phase03-w05-brand.yml`; #125 already carries the
-`65a7bc2b` crash fix), re-run the applicable gates on that exact combined head, then the I01/I02 promotion record.
+PR #125 was merged into `phase03/integration` (2026-12-12 12:21 +0330); its promoted head is `3e6a2517` (carries
+SS-INT-1 and the `65a7bc2b` crash fix adopted verbatim). The stop rule no longer applies; §7.3 records the forward integration.
+
+### 7.3 Forward integration of the promoted #125 baseline `3e6a251760f2e2cc28b5b74516d53533f934c375`
+
+No force push. Merge base `538d4db2`. Overlapping files and resolution:
+- `.github/workflows/phase03-w05-brand.yml` — the only textual conflict (both sides appended a branch to the push
+  trigger): resolved as the union (`ph06-ms-int02-media-subtitle`, `bb-product-i01-integrated-navigation`).
+- `assets/i18n/en.json`, `fa.json` — clean three-way merge (SS-INT-1 keys + `ss.ctx.other_open`); no duplicate or lost key.
+- `src/ui/bb_shell.c` — the `65a7bc2b` self-test hunk is identical on both sides: kept once, not duplicated.
+- `src/ui/bb_subtitle.c`, `tests/subtitle_studio/ss_studio_ui.c`, `MS_INT02_STATUS.md` — #125 only (SS-INT-1), taken as is.
+The GitHub token available to the agent has no Git Data API write, so the merge commit was made by GitHub's
+update-branch, which refuses a conflicting merge. Sequence: `7f093917` (prep: the w05-brand trigger line set to the
+base's) -> `ebf3a3fc` (real merge commit, parents `7f093917` + `3e6a2517`) -> **`53c81ef3`** (union trigger restored;
+combined executable). Tree of `53c81ef3` = I01/I02 tree of `31983349` + #125 changes, verified file by file.
+
+#### Gates on the combined head `53c81ef360d49d1c36fe0a3083e3e0a85775004c`
+
+All runs started automatically by the push/PR events of `53c81ef3`; every job concluded success on attempt 1.
+
+| Workflow | Run | Jobs | Conclusion |
+|---|---|---|---|
+| product-i01-integrated | 48957002409 | I02 accepted kits; Linux four configurations + N09 + shared suites; Windows x64 integrated (engineering build, navigation suite, smoke, **test_ui_product_live** L00–L07) | success |
+| phase03-w05-brand | 48957002395 | W05 Windows x64 release, debug-asserts; Linux ASan+UBSan | success |
+| phase03-build | 48957007144 | Windows x64 release, debug-asserts, stubs | success |
+| phase03-e2e | 48957007020 | e2e | success |
+| phase03-win-e2e | 48957006997 | Windows desktop <-> real backend over TLS | success |
+| contracts-v1 | 48957007009 | contracts | success |
+| server-ci | 48957006965 | test, compose | success |
+| qa-phase03-backend-validation | 48957007036 | qa | success |
+
+F1/R1 on the combined head: N09 passed in all four Linux configurations and on Windows (run 48957002409), and the
+live suite `test_ui_product_live` (QA01-R1 paths 1–7 + the F1 cases L06d–L06o, accepted kits installed by the
+`live-kits` job) passed in the Windows job; the job fails on any live-case failure (`::error::` step).
+
+**Not yet run on the combined head — workflow_dispatch only; the agent's token cannot dispatch (REST 401), owner
+dispatch required:** phase05-director-studio, phase06-ma-i01, phase06-subtitle-studio, phase03-cr002-linux,
+phase03-w01-content, phase03-w03a-calendar, phase04-agent-ui, phase04-m1-r01, phase04-win-agent-e2e,
+qa-phase04-agent-backend-validation (and a manual run of product-i01-integrated if a dispatch record is wanted; its
+push run above already covers the I02 live suite). Dispatch them on `bb-product-i01-integrated-navigation`: the branch
+head after this records commit changes only this file relative to `53c81ef3`.
+
+**Verdict: NOT YET READY-FOR-INTEGRATED-PRODUCT-PROMOTION.** Forward integration done, every automatic gate green on
+the exact combined head; the verdict becomes READY when the ten dispatch-only gates above are green on it. No
+integration failure was found, so no fix iteration was needed.
 
 ## Checkpoints
 
@@ -184,4 +225,8 @@ forward-integrate its promoted head without force (trigger union in `phase03-w05
 | 7 | `8a581771` | I02: QA01-F1 Subtitle scoping + N09, QA01-R1 live suite + workflow (build failed: N09 `snap()`) |
 | 8 | `a81488ce` | I02: N09 fix + failure annotations; F1/R1 code head, gated (§7.1) |
 | 9 | `ccd8558d` | I02 records + live-case annotations (product-i01-integrated 48954746489) |
-| 10 | this commit | L07 evidence order in test_ui_product_live; final gated head (run ids on PR #127) |
+| 10 | `31983349` | L07 evidence order in test_ui_product_live; F1/R1 gated head (run ids on PR #127) |
+| 11 | `7f093917` | I02 forward-integration prep (w05-brand trigger line = base's) |
+| 12 | `ebf3a3fc` | merge of promoted `phase03/integration` `3e6a2517` (#125) — parents `7f093917`, `3e6a2517` |
+| 13 | `53c81ef3` | w05-brand union trigger; **combined executable**, all automatic gates green (§7.3) |
+| 14 | this commit | records (§7.2–7.3) |

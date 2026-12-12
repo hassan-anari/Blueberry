@@ -124,12 +124,16 @@ void bb_semopt_card(bb_shell *sh) {
     installed = S.act && bbsem_act_installed(S.act);
     busy = S.ij != NULL || st == BBSEM_ACT_LOADING || st == BBSEM_ACT_PROCESSING;
     if (S.act) bbsem_act_tick(S.act);
-    cui_row(sh->ui, .gap = 8, .width = CUI_FILL, .align = CUI_ALIGN_CENTER) {
+    /* ACT02 (B1): the state row carries its OWN id and is annotated by it. An id-less annotation (bb_a11y id 0) takes
+     * cui's last_id, and none of the icon / text / badge in this row has an id: the note landed on the previously
+     * closed box, the Import card, whose controls the accessibility tree then folded into one TEXT node ("control not
+     * found: Import sample transcript", run 49035165554 U023). */
+    cui_row(sh->ui, .id = "sem-model-row", .gap = 8, .width = CUI_FILL, .align = CUI_ALIGN_CENTER) {
         cui_icon(sh->ui, CUI_ICON_SPARKLES, 15, bb_c(sh, BB_ROLE_TEXT_MUTED));
         cui_text(sh->ui, bb_t(sh, "ss.model_title"), .size = 13, .color = bb_c(sh, BB_ROLE_TEXT), .width = CUI_FILL);
         cui_badge(sh->ui, bb_t(sh, S.act ? bbsem_act_state_key(st) : "sem.state.error"), .tone = tone_of(st));
-        bb_a11y(sh, 0, CUI_A11Y_TEXT, bb_t(sh, "ss.model_title"), bb_semopt_state_token(), 0);
     }
+    bb_a11y(sh, cui_make_id(sh->ui, "sem-model-row"), CUI_A11Y_TEXT, bb_t(sh, "ss.model_title"), bb_semopt_state_token(), 0);
     if ((st == BBSEM_ACT_ERROR || st == BBSEM_ACT_INSUFFICIENT_RESOURCES) && detail[0]) S.open = true;   /* a refusal is shown, not hidden */
     if (!bb_details_begin(sh, "sem-details", &S.open)) return;   /* collapsed by default: one state row */
     cui_text(sh->ui, bb_t(sh, "sem.disclosure"), .size = 12, .color = bb_c(sh, BB_ROLE_TEXT_MUTED), .width = CUI_FILL);

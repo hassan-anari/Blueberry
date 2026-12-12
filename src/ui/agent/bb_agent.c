@@ -135,6 +135,12 @@ struct bb_agent {
     /* PH04-AB-M1-R01 (QA-M1-F02): main-thread clients whose raw requests / context provider reference them; each is
      * told once when the model goes away (after its raw requests ended), so it never keeps a dangling model pointer */
     struct { void *user; bb_agent_owner_gone_fn gone; } owners[BB_AG_RAW_OWNERS];
+    /* PH04-AG-DRAFT-PERSIST: durability hook (bb_agent_set_durable_fn) and the state it needs */
+    int (*dur_fn)(void *user, int urgent);
+    void *dur_user;
+    unsigned rec_gen;          /* bumped whenever durable state changed (drafts are read by the owner's dirty check) */
+    int send_posted;           /* the pending send's POST is (about to be) submitted: its outcome may become unknown */
+    int edit_posted;           /* the pending edit's POST is (about to be) submitted */
 };
 
 /* ------------------------------------------------------------------ helpers */
@@ -192,6 +198,14 @@ static int rq_pending(const bb_agent *a, int kind) {
 }
 
 static void set_notice_problem(bb_agent *a, const bb_ag_problem *p);
+/* PH04-AG-DRAFT-PERSIST: durable state changed. urgent = 1: before a request that may take effect remotely is submitted
+ * (write-ahead), or a retained record changed; the owner writes synchronously and returns whether it is now durable.
+ * No hook: BBF_OK, nothing happens (unchanged behaviour). I02 B-2: a write-ahead that did not reach the device stops the
+ * submission (write_ahead_refused): nothing is POSTed, the text stays with the user as not sent. */
+static int durable(bb_agent *a, int urgent) {
+    a->rec_gen++;
+    return a->dur_fn ? a->dur_fn(a->dur_user, urgent) : BBF_OK;
+}
 
 /* submit a request; returns BBF_OK or an error (BBF_E_STATE when no transport) */
 static int submit(bb_agent *a, int kind, const char *ref, int aux, bbf_api_request *r, uint64_t *out_id) {
@@ -506,11 +520,12 @@ static void notice_from_done(bb_agent *a, const bbf_api_response *rs) {
 }
 
 /* ------------------------------------------------------------------ drafts */
-static bb_ag_draft *draft_for(bb_agent *a, int create) {
+/* the draft record of exactly (account, workspace, brand, conversation); created under the capacity policy below */
+static bb_ag_draft *draft_at(bb_agent *a, const char *acc, const char *ws, const char *brand, const char *conv, int create) {
     int i;
     for (i = 0; i < a->ndrafts; i++)
-        if (!strcmp(a->drafts[i].acc, a->account) && !strcmp(a->drafts[i].ws, a->ws) && !strcmp(a->drafts[i].brand, a->brand) &&
-            !strcmp(a->drafts[i].conv_id, a->sel)) return &a->drafts[i];   /* R03: the account is part of the identity */
+        if (!strcmp(a->drafts[i].acc, acc) && !strcmp(a->drafts[i].ws, ws) && !strcmp(a->drafts[i].brand, brand) &&
+            !strcmp(a->drafts[i].conv_id, conv)) return &a->drafts[i];   /* R03: the account is part of the identity */
     if (!create) return NULL;
     if (a->ndrafts == BB_AG_DRAFTS) {   /* evict the oldest empty one, else the oldest */
         int k = 0;
@@ -519,12 +534,13 @@ static bb_ag_draft *draft_for(bb_agent *a, int create) {
         a->ndrafts--;
     }
     memset(&a->drafts[a->ndrafts], 0, sizeof a->drafts[0]);
-    scpy(a->drafts[a->ndrafts].ws, BB_AG_ID, a->ws);
-    scpy(a->drafts[a->ndrafts].brand, BB_AG_ID, a->brand);
-    scpy(a->drafts[a->ndrafts].conv_id, BB_AG_ID, a->sel);
-    scpy(a->drafts[a->ndrafts].acc, BB_AG_ID, a->account);
+    scpy(a->drafts[a->ndrafts].ws, BB_AG_ID, ws);
+    scpy(a->drafts[a->ndrafts].brand, BB_AG_ID, brand);
+    scpy(a->drafts[a->ndrafts].conv_id, BB_AG_ID, conv);
+    scpy(a->drafts[a->ndrafts].acc, BB_AG_ID, acc);
     return &a->drafts[a->ndrafts++];
 }
+static bb_ag_draft *draft_for(bb_agent *a, int create) { return draft_at(a, a->account, a->ws, a->brand, a->sel, create); }
 /* C-01: the pending echo of the send in flight (client_id == pend_client_id), or NULL */
 static bb_ag_message *pending_echo(bb_agent *a) {
     int i;
@@ -535,11 +551,12 @@ static bb_ag_message *pending_echo(bb_agent *a) {
 
 /* ------------------------------------------------------------------ R02 C-04/C-05: retained unsent text */
 static bb_ag_block *block_insert(bb_ag_message *m, bb_ag_block *b);
-static int unsent_add(bb_agent *a, const char *conv, const char *client_id, const char *text, int state) {
+static int unsent_add_at(bb_agent *a, const char *acc, const char *ws, const char *brand, const char *conv, const char *client_id,
+                         const char *text, int state) {
     struct bb_ag_unsent *u;
     int i;
     for (i = 0; i < a->nunsent; i++)
-        if (!strcmp(a->unsent[i].client_id, client_id) && !strcmp(a->unsent[i].ws, a->ws) && !strcmp(a->unsent[i].brand, a->brand)) return 0;
+        if (!strcmp(a->unsent[i].client_id, client_id) && !strcmp(a->unsent[i].ws, ws) && !strcmp(a->unsent[i].brand, brand)) return 0;
     if (a->nunsent == a->cap_unsent) {
         int nc = a->cap_unsent ? a->cap_unsent * 2 : 4;
         struct bb_ag_unsent *nu = (struct bb_ag_unsent *)realloc(a->unsent, (size_t)nc * sizeof *nu);
@@ -552,19 +569,24 @@ static int unsent_add(bb_agent *a, const char *conv, const char *client_id, cons
     u->text = (char *)malloc(strlen(text) + 1);
     if (!u->text) return -1;
     memcpy(u->text, text, strlen(text) + 1);
-    scpy(u->acc, sizeof u->acc, a->account);
-    scpy(u->ws, sizeof u->ws, a->ws);
-    scpy(u->brand, sizeof u->brand, a->brand);
+    scpy(u->acc, sizeof u->acc, acc);
+    scpy(u->ws, sizeof u->ws, ws);
+    scpy(u->brand, sizeof u->brand, brand);
     scpy(u->conv, sizeof u->conv, conv);
     scpy(u->client_id, sizeof u->client_id, client_id);
     u->state = state;
     a->nunsent++;
+    durable(a, 1);
     return 0;
+}
+static int unsent_add(bb_agent *a, const char *conv, const char *client_id, const char *text, int state) {
+    return unsent_add_at(a, a->account, a->ws, a->brand, conv, client_id, text, state);
 }
 static void unsent_remove(bb_agent *a, int i) {
     free(a->unsent[i].text);
     memmove(&a->unsent[i], &a->unsent[i + 1], (size_t)(a->nunsent - i - 1) * sizeof a->unsent[0]);
     a->nunsent--;
+    durable(a, 1);
 }
 /* shown only in its origin: same account, workspace, brand and conversation (or the new chat it came from) */
 static int unsent_here(const bb_agent *a, const struct bb_ag_unsent *u) {
@@ -675,11 +697,15 @@ static void echo_restore(bb_agent *a) {
     if (restore_text(a, a->pend_conv, a->pend_client_id, a->pend_text) != 0) {
         if (m) { m->local_pending = 2; m->status = BB_AGM_FAILED; }   /* no memory / no scope: keep the echo itself */
         a->pend_client_id[0] = 0;
+        a->send_posted = 0;
+        durable(a, 1);
         return;
     }
     if (m) msg_remove(a, (int)(m - a->msgs));
     a->pend_client_id[0] = 0;
+    a->send_posted = 0;
     unsent_sync(a);
+    durable(a, 1);   /* PH04-AG-DRAFT-PERSIST: the text is back in its draft */
 }
 
 void bb_agent_draft_restore(bb_agent *a, const char *text) {
@@ -712,6 +738,8 @@ static void settle_inflight(bb_agent *a) {
     free(a->pend_edit_text);
     a->pend_edit_text = NULL;
     a->inflight_mut = 0;
+    a->send_posted = a->edit_posted = 0;
+    durable(a, 1);
 }
 
 char *bb_agent_draft(bb_agent *a) {
@@ -1218,7 +1246,8 @@ static void on_send_accepted(bb_agent *a, const bbf_api_response *rs, int kind) 
     const bj_val *o;
     char conv[BB_AG_ID] = "", branch[BB_AG_ID] = "", run[BB_AG_ID] = "";
     a->inflight_mut = 0;
-    if (kind == RQ_EDIT) { free(a->pend_edit_text); a->pend_edit_text = NULL; }
+    if (kind == RQ_EDIT) { free(a->pend_edit_text); a->pend_edit_text = NULL; a->edit_posted = 0; }
+    durable(a, 0);   /* an unknown send keeps pend_client_id: it stays recoverable as "not confirmed" */
     if (rs->status != BBF_OK || !rs->body) {
         if (rs->outcome_unknown) {   /* may have reached the server: read state first, never re-POST blindly */
             a->run_unknown_send = 1;
@@ -1278,6 +1307,7 @@ static void conv_key_forget(bb_agent *a) {
     if (i < 0) return;
     memmove(&a->conv_keys[i], &a->conv_keys[i + 1], (size_t)(a->nconv_keys - i - 1) * sizeof a->conv_keys[0]);
     a->nconv_keys--;
+    durable(a, 0);
 }
 
 static void on_send_elsewhere(bb_agent *a, const bbf_api_response *rs, int kind) {
@@ -1290,8 +1320,10 @@ static void on_send_elsewhere(bb_agent *a, const bbf_api_response *rs, int kind)
     } else if (kind == RQ_EDIT && a->pend_edit_text && !ok && rs->outcome_unknown) {
         unsent_add(a, a->pend_edit_conv, a->pend_edit_cid, a->pend_edit_text, 3);
     }
-    if (kind == RQ_EDIT) { free(a->pend_edit_text); a->pend_edit_text = NULL; }
+    if (kind == RQ_EDIT) { free(a->pend_edit_text); a->pend_edit_text = NULL; a->edit_posted = 0; }
+    if (kind == RQ_SEND) a->send_posted = 0;
     unsent_sync(a);
+    durable(a, 1);
 }
 
 static int do_send(bb_agent *a);
@@ -1698,10 +1730,21 @@ static int do_send(bb_agent *a) {
                  a->pend_client_id, txt, attach, a->pend_mode, ctxj[0] ? ",\"context\":" : "", ctxj);
     }
     snprintf(path, sizeof path, "/conversations/%s/messages", a->sel);
+    a->send_posted = 1;   /* PH04-AG-DRAFT-PERSIST: durable as "not confirmed" before it can reach the server */
+    if (durable(a, 1) != BBF_OK) {   /* I02 B-2: not durable -> never POSTed; the text goes back to its draft */
+        free(txt);
+        free(body);
+        a->inflight_mut = 0;
+        a->send_posted = 0;
+        echo_restore(a);
+        a->notice = BB_AGN_RECOVERY_UNAVAILABLE;
+        return BBF_E_UNAVAILABLE;
+    }
+    bbf_crash_point("agent.send.after_persist");
     rc = post(a, RQ_SEND, a->sel, 0, path, body, NULL, 0);
     free(txt);
     free(body);
-    if (rc != BBF_OK) { a->inflight_mut = 0; echo_restore(a); }
+    if (rc != BBF_OK) { a->inflight_mut = 0; a->send_posted = 0; echo_restore(a); }
     return rc;
 }
 
@@ -1724,6 +1767,7 @@ int bb_agent_send(bb_agent *a, const char *text, const bb_ag_send_opts *o) {
     for (i = 0; o && i < o->nattach && i < BB_AG_MAX_ATTACH; i++) scpy(a->pend_attach[a->pend_nattach++], BB_AG_ID, o->attach[i]);
     uuid4(a->pend_client_id);
     scpy(a->pend_conv, sizeof a->pend_conv, a->sel);
+    a->send_posted = 0;
     /* local echo: an explicit, unsent-until-acknowledged user message */
     m = &a->msgs[a->nmsgs < BB_AG_MAX_MSGS ? a->nmsgs++ : (bb_ag_message_free(&a->msgs[0]), memmove(&a->msgs[0], &a->msgs[1], (size_t)(BB_AG_MAX_MSGS - 1) * sizeof a->msgs[0]), BB_AG_MAX_MSGS - 1)];
     memset(m, 0, sizeof *m);
@@ -1749,6 +1793,7 @@ int bb_agent_send(bb_agent *a, const char *text, const bb_ag_send_opts *o) {
         bb_ag_draft *d = draft_for(a, 0);
         if (d) d->text[0] = 0;
     }
+    durable(a, 1);   /* PH04-AG-DRAFT-PERSIST: the text now lives in the pending send (kept as its origin draft until posted) */
     {   /* consented attachments upload first; the message then names their ready object ids */
         int k, need = 0;
         for (k = 0; k < a->natt; k++) if (a->att[k].cls == BB_AGA_SENDABLE && a->att[k].state != 4) need = 1;
@@ -1790,6 +1835,15 @@ static int send_after_uploads(bb_agent *a) {
             r.body_len = strlen(body);
             r.idempotency_key = key;
             r.if_none_match = "*";
+            /* PH04-AG-DRAFT-PERSIST: the create identity is durable before the create can take effect. I02 B-2: when it is
+             * not, nothing is POSTed; the identity stays in memory for the user's next attempt, the text goes back. */
+            if (durable(a, 1) != BBF_OK) {
+                a->inflight_mut = 0;
+                echo_restore(a);
+                a->notice = BB_AGN_RECOVERY_UNAVAILABLE;
+                return BBF_E_UNAVAILABLE;
+            }
+            bbf_crash_point("agent.create.after_persist");
             if (submit(a, RQ_CONV_CREATE, "", 0, &r, NULL) != BBF_OK) { a->inflight_mut = 0; echo_restore(a); return BBF_E_STATE; }
         }
         return BBF_OK;
@@ -1813,14 +1867,32 @@ int bb_agent_edit(bb_agent *a, const char *message_id, const char *text) {
     snprintf(body, cap, "{\"client_message_id\":\"%s\",\"text\":%s,\"attachments\":[],\"generate\":true}", cid, txt);
     snprintf(path, sizeof path, "/conversations/%s/messages/%s/edit", a->sel, message_id);
     a->inflight_mut = 1;
-    rc = post(a, RQ_EDIT, a->sel, 0, path, body, NULL, 0);
-    if (rc != BBF_OK) a->inflight_mut = 0;
-    else {   /* R02 C-05: kept until the edit is answered, so a scope change can retain it */
+    {   /* R02 C-05: kept until the edit is answered, so a scope change can retain it. PH04-AG-DRAFT-PERSIST: recorded
+         * (and made durable) before the POST is submitted; forgotten again if the submit is refused locally. */
         free(a->pend_edit_text);
         a->pend_edit_text = (char *)malloc(strlen(text) + 1);
         if (a->pend_edit_text) memcpy(a->pend_edit_text, text, strlen(text) + 1);
         scpy(a->pend_edit_cid, sizeof a->pend_edit_cid, cid);
         scpy(a->pend_edit_conv, sizeof a->pend_edit_conv, a->sel);
+        a->edit_posted = 1;
+        if (durable(a, 1) != BBF_OK) {   /* I02 B-2: not durable -> never POSTed; the editor keeps the text */
+            a->inflight_mut = 0;
+            a->edit_posted = 0;
+            free(a->pend_edit_text);
+            a->pend_edit_text = NULL;
+            free(txt);
+            free(body);
+            a->notice = BB_AGN_RECOVERY_UNAVAILABLE;
+            return BBF_E_UNAVAILABLE;
+        }
+    }
+    rc = post(a, RQ_EDIT, a->sel, 0, path, body, NULL, 0);
+    if (rc != BBF_OK) {
+        a->inflight_mut = 0;
+        a->edit_posted = 0;
+        free(a->pend_edit_text);
+        a->pend_edit_text = NULL;
+        durable(a, 1);
     }
     free(txt);
     free(body);
@@ -2149,3 +2221,283 @@ double bb_agent_next_wake(const bb_agent *a, double now) {
     if (w < 0 && a->wake_at > 0) w = 0;
     return w;
 }
+
+/* ================================================================== PH04-AG-DRAFT-PERSIST: durable recovery state
+ * Export / import of ONE account's recoverable state as JSON (blueberry.agent.recovery.v1). The model does no I/O: the
+ * owner (bb_agent_recovery.c through the shell) protects and stores the bytes device-locally. What is exported:
+ *   - drafts of that account (scoped: workspace + brand + conversation; scope-less: all three empty), non-empty only;
+ *   - retained records (not_sent = R02 state 2, not_confirmed = state 3) with their exact origin;
+ *   - uncertain-create identities (conv_keys) per workspace + brand;
+ *   - work in flight of the current account, as it would settle if the process ended now: a send or edit whose POST was
+ *     submitted (or is about to be) -> not_confirmed (its outcome may become unknown); a send not yet posted (create or
+ *     upload in flight) -> its text ahead of its origin draft (as R02 echo_restore would put it back).
+ * Nothing is ever re-sent because of an import: records are only shown in their origin and reconciled against the
+ * server's messages by client id (R02 unsent_sync); a create identity is only reused by the user's next send in the same
+ * scope (C-01), which the server deduplicates per account (CreateConversation.client_request_id). No credential, token
+ * or secret is part of this state. */
+#define REC_SCHEMA "blueberry.agent.recovery.v1"
+#define REC_MAX_DRAFTS 64
+#define REC_MAX_RECORDS 512
+#define REC_MAX_KEYS 64
+
+typedef struct recbuf { char *p; size_t n, cap; int oom; } recbuf;
+static void rb_put(recbuf *b, const char *s, size_t n) {
+    if (b->oom) return;
+    if (b->n + n + 1 > b->cap) {
+        size_t nc = b->cap ? b->cap : 1024;
+        char *np;
+        while (b->n + n + 1 > nc) nc *= 2;
+        np = (char *)realloc(b->p, nc);
+        if (!np) { b->oom = 1; return; }
+        b->p = np;
+        b->cap = nc;
+    }
+    memcpy(b->p + b->n, s, n);
+    b->n += n;
+    b->p[b->n] = 0;
+}
+static void rb_s(recbuf *b, const char *s) { rb_put(b, s, strlen(s)); }
+static void rb_j(recbuf *b, const char *s) {   /* JSON string literal */
+    char *j = jstr(s ? s : "");
+    if (!j) { b->oom = 1; return; }
+    rb_s(b, j);
+    free(j);
+}
+static void rb_member(recbuf *b, int first, const char *k, const char *v) {
+    if (!first) rb_s(b, ",");
+    rb_j(b, k);
+    rb_s(b, ":");
+    rb_j(b, v);
+}
+static int rec_has(const bb_agent *a, const char *acc, const char *ws, const char *brand, const char *cid) {
+    int i;
+    for (i = 0; i < a->nunsent; i++)
+        if (!strcmp(a->unsent[i].acc, acc) && !strcmp(a->unsent[i].ws, ws) && !strcmp(a->unsent[i].brand, brand) &&
+            !strcmp(a->unsent[i].client_id, cid)) return 1;
+    return 0;
+}
+static int msg_applied(const bb_agent *a, const char *cid) {   /* the server's own message carries this client id */
+    int k;
+    for (k = 0; k < a->nmsgs; k++) if (!a->msgs[k].local_pending && !strcmp(a->msgs[k].client_id, cid)) return 1;
+    return 0;
+}
+static void rb_record(recbuf *b, int *first, const char *ws, const char *brand, const char *conv, const char *cid, int state,
+                      const char *text) {
+    if (!*first) rb_s(b, ",");
+    *first = 0;
+    rb_s(b, "{");
+    rb_member(b, 1, "ws", ws);
+    rb_member(b, 0, "brand", brand);
+    rb_member(b, 0, "conv", conv);
+    rb_member(b, 0, "client_id", cid);
+    rb_member(b, 0, "state", state == 2 ? "not_sent" : "not_confirmed");
+    rb_member(b, 0, "text", text);
+    rb_s(b, "}");
+}
+
+char *bb_agent_recovery_export(bb_agent *a, const char *account_id, size_t *out_len) {
+    recbuf b;
+    int i, first, cur;
+    char held_conv[BB_AG_ID] = "";
+    const char *held = NULL;   /* text of a send not yet posted: it belongs ahead of its origin draft */
+    if (out_len) *out_len = 0;
+    if (!a || !account_id) return NULL;
+    memset(&b, 0, sizeof b);
+    cur = !strcmp(account_id, a->account);
+    if (cur && a->inflight_mut && a->pend_client_id[0] && !a->send_posted && a->ws[0] && a->brand[0]) {
+        held = a->pend_text;
+        scpy(held_conv, sizeof held_conv, a->pend_conv);
+    }
+    rb_s(&b, "{");
+    rb_member(&b, 1, "schema", REC_SCHEMA);
+    rb_member(&b, 0, "account_id", account_id);
+    rb_s(&b, ",\"drafts\":[");
+    first = 1;
+    for (i = 0; i < a->ndrafts; i++) {
+        const bb_ag_draft *d = &a->drafts[i];
+        int with_held = held && !strcmp(d->ws, a->ws) && !strcmp(d->brand, a->brand) && !strcmp(d->conv_id, held_conv);
+        if (strcmp(d->acc, account_id) || (!d->text[0] && !with_held)) continue;
+        if (!first) rb_s(&b, ",");
+        first = 0;
+        rb_s(&b, "{");
+        rb_member(&b, 1, "ws", d->ws);
+        rb_member(&b, 0, "brand", d->brand);
+        rb_member(&b, 0, "conv", d->conv_id);
+        if (with_held && d->text[0] && strlen(held) + 1 + strlen(d->text) <= BB_AG_TEXT_MAX && strcmp(d->text, held)) {
+            size_t hl = strlen(held), dl = strlen(d->text);
+            char *t = (char *)malloc(hl + dl + 2);
+            if (!t) { b.oom = 1; break; }
+            memcpy(t, held, hl); t[hl] = '\n'; memcpy(t + hl + 1, d->text, dl + 1);
+            rb_member(&b, 0, "text", t);
+            free(t);
+            held = NULL;
+        } else if (with_held && (!d->text[0] || !strcmp(d->text, held))) {
+            rb_member(&b, 0, "text", held);
+            held = NULL;
+        } else {
+            rb_member(&b, 0, "text", d->text);   /* both do not fit: the held text goes to a not_sent record below */
+        }
+        rb_s(&b, "}");
+    }
+    if (held && strlen(held) <= BB_AG_TEXT_MAX && !draft_at(a, account_id, a->ws, a->brand, held_conv, 0)) {
+        if (!first) rb_s(&b, ",");
+        first = 0;
+        rb_s(&b, "{");
+        rb_member(&b, 1, "ws", a->ws);
+        rb_member(&b, 0, "brand", a->brand);
+        rb_member(&b, 0, "conv", held_conv);
+        rb_member(&b, 0, "text", held);
+        rb_s(&b, "}");
+        held = NULL;
+    }
+    if (cur && a->scratch_draft[0]) {   /* the visible scope-less draft of the current account */
+        if (!first) rb_s(&b, ",");
+        first = 0;
+        rb_s(&b, "{\"ws\":\"\",\"brand\":\"\",\"conv\":\"\",");
+        rb_s(&b, "\"text\":");
+        rb_j(&b, a->scratch_draft);
+        rb_s(&b, "}");
+    }
+    rb_s(&b, "],\"records\":[");
+    first = 1;
+    for (i = 0; i < a->nunsent; i++) {
+        const struct bb_ag_unsent *u = &a->unsent[i];
+        if (strcmp(u->acc, account_id)) continue;
+        rb_record(&b, &first, u->ws, u->brand, u->conv, u->client_id, u->state, u->text);
+    }
+    if (held)   /* a held send that fits nowhere else: kept as not sent (C-04), never lost */
+        rb_record(&b, &first, a->ws, a->brand, held_conv, a->pend_client_id, 2, held);
+    if (cur && a->ws[0] && a->brand[0] && a->pend_client_id[0] && a->send_posted &&
+        !rec_has(a, account_id, a->ws, a->brand, a->pend_client_id) && !msg_applied(a, a->pend_client_id))
+        rb_record(&b, &first, a->ws, a->brand, a->pend_conv, a->pend_client_id, 3, a->pend_text);
+    if (cur && a->ws[0] && a->brand[0] && a->pend_edit_text && a->edit_posted &&
+        !rec_has(a, account_id, a->ws, a->brand, a->pend_edit_cid) && !msg_applied(a, a->pend_edit_cid))
+        rb_record(&b, &first, a->ws, a->brand, a->pend_edit_conv, a->pend_edit_cid, 3, a->pend_edit_text);
+    rb_s(&b, "],\"create_keys\":[");
+    first = 1;
+    for (i = 0; i < a->nconv_keys; i++) {
+        if (strcmp(a->conv_keys[i].acc, account_id)) continue;
+        if (!first) rb_s(&b, ",");
+        first = 0;
+        rb_s(&b, "{");
+        rb_member(&b, 1, "ws", a->conv_keys[i].ws);
+        rb_member(&b, 0, "brand", a->conv_keys[i].brand);
+        rb_member(&b, 0, "key", a->conv_keys[i].key);
+        rb_s(&b, "}");
+    }
+    rb_s(&b, "]}");
+    if (b.oom) { free(b.p); return NULL; }
+    if (out_len) *out_len = b.n;
+    return b.p;
+}
+
+/* an identifier as the model keeps it: 1..36 bytes of [A-Za-z0-9._:-] (server UUIDs; test ids such as "acc-A") */
+static int rec_id_ok(const char *s, int allow_empty) {
+    size_t n, i;
+    if (!s) return 0;
+    n = strlen(s);
+    if (n == 0) return allow_empty;
+    if (n > BB_AG_ID - 1) return 0;
+    for (i = 0; i < n; i++) {
+        char c = s[i];
+        if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '-' || c == '_' || c == '.' || c == ':')) return 0;
+    }
+    return 1;
+}
+static const char *rec_str(const bj_val *o, const char *k) {   /* a string member without embedded NUL, else NULL */
+    const bj_val *v = bj_get(o, k);
+    const char *s = bj_str(v);
+    if (!s || !bj_is(v, BJ_STR) || strlen(s) != v->n) return NULL;
+    return s;
+}
+static int rec_text_ok(const char *t) {
+    size_t n = t ? strlen(t) : 0;
+    return n > 0 && n <= BB_AG_TEXT_MAX && bb_ag_utf8_valid(t, n);
+}
+static int rec_count(const bj_val *arr) {
+    int n = 0;
+    const bj_val *v;
+    for (v = arr ? arr->child : NULL; v; v = v->next) n++;
+    return n;
+}
+
+int bb_agent_recovery_import(bb_agent *a, const char *account_id, const char *json, size_t n, bb_ag_recovery_stats *st) {
+    bj_doc *d;
+    bbf_error e;
+    const bj_val *o, *dr, *rc, *ks, *v;
+    const char *schema, *acc;
+    bb_ag_recovery_stats z;
+    if (!st) st = &z;
+    memset(st, 0, sizeof *st);
+    if (!a || !account_id || !json) return BBF_E_ARG;
+    if (strcmp(account_id, a->account)) return BBF_E_FORBIDDEN;   /* only ever into the account now signed in */
+    d = bj_parse(json, n, 8, &e);
+    if (!d) return BBF_E_FORMAT;
+    o = bj_root(d);
+    schema = rec_str(o, "schema");
+    acc = rec_str(o, "account_id");
+    dr = bj_get(o, "drafts");
+    rc = bj_get(o, "records");
+    ks = bj_get(o, "create_keys");
+    if (!bj_is(o, BJ_OBJ) || !schema || strcmp(schema, REC_SCHEMA) || !acc || !bj_is(dr, BJ_ARR) || !bj_is(rc, BJ_ARR) ||
+        !bj_is(ks, BJ_ARR) || rec_count(dr) > REC_MAX_DRAFTS || rec_count(rc) > REC_MAX_RECORDS || rec_count(ks) > REC_MAX_KEYS) {
+        bj_free(d);
+        return BBF_E_FORMAT;
+    }
+    if (strcmp(acc, account_id)) { bj_free(d); return BBF_E_FORBIDDEN; }   /* another account's state: never restored */
+    for (v = dr->child; v; v = v->next) {
+        const char *ws = rec_str(v, "ws"), *br = rec_str(v, "brand"), *cv = rec_str(v, "conv"), *tx = rec_str(v, "text");
+        bb_ag_draft *t;
+        if (!bj_is(v, BJ_OBJ) || !rec_id_ok(ws, 1) || !rec_id_ok(br, 1) || !rec_id_ok(cv, 1) || !rec_text_ok(tx) ||
+            (!ws[0]) != (!br[0]) || (!ws[0] && cv[0])) { st->rejected++; continue; }
+        if (!ws[0]) {   /* scope-less draft of this account */
+            if (a->scratch_draft[0]) { st->kept++; continue; }
+            scpy(a->scratch_draft, sizeof a->scratch_draft, tx);
+            st->drafts++;
+            continue;
+        }
+        t = draft_at(a, account_id, ws, br, cv, 0);
+        if (t && t->text[0]) { st->kept++; continue; }   /* this process already holds newer text for it */
+        if (!t) t = draft_at(a, account_id, ws, br, cv, 1);   /* the existing capacity policy (BB_AG_DRAFTS) applies */
+        if (!t) { st->rejected++; continue; }
+        scpy(t->text, sizeof t->text, tx);
+        st->drafts++;
+    }
+    for (v = rc->child; v; v = v->next) {
+        const char *ws = rec_str(v, "ws"), *br = rec_str(v, "brand"), *cv = rec_str(v, "conv"), *cid = rec_str(v, "client_id"),
+                   *sts = rec_str(v, "state"), *tx = rec_str(v, "text");
+        int state = sts && !strcmp(sts, "not_sent") ? 2 : sts && !strcmp(sts, "not_confirmed") ? 3 : 0;
+        if (!bj_is(v, BJ_OBJ) || !rec_id_ok(ws, 0) || !rec_id_ok(br, 0) || !rec_id_ok(cv, 1) || !rec_id_ok(cid, 0) || !state ||
+            !rec_text_ok(tx)) { st->rejected++; continue; }
+        if (rec_has(a, account_id, ws, br, cid)) { st->kept++; continue; }
+        if (unsent_add_at(a, account_id, ws, br, cv, cid, tx, state) != 0) { st->rejected++; continue; }
+        st->records++;
+    }
+    for (v = ks->child; v; v = v->next) {
+        const char *ws = rec_str(v, "ws"), *br = rec_str(v, "brand"), *key = rec_str(v, "key");
+        int i, have = 0, cap = (int)(sizeof a->conv_keys / sizeof a->conv_keys[0]);
+        if (!bj_is(v, BJ_OBJ) || !rec_id_ok(ws, 0) || !rec_id_ok(br, 0) || !rec_id_ok(key, 0)) { st->rejected++; continue; }
+        for (i = 0; i < a->nconv_keys; i++)
+            if (!strcmp(a->conv_keys[i].ws, ws) && !strcmp(a->conv_keys[i].brand, br) && !strcmp(a->conv_keys[i].acc, account_id)) have = 1;
+        if (have) { st->kept++; continue; }   /* one identity per origin: the one this process holds stays */
+        if (a->nconv_keys == cap) { memmove(&a->conv_keys[0], &a->conv_keys[1], (size_t)(cap - 1) * sizeof a->conv_keys[0]); a->nconv_keys--; }
+        scpy(a->conv_keys[a->nconv_keys].key, BB_AG_ID, key);
+        scpy(a->conv_keys[a->nconv_keys].ws, BB_AG_ID, ws);
+        scpy(a->conv_keys[a->nconv_keys].brand, BB_AG_ID, br);
+        scpy(a->conv_keys[a->nconv_keys].acc, BB_AG_ID, account_id);
+        a->nconv_keys++;
+        st->create_keys++;
+    }
+    bj_free(d);
+    unsent_sync(a);
+    a->rec_gen++;
+    return BBF_OK;
+}
+
+void bb_agent_set_durable_fn(bb_agent *a, int (*fn)(void *user, int urgent), void *user) {
+    if (!a) return;
+    a->dur_fn = fn;
+    a->dur_user = fn ? user : NULL;
+}
+unsigned bb_agent_recovery_gen(const bb_agent *a) { return a ? a->rec_gen : 0; }
+const char *bb_agent_account(const bb_agent *a) { return a ? a->account : ""; }

@@ -1,0 +1,13 @@
+mutant P1P3-merge-on-reactivation: src/ui/agent/bb_agent_recsess.c
+--- removed ---
+    if (!st || st->loaded) return;
+    open_store(s);
+--- added ---
+    if (!st) return;   /* NEGCTL: the file is read (additively merged) again on every activation */
+    if (st->loaded && s->store) { char *j2 = NULL; size_t n2 = 0; bb_agrec_status z2; if (bb_agrec_load(s->store, acc, &j2, &n2, &z2) == BBF_OK && j2) { s->loading = 1; bb_agent_recovery_import(s->m, acc, j2, n2, NULL); s->loading = 0; } free(j2); return; }
+    open_store(s);
+--- run (rc=1) ---
+test_agent_recovery: 481 checks, 3 failed
+/workspace/work/Blueberry/tests/ui/agent/test_agent_recovery.c:804: CHECK failed: bb_agent_unsent_count(p.a) == 0
+/workspace/work/Blueberry/tests/ui/agent/test_agent_recovery.c:807: CHECK failed: bb_agent_unsent_count(p.a) == 0
+/workspace/work/Blueberry/tests/ui/agent/test_agent_recovery.c:809: CHECK failed: read_records(ACC_A) == 0

@@ -362,6 +362,9 @@ struct bb_brc *bb_shell_agent_bridge(bb_shell *sh);   /* PH04-AB-M1 R5: the brid
 void bb_shell_agent_test_dialog(bb_shell *sh, int which);   /* preview: 0 none, 1 OV-04, 2 OV-06, 3 OV-09 */
 /* R03 test hook (labelled fixture binding only): the account switch host_bind performs for the product transport */
 void bb_shell_agent_test_account(bb_shell *sh, const char *account_id);
+/* PH04-AG-DRAFT-PERSIST: attach the device-local Agent recovery store (tests: test_protector = 1, labelled) */
+int bb_shell_agent_test_recovery(bb_shell *sh, const char *dir, int test_protector);
+int bb_shell_agent_test_recovery_reason(bb_shell *sh);   /* I02: bb_agrs_reason of the current account, -1 none */
 /* F-22 local-path guidance; returns 1 when "Try again" was pressed (the caller classifies again) */
 int bb_path_guidance(bb_shell *sh, int verdict);
 #endif

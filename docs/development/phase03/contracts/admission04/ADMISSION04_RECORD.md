@@ -1,6 +1,6 @@
 # BB-PRODUCT-ADMISSION04 — Coordinated additive admission preparation
 
-**Status: DISCOVERY-ADMISSION-PREPARED** (preparation only; nothing admitted, merged, promoted or re-pinned; no general Discovery re-audit, no independent admission). Previous status of this record: READY-FOR-COORDINATED-ADMISSION-DECISION. Updated 2026-12-11 with the completed Discovery integration (§D) and the research admission package ([DISCOVERY_ADMISSION_PACKAGE.md](DISCOVERY_ADMISSION_PACKAGE.md)).
+**Status: READY-FOR-BOUNDED-RESEARCH-ADMISSION** (PH04-DISC-I02, 2026-12-12: Discovery DA-1 settled as L-B bounded paging and DA-5 settled in code on #121 `a584f02b`; [DISCOVERY_ADMISSION_PACKAGE.md](DISCOVERY_ADMISSION_PACKAGE.md) §1, §2, §5, §7, §9 updated. Previous: DISCOVERY-ADMISSION-PREPARED.) (preparation only; nothing admitted, merged, promoted or re-pinned; no general Discovery re-audit, no independent admission). Previous status of this record: READY-FOR-COORDINATED-ADMISSION-DECISION. Updated 2026-12-11 with the completed Discovery integration (§D) and the research admission package ([DISCOVERY_ADMISSION_PACKAGE.md](DISCOVERY_ADMISSION_PACKAGE.md)).
 
 Baseline `3c5b00eab3b6940042c1a04f34f2ec0f534a8bbb` (phase03/integration head, PH05-DS-INT03, Native 1.6.0 + Director, `BBF_CONTRACT_VERSION 1.6.0`, domain.v1 1.1.0, compat.v1 1.0.0, workspace schema ends at step 9). Native 1.6.0, its independent contract admission and the baseline promotion are not reopened.
 
@@ -70,7 +70,7 @@ phase03-w06-plan 48819508747 (test_storage_batch 259/259, test_ui_plan_w06 319/3
 | Owner | Additions | Admit now? |
 |---|---|---|
 | PLAN-03 (#119) | 5 functions above; structs `bbf_batch_expect`, `bbf_content_batch`, `bbf_content_batch_result`; constants `BBF_CONTENT_BATCH_MAX 200`, `BBF_BOARD_MAX 10000`, `BBF_BATCH_EXPECT_MAX 10500` | Conditional (A-D1..A-D3, A-C1, A-C2) |
-| Discovery (#121) | 7 functions in `bbf_storage_research.h`: create, update, delete, get_json, list_json, history_json, source_key; `BBF_STORAGE_SCHEMA_RESEARCH 10`, `BBF_RESEARCH_KEY_MAX 2049` | Candidate; integration blockers closed (§D); admission points DA-1..DA-8 |
+| Discovery (#121) | 7 functions in `bbf_storage_research.h`: create, update, delete, get_json, list_json (bounded page: cursor, max_items), history_json (bounded page: cursor, max_items), source_key; `BBF_STORAGE_SCHEMA_RESEARCH 10`, `BBF_RESEARCH_KEY_MAX 2049`, `BBF_RESEARCH_PAGE_MAX 100`, `BBF_RESEARCH_PAGE_BYTES_MAX 1048576`, `BBF_RESEARCH_CURSOR_MAX 96` | Candidate on `a584f02b` (PH04-DISC-I02); integration blockers closed (§D); DA-1 (L-B) and DA-5 settled in code; DA-2..DA-4, DA-6..DA-8 for the owner |
 | Publishing (#120) | No new function. **Behaviour change of admitted `bbf_asset_register` v1.1.0** (idempotent per content file) | No. An admitted-behaviour change cannot ship outside an admitted contract change. |
 | Analytics (#123) | None | — |
 Unchanged: `BBF_STORAGE_SYNC_ABI 1`, `bbf_rev_ref`, module ABI 1, core API 1, every 1.6.0 prototype.
@@ -147,9 +147,9 @@ Trial merge of `8ad071c9` onto `3c5b00ea`: 10 conflicts (2 workflows, P1_P2 pin,
 |---|---|---|
 | OD-1 | N-14..N-16 + board snapshot/digest (D-B1) | Admit as one separate additive transition after 1.6.0 (QA02 option b), once A-D1..A-D3 are fixed and A-C1 and A-C2 are done |
 | OD-2 | S-W06-1 → domain 1.2.0, compat 1.1.0 (D-B2) | Same transition; members as prepared; push-time hold proven |
-| OD-3 | Research API + step 10 | Gating CI on `e6953cc6` green (run 48830404732 SUCCESS). Admit or amend DA-1..DA-8 as prepared in DISCOVERY_ADMISSION_PACKAGE §9; DA-1 (bounded list) needs a #121 code change before freeze |
+| OD-3 | Research API + step 10 | Gating CI on `e6953cc6` green (run 48830404732 SUCCESS). Admit or amend DA-1..DA-8 as prepared in DISCOVERY_ADMISSION_PACKAGE §9; DA-1 settled as L-B (bounded keyset pages) on #121 `a584f02b`, PH04-DISC-I02 CI run [48951312905](https://github.com/hassan-anari/Blueberry/actions/runs/48951312905) phase04-discovery-i01 **SUCCESS** (5/5 jobs: linux-native full regression, ASan+UBSan, linux-stub, Windows x64 release + debug-asserts); phase03-build 48951317566, phase03-win-e2e 48951317586, phase03-e2e 48951317601, server-ci 48951317573, qa-phase03-backend-validation 48951317639, contracts-v1 48951317567 / 48951312862, all success |
 | OD-4 | Migration numbering | Fix step 10 = `0010_research`; the next claimant takes 11 |
-| OD-5 | Capacity limits | Confirm: 10 000 board heads, tombstones permanently counted (D-B3, §7.3); 200 items per application; 500 PlanData.items; 10 500 expected heads; 64 blocked ranges; span ≤366; note ≤200; research 200 sources/session, 20 sources/finding, 20 tags, URL ≤2048; research `list_json` bound or paging (open) |
+| OD-5 | Capacity limits | Confirm: 10 000 board heads, tombstones permanently counted (D-B3, §7.3); 200 items per application; 500 PlanData.items; 10 500 expected heads; 64 blocked ranges; span ≤366; note ≤200; research 200 sources/session, 20 sources/finding, 20 tags, URL ≤2048; research list / history paging: 100 items, 1 MiB per page (L-B, no head cap) |
 | OD-6 | Sync transitions | PlanData members are version-gated with a push hold. Research stays local-only (never outbox). Drafts and performance records stay local-only until their own admission, with no upload migration now. |
 | OD-7 | Pin reconciliation | One re-pin on the integrated head; QA re-pins its copy independently |
 | OD-8 | D-B4, D-B5 | Confirm 200/500; test hook only under `BB_STG_TEST_HOOKS` |
@@ -189,7 +189,7 @@ Excluded: PUB-CR-01/02, ANL-CR-01/02, every Publishing/Analytics source change, 
 | Input | Head | On `3c5b00ea` | State | Use |
 |---|---|---|---|---|
 | PLAN-03 PR #119 | exec `8ad071c9`, records `e690237f` | No (diverged: 14 ahead, 198 behind) | Unchanged since §A | **Candidate**, after A-D1..A-D3, A-C1, A-C2 and forward integration |
-| Discovery PR #121 | exec **`e6953cc61aaf55761d12f1d6757baeef0200aa4d`**, records **`bb5eceb7`** (docs only) | Yes (15 ahead, 0 behind) | Run **48830404732 SUCCESS** (4/4); phase03-build 48830416476, phase03-win-e2e 48830416653, phase03-e2e 48830417305, server-ci 48830417007, qa-phase03-backend-validation 48830417285, contracts-v1 48830416784 / 48830404655 success. **B-1 and B-2 closed.** | **Candidate** (research API + step 10), admission points DA-1..DA-8 |
+| Discovery PR #121 | exec **`a584f02bf2005527a23cd5f5553f05ea39766c43`** (PH04-DISC-I02 bounded retrieval; earlier exec `e6953cc61aaf55761d12f1d6757baeef0200aa4d`, records `bb5eceb7`) | Yes (0 behind `3c5b00ea`) | PH04-DISC-I02: run [48951312905](https://github.com/hassan-anari/Blueberry/actions/runs/48951312905) phase04-discovery-i01 **SUCCESS** (5/5 jobs: linux-native full regression, ASan+UBSan, linux-stub, Windows x64 release + debug-asserts); phase03-build 48951317566, phase03-win-e2e 48951317586, phase03-e2e 48951317601, server-ci 48951317573, qa-phase03-backend-validation 48951317639, contracts-v1 48951317567 / 48951312862, all success. Earlier `e6953cc6`: run **48830404732 SUCCESS** (4/4). **B-1 and B-2 closed.** | **Candidate** (research API + step 10); DA-1 (L-B) and DA-5 settled; DA-2..DA-4, DA-6..DA-8 for the owner |
 | Publishing PR #120 | `bb431339` (forward integration `7c67f959` of `3c5b00ea`; `933972be` states admitted `bbf_asset_register` restored) | Yes (18 ahead, 0 behind) | QA01 CHANGES REQUIRED; re-acceptance pending; checks on `bb431339` still running at this update | **Conditional input** |
 | Analytics PR #123 | `254206ad` (exec `1c12627e`) | No (diverged: 9 ahead, 67 behind) | Not accepted; AN-D1 open | **Conditional input** |
 
@@ -206,7 +206,7 @@ One additive transition after Native 1.6.0. Nothing below removes or changes an 
 | Opt-in headers | `bbf_content_batch.h` | `bbf_storage_research.h` | two new opt-in headers; no existing public header includes either |
 | Functions | 5: `bbf_content_create_staged_batch`, `bbf_plan_approve`, `bbf_plan_approval_state_json`, `bbf_board_snapshot_json`, `bbf_board_digest` | 7: `bbf_research_create`, `_update`, `_delete`, `_get_json`, `_list_json`, `_history_json`, `_source_key` | **12** new functions |
 | Structs | `bbf_batch_expect` 32, `bbf_content_batch` 96, `bbf_content_batch_result` 152 (with `int64_t failed_index`, A-C1) | none (uses admitted `bbf_rev_ref` 88) | 3 new structs, layout probe A-C2 |
-| Constants | `BBF_CONTENT_BATCH_MAX 200`, `BBF_BOARD_MAX 10000`, `BBF_BATCH_EXPECT_MAX 10500` | `BBF_STORAGE_SCHEMA_RESEARCH 10`, `BBF_RESEARCH_KEY_MAX 2049`; proposed `BBF_RESEARCH_HEADS_MAX` (DA-1); `BBF_STORAGE_RESEARCH_PROPOSAL` removed at admission | — |
+| Constants | `BBF_CONTENT_BATCH_MAX 200`, `BBF_BOARD_MAX 10000`, `BBF_BATCH_EXPECT_MAX 10500` | `BBF_STORAGE_SCHEMA_RESEARCH 10`, `BBF_RESEARCH_KEY_MAX 2049`; `BBF_RESEARCH_PAGE_MAX 100`, `BBF_RESEARCH_PAGE_BYTES_MAX 1048576`, `BBF_RESEARCH_CURSOR_MAX 96` (DA-1, L-B; no `BBF_RESEARCH_HEADS_MAX`); `BBF_STORAGE_RESEARCH_PROPOSAL` removed at admission | — |
 | Domain / compat | domain.v1 1.1.0 → 1.2.0, compat.v1 1.0.0 → 1.1.0 (S-W06-1 only) | none (local schema ids `blueberry.research.*.v1` are not contracts/v1 documents) | one domain/compat step |
 | Workspace migration | none | step 10 `0010_research` (provisional → fixed, OD-4) | schema ends at 10 |
 | Server / Alembic | domain 1.2.0 writer schema + `plan_structural_errors`; advertise 1.2.0 | none | — |
@@ -215,7 +215,7 @@ One additive transition after Native 1.6.0. Nothing below removes or changes an 
 | Shared files | `bb_uia_selftest_win32.c` owner | carries it byte-identical (`d22ed39d`) | one file |
 | Error reasons | `board_too_large` (`BBF_E_STATE`) | `duplicate_source`, `stale_base`, proposed `research_too_large` (`BBF_E_STATE`) | same never-truncate rule |
 
-Order of work before the decision can be taken on one tree: (1) #119 fixes A-D1..A-D3, A-C1, A-C2, A-R1 and forward-integrates onto `3c5b00ea`; (2) #121 settles DA-1 (and DA-5 if chosen); (3) both on one integration head, the expected conflicts are union-type (storage/ui CMake lists, router, shell, i18n, workflow triggers); (4) one gate run and one pin set on that head.
+Order of work before the decision can be taken on one tree: (1) #119 fixes A-D1..A-D3, A-C1, A-C2, A-R1 and forward-integrates onto `3c5b00ea`; (2) #121 settles DA-1 and DA-5 (done: `a584f02b`, PH04-DISC-I02); (3) both on one integration head, the expected conflicts are union-type (storage/ui CMake lists, router, shell, i18n, workflow triggers); (4) one gate run and one pin set on that head.
 
 ### D.4 Conditional inputs (recorded, not admitted)
 - **Publishing #120:** conditional until its remaining implementation defects are closed and re-accepted (QA01 obligations; `bbf_asset_register` behaviour must stay the admitted 1.1.0 behaviour or come with its own contract change; draft/asset local-only through the storage `local_only` reason). Its forward integration onto `3c5b00ea` is recorded, not evaluated here.
@@ -228,6 +228,6 @@ Order of work before the decision can be taken on one tree: (1) #119 fixes A-D1.
 - **The proposed Native 1.7.0 transition (`BBF_CONTRACT_VERSION` 1.6.0 → 1.7.0) remains an owner decision.**
 
 ### D.6 Owner decision items now open
-OD-1, OD-2 (PLAN-03, conditional on A-D/A-C); OD-3 with DA-1..DA-8 (Discovery); OD-4 (step 10); OD-5 (adds `BBF_RESEARCH_HEADS_MAX`); OD-6, OD-7, OD-8 as in §C; OD-9: version — admit the combined inventory as Native 1.7.0, or amend.
+OD-1, OD-2 (PLAN-03, conditional on A-D/A-C); OD-3 with DA-1..DA-8 (Discovery); OD-4 (step 10); OD-5 (research page bounds 100 items / 1 MiB; no head cap); OD-6, OD-7, OD-8 as in §C; OD-9: version — admit the combined inventory as Native 1.7.0, or amend.
 
 **DISCOVERY-ADMISSION-PREPARED**

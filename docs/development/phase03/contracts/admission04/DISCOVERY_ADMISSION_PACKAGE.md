@@ -1,12 +1,14 @@
 # BB-PRODUCT-ADMISSION04 — Discovery research admission package
 
-**Status: DISCOVERY-ADMISSION-PREPARED** (preparation only). Nothing here admits, merges, promotes or re-pins anything,
+**Status: READY-FOR-BOUNDED-RESEARCH-ADMISSION** (preparation only; PH04-DISC-I02 update — DA-1 settled as option
+**L-B**, bounded keyset paging, on #121; DA-5 settled in code). Previous status: DISCOVERY-ADMISSION-PREPARED. Nothing here admits, merges, promotes or re-pins anything,
 and it is not an independent admission or a general Discovery re-audit. It states the exact surface the owner admits or
 amends at the coordinated additive transition, read from the completed Discovery executable.
 
 | Item | Value |
 |---|---|
-| Discovery executable | `e6953cc61aaf55761d12f1d6757baeef0200aa4d` (merge of promoted `3c5b00eab3b6940042c1a04f34f2ec0f534a8bbb` into `57f69094`) |
+| Discovery executable | **`a584f02bf2005527a23cd5f5553f05ea39766c43`** (PH04-DISC-I02, bounded retrieval; parent `bb5eceb7`, 0 behind `3c5b00ea`). Previous: `e6953cc61aaf55761d12f1d6757baeef0200aa4d` (merge of promoted `3c5b00eab3b6940042c1a04f34f2ec0f534a8bbb` into `57f69094`) |
+| PH04-DISC-I02 CI | run [48951312905](https://github.com/hassan-anari/Blueberry/actions/runs/48951312905) phase04-discovery-i01 **SUCCESS** (5/5 jobs: linux-native full regression, ASan+UBSan, linux-stub, Windows x64 release + debug-asserts); phase03-build 48951317566, phase03-win-e2e 48951317586, phase03-e2e 48951317601, server-ci 48951317573, qa-phase03-backend-validation 48951317639, contracts-v1 48951317567 / 48951312862, all success |
 | Discovery records | `bb5eceb7283851224bb8ed54bc54949380d61ad3` (docs only, `[skip ci]`; HANDOFF, PLAN, INTERFACE_DELTA) |
 | Discovery CI | run [48830404732](https://github.com/hassan-anari/Blueberry/actions/runs/48830404732) **SUCCESS** (4/4 jobs); phase03-build 48830416476, phase03-win-e2e 48830416653, phase03-e2e 48830417305, server-ci 48830417007, qa-phase03-backend-validation 48830417285, contracts-v1 48830416784 / 48830404655, all success |
 | Blockers | **B-1 (forward integration) closed** — `e6953cc6` is 0 behind `3c5b00ea`. **B-2 (restore consequence) closed** — whole-database consequence documented and regressed (RS-X `test_restore_consequence`) |
@@ -14,15 +16,19 @@ amends at the coordinated additive transition, read from the completed Discovery
 | Change against baseline | 29 files; storage: `bbf_storage_research.h`, `bb_stg_research.c`, `bbf_storage_research_stub.c`, `m0010_research.h`, `bb_stg_migrate.c` (registry row 10), `src/storage/CMakeLists.txt`. **No** file under `contracts/`, `server/`, `tools/contracts/`, no `*.sha256` pin, no sync / outbox source. |
 
 Source of every statement below: `include/bbf/bbf_storage_research.h`, `src/storage/bb_stg_research.c`,
-`src/storage/bbf_storage_research_stub.c`, `src/storage/migrations/m0010_research.h` at `e6953cc6`, and
-`docs/development/phase04/discovery-i01/INTERFACE_DELTA.md` at `bb5eceb7`.
+`src/storage/bb_stg_research_key.c`, `src/storage/bbf_storage_research_stub.c`, `src/storage/migrations/m0010_research.h`
+at **`a584f02b`**, and `docs/development/phase04/discovery-i01/INTERFACE_DELTA.md` (§1a bounded retrieval) at `a584f02b`.
+PH04-DISC-I02 changes 15 files on #121 (storage: header, `bb_stg_research.c`, new `bb_stg_research_key.c`, stub,
+`m0010_research.h`, `src/storage/CMakeLists.txt`; UI: `bb_discovery.{c,h}`; tests; workflow; INTERFACE_DELTA). Still **no**
+file under `contracts/`, `server/`, `tools/contracts/`, no `*.sha256` pin, no sync / outbox source, no `bb_stg_migrate.c` change.
 
 ---
 
 ## 1. Seven native functions (opt-in header `include/bbf/bbf_storage_research.h`)
 
 Not included by any other public header. Markers: `BBF_STORAGE_RESEARCH_PROPOSAL 1` (proposal marker, not a version),
-`BBF_STORAGE_SCHEMA_RESEARCH 10`, `BBF_RESEARCH_KEY_MAX 2049`. Depends on `bbf_storage_sync.h` (`bbf_store`,
+`BBF_STORAGE_SCHEMA_RESEARCH 10`, `BBF_RESEARCH_KEY_MAX 2049`, and (PH04-DISC-I02) `BBF_RESEARCH_PAGE_MAX 100`,
+`BBF_RESEARCH_PAGE_BYTES_MAX 1048576`, `BBF_RESEARCH_CURSOR_MAX 96`. Depends on `bbf_storage_sync.h` (`bbf_store`,
 `bbf_scope`, `bbf_rev_ref`, `bbf_error`); changes none of its types.
 
 | # | Prototype | Returns |
@@ -31,9 +37,9 @@ Not included by any other public header. Markers: `BBF_STORAGE_RESEARCH_PROPOSAL
 | R-2 | `int bbf_research_update(bbf_store *s, const bbf_scope *sc, const char *kind, const char *id, int64_t base_rev, const char *base_sha256, const char *data_json, bbf_rev_ref *out, bbf_error *err)` | status; `out` = new head |
 | R-3 | `int bbf_research_delete(bbf_store *s, const bbf_scope *sc, const char *kind, const char *id, int64_t base_rev, const char *base_sha256, bbf_error *err)` | status (no `bbf_rev_ref`, §3) |
 | R-4 | `char *bbf_research_get_json(bbf_store *s, const bbf_scope *sc, const char *kind, const char *id, bbf_error *err)` | owned envelope or NULL |
-| R-5 | `char *bbf_research_list_json(bbf_store *s, const bbf_scope *sc, const char *kind, int include_deleted, bbf_error *err)` | owned array of envelopes or NULL |
-| R-6 | `char *bbf_research_history_json(bbf_store *s, const bbf_scope *sc, const char *kind, const char *id, bbf_error *err)` | owned array of revisions or NULL |
-| R-7 | `int bbf_research_source_key(const char *url, char out[BBF_RESEARCH_KEY_MAX], bbf_error *err)` | status; pure, no store, no network |
+| R-5 | `char *bbf_research_list_json(bbf_store *s, const bbf_scope *sc, const char *kind, int include_deleted, const char *cursor, int max_items, bbf_error *err)` | owned page `{"items":[envelope…],"next_cursor":string\|null}` or NULL (§2) |
+| R-6 | `char *bbf_research_history_json(bbf_store *s, const bbf_scope *sc, const char *kind, const char *id, const char *cursor, int max_items, bbf_error *err)` | owned page `{"items":[revision…],"next_cursor":string\|null}` or NULL (§2) |
+| R-7 | `int bbf_research_source_key(const char *url, char out[BBF_RESEARCH_KEY_MAX], bbf_error *err)` | status; pure, no store, no network; identical in real and stub builds (§5) |
 
 `kind` ∈ `research_session`, `research_source`, `research_finding`; anything else `BBF_E_ARG`. These are not
 `common.v1` EntityKinds and are never accepted by `bbf_entity_*`.
@@ -57,28 +63,38 @@ Not included by any other public header. Markers: `BBF_STORAGE_RESEARCH_PROPOSAL
   schema < 10 `BBF_E_STATE`.
 - Ids are storage-generated (OS randomness; none → `BBF_E_INTERNAL`) and never reused.
 
-## 2. Bounded listing behaviour
+## 2. Bounded listing and history (DA-1 settled: option L-B, PH04-DISC-I02)
 
-**As implemented at `e6953cc6`.**
-- R-5 returns **all** envelopes of `(workspace, brand, kind)` in one owned array, `ORDER BY updated_ms DESC, id`
-  (newest update first, id as the stable tie-break); with `include_deleted = 0` tombstones are omitted. No paging,
-  no count limit, no truncation.
-- R-6 returns all revisions of one record oldest first; no limit.
-- Per-record size is bounded (member rules §5, hard ceiling 262 144 bytes); the per-session list `source_ids` ≤ 200 and
-  per-finding `source_ids` ≤ 20 are bounded. The **number of records per brand is not bounded**, so R-5's output is
-  unbounded. This matches admitted `bbf_entity_list_json` (also unpaged) but research has no board-style cap.
+**Superseded:** at `e6953cc6` R-5 / R-6 returned every envelope / revision in one unbounded array. L-A (a permanent
+per-brand head cap counting tombstones) is **not** adopted: no creation cap exists, no `BBF_RESEARCH_HEADS_MAX`.
 
-**Admission requirement (QA admission point "unpaged `list_json`").** The admitted form must bound R-5. Two shapes,
-owner choice:
+**As implemented at `a584f02b`.**
 
-| Option | Shape | Signature effect | Consistency |
-|---|---|---|---|
-| **L-A (recommended)** | A per-(workspace, brand, kind) head cap, tombstones counted permanently (as PLAN-03 D-B3). Create past the cap refuses `BBF_E_STATE` `research_too_large`; R-5 never truncates or omits — a store already above the cap (not reachable through the API) refuses the whole list with the same reason. | none (additive constant `BBF_RESEARCH_HEADS_MAX`) | same rule as `BBF_BOARD_MAX` 10 000 / `board_too_large` ("nothing is ever omitted") |
-| L-B | Keyset paging `(after_updated_ms, after_id, max)` | new parameters on R-5 before freeze | new pattern; not used by any admitted list |
+| Item | Rule |
+|---|---|
+| Result | one page: `{"items":[...],"next_cursor":"<opaque>"\|null}`; empty listing `{"items":[],"next_cursor":null}` |
+| Page size | `max_items` 1..`BBF_RESEARCH_PAGE_MAX` (100); 0, negative, > 100 → `BBF_E_ARG` (never clamped) |
+| Response size | whole page string ≤ `BBF_RESEARCH_PAGE_BYTES_MAX` (1 048 576 bytes); a page ends early only at an item boundary; an item above the bound (impossible under the 262 144-byte record ceiling) is refused `BBF_E_INTERNAL`, never cut |
+| No silent truncation | an item remains ⇒ `next_cursor` non-null; a non-null cursor never comes with an empty page; following cursors to `null` returns every item exactly once |
+| List order | last change first: each record's latest revision by `scope_seq` (dense, strictly increasing revision position per (workspace, brand, kind), assigned in the write transaction) descending. Total order, no tie, independent of wall-clock `updated_ms` (equal or stepped-back clocks cannot reorder). Was `updated_ms DESC, id` |
+| List snapshot / mutation | the first page fixes S = the scope's highest `scope_seq`; every page answers each record's latest revision with `scope_seq ≤ S`. Revisions are append-only and positions never reused, so a traversal returns exactly the records of S, each once, in their head revision at S; creates / updates / deletes during the traversal (any handle or thread) neither move, duplicate nor hide a record — they are seen by the next traversal. A superseded snapshot `(rev, sha256)` used as a base is `BBF_E_CONFLICT` (exact base unchanged) |
+| `include_deleted` | 0 omits records whose snapshot revision is a tombstone; 1 includes the tombstone envelope (`deleted_at`, `data: null`, `(base_rev+1, BB_JCS_NULL_SHA256)`) |
+| History | revisions of one record keyed by `rev`, oldest first; append-only, so no revision moves or repeats; a revision appended during the traversal appears on a later page |
+| Cursor | list `rl1.<S>.<after>.<tag>`, history `rh1.<after_rev>.<tag>`; ≤ 95 bytes; canonical decimals; `tag` = first 32 hex of SHA-256 over (workspace, brand, kind, include_deleted or record id) and the digests of the revisions it stands on. `NULL` / `""` = first page |
+| Cursor validation | malformed, over-long, altered, of another scope / kind / include_deleted / record / listing type, or not backed by this store's revisions (e.g. after `bbf_store_restore`) → `BBF_E_ARG` `invalid_cursor`, nothing returned. Order of checks unchanged before it: NULL handle → scope → schema ≥ 10 → kind / id → page args → record scope (history: `NOT_FOUND` / `FORBIDDEN`) → cursor |
+| Scope isolation | every page query is filtered by the caller's scope; sequence positions are per (workspace, brand, kind), so a cursor reveals nothing about another brand; the tag binds, is not a secret, grants nothing |
+| Storage | m0010: `research_revision.scope_seq INTEGER NOT NULL CHECK(>=1)`; `research_revision_scope` now UNIQUE `(workspace_id, brand_id, kind, scope_seq)`; trigger `research_revision_seq` (next position of the scope only). Nine triggers |
+| Local UI | `bb_rs_list_json` follows `next_cursor` in pages of 100 to the end and hands one snapshot array to the parsers; a page error refuses the whole list (never partial); a non-advancing cursor is refused |
 
-The cap value is an owner number (OD-5); `10 000` per kind per brand mirrors `BBF_BOARD_MAX` and is proposed. R-6 is
-bounded per record by the same reasoning only if the owner wants it; no revision cap exists in admitted entity history
-either. Implementing L-A is a Discovery code change on #121 and is **not** made by this preparation.
+Evidence (`test_storage_research` RS-L / RS-H, `test_storage_research_key` RS-K): empty pages for every kind; page-size
+refusals; 23 records at max 1/2/5/22/23/24/100 → ⌈n/max⌉ full pages, no empty trailing page, order equal to the
+storage sequence; byte bound (test hook 4096) → pages end at item boundaries, walk complete, item above bound refused;
+11 malformed / altered / over-long cursors and cursors of another brand / kind / include_deleted / listing / workspace →
+`invalid_cursor`; tombstones with and without include_deleted; 6 records with equal and stepped-back timestamps in
+sequence order at every page size; sequence trigger refuses reused / skipped positions; snapshot kept exactly once
+across an update before / after the cursor, a delete and 3 creates on a second handle, and across 40 updates from a
+concurrent writer thread during a 30-page walk; history of 12 revisions (tombstone last) at max 1/5/11/12/13/100,
+cursor bound to its record, appended revisions reached.
 
 ## 3. Delete and revision semantics
 
@@ -126,15 +142,16 @@ either. Implementing L-A is a Discovery code change on #121 and is **not** made 
   key-rule version would be needed before it changes stored keys.
 - Adding a platform or tracking parameter to the lists is an owner decision.
 
-## 5. Stub behaviour (`BB_FETCH_DEPS=OFF`, no SQLite target)
+## 5. Stub behaviour (`BB_FETCH_DEPS=OFF`, no SQLite target) — DA-5 settled in code
 
-- Every function returns `BBF_E_NOT_IMPLEMENTED` (never success); owned results NULL; `out_id[0] = 0`; `out` cleared
-  only when it passes the abi/size gate.
-- Divergence from the real build: a bad `bbf_rev_ref` yields `NOT_IMPLEMENTED` in the stub and `BBF_E_ARG` in the real
-  build. Harmless (both fail), recorded.
-- **R-7 is pure** (no store, no SQLite) yet the stub returns `NOT_IMPLEMENTED`. Proposal: compile the real key function
-  in both configurations so the stub answers R-7 identically (QA admission point); otherwise the owner accepts the
-  stub refusal explicitly.
+- Every function that needs a store returns `BBF_E_NOT_IMPLEMENTED` (never success); owned results NULL; `out_id[0] = 0`;
+  `out` cleared.
+- A `bbf_rev_ref` failing the abi / size gate is `BBF_E_ARG` and is not written — **the same as the real build** (the
+  `e6953cc6` divergence is removed).
+- **R-7 answers identically in both configurations:** the pure key function moved to `src/storage/bb_stg_research_key.c`,
+  compiled into the real store and into the stub archive. `test_storage_research_key` runs the same RS-I vectors (21 keys,
+  6 keep-apart pairs, 13 refusals, NULL) in both configurations (shared `tests/storage/research_key_vectors.h`); new CI
+  job `linux-stub` in `phase04-discovery-i01.yml`.
 
 ## 6. Normative research record shapes and provenance
 
@@ -158,10 +175,11 @@ tokens 1..40, no whitespace/comma.
 (req) · `intent` `hook`|`format`|`story`|`fact`|`audience`|`cta`|`observation`|`other` (req) · `text` 1..2000
 multi-line (req) · `status` `draft`|`ready` (req) · `source_ids` ≤ 20 unique Uuid (added ids live, same brand).
 
-**Envelope (R-4, R-5):** `{kind, id, workspace_id, brand_id, rev, parent_rev (rev-1 or null), sha256, created_at,
+**Envelope (R-4, R-5 items):** `{kind, id, workspace_id, brand_id, rev, parent_rev (rev-1 or null), sha256, created_at,
 updated_at, deleted_at (or null), identity_key (source only, else null), data (or null when deleted)}`.
 
-**History (R-6):** `[{rev, sha256, parent_sha256, op, deleted, changed_fields, created_at, data}]` oldest first.
+**History (R-6 items):** `{rev, sha256, parent_sha256, op, deleted, changed_fields, created_at, data}` oldest first.
+**Page (R-5, R-6):** `{items, next_cursor}` exactly (§2).
 
 **Provenance.** Every value is user-entered: no fetch, scrape, provider or computed metric (G01); `basis` and
 `metrics_basis` can name nothing else. Revisions are append-only with a parent-digest chain and `changed_fields`; every
@@ -174,8 +192,11 @@ members, not a wire message; admitting them does not change domain.v1 / compat.v
 ## 7. Provisional migration 0010 and full-workspace restore consequences
 
 - Step 10 `0010_research` (`m0010_research.h`, registry row `{ 10, "0010_research", M0010_UP, M0010_DOWN,
-  M0010_DOWN_EMPTY, NULL, 0 }`): additive — `research_revision`, `research_head` (both STRICT), indexes
-  `research_revision_scope`, `research_head_scope`, partial unique `research_source_identity`, eight triggers. Steps 1–9
+  M0010_DOWN_EMPTY, NULL, 0 }`, unchanged): additive — `research_revision` (with `scope_seq`, PH04-DISC-I02),
+  `research_head` (both STRICT), indexes `research_revision_scope` (UNIQUE `(workspace_id, brand_id, kind, scope_seq)`),
+  `research_head_scope`, partial unique `research_source_identity`, nine triggers (adds `research_revision_seq`). The
+  step-10 bytes changed before admission; a workspace already at a provisional 10 is an engineering workspace and not a
+  supported upgrade path (unchanged statement). Down, crash and restore behaviour unchanged and re-run (RS-D, RS-R, RS-X). Steps 1–9
   unchanged (bytes and checksums verified on open). One `BEGIN IMMEDIATE`; verified `pre-migration-v9-to-v10-<ms>.db`
   first.
 - Down: drops both tables, allowed only while `research_revision` is empty. With data: `bbf_store_downgrade`
@@ -201,13 +222,13 @@ the handoff preview wording changes then). This package changes none of it.
 
 | ID | Point | Prepared proposal |
 |---|---|---|
-| DA-1 | `list_json` unbounded | L-A cap `BBF_RESEARCH_HEADS_MAX` (10 000 proposed), `research_too_large`, never truncate — **code change on #121 required before freeze** |
-| DA-2 | delete returns no `bbf_rev_ref` | accept (parity with `bbf_entity_delete`); document `(base_rev+1, BB_JCS_NULL_SHA256)` |
+| DA-1 | `list_json` / `history_json` unbounded | **Settled as L-B on #121 `a584f02b`**: bounded keyset pages with snapshot cursors (§2); no creation cap. Owner admits the R-5 / R-6 signatures and the three page constants |
+| DA-2 | delete returns no `bbf_rev_ref` | accept (parity with `bbf_entity_delete`); `(base_rev+1, BB_JCS_NULL_SHA256)` now stated in the R-3 header comment at `a584f02b` |
 | DA-3 | duplicate id via `out_id` | accept as documented in §4 |
 | DA-4 | `identity_key` in envelope | accept as read-only derived member |
-| DA-5 | stub R-7 `NOT_IMPLEMENTED` | compile the pure key function in the stub too, or accept explicitly |
+| DA-5 | stub R-7 `NOT_IMPLEMENTED` | **Settled in code**: real key function compiled in the stub; stub rev-ref gate aligned (§5) |
 | DA-6 | minified storage vs JCS digest | accept and document |
 | DA-7 | step number | fix 10 = `0010_research` (OD-4) |
 | DA-8 | contract mirror | at admission, copy `bbf_storage_research.h` into the `contracts/v1/native` mirror with the admitted header text; no new struct, so `tools/contracts/native_abi_test.c` needs no new layout assert (only admitted `bbf_rev_ref`, already asserted) |
 
-**DISCOVERY-ADMISSION-PREPARED**
+**READY-FOR-BOUNDED-RESEARCH-ADMISSION**

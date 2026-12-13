@@ -41,10 +41,38 @@ blocked, set-aside → entry; busy (packages.lock held EXCLUSIVELY by a second p
 Known unrelated local failure: `test_file` (core platform, `bbf_file_open(... APPEND ...)` at test_file.c:140) fails in this
 sandbox filesystem on unchanged platform code; to be confirmed by CI.
 
-## CI
-Workflow `prv-r01-startup` (push to this branch): Linux targeted suites; Windows x64 targeted suites + real `blueberry.exe`
-per case with `LOCALAPPDATA` data root and a hidden Win32 window. Deliverable and evidence are separate artifacts.
-Run links / artifact ids: see the PR description (filled after the run).
+## CI (final executable source `77c3663ecfe2fbd7091d009648e395a96af8fa8a`)
+| Workflow | Result | Run |
+|---|---|---|
+| prv-r01-startup (targeted, this task) | success | https://github.com/hassan-anari/Blueberry/actions/runs/49131585151 |
+| phase03-build (Windows release / stubs / debug-asserts) | success | https://github.com/hassan-anari/Blueberry/actions/runs/49131589695 |
+| phase03-e2e (real backend, incl. UI-driven AUTH-03 flows) | success | https://github.com/hassan-anari/Blueberry/actions/runs/49131589683 |
+| phase03-win-e2e | success | https://github.com/hassan-anari/Blueberry/actions/runs/49131589705 |
+
+Artifacts of run 49131585151 (separate deliverable / evidence):
+- Deliverable `prv-r01-windows-x64-engineering-1` id 16684103785, sha256 `a2c93aae6a9e3653b7a798e460efc63a20b13078ed27ea198cea6ee380f47299` (engineering, unsigned, staged blueberry.exe folder + SHA256SUMS.txt)
+- Evidence `prv-r01-evidence-windows-1` id 16684571871, sha256 `f45795e1c904652bb0ad32e4db0a38d36de7fe2b2761ebebdff9c9245be77d68`
+- Evidence `prv-r01-evidence-linux-1` id 16683951314, sha256 `9393d6c5153b8e53662d5794b2a13aeebc4ee77928fc889f69f3ffc893a21df9`
+
+Windows suites: test_app_compose, test_ui_router, test_ui_i18n, test_ui_workspace, test_ui_startup, test_pkg_n13, qa_g3 — 7/7.
+Real blueberry.exe, `%LOCALAPPDATA%\Blueberry` data root, hidden Win32 window (`exe_summary.txt`):
+
+| Case | Gate | Entry decision | Opened | Registry file |
+|---|---|---|---|---|
+| clean | usable | setup | no (setup screen) | created by the normal open |
+| one | usable | open the only workspace | yes | normal open |
+| multiple | usable | restore last | yes (last workspace + Brand) | normal open |
+| invalid_last | usable | restore last → chooser | no | normal open |
+| legacy_brandless | usable | only workspace → initial Brand setup | no | normal open |
+| phase02 (schema 1) | usable | setup | no | migrated by the existing transactional open |
+| foreign (owner prototype) | BLOCKED, BBF_E_FORMAT | — | no | unchanged (digest identical) |
+| corrupt | BLOCKED, BBF_E_FORMAT | — | no | unchanged |
+| newer schema | BLOCKED, BBF_E_INCOMPATIBLE | — | no | unchanged |
+| busy (exclusive packages.lock, 2nd process) | BLOCKED, BBF_E_BUSY | — | no | unchanged |
+
+The window self-test's own assertions target the normal shell (UX03 navigation), so runs that stop at the gate / setup
+exit 4 by design; the gate and entry outcome are read from the startup report and the app log, and the PNG captures in
+the evidence show the recovery / setup screens.
 
 ## Limitations / pending
 - The NSIS/MSI installer itself is not re-run: the Windows case matrix uses the staged product executable against the

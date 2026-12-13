@@ -1,0 +1,248 @@
+# PRV-R02-D01 - installed-application acceptance of SET-02 Packages & resources (Windows PowerShell 5.1, test-only).
+# Drives the INSTALLED blueberry.exe from OUTSIDE the process through Microsoft UI Automation (System.Windows.Automation),
+# the way an assistive-technology client or a tester would: navigate Settings > Packages & resources, use the native
+# folder and file pickers, type the folder path, Check, Import, confirm/keep a removal, provoke the registry's dependency
+# refusal, cancel an import, retry, restart. Every case is decided by what the application's own accessibility tree shows
+# (no private hook, no test seam). Writes CASE lines, a UIA name dump per step and window screenshots into -Ev.
+param(
+    [Parameter(Mandatory = $true)][string]$Exe,
+    [Parameter(Mandatory = $true)][string]$Pkgs,      # folder holding the nine accepted identities (any depth <= 4)
+    [Parameter(Mandatory = $true)][string]$PickManifest,   # module.media's manifest: its dependency (runtime.ffmpeg-min) is not beside it
+    [Parameter(Mandatory = $true)][string]$Ev
+)
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms, System.Drawing
+Add-Type @'
+using System; using System.Runtime.InteropServices;
+public static class W32 {
+  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+  [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int c);
+  [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
+  [StructLayout(LayoutKind.Sequential)] public struct RECT { public int L, T, R, B; }
+}
+'@
+New-Item -ItemType Directory -Force $Ev | Out-Null
+$AE = [System.Windows.Automation.AutomationElement]
+$TS = [System.Windows.Automation.TreeScope]
+$True_ = [System.Windows.Automation.Condition]::TrueCondition
+$script:fail = 0; $script:step = 0
+$IDS = @(@('runtime.ffmpeg-min','8.1.4-bb.4'), @('module.media','1.1.1'), @('module.asr','1.1.0'), @('font.base','1.0.0'),
+         @('bb.tpl.core','1.0.0'), @('bb.subtitle','1.1.0'), @('bb.director','0.8.2'), @('bb.materials.core','1.0.1'),
+         @('bb.assets.interior','1.0.1'))
+
+function Case($id, $ok, $detail) {
+    $s = if ($ok) { 'PASS' } else { $script:fail++; 'FAIL' }
+    "CASE $id $s $detail" | Tee-Object -Append -FilePath (Join-Path $Ev 'cases.txt')
+}
+function Els { $script:root.FindAll($TS::Descendants, $True_) }
+function Names {
+    $o = @(); foreach ($e in (Els)) { try { $c = $e.Current; $o += ('{0}`t{1}`t{2}' -f $c.ControlType.ProgrammaticName, [int]$c.IsEnabled, $c.Name) } catch {} }
+    return $o
+}
+function Dump($label) {
+    $script:step++
+    $n = '{0:D2}-{1}' -f $script:step, $label
+    (Names) | Out-File -Encoding utf8 (Join-Path $Ev "uia-$n.tsv")
+    try {
+        $r = New-Object W32+RECT; [void][W32]::GetWindowRect($script:hwnd, [ref]$r)
+        $w = $r.R - $r.L; $h = $r.B - $r.T
+        if ($w -gt 0 -and $h -gt 0) {
+            $bmp = New-Object System.Drawing.Bitmap $w, $h; $g = [System.Drawing.Graphics]::FromImage($bmp)
+            $g.CopyFromScreen($r.L, $r.T, 0, 0, $bmp.Size); $bmp.Save((Join-Path $Ev "shot-$n.png")); $g.Dispose(); $bmp.Dispose()
+        }
+    } catch {}
+}
+function Find([string]$name, [switch]$Prefix, [switch]$Contains, [int]$Sec = 30, [switch]$Invokable) {
+    $until = (Get-Date).AddSeconds($Sec)
+    do {
+        foreach ($e in (Els)) {
+            try {
+                $n = $e.Current.Name
+                $hit = if ($Prefix) { $n.StartsWith($name) } elseif ($Contains) { $n.Contains($name) } else { $n -eq $name }
+                if ($hit) {
+                    if (-not $Invokable) { return $e }
+                    $p = $null; if ($e.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern, [ref]$p)) { return $e }
+                }
+            } catch {}
+        }
+        Start-Sleep -Milliseconds 200
+    } while ((Get-Date) -lt $until)
+    return $null
+}
+function Gone([string]$name, [int]$Sec = 30) {
+    $until = (Get-Date).AddSeconds($Sec)
+    do { if (-not (Find $name -Sec 0)) { return $true }; Start-Sleep -Milliseconds 250 } while ((Get-Date) -lt $until)
+    return $false
+}
+function Press([string]$name, [int]$Sec = 30, [switch]$Prefix) {
+    $e = Find $name -Sec $Sec -Invokable -Prefix:$Prefix
+    if (-not $e) { throw "no invokable element named '$name'" }
+    if (-not $e.Current.IsEnabled) { throw "'$name' is disabled" }
+    $e.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+    Start-Sleep -Milliseconds 300
+}
+function Launch {
+    $script:proc = Start-Process -FilePath $Exe -PassThru
+    $until = (Get-Date).AddSeconds(90)
+    while (-not $script:proc.HasExited -and $script:proc.MainWindowHandle -eq [IntPtr]::Zero -and (Get-Date) -lt $until) { Start-Sleep -Milliseconds 300; $script:proc.Refresh() }
+    if ($script:proc.MainWindowHandle -eq [IntPtr]::Zero) { throw 'no main window' }
+    $script:hwnd = $script:proc.MainWindowHandle
+    [void][W32]::ShowWindow($script:hwnd, 3); [void][W32]::SetForegroundWindow($script:hwnd)
+    $script:root = $AE::FromHandle($script:hwnd)
+    Press 'Settings' 60
+    Press 'Packages & resources' 30
+    if (-not (Find 'Package folder or manifest' -Sec 30)) { throw 'Packages screen did not open' }
+}
+function RowShown($id, $ver) { return [bool](Find "Remove: $id $ver" -Sec 0) }
+function WaitRows([bool]$want, $list, [int]$Sec) {
+    $until = (Get-Date).AddSeconds($Sec)
+    do {
+        $ok = $true; foreach ($p in $list) { if ((RowShown $p[0] $p[1]) -ne $want) { $ok = $false; break } }
+        if ($ok) { return $true }; Start-Sleep -Milliseconds 500
+    } while ((Get-Date) -lt $until)
+    return $false
+}
+function TypePath([string]$path) {
+    $ed = Find 'Package folder or manifest' -Sec 10
+    $ed.SetFocus(); [void][W32]::SetForegroundWindow($script:hwnd); Start-Sleep -Milliseconds 300
+    [System.Windows.Forms.SendKeys]::SendWait('^a'); [System.Windows.Forms.SendKeys]::SendWait('{BACKSPACE}')
+    $esc = ($path -replace '([+^%~(){}\[\]])', '{$1}')
+    [System.Windows.Forms.SendKeys]::SendWait($esc); Start-Sleep -Milliseconds 400
+    $vp = $null; [void]$ed.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern, [ref]$vp)
+    return $(if ($vp) { $vp.Current.Value } else { '' })
+}
+function TopDialog([string]$title, [int]$Sec = 20) {
+    $until = (Get-Date).AddSeconds($Sec)
+    do {
+        $c = New-Object System.Windows.Automation.PropertyCondition ($AE::NameProperty), $title
+        $d = $AE::RootElement.FindFirst($TS::Descendants, $c)
+        if ($d -and $d.Current.ControlType -eq [System.Windows.Automation.ControlType]::Window) { return $d }
+        Start-Sleep -Milliseconds 300
+    } while ((Get-Date) -lt $until)
+    return $null
+}
+function ById($parent, [string]$aid) {
+    $c = New-Object System.Windows.Automation.PropertyCondition ($AE::AutomationIdProperty), $aid
+    return $parent.FindFirst($TS::Descendants, $c)
+}
+
+try {
+    Launch
+    Dump 'packages-screen'
+    Case 'U01.packages_screen_sections' ([bool](Find 'Add packages from a folder' -Sec 5) -and [bool](Find 'Installed packages' -Sec 5) -and -not (Find 'Available packages' -Sec 0)) 'R02 sections shown; no second catalogue panel'
+    $none = $true; foreach ($p in $IDS) { if (RowShown $p[0] $p[1]) { $none = $false } }
+    Case 'U02.clean_profile_nothing_installed' $none 'no registry rows before any import'
+
+    # native folder picker: opens as a real Win32 dialog titled by the panel; Cancel leaves the field unchanged
+    Press "Choose folder$([char]0x2026)"
+    $d = TopDialog 'Add packages from a folder'
+    $ok = [bool]$d
+    if ($d) { Dump 'native-folder-picker'; $b = ById $d '2'; if ($b) { $b.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke() } else { [System.Windows.Forms.SendKeys]::SendWait('{ESC}') } }
+    Start-Sleep -Milliseconds 800
+    Case 'U03.native_folder_picker_opens_and_cancels' ($ok -and -not (TopDialog 'Add packages from a folder' 2) -and [bool](Find 'Package folder or manifest' -Sec 5)) 'SHBrowseForFolder dialog, cancelled'
+
+    # native file picker: choose module.media's manifest -> the field takes the chosen path
+    Press "Choose file$([char]0x2026)"
+    $d = TopDialog 'Add packages from a folder'
+    $picked = ''
+    if ($d) {
+        Dump 'native-file-picker'
+        $fn = ById $d '1148'
+        if ($fn) { $fn.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue($PickManifest) }
+        $open = ById $d '1'; if ($open) { $open.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke() }
+        Start-Sleep -Milliseconds 1000
+        $ed = Find 'Package folder or manifest' -Sec 10; $vp = $null
+        if ($ed.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern, [ref]$vp)) { $picked = $vp.Current.Value }
+    }
+    Case 'U04.native_file_picker_sets_path' ($picked -ieq $PickManifest) "field='$picked'"
+
+    # dependency refusal at planning: module.media alone, runtime.ffmpeg-min is neither installed nor next to it
+    Press 'Check'
+    Start-Sleep -Seconds 3; Dump 'plan-media-alone'
+    $imp = Find 'Import' -Sec 10 -Invokable
+    $missing = [bool](Find 'Missing dependency' -Sec 5)
+    Case 'U05.plan_refuses_missing_dependency' ($missing -or ($imp -and -not $imp.Current.IsEnabled)) "missing_dependency_badge=$missing import_enabled=$(if ($imp) { $imp.Current.IsEnabled } else { 'none' })"
+
+    # the whole acquisition folder: nine accepted identities planned and imported in one job, rows appear in this session
+    $typed = TypePath $Pkgs
+    Case 'U06.folder_path_typed' ($typed -ieq $Pkgs) "field='$typed'"
+    Press 'Check'
+    $imp = $null; $until = (Get-Date).AddSeconds(60)
+    do { $imp = Find 'Import' -Sec 2 -Invokable; if ($imp -and $imp.Current.IsEnabled) { break }; Start-Sleep -Milliseconds 500 } while ((Get-Date) -lt $until)
+    Dump 'plan-nine'
+    Case 'U07.plan_nine_ready' ([bool](Find 'Import (9)' -Sec 2) -or ($imp -and $imp.Current.IsEnabled)) 'Import enabled after Check'
+    Press 'Import'
+    $all = WaitRows $true $IDS 900
+    Dump 'imported-nine'
+    Case 'U08.import_nine_rows_same_session' $all 'every identity has its registry row without restart'
+    Case 'U09.import_done_status' ([bool](Find 'Imported and verified:' -Prefix -Sec 10)) 'outcome line'
+
+    # explicit remove confirmation: the row's Remove only asks; Keep leaves the package installed
+    Press 'Remove: bb.assets.interior 1.0.1'
+    $q = Find 'Remove bb.assets.interior 1.0.1?' -Sec 10
+    $keep = Find 'Keep' -Sec 10 -Invokable
+    Dump 'remove-confirm'
+    Press 'Keep'
+    Start-Sleep -Seconds 1
+    Case 'U10.remove_asks_then_keep' (([bool]$q -or [bool]$keep) -and (RowShown 'bb.assets.interior' '1.0.1') -and -not (Find 'Keep' -Sec 0)) "confirmation shown (question_text=$([bool]$q) keep_button=$([bool]$keep)); Keep changed nothing"
+
+    # dependency refusal by the registry: runtime.ffmpeg-min is needed by module.media
+    Press 'Remove: runtime.ffmpeg-min 8.1.4-bb.4'
+    [void](Find 'Remove runtime.ffmpeg-min 8.1.4-bb.4?' -Sec 10)
+    Press 'Remove'
+    $ref = Find 'Not changed:' -Prefix -Sec 60
+    Dump 'remove-refused'
+    Case 'U11.registry_refuses_dependency_removal' ([bool]$ref -and (RowShown 'runtime.ffmpeg-min' '8.1.4-bb.4')) "status='$(if ($ref) { $ref.Current.Name } else { '' })'"
+
+    # confirmed removals refresh the list in this session (leaves first, then the stack under them)
+    $chain = @(@('bb.assets.interior','1.0.1'), @('bb.materials.core','1.0.1'), @('module.asr','1.1.0'), @('module.media','1.1.1'), @('runtime.ffmpeg-min','8.1.4-bb.4'))
+    $okc = $true
+    foreach ($p in $chain) {
+        Press "Remove: $($p[0]) $($p[1])" 60
+        [void](Find "Remove $($p[0]) $($p[1])?" -Sec 10)
+        Press 'Remove'
+        if (-not (WaitRows $false @(, $p) 120)) { $okc = $false; break }
+    }
+    Dump 'removed-five'
+    Case 'U12.confirmed_removal_rows_refresh' $okc 'five confirmed removals, each row gone in the same session'
+
+    # cancellation: re-import the five (runtime.ffmpeg-min first, 7.9 MB) and cancel at once
+    Press 'Check again' 30
+    $imp = $null; $until = (Get-Date).AddSeconds(60)
+    do { $imp = Find 'Import' -Sec 2 -Invokable; if ($imp -and $imp.Current.IsEnabled) { break }; Start-Sleep -Milliseconds 300 } while ((Get-Date) -lt $until)
+    Press 'Import'
+    $c = Find 'Cancel' -Sec 10 -Invokable
+    if ($c) { $c.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke() }
+    $done = $null; $until = (Get-Date).AddSeconds(300)
+    do {
+        $done = Find 'Cancelled. Imported before cancelling:' -Prefix -Sec 1
+        if (-not $done) { $done = Find 'Imported and verified:' -Prefix -Sec 1 }
+    } while (-not $done -and (Get-Date) -lt $until)
+    Start-Sleep -Seconds 2; Dump 'cancelled'
+    $cn = if ($done) { $done.Current.Name } else { '' }
+    $nshown = 0; foreach ($p in $chain) { if (RowShown $p[0] $p[1]) { $nshown++ } }
+    $m = [regex]::Match($cn, 'cancelling:\s*(\d+)')
+    Case 'U13.import_cancelled' ($cn.StartsWith('Cancelled.') -and $m.Success -and [int]$m.Groups[1].Value -eq $nshown -and $nshown -lt 5) "status='$cn' rows_back=$nshown"
+
+    # retry after cancel: plan again from the current registry, import the rest
+    Press 'Check again' 30
+    $until = (Get-Date).AddSeconds(60)
+    do { $imp = Find 'Import' -Sec 2 -Invokable; if ($imp -and $imp.Current.IsEnabled) { break }; Start-Sleep -Milliseconds 300 } while ((Get-Date) -lt $until)
+    Press 'Import'
+    Case 'U14.retry_after_cancel_all_nine' (WaitRows $true $IDS 600) 'nine rows again'
+    Dump 'retried'
+
+    # restart: a new process shows the same registry
+    $script:proc.CloseMainWindow() | Out-Null
+    if (-not $script:proc.WaitForExit(30000)) { $script:proc.Kill() }
+    Launch
+    Case 'U15.restart_persistent' (WaitRows $true $IDS 60) 'nine rows after restart'
+    Dump 'restart'
+} catch {
+    Case 'U99.probe_error' $false ($_.Exception.Message -replace "`r?`n", ' ')
+    try { Dump 'error' } catch {}
+} finally {
+    if ($script:proc -and -not $script:proc.HasExited) { $script:proc.CloseMainWindow() | Out-Null; if (-not $script:proc.WaitForExit(20000)) { $script:proc.Kill() } }
+}
+"SUMMARY installed-ui fail=$script:fail" | Tee-Object -Append -FilePath (Join-Path $Ev 'cases.txt')
+exit $script:fail

@@ -37,7 +37,10 @@ typedef struct bb_pkg_service {
     int (*verify)(void *pm, const char *id, bbf_error *err);                                                 /* bbf_pkg_verify */
     int (*rollback)(void *pm, const char *id, bbf_error *err);                                               /* bbf_pkg_rollback */
     int (*trust_add)(void *pm, const char *key_id, const char *pub_hex, const char *allow, bbf_error *err);  /* pinned eng keys */
-    char *(*catalog_json)(void *pm, bbf_error *err);   /* the shared verified catalogue as cached on this device (R03 fills it) */
+    /* PRV-R02-D01: accepted pinned identities (R03's provisioning set) are imported only through R03's pinned service
+     * (bb_prov_plan + bb_prov_run on the item's folder). NULL when the build has no provisioning service. */
+    int (*is_pinned)(const char *id, const char *version);
+    int (*import_pinned)(void *pm, const char *dir, const char *id, const char *version, const bbf_progress *pr, bbf_error *err);
 } bb_pkg_service;
 
 typedef struct bb_update_service {
@@ -74,6 +77,7 @@ int bb_ops_quiesce(int timeout_ms);
 void bb_pkg_notify_changed(const char *origin);
 uint64_t bb_pkg_registry_revision(void);
 const char *bb_pkg_last_change_origin(void);   /* diagnostics/tests: the origin of the latest notification ("" none) */
+void bb_ops_refresh_list(void);                 /* PRV-R03's name for the same notification (origin "provision") */
 
 /* small JSON readers over the services' owned documents (cJSON; unknown keys ignored, missing values reported) */
 typedef struct bb_pkg_row {
@@ -88,7 +92,4 @@ int bb_pin_report(const char *report_json, bb_pin_row *stale, int scap, int *nst
                   int *npending, int *ok);
 typedef struct bb_plan_item { char id[96], version[48], action[16]; double download_bytes, disk_bytes; } bb_plan_item;
 int bb_plan_items(const char *plan_json, bb_plan_item *out, int cap, double *download, double *disk);
-/* PRV-R02: catalogue entries of bbf_pkg_catalog_json ("packages":[{id, version, kind, state, download_bytes?}]); "stale" -> *stale */
-typedef struct bb_cat_row { char id[96], version[48], kind[32], state[16]; double download_bytes; } bb_cat_row;   /* state: available|installed|active|incompatible */
-int bb_cat_rows(const char *catalog_json, bb_cat_row *out, int cap, int *stale);   /* rows or < 0 */
 #endif

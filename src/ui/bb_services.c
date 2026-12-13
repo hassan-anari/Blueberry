@@ -64,16 +64,27 @@ static int p_trust_add(void *pm, const char *k, const char *pub, const char *all
     PM_JOB(bbf_pkg_trust_add((bbf_pkgmgr *)pm, k, pub, allow, e));
     return rc;
 }
-static char *p_catalog(void *pm, bbf_error *e) {   /* job thread: the cached verified catalogue (never the network) */
-    char *r = NULL;
-    pm_enter(1);
-    bbf_error ignore;
-    memset(&ignore, 0, sizeof ignore);
-    (void)bbf_pkg_catalog_load_cached((bbf_pkgmgr *)pm, &ignore);   /* none cached: catalog_json says NOT_FOUND */
-    r = bbf_pkg_catalog_json((bbf_pkgmgr *)pm, e);
-    pm_leave();
-    return r;
+#ifdef BB_HAVE_PROVISION
+#include "bb_provision.h"
+static int p_is_pinned(const char *id, const char *v) {
+    const bb_prov_set *st = bb_prov_current();
+    int i;
+    for (i = 0; st && i < st->n; i++) if (!strcmp(st->items[i].id, id) && !strcmp(st->items[i].version, v)) return 1;
+    return 0;
 }
+static int p_import_pinned(void *pm, const char *d, const char *id, const char *v, const bbf_progress *pr, bbf_error *e) {
+    int rc;
+    char *plan = NULL, msg[600] = "";
+    (void)v;
+    pm_enter(1);
+    rc = bb_prov_plan((bbf_pkgmgr *)pm, d, id, NULL, &plan, msg, sizeof msg);
+    if (rc == BBF_OK) rc = bb_prov_run((bbf_pkgmgr *)pm, plan, pr, NULL, msg, sizeof msg);
+    pm_leave();
+    bbf_free(plan);
+    if (rc != BBF_OK && e) { e->code = rc; snprintf(e->message, sizeof e->message, "%.470s", msg[0] ? msg : bbf_status_name(rc)); }
+    return rc;
+}
+#endif
 
 /* ---- PRV-008 registry-change notification: a lock-free monotonic counter */
 static volatile uint64_t g_reg_rev;
@@ -163,7 +174,10 @@ const bb_pkg_service *bb_services_pkg(void) {
     p->verify = p_verify;
     p->rollback = p_rollback;
     p->trust_add = p_trust_add;
-    p->catalog_json = p_catalog;
+#ifdef BB_HAVE_PROVISION
+    p->is_pinned = p_is_pinned;
+    p->import_pinned = p_import_pinned;
+#endif
     if (!c) { p->why_key = "svc.pkg_not_connected"; return p; }
     p->pm = c->pkgmgr;
     p->quarantined = c->registry_quarantined != 0;
@@ -243,28 +257,6 @@ int bb_pkg_rows(const char *list_json, bb_pkg_row *out, int cap, int *verificati
     {   /* versions of the same id (rollback is offered only where another installed version exists) */
         int i, k, m = n < cap ? n : cap;
         for (i = 0; i < m; i++) for (k = 0; k < m; k++) if (!strcmp(out[i].id, out[k].id) && !strcmp(out[k].state, "installed")) out[i].versions++;
-    }
-    cJSON_Delete(root);
-    return n;
-}
-
-int bb_cat_rows(const char *catalog_json, bb_cat_row *out, int cap, int *stale) {
-    cJSON *root = catalog_json ? cJSON_Parse(catalog_json) : NULL, *p;
-    int n = 0;
-    if (stale) *stale = 0;
-    if (!cJSON_IsObject(root)) { cJSON_Delete(root); return BBF_E_FORMAT; }
-    if (stale) *stale = cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(root, "stale"));
-    cJSON_ArrayForEach(p, cJSON_GetObjectItemCaseSensitive(root, "packages")) {
-        bb_cat_row *r;
-        if (!cJSON_IsObject(p)) continue;
-        if (n >= cap) { n++; continue; }
-        r = &out[n++];
-        memset(r, 0, sizeof *r);
-        str(p, "id", r->id, sizeof r->id);
-        str(p, "version", r->version, sizeof r->version);
-        str(p, "kind", r->kind, sizeof r->kind);
-        str(p, "state", r->state, sizeof r->state);
-        r->download_bytes = num(p, "download_bytes", num(p, "archive_bytes", -1));
     }
     cJSON_Delete(root);
     return n;

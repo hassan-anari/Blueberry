@@ -309,10 +309,10 @@ static void notice_checks(bb_shell *sh, bb_ui_state *st, const char *L, const ch
     /* HOME-01 regions: no control carries a region notice's title */
     go(sh, st, "HOME-01");
     frames(sh, 10);
-    i = find_focusable_named(sh, bb_t(sh, "home.plan_unavailable")) >= 0 || find_focusable_named(sh, bb_t(sh, "home.published_unavailable")) >= 0;
+    i = find_focusable_named(sh, bb_t(sh, "home.plan_no_workspace")) >= 0 || find_focusable_named(sh, bb_t(sh, "home.pub_no_workspace")) >= 0;
     printf("ux03: NTC %s-%s HOME-01 control renamed by a region notice: %s\n", L, T, i ? "YES (defect)" : "none");
     CHECK(!i);
-    CHECK(find(sh, CUI_A11Y_TEXT, bb_t(sh, "home.plan_unavailable"), NULL) >= 0);
+    CHECK(find(sh, CUI_A11Y_TEXT, bb_t(sh, "home.plan_no_workspace"), NULL) >= 0);
     CHECK(find(sh, CUI_A11Y_GROUP, bb_t(sh, "home.month_plan"), NULL) >= 0);
 }
 

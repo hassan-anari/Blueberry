@@ -194,6 +194,12 @@ int bb_pending_surface(bb_shell *sh, bb_pending *p, int kind, int n, const char 
 void bb_localtime(time_t t, struct tm *out);   /* thread-safe local time on every platform */
 void bb_view_home(bb_shell *sh);
 void bb_shell_set_home_fixture(bb_shell *sh, const bb_home_fixture *fx);   /* tests only */
+/* PRV-R07 tests: the live Overview model as the page last read it (bb_shell_views.c). counts: board read status or -1
+ * (not loaded); pub_drafts / perf -1 when the document list was not read */
+int bb_home_t_counts(int pipe[6], int *published, int *archived, int *slots, int *recent, int *attention, int *pub_drafts, int *perf);
+unsigned bb_home_t_loads(void);                 /* reads performed so far (re-read on entry / scope change only) */
+const char *bb_home_t_recent_id(int i);         /* exact content id of "Continue working" card i (NULL none) */
+const char *bb_home_t_scope(void);              /* brand id the model belongs to */
 void bb_view_packages(bb_shell *sh);
 void bb_ops_refresh_list(void);          /* PRV-R03 hook: installed rows re-read */        /* SET-02 */
 void bb_view_updates(bb_shell *sh);         /* SET-05 */

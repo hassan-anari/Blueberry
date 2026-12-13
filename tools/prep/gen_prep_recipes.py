@@ -173,20 +173,33 @@ def c_source(js, sources):
 
 
 # ---------------------------------------------------------------- fixtures (CI only)
-def fixture(out_dir, base_url):
-    """A complete fixture world: 'upstream' files, a fixture issued ASR model package (same make_packages functions,
-    fixture key), a fixture runtime zip (a stub; tests run a host interpreter through the test seam) and a fixture
-    toolchain of two tiny wheels, plus negative-control variants. No real weights."""
-    sys.path.insert(0, os.path.join(ROOT, "engines", "asr", "packaging"))
-    import make_packages as mp  # noqa: E402
-    import ed25519_ref  # noqa: E402
-    sys.path.insert(0, HERE)
+# The fixture "issued" ASR archive is minted by the HOST interpreter and must later be reproduced byte for byte by the pinned
+# CPython 3.12.10 embeddable runtime (zlib 1.3.1, the deflate of the issuing builds). A host whose deflate differs (CPython
+# >= 3.14 on Windows links zlib-ng) mints an identity the pinned runtime can never reproduce (PRV-R09-D01, run 49127390022).
+# The archive embeds the fixture server URL (PROVENANCE.json), so the host deflate is probed on the canonical URL below and
+# minting is refused unless it yields the pinned zlib-1.x bytes (reproduced on CPython 3.12.16/zlib 1.3.1 and 3.15.2/zlib 1.4).
+FIXTURE_PROBE_BASE_URL = "http://127.0.0.1:0"
+FIXTURE_PROBE_ARCHIVE_SHA256 = "c367360ea6ea517a2a7178dc7c9b988207a6a76bc367f2b4083ac907976f5c26"
+FIXTURE_PROBE_ARCHIVE_BYTES = 4487
+
+
+def check_fixture_deflate(mp):
+    import tempfile, zlib
+    with tempfile.TemporaryDirectory() as d:
+        arch = fixture_asr_archive(mp, d, FIXTURE_PROBE_BASE_URL)[0]
+    if sha(arch) != FIXTURE_PROBE_ARCHIVE_SHA256 or len(arch) != FIXTURE_PROBE_ARCHIVE_BYTES:
+        raise SystemExit(f"REFUSED: this interpreter's deflate does not reproduce the pinned fixture ASR probe archive "
+                         f"({sha(arch)} {len(arch)} B != {FIXTURE_PROBE_ARCHIVE_SHA256} {FIXTURE_PROBE_ARCHIVE_BYTES} B; "
+                         f"python {sys.version.split()[0]} zlib {zlib.ZLIB_VERSION}/{getattr(zlib, 'ZLIB_RUNTIME_VERSION', '?')} "
+                         f"zlib-ng {getattr(zlib, 'ZLIBNG_VERSION', 'no')}); run the fixture tooling with a zlib-1.x interpreter "
+                         f"(tools/prep/zip_identity_diag.py prints the per-member digests)")
+
+
+def fixture_asr_archive(mp, out_dir, base_url):
     import prepare_asr_model as pam  # noqa: E402
     pam.windows_zip_host()
     up = os.path.join(out_dir, "upstream")
     os.makedirs(up, exist_ok=True)
-    seed = hashlib.sha256(b"blueberry.test-fixture.prv-r09.asr-model.v1 (public seed, test signing only)").digest()
-    kid = "test-prv-r09-fixture-model"
     asr_bytes = hashlib.sha256(b"fixture-asr").digest() * 40000          # 1.28 MB, deterministic
     vad_bytes = hashlib.sha256(b"fixture-vad").digest() * 3000
     files = [("fixture.tzf", asr_bytes), ("silero_vad.onnx", vad_bytes)]
@@ -204,6 +217,24 @@ def fixture(out_dir, base_url):
         open(os.path.join(cache, pk["package_id"], n), "wb").write(b)
     pf = mp.model_files(cache, pk)
     arch = mp.zip_payload(pf)
+    return arch, pk, pf, asr_bytes
+
+
+def fixture(out_dir, base_url):
+    """A complete fixture world: 'upstream' files, a fixture issued ASR model package (same make_packages functions,
+    fixture key), a fixture runtime zip (a stub; tests run a host interpreter through the test seam) and a fixture
+    toolchain of two tiny wheels, plus negative-control variants. No real weights."""
+    sys.path.insert(0, os.path.join(ROOT, "engines", "asr", "packaging"))
+    import make_packages as mp  # noqa: E402
+    import ed25519_ref  # noqa: E402
+    sys.path.insert(0, HERE)
+    import prepare_asr_model as pam  # noqa: E402
+    pam.windows_zip_host()
+    seed = hashlib.sha256(b"blueberry.test-fixture.prv-r09.asr-model.v1 (public seed, test signing only)").digest()
+    kid = "test-prv-r09-fixture-model"
+    check_fixture_deflate(mp)
+    arch, pk, pf, asr_bytes = fixture_asr_archive(mp, out_dir, base_url)
+    up = os.path.join(out_dir, "upstream")
     mp.MODEL_ISSUE_REVISION = "fixture"   # the fixture copy of make_packages.py carries the same value (below)
     m = mp.model_manifest(pk, pf, arch, {"repository": "https://github.com/hassan-anari/Blueberry", "revision": "fixture"})
     mb = (json.dumps(m, indent=1, ensure_ascii=False) + "\n").encode()

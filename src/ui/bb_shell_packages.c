@@ -399,11 +399,50 @@ static void lifecycle_outcome(bb_shell *sh) {
 }
 
 /* ------------------------------------------------------------------ SET-02 */
+/* the row's actions (Pin, Verify, Roll back, Remove); each control carries its own accessible name */
+static void row_actions(bb_shell *sh, const bb_pkg_service *svc, const bb_pkg_row *r, int installed, int can_pin, int can_verify,
+                        int can_rollback, int can_remove, const char *key) {
+    cui_ctx *ui = sh->ui;
+    char nm[256];
+    if (cui_button(ui, bb_t(sh, "pkg.pin"), .variant = CUI_BUTTON_OUTLINE, .size = CUI_SIZE_SM, .disabled = !can_pin,
+                   .tooltip = bb_t(sh, svc->quarantined ? "pkg.pin_quarantined" : !svc->project_id ? "pkg.pin_no_workspace"
+                                            : !installed ? "pkg.pin_not_installed" : "pkg.pin_tip"))) {
+        bbf_error e;
+        int rc = svc->pin(svc->pm, svc->project_id, r->id, r->version, &e);
+        snprintf(sh->pkg_note, sizeof sh->pkg_note, "%.150s", bb_t(sh, rc == BBF_OK ? "pkg.pinned" : "pkg.pin_refused"));
+        sh->pkg_pin_calls++;
+        g_pins.dirty = 1;
+    }
+    snprintf(nm, sizeof nm, "%.60s: %.95s %.47s", bb_t(sh, "pkg.pin"), r->id, r->version);
+    bb_a11y(sh, 0, CUI_A11Y_BUTTON, nm, "", can_pin ? 0u : CUI_A11Y_DISABLED);
+    if (svc->verify) {
+        if (cui_button(ui, bb_t(sh, "pkg.verify"), .variant = CUI_BUTTON_GHOST, .size = CUI_SIZE_SM, .disabled = !can_verify,
+                       .tooltip = bb_t(sh, r->active ? "pkg.verify_tip" : "pkg.verify_inactive")))
+            lifecycle_start(sh, OP_VERIFY, r->id, r->version, "pkg.verifying");
+        snprintf(nm, sizeof nm, "%.60s: %.95s %.47s", bb_t(sh, "pkg.verify"), r->id, r->version);
+        bb_a11y(sh, 0, CUI_A11Y_BUTTON, nm, "", can_verify ? 0u : CUI_A11Y_DISABLED);
+    }
+    if (svc->rollback && r->versions > 1 && r->active) {
+        if (cui_button(ui, bb_t(sh, "pkg.rollback"), .variant = CUI_BUTTON_GHOST, .size = CUI_SIZE_SM, .disabled = !can_rollback,
+                       .tooltip = bb_t(sh, r->loaded ? "pkg.in_use_tip" : "pkg.rollback_tip")))
+            lifecycle_start(sh, OP_ROLLBACK, r->id, r->version, "pkg.rolling_back");
+        snprintf(nm, sizeof nm, "%.60s: %.95s %.47s", bb_t(sh, "pkg.rollback"), r->id, r->version);
+        bb_a11y(sh, 0, CUI_A11Y_BUTTON, nm, "", can_rollback ? 0u : CUI_A11Y_DISABLED);
+    }
+    if (svc->remove) {
+        if (cui_button(ui, bb_t(sh, "pkg.remove"), .variant = CUI_BUTTON_OUTLINE, .size = CUI_SIZE_SM, .disabled = !can_remove,
+                       .tooltip = bb_t(sh, r->loaded ? "pkg.in_use_tip" : "pkg.remove_tip")))
+            snprintf(g_confirm_remove, sizeof g_confirm_remove, "%s", key);   /* removal needs a second, explicit decision */
+        snprintf(nm, sizeof nm, "%.60s: %.95s %.47s", bb_t(sh, "pkg.remove"), r->id, r->version);
+        bb_a11y(sh, 0, CUI_A11Y_BUTTON, nm, "", can_remove ? 0u : CUI_A11Y_DISABLED);
+    }
+}
+
 static void pkg_rows(bb_shell *sh, const bb_pkg_service *svc) {
     cui_ctx *ui = sh->ui;
     bb_op *o = &g_ops[OP_LIST];
     bb_pkg_row rows[48];
-    int n, i, vp = 0, busy = lifecycle_busy();
+    int n, i, vp = 0, busy = lifecycle_busy(), narrow = sh->ui && cui_viewport_size(sh->ui).x < 1280.0f;
     if (o->p.state == BB_PEND_IDLE) op_start(sh, OP_LIST, bb_t(sh, "pkg.reading"), OP_TIMEOUT_LIST, 0);
     if (!bb_pending_surface(sh, &o->p, BB_SKEL_LIST, 4, bb_t(sh, "pkg.reading"))) {
         if (o->p.state == BB_PEND_PENDING) {
@@ -432,7 +471,7 @@ static void pkg_rows(bb_shell *sh, const bb_pkg_service *svc) {
         int can_remove = svc->remove && !busy && !svc->quarantined && strcmp(r->state, "verification_pending") && !r->loaded;
         int can_verify = svc->verify && !busy && r->active;
         int can_rollback = svc->rollback && !busy && r->active && r->versions > 1 && !r->loaded;
-        char ver[120], size[32], nm[256], key[160];
+        char ver[120], size[32], key[160];
         if (i) cui_box(ui, .width = CUI_FILL, .height = CUI_PX(1), .bg = bb_c(sh, BB_ROLE_BORDER)) {}
         snprintf(ver, sizeof ver, "%.47s \xC2\xB7 %.31s", r->version, r->kind[0] ? r->kind : "?");
         mb(r->disk_bytes, size, sizeof size);
@@ -455,43 +494,13 @@ static void pkg_rows(bb_shell *sh, const bb_pkg_service *svc) {
                                                                : !strcmp(r->state, "verification_pending") ? CUI_TONE_WARNING : CUI_TONE_NEUTRAL);
             if (r->active) cui_badge(ui, bb_t(sh, "pkg.badge_active"), .tone = CUI_TONE_INFO);
             if (r->loaded) cui_badge(ui, bb_t(sh, "pkg.badge_loaded"), .tone = CUI_TONE_WARNING);
+            if (!narrow) row_actions(sh, svc, r, installed, can_pin, can_verify, can_rollback, can_remove, key);
         }
-        /* PRV-R02-D01: the row's actions on their own wrapping line (beside the badges they overflowed a 1024 px window) */
-        cui_row(ui, .gap = 8, .wrap = true, .pad_y = 2) {
-            cui_box(ui, .width = CUI_PX(18), .height = CUI_PX(1)) {}   /* aligned under the text, past the icon */
-            if (cui_button(ui, bb_t(sh, "pkg.pin"), .variant = CUI_BUTTON_OUTLINE, .size = CUI_SIZE_SM, .disabled = !can_pin,
-                           .tooltip = bb_t(sh, svc->quarantined ? "pkg.pin_quarantined" : !svc->project_id ? "pkg.pin_no_workspace"
-                                                    : !installed ? "pkg.pin_not_installed" : "pkg.pin_tip"))) {
-                bbf_error e;
-                int rc = svc->pin(svc->pm, svc->project_id, r->id, r->version, &e);
-                snprintf(sh->pkg_note, sizeof sh->pkg_note, "%.150s", bb_t(sh, rc == BBF_OK ? "pkg.pinned" : "pkg.pin_refused"));
-                sh->pkg_pin_calls++;
-                g_pins.dirty = 1;
+        if (narrow)   /* PRV-R02-D01: below 1280 px the actions take their own wrapping line (beside the badges they overflowed) */
+            cui_row(ui, .gap = 8, .wrap = true, .pad_y = 2) {
+                cui_box(ui, .width = CUI_PX(18), .height = CUI_PX(1)) {}   /* aligned under the text, past the icon */
+                row_actions(sh, svc, r, installed, can_pin, can_verify, can_rollback, can_remove, key);
             }
-            snprintf(nm, sizeof nm, "%.60s: %.95s %.47s", bb_t(sh, "pkg.pin"), r->id, r->version);
-            bb_a11y(sh, 0, CUI_A11Y_BUTTON, nm, "", can_pin ? 0u : CUI_A11Y_DISABLED);
-            if (svc->verify) {
-                if (cui_button(ui, bb_t(sh, "pkg.verify"), .variant = CUI_BUTTON_GHOST, .size = CUI_SIZE_SM, .disabled = !can_verify,
-                               .tooltip = bb_t(sh, r->active ? "pkg.verify_tip" : "pkg.verify_inactive")))
-                    lifecycle_start(sh, OP_VERIFY, r->id, r->version, "pkg.verifying");
-                snprintf(nm, sizeof nm, "%.60s: %.95s %.47s", bb_t(sh, "pkg.verify"), r->id, r->version);
-                bb_a11y(sh, 0, CUI_A11Y_BUTTON, nm, "", can_verify ? 0u : CUI_A11Y_DISABLED);
-            }
-            if (svc->rollback && r->versions > 1 && r->active) {
-                if (cui_button(ui, bb_t(sh, "pkg.rollback"), .variant = CUI_BUTTON_GHOST, .size = CUI_SIZE_SM, .disabled = !can_rollback,
-                               .tooltip = bb_t(sh, r->loaded ? "pkg.in_use_tip" : "pkg.rollback_tip")))
-                    lifecycle_start(sh, OP_ROLLBACK, r->id, r->version, "pkg.rolling_back");
-                snprintf(nm, sizeof nm, "%.60s: %.95s %.47s", bb_t(sh, "pkg.rollback"), r->id, r->version);
-                bb_a11y(sh, 0, CUI_A11Y_BUTTON, nm, "", can_rollback ? 0u : CUI_A11Y_DISABLED);
-            }
-            if (svc->remove) {
-                if (cui_button(ui, bb_t(sh, "pkg.remove"), .variant = CUI_BUTTON_OUTLINE, .size = CUI_SIZE_SM, .disabled = !can_remove,
-                               .tooltip = bb_t(sh, r->loaded ? "pkg.in_use_tip" : "pkg.remove_tip")))
-                    snprintf(g_confirm_remove, sizeof g_confirm_remove, "%s", key);   /* removal needs a second, explicit decision */
-                snprintf(nm, sizeof nm, "%.60s: %.95s %.47s", bb_t(sh, "pkg.remove"), r->id, r->version);
-                bb_a11y(sh, 0, CUI_A11Y_BUTTON, nm, "", can_remove ? 0u : CUI_A11Y_DISABLED);
-            }
-        }
         if (!strcmp(g_confirm_remove, key)) {
             cui_push_id_int(ui, 7000);   /* own id scope: the confirmation's "Remove" is not the row's "Remove" */
             cui_row(ui, .width = CUI_FILL, .gap = 8, .pad_y = 4, .align = CUI_ALIGN_CENTER) {

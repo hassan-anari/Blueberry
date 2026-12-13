@@ -86,6 +86,7 @@ target_link_libraries(bbf_json_internal INTERFACE bbf_api)
 add_subdirectory(src/ui)         # B-UI      -> bb_ui
 add_subdirectory(src/storage)    # C-STORAGE -> bb_storage
 add_subdirectory(src/packages)   # D-PACKAGES-> bb_packages
+add_subdirectory(src/prep)       # PRV-R09   -> bb_prep (model preparation over the package manager)
 # PH06-SS-I01: isolated Subtitle Studio engineering configuration (default OFF: the shared baseline is unchanged)
 option(BB_ENG_SUBTITLE_STUDIO "Subtitle Studio engineering build: TEST trust for the canonical bb.subtitle 1.1.0 kit (never a release)" OFF)
 # PH05-DS-I01: isolated Director Studio engineering configuration (default OFF: the shared baseline is unchanged)

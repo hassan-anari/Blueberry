@@ -1,0 +1,23 @@
+# PRV-R09 model preparation service (Issue #136 PRV-002). Owner: PRV-R09.
+#   bb_prep          production library: compiled-in recipes and sources only (test seams refused at open)
+#   bb_prep_testseam TEST-ONLY library (BBF_PREP_TEST_SEAMS=1): fixture recipes/sources + host interpreter; tests only
+# Uses only public bbf_* APIs (package manager import, bbf_net transport, safe zip extraction); no second package manager.
+if(NOT TARGET bb_dep_cjson OR NOT TARGET bb_dep_miniz OR NOT BB_PACKAGES_REAL)
+  set(BB_PREP_REAL OFF PARENT_SCOPE)
+  return()
+endif()
+set(BB_PREP_SOURCES prep.c prep_proc.c prep_embedded.c)
+function(bb_prep_library name)
+  add_library(${name} STATIC ${BB_PREP_SOURCES})
+  target_link_libraries(${name} PUBLIC bbf_core bbf_platform PRIVATE bb_dep_cjson bb_dep_miniz)
+  target_include_directories(${name} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+  bb_target_defaults(${name})
+endfunction()
+bb_prep_library(bb_prep)
+target_link_libraries(bb_prep PUBLIC bb_packages)
+if(BB_BUILD_TESTS)
+  bb_prep_library(bb_prep_testseam)
+  target_compile_definitions(bb_prep_testseam PRIVATE BBF_PREP_TEST_SEAMS=1)
+  target_link_libraries(bb_prep_testseam PUBLIC bb_packages_testtrust)
+endif()
+set(BB_PREP_REAL ON PARENT_SCOPE)

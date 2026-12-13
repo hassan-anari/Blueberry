@@ -552,6 +552,36 @@ int main(int argc, char **argv) {
     {   char bad[1200]; snprintf(bad, sizeof bad, "%s/samples/not_a_transcript.json", KIT);
         bb_ss_import_file(bad); settle(60);
         STEP("U022.import_refuses_non_transcript_nothing_stored", d->import_status == BBF_E_FORMAT && d->nproj == 0 && found("ss.import_failed"), "import %d projects %d", d->import_status, d->nproj); }
+    /* ---- PRV-R04 (PRV-022): differentiated refusals, before any engine or storage work; nothing stored, no Media/ASR */
+    {   char p[1300]; long long f0[5], f1[5]; int rc;
+        footprint(ws, f0);
+        snprintf(p, sizeof p, "%s/samples/does_not_exist_prv022.srt", KIT);
+        rc = bb_ss_import_file(p); settle(30);
+        STEP("U022f.prv022_missing_path_file_missing", rc == BBF_E_NOT_FOUND && d->import_status == BBF_E_NOT_FOUND && !strcmp(d->import_reason_key, "ss.reason.file_missing"),
+             "rc %s status %s reason %s", bbf_status_name(rc), bbf_status_name(d->import_status), d->import_reason_key);
+        tk_frames(g_sh, 3);
+        STEP("U022g.prv022_reason_shown_not_pinned_package", found("ss.import_failed") && found("ss.reason.file_missing") && !found("ss.st.not_found"), "%s", bb_t(g_sh, "ss.reason.file_missing"));
+        snprintf(p, sizeof p, "%s/samples/clip.MP4", KIT);
+        rc = bb_ss_import_file(p); settle(30);
+        STEP("U022h.prv022_media_file_routed_to_import_video", rc == BBF_E_UNSUPPORTED && !strcmp(d->import_reason_key, "ss.reason.file_is_media"), "rc %s reason %s", bbf_status_name(rc), d->import_reason_key);
+        rc = bb_ss_import_file("   "); settle(30);
+        STEP("U022i.prv022_empty_path", rc == BBF_E_ARG && !strcmp(d->import_reason_key, "ss.reason.path_empty"), "rc %s reason %s", bbf_status_name(rc), d->import_reason_key);
+        footprint(ws, f1);
+        STEP("U022j.prv022_refusals_write_nothing", same_footprint(f0, f1) && d->nproj == 0, "footprint %d projects %d", same_footprint(f0, f1), d->nproj);
+        STEP("U022l.prv022_sample_shipped_with_kit", bb_ss_sample_available() == 1, "sample %d", bb_ss_sample_available());
+    }
+    /* ---- PRV-R04 (PRV-006): SUB-01 Import video states the real reason: no Media workflow in this build, or (combined
+     * build, no Media packages installed in this fixture) Media not installed/verified; never a fixed label */
+    tk_frames(g_sh, 3);
+    {   const cui_a11y_tree *t = cui_a11y_tree_get(tk_ui(g_sh)); int i, shown = 0;
+#ifdef BB_ENG_MEDIA_WORKFLOW
+        const char *want = bb_t(g_sh, "ss.media_not_ready");
+#else
+        const char *want = bb_t(g_sh, "ss.media_not_in_build");
+#endif
+        for (i = 0; t && i < t->count; i++)
+            if (t->nodes[i].name && !strcmp(t->nodes[i].name, bb_t(g_sh, "ss.import_video")) && t->nodes[i].value && !strcmp(t->nodes[i].value, want)) shown = 1;
+        STEP("U022m.prv006_import_video_state_is_the_real_reason", shown, "want %s", want); }
     /* ---- QF-1/QF-3: a storage failure at every write of an import (registration, source transcript, project) rolls the
      * whole import back; the Studio reads the rollback back and nothing is left (entities, revisions, assets, outbox) */
     {   static const struct { const char *id, *trig; } F[] = {
@@ -968,7 +998,8 @@ int main(int argc, char **argv) {
             bb_ss_import_file(imp); settle(120);
             STEP("U093.import_of_exported_srt_new_project", d->state == BB_SS_READY && d->import_status == BBF_OK && d->import_cues == nc && strcmp(d->doc_id, proj1) && d->ncues >= 1,
                  "import %d cues %d/%d project %s state %d ncues %d compose %d err %s", d->import_status, d->import_cues, nc, d->doc_id, d->state, d->ncues, d->compose_status, d->err); }
-        snprintf(imp, sizeof imp, "%s/samples/markup_l1.srt", KIT);
+        /* PRV-R04 (PRV-022): pasted exactly as Explorer's "Copy as path" gives it (quotes, surrounding whitespace) */
+        snprintf(imp, sizeof imp, "  \"%s/samples/markup_l1.srt\"\r\n", KIT);
         bb_ss_import_file(imp); settle(120);
         {   int i, tags = 0; for (i = 0; i < d->nwords; i++) if (strchr(d->w[i].text, '<')) tags++;
             STEP("U094.srt_import_drops_markup_l1_disclosed_in_editor", d->import_status == BBF_OK && d->nwords > 0 && tags == 0 && (go(1), tk_frames(g_sh, 4), found("ss.l1.title")),

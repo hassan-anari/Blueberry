@@ -102,6 +102,28 @@ static void m01(void) {
     CHECK_EQ_INT(d[BB_MA_DEP_ASR].state, BB_MA_DEP_OK);
     CHECK(strcmp(bb_ma_dep_state_key(BB_MA_DEP_MISSING), bb_ma_dep_state_key(BB_MA_DEP_UNVERIFIED)) &&
           strcmp(bb_ma_dep_state_key(BB_MA_DEP_UNVERIFIED), bb_ma_dep_state_key(BB_MA_DEP_INCOMPATIBLE)));
+    /* PRV-R04 (PRV-005/006): import / preview need runtime + media only; ASR decides transcription only */
+    snprintf(l, sizeof l, "{\"packages\":[");
+    row(l, sizeof l, rt->package_id, rt->version, rt->manifest_sha256, "installed", 1);
+    row(l, sizeof l, md->package_id, md->version, md->manifest_sha256, "installed", 1);
+    strcat(l, "]}");
+    CHECK_EQ_INT(bb_ma_deps_eval(l, d), 1);
+    CHECK_EQ_INT(d[BB_MA_DEP_ASR].state, BB_MA_DEP_MISSING);
+    CHECK_EQ_INT(bb_ma_deps_bad_for(d, BB_MA_NEED_IMPORT), 0);          /* ASR absent: import is allowed */
+    CHECK_EQ_INT(bb_ma_deps_bad_for(d, BB_MA_NEED_TRANSCRIBE), 1);      /* ... transcription is not */
+    /* media unverified: import refused whatever ASR is */
+    snprintf(l, sizeof l, "{\"packages\":[");
+    row(l, sizeof l, rt->package_id, rt->version, rt->manifest_sha256, "installed", 1);
+    row(l, sizeof l, md->package_id, md->version, md->manifest_sha256, "verification_pending", 1);
+    row(l, sizeof l, as->package_id, as->version, as->manifest_sha256, "installed", 1);
+    strcat(l, "]}");
+    bb_ma_deps_eval(l, d);
+    CHECK_EQ_INT(bb_ma_deps_bad_for(d, BB_MA_NEED_IMPORT), 1);
+    CHECK_EQ_INT(bb_ma_deps_bad_for(d, BB_MA_NEED_TRANSCRIBE), 1);
+    /* no package manager: nothing is claimed, both refused */
+    bb_ma_deps_eval(NULL, d);
+    CHECK_EQ_INT(bb_ma_deps_bad_for(d, BB_MA_NEED_IMPORT), 2);
+    CHECK_EQ_INT(bb_ma_deps_bad_for(NULL, BB_MA_NEED_IMPORT), BB_MA_DEP_COUNT);
 }
 
 static void m02(void) {

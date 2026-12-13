@@ -89,6 +89,12 @@ int bb_ma_deps_check(struct bbf_pkgmgr *pm, int deep, bb_ma_dep out[BB_MA_DEP_CO
     }
     return bad;
 }
+int bb_ma_deps_bad_for(const bb_ma_dep d[BB_MA_DEP_COUNT], unsigned mask) {
+    int i, bad = 0;
+    if (!d) return BB_MA_DEP_COUNT;
+    for (i = 0; i < BB_MA_DEP_COUNT; i++) if ((mask & (1u << i)) && d[i].state != BB_MA_DEP_OK) bad++;
+    return bad;
+}
 const char *bb_ma_dep_state_key(int s) {
     switch (s) {
     case BB_MA_DEP_OK: return "ma.dep.ok";

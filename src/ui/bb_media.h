@@ -54,6 +54,13 @@ int bb_ma_deps_eval(const char *pkg_list_json, bb_ma_dep out[BB_MA_DEP_COUNT]);
 /* list + (deep) bbf_pkg_verify of each pinned package; thread: the pm's owner (UI thread or a ui job). */
 int bb_ma_deps_check(struct bbf_pkgmgr *pm, int deep, bb_ma_dep out[BB_MA_DEP_COUNT]);
 const char *bb_ma_dep_state_key(int state);           /* i18n key */
+/* PRV-R04 (PRV-005/006): what each operation needs. Import, inspection (probe) and preview need the exact verified
+ * runtime + Media engine only; transcription additionally needs module.asr (and a verified model, checked at submit).
+ * A missing ASR never blocks importing or previewing a file. */
+#define BB_MA_NEED_IMPORT ((1u << BB_MA_DEP_RUNTIME) | (1u << BB_MA_DEP_MEDIA))
+#define BB_MA_NEED_TRANSCRIBE ((1u << BB_MA_DEP_RUNTIME) | (1u << BB_MA_DEP_MEDIA) | (1u << BB_MA_DEP_ASR))
+/* pure: the number of rows named in mask (BB_MA_NEED_*) that are not BB_MA_DEP_OK */
+int bb_ma_deps_bad_for(const bb_ma_dep d[BB_MA_DEP_COUNT], unsigned mask);
 
 /* ------------------------------------------------------------------ models (MA-04) */
 typedef struct bb_ma_model {

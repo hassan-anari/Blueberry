@@ -1,31 +1,36 @@
-# PRV-R02 — Functional Package Management UI and Registry Refresh — HANDOFF
+# PRV-R02 — Package Management UI and Registry Refresh — HANDOFF
 
-Task: PRV-R02 (issue #136, owner scope comment 7674142840). Owns PRV-004, PRV-008 and the central package-management
-UI portion of PRV-002. Branch `remediation/prv-r02-package-manager`, base `phase03/integration`
-`90a37f5862730ea2a3fff028adbe0015b795c1c4` (frozen INT06 baseline). Draft PR to `phase03/integration`. Not promoted.
+Branch `remediation/prv-r02-package-manager`, base `90a37f5862730ea2a3fff028adbe0015b795c1c4` (`phase03/integration`),
+Draft PR #138. Owns PRV-004, PRV-008 and the central package-management UI portion of PRV-002 (Issue #136, owner scope
+7674142840, public-distribution delta 7674350545). Not promoted; not READY.
 
-## Status
-- Checkpoint 0 (this commit): plan and source analysis only. UNVERIFIED, no code change. [skip ci]
+## Status (checkpoint 3, `5b6dfb282c6b52f24a1fee6e22fea88599cf8dba`)
 
-## Source analysis (baseline 90a37f58)
-- `src/ui/bb_shell_packages.c`: `OP_IMPORT` exists in `op_fn` (calls `bb_pkg_service.import_dir`) but nothing starts it;
-  `bb_view_packages` renders installed rows + pin section only (PRV-004 confirmed).
-- `bbf_pkg_import(pm, dir, id, version, ...)` needs an exact id + canonical version and `<id>-<ver>.manifest.json` (+ `.sig`
-  and the archive) in `dir`; there is no folder scan, no dependency ordering and no trust bootstrap in the central UI.
-- PRV-008 root cause candidates (confirmed by reading): (1) `OP_LIST` is re-read only on `bb_services_generation()`
-  changes (handle / workspace replacement); no registry mutation bumps it. (2) Director (`bb_director.c install_kit`) and
-  Subtitle (`bb_subtitle.c install_kit`) kit installs call `bbf_pkg_import` directly on their own jobs and never tell the
-  central list. (3) Even `OP_INSTALL` (OV-05) completion does not invalidate `OP_LIST`. (4) A list job in flight while a
-  mutation completes publishes a pre-mutation snapshot that is then cached until restart.
+| Finding | Disposition | Evidence (local Linux; Windows NOT RUN) |
+|---|---|---|
+| PRV-004 no import UI | fixed in source, Windows unverified | `test_ui_pkg_import` (accessible-control driven, real pm, real signed fixture packages): TEST-trust config 110/0, default production-trust config 56/0; `test_pkg_import_plan` 80/0 |
+| PRV-008 stale list after kit install | root cause reproduced + fixed in source | probe section "external kit install": `bbf_pkg_import` on a module path (what Director/Subtitle kits do) leaves the finished list snapshot stale (1 row); `bb_pkg_notify_changed("director-kit")` re-reads it (2 rows). Kits now notify on completion |
+| PRV-002 central lifecycle UI | partial | installed/active/in-use badges, deps, Verify, rollback, Remove (confirm, registry refusal reason); Available from the shared cached catalogue -> OV-05. Catalogue fetch/publication = R03 |
 
-## Plan
-A. Local import: native folder picker (CUI_FILE_FOLDER) + path field in empty and populated states; scan for signed
-   manifests (`<id>-<ver>.manifest.json` + `.sig` + archive), validate identity, plan dependency order (topological;
-   installed deps reused; missing deps refused with the name), import sequentially through the existing verified
-   `bbf_pkg_import` on one Job Center job; truthful per-item progress, cancel between/within items, failure detail, retry.
-B. Lifecycle on installed rows: verify, remove (dependents refusal shown), rollback/activation where the registry has a
-   previous version; installed / active / in-use kept distinct.
-C. Narrow registry-change notification (`bb_pkg_notify_changed` / `bb_pkg_registry_revision`) called after every UI
-   mutation path (central import/install/remove/verify, Director kit, Subtitle kit, Semantic optional install/remove);
-   `bb_ops_poll` re-reads the list once per revision; an in-flight list started before the change is re-read again.
-D. Tests: pure planner unit tests (fixtures), UI-level fixture tests via `bb_services_set`, Windows UIA probe.
+Root cause PRV-008: `bb_ops_poll` invalidated the list only on `bbf_ui_context.generation` change; kit installs
+(`bb_director.c` / `bb_subtitle.c` `install_kit` -> `bbf_pkg_import` on their own job) never changed it, so the DONE
+list stayed until restart. Install is not engine load: the fix only re-reads registry projections.
+
+## Shared interface proposed to R01 / R03 / R04 (src/ui/bb_services.h)
+`void bb_pkg_notify_changed(const char *origin)` after any registry mutation attempt ends (success, failure, cancel);
+`uint64_t bb_pkg_registry_revision(void)` lock-free counter consumers compare once per frame; re-read only on change.
+Not yet acknowledged by R01/R03/R04.
+
+## Files
+- `src/ui/bb_pkg_import.{h,c}` planner (pre-flight only; trusts nothing; pinned engineering keys table).
+- `src/ui/bb_shell_packages.c` import panel, lifecycle, available panel, revision handling.
+- `src/ui/bb_services.{h,c}` lifecycle service members, catalogue rows, notification counter; stub in `bb_shell_stub.c`.
+- `src/ui/bb_director.c`, `bb_subtitle.c`, `bb_semantic_opt.c` notify + re-resolve on revision change.
+- `assets/i18n/{en,fa}.json` 67 keys each. Tests: `tests/ui/test_pkg_import_plan.c`, `tests/ui/test_ui_pkg_import.c`.
+
+## Not done / next
+1. Windows CI build + run (Win32 folder/file dialogs, `_InterlockedIncrement64`) — never compiled on Windows.
+2. Installed-build UIA probe with the six kit packages + Media/FFmpeg/ASR imports (restricted packages; Windows job).
+3. Owner procedure correction (INT06 §2 -> Packages > Add packages from a folder > `<dest>\engineering` > Check > Import).
+4. Coordinate catalogue refresh/fetch with R03 (`catalog_json` reads the cache only), model prep with R09.
+5. Full local `ctest -L ui` under -j8: test_ui_ux03 / test_ui_overlay timed out (300 s) under load; to re-run serially.

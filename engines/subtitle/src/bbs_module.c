@@ -129,7 +129,11 @@ static int e_describe(bbf_module_inst *m, char **out_json) {
     cJSON_AddNumberToObject(p, "table_abi", BBF_INTEROP_ABI);
     cJSON_AddNumberToObject(p, "table_min_size", (double)BBF_ENGINE_V1_MIN_SIZE);
     cJSON *fe = cJSON_AddArrayToObject(p, "features");
+#ifdef BBS_SEMANTIC_MODEL   /* PH06-SEM-ACT03 engineering variant: existing subtitle@1 feature semantic_model (Option A) */
+    static const char *const F[] = {"bidi", "word_highlight", "ass_export", "preview", "cancel", "progress", "semantic_rules", "semantic_model", 0};
+#else
     static const char *const F[] = {"bidi", "word_highlight", "ass_export", "preview", "cancel", "progress", "semantic_rules", 0};
+#endif
     for (int i = 0; F[i]; i++) cJSON_AddItemToArray(fe, cJSON_CreateString(F[i]));
     cJSON *ops = cJSON_AddArrayToObject(p, "operations");
     for (size_t i = 0; i < sizeof k_ops / sizeof k_ops[0]; i++) cJSON_AddItemToArray(ops, cJSON_CreateString(k_ops[i]));
@@ -138,12 +142,18 @@ static int e_describe(bbf_module_inst *m, char **out_json) {
     cJSON *op = cJSON_AddArrayToObject(r, "optional_packages"), *x;
     x = cJSON_CreateObject(); cJSON_AddStringToObject(x, "package_id", BBS_FONT_PACKAGE); cJSON_AddStringToObject(x, "purpose", "assets"); cJSON_AddItemToArray(op, x);
     x = cJSON_CreateObject(); cJSON_AddStringToObject(x, "package_id", BBS_TEMPLATE_PACK); cJSON_AddStringToObject(x, "purpose", "templates"); cJSON_AddItemToArray(op, x);
+#ifdef BBS_SEMANTIC_MODEL
+    x = cJSON_CreateObject(); cJSON_AddStringToObject(x, "package_id", BBS_SEM_RT_ID); cJSON_AddStringToObject(x, "purpose", "runtime"); cJSON_AddItemToArray(op, x);
+#endif
     cJSON *th = cJSON_AddObjectToObject(r, "threading"); cJSON_AddNumberToObject(th, "max_concurrent_jobs", 4); cJSON_AddBoolToObject(th, "uses_gpu", 0);
     cJSON_AddStringToObject(r, "license", "LicenseRef-Blueberry-pending");
     /* 1.5.0 (CR-002): package kinds this module leases through the host asset services (engine_manifest.json) */
     cJSON *cs = cJSON_AddArrayToObject(r, "consumes");
     cJSON_AddItemToArray(cs, cJSON_CreateString("font")); cJSON_AddItemToArray(cs, cJSON_CreateString("template-pack"));
     cJSON_AddItemToArray(cs, cJSON_CreateString("subtitle-template"));
+#ifdef BBS_SEMANTIC_MODEL
+    cJSON_AddItemToArray(cs, cJSON_CreateString("semantic-model"));
+#endif
     bbs_buf b = {0};
     int rc = bbs_json_write(&b, r, 0);
     cJSON_Delete(r);
@@ -283,6 +293,9 @@ static int m_active_work(bbf_module_inst *m) { (void)m; return BBS_ALOAD(&g_bbs.
 static void m_destroy(bbf_module_inst *m) {
     if (!m) return;
     if (m_active_work(m)) { bbs_log(3, "destroy() with active work %d: refused, instance kept", m_active_work(m)); return; }
+#ifdef BBS_SEMANTIC_MODEL
+    bbs_semantic_model_shutdown();   /* PH06-SEM-ACT03 FP32 variant only: the retained FP32 session ends with the instance */
+#endif
     if (BBS_ALOAD(&g_inst) == m) BBS_ASTORE(&g_inst, (bbf_module_inst *)NULL);
     free(m);
 }

@@ -154,6 +154,9 @@ static cui_id job_row(bb_shell *sh, const bbf_job_info *j, int ordinal) {
         icon = "circle-x"; snprintf(line, sizeof line, "%s", bb_t(sh, "jobs.cancelled"));
     } else {
         icon = "circle-x"; role = BB_ROLE_ERROR;
+        /* BB-CORE-RA01: a resource refusal (shared admission) says why in words, not as a status code */
+        if (!strncmp(j->stage, "adm.", 4)) snprintf(line, sizeof line, "%s. %s", bb_t(sh, "jobs.failed"), bb_t(sh, j->stage));
+        else
 #ifdef BB_ENG_MEDIA_WORKFLOW
         /* PH06-MA-I04 B: the engineering status code is not the primary text of a Media row; it moves to a Details line */
         if (!strncmp(j->title, "ma.job.", 7)) {

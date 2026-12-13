@@ -14,6 +14,7 @@
 #include "bb_subtitle.h"
 #include "bb_present.h"                    /* BB-UX02 shared presentation (PR #109): paths, durations, names */
 #include "bb_ui_kit.h"                     /* BB-UX02 shared UI kit: Details, template tiles, inspector sections */
+#include "bb_semantic_opt.h"               /* PH06-SEM-ACT01: optional Semantic FP32 module (same card, no module manager) */
 #include <math.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -251,13 +252,13 @@ static void packages_panel(bb_shell *sh, const bb_ss *d) {
         bb_details_end(sh);
     }
     card_end(sh);
+}
+/* PH06-SEM-ACT01: the optional module card, below the import card so that neither the packages nor the import card
+ * move; its controls stay collapsed until the user opens them (bb_semopt_card) */
+static void optional_panel(bb_shell *sh) {
     card_begin(sh, "ss-optional", 16);
     section_title(sh, bb_t(sh, "ss.optional"));
-    cui_row(sh->ui, .gap = 8, .width = CUI_FILL, .align = CUI_ALIGN_CENTER) {
-        cui_icon(sh->ui, CUI_ICON_SPARKLES, 15, bb_c(sh, BB_ROLE_TEXT_MUTED));
-        cui_text(sh->ui, bb_t(sh, "ss.model_title"), .size = 13, .color = bb_c(sh, BB_ROLE_TEXT), .width = CUI_FILL);
-        cui_badge(sh->ui, bb_t(sh, "ss.not_available"), .tone = CUI_TONE_NEUTRAL);
-    }
+    bb_semopt_card(sh);
     card_end(sh);
 }
 static void import_panel(bb_shell *sh, const bb_ss *d) {
@@ -356,6 +357,7 @@ static void projects_tab(bb_shell *sh, const bb_ss *d) {
         cui_column(sh->ui, .gap = 12, .width = stack ? CUI_FILL : CUI_PX(340)) {
             packages_panel(sh, d);
             import_panel(sh, d);
+            optional_panel(sh);
         }
     }
 }
@@ -758,9 +760,15 @@ static void inspector(bb_shell *sh, const bb_ss *d, float h) {
                 else small(sh, bb_t(sh, !t ? "ss.active_no_template" : t->active_shared ? "ss.active_shared" : t->has_active ? "ss.active_fixed" : "ss.active_none"));
             }
             LROW(sh, bb_t(sh, "ss.emphasis_by")) {
-                const char *items[2]; int seg = d->provider_rules ? 0 : 1, before = seg;
-                items[0] = bb_t(sh, "ss.provider_rules_manual"); items[1] = bb_t(sh, "ss.provider_off");
-                if (cui_select(sh->ui, "ss-provider", items, 2, &seg, .width = CUI_FILL) && seg != before) bb_ss_set_provider_rules(seg == 0);
+                /* PH06-SEM-ACT01: the FP32 model is offered only when installed AND opted in (or already chosen in the
+                 * document); choosing it is an explicit request that is never routed to Rules */
+                const char *items[3]; int n = (bb_semopt_fp32_selectable() || d->provider_model) ? 3 : 2;
+                int seg = d->provider_model ? 2 : d->provider_rules ? 0 : 1, before = seg;
+                items[0] = bb_t(sh, "ss.provider_rules_manual"); items[1] = bb_t(sh, "ss.provider_off"); items[2] = bb_t(sh, "sem.provider_fp32");
+                if (cui_select(sh->ui, "ss-provider", items, n, &seg, .width = CUI_FILL) && seg != before) {
+                    bb_ss_set_provider(seg == 2 ? "model" : seg == 0 ? "rules" : "off");
+                    if (seg == 2) bb_semopt_request_fp32(sh);
+                }
                 bb_a11y(sh, 0, CUI_A11Y_COMBOBOX, bb_t(sh, "ss.emphasis_by"), items[seg], CUI_A11Y_FOCUSABLE);
             }
             {   const char *items[5]; int k, sel = g_sv.emph_sel;

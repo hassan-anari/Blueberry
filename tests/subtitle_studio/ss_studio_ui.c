@@ -21,6 +21,7 @@
 #include "bb_subtitle.h"
 #include "bb_ss_tref.h"
 #include "bb_services.h"
+#include "bb_semantic_opt.h"        /* PH06-SEM-ACT01: optional Semantic FP32 module card */
 #include "bbf_check.h"
 #include "bbf/bbf_platform.h"
 #include "bbf/bbf_host.h"
@@ -55,6 +56,7 @@ static FILE *g_log;
 static bb_shell *g_sh;
 static bb_ui_state g_st;
 static bbf_pkgmgr *g_pm;
+static int sem_rt_active(void) { char v[64], d[1024]; return bbf_pkg_active(g_pm, "runtime.semantic-ort", v, sizeof v, d, sizeof d) == 1; }   /* PH06-SEM-ACT01 */
 /* SS-INT-1 discriminating control: another thread owns the package manager (as a preview render or catalog read does
  * while it takes its template-pack lease). Package-private owner calls, test fixture only (as bb_stg_policy.h above). */
 int pkg_owner_enter_wait(bbf_pkgmgr *pm, bbf_error *err);
@@ -508,6 +510,7 @@ int main(int argc, char **argv) {
     g_sh = bb_shell_create_headless(&g_st, 1600, 1000, 1.0f, &e);
     STEP("U002.shipped_shell_headless", g_sh != NULL, "%s", e.message);
     if (!g_sh) return CHECK_DONE("ss_studio_ui");
+    STEP("U003.semantic_fp32_nothing_created_at_launch", !bb_semopt_created(), "PH06-SEM-ACT01: no controller, no metadata query at launch");
     cui_a11y_enable(tk_ui(g_sh), true);
     bb_services_bind(&ctx);
     d = bb_ss_get();
@@ -571,6 +574,17 @@ int main(int argc, char **argv) {
         tk_frames(g_sh, 3);
         STEP("U022e.failed_import_reason_shown_localized", found("ss.import_failed") && found(d->import_reason_key), "%s", d->import_reason_key);
         snap("SS03b_import-rolled-back_en-dark_1600x1000"); }
+    /* ---- PH06-SEM-ACT02 (B1): the Optional card's state row is its own accessibility node and never renames one of
+     * the Import card's controls. Run 49035165554: the row was annotated with id 0 (cui last_id = the "Import sample transcript"
+     * button, the last control with an id before the card), so that button became a TEXT node named after the model
+     * (SS_DEBUG run 49037203020) and U023 found no "Import sample transcript". Both nodes are located, they must be
+     * different nodes and the model row a single line; their rects are logged (SS_DEBUG dumps the whole tree). */
+    {   const cui_a11y_tree *t = cui_a11y_tree_get(tk_ui(g_sh)); int i, mi = -1, ii = tk_find(g_sh, bb_t(g_sh, "ss.import_sample"), NULL);
+        for (i = 0; t && i < t->count; i++) if (t->nodes[i].name && !strcmp(t->nodes[i].name, bb_t(g_sh, "ss.model_title"))) { mi = i; break; }
+        if (getenv("SS_DEBUG")) dump_tree("U022f");
+        if (mi >= 0) logf_("INFO U022f model row node %d rect %.0f,%.0f %.0fx%.0f; import sample node %d\n", mi, t->nodes[mi].rect.x, t->nodes[mi].rect.y, t->nodes[mi].rect.w, t->nodes[mi].rect.h, ii);
+        STEP("U022f.optional_state_row_own_node_import_controls_reachable", mi >= 0 && ii >= 0 && ii != mi && t->nodes[mi].rect.h < 60,
+             "model row node %d h %.0f, import sample node %d", mi, mi >= 0 ? t->nodes[mi].rect.h : -1.0f, ii); }
     /* ---- SS-01 import a real transcript.v1 fixture (mixed Persian / Latin) through the page's own action */
     STEP("U023.import_sample_clicked", click("ss.import_sample"), "");
     settle(120);
@@ -603,8 +617,15 @@ int main(int argc, char **argv) {
         p0 = d->previews; bb_ss_refresh_catalog(); settle(60);
         {   int ok2 = 0; for (k = 0; k < d->ntpl; k++) ok2 += bb_ss_tpl_preview_status(k) == BBF_OK && bb_ss_tpl_preview(k);
             STEP("U029b.template_sample_frames_cached_by_identity", ok2 == ok && !bb_ss_pending(), "%d of %d previews %u->%u", ok2, ok, p0, d->previews); } }
-    STEP("U028.mixed_direction_rtl_transcript_in_ltr_ui", !bb_rtl(g_sh) && d->rtl && d->cue[0].rtl, "ui rtl %d transcript rtl %d", bb_rtl(g_sh), d->rtl);
+    STEP("U028.mixed_direction_rtl_transcript_in_ltr_ui", !bb_rtl(g_sh) && d->rtl && d->ncues > 0 && d->cue[0].rtl, "ui rtl %d transcript rtl %d", bb_rtl(g_sh), d->rtl);
 
+    /* PH06-SEM-ACT02 (B1): every case below edits the project imported by U023/U024. Without it (run 49035165554) the
+     * suite read d->w[2] of an empty document and ended in an ASan SEGV that hid the real failure; it now stops with
+     * the failure already recorded (U024 FAIL) and this explicit FAIL, never a pass. */
+    if (d->state != BB_SS_READY || d->nwords < 3 || !d->w || d->ncues < 1 || !d->cue) {
+        STEP("U029z.imported_project_required_by_the_remaining_cases", 0, "state %d words %d cues %d: stopping, nothing below can run", d->state, d->nwords, d->ncues);
+        return CHECK_DONE("ss_studio_ui");
+    }
     /* ---- SS-01 text edit through the word inspector keeps the word id and re-runs Rules */
     {   int i = 2; char wid[16], newt[64]; unsigned c0 = d->composes; cJSON *dc;
         bbf_strlcpy(wid, d->w[i].id, sizeof wid);
@@ -1073,12 +1094,57 @@ int main(int argc, char **argv) {
         bb_ss_open(proj1); settle(120);
         STEP("U117.pinned_version_missing_NOT_FOUND", d->pin_state == BB_PIN_NOT_FOUND && d->preview_status == BBF_E_NOT_FOUND, "pin %d preview %s", d->pin_state, bbf_status_name(d->preview_status));
         STEP("U118.not_found_and_verify_messages_distinct", strcmp(bb_t(g_sh, "ss.tpl.not_installed"), bb_t(g_sh, "ss.tpl.verify")) && strcmp(bb_t(g_sh, "ss.pv.busy"), bb_t(g_sh, "ss.pv.unavailable")), ""); }
-    /* ---- the optional semantic model is not offered */
-    go(1); tk_frames(g_sh, 4);
-    {   const cui_a11y_tree *t = cui_a11y_tree_get(tk_ui(g_sh)); int i, shown = 0;   /* the model row: named, value UNAVAILABLE */
-        for (i = 0; t && i < t->count; i++) if (t->nodes[i].name && !strcmp(t->nodes[i].name, bb_t(g_sh, "ss.model_title")) && t->nodes[i].value && !strcmp(t->nodes[i].value, "UNAVAILABLE")) shown = 1;
-        STEP("U119.semantic_model_shown_unavailable_never_enabled", shown, ""); }
+    /* ---- PH06-SEM-ACT01: the optional Semantic FP32 module (not installed here): truthful state, lazy controller,
+     * no FP32 provider offered, no job, no download; a folder without the pinned packages is refused, nothing installed */
+    {   int created_before = bb_semopt_created();
+        /* ACT02: the Optional card is drawn on the Projects page (SUB-01, beside the Import card), not on the Studio
+         * page; U119 looked for it on SUB-02 (run 49037819508). The Studio page's own model row is checked by U119d. */
+        go(0); tk_frames(g_sh, 4);
+        {   const cui_a11y_tree *t = cui_a11y_tree_get(tk_ui(g_sh)); int i, shown = 0;   /* the model row: named, value = state */
+            for (i = 0; t && i < t->count; i++) if (t->nodes[i].name && !strcmp(t->nodes[i].name, bb_t(g_sh, "ss.model_title")) && t->nodes[i].value && !strcmp(t->nodes[i].value, "NOT_INSTALLED")) shown = 1;
+            STEP("U119.semantic_model_state_not_installed_fp32_not_offered", shown && !bb_semopt_fp32_selectable(), "token %s", bb_semopt_state_token()); }
+        {   bbf_job_info in[40]; int n, i, sem_jobs = 0; memset(in, 0, sizeof in); in[0].abi = 1; in[0].size = sizeof in[0];
+            n = bbf_jobs_list(js, in, 40);
+            for (i = 0; i < n && i < 40; i++) if (!strcmp(in[i].owner, "bb.semantic")) sem_jobs++;
+            STEP("U119b.semantic_controller_lazy_metadata_only_no_job", bb_semopt_created() && sem_jobs == 0 && !sem_rt_active(),
+                 "created before the card %d, after %d, semantic jobs %d", created_before, bb_semopt_created(), sem_jobs); }
+        STEP("U119c.fp32_request_refused_without_opt_in_never_rules", bb_semopt_request_fp32(g_sh) == BBF_E_STATE, "%s", bb_semopt_state_token());
+        go(1); tk_frames(g_sh, 4);   /* existing Studio behaviour kept: the inspector's model row is shown, never enabled */
+        {   const cui_a11y_tree *t = cui_a11y_tree_get(tk_ui(g_sh)); int i, shown = 0;
+            for (i = 0; t && i < t->count; i++) if (t->nodes[i].name && !strcmp(t->nodes[i].name, bb_t(g_sh, "ss.model_title")) && t->nodes[i].value && !strcmp(t->nodes[i].value, "UNAVAILABLE")) shown = 1;
+            STEP("U119d.studio_inspector_model_row_shown_unavailable_never_enabled", shown && !bb_semopt_fp32_selectable(), "token %s", bb_semopt_state_token()); } }
     {   char *b = bb_ss_body_json(); STEP("U120.requests_name_rules_only", b && !strstr(b, "\"model\""), ""); free(b); }
+#if defined(BB_ENG_SUBTITLE_STUDIO)
+    /* ---- PH06-SEM-ACT03 (Option A, the real path in the shipped Studio): an FP32 choice is the Studio's compose with
+     * provider "model", handed to the activation controller: opt-in and installed checks, shared Resource Admission
+     * (BB-CORE-RA02, reserve before any heavy step), lazy bb.subtitle, ONE admitted job, then the host's signed-feature
+     * gate. With the accepted bb.subtitle 1.1.0 (no semantic_model) the gate refuses truthfully: no Rules result, the
+     * previous document stays. Package presence is simulated with the kit's own installed packages as the pins (TEST-
+     * trust seam); the real FP32 variant's path is proven by sem_act_probe optiona. */
+    {   static const bbsem_install_pins KITPINS = { "font.base", "1.0.0", "", "bb.tpl.core", "1.0.0", "", "", "" };
+        const bb_ss *d = bb_ss_get(); unsigned seq0 = d->doc_seq, c0 = d->composes; int rs0 = 0, rs1 = 0, sb1 = 0, rl1 = 0, li1 = 0, ok;
+        bb_semopt__ra_stats(&rs0, NULL, NULL, NULL);
+        bb_ss_set_provider("model"); settle(30);
+        STEP("U121.fp32_compose_not_opted_in_refused_before_admission_no_rules_result", d->composes > c0 && d->compose_status == BBF_E_STATE && d->doc_seq == seq0 &&
+             bb_semopt__ra_stats(&rs1, NULL, NULL, NULL) == BBF_OK && rs1 == rs0, "compose %s (%s), doc seq %u->%u, reserves %d->%d",
+             bbf_status_name(d->compose_status), d->compose_msg, seq0, d->doc_seq, rs0, rs1);
+        bb_semopt__test_pins(&KITPINS); bb_semopt__test_memory_settings(1);   /* this headless shell has no settings store */
+        {   int orc = bb_semopt__test_opt_in(1); if (orc != BBF_OK) logf_("INFO U122 opt-in write: %s\n", bbf_status_name(orc)); }
+        c0 = d->composes; seq0 = d->doc_seq;
+        { int rq = bb_semopt_request_fp32(g_sh); ok = rq == BBF_OK; if (!ok) logf_("INFO U122 request: %s (opted %d)\n", bbf_status_name(rq), bb_semopt_fp32_selectable()); }
+        settle(60); tk_frames(g_sh, 4);
+        bb_semopt__ra_stats(&rs1, &sb1, &rl1, &li1);
+        STEP("U122.fp32_request_admitted_job_then_signed_feature_gate_refuses_1_1_0_truthfully", ok && d->composes > c0 && d->compose_status != BBF_OK &&
+             strstr(d->compose_msg, "semantic_model") && d->doc_seq == seq0 && rs1 == rs0 + 1 && sb1 >= 1 && !strcmp(bb_semopt_state_token(), "ERROR"),
+             "queued %d, compose %s (%s), doc seq %u->%u, reserves %d->%d submits %d releases %d, state %s", ok, bbf_status_name(d->compose_status), d->compose_msg,
+             seq0, d->doc_seq, rs0, rs1, sb1, rl1, bb_semopt_state_token());
+        c0 = d->composes; seq0 = d->doc_seq;
+        bb_ss_set_provider("rules"); settle(30);
+        STEP("U123.back_to_rules_composes_normally_without_admission", d->composes > c0 && d->compose_status == BBF_OK && d->doc_seq > seq0 &&
+             bb_semopt__ra_stats(&rs0, NULL, NULL, NULL) == BBF_OK && rs0 == rs1, "compose %s, doc seq %u->%u, reserves %d", bbf_status_name(d->compose_status), seq0, d->doc_seq, rs0);
+        bb_semopt__test_opt_in(0); bb_semopt__test_pins(NULL); bb_semopt__test_memory_settings(0);
+    }
+#endif
 
 
     /* ---- I03 B: Media handoff (MA-06) on the transcript_ref representation (PR #115 candidate). The Media document is

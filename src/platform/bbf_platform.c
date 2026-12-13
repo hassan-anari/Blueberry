@@ -236,3 +236,34 @@ int bbf_net_url_policy(const char *url, bbf_error *err) {
 }
 
 int bbf_net_available(void) { return 0; }   /* G0: unknown -> report unavailable, never assume network */
+
+/* ------------------------------------------------------------------ BB-CORE-RA01: OS memory facts (on demand) */
+#if defined(_WIN32)
+int bbf__system_memory_mib(int64_t *total_mib, int64_t *available_mib) {
+    MEMORYSTATUSEX ms;
+    if (!total_mib || !available_mib) return -1;
+    memset(&ms, 0, sizeof ms);
+    ms.dwLength = sizeof ms;
+    if (!GlobalMemoryStatusEx(&ms)) return -1;
+    *total_mib = (int64_t)(ms.ullTotalPhys >> 20);
+    *available_mib = (int64_t)(ms.ullAvailPhys >> 20);
+    return 0;
+}
+#else
+int bbf__system_memory_mib(int64_t *total_mib, int64_t *available_mib) {
+    FILE *f;
+    char l[256];
+    long long t = -1, a = -1;
+    if (!total_mib || !available_mib) return -1;
+    if (!(f = fopen("/proc/meminfo", "r"))) return -1;
+    while (fgets(l, sizeof l, f)) {
+        if (!strncmp(l, "MemTotal:", 9)) t = atoll(l + 9);
+        else if (!strncmp(l, "MemAvailable:", 13)) a = atoll(l + 13);
+    }
+    fclose(f);
+    if (t < 0 || a < 0) return -1;
+    *total_mib = (int64_t)(t / 1024);
+    *available_mib = (int64_t)(a / 1024);
+    return 0;
+}
+#endif

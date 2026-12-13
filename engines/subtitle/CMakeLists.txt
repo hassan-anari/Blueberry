@@ -80,6 +80,70 @@ if(NOT WIN32)
   target_link_libraries(bbs_semantic_rules PUBLIC pthread)
 endif()
 
+# ---------------------------------------------------------------- PH06-SEM-ACT03: engineering FP32 variant (Option A)
+# -DBBS_SEMANTIC_MODEL=eng   the engineering candidate: subtitle@1 + existing feature semantic_model, the component's
+#                            FP32 provider through the Foundation services route with the D4 pins (runtime.semantic-ort
+#                            1.32.0-bb.2 manifest 83129ba3, model content pin 189cd1a5) and the product admission 2048/7168
+#                            mandatory. Engine version 1.2.0-eng.1: an immutable ENGINEERING identity, distinct from
+#                            1.1.0 and from any production 1.2.0. TEST trust only; never a release.
+# -DBBS_SEMANTIC_MODEL=test  CI-only fixture identity (BBSEM_TEST_PINS: the 112 B fake model); BBS_SEM_TEST_RUNTIME=ort
+#                            (the real recovered runtime package: truthful refusal of the fake model) or fake (the fake
+#                            plugin as a runtime package: a model result through the whole path). Never packaged for use.
+# Empty (default): the accepted Rules-only module, byte-for-byte the 1.1.0 build inputs.
+set(BBS_SEMANTIC_MODEL "" CACHE STRING "engineering FP32 variant: '' | eng | test")
+set(BBS_SEM_TEST_RUNTIME "ort" CACHE STRING "test variant runtime: ort | fake")
+set(BBS_ENGINE_VERSION "" CACHE STRING "engine version override (variants only)")
+set(_bbs_version ${PROJECT_VERSION})
+if(BBS_SEMANTIC_MODEL)
+  if(BBS_SEMANTIC_MODEL STREQUAL "eng")
+    set(_bbs_semdefs BBSEM_WITH_BBF_SERVICES BBSEM_ENGINEERING_RUNTIME BBSEM_ADMISSION_REQUIRED)
+    set(_bbs_ids BBS_SEM_MODEL_PKG="bb.semantic.shenavasanj-fp32" BBS_SEM_MODEL_VER="1.0.0-bb.1" BBS_SEM_RT_ID="runtime.semantic-ort"
+                 BBS_SEM_PLUGIN="bbss_ort.dll" BBS_SEM_RTLIB="bb_onnxruntime_mt.dll")
+    set(_bbs_version "1.2.0-eng.1")
+  elseif(BBS_SEMANTIC_MODEL STREQUAL "test")
+    set(_bbs_semdefs BBSEM_WITH_BBF_SERVICES BBSEM_ENGINEERING_RUNTIME BBSEM_ADMISSION_REQUIRED BBSEM_TEST_PINS)
+    if(BBS_SEM_TEST_RUNTIME STREQUAL "fake")
+      if(WIN32)
+        set(_bbs_fake "bbss_fake.dll")
+      else()
+        set(_bbs_fake "bbss_fake.so")
+      endif()
+      set(_bbs_ids BBS_SEM_MODEL_PKG="bb.semantic.model.fake" BBS_SEM_MODEL_VER="1.0.0" BBS_SEM_RT_ID="bb.semantic.rt.fake"
+                   BBS_SEM_PLUGIN="${_bbs_fake}" BBS_SEM_RTLIB="${_bbs_fake}")
+      set(_bbs_version "1.2.0-eng.1.test-fake")
+    else()
+      set(_bbs_ids BBS_SEM_MODEL_PKG="bb.semantic.model.fake" BBS_SEM_MODEL_VER="1.0.0" BBS_SEM_RT_ID="runtime.semantic-ort"
+                   BBS_SEM_PLUGIN="bbss_ort.dll" BBS_SEM_RTLIB="bb_onnxruntime_mt.dll")
+      set(_bbs_version "1.2.0-eng.1.test-ort")
+    endif()
+  else()
+    message(FATAL_ERROR "BBS_SEMANTIC_MODEL must be '', eng or test")
+  endif()
+  if(BBS_ENGINE_VERSION)
+    set(_bbs_version ${BBS_ENGINE_VERSION})
+  endif()
+  if(_bbs_version STREQUAL PROJECT_VERSION)
+    message(FATAL_ERROR "an FP32 variant must not reuse the accepted engine version ${PROJECT_VERSION} (immutable versions)")
+  endif()
+  add_library(bbs_semantic_model STATIC ${BBS_SEM_DIR}/src/bbsem_core.c ${BBS_SEM_DIR}/src/bbsem_input.c ${BBS_SEM_DIR}/src/bbsem_model.c
+    ${BBS_SEM_DIR}/src/bbsem_plat.c ${BBS_SEM_DIR}/src/bbsem_rules.c ${BBS_SEM_DIR}/src/bbsem_sha256.c ${BBS_SEM_DIR}/src/bbsem_text.c
+    ${BBS_SEM_DIR}/src/bbsem_wordpiece.c)
+  target_include_directories(bbs_semantic_model PUBLIC ${BBS_SEM_DIR}/include PRIVATE ${BBS_SEM_DIR}/src ${BBS_REPO_ROOT}/include)
+  target_compile_definitions(bbs_semantic_model PRIVATE ${_bbs_semdefs})
+  target_compile_options(bbs_semantic_model PRIVATE -Wall -Wextra -Wno-unused-parameter)
+  target_link_libraries(bbs_semantic_model PUBLIC bbs_cjson)
+  set_target_properties(bbs_semantic_model PROPERTIES POSITION_INDEPENDENT_CODE ON C_VISIBILITY_PRESET hidden)
+  if(WIN32)
+    target_link_libraries(bbs_semantic_model PUBLIC psapi)
+  else()
+    target_link_libraries(bbs_semantic_model PUBLIC ${CMAKE_DL_LIBS} pthread m)
+  endif()
+  set(_bbs_semlib bbs_semantic_model)
+  message(STATUS "bb.subtitle ${_bbs_version}: FP32 variant '${BBS_SEMANTIC_MODEL}' (${_bbs_ids}) - engineering, TEST trust, not a release")
+else()
+  set(_bbs_semlib bbs_semantic_rules)
+endif()
+
 # ---------------------------------------------------------------- module
 add_library(bb_subtitle SHARED
   src/bbs_module.c src/bbs_json.c src/bbs_text.c src/bbs_model.c src/bbs_compose.c src/bbs_preview.c src/bbs_interchange.c src/bbs_fs.c
@@ -87,12 +151,16 @@ add_library(bb_subtitle SHARED
 set_target_properties(bb_subtitle PROPERTIES PREFIX "" OUTPUT_NAME bb_subtitle C_VISIBILITY_PRESET hidden)
 target_include_directories(bb_subtitle PRIVATE src ${BBS_REPO_ROOT}/include ${BBS_REPO_ROOT}/contracts/v1/native)
 target_compile_options(bb_subtitle PRIVATE ${_bbs_warn})
-target_compile_definitions(bb_subtitle PRIVATE BBS_SOURCE_SHA="${BBS_SOURCE_SHA}" BBS_VERSION="${PROJECT_VERSION}")
+target_compile_definitions(bb_subtitle PRIVATE BBS_SOURCE_SHA="${BBS_SOURCE_SHA}" BBS_VERSION="${_bbs_version}")
+if(BBS_SEMANTIC_MODEL)
+  target_compile_definitions(bb_subtitle PRIVATE BBS_SEMANTIC_MODEL=1 ${_bbs_ids})
+  target_include_directories(bb_subtitle PRIVATE ${BBS_SEM_DIR}/src)
+endif()
 if(BB_TEXTDEPS_DIR)
   # static text stack (+ libstdc++ for HarfBuzz) linked into the DLL; no MinGW runtime DLLs
-  target_link_libraries(bb_subtitle PRIVATE bb_subtitle_compositor bbs_semantic_rules ${BBS_TXT_STATIC_LDFLAGS})
+  target_link_libraries(bb_subtitle PRIVATE bb_subtitle_compositor ${_bbs_semlib} ${BBS_TXT_STATIC_LDFLAGS})
 else()
-  target_link_libraries(bb_subtitle PRIVATE bb_subtitle_compositor bbs_semantic_rules ${BBS_TXT_LDFLAGS})
+  target_link_libraries(bb_subtitle PRIVATE bb_subtitle_compositor ${_bbs_semlib} ${BBS_TXT_LDFLAGS})
 endif()
 if(WIN32)
   target_link_options(bb_subtitle PRIVATE -static-libgcc -static -Wl,--no-undefined -Wl,--dynamicbase -Wl,--nxcompat -Wl,--high-entropy-va)

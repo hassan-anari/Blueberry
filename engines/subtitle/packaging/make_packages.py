@@ -95,6 +95,22 @@ FriBidi corresponding source: https://github.com/fribidi/fribidi/tree/68162babff
 """
 
 
+def engine_manifest_bytes(a):
+    raw = (ENGINE / "engine_manifest.json").read_bytes()
+    if not a.engine_version:
+        return raw   # the accepted manifest, byte for byte
+    m = json.loads(raw)
+    m["version"] = a.engine_version
+    for p in m["provides"]:
+        if p["id"] == "subtitle@1" and "semantic_model" not in p["features"]:
+            p["features"].append("semantic_model")
+    if not any(o["package_id"] == a.semantic_runtime_id for o in m.get("optional_packages", [])):
+        m.setdefault("optional_packages", []).append({"package_id": a.semantic_runtime_id, "purpose": "runtime"})
+    if "semantic-model" not in m.setdefault("consumes", []):
+        m["consumes"].append("semantic-model")
+    return (json.dumps(m, indent=1, ensure_ascii=False) + "\n").encode("utf-8")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--dll", required=True)
@@ -109,7 +125,18 @@ def main():
                     "reproduces its original manifest and signature byte for byte (PH06-I02)")
     ap.add_argument("--stage-store")
     ap.add_argument("--platform", default="windows-x64", help="native platform tag (CI: windows-x64; a Linux dev check may pass its own tag)")
+    # PH06-SEM-ACT03 (Option A engineering variant only): the DLL built with -DBBS_SEMANTIC_MODEL. The signed engine
+    # manifest gets the existing subtitle@1 feature semantic_model, the runtime package as optional "runtime" package and
+    # the "semantic-model" consumes kind; the engine version must be a NEW immutable version (never 1.1.0).
+    ap.add_argument("--engine-version", help="engine package version of an FP32 variant (e.g. 1.2.0-eng.1); must differ from 1.1.0")
+    ap.add_argument("--semantic-runtime-id", help="runtime package id the FP32 variant declares (e.g. runtime.semantic-ort)")
     a = ap.parse_args()
+    if bool(a.engine_version) != bool(a.semantic_runtime_id):
+        sys.exit("--engine-version and --semantic-runtime-id go together (FP32 variant)")
+    if a.engine_version:
+        if a.engine_version == VERSIONS["bb.subtitle"]:
+            sys.exit(f"an FP32 variant must not reuse the accepted engine version {a.engine_version} (immutable versions)")
+        VERSIONS["bb.subtitle"] = a.engine_version
     ed25519_ref.selftest()
     out = pathlib.Path(a.out)
     imp = out / "import"
@@ -121,7 +148,7 @@ def main():
     native = {"bb_subtitle.dll": pathlib.Path(a.dll).read_bytes(),
               # PH06-IJ-ADOPT01: the 1.5.0 package manager reads the signed engine manifest from "engine.manifest.json"
               # at the payload root (src/packages/pkg_engine.c, N-12); the source file keeps its name
-              "engine.manifest.json": (ENGINE / "engine_manifest.json").read_bytes(),
+              "engine.manifest.json": engine_manifest_bytes(a),
               "THIRD_PARTY_NOTICES.txt": NOTICE.format(sha=a.source_sha, ver=VERSIONS["bb.subtitle"]).encode("utf-8"),
               "SOURCES.txt": pathlib.Path(a.sources).read_bytes()}
     for f in sorted(lic.iterdir()):

@@ -8,6 +8,8 @@
  * One host per process (the module ABI's host callbacks carry no user pointer). Main-thread functions assert affinity
  * in assert builds; bbf_host_submit / bbf_host_is_loaded are callable from any thread (host mutex). */
 #include "bbf_host_internal.h"
+#include "bbf_admission.h"
+#include "bbf_jobs_internal.h"
 #include "bbf/bbf_platform.h"
 #include "bbf/bbf_file.h"
 #include "bbf/bbf_crypto.h"
@@ -137,6 +139,8 @@ bbf_host *bbf_host_new(const bbf_host_config *cfg, bbf_error *err) {
     if (g_host) { bbf_err(err, BBF_E_STATE, "host", "a host already exists in this process"); return NULL; }
     h = (bbf_host *)calloc(1, sizeof *h);
     if (!h || !(h->mu = bbf_mutex_new())) { free(h); bbf_err(err, BBF_E_INTERNAL, "host", "out of memory"); return NULL; }
+    if (!(h->adm = bbf_adm__new())) { bbf_mutex_free(h->mu); free(h); bbf_err(err, BBF_E_INTERNAL, "host", "out of memory"); return NULL; }
+    /* BB-CORE-RA01: creating the admission state reserves nothing and queries nothing (no startup probe) */
     h->jobs = cfg->jobs;
     if (cfg->trust) {   /* size-gated copy (CR-D2): members a legacy gate does not cover stay NULL */
         size_t n = cfg->trust->size < (uint32_t)sizeof h->trust ? cfg->trust->size : sizeof h->trust;
@@ -169,6 +173,7 @@ void bbf_host_free(bbf_host *h) {
     bbf_error e;
     if (!h) return;
     BBF_ASSERT_MAIN_THREAD();
+    bbf_adm_set_end_listener(h, NULL, NULL);   /* RA02: shutdown ends retained accounts without lifecycle notifications */
     /* unload in dependency order: modules nobody depends on first */
     while (progress) {
         progress = 0;
@@ -181,6 +186,8 @@ void bbf_host_free(bbf_host *h) {
         if (is_loaded_state(h->mods[i].state))
             bbf_log(BBF_LOG_ERROR, "host", "module %s could not be unloaded at shutdown (left mapped)", h->mods[i].id);
     host_interop_free(h);   /* 1.5.0: reaper + process-pinned leases */
+    bbf_adm__host_gone(h->adm);   /* BB-CORE-RA01: retained accounts end; tickets of jobs still in the pool keep it alive */
+    h->adm = NULL;
     if (g_host == h) g_host = NULL;
     bbf_mutex_free(h->mu);
     free(h);
@@ -493,6 +500,24 @@ int bbf_host_load(bbf_host *h, const char *id, bbf_error *err) {
         r = m->desc->create(&m->ctx.api, "", &m->inst, cerr, sizeof cerr);
         if (r != BBF_OK || !m->inst) return load_fail(h, mi, r != BBF_OK ? r : BBF_E_MODULE, err, cerr[0] ? cerr : "create() failed");
     }
+    {   /* BB-CORE-RA01 (RA-2): the signed threading.max_concurrent_jobs of an engine package becomes the module's running
+         * slot limit. The verified binding is fetched once per generation (the interop path reuses it; it cannot change
+         * while loaded: activation lease). No signed declaration (builtin/test modules, legacy gates): no limit. */
+        int lim = 0, gpu = 0;
+        if (m->engine_pkg && !m->binding && h->has_trust && h->trust.size >= (uint32_t)BBF_TRUST_GATE_V1_5_SIZE && h->trust.binding_json) {
+            char *bj = NULL;
+            bbf_error be;
+            bbf_err_clear(&be);
+            if (h->trust.binding_json(h->trust.user, m->package_id, &bj, &be) == BBF_OK && bj) {
+                bbf_mutex_lock(h->mu);
+                if (!m->binding) { m->binding = bj; bj = NULL; }
+                bbf_mutex_unlock(h->mu);
+            }
+            bbf_free(bj);
+        }
+        if (m->binding && host_binding_threading(m->binding, &lim, &gpu) != 0) lim = 0;
+        bbf_adm__module_limit(h->adm, m->id, lim);
+    }
     bbf_mutex_lock(h->mu);
     bbf_strlcpy(m->version, m->desc->version, sizeof m->version);
     bbf_strlcpy(m->provides, m->desc->provides ? m->desc->provides : "", sizeof m->provides);
@@ -589,6 +614,7 @@ static int do_unload(bbf_host *h, int mi) {
     }
     host_release_generation_maps(h, mi);   /* account 4 */
     host_reap(h);
+    bbf_adm__module_unloaded(h->adm, m->id);   /* BB-CORE-RA01: the module's retained sessions are gone with it */
     bbf_mutex_lock(h->mu);
     m->desc = NULL;
     m->unloads++;
@@ -649,22 +675,43 @@ int bbf_host_unload(bbf_host *h, const char *id, int timeout_ms, bbf_error *err)
     return BBF_OK;
 }
 
-bbf_job *bbf_host_submit(bbf_host *h, const char *module_id, const char *title, bbf_job_fn fn, void *arg, bbf_error *err) {
+/* BB-CORE-RA01: every host job carries an admission ticket: its running slot(s) (RA-2) are claimed when a worker
+ * starts it and, with its reservation (RA-1), released by the job's own DONE - whatever the result, also for a job
+ * cancelled while queued or dropped at pool shutdown. A failed submit releases the ticket before returning. */
+static bbf_job *submit_ticket(bbf_host *h, bbf_adm_ticket *t, const char *title, bbf_job_fn fn, void *arg, bbf_error *err) {
+    const char *module_id = bbf_adm__ticket_module(t);
     int mi, st;
     bbf_job *j;
-    if (!h || !module_id) { bbf_err(err, BBF_E_ARG, "host", "NULL host or module"); return NULL; }
+    bbf_job_hooks hk;
     bbf_mutex_lock(h->mu);
     mi = find_mod(h, module_id);
     st = mi >= 0 ? h->mods[mi].state : -1;
     if ((st != BBF_MOD_READY && st != BBF_MOD_BUSY) || (mi >= 0 && h->mods[mi].quarantined)) {
         bbf_mutex_unlock(h->mu);
         bbf_err(err, mi < 0 ? BBF_E_NOT_FOUND : BBF_E_STATE, "host", "%s is not loaded, is unloading or is quarantined", module_id);
+        bbf_adm_ticket_drop(t);
         return NULL;
     }
-    j = bbf_job_submit(h->jobs, module_id, title, fn, arg, err);   /* under the host mutex: unload cannot interleave */
+    bbf_adm__ticket_hooks(t, &hk);
+    j = bbf_job__submit_hooked(h->jobs, module_id, title, fn, arg, &hk, err);   /* under the host mutex: unload cannot interleave */
     if (j) h->mods[mi].state = BBF_MOD_BUSY;
     bbf_mutex_unlock(h->mu);
+    if (!j) bbf_adm_ticket_drop(t);   /* queue full / pool stopping: nothing was queued, nothing stays reserved */
     return j;
+}
+
+bbf_job *bbf_host_submit(bbf_host *h, const char *module_id, const char *title, bbf_job_fn fn, void *arg, bbf_error *err) {
+    bbf_adm_ticket *t;
+    if (!h || !module_id) { bbf_err(err, BBF_E_ARG, "host", "NULL host or module"); return NULL; }
+    if (!(t = bbf_adm__light_ticket(h->adm, module_id, err))) return NULL;   /* light: no OS query, RA-2 slot only */
+    return submit_ticket(h, t, title, fn, arg, err);
+}
+
+bbf_job *bbf_host_submit_admitted(bbf_host *h, bbf_adm_ticket **t, const char *title, bbf_job_fn fn, void *arg, bbf_error *err) {
+    bbf_adm_ticket *tk = t ? *t : NULL;
+    if (t) *t = NULL;
+    if (!h || !tk) { bbf_adm_ticket_drop(tk); bbf_err(err, BBF_E_ARG, "host", "NULL host or ticket"); return NULL; }
+    return submit_ticket(h, tk, title, fn, arg, err);
 }
 
 int bbf_host_is_loaded(bbf_host *h, const char *module_id) {
@@ -700,7 +747,11 @@ char *bbf_host_diag_json(bbf_host *h) {
                               (unsigned long long)mi.res.bytes_reserved,
                               h->mods[i].binary[0] && bbf_dl_is_loaded(h->mods[i].binary) ? "true" : "false");
     }
-    if (n < cap) snprintf(out + n, cap - n, "]}");
+    if (n < cap) {   /* BB-CORE-RA01: admission accounts (last probed OS figure; reading diagnostics never probes) */
+        char ad[512];
+        bbf_adm__diag(h, ad, sizeof ad);
+        snprintf(out + n, cap - n, "],\"admission\":%s}", ad);
+    }
     return out;
 }
 

@@ -117,6 +117,12 @@ jobs:
           sparse-checkout: |
             packaging/distribution
           sparse-checkout-cone-mode: false
+      - name: Source SHA
+        shell: pwsh
+        run: |
+          $sha = (git rev-parse HEAD).Trim()
+          if ($sha.Length -ne 40) { throw "bad SHA $sha" }
+          "BB_SHA=$sha" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
       - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c   # v2.34.0
         with:
           msystem: UCRT64
@@ -134,11 +140,11 @@ jobs:
         run: |
           mkdir -p ev
           bash tools/ci/msys2_install_locked.sh tools/ci/msys2-ucrt64.lock msys2-pkg-cache 2>&1 | tail -3
-          { echo "source_sha=$(git rev-parse HEAD) run=${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"; gcc --version | head -1; } | tee ev/run.txt
+          { echo "source_sha=$BB_SHA run=${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"; gcc --version | head -1; } | tee ev/run.txt
       - name: Build the integrated engineering configuration (+ provisioning suite) and bundle the installer
         run: |
           set -eo pipefail
-          C="-G Ninja -DCMAKE_BUILD_TYPE=Release -DBB_FETCH_DEPS=ON -DBB_ASSERTS=OFF -DBB_FAULT_INJECTION=OFF -DBB_DEPS_DIR=$PWD/deps-cache -DBB_SOURCE_SHA=$(git rev-parse HEAD) -DBB_RELEASE_VERSION=$REL_N -DCMAKE_EXE_LINKER_FLAGS=-static"
+          C="-G Ninja -DCMAKE_BUILD_TYPE=Release -DBB_FETCH_DEPS=ON -DBB_ASSERTS=OFF -DBB_FAULT_INJECTION=OFF -DBB_DEPS_DIR=$PWD/deps-cache -DBB_SOURCE_SHA=$BB_SHA -DBB_RELEASE_VERSION=$REL_N -DCMAKE_EXE_LINKER_FLAGS=-static"
           cmake -S . -B bi $C -DBB_BUILD_TESTS=ON -DBB_WERROR=OFF -DBB_ENG_DIRECTOR_STUDIO=ON -DBB_ENG_MEDIA_WORKFLOW=ON -DBB_ENG_SUBTITLE_STUDIO=ON > ev/configure.txt 2>&1 || { tail -40 ev/configure.txt; exit 1; }
           cmake --build bi -j4 --target blueberry blueberry-launcher blueberry-setup test_prov > ev/build.txt 2>&1 || { grep -E "error" ev/build.txt | head -40; exit 1; }
           ./bi/tests/provision/test_prov.exe local | tee ev/test_prov_local.txt
@@ -146,7 +152,7 @@ jobs:
           ./bi/stage/Blueberry/blueberry.exe --build-info | tr -d '\r' | tee ev/build-info.json
           mkdir -p dist
           python tools/release/bbrel.py bundle --stage bi/stage/Blueberry --setup bi/setup/blueberry-setup.exe --version $REL_N \
-            --build-info ev/build-info.json --source-sha $(git rev-parse HEAD) --out dist | tee ev/bundle.json
+            --build-info ev/build-info.json --source-sha $BB_SHA --out dist | tee ev/bundle.json
           python tools/release/bbrel.py check-core dist/Blueberry-$REL_N-windows-x64 --report ev/core-only-gate.json
           python tools/release/bbrel.py sha256 dist/Blueberry-$REL_N-windows-x64-eng-testtrust-setup.zip | tee ev/SHA256SUMS-installer.txt
           python - <<'EOF'

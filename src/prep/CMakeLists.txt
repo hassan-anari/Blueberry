@@ -1,0 +1,33 @@
+# PRV-R09 model preparation service (Issue #136 PRV-002). Owner: PRV-R09.
+#   bb_prep          production library: compiled-in recipes and sources only (test seams refused at open)
+#   bb_prep_testseam TEST-ONLY library (BBF_PREP_TEST_SEAMS=1): fixture recipes/sources + host interpreter; tests only
+# Uses only public bbf_* APIs (package manager import, bbf_net transport, safe zip extraction); no second package manager.
+if(NOT TARGET bb_dep_cjson OR NOT TARGET bb_dep_miniz OR NOT BB_PACKAGES_REAL)
+  set(BB_PREP_REAL OFF PARENT_SCOPE)
+  return()
+endif()
+set(BB_PREP_SOURCES prep.c prep_proc.c prep_embedded.c prep_bind.c prep_os.c)
+function(bb_prep_library name)
+  add_library(${name} STATIC ${BB_PREP_SOURCES})
+  target_link_libraries(${name} PUBLIC bbf_core bbf_platform PRIVATE bb_dep_cjson bb_dep_miniz)
+  target_include_directories(${name} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}
+    PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/api)   # composition-internal API (not include/bbf: no Native contract expansion)
+  if(WIN32)
+    target_link_libraries(${name} PRIVATE version)   # D02 C: GetFileVersionInfoW (Microsoft runtime version check)
+  endif()
+  bb_target_defaults(${name})
+endfunction()
+bb_prep_library(bb_prep)
+target_link_libraries(bb_prep PUBLIC bb_packages)
+if(BB_BUILD_TESTS)
+  bb_prep_library(bb_prep_testseam)
+  target_compile_definitions(bb_prep_testseam PRIVATE BBF_PREP_TEST_SEAMS=1 PUBLIC BBF_PREP_TEST_SEAMS_API=1)
+  target_link_libraries(bb_prep_testseam PUBLIC bb_packages_testtrust)
+endif()
+# the SET-02 panel (src/ui/bb_shell_models.c) is compiled into the native UI only when this service exists
+if(TARGET bb_ui AND BB_UI_NATIVE)
+  target_sources(bb_ui PRIVATE ${CMAKE_SOURCE_DIR}/src/ui/bb_shell_models.c)
+  target_compile_definitions(bb_ui PRIVATE BB_HAVE_PREP=1)
+  target_link_libraries(bb_ui PRIVATE bb_prep)
+endif()
+set(BB_PREP_REAL ON PARENT_SCOPE)

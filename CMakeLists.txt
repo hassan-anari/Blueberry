@@ -86,6 +86,7 @@ target_link_libraries(bbf_json_internal INTERFACE bbf_api)
 add_subdirectory(src/ui)         # B-UI      -> bb_ui
 add_subdirectory(src/storage)    # C-STORAGE -> bb_storage
 add_subdirectory(src/packages)   # D-PACKAGES-> bb_packages
+add_subdirectory(src/prep)       # PRV-R09   -> bb_prep (model preparation over the package manager)
 # PH06-SS-I01: isolated Subtitle Studio engineering configuration (default OFF: the shared baseline is unchanged)
 option(BB_ENG_SUBTITLE_STUDIO "Subtitle Studio engineering build: TEST trust for the canonical bb.subtitle 1.1.0 kit (never a release)" OFF)
 # PH05-DS-I01: isolated Director Studio engineering configuration (default OFF: the shared baseline is unchanged)
@@ -122,6 +123,11 @@ target_link_libraries(bbf_app PUBLIC bbf_core bbf_api bb_ui bb_storage bb_packag
 # PH04-AB-M1 R4: the composition publishes the Agent host (src/ui/agent/bb_agent_host.h, internal)
 target_link_libraries(bbf_app PUBLIC bb_agent)
 bb_target_defaults(bbf_app)
+# PRV-R09-D02 A: the composition publishes its bound data root to model preparation (composition-internal, no ABI)
+if(TARGET bb_prep)
+  target_link_libraries(bbf_app PUBLIC bb_prep)
+  target_compile_definitions(bbf_app PRIVATE BB_HAVE_PREP=1)
+endif()
 # PH03-INT02 R2 (F-INT-02): controlled server-origin configuration. Empty by default: a stock build names no server and
 # never touches the network until the user enters one (AUTH-01 Server) and acts. A staging/production build sets this
 # only under the owner-approved policy in docs/development/phase03/integration/int02/SERVER_ORIGIN_POLICY.md; it is a
@@ -201,6 +207,7 @@ if(BB_BUILD_TESTS)
   add_subdirectory(tests/ui)                # B
   add_subdirectory(tests/storage)           # C
   add_subdirectory(tests/packages)          # D
+  add_subdirectory(tests/prep)              # PRV-R09
   add_subdirectory(tests/release)           # PH09-REL-I01 (test-trust tool; not a CTest case)
   if(TARGET bb_provision AND TARGET bb_packages_testtrust)
     add_subdirectory(tests/provision)       # PRV-R03 provisioning service (fixture packages, test trust)

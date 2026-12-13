@@ -3,7 +3,7 @@
  *
  * The existing accepted model packages whose weights may not be redistributed (G11) — the three ASR packs and the
  * Semantic FP32 model — are acquired from their pinned upstream sources and built on this device by the preparation
- * service (include/bbf/bbf_prep.h), then installed through the package manager. This panel only shows the service's
+ * service (src/prep/api/bb_prep.h), then installed through the package manager. This panel only shows the service's
  * truthful state and starts/cancels ONE explicit, consented preparation at a time as a Job Center job:
  *   - nothing runs at startup or on navigation: the list is read when the panel is shown (no network);
  *   - "Download and prepare" opens a consent dialog with the download size, the free space needed, the upstream source
@@ -16,7 +16,7 @@
 #include "bb_services.h"
 #include "bbf/bbf_net.h"
 #include "bbf/bbf_platform.h"
-#include "bbf/bbf_prep.h"
+#include "bb_prep.h"
 #include <cJSON.h>
 #include <stdio.h>
 #include <stdlib.h>

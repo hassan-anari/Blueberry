@@ -1,4 +1,4 @@
-/* PRV-R09 — model preparation service (see include/bbf/bbf_prep.h). Owner: PRV-R09.
+/* PRV-R09 — model preparation service (see src/prep/api/bb_prep.h). Owner: PRV-R09.
  *
  * Layout under work_root (all app-owned, local, never inside the install folder or a git tree):
  *   dl/<sha256>[.part]        pinned runtime/wheel archives (resumable; deleted once extracted)

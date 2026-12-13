@@ -493,10 +493,10 @@ void bb_view_packages(bb_shell *sh) {
     bb_panel_begin(sh, bb_t(sh, "pkg.installed"), "package");
     pkg_rows(sh, svc);
     bb_panel_end(sh);
-#ifdef BB_HAVE_PREP
-    bb_models_panel(sh);
-#endif
     pin_section(sh, svc);
+#ifdef BB_HAVE_PREP
+    bb_models_panel(sh);   /* PRV-R09-D01: after R02's sections, so the central Packages layout (pins/release) is unchanged */
+#endif
 }
 
 /* ------------------------------------------------------------------ SET-05 */

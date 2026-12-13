@@ -4,7 +4,7 @@
 #include "bbf_check.h"
 #include <stdlib.h>
 #include "bbf/bbf_platform.h"
-#include "bbf/bbf_prep.h"
+#include "bb_prep.h"
 #include "cJSON.h"
 #include <stdio.h>
 #include <string.h>

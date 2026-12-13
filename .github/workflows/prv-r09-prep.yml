@@ -88,13 +88,17 @@ jobs:
           set -o pipefail
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBB_WERROR=ON -DBB_FETCH_DEPS=ON -DBB_ASSERTS=ON \
             -DBB_DEPS_DIR="$PWD/deps-cache" -DBB_SOURCE_SHA=$(git rev-parse HEAD) 2>&1 | tee evidence/configure.log
-          cmake --build build -j4 --target test_prep_production test_prep_bin 2>&1 | tee evidence/build.log
+          cmake --build build -j4 --target test_prep_production test_prep_bin test_pkg_production bb_packages 2>&1 | tee evidence/build.log
       - name: Fixture ASR archive identity (digest-only diagnostic, host interpreter)
         run: python3 tools/prep/zip_identity_diag.py 2>&1 | tee evidence/zip_identity_host.txt
       - name: CTest label prep
         run: |
           set -o pipefail
           ctest --test-dir build -L prep --output-on-failure -V --timeout 600 2>&1 | tee evidence/ctest_prep.log
+      - name: Production-trust package suites on the default configuration (prep compiled in; nothing of test trust leaks)
+        run: |
+          set -o pipefail
+          ctest --test-dir build -R "^(test_pkg_production|test_pkg_f04_artifacts)$" --output-on-failure --timeout 600 2>&1 | tee evidence/ctest_prodtrust.log
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
         if: always()
         with:
@@ -171,10 +175,12 @@ jobs:
           set -o pipefail
           ctest --test-dir build -L prep --output-on-failure -V --timeout 900 2>&1 | tee evidence/ctest_prep.log
           grep -q "real_runtime=PASS-CHECKED" evidence/ctest_prep.log
-      - name: CTest UI (i18n catalogue, shell, packages view) + package manager production checks
+      # production-trust suites (test_pkg_production, test_pkg_f04_artifacts, ...) are excluded on this ENGINEERING (test
+      # trust) configuration exactly as in product-i01-integrated.yml; they run on the default configuration there
+      - name: CTest UI (i18n catalogue, shell, packages view) on the engineering configuration
         run: |
           set -o pipefail
-          ctest --test-dir build -R "test_ui_|test_pkg_production|test_pkg_f04" -LE heavy --output-on-failure --timeout 600 2>&1 | tee evidence/ctest_ui.log
+          ctest --test-dir build -R "test_ui_" -LE heavy --output-on-failure --timeout 600 2>&1 | tee evidence/ctest_ui.log
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
         if: always()
         with:

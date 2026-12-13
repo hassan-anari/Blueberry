@@ -1,7 +1,7 @@
 /* PRV-R09 model preparation service — internal. Owner: PRV-R09. */
 #ifndef BB_PREP_INTERNAL_H
 #define BB_PREP_INTERNAL_H
-#include "bbf/bbf_prep.h"
+#include "bb_prep.h"
 #include <stddef.h>
 #include <stdint.h>
 

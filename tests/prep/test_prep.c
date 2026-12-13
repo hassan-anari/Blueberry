@@ -9,7 +9,7 @@
 #include "pkg_fixture.h"
 #include "bbf_check.h"
 #include "bbf/bbf_net.h"
-#include "bbf/bbf_prep.h"
+#include "bb_prep.h"
 #include "cJSON.h"
 #include <stdlib.h>
 #include <string.h>

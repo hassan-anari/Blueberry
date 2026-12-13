@@ -1,5 +1,9 @@
 /* Blueberry model preparation service (PRV-R09, Issue #136 PRV-002). Owner: PRV-R09. ENGINEERING / TEST TRUST.
  *
+ * COMPOSITION-INTERNAL (PRV-R09-D01 B): this header is NOT part of the accepted Native contract in include/bbf (which
+ * changes only through a CR). It is visible only to targets that link bb_prep / bb_prep_testseam (the SET-02 panel and
+ * the prep tests); the bbf_prep_* names are kept for continuity and carry no ABI promise.
+ *
  * Application-controlled acquisition and LOCAL preparation of EXISTING accepted model packages whose weights may not be
  * redistributed (G11): the pinned upstream files are downloaded on this device and the package is constructed by the
  * unchanged repository tooling inside an app-owned, hash-pinned CPython runtime (and, for the Semantic FP32 model, an
@@ -21,9 +25,9 @@
  * handle (BBF_E_BUSY otherwise). */
 #ifndef BBF_PREP_H
 #define BBF_PREP_H
-#include "bbf_core.h"
-#include "bbf_module.h"
-#include "bbf_pkg.h"
+#include "bbf/bbf_core.h"
+#include "bbf/bbf_module.h"
+#include "bbf/bbf_pkg.h"
 BBF_EXTERN_C_BEGIN
 
 typedef struct bbf_prep bbf_prep;

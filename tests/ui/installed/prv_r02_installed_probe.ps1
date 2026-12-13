@@ -131,12 +131,12 @@ function TypePath([string]$path) {
     $vp = $null; [void]$ed.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern, [ref]$vp)
     return $(if ($vp) { $vp.Current.Value } else { '' })
 }
-function TopDialog([string]$title, [int]$Sec = 20) {
+function TopDialog([string[]]$titles, [int]$Sec = 20) {   # a top-level Win32 dialog (#32770) with one of these titles
     $until = (Get-Date).AddSeconds($Sec)
     do {
-        $c = New-Object System.Windows.Automation.PropertyCondition ($AE::NameProperty), $title
-        $d = $AE::RootElement.FindFirst($TS::Descendants, $c)
-        if ($d -and $d.Current.ControlType -eq [System.Windows.Automation.ControlType]::Window) { return $d }
+        foreach ($w in $AE::RootElement.FindAll($TS::Children, $True_)) {
+            try { if ($w.Current.ClassName -eq '#32770' -and $titles -contains $w.Current.Name) { return $w } } catch {}
+        }
         Start-Sleep -Milliseconds 300
     } while ((Get-Date) -lt $until)
     return $null
@@ -154,15 +154,15 @@ try {
 
     # native folder picker: opens as a real Win32 dialog titled by the panel; Cancel leaves the field unchanged
     Press "Choose folder$([char]0x2026)"
-    $d = TopDialog 'Add packages from a folder'
+    $d = TopDialog @('Browse For Folder', 'Add packages from a folder')
     $ok = [bool]$d
     if ($d) { Dump 'native-folder-picker'; $b = ById $d '2'; if ($b) { $b.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke() } else { [System.Windows.Forms.SendKeys]::SendWait('{ESC}') } }
     Start-Sleep -Milliseconds 800
-    Case 'U03.native_folder_picker_opens_and_cancels' ($ok -and -not (TopDialog 'Add packages from a folder' 2) -and [bool](Find 'Package folder or manifest' -Sec 5)) 'SHBrowseForFolder dialog, cancelled'
+    Case 'U03.native_folder_picker_opens_and_cancels' ($ok -and -not (TopDialog @('Browse For Folder', 'Add packages from a folder') 2) -and [bool](Find 'Package folder or manifest' -Sec 5)) 'SHBrowseForFolder dialog, cancelled'
 
     # native file picker: choose module.media's manifest -> the field takes the chosen path
     Press "Choose file$([char]0x2026)"
-    $d = TopDialog 'Add packages from a folder'
+    $d = TopDialog @('Add packages from a folder', 'Open')
     $picked = ''
     if ($d) {
         Dump 'native-file-picker'

@@ -551,10 +551,11 @@ static void import_panel(bb_shell *sh, const bb_pkg_service *svc) {
     cui_text(ui, bb_t(sh, "pkgi.body"), .size = 13, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY), .width = CUI_FILL);
     for (i = 0; ui && i < cui_dropped_file_count(ui); i++)   /* a folder or manifest dropped on the page */
         if (!importing && !scanning) snprintf(g_import_path, sizeof g_import_path, "%s", cui_dropped_file(ui, i));
-    cui_row(ui, .gap = 8, .width = CUI_FILL, .align = CUI_ALIGN_END) {
-        cui_input(ui, "pkg-import-path", g_import_path, sizeof g_import_path, .label = bb_t(sh, "pkgi.path"),
-                  .placeholder = "D:\\blueberry-eng\\engineering", .width = CUI_FILL, .disabled = importing);
-        bb_a11y(sh, 0, CUI_A11Y_EDIT, bb_t(sh, "pkgi.path"), g_import_path, importing ? CUI_A11Y_DISABLED : 0u);
+    cui_input(ui, "pkg-import-path", g_import_path, sizeof g_import_path, .label = bb_t(sh, "pkgi.path"),
+              .placeholder = "D:\\blueberry-eng\\engineering", .width = CUI_FILL, .disabled = importing);
+    bb_a11y(sh, 0, CUI_A11Y_EDIT, bb_t(sh, "pkgi.path"), g_import_path, importing ? CUI_A11Y_DISABLED : 0u);
+    /* PRV-R02-D01: actions on their own wrapping row (at 1024 px the labels were truncated beside the field) */
+    cui_row(ui, .gap = 8, .wrap = true) {
 #if defined(BB_UI_WIN32)
         if (cui_button(ui, bb_t(sh, "pkgi.browse_folder"), .variant = CUI_BUTTON_SECONDARY, .icon = CUI_ICON_FOLDER_OPEN, .disabled = importing)) {
             char out[1024] = "";

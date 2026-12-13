@@ -4,6 +4,10 @@ Status: **PROPOSAL — not admitted.** Exact admission is an owner decision (#10
 admitted contract, a capability table, the native ABI or `bb.subtitle` 1.1.0. No engine has been built, issued or
 signed for this proposal.
 
+> **ACT03 update:** Option A is now implemented as the engineering candidate (`bb.subtitle` FP32 variant, engineering
+> identity `1.2.0-eng.1`, distinct from 1.1.0 and from the eventual production `1.2.0`) and proven under TEST trust;
+> admission (E3) remains the owner's decision. See `../act03/ACT03_RESULTS.md` and `../act03/OWNER_DECISION_PACKAGE.md`.
+
 ## 0. Decision package (ACT02): Option A is the preferred route
 
 **Decide:** adopt Option A — FP32 Semantic through the **existing `subtitle@1` capability** and the **existing

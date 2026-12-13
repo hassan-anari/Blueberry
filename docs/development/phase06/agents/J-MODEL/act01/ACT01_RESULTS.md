@@ -1,5 +1,9 @@
 # PH06-SEM-ACT01 / ACT02 — Results: activation regressions closed
 
+> **Superseded for the current state by PH06-SEM-ACT03** (`../act03/ACT03_RESULTS.md`): executable `8c480f4a`, verdict
+> SEMANTIC-ENGINEERING-ACTIVATION-COMPLETE (real Option A provider path, RA02 integration, L2 mechanics, owner decision
+> package). Everything below is the ACT02 record, kept unchanged.
+
 **Verdict: SEMANTIC-ACTIVATION-REGRESSIONS-CLOSED** (engineering trust, targeted acceptance). Not admitted, not
 promoted, not signed, not published, not merged. ACT01 acceptance stays an owner decision.
 

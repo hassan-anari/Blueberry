@@ -25,6 +25,12 @@ int bb_cal_t_create(bb_shell *sh, int kind, const char *content_id, const char *
 int bb_cal_t_move(bb_shell *sh, int new_start, int confirm);
 int bb_cal_t_delete(bb_shell *sh);                        /* delete the selected entry (confirmed) */
 int bb_cal_t_entries(void);                               /* live entries loaded for the scope (-1 not loaded) */
+/* PRV-R07: projected applied plan slots (-1 not loaded / plan list unreadable), slot i (content id, day), why slots
+ * were not drawn, and the slot card's own action (open the exact content) */
+int bb_cal_t_slots(void);
+int bb_cal_t_slot(int i, char cid[37], int *day);
+void bb_cal_t_slot_stats(int *archived, int *missing, int *duplicate, int *covered);
+int bb_cal_t_open_slot(bb_shell *sh, const char *cid);
 int bb_cal_t_warning(void);                               /* a dependency warning is waiting for an answer */
 int bb_cal_t_writable(void);                              /* the page offers writes (authority LOCAL) */
 const char *bb_cal_t_message(void);                       /* last action message as shown */

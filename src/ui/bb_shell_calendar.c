@@ -16,9 +16,17 @@
  *    publication status (PRE-07), occasions (PRE-06), blocked days and crew availability (PRE-08), cadence (PLAN-03).
  *  - States: loading (the first frame of an entry, before the read), unavailable (no workspace / brand), error (the
  *    read failed: retry), empty, pending sync, refused / conflict (outbox outcomes), read-only (authority).
- *  - Model state is keyed by (context generation, workspace, brand): any change drops everything loaded. */
+ *  - Model state is keyed by (context generation, workspace, brand): any change drops everything loaded.
+ *  - PRV-R07 (Issue #136 PRV-018): the APPLIED plan slots (every live plan record's items[] {content_id, slot_date},
+ *    written by the PLAN-03 application) are projected read-only as "Planned" items on their Gregorian slot date
+ *    (bb_ovw_plan_slots): a local planning date with the exact content link, never a calendar_entry write, never a
+ *    scheduled publication. Archived / deleted content, a second plan record of the same content and day, and a day
+ *    already covered by a stored publication entry of that content are not drawn twice. Moving a slot stays a plan
+ *    change (PLAN-03); the page never rewrites plan records. */
 #include "bb_shell_calendar.h"
 #include "bb_calendar.h"
+#include "bb_plan.h"
+#include "bb_overview.h"
 #include "bb_content.h"
 #include "bb_services.h"
 #include <stdio.h>
@@ -51,6 +59,12 @@ typedef struct cal_view {
     int n;
     bb_cnt_row *items;
     int nitems, items_rc;
+    bb_ovw_slot *slots;              /* PRV-R07: applied plan slots (projection, never written) */
+    int nslots, slots_rc;
+    bb_ovw_slot_stats sst;
+    bool show_plan;
+    char sel_slot[37];               /* content id of the selected plan slot ("" none) */
+    int sel_slot_day;
     int refused_total, conflict_total, pending_total, undated;
     int auth;
     char link_state[24];
@@ -82,6 +96,7 @@ static cal_view *V(void) {
         int k;
         memset(&g_v, 0, sizeof g_v);
         for (k = 0; k < BB_CALK_COUNT; k++) g_v.show[k] = true;
+        g_v.show_plan = true;
         g_v.sel_day = g_v.today = -1000000;
         g_v.initd = 1;
     }
@@ -101,6 +116,10 @@ static void drop(cal_view *v) {
     bbf_free(v->items);
     v->items = NULL;
     v->nitems = 0;
+    bbf_free(v->slots);
+    v->slots = NULL;
+    v->nslots = 0;
+    memset(&v->sst, 0, sizeof v->sst);
 }
 
 static void scope_check(const bb_content_service *s) {
@@ -109,7 +128,7 @@ static void scope_check(const bb_content_service *s) {
     if (v->gen == g && !strcmp(v->ws, s->workspace_id) && !strcmp(v->brand, s->brand_id)) return;
     drop(v);
     v->loaded = 0;
-    v->sel_id[0] = v->msg[0] = v->err[0] = 0;
+    v->sel_id[0] = v->msg[0] = v->err[0] = v->sel_slot[0] = 0;
     v->create_open = v->del_confirm = false;
     v->warn = 0;
     memset(&v->req, 0, sizeof v->req);   /* a request never crosses a scope change */
@@ -177,6 +196,23 @@ static void load(bb_shell *sh, const bb_content_service *s) {
         bbf_free(j);
         v->items_rc = n < 0 ? BBF_E_FORMAT : BBF_OK;
         v->nitems = n < 0 ? 0 : n;
+    }
+    /* PRV-R07: applied plan slots of the scope, projected onto the content rows just read */
+    v->slots_rc = BBF_E_UNAVAILABLE;
+    memset(&e, 0, sizeof e);
+    if (v->items_rc == BBF_OK && (j = bb_plan_list_json(s, &e)) != NULL) {
+        int n = bb_ovw_plan_slots(j, v->items, v->nitems, v->rc == BBF_OK ? v->e : NULL, v->n, &v->slots, &v->sst);
+        bbf_free(j);
+        v->slots_rc = n < 0 ? BBF_E_FORMAT : BBF_OK;
+        v->nslots = n < 0 ? 0 : n;
+    } else if (v->items_rc == BBF_OK) {
+        v->slots_rc = e.code ? e.code : BBF_E_IO;
+        bbf_log(BBF_LOG_WARN, "ui", "calendar: plan list: %s", bbf_status_name(v->slots_rc));
+    }
+    if (v->sel_slot[0]) {
+        int i2, found = 0;
+        for (i2 = 0; i2 < v->nslots && !found; i2++) found = !strcmp(v->slots[i2].content_id, v->sel_slot) && v->slots[i2].day == v->sel_slot_day;
+        if (!found) v->sel_slot[0] = 0;
     }
     if (v->sel_id[0] && bb_cal_find(v->e, v->n, v->sel_id) < 0) v->sel_id[0] = 0;
     if (v->c_content > v->nitems) v->c_content = 0;
@@ -689,6 +725,63 @@ static void chip(bb_shell *sh, const bb_cal_entry *x, int form) {
     }
 }
 
+/* PRV-R07: a projected plan slot. form 1 = grid chip (selects it and its day), 2 = selected-day card (opens the exact
+ * content), 0 = list row (opens the exact content). Distinct glyph and stripe; the secondary line says what it is. */
+static int slot_on_day(const bb_ovw_slot *x, int d) { return V()->show_plan && x->day == d; }
+static void slot_chip(bb_shell *sh, const bb_ovw_slot *x, int form) {
+    cui_ctx *ui = sh->ui;
+    cal_view *v = V();
+    const bb_cnt_row *c = &v->items[x->row];
+    char cidstr[48], lab[BB_TITLE_BUF + 160], l2[400], nm[BB_TITLE_BUF + 300], key[64];
+    bool sel = !strcmp(v->sel_slot, x->content_id) && v->sel_slot_day == x->day;
+    chip_paint p;
+    cui_canvas_opts o;
+    cui_canvas_result r;
+    cui_id cid;
+    snprintf(lab, sizeof lab, "%s \xC2\xB7 %s", bb_t(sh, "cal2.kind.plan_slot"), c->title);
+    snprintf(key, sizeof key, "cnt.stage.%.40s", c->stage);
+    snprintf(l2, sizeof l2, "%s \xC2\xB7 %s", bb_t(sh, "cal2.plan_slot_line"), bb_stage_of(c->stage) == BB_STAGE_UNKNOWN ? c->stage : bb_t(sh, key));
+    memset(&p, 0, sizeof p);
+    memset(&o, 0, sizeof o);
+    o.focusable = true;
+    snprintf(cidstr, sizeof cidstr, "slot-%d-%d", form, x->day);
+    cui_push_id(ui, x->content_id);
+    cid = cui_make_id(ui, cidstr);
+    p.glyph = CUI_ICON_CALENDAR;
+    p.text = cui_frame_strdup(ui, form == 1 ? c->title : form == 2 ? c->title : lab);
+    p.two_line = form == 2;
+    if (form == 2) p.line2 = cui_frame_strdup(ui, l2);
+    p.bg = bb_c(sh, BB_ROLE_ELEVATED);
+    p.accent = bb_c(sh, BB_ROLE_ACCENT);
+    p.selected = sel;
+    p.stripe = bb_c(sh, BB_ROLE_ACCENT_SOFT);
+    p.fg = bb_c(sh, BB_ROLE_TEXT);
+    p.fg2 = bb_c(sh, BB_ROLE_TEXT_MUTED);
+    p.icon_c = bb_c(sh, BB_ROLE_TEXT_SECONDARY);
+    p.border = bb_c(sh, BB_ROLE_ERROR);
+    p.focus = bb_c(sh, BB_ROLE_FOCUS);
+    p.hover = with_a(bb_c(sh, BB_ROLE_TEXT), 15);
+    p.font = form == 2 ? sh->f_semibold : sh->f_regular;
+    p.font2 = sh->f_regular;
+    p.size = 12.0f;
+    p.rtl = bb_rtl(sh);
+    p.focused = cui_focus_visible(ui, cid);
+    p.hovered = sh->nav_hover == cid;
+    r = cui_canvas_ex(ui, cidstr, CUI_FILL, CUI_PX(form == 2 ? 44 : form == 1 ? 22 : 26), paint_chip, &p, sizeof p, &o);
+    if (r.hovered) sh->nav_hover_next = cid;
+    snprintf(nm, sizeof nm, "%s %s", bb_t(sh, form == 1 ? "cal2.select_entry" : "cal2.open_content"), lab);
+    bb_a11y(sh, cid, CUI_A11Y_BUTTON, nm, x->content_id, sel ? CUI_A11Y_SELECTED : 0u);
+    if (form == 1 && cui_focused_id(ui) == cid) bb_note_focus(sh, lab);
+    cui_pop_id(ui);
+    if (r.clicked) {
+        if (form == 1) {
+            bbf_strlcpy(v->sel_slot, x->content_id, sizeof v->sel_slot);
+            v->sel_slot_day = x->day;
+            v->sel_day = x->day;
+        } else open_content(sh, x->content_id);   /* the exact content id; PLAN-04 states its own head */
+    }
+}
+
 /* day number row: the primary day number (a compact accent pill on Today, D-09) at the inline start and the short
  * secondary date at the inline end (D-10); the whole row is the cell's one "select this day" control */
 typedef struct dayhead_paint {
@@ -782,12 +875,18 @@ static void day_cell(bb_shell *sh, int d, int in_period, float h) {
         if (cui_focused_id(ui) == hid) bb_note_focus(sh, nm);
         /* chips that fit the cell; when some do not, one line says how many more (never clipped half-way) */
         for (i = 0; i < v->n; i++) if (on_day(&v->e[i], d)) total++;
+        for (i = 0; i < v->nslots; i++) if (slot_on_day(&v->slots[i], d)) total++;
         fit = (int)((h - 12.0f - 20.0f) / 26.0f);
         if (total > fit) fit = (int)((h - 12.0f - 20.0f - 18.0f) / 26.0f);
         if (fit < 0) fit = 0;
         for (i = 0; i < v->n; i++) {
             if (!on_day(&v->e[i], d)) continue;
             if (shown < fit) { chip(sh, &v->e[i], 1); shown++; }
+            else more++;
+        }
+        for (i = 0; i < v->nslots; i++) {
+            if (!slot_on_day(&v->slots[i], d)) continue;
+            if (shown < fit) { slot_chip(sh, &v->slots[i], 1); shown++; }
             else more++;
         }
         if (more) {
@@ -870,6 +969,7 @@ static void list_view(bb_shell *sh) {
         for (d = first; d < first + len; d++) {
             int has = 0;
             for (i = 0; i < v->n && !has; i++) has = on_day(&v->e[i], d) && (v->e[i].start_day == d || (d == first && v->e[i].start_day < first));
+            for (i = 0; i < v->nslots && !has; i++) has = slot_on_day(&v->slots[i], d);
             if (!has) continue;
             if (any) cui_separator(ui);
             any = 1;
@@ -881,6 +981,7 @@ static void list_view(bb_shell *sh) {
                 cui_column(ui, .width = CUI_FILL, .gap = 4) {
                     for (i = 0; i < v->n; i++)
                         if (on_day(&v->e[i], d) && (v->e[i].start_day == d || (d == first && v->e[i].start_day < first))) chip(sh, &v->e[i], 0);
+                    for (i = 0; i < v->nslots; i++) if (slot_on_day(&v->slots[i], d)) slot_chip(sh, &v->slots[i], 0);
                 }
             }
         }
@@ -1147,6 +1248,8 @@ static void side_panel(bb_shell *sh, float w) {
             snprintf(a11, sizeof a11, "%s%s%s", full, v->sel_day == v->today ? " \xC2\xB7 " : "", v->sel_day == v->today ? bb_t(sh, "cal2.today") : "");
             bb_a11y(sh, 0, CUI_A11Y_TEXT, a11, "", 0u);
             for (i = 0; i < v->n; i++) if (on_day(&v->e[i], v->sel_day)) { chip(sh, &v->e[i], 2); any = 1; }
+            for (i = 0; i < v->nslots; i++) if (slot_on_day(&v->slots[i], v->sel_day)) { slot_chip(sh, &v->slots[i], 2); any = 1; }
+            if (v->sel_slot[0] && v->sel_slot_day == v->sel_day) bb_status_line(sh, "info", BB_ROLE_TEXT_MUTED, bb_t(sh, "cal2.plan_slot_note"));
             if (!any) cui_text(ui, bb_t(sh, "cal2.day_empty"), .size = 12.5f, .color = bb_c(sh, BB_ROLE_TEXT_MUTED));
             if (writable()) {
                 if (!v->create_open && cui_button(ui, bb_t(sh, "cal2.add_entry"), .variant = CUI_BUTTON_GHOST, .size = CUI_SIZE_SM, .icon = CUI_ICON_PLUS))
@@ -1163,6 +1266,28 @@ static void side_panel(bb_shell *sh, float w) {
                 k = order[i];
                 if (k == BB_CALK_CUSTOM && cnt[k] == 0 && v->show[k]) continue;   /* "Other" only while such entries exist */
                 show_row(sh, k, cnt[k], 1);
+            }
+            {   /* PRV-R07: applied plan slots (read-only projection of PLAN-03) */
+                char n[16], nl[32];
+                snprintf(n, sizeof n, "%d", v->nslots);
+                num(sh, n, nl, sizeof nl);
+                cui_push_id(ui, "plan-slots");
+                cui_row(ui, .width = CUI_FILL, .align = CUI_ALIGN_CENTER, .gap = 8) {
+                    cui_checkbox(ui, "", &v->show_plan);
+                    bb_a11y(sh, 0, CUI_A11Y_CHECKBOX, bb_t(sh, "cal2.show.plan_slot"), v->show_plan ? "on" : "off", v->show_plan ? CUI_A11Y_CHECKED : 0u);
+                    cui_box(ui, .width = CUI_PX(8), .height = CUI_PX(8), .radius = 2, .bg = bb_c(sh, BB_ROLE_ACCENT_SOFT)) {}
+                    cui_text(ui, bb_t(sh, "cal2.show.plan_slot"), .size = 13, .color = bb_c(sh, BB_ROLE_TEXT), .nowrap = true);
+                    cui_spacer(ui);
+                    cui_text(ui, nl, .size = 12.5f, .color = bb_c(sh, BB_ROLE_TEXT_MUTED), .tabular = true);
+                }
+                cui_pop_id(ui);
+                if (v->slots_rc != BBF_OK && v->slots_rc != BBF_E_UNAVAILABLE) bb_status_line(sh, "circle-x", BB_ROLE_ERROR, bb_t(sh, "cal2.plan_read_failed"));
+                if (v->sst.archived > 0) {
+                    char a[200], al[240];
+                    snprintf(a, sizeof a, "%s: %d", bb_t(sh, "cal2.plan_hidden_archived"), v->sst.archived);
+                    num(sh, a, al, sizeof al);
+                    cui_text(ui, al, .size = 12, .color = bb_c(sh, BB_ROLE_TEXT_MUTED), .width = CUI_FILL);
+                }
             }
             cui_row(ui, .width = CUI_FILL, .align = CUI_ALIGN_CENTER, .gap = 8) {
                 bool off = false;
@@ -1330,7 +1455,7 @@ void bb_view_calendar(bb_shell *sh) {
     if (v->auto_reason)   /* truthful: what is shown, why, and that the choice is kept */
         bb_status_line(sh, "info", BB_ROLE_TEXT_MUTED,
                        bb_t(sh, v->auto_reason == 1 ? "cal2.auto_week" : v->view == BB_CALV_MONTH ? "cal2.auto_list" : "cal2.auto_list_week"));
-    if (v->n == 0)
+    if (v->n == 0 && v->nslots == 0)
         cui_empty_state(ui, bb_t(sh, "cal2.empty"), .icon = CUI_ICON_CALENDAR,
                         .description = bb_t(sh, writable() ? "cal2.empty_body" : "cal2.empty_body_ro"));
     cui_box_begin(ui, &(cui_box){ .id = "cal-body", .width = CUI_FILL, .gap = wide ? CAL_SIDE_GAP : 16.0f, .align = CUI_ALIGN_START,
@@ -1364,6 +1489,27 @@ int bb_cal_t_create(bb_shell *sh, int kind, const char *cid, const char *title, 
 int bb_cal_t_move(bb_shell *sh, int new_start, int confirm) { return act_move(sh, new_start, confirm); }
 int bb_cal_t_delete(bb_shell *sh) { return act_delete(sh); }
 int bb_cal_t_entries(void) { return V()->loaded ? V()->n : -1; }
+int bb_cal_t_slots(void) { return V()->loaded && V()->slots_rc == BBF_OK ? V()->nslots : -1; }
+int bb_cal_t_slot(int i, char cid[37], int *day) {
+    cal_view *v = V();
+    if (!v->loaded || i < 0 || i >= v->nslots) return BBF_E_NOT_FOUND;
+    if (cid) bbf_strlcpy(cid, v->slots[i].content_id, 37);
+    if (day) *day = v->slots[i].day;
+    return BBF_OK;
+}
+void bb_cal_t_slot_stats(int *archived, int *missing, int *duplicate, int *covered) {
+    cal_view *v = V();
+    if (archived) *archived = v->sst.archived;
+    if (missing) *missing = v->sst.missing;
+    if (duplicate) *duplicate = v->sst.duplicate;
+    if (covered) *covered = v->sst.covered;
+}
+int bb_cal_t_open_slot(bb_shell *sh, const char *cid) {
+    cal_view *v = V();
+    int i;
+    for (i = 0; i < v->nslots; i++) if (!strcmp(v->slots[i].content_id, cid)) { open_content(sh, cid); return BBF_OK; }
+    return BBF_E_NOT_FOUND;
+}
 int bb_cal_t_warning(void) { return V()->warn; }
 int bb_cal_t_writable(void) { return writable(); }
 const char *bb_cal_t_message(void) { return V()->msg; }

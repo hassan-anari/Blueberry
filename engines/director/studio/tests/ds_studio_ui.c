@@ -1315,8 +1315,8 @@ int main(int argc, char **argv) {
             a1 = r08_sample(); r08_log("R08W.after_real_window_probe");
             snprintf(pp, sizeof pp, "%s/ui-idle.txt", pdir);
             pf = fopen(pp, "rb"); if (pf) { if (!fgets(pl, sizeof pl, pf)) pl[0] = 0; fclose(pf); }
-            {   const char *q = strstr(pl, "idle "); if (q) idle_frames = atoi(q + 5); }
-            STEP("R08-W1.real_window_studio_static_scene_idle_no_frames", idle_frames >= 0 && idle_frames <= 3 && d->state == BB_DS_READY && d->frames_released == d->frames_received,
+            {   const char *q = strstr(pl, ", idle "); if (q) idle_frames = atoi(q + 7); }
+            STEP("R08-W1.real_window_studio_static_scene_idle_no_frames", prc == BBF_OK && idle_frames >= 0 && idle_frames <= 3 && d->state == BB_DS_READY && d->frames_released == d->frames_received,
                  "probe rc %s idle_frames %d state %d frames %u/%u cpu_ms %.1f in %.1f s private_kb %.0f -> %.0f handles %ld -> %ld gdi %ld -> %ld | %s",
                  bbf_status_name(prc), idle_frames, d->state, d->frames_released, d->frames_received, a1.cpu_ms - a0.cpu_ms, bbf_now() - t0, a0.mem_kb, a1.mem_kb, a0.handles, a1.handles, a0.gdi, a1.gdi, pl);
             if (wsh) bb_shell_destroy(wsh);

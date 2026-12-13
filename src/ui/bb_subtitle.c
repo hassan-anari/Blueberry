@@ -98,6 +98,8 @@ typedef struct ss_job {
     char lang[16];
 } ss_job;
 static ss_job J;
+static bb_ss_model_route g_route;   /* PH06-SEM-ACT03: FP32 compose route (empty = none) */
+static int J_via_route;             /* the running J was handed to g_route (no J.j) */
 
 /* ------------------------------------------------------------------ helpers */
 static void ss_init(void) {
@@ -627,10 +629,32 @@ static int job_fn(bbf_job *bj, void *arg) {
     }
     return BBF_OK;
 }
+/* PH06-SEM-ACT03: the FP32 compose on the activation controller's job worker: the same two subtitle@1 compose calls */
+static int model_work(void *arg, volatile int *cancel, char *msg, size_t cap) {
+    ss_job *jb = (ss_job *)arg;
+    (void)cancel;   /* the engine call itself is cancelled through the host job (bbf_job_cancel of the FP32 job) */
+    jb->st = engine_call(jb->host, jb->req, NULL, &jb->res, jb->msg, sizeof jb->msg);
+    if (jb->st == BBF_OK && jb->req2) jb->st2 = engine_call(jb->host, jb->req2, NULL, &jb->res2, NULL, 0);
+    if (msg && cap) cpy(msg, cap, jb->msg);
+    return jb->st;
+}
+static void complete(void *ui);
 static int submit(int op, const char *title, const char *busy_key) {
     bbf_error e; memset(&e, 0, sizeof e);
     J.op = op; J.st = J.st2 = -999; J.res = J.res2 = NULL; J.err[0] = J.msg[0] = 0; J.out = NULL;
     J.host = g_host;
+    J_via_route = 0;
+    if (op == J_COMPOSE && g.provider_model && g_route.submit) {   /* explicit FP32: the activation controller's job */
+        char m[480] = ""; int rs = g_route.submit(g_route.user, model_work, &J, m, sizeof m);
+        if (rs != BBF_OK) {   /* refused before any job (opt-in, installed, admission, prepare): the compose's truthful result */
+            J.st = rs; cpy(J.msg, sizeof J.msg, m[0] ? m : bbf_status_name(rs));
+            J.j = NULL; complete(NULL);
+            return rs;
+        }
+        J_via_route = 1; J.j = NULL;
+        g.busy = 1; g.busy_what = busy_key;
+        return BBF_OK;
+    }
     if (op == J_INSTALL || op == J_CATALOG) J.j = g_jobs ? bbf_job_submit(g_jobs, "subtitle-studio", title, job_fn, &J, &e) : NULL;
     else J.j = g_host ? bbf_host_submit(g_host, SS_MODULE, title, job_fn, &J, &e) : NULL;
     if (!J.j) {
@@ -1916,6 +1940,8 @@ int bb_ss_redo(void) {
     g.redos++;
     return restore(g_redo[--g_nredo]);
 }
+void bb_ss_set_model_route(const bb_ss_model_route *r) { if (r) g_route = *r; else memset(&g_route, 0, sizeof g_route); }
+int bb_ss_compose_now(void) { ss_init(); if (!g_body) return BBF_E_STATE; q_compose = 1; return BBF_OK; }
 /* ---- semantic: provider and manual overrides */
 int bb_ss_set_provider_rules(int on) {
     ss_init();
@@ -2286,7 +2312,8 @@ static void complete(void *ui) {
     free(J.req); free(J.req2); J.req = J.req2 = NULL;
     free(J.out); J.out = NULL;
     free(J.in_text); J.in_text = NULL;
-    bbf_job_release(J.j); J.j = NULL; J.op = J_NONE;
+    if (J.j) bbf_job_release(J.j);
+    J.j = NULL; J.op = J_NONE; J_via_route = 0;
 }
 
 /* ------------------------------------------------------------------ engine resolution (UI thread) */
@@ -2490,6 +2517,10 @@ int bb_ss_poll(void *ui, void *host, void *jobs) {
     g_host = (bbf_host *)host;
     g_jobs = (bbf_jobs *)jobs;
     if (J.op != J_NONE && J.j && bbf_job_done(J.j)) complete(ui);
+    else if (J.op != J_NONE && J_via_route && (!g_route.done || g_route.done(g_route.user))) {
+        if (J.st == -999) { J.st = BBF_CANCELLED; cpy(J.msg, sizeof J.msg, "the FP32 request was cancelled before it started"); }
+        complete(ui);
+    }
     /* a new UI context (the shell was recreated, e.g. a real window after the headless one) has no texture for the last
      * frame the engine rendered: load it again from the rendered file instead of showing an empty preview */
     if (ui && !g.pv_tex && !g_pv_reload_failed && g.preview_status == BBF_OK && g_pv_path[0]) {
@@ -2570,8 +2601,10 @@ int bb_ss_quiesce(int timeout_ms) {
     free(q_handoff_text); q_handoff_text = NULL;
     cJSON_Delete(q_handoff_ref); q_handoff_ref = NULL;
     q_tplpv = -1;
+    if (J_via_route && g_route.cancel) g_route.cancel(g_route.user);
     while (J.op != J_NONE) {
         if (J.j && bbf_job_done(J.j)) { complete(NULL); continue; }
+        if (J_via_route && (!g_route.done || g_route.done(g_route.user))) { if (J.st == -999) J.st = BBF_CANCELLED; complete(NULL); continue; }
         if (bbf_now() > until) return BBF_E_BUSY;
         bbf_sleep_ms(5);
     }

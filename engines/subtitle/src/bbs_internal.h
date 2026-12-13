@@ -120,6 +120,12 @@ int bbs_op_compose(bbs_ctx *c, const cJSON *in, bbs_out *o);
  * user break overrides; msg receives the provenance line. BBF_OK or a status with err. */
 int bbs_semantic_apply(bbs_ctx *c, const cJSON *sem, const cJSON *tr, const char *tsha, const char *doc_id, int nw,
                        double *emph, int *hl, unsigned char *force_break, char *msg, size_t mcap, char *err, size_t cap);
+#ifdef BBS_SEMANTIC_MODEL
+/* PH06-SEM-ACT03 (engineering FP32 variant only): the retained FP32 session lives in the module instance and ends with
+ * it (m_destroy). bbs_semantic_model_loaded: 1 while a model session is loaded. */
+void bbs_semantic_model_shutdown(void);
+int bbs_semantic_model_loaded(void);
+#endif
 int bbs_op_render_preview(bbs_ctx *c, const cJSON *in, const char *path, bbs_out *o);
 int bbs_op_import_srt(bbs_ctx *c, const cJSON *in, const char *path, bbs_out *o);
 int bbs_op_export(bbs_ctx *c, const char *op, const cJSON *in, const char *path, bbs_out *o);

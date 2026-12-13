@@ -8,6 +8,14 @@
 #             recovered from restricted draft 479658993 installed through the activation installer with the 112 B FAKE
 #             model; real runtime acquisition and symbol resolution on first use; truthful Error (NOT FP32 inference
 #             acceptance)
+#   PH06-SEM-ACT03 (Option A, the real engineering provider path): both jobs also build the bb.subtitle FP32 variant
+#             (-DBBS_SEMANTIC_MODEL=test: the fixture identity 1.2.0-eng.1.test-*, never packaged for use; =eng: the
+#             engineering candidate 1.2.0-eng.1 is compiled and its module surface checked, nothing is packaged or kept)
+#             and run `sem_act_probe optiona`: signed engine package -> real host + trust gate + verified services ->
+#             BB-CORE-RA02 admission through bbsem_ra_adapter -> controller (Studio backend semantics) -> subtitle@1
+#             compose with provider "model" -> Semantic component -> fake runtime (result) / real runtime 1.32.0-bb.2 with
+#             the fake model (truthful refusal, Windows). L2: deterministic packaging mechanics on fixtures (Linux and
+#             Windows digests compared in the boundary job); no weights anywhere.
 #   boundary  this run's artifacts vs the restricted digests, workflow storage check, custody audit
 # Never: model weights (download, upload, cache), rebuilds of the accepted DLLs, signing, new packages, numerical
 # re-measurement. Recovered bytes live under RUNNER_TEMP and are deleted before the evidence upload.
@@ -18,7 +26,11 @@ on:
     branches: [phase06/semantic-personal-activation]
     paths:
       - engines/semantic/**
+      - engines/subtitle/src/**
+      - engines/subtitle/CMakeLists.txt
+      - engines/subtitle/packaging/**
       - src/ui/bb_semantic_opt.*
+      - src/core/bbf_admission.*
       - .github/workflows/phase06-semantic-act01.yml
 permissions:
   contents: read
@@ -37,7 +49,7 @@ jobs:
           persist-credentials: false
       - name: Toolchain
         run: |
-          sudo apt-get install -y -q ninja-build > /dev/null
+          sudo apt-get install -y -q ninja-build pkg-config libharfbuzz-dev libfreetype-dev libfribidi-dev libass-dev zlib1g-dev > /dev/null
           mkdir -p ev; { echo "source_sha=$GITHUB_SHA run=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID attempt=$GITHUB_RUN_ATTEMPT"; gcc --version | head -1; cmake --version | head -1; } | tee ev/toolchain_linux.txt
       - name: UI pins = engineering pins (bb_semantic_opt.c vs bbsem_pins.h) + local model builder refusals (no download)
         run: |
@@ -59,6 +71,23 @@ jobs:
           if python3 $SEM/packaging/build_local_model_package.py --work "$RUNNER_TEMP/w" --out "$RUNNER_TEMP/out" --skip-download > ev/local_builder_skip_refusal.txt 2>&1; then echo "builder accepted missing snapshot"; exit 1; fi
           grep -q 'REFUSED: .* missing or not the pinned bytes' ev/local_builder_skip_refusal.txt
           echo "LOCAL BUILDER: refuses a git work tree and an unpinned/missing snapshot (no download performed in CI)" | tee -a ev/local_builder_git_refusal.txt
+          if python3 $SEM/packaging/build_local_model_package.py --work "$RUNNER_TEMP/w" --out "$RUNNER_TEMP/out" --skip-download --deterministic > ev/local_builder_l2_refusal.txt 2>&1; then echo "builder accepted --deterministic without a new version"; exit 1; fi
+          grep -q 'REFUSED: --deterministic needs --version' ev/local_builder_l2_refusal.txt
+      - name: L2 deterministic packaging mechanics (fixtures only; no weights)
+        run: |
+          set -eo pipefail
+          python3 $SEM/packaging/test_l2_deterministic.py | tee ev/l2_fixture_linux.txt
+          grep -q 'test_l2_deterministic: 6 PASS, 0 FAIL' ev/l2_fixture_linux.txt
+      - name: bb.subtitle FP32 variant (Option A) - test identity (fake runtime) + engineering candidate (compile only)
+        run: |
+          set -eo pipefail
+          cmake -S engines/subtitle -B bsub-test -G Ninja -DCMAKE_BUILD_TYPE=Release -DBBS_SEMANTIC_MODEL=test -DBBS_SEM_TEST_RUNTIME=fake \
+            -DBBS_SOURCE_SHA=$GITHUB_SHA > ev/sub_configure_test_linux.txt 2>&1 || { tail -30 ev/sub_configure_test_linux.txt; exit 1; }
+          cmake --build bsub-test --target bb_subtitle -j4 2>&1 | tail -5
+          cmake -S engines/subtitle -B bsub-eng -G Ninja -DCMAKE_BUILD_TYPE=Release -DBBS_SEMANTIC_MODEL=eng -DBBS_SOURCE_SHA=$GITHUB_SHA > ev/sub_configure_eng_linux.txt 2>&1 || { tail -30 ev/sub_configure_eng_linux.txt; exit 1; }
+          cmake --build bsub-eng --target bb_subtitle -j4 2>&1 | tail -5
+          grep -h "FP32 variant" ev/sub_configure_test_linux.txt ev/sub_configure_eng_linux.txt | tee ev/sub_variants_linux.txt
+          strings bsub-test/bb_subtitle.so | grep -c semantic_model | tee -a ev/sub_variants_linux.txt
       - name: Foundation (unmodified tree, test trust) + activation probe
         run: |
           set -o pipefail
@@ -69,10 +98,12 @@ jobs:
           fb/sem_act_probe unit > ev/act_unit_linux.txt 2>&1
           fb/sem_act_probe host > ev/act_host_linux.txt 2>&1
           fb/sem_svc_probe fake > ev/svc_fake_linux.txt 2>&1
-          cat ev/act_unit_linux.txt ev/act_host_linux.txt ev/svc_fake_linux.txt
+          fb/sem_act_probe optiona "$PWD/bsub-test/bb_subtitle.so" fake > ev/act_optiona_fake_linux.txt 2>&1
+          cat ev/act_unit_linux.txt ev/act_host_linux.txt ev/svc_fake_linux.txt ev/act_optiona_fake_linux.txt
           set -e
-          ! grep -q '^FAIL' ev/act_unit_linux.txt ev/act_host_linux.txt ev/svc_fake_linux.txt
-          grep -q 'sem_act_probe unit: 17 PASS, 0 FAIL' ev/act_unit_linux.txt
+          ! grep -q '^FAIL' ev/act_unit_linux.txt ev/act_host_linux.txt ev/svc_fake_linux.txt ev/act_optiona_fake_linux.txt
+          grep -q 'sem_act_probe unit: 23 PASS, 0 FAIL' ev/act_unit_linux.txt
+          grep -q 'sem_act_probe optiona fake: 15 PASS, 0 FAIL' ev/act_optiona_fake_linux.txt
           grep -q 'sem_act_probe host: .* PASS, 0 FAIL' ev/act_host_linux.txt
           grep -q 'sem_svc_probe fake: 18 PASS, 0 FAIL' ev/svc_fake_linux.txt
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
@@ -85,7 +116,7 @@ jobs:
   windows:
     name: Windows x64 - activation controller + real host; canonical engineering runtime 1.32.0-bb.2 (draft 479658993) through the installer
     runs-on: windows-2025
-    timeout-minutes: 90
+    timeout-minutes: 150
     permissions:
       contents: write   # GitHub requires push access to read draft release assets; this job only performs GET requests
     defaults:
@@ -131,6 +162,31 @@ jobs:
             -DBB_DEPS_DIR="$PWD/deps-cache" -DCMAKE_EXE_LINKER_FLAGS="-static" -DCMAKE_SHARED_LINKER_FLAGS="-static-libgcc -static" \
             -DCMAKE_PROJECT_INCLUDE="$PWD/$SEM/tests/actprobe/act_inject.cmake" > ev/configure_windows.txt 2>&1 || { tail -40 ev/configure_windows.txt; exit 1; }
           cmake --build fb --target sem_act_probe -j4 2>&1 | grep -E 'warning|error|Linking' | tail -20
+      - name: Text stack from pinned sources (build-only tools; no cache) + bb.subtitle FP32 variants (Option A)
+        shell: msys2 {0}
+        run: |
+          set -eo pipefail
+          pacman -S --noconfirm --needed git make 2>&1 | tail -1
+          curl -fsSL --retry 3 -o /tmp/meson.tar.gz https://files.pythonhosted.org/packages/source/m/meson/meson-1.9.1.tar.gz
+          echo "4e076606f2afff7881d195574bddcd8d89286f35a17b4977a216f535dc0c74ac  /tmp/meson.tar.gz" | sha256sum -c -
+          tar -xzf /tmp/meson.tar.gz -C /tmp; mkdir -p /tmp/mesonbin
+          printf '#!/bin/sh\nexec python /tmp/meson-1.9.1/meson.py "$@"\n' > /tmp/mesonbin/meson; chmod +x /tmp/mesonbin/meson
+          rc=0; PATH="/tmp/mesonbin:$PATH" JOBS=4 bash engines/subtitle/deps/build_textdeps.sh "$PWD/textdeps" /d/tdwork > ev/textdeps_build_windows.txt 2>&1 || rc=$?; tail -5 ev/textdeps_build_windows.txt; test $rc -eq 0
+          TD="$(cygpath -m "$PWD/textdeps")"
+          for v in "test ort" "test fake" "eng ort"; do
+            set -- $v; d="bsub-$1-$2"
+            cmake -S engines/subtitle -B $d -G Ninja -DCMAKE_BUILD_TYPE=Release -DBB_TEXTDEPS_DIR="$TD" -DBBS_SEMANTIC_MODEL=$1 -DBBS_SEM_TEST_RUNTIME=$2 \
+              -DBBS_SOURCE_SHA=$GITHUB_SHA > ev/sub_configure_$1_$2_windows.txt 2>&1 || { tail -30 ev/sub_configure_$1_$2_windows.txt; exit 1; }
+            cmake --build $d --target bb_subtitle -j4 2>&1 | tail -3
+            grep -h "FP32 variant" ev/sub_configure_$1_$2_windows.txt | tee -a ev/sub_variants_windows.txt
+            # module surface (as phase06-subtitle): exports = bbf_module_entry only; imports = Windows system DLLs only
+            objdump -p $d/bb_subtitle.dll > /tmp/dllp.txt
+            n=$(sed -n '/\[Ordinal\/Name Pointer\] Table/,/^$/p' /tmp/dllp.txt | grep -cE '^\s+\[ *[0-9]+\] ' || true)
+            grep "DLL Name" /tmp/dllp.txt | sed "s/^/$d /" | tee -a ev/sub_surface_windows.txt
+            [ "$n" = "1" ] || { echo "::error::$d exports $n symbols (need exactly bbf_module_entry)"; exit 1; }
+            if grep "DLL Name" /tmp/dllp.txt | grep -v -i -E "DLL Name: (KERNEL32|api-ms-win-crt-[a-z0-9-]+|ucrtbase|ADVAPI32|bcrypt)\.dll"; then echo "::error::$d unexpected DLL import"; exit 1; fi
+          done
+          echo "SURFACE OK: test-ort, test-fake, eng-ort export only bbf_module_entry and import only Windows system DLLs" | tee -a ev/sub_surface_windows.txt
       - name: Activation probe - unit, host, real (canonical runtime + fake model)
         id: act
         continue-on-error: true
@@ -143,14 +199,25 @@ jobs:
           ./fb/sem_act_probe.exe real "$T/semrel" "$T/semact_restart.txt" > ev/act_real_windows.txt 2>&1; c=$?
           # genuine restart: the first process has exited; a NEW process opens the same packages root
           ./fb/sem_act_probe.exe real-restart "$T/semact_restart.txt" > ev/act_restart_windows.txt 2>&1; d=$?
-          cat ev/act_unit_windows.txt ev/act_host_windows.txt ev/act_real_windows.txt ev/act_restart_windows.txt
-          echo "exit unit=$a host=$b real=$c restart=$d" | tee ev/act_exit_windows.txt
+          # PH06-SEM-ACT03 Option A through the bb.subtitle FP32 variant: fake runtime (result) and the real runtime (refusal)
+          ./fb/sem_act_probe.exe optiona "$(cygpath -m "$PWD/bsub-test-fake/bb_subtitle.dll")" fake > ev/act_optiona_fake_windows.txt 2>&1; f=$?
+          ./fb/sem_act_probe.exe optiona "$(cygpath -m "$PWD/bsub-test-ort/bb_subtitle.dll")" ort "$T/semrel" > ev/act_optiona_ort_windows.txt 2>&1; g=$?
+          cat ev/act_unit_windows.txt ev/act_host_windows.txt ev/act_real_windows.txt ev/act_restart_windows.txt ev/act_optiona_fake_windows.txt ev/act_optiona_ort_windows.txt
+          echo "exit unit=$a host=$b real=$c restart=$d optiona_fake=$f optiona_ort=$g" | tee ev/act_exit_windows.txt
           set -e
-          ! grep -q '^FAIL' ev/act_unit_windows.txt ev/act_host_windows.txt ev/act_real_windows.txt ev/act_restart_windows.txt
-          grep -q 'sem_act_probe unit: 17 PASS, 0 FAIL' ev/act_unit_windows.txt
+          ! grep -q '^FAIL' ev/act_unit_windows.txt ev/act_host_windows.txt ev/act_real_windows.txt ev/act_restart_windows.txt ev/act_optiona_fake_windows.txt ev/act_optiona_ort_windows.txt
+          grep -q 'sem_act_probe unit: 23 PASS, 0 FAIL' ev/act_unit_windows.txt
+          grep -q 'sem_act_probe optiona fake: 15 PASS, 0 FAIL' ev/act_optiona_fake_windows.txt
+          grep -q 'sem_act_probe optiona ort: 12 PASS, 0 FAIL' ev/act_optiona_ort_windows.txt
           grep -q 'sem_act_probe host: .* PASS, 0 FAIL' ev/act_host_windows.txt
           grep -q 'sem_act_probe real: 10 PASS, 0 FAIL' ev/act_real_windows.txt
           grep -q 'sem_act_probe real-restart: 4 PASS, 0 FAIL' ev/act_restart_windows.txt
+      - name: L2 deterministic packaging mechanics (fixtures only; Windows Python, compared with Linux in the boundary job)
+        id: l2
+        continue-on-error: true
+        run: |
+          python $env:SEM/packaging/test_l2_deterministic.py 2>&1 | Tee-Object ev/l2_fixture_windows.txt
+          if (-not (Select-String -Path ev/l2_fixture_windows.txt -Pattern 'test_l2_deterministic: 6 PASS, 0 FAIL' -Quiet)) { throw "L2 fixture test failed" }
       - name: Remove every recovered byte; evidence is text only
         if: always()
         run: |
@@ -158,6 +225,7 @@ jobs:
           Get-ChildItem $env:TEMP -Directory -Filter "bbpkg-semact-*" -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
           if (Get-ChildItem ev -Recurse -Include *.onnx, *.ort, *.dll, *.exe, *.safetensors, *.zip, *.sig) { throw "binary in evidence" }
           if ("${{ steps.act.outcome }}" -ne "success") { throw "activation probe failed" }
+          if ("${{ steps.l2.outcome }}" -ne "success") { throw "L2 fixture test failed" }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
         if: always()
         with:
@@ -189,6 +257,12 @@ jobs:
           python3 packaging/distribution/check_restricted_boundary.py artifacts run-artifacts | tee evb/artifact_boundary.txt
           python3 packaging/distribution/check_restricted_boundary.py workflows . | tee evb/workflow_boundary.txt
           python3 packaging/distribution/check_restricted_boundary.py audit --ledger packaging/distribution/artifact_custody.v1.json | tee evb/custody_audit.txt
+      - name: L2 fixture archive digest identical on Linux and Windows (packaging mechanics only, not real-weight reproducibility)
+        run: |
+          set -eo pipefail
+          l=$(grep -h '^L2-FIXTURE' run-artifacts/act01-evidence-linux/l2_fixture_linux.txt); w=$(grep -h '^L2-FIXTURE' run-artifacts/act01-evidence-windows/l2_fixture_windows.txt | tr -d '\r')
+          { echo "linux   $l"; echo "windows $w"; } | tee evb/l2_cross_os.txt
+          [ -n "$l" ] && [ "$l" = "$w" ] && echo "L2 CROSS-OS: identical archive and manifest digests" | tee -a evb/l2_cross_os.txt
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
         if: always()
         with:

@@ -200,6 +200,21 @@ int bb_ss_redo(void);
 int bb_ss_set_provider_rules(int on);
 /* PH06-SEM-ACT01: "rules" | "off" | "model" (explicit FP32 request; the engine refuses it truthfully until admitted) */
 int bb_ss_set_provider(const char *provider);
+/* PH06-SEM-ACT03 (Option A): an explicit FP32 compose (document provider "model") is not submitted by the Studio as a
+ * plain host job. When a model route is set (engineering Studio: the Semantic activation controller), the compose is
+ * handed to it: it admits the request (shared Resource Admission), prepares bb.subtitle and submits the ONE FP32 job,
+ * whose worker calls work() (the same subtitle@1 compose through the host, signed-feature gate included). submit
+ * returns BBF_OK (done() then reports completion) or the refusal status and message, which the Studio shows as the
+ * compose result: never a Rules substitute. With no route set, the compose goes to the host as before and the host's
+ * signed-feature gate decides (unchanged). */
+typedef struct bb_ss_model_route {
+    void *user;
+    int (*submit)(void *user, int (*work)(void *arg, volatile int *cancel, char *msg, size_t cap), void *arg, char *msg, size_t cap);
+    int (*done)(void *user);        /* 1 when the submitted work has finished (its status is in the work's result) */
+    void (*cancel)(void *user);
+} bb_ss_model_route;
+void bb_ss_set_model_route(const bb_ss_model_route *r);   /* NULL removes it */
+int bb_ss_compose_now(void);                              /* queue a compose of the open document (BBF_E_STATE without one) */
 int bb_ss_set_override_highlight(int word, int value /* 0/1, -1 clears */);
 int bb_ss_set_override_break(int word, int value /* 0/1, -1 clears */);
 int bb_ss_drop_orphans(void);

@@ -81,7 +81,14 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--work", required=True); ap.add_argument("--out", required=True)
     ap.add_argument("--trust", choices=["test"], default="test"); ap.add_argument("--skip-download", action="store_true")
+    # PH06-SEM-ACT03 (L2 preparation): byte-reproducible package (ZIP_STORED, fixed order/timestamps) under a NEW version;
+    # the default build (1.0.0-bb.1, DEFLATE) is unchanged. Production signing of such a manifest is an owner step (E1/E2).
+    ap.add_argument("--deterministic", action="store_true")
+    ap.add_argument("--version", help="package version with --deterministic (must differ from " + PKG_VER + ")")
     a = ap.parse_args()
+    if a.deterministic and (not a.version or a.version == PKG_VER):
+        raise SystemExit(f"REFUSED: --deterministic needs --version other than {PKG_VER} (immutable versions: different bytes, new version)")
+    ver = a.version if a.deterministic else PKG_VER
     for d in (a.work, a.out):
         g = in_git_tree(d)
         if g:
@@ -98,6 +105,12 @@ def main():
     lic = os.path.join(hf, "LICENSE")
     if not os.path.exists(lic) and not a.skip_download:
         urllib.request.urlretrieve(f"https://huggingface.co/{p['repo']}/resolve/{p['revision']}/LICENSE", lic)
+    if a.deterministic:   # L2: every packaged byte must be pinned, the upstream LICENSE included (owner records it in PIN.txt)
+        if "LICENSE" not in p.get("files", {}):
+            raise SystemExit("REFUSED: --deterministic needs the upstream LICENSE pinned in engines/semantic/model/PIN.txt "
+                             "(\"sha256 LICENSE <sha256> <bytes>\", an owner step); nothing emitted")
+        if not os.path.exists(lic) or fsha(lic) != p["files"]["LICENSE"][0]:
+            raise SystemExit("REFUSED: LICENSE is not its pin; nothing emitted")
     print("2. conversion toolchain")
     for mod, ver in TOOLCHAIN.items():
         try:
@@ -118,19 +131,19 @@ def main():
     if fsha(vocab) != PIN_VOCAB:
         raise SystemExit("REFUSED: vocab.txt is not its pin")
     print(f"   FP32 ONNX = {PIN_FP32}")
-    print(f"5. package {PKG_ID} {PKG_VER} (signing: {a.trust} key {mp.KEY_ID}, engineering only)")
+    print(f"5. package {PKG_ID} {ver} (signing: {a.trust} key {mp.KEY_ID}, engineering only{', deterministic L2 archive' if a.deterministic else ''})")
     stage = os.path.join(a.work, "pkg-stage"); shutil.rmtree(stage, ignore_errors=True); os.makedirs(os.path.join(stage, "m"))
     shutil.copy(onnx, os.path.join(stage, "m", "shenavasanj_fp32.onnx")); shutil.copy(vocab, os.path.join(stage, "m", "vocab.txt"))
     sys.argv = ["make_packages.py", "model", "--onnx-dir", os.path.join(stage, "m"), "--license", lic, "--out", os.path.join(stage, "dist"),
-                "--variant", "fp32", "--version", PKG_VER, "--source-sha", "local-build", "--run-url", "local (user machine)"]
+                "--variant", "fp32", "--version", ver, "--source-sha", "local-build", "--run-url", "local (user machine)"] + (["--deterministic"] if a.deterministic else [])
     mp.main()
     os.makedirs(a.out, exist_ok=True)
     src = os.path.join(stage, "dist", "packages", PKG_ID)
     for n in sorted(os.listdir(src)):
         shutil.copy(os.path.join(src, n), os.path.join(a.out, n))
     shutil.rmtree(stage, ignore_errors=True)
-    z = os.path.join(a.out, f"{PKG_ID}-{PKG_VER}.zip")
-    print(f"DONE: {a.out} holds {PKG_ID} {PKG_VER} ({os.path.getsize(z)} B archive). Copy runtime.semantic-ort-1.32.0-bb.2.* beside it "
+    z = os.path.join(a.out, f"{PKG_ID}-{ver}.zip")
+    print(f"DONE: {a.out} holds {PKG_ID} {ver} ({os.path.getsize(z)} B archive). Copy runtime.semantic-ort-1.32.0-bb.2.* beside it "
           "and choose this folder in Subtitle Studio > Optional > Install. Never upload this folder anywhere.")
 
 

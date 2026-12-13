@@ -13,13 +13,25 @@
  *                                      base folder and pid are handed to:
  *   sem_act_probe real-restart STATE   a separate, genuinely fresh process: the package manager's open-time recovery
  *                                      finishes the committed removal of the process-lifetime runtime (R30-R33).
+ *   sem_act_probe optiona DLL fake|ort [DIST]  PH06-SEM-ACT03, the real engineering provider path (Option A): the
+ *                                      bb.subtitle FP32 variant (built with -DBBS_SEMANTIC_MODEL=test) as a signed engine
+ *                                      package, the real host with its trust gate and verified services, BB-CORE-RA02
+ *                                      Resource Admission through bbsem_ra_adapter, and the activation controller with the
+ *                                      SAME backend semantics as the Studio (prepare = host load of bb.subtitle, request
+ *                                      = subtitle@1 compose with provider "model", release = unloading bb.subtitle on the
+ *                                      main thread). fake: the fake plugin as runtime package (a model result through the
+ *                                      whole path); ort (Windows): the canonical runtime.semantic-ort 1.32.0-bb.2 from DIST,
+ *                                      whose real ONNX Runtime rejects the 112 B fake model (truthful refusal). O00-O15.
  * Fake model fixtures prove routing, identity, lifecycle and refusal only. */
 #if !defined(_WIN32) && !defined(_POSIX_C_SOURCE)
 #define _POSIX_C_SOURCE 200809L
 #endif
 #include "bbsem_act.h"
 #include "bbsem_install.h"
+#include "bbsem_ra_adapter.h"
+#include "bbf_admission.h"
 #include "pkg_fixture.h"
+#include "cJSON.h"
 #include "bbf/bbf_host.h"
 #include "bbf/bbf_platform.h"
 #include "bbf/bbf_crypto.h"
@@ -63,6 +75,13 @@ static int ra_admit(void *u, const char *owner, const char *cls, int64_t mib, ui
     r->admits++; r->live++; *res = ++r->next; return BBF_OK;
 }
 static void ra_release(void *u, uint64_t res) { fake_ra *r = (fake_ra *)u; (void)res; r->releases++; r->live--; }
+/* ACT03: admitted-submit and reconciliation hooks of the fake (the real ones are bbsem_ra_adapter over RA02, mode optiona) */
+typedef struct { fake_ra ra; bbf_jobs *js; int submits, admits_at_submit, held; uint64_t submitted_res; } fake_ra2;
+static bbf_job *ra2_submit(void *u, uint64_t res, const char *title, bbf_job_fn fn, void *arg, bbf_error *err) {
+    fake_ra2 *r = (fake_ra2 *)u; r->submits++; r->admits_at_submit = r->ra.admits; r->submitted_res = res;
+    return bbf_job_submit(r->js, BBSEM_ACT_JOB_OWNER, title, fn, arg, err);
+}
+static int ra2_held(void *u, uint64_t res) { (void)res; return ((fake_ra2 *)u)->held; }
 
 /* ------------------------------------------------------------------ unit backend */
 typedef struct { int installed, load_ms, load_rc, memref, run_rc, run_ms, session, loads, runs, unloads, forced, prepares, gives; } fake_be;
@@ -101,6 +120,18 @@ static bbsem_act *mk(bbf_jobs *js, fake_be *b, fake_ra *ra, int64_t retain, int 
     c.retain_ms = retain; c.now_ms = use_clock ? fake_now : NULL;
     { bbsem_act *a = bbsem_act_new(&c, err, sizeof err); if (!a) printf("new: %s\n", err); return a; }
 }
+static bbsem_act *mk2(bbf_jobs *js, fake_be *b, fake_ra2 *ra, int64_t retain, int on_main) {
+    bbsem_act_config c; char err[200];
+    memset(&c, 0, sizeof c); c.abi = 1; c.size = sizeof c; c.jobs = js;
+    c.backend.user = b; c.backend.installed = fb_installed; c.backend.load = fb_load; c.backend.run = fb_run;
+    c.backend.unload_if_idle = fb_unload; c.backend.cancel_and_unload = fb_cunload; c.backend.prepare = fb_prepare; c.backend.after_release = fb_give;
+    c.admission.user = ra; c.admission.admit = ra_admit; c.admission.release = ra_release; c.admission.submit = ra2_submit; c.admission.held = ra2_held;
+    c.settings.get = set_get; c.settings.set = set_set; c.settings.free_str = set_free;
+    c.retain_ms = retain; c.release_on_main = on_main;
+    { bbsem_act *a = bbsem_act_new(&c, err, sizeof err); if (!a) printf("new: %s\n", err); return a; }
+}
+static volatile int g_ublock;
+static int ublocker(bbf_job *j, void *a) { (void)a; while (g_ublock && !bbf_job_cancelled(j)) bbf_sleep_ms(5); return BBF_OK; }
 static const char *st(bbsem_act *a) { return bbsem_act_state_key(bbsem_act_get_state(a, NULL, 0)); }
 static int wait_state(bbsem_act *a, bbsem_act_state s, int ms) { int t; for (t = 0; t < ms; t += 5) { if (bbsem_act_get_state(a, NULL, 0) == s) return 1; bbf_sleep_ms(5); } return 0; }
 static int find_job(bbf_jobs *js, uint64_t *id, char *title, size_t tcap) {
@@ -211,9 +242,67 @@ static int run_unit(void) {
         "state %s %s", st(a), bbf_status_name(r));
     b.installed = 1; bbsem_act_refresh(a);
     bbsem_act_request(a, NULL, err, sizeof err); bbsem_act_wait(a, 3000, &r, msg, sizeof msg); bbsem_act_get_stats(a, &s);
-    rec("U17", "after install (metadata refresh) without the RA-1 hook in this build: load proceeds with zero admission calls (component check stays the final defence)",
+    rec("U17", "after install (metadata refresh) without the RA-1 hook: load proceeds with zero admission calls (component check stays the final defence)",
         r == BBF_OK && s.admits == 0 && b.loads == 1, "%s admits %d", bbf_status_name(r), s.admits);
     bbsem_act_free(a);
+
+    /* ---- PH06-SEM-ACT03 (RA02 final adapter contract §2): admission on the main thread before the job, admitted submit,
+     * queued cancellation, release on the main thread, D3 end notification and reconciliation */
+    {   fake_ra2 r2; bbf_job *bl[3]; int i; uint64_t jid = 0;
+        memset(&b, 0, sizeof b); memset(&r2, 0, sizeof r2); b.installed = 1; r2.js = js; r2.held = 1; snprintf(g_set_val, sizeof g_set_val, "1");
+        a = mk2(js, &b, &r2, 0, 0);
+        r = bbsem_act_request(a, NULL, err, sizeof err); bbsem_act_wait(a, 3000, &r, msg, sizeof msg); bbsem_act_tick(a);
+        rec("U18", "admission happens on the main thread BEFORE the job exists; the job is submitted through the admitted-submit hook with that reservation (D2)",
+            r == BBF_OK && r2.submits == 1 && r2.admits_at_submit == 1 && r2.submitted_res == r2.ra.next && r2.ra.live == 0 && r2.ra.releases == 1,
+            "result %s, submits %d, admits at submit %d, reservation %llu/%llu, live %d", bbf_status_name(r), r2.submits, r2.admits_at_submit,
+            (unsigned long long)r2.submitted_res, (unsigned long long)r2.ra.next, r2.ra.live);
+        g_ublock = 1;
+        for (i = 0; i < 3; i++) bl[i] = bbf_job_submit(js, "test.blocker", "blocker", ublocker, NULL, &e);
+        bbf_sleep_ms(50);
+        { int loads0 = b.loads, rel0 = r2.ra.releases, cr = -1;
+          bbsem_act_request(a, NULL, err, sizeof err);
+          if (find_job(js, &jid, title, sizeof title)) cr = bbf_jobs_cancel_id(js, jid);
+          bbsem_act_wait(a, 3000, &r, msg, sizeof msg);
+          g_ublock = 0; for (i = 0; i < 3; i++) if (bl[i]) { bbf_job_wait(bl[i], 3000); bbf_job_release(bl[i]); }
+          bbsem_act_get_stats(a, &s);
+          rec("U19", "queued cancellation: the job never ran, its unused reservation is released exactly once, nothing loaded",
+              cr == BBF_OK && b.loads == loads0 && r2.ra.releases == rel0 + 1 && r2.ra.live == 0 && !s.reservations_held,
+              "cancel %s, loads %d->%d, releases %d->%d, live %d", bbf_status_name(cr), loads0, b.loads, rel0, r2.ra.releases, r2.ra.live); }
+        bbsem_act_free(a);
+
+        memset(&b, 0, sizeof b); memset(&r2, 0, sizeof r2); b.installed = 1; r2.js = js; r2.held = 1;
+        a = mk2(js, &b, &r2, 0, 1);
+        bbsem_act_request(a, NULL, err, sizeof err); bbsem_act_wait(a, 3000, &r, msg, sizeof msg);
+        { int kept = b.session && bbsem_act_get_state(a, NULL, 0) == BBSEM_ACT_READY && r2.ra.live == 1 && b.unloads == 0;
+          bbsem_act_tick(a);
+          rec("U20", "release_on_main (Option A): the job never releases; retention 0 releases at the next tick on the main thread, then the reservation once",
+              r == BBF_OK && kept && !b.session && b.unloads == 1 && r2.ra.live == 0 && r2.ra.releases == 1 && bbsem_act_get_state(a, NULL, 0) == BBSEM_ACT_INSTALLED_INACTIVE,
+              "kept %d, session %d, unloads %d, live %d, releases %d, state %s", kept, b.session, b.unloads, r2.ra.live, r2.ra.releases, st(a)); }
+        b.run_rc = BBF_E_BUSY;
+        bbsem_act_request(a, NULL, err, sizeof err); bbsem_act_wait(a, 3000, &r, msg, sizeof msg);
+        rec("U21", "release_on_main: a failed request leaves no session (the engine keeps none), the reservation is released once; a resource refusal (BBF_E_BUSY) shows Insufficient Resources",
+            r == BBF_E_BUSY && bbsem_act_get_state(a, NULL, 0) == BBSEM_ACT_INSUFFICIENT_RESOURCES && r2.ra.live == 0 && r2.ra.releases == 2 && b.unloads == 1,
+            "result %s, state %s, live %d, releases %d", bbf_status_name(r), st(a), r2.ra.live, r2.ra.releases);
+        b.run_rc = 0;
+        bbsem_act_free(a);
+
+        memset(&b, 0, sizeof b); memset(&r2, 0, sizeof r2); b.installed = 1; r2.js = js; r2.held = 1;
+        a = mk2(js, &b, &r2, 600000, 1);
+        bbsem_act_request(a, NULL, err, sizeof err); bbsem_act_wait(a, 3000, &r, msg, sizeof msg);
+        { int ready = bbsem_act_get_state(a, NULL, 0) == BBSEM_ACT_READY;
+          bbsem_act_session_ended(a, r2.ra.next + 7);   /* stale: another reservation */
+          int still = bbsem_act_get_state(a, NULL, 0) == BBSEM_ACT_READY;
+          bbsem_act_session_ended(a, r2.ra.next); bbsem_act_get_stats(a, &s);
+          rec("U22", "D3 end notification (host unloaded the hosting module): not Ready any more, no backend release, no release call; a stale notification is ignored",
+              ready && still && bbsem_act_get_state(a, NULL, 0) == BBSEM_ACT_INSTALLED_INACTIVE && b.unloads == 0 && r2.ra.releases == 0 && !s.reservations_held && s.ended_by_host == 1,
+              "ready %d, stale ignored %d, state %s, unloads %d, releases %d, ended_by_host %d", ready, still, st(a), b.unloads, r2.ra.releases, s.ended_by_host); }
+        bbsem_act_request(a, NULL, err, sizeof err); bbsem_act_wait(a, 3000, &r, msg, sizeof msg);
+        r2.held = 0;
+        { int ready = r == BBF_OK && r2.ra.admits == 2;
+          rec("U23", "D3 reconciliation when the state is read (no timer): an ended reservation means no session -> Installed-Inactive, no release call",
+              ready && bbsem_act_get_state(a, NULL, 0) == BBSEM_ACT_INSTALLED_INACTIVE && r2.ra.releases == 0, "readmitted %d, state %s, releases %d", ready, st(a), r2.ra.releases); }
+        bbsem_act_free(a);
+    }
     bbf_jobs_free(js);
     printf("sem_act_probe unit: %d PASS, %d FAIL\n", g_pass, g_fail);
     return g_fail ? 1 : 0;
@@ -525,11 +614,292 @@ static int run_restart(const char *state) {
     return g_fail ? 1 : 0;
 }
 
+/* ================================================================== PH06-SEM-ACT03 Option A: real bb.subtitle FP32 variant */
+#define OA_MOD "bb.subtitle"
+static char g_oa_req_model[16384], g_oa_ver[64];
+typedef struct oa_be { int prepares, loads, runs, unloads, cunloads; int last_st; char last_msg[700]; char *last_res; const char *provider; } oa_be;
+static int oa_installed(void *u, char *d, size_t cap) { (void)u; (void)d; (void)cap; return 1; }   /* packages imported by the probe */
+static int oa_prepare(void *u, char *msg, size_t cap) {
+    oa_be *b = (oa_be *)u; bbf_error e; int rc; memset(&e, 0, sizeof e); b->prepares++;
+    if (bbf_host_is_loaded(g_h, OA_MOD)) return BBF_OK;
+    rc = bbf_host_load(g_h, OA_MOD, &e);
+    if (rc != BBF_OK) snprintf(msg, cap, "%s", e.message);
+    return rc;
+}
+static int oa_load(void *u, volatile int *c, int *memref, char *msg, size_t cap) { (void)memref; (void)msg; (void)cap; ((oa_be *)u)->loads++; return *c ? BBF_CANCELLED : BBF_OK; }
+/* the Studio's model_work: one subtitle@1 compose through the host (validation, signed-feature gate, engine) */
+static int oa_compose(const char *req, char **res, char *msg, size_t cap) {
+    bbf_engine_call c; bbf_error e; int st;
+    memset(&c, 0, sizeof c); memset(&e, 0, sizeof e);
+    c.abi = 1; c.size = (uint32_t)sizeof c; c.cap_id = "subtitle@1"; c.request_json = req;
+    *res = NULL;
+    st = bbf_host_engine_call(g_h, &c, res, &e);
+    msg[0] = 0;
+    if (*res) { cJSON *j = cJSON_Parse(*res); const cJSON *m = cJSON_GetObjectItemCaseSensitive(j, "message"); if (cJSON_IsString(m)) snprintf(msg, cap, "%s", m->valuestring); cJSON_Delete(j); }
+    if (!msg[0]) snprintf(msg, cap, "%s", e.message);
+    return st;
+}
+static int oa_run(void *u, void *rq, volatile int *c, char *msg, size_t cap) {
+    oa_be *b = (oa_be *)u; (void)rq; (void)c; b->runs++;
+    if (b->last_res) { bbf_free(b->last_res); b->last_res = NULL; }
+    b->last_st = oa_compose(g_oa_req_model, &b->last_res, b->last_msg, sizeof b->last_msg);
+    snprintf(msg, cap, "%s", b->last_msg);
+    return b->last_st;
+}
+static int oa_unload(void *u) { bbf_error e; memset(&e, 0, sizeof e); ((oa_be *)u)->unloads++; if (!bbf_host_is_loaded(g_h, OA_MOD)) return BBF_OK; return bbf_host_unload_if_idle(g_h, OA_MOD, &e); }
+static int oa_cunload(void *u, int t) { bbf_error e; memset(&e, 0, sizeof e); ((oa_be *)u)->cunloads++; if (!bbf_host_is_loaded(g_h, OA_MOD)) return BBF_OK; return bbf_host_unload(g_h, OA_MOD, t, &e); }
+static bbsem_act *mk_oa(oa_be *b, bbsem_ra_adapter **ad, int64_t retain) {
+    bbsem_act_config c; char err[200]; bbsem_act *a;
+    memset(&c, 0, sizeof c); c.abi = 1; c.size = sizeof c; c.jobs = g_js;
+    c.backend.user = b; c.backend.installed = oa_installed; c.backend.load = oa_load; c.backend.run = oa_run;
+    c.backend.unload_if_idle = oa_unload; c.backend.cancel_and_unload = oa_cunload; c.backend.prepare = oa_prepare;
+    c.settings.get = set_get; c.settings.set = set_set; c.settings.free_str = set_free; c.retain_ms = retain; c.release_on_main = 1;
+    *ad = bbsem_ra_adapter_new(g_h, OA_MOD); bbsem_ra_adapter_bind(*ad, &c);
+    a = bbsem_act_new(&c, err, sizeof err); if (!a) printf("new: %s\n", err);
+    bbsem_ra_adapter_attach(*ad, a);
+    return a;
+}
+static void oa_free(bbsem_act *a, bbsem_ra_adapter *ad) { bbsem_act_free(a); bbsem_ra_adapter_free(ad); }
+/* compose request: the frozen contract fixture + input.semantic {provider, overrides [], model_pin null} */
+static int oa_request(const char *provider, char *out, size_t cap) {
+    size_t n; char *t = fx_read(BB_COMPOSE_FIXTURE, &n), *p; cJSON *j, *in, *sem;
+    if (!t) return BBF_E_IO;
+    j = cJSON_Parse(t); free(t);
+    in = cJSON_GetObjectItemCaseSensitive(j, "input");
+    if (!cJSON_IsObject(in)) { cJSON_Delete(j); return BBF_E_FORMAT; }
+    sem = cJSON_AddObjectToObject(in, "semantic");
+    cJSON_AddStringToObject(sem, "provider", provider); cJSON_AddArrayToObject(sem, "overrides"); cJSON_AddNullToObject(sem, "model_pin");
+    p = cJSON_PrintUnformatted(j); cJSON_Delete(j);
+    if (!p) return BBF_E_INTERNAL;
+    snprintf(out, cap, "%s", p); free(p);
+    return BBF_OK;
+}
+/* the bb.subtitle variant as a signed engine package: the accepted engine manifest + (with_feature) the existing feature
+ * semantic_model, the runtime package as optional "runtime" package and the "semantic-model" consumes kind */
+static int oa_engine_pkg(const char *dll, const char *ver, const char *rt_id, int with_feature) {
+    size_t n; char *t = fx_read(BB_SUB_ENGINE_MANIFEST, &n), *em, *bin, extra[600], ename[200], msha[65]; cJSON *m, *pv, *x, *o; fx_entry f[2]; int rc;
+    if (!t) return BBF_E_IO;
+    m = cJSON_Parse(t); free(t);
+    cJSON_ReplaceItemInObjectCaseSensitive(m, "version", cJSON_CreateString(ver));
+    pv = cJSON_GetObjectItemCaseSensitive(m, "provides");
+    cJSON_ArrayForEach(x, pv) if (with_feature) cJSON_AddItemToArray(cJSON_GetObjectItemCaseSensitive(x, "features"), cJSON_CreateString("semantic_model"));
+    o = cJSON_CreateObject(); cJSON_AddStringToObject(o, "package_id", rt_id); cJSON_AddStringToObject(o, "purpose", "runtime");
+    cJSON_AddItemToArray(cJSON_GetObjectItemCaseSensitive(m, "optional_packages"), o);
+    cJSON_AddItemToArray(cJSON_GetObjectItemCaseSensitive(m, "consumes"), cJSON_CreateString("semantic-model"));
+    em = cJSON_PrintUnformatted(m); cJSON_Delete(m);
+    if (!(bin = fx_read(dll, &n))) { free(em); return BBF_E_IO; }
+    snprintf(ename, sizeof ename, "%s", base_of(dll));
+    f[0].name = ename; f[0].data = bin; f[0].len = n; f[1].name = "engine.manifest.json"; f[1].data = em; f[1].len = strlen(em);
+    snprintf(extra, sizeof extra, "\"module_abi\":1,\"entry\":\"%s\",\"capabilities\":[\"subtitle@1\"],", ename);
+    rc = fx_package(g_repo, &g_key, OA_MOD, ver, "native_module", extra, f, 2, msha);
+    if (rc == BBF_OK) rc = bbf_pkg_import(g_pm, g_repo, OA_MOD, ver, NULL, NULL);
+    free(bin); free(em);
+    return rc;
+}
+static int oa_new_host(void) {
+    bbf_host_config hc; bbf_error e;
+    if (bbf_pkg_trust_gate(g_pm, &g_gate, &e) != BBF_OK) return 1;
+    BBF_STRUCT_INIT_HEADER(hc, bbf_host_config, 1); hc.jobs = g_js; hc.trust = &g_gate; hc.locale = "en";
+    if (!(g_h = bbf_host_new(&hc, &e))) { printf("host: %s\n", e.message); return 1; }
+    bbf_pkg_set_loaded_query(g_pm, is_loaded_cb, g_h);
+    return 0;
+}
+static int adm(bbf_adm_stats *s) { memset(s, 0, sizeof *s); s->abi = 1; s->size = (uint32_t)sizeof *s; return bbf_adm_stats_get(g_h, 0, s); }
+static int retained(void) { int64_t mib = 0; return bbf_adm_retained_mib(g_h, OA_MOD, BBSEM_RA_RETAIN_KEY, &mib) == BBF_OK; }
+static volatile int g_block;
+static int blocker(bbf_job *j, void *a) { (void)a; while (g_block && !bbf_job_cancelled(j)) bbf_sleep_ms(5); return BBF_OK; }
+/* the newest FP32 job (any_state: also a finished one, since a fast job may already be DONE when listed) */
+static int oa_find_fp32x(uint64_t *id, int any_state, char *owner, size_t ocap) {
+    bbf_job_info in[60]; int n, i, f = 0; memset(in, 0, sizeof in); in[0].abi = 1; in[0].size = sizeof in[0];
+    n = bbf_jobs_list(g_js, in, 60);
+    for (i = 0; i < n && i < 60; i++) if (!strcmp(in[i].title, BBSEM_ACT_JOB_TITLE) && (any_state || in[i].state != BBF_JOB_DONE) && (!f || in[i].id > *id)) {
+        *id = in[i].id; f = 1; if (owner) snprintf(owner, ocap, "%s", in[i].owner); }
+    return f;
+}
+static int oa_find_fp32(uint64_t *id) { return oa_find_fp32x(id, 0, NULL, 0); }
+
+static int oa_setup_runtime(const char *mode, const char *dist, char m_model[65], char m_rt[65]) {
+    int ok = !model_pkg(g_user, "bb.semantic.model.fake", "1.0.0", NULL, m_model) && bbf_pkg_import(g_pm, g_user, "bb.semantic.model.fake", "1.0.0", NULL, NULL) == BBF_OK;
+    if (!strcmp(mode, "fake")) {
+        ok = ok && !rt_pkg(g_user, "bb.semantic.rt.fake", "1.0.0", BB_SEM_FAKE_PLUGIN, m_rt) && bbf_pkg_import(g_pm, g_user, "bb.semantic.rt.fake", "1.0.0", NULL, NULL) == BBF_OK;
+    } else {
+        static const char *const ext[3] = { ".zip", ".manifest.json", ".manifest.json.sig" }; char s1[1200], s2[1200]; bbf_error e; int i;
+        memset(&e, 0, sizeof e);
+        bbf_pkg_trust_add(g_pm, "test-j-semantic-runtime", "7b9eb51f1a40781728ccb5e606bec1b11b4af0dba7acaf25e13ac2a70142a5c2", "native", &e);
+        for (i = 0; i < 3 && dist; i++) { snprintf(s1, sizeof s1, "%s/runtime.semantic-ort-1.32.0-bb.2%s", dist, ext[i]); snprintf(s2, sizeof s2, "%s/runtime.semantic-ort-1.32.0-bb.2%s", g_user, ext[i]); copy_file(s1, s2); }
+        ok = ok && dist && bbf_pkg_import(g_pm, g_user, "runtime.semantic-ort", "1.32.0-bb.2", NULL, NULL) == BBF_OK;
+        snprintf(m_rt, 65, "83129ba3db8b24d248f6c3e23fd237bcd72dd2e66608c139624b891e1fec630d");
+    }
+    return ok;
+}
+
+static int run_optiona(const char *dll, const char *mode, const char *dist) {
+    const int fake = !strcmp(mode, "fake");
+    const char *rt_id = fake ? "bb.semantic.rt.fake" : "runtime.semantic-ort";
+    char m_model[65] = "", m_rt[65] = "", err[700], msg[700], req_rules[16384], req_off[16384]; bbf_adm_stats s0, s1; bbsem_act_stats as; bbsem_ra_adapter_stats rs;
+    oa_be b; bbsem_ra_adapter *ad = NULL; bbsem_act *a; int r = 0, sub;
+    snprintf(g_oa_ver, sizeof g_oa_ver, "%s", fake ? "1.2.0-eng.1.test-fake" : "1.2.0-eng.1.test-ort");
+#ifndef _WIN32
+    setenv("BBSS_FAKE_ABI", "3", 1);
+#else
+    _putenv_s("BBSS_FAKE_ABI", "3");
+#endif
+    if (oa_request("model", g_oa_req_model, sizeof g_oa_req_model) || oa_request("rules", req_rules, sizeof req_rules) || oa_request("off", req_off, sizeof req_off)) {
+        rec("O00", "compose requests", 0, "fixture %s unreadable", BB_COMPOSE_FIXTURE); return 1; }
+
+    /* ---- signed-feature gate (fresh store): the SAME engine binary signed WITHOUT semantic_model is refused by the host */
+    if (setup("semact-oa-gate")) return 1;
+    {   int ok = oa_setup_runtime(mode, dist, m_model, m_rt) && oa_engine_pkg(dll, g_oa_ver, rt_id, 0) == BBF_OK && !oa_new_host();
+        memset(&b, 0, sizeof b); snprintf(g_set_val, sizeof g_set_val, "1");
+        a = ok ? mk_oa(&b, &ad, 0) : NULL;
+        sub = a ? bbsem_act_request(a, NULL, err, sizeof err) : -1;
+        if (sub == BBF_OK) bbsem_act_wait(a, 30000, &r, msg, sizeof msg);
+        if (a) bbsem_act_tick(a);
+        adm(&s1);
+        rec("O00", "signed-feature gate: the same engine signed WITHOUT semantic_model -> the host refuses provider \"model\" before the engine runs; truthful Error, no model or runtime lease, reservation released, no Rules result",
+            ok && sub == BBF_OK && r != BBF_OK && strstr(msg, "semantic_model") && a && bbsem_act_get_state(a, NULL, 0) == BBSEM_ACT_ERROR &&
+            bbf_pkg_lease_count(g_pm, "bb.semantic.model.fake") == 0 && bbf_pkg_lease_count(g_pm, rt_id) == 0 && s1.inflight_tickets == 0 && s1.retained_sessions == 0,
+            "setup %d submit %s result %s: %s; inflight %d retained %d", ok, bbf_status_name(sub), bbf_status_name(r), msg, s1.inflight_tickets, s1.retained_sessions);
+        if (a) oa_free(a, ad);
+        if (g_h) { bbf_host_free(g_h); g_h = NULL; }
+        bbf_jobs_free(g_js); bbf_pkg_close(g_pm); g_js = NULL; g_pm = NULL;
+    }
+
+    /* ---- the engineering variant WITH semantic_model */
+    if (setup("semact-oa")) return 1;
+    {   int ok = oa_setup_runtime(mode, dist, m_model, m_rt), e1 = oa_engine_pkg(dll, g_oa_ver, rt_id, 1), h = ok && e1 == BBF_OK ? oa_new_host() : 1;
+        rec("O01", "engineering engine bb.subtitle (FP32 variant, distinct immutable identity) imported as a signed package declaring the existing subtitle@1 feature semantic_model; fake model + runtime packages installed (TEST trust)",
+            ok && e1 == BBF_OK && !h, "engine %s %s, runtime %s %.12s, model %.12s", g_oa_ver, bbf_status_name(e1), rt_id, m_rt, m_model);
+        if (!ok || e1 != BBF_OK || h) goto out;
+    }
+    /* RA-5 + zero eager initialisation: launch and workspace restore */
+    snprintf(g_set_val, sizeof g_set_val, "1");
+    for (int launch = 1; launch <= 2; launch++) {
+        char id[8]; memset(&b, 0, sizeof b);
+        a = mk_oa(&b, &ad, 0); bbsem_act_get_stats(a, &as); adm(&s0);
+        snprintf(id, sizeof id, "O0%d", 1 + launch);
+        rec(id, launch == 1 ? "launch (FP32 installed, opt-in persisted): no bb.subtitle load, no runtime/model lease, no job; Resource Admission: 0 probes, 0 in flight, 0 retained (RA-5)"
+                            : "workspace restore (second launch): still zero heavy initialisation and zero resource probes (RA-5)",
+            !bbf_host_is_loaded(g_h, OA_MOD) && bbf_pkg_lease_count(g_pm, rt_id) == 0 && bbf_pkg_lease_count(g_pm, "bb.semantic.model.fake") == 0 && !as.jobs_submitted && !as.admits &&
+            !b.prepares && s0.probes == 0 && s0.inflight_tickets == 0 && s0.retained_sessions == 0 && bbsem_act_get_state(a, NULL, 0) == BBSEM_ACT_INSTALLED_INACTIVE,
+            "loaded %d, leases rt %d model %d, jobs %d, admits %d, RA probes %llu inflight %d retained %d, state %s", bbf_host_is_loaded(g_h, OA_MOD),
+            bbf_pkg_lease_count(g_pm, rt_id), bbf_pkg_lease_count(g_pm, "bb.semantic.model.fake"), as.jobs_submitted, as.admits, (unsigned long long)s0.probes, s0.inflight_tickets, s0.retained_sessions, st(a));
+        if (launch == 1) oa_free(a, ad);
+    }
+    /* the full path: request -> admitted job -> gate -> host services -> runtime -> result/refusal (retention 0) */
+    {   uint64_t jid = 0; int found; char title[128] = "";
+        double t0 = now_s();
+        sub = bbsem_act_request(a, NULL, err, sizeof err);
+        adm(&s1); found = oa_find_fp32x(&jid, 1, title, sizeof title); bbsem_ra_adapter_stats_get(ad, &rs);
+        rec("O04", "explicit request: reserved on the main thread BEFORE the job exists (RA-1, 1564 MiB), then ONE FP32 job submitted bound to it, owned by bb.subtitle (D1/D2)",
+            sub == BBF_OK && found && !strcmp(title, OA_MOD) && s1.admitted == 1 && rs.reserves == 1 && rs.submits == 1 && s1.probes >= 1,
+            "submit %s, job %d owner %s, RA admitted %llu probes %llu inflight %d (%lld MiB), adapter reserves %d submits %d",
+            bbf_status_name(sub), found, title, (unsigned long long)s1.admitted, (unsigned long long)s1.probes, s1.inflight_tickets, (long long)s1.inflight_mib, rs.reserves, rs.submits);
+        bbsem_act_wait(a, 120000, &r, msg, sizeof msg);
+        adm(&s1);
+        if (fake)
+            rec("O05", "the engine's FP32 provider through the host's verified services: compose with provider \"model\" returns the model result (fake runtime plugin; NOT FP32 quality evidence); provenance names the model; no Rules substitute",
+                r == BBF_OK && strstr(msg, "provider model (FP32") && strstr(msg, "bb.semantic.model.fake") && b.last_res && strstr(b.last_res, "\"emphasis\"") &&
+                bbsem_act_get_state(a, NULL, 0) == BBSEM_ACT_READY, "result %s in %.1f ms: %s; state %s", bbf_status_name(r), (now_s() - t0) * 1000, msg, st(a));
+        else
+            rec("O05", "the engine reaches the REAL runtime through the host's verified services (runtime.semantic-ort 1.32.0-bb.2); the real ONNX Runtime rejects the FAKE model -> truthful refusal, no session, no Rules result; NOT FP32 inference acceptance",
+                r == BBF_E_MODULE && strstr(msg, "E_INFERENCE") && strstr(msg, "nothing substituted") && bbsem_act_get_state(a, NULL, 0) == BBSEM_ACT_ERROR,
+                "result %s in %.1f ms: %s; state %s", bbf_status_name(r), (now_s() - t0) * 1000, msg, st(a));
+        if (fake)
+            rec("O06", "after the job (retention 0): the session is resident in bb.subtitle until the main thread releases it, so it is the retained account (bb.subtitle / semantic.session); nothing is double counted",
+                retained() && bbf_host_is_loaded(g_h, OA_MOD) && s1.inflight_tickets == 0 && s1.retained_sessions == 1, "retained %d, module loaded %d, inflight %d, retained sessions %d (%lld MiB)",
+                retained(), bbf_host_is_loaded(g_h, OA_MOD), s1.inflight_tickets, s1.retained_sessions, (long long)s1.retained_mib);
+        else
+            rec("O06", "a failed request is never retained: the reservation is released at DONE (once), no retained account",
+                !retained() && s1.inflight_tickets == 0 && s1.retained_sessions == 0, "retained %d inflight %d", retained(), s1.inflight_tickets);
+        bbsem_act_tick(a);
+        adm(&s1); bbsem_act_get_stats(a, &as); bbsem_ra_adapter_stats_get(ad, &rs);
+        rec("O07", fake ? "release (retention 0, next tick on the main thread): bb.subtitle unloaded, session ended, retained account ended, model lease returned; state Installed-Inactive; one reservation, never released twice"
+                        : "after the refusal: no session, no retained account, no model lease; the Error stays shown; one reservation, never released twice",
+            (!fake || !bbf_host_is_loaded(g_h, OA_MOD)) && !retained() && s1.retained_sessions == 0 && s1.inflight_tickets == 0 && bbf_pkg_lease_count(g_pm, "bb.semantic.model.fake") == 0 &&
+            bbsem_act_get_state(a, NULL, 0) == (fake ? BBSEM_ACT_INSTALLED_INACTIVE : BBSEM_ACT_ERROR) && rs.reserves == 1 && rs.release_ok <= 1 && !as.reservations_held,
+            "loaded %d retained %d inflight %d, model leases %d, state %s, adapter reserves %d release ok %d noop %d listener %d",
+            bbf_host_is_loaded(g_h, OA_MOD), retained(), s1.inflight_tickets, bbf_pkg_lease_count(g_pm, "bb.semantic.model.fake"), st(a), rs.reserves, rs.release_ok, rs.release_noop, rs.listener_calls);
+    }
+    oa_free(a, ad);
+    /* host unload while retained (D3): the listener and, without it, reconciliation; reuse without a second reservation */
+    if (fake) {
+        bbf_error e; int rr;
+        memset(&b, 0, sizeof b); a = mk_oa(&b, &ad, 600000);
+        bbsem_act_request(a, NULL, err, sizeof err); bbsem_act_wait(a, 60000, &r, msg, sizeof msg);
+        bbsem_act_request(a, NULL, err, sizeof err); bbsem_act_wait(a, 60000, &r, msg, sizeof msg);
+        bbsem_ra_adapter_stats_get(ad, &rs); adm(&s1);
+        rec("O08", "bounded retention: a second request reuses the resident session with NO second heavy reservation (one load, two composes); one retained account",
+            r == BBF_OK && rs.reserves == 1 && b.runs == 2 && retained() && s1.retained_sessions == 1 && bbsem_act_get_state(a, NULL, 0) == BBSEM_ACT_READY,
+            "result %s, reserves %d, composes %d, retained %d", bbf_status_name(r), rs.reserves, b.runs, retained());
+        memset(&e, 0, sizeof e); rr = bbf_host_unload_if_idle(g_h, OA_MOD, &e);
+        bbsem_ra_adapter_stats_get(ad, &rs); bbsem_act_get_stats(a, &as);
+        rec("O09", "the host unloads bb.subtitle (D3): RA ends the retained account and its end listener tells the controller -> no stale Ready, no backend release and no release call (nothing left)",
+            rr == BBF_OK && rs.listener_calls >= 1 && !retained() && bbsem_act_get_state(a, NULL, 0) == BBSEM_ACT_INSTALLED_INACTIVE && b.unloads == 0 && b.cunloads == 0 && as.ended_by_host >= 1 && !as.reservations_held,
+            "unload %s, listener %d, retained %d, state %s, backend unloads %d, ended_by_host %d", bbf_status_name(rr), rs.listener_calls, retained(), st(a), b.unloads, as.ended_by_host);
+        bbsem_act_request(a, NULL, err, sizeof err); bbsem_act_wait(a, 60000, &r, msg, sizeof msg);
+        bbf_adm_set_end_listener(g_h, NULL, NULL);
+        memset(&e, 0, sizeof e); rr = bbf_host_unload_if_idle(g_h, OA_MOD, &e);
+        rec("O10", "without the listener, reconciliation when the state is read (bbf_adm_reservation_state, no OS query) still ends Ready after an unload",
+            r == BBF_OK && rr == BBF_OK && bbsem_act_get_state(a, NULL, 0) == BBSEM_ACT_INSTALLED_INACTIVE, "request %s, unload %s, state %s", bbf_status_name(r), bbf_status_name(rr), st(a));
+        oa_free(a, ad);
+    }
+    /* queued cancellation: the FP32 job waits behind bb.subtitle's RA-2 slots (signed max_concurrent_jobs 4) and is cancelled */
+    {   bbf_job *bl[4]; bbf_error e; uint64_t jid = 0; int i, nb = 0, cr = -1, queued = 0;
+        memset(&b, 0, sizeof b); a = mk_oa(&b, &ad, 0);
+        memset(&e, 0, sizeof e); bbf_host_load(g_h, OA_MOD, &e);
+        g_block = 1;
+        for (i = 0; i < 4; i++) if ((bl[i] = bbf_host_submit(g_h, OA_MOD, "blocker", blocker, NULL, &e)) != NULL) nb++;
+        bbf_sleep_ms(100);
+        sub = bbsem_act_request(a, NULL, err, sizeof err);
+        bbf_sleep_ms(100);
+        if (oa_find_fp32(&jid)) { bbf_job_info in[60]; int n, k; memset(in, 0, sizeof in); in[0].abi = 1; in[0].size = sizeof in[0]; n = bbf_jobs_list(g_js, in, 60);
+            for (k = 0; k < n && k < 60; k++) if (in[k].id == jid) queued = in[k].state == BBF_JOB_QUEUED;
+            cr = bbf_jobs_cancel_id(g_js, jid); }
+        bbsem_act_wait(a, 10000, &r, msg, sizeof msg);
+        g_block = 0;
+        for (i = 0; i < 4; i++) if (bl[i]) { bbf_job_wait(bl[i], 5000); bbf_job_release(bl[i]); }
+        bbsem_act_tick(a); adm(&s1); bbsem_act_get_stats(a, &as);
+        rec("O11", "queued cancellation: an FP32 job waiting for a bb.subtitle slot is cancelled from its Job Center row -> its unused reservation is released (once), the work never ran, nothing loaded",
+            nb == 4 && sub == BBF_OK && queued && cr == BBF_OK && b.runs == 0 && s1.inflight_tickets == 0 && s1.retained_sessions == 0 && !as.reservations_held &&
+            bbf_pkg_lease_count(g_pm, "bb.semantic.model.fake") == 0, "blockers %d, submit %s, queued %d, cancel %s, runs %d, inflight %d, held %d",
+            nb, bbf_status_name(sub), queued, bbf_status_name(cr), b.runs, s1.inflight_tickets, as.reservations_held);
+        oa_free(a, ad);
+        memset(&e, 0, sizeof e); bbf_host_unload_if_idle(g_h, OA_MOD, &e);
+    }
+    /* Rules / off compatibility through the same engine variant (no controller, no admission, no model) */
+    {   char *res = NULL; int r1, r2;
+        r1 = oa_compose(req_rules, &res, msg, sizeof msg); { int ok1 = r1 == BBF_OK && strstr(msg, "provider rules"); bbf_free(res); res = NULL;
+        r2 = oa_compose(req_off, &res, err, sizeof err); bbf_free(res);
+        rec("O12", "Rules and off stay unchanged through the FP32 variant: provider rules / off compose OK without any model, runtime or reservation",
+            ok1 && r2 == BBF_OK && strstr(err, "provider off") && bbf_pkg_lease_count(g_pm, "bb.semantic.model.fake") == 0, "rules %s (%s) | off %s (%s)", bbf_status_name(r1), msg, bbf_status_name(r2), err); }
+        memset(&s1, 0, sizeof s1); bbf_error e; memset(&e, 0, sizeof e); bbf_host_unload_if_idle(g_h, OA_MOD, &e);
+    }
+    /* not opted in: refused before anything (no admission, no job) */
+    {   memset(&b, 0, sizeof b); snprintf(g_set_val, sizeof g_set_val, "0"); a = mk_oa(&b, &ad, 0); adm(&s0);
+        sub = bbsem_act_request(a, NULL, err, sizeof err); adm(&s1); bbsem_ra_adapter_stats_get(ad, &rs);
+        rec("O13", "explicit FP32 request without opt-in: BBF_E_STATE, no reservation, no job, never routed to Rules",
+            sub == BBF_E_STATE && rs.reserves == 0 && s1.admitted == s0.admitted && !b.prepares, "%s %s", bbf_status_name(sub), err);
+        oa_free(a, ad); snprintf(g_set_val, sizeof g_set_val, "1");
+    }
+    adm(&s1);
+    rec("O14", "end: no reservation in flight, no retained account, bb.subtitle not loaded (RA-5 at rest)",
+        s1.inflight_tickets == 0 && s1.retained_sessions == 0 && !bbf_host_is_loaded(g_h, OA_MOD), "inflight %d retained %d loaded %d", s1.inflight_tickets, s1.retained_sessions, bbf_host_is_loaded(g_h, OA_MOD));
+out:
+    if (b.last_res) bbf_free(b.last_res);
+    if (g_h) { bbf_host_free(g_h); g_h = NULL; }
+    if (g_js) bbf_jobs_free(g_js);
+    if (g_pm) bbf_pkg_close(g_pm);
+    printf("sem_act_probe optiona %s: %d PASS, %d FAIL\n", mode, g_pass, g_fail);
+    return g_fail ? 1 : 0;
+}
+
 int main(int argc, char **argv) {
     if (argc >= 2 && !strcmp(argv[1], "unit")) return run_unit();
     if (argc >= 2 && !strcmp(argv[1], "host")) return run_host();
     if (argc >= 3 && !strcmp(argv[1], "real")) return run_real(argv[2], argc >= 4 ? argv[3] : NULL);
     if (argc >= 3 && !strcmp(argv[1], "real-restart")) return run_restart(argv[2]);
-    fprintf(stderr, "usage: sem_act_probe unit | host | real DIST_DIR [RESTART_STATE] | real-restart RESTART_STATE\n");
+    if (argc >= 4 && !strcmp(argv[1], "optiona")) return run_optiona(argv[2], argv[3], argc >= 5 ? argv[4] : NULL);
+    fprintf(stderr, "usage: sem_act_probe unit | host | real DIST_DIR [RESTART_STATE] | real-restart RESTART_STATE | optiona ENGINE_DLL fake|ort [DIST_DIR]\n");
     return 2;
 }

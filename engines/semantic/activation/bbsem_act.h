@@ -18,10 +18,13 @@
  * reservation or package lease, never submits a job and never starts a timer or warm-up. Counters (bbsem_act_stats)
  * make this provable in tests.
  *
- * First use: only an explicit user request (bbsem_act_request) under opt-in submits ONE Job Center job (owner
- * "bb.semantic", title "sem.job.fp32") that: admits the model-class estimate through the shared Resource Admission
- * hook (RA-1; when it is absent the host passes none and the component's own min_available/min_total check remains the
- * final defence), loads the model (cancellable), runs the request, then applies the retention policy. An explicit FP32
+ * First use: only an explicit user request (bbsem_act_request) under opt-in, on the MAIN thread and BEFORE any heavy
+ * step or job exists (PH06-SEM-ACT03, BB-CORE-RA02 SEMANTIC_INTEGRATION_INTERFACE §2): (1) admits the model-class
+ * estimate through the shared Resource Admission hook (RA-1; refused -> INSUFFICIENT_RESOURCES, nothing loaded, no job),
+ * (2) prepares the hosting module, (3) submits ONE Job Center job (title "sem.job.fp32"; through the optional admitted-
+ * submit hook, D2, the job is bound to that reservation; without it bbf_job_submit, owner "bb.semantic"), which loads
+ * the model (cancellable), runs the request, then applies the retention policy. With the hook absent the component's
+ * own min_available/min_total check is the only gate; it stays the final defence in every case. An explicit FP32
  * request NEVER falls back to Rules: it either yields the FP32 result or a truthful error (F1).
  *
  * Reservation: the admission reservation is held for the actual lifetime of the loaded session and released exactly
@@ -68,7 +71,8 @@ typedef struct bbsem_act_backend {
     /* heavy: create the session (runtime acquisition, model verification, session). Job worker only. cancel: set
      * non-zero to stop; BBF_CANCELLED then. BBF_E_NOMEM-like refusals map to INSUFFICIENT_RESOURCES (mem_refusal=1). */
     int (*load)(void *user, volatile int *cancel, int *mem_refusal, char *msg, size_t cap);
-    /* run one explicit FP32 request on the loaded session; never substitutes Rules. Job worker only. */
+    /* run one explicit FP32 request on the loaded session; never substitutes Rules. Job worker only. BBF_E_BUSY means
+     * a resource refusal (the component's memory check, ACT03) and is shown as INSUFFICIENT_RESOURCES. */
     int (*run)(void *user, void *request, volatile int *cancel, char *msg, size_t cap);
     int (*unload_if_idle)(void *user);                    /* BBF_OK released, BBF_E_BUSY in use */
     int (*cancel_and_unload)(void *user, int timeout_ms);  /* BBF_OK released */
@@ -78,12 +82,22 @@ typedef struct bbsem_act_backend {
     void (*after_release)(void *user);
 } bbsem_act_backend;
 
-/* Shared Resource Admission (RA-1, owned by BB-CORE-RA01). NULL admit = hook not present in this build. */
+/* Shared Resource Admission (RA-1, owned by BB-CORE-RA01/RA02). NULL admit = hook not present in this build.
+ * PH06-SEM-ACT03: admit runs on the MAIN thread inside bbsem_act_request before prepare and submit (never inside a
+ * job); release must be IDEMPOTENT (a second call, or a call after the account already ended, is a no-op) because the
+ * controller releases at every session end it decides, including a release inside the job before DONE. */
 typedef struct bbsem_act_admission {
     void *user;
     int (*admit)(void *user, const char *owner, const char *res_class, int64_t estimate_mib, uint64_t *reservation,
                  char *msg, size_t cap);              /* BBF_OK, or BBF_E_BUSY / BBF_E_UNAVAILABLE refusal with reason */
     void (*release)(void *user, uint64_t reservation);
+    /* optional D2 (admitted submit): submits the job bound to the reservation of the preceding admit; the reservation
+     * is consumed in every case (released by the host when this returns NULL). NULL = bbf_job_submit on cfg.jobs. */
+    bbf_job *(*submit)(void *user, uint64_t reservation, const char *title, bbf_job_fn fn, void *arg, bbf_error *err);
+    /* optional D3 reconciliation (no OS query): 1 while `reservation` is still reserved / in flight / retained, 0 once
+     * it ended without the controller asking (e.g. the host unloaded the hosting module). Called only when the
+     * controller's state is read, never on a timer. NULL = the controller trusts its own record. */
+    int (*held)(void *user, uint64_t reservation);
 } bbsem_act_admission;
 
 typedef struct bbsem_act_settings {
@@ -101,6 +115,11 @@ typedef struct bbsem_act_config {
     bbsem_act_settings settings;
     int64_t retain_ms;                                  /* session retention after work; 0 = release after work */
     int64_t (*now_ms)(void);                            /* NULL = bbf_unix_ms */
+    /* PH06-SEM-ACT03 (Option A): 1 when the backend can release the session ONLY on the main thread (the session lives
+     * in the hosting module, released by unloading it, which a job of that module cannot do). The job then never tries
+     * to release; retention 0 releases at the next bbsem_act_tick, and a failed request is taken as "no session" (the
+     * hosting engine keeps no session after a failure). 0 = the backend releases inside the job (ACT01 behaviour). */
+    int release_on_main;
 } bbsem_act_config;
 
 typedef struct bbsem_act bbsem_act;
@@ -114,6 +133,7 @@ typedef struct bbsem_act_stats {
     int reservations_held;     /* 0 or 1 */
     int jobs_submitted;
     int session_loaded;        /* 0 / 1 */
+    int ended_by_host;         /* ACT03 D3: session/account ended by the host (module unload), seen by listener or reconciliation */
 } bbsem_act_stats;
 
 bbsem_act *bbsem_act_new(const bbsem_act_config *cfg, char *err, size_t cap);
@@ -138,6 +158,11 @@ int bbsem_act_wait(bbsem_act *a, int timeout_ms, int *result, char *msg, size_t 
 int bbsem_act_cancel(bbsem_act *a);                     /* cancels the running FP32 job (Job Center row cancel too) */
 /* host idle/policy hook: releases the session when retain_ms has elapsed since the last work */
 void bbsem_act_tick(bbsem_act *a);
+/* D3 (MAIN thread): the session and its account ended without the controller asking (the host unloaded the hosting
+ * module; RA02 end listener). `reservation` 0 = whatever is held. The controller forgets the session and the
+ * reservation WITHOUT calling the backend or release (nothing is left to release) and is no longer Ready. A stale
+ * notification (another reservation) is ignored. */
+void bbsem_act_session_ended(bbsem_act *a, uint64_t reservation);
 /* memory pressure: release now if idle (BBF_OK released or nothing held, BBF_E_BUSY in use) */
 int bbsem_act_memory_pressure(bbsem_act *a);
 /* before removing the packages: refuses (BBF_E_BUSY) while a job runs; otherwise releases the session */

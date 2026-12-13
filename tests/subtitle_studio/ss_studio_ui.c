@@ -1114,6 +1114,35 @@ int main(int argc, char **argv) {
             for (i = 0; t && i < t->count; i++) if (t->nodes[i].name && !strcmp(t->nodes[i].name, bb_t(g_sh, "ss.model_title")) && t->nodes[i].value && !strcmp(t->nodes[i].value, "UNAVAILABLE")) shown = 1;
             STEP("U119d.studio_inspector_model_row_shown_unavailable_never_enabled", shown && !bb_semopt_fp32_selectable(), "token %s", bb_semopt_state_token()); } }
     {   char *b = bb_ss_body_json(); STEP("U120.requests_name_rules_only", b && !strstr(b, "\"model\""), ""); free(b); }
+#if defined(BBF_PKG_TEST_TRUST)
+    /* ---- PH06-SEM-ACT03 (Option A, the real path in the shipped Studio): an FP32 choice is the Studio's compose with
+     * provider "model", handed to the activation controller: opt-in and installed checks, shared Resource Admission
+     * (BB-CORE-RA02, reserve before any heavy step), lazy bb.subtitle, ONE admitted job, then the host's signed-feature
+     * gate. With the accepted bb.subtitle 1.1.0 (no semantic_model) the gate refuses truthfully: no Rules result, the
+     * previous document stays. Package presence is simulated with the kit's own installed packages as the pins (TEST-
+     * trust seam); the real FP32 variant's path is proven by sem_act_probe optiona. */
+    {   static const bbsem_install_pins KITPINS = { "font.base", "1.0.0", "", "bb.tpl.core", "1.0.0", "", "", "" };
+        const bb_ss *d = bb_ss_get(); unsigned seq0 = d->doc_seq, c0 = d->composes; int rs0 = 0, rs1 = 0, sb1 = 0, rl1 = 0, li1 = 0, ok;
+        bb_semopt__ra_stats(&rs0, NULL, NULL, NULL);
+        bb_ss_set_provider("model"); settle(30);
+        STEP("U121.fp32_compose_not_opted_in_refused_before_admission_no_rules_result", d->composes > c0 && d->compose_status == BBF_E_STATE && d->doc_seq == seq0 &&
+             bb_semopt__ra_stats(&rs1, NULL, NULL, NULL) == BBF_OK && rs1 == rs0, "compose %s (%s), doc seq %u->%u, reserves %d->%d",
+             bbf_status_name(d->compose_status), d->compose_msg, seq0, d->doc_seq, rs0, rs1);
+        bb_semopt__test_pins(&KITPINS); bb_semopt__test_opt_in(1);
+        c0 = d->composes; seq0 = d->doc_seq;
+        ok = bb_semopt_request_fp32(g_sh) == BBF_OK; settle(60); tk_frames(g_sh, 4);
+        bb_semopt__ra_stats(&rs1, &sb1, &rl1, &li1);
+        STEP("U122.fp32_request_admitted_job_then_signed_feature_gate_refuses_1_1_0_truthfully", ok && d->composes > c0 && d->compose_status != BBF_OK &&
+             strstr(d->compose_msg, "semantic_model") && d->doc_seq == seq0 && rs1 == rs0 + 1 && sb1 >= 1 && !strcmp(bb_semopt_state_token(), "ERROR"),
+             "queued %d, compose %s (%s), doc seq %u->%u, reserves %d->%d submits %d releases %d, state %s", ok, bbf_status_name(d->compose_status), d->compose_msg,
+             seq0, d->doc_seq, rs0, rs1, sb1, rl1, bb_semopt_state_token());
+        c0 = d->composes; seq0 = d->doc_seq;
+        bb_ss_set_provider("rules"); settle(30);
+        STEP("U123.back_to_rules_composes_normally_without_admission", d->composes > c0 && d->compose_status == BBF_OK && d->doc_seq > seq0 &&
+             bb_semopt__ra_stats(&rs0, NULL, NULL, NULL) == BBF_OK && rs0 == rs1, "compose %s, doc seq %u->%u, reserves %d", bbf_status_name(d->compose_status), seq0, d->doc_seq, rs0);
+        bb_semopt__test_opt_in(0); bb_semopt__test_pins(NULL);
+    }
+#endif
 
 
     /* ---- I03 B: Media handoff (MA-06) on the transcript_ref representation (PR #115 candidate). The Media document is

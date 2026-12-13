@@ -54,8 +54,33 @@ def descriptor(onnx_name, onnx_bytes, onnx_sha, vocab_bytes, vocab_sha, variant)
     return (json.dumps(d, indent=1) + "\n").encode()
 
 
+# PH06-SEM-ACT03 (L2 preparation): deterministic archive mode. DEFLATE output depends on the zlib build (system zlib,
+# zlib-ng, the copy bundled with CPython on Windows) and ZipInfo defaults depend on the OS (create_system 0 on Windows,
+# 3 elsewhere), so a production-signed CONTENT manifest (L2) needs an archive whose bytes are a pure function of the file
+# bytes: ZIP_STORED, entries in sorted byte order of their names, one fixed timestamp, fixed creator/extract versions,
+# fixed attributes, no extra fields, no comment. The default (DEFLATE) stays for the existing TEST packages.
+DETERMINISTIC = False
+L2_DATE = (2026, 1, 1, 0, 0, 0)
+
+
 def zip_payload(files):
     buf = io.BytesIO()
+    if DETERMINISTIC:
+        with zipfile.ZipFile(buf, "w", zipfile.ZIP_STORED) as z:
+            for rel in sorted(files, key=lambda n: n.encode("utf-8")):
+                zi = zipfile.ZipInfo(rel, date_time=L2_DATE)
+                zi.compress_type = zipfile.ZIP_STORED
+                zi.create_system = 3
+                zi.create_version = 20
+                zi.extract_version = 20
+                zi.flag_bits = 0x800 if any(ord(c) > 127 for c in rel) else 0
+                zi.external_attr = 0o100644 << 16
+                zi.internal_attr = 0
+                zi.extra = b""
+                zi.comment = b""
+                z.writestr(zi, files[rel])
+            z.comment = b""
+        return buf.getvalue()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as z:
         for rel in sorted(files):
             zi = zipfile.ZipInfo(rel, date_time=(2026, 12, 9, 0, 0, 0))
@@ -182,7 +207,10 @@ def main():
     ap.add_argument("--out", required=True); ap.add_argument("--source-sha", default="unknown"); ap.add_argument("--run-url", default="")
     # PH06-SEM-FP32-I04: a rebuild with different bytes gets a NEW version (never the historical 1.0.0); default unchanged
     ap.add_argument("--version", default="1.0.0")
+    ap.add_argument("--deterministic", action="store_true", help="L2: ZIP_STORED, fixed order/timestamps/attributes (a new version is required)")
     a = ap.parse_args()
+    global DETERMINISTIC
+    DETERMINISTIC = a.deterministic
     {"model": cmd_model, "runtime": cmd_runtime, "fixture": cmd_fixture, "descriptor": cmd_descriptor}[a.cmd](a)
 
 

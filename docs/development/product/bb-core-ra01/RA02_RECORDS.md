@@ -42,3 +42,29 @@ Director Studio evidence reused from RA01 (49037577094): `bb_director.c` unchang
 
 Not run: full matrix (out of scope). Public ABI and Native 1.7.0 unchanged (contracts-v1 green); no new public error
 code, no module-side ABI service, no scheduler.
+
+## OV-03 gate closure (final)
+
+Executable `f553ed9d5f7844df253064c0772da94101854136` (supersedes `d7dcf7d8`; admission files unchanged).
+
+**Cause.** In run 49042266463 (attempt 2, job 150863201349), the self-test's live transcription and the seven MA-BUSY transcriptions queued behind it finished on the runner's own ASR schedule:
+- EN-dark: jobs finished *during* the MA-KEYJ1 traversal. Their rows lost the Cancel stop between the Tab and Shift+Tab passes, giving 60 vs 56 stops and failing K4.
+- FA-light: every job had finished *before* the traversal began. The list held only Done rows, which have no focus stop, so the drawer list had 0 stops. K7 requires at least one in-view list stop, so it failed.
+
+No product focus defect was involved. A stable list passes K1 through K8 unchanged.
+
+**Fixture.** This is engineering self-test only (`bb_ma__selftest_hold`, which stays 0 outside `BB_MA_SELFTEST`):
+- The MA-RUN transcription holds at 25 % of its PCM inside the job's PCM tap. It stays RUNNING and cancellable through its job flag.
+- The module.asr slot (RA-2) keeps the MA-BUSY transcriptions QUEUED and cancellable. The earlier reads stay Done.
+- The list is therefore identical through MA-RUN, MA-JCEND and both MA-KEYJ1 traversals.
+- MA-END releases the hold and cancels per job; shutdown also cancels.
+
+No assertion, coverage or stop count changed. Captures still show running, queued, completed and cancellable rows.
+
+**CI on f553ed9d:**
+- phase06-ma-i01 49049410989: **5/5 success on the first attempt**. Windows job 150874696442: OV-03 en-dark and fa-light each have Tab 60 / Shift+Tab 60, with K1–K8 and K7 ok and coverage 60/60. All 10 traversals passed. Contrast and B1 drawer checks passed.
+- product-i01-integrated 49049413399: success.
+- PR runs: phase03-build 49049411582, contracts-v1 49049411547 / 49049406810, server-ci 49049411589, phase03-e2e 49049411611, phase03-win-e2e 49049411617, qa-phase03-backend-validation 49049411646: all success.
+- Admission evidence on d7dcf7d8 (cr002-linux 49042261642) is reused, because `bbf_admission.*`, `bbf_host.c` and `bbf_jobs*` are unchanged.
+
+Production signing and trust are deferred by the owner to the final/main release.

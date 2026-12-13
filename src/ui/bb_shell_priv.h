@@ -113,6 +113,7 @@ struct bb_shell {
     char pkg_note[160];
     int first_idle_done;          /* REQ-9: the root was told about the first usable idle frame (trial health) */
     unsigned pkg_pin_calls, pkg_release_calls;   /* user decisions passed to the services (tests) */
+    int pkg_rows_shown, pkg_plan_ready, pkg_plan_refused;   /* PRV-R02 (tests): registry rows shown, plan READY / refused counts */
     int pins_stale_shown, pins_pending_shown;
     bool ov05_open;
     char ov05_id[96];
@@ -200,7 +201,10 @@ void bb_ov05(bb_shell *sh);                 /* OV-05 dialog (overlay pass) */
 void bb_ops_poll(bb_shell *sh);             /* service jobs: completion, deadlines, network grant end */
 void bb_ops_cancel_all(void);
 void bb_ops_set_timeout_scale(double s);   /* tests only */
-int bb_op_state(int kind);                  /* BB_PEND_* of an operation (tests): 0 list, 1 update check, 2 plan, 3 install */
+int bb_op_state(int kind);                  /* BB_PEND_* of an operation (tests): 0 list, 1 update check, 2 plan, 3 install,
+                                             * 4 import (batch), 5 scan, 6 remove, 7 verify, 8 rollback, 9 catalogue (PRV-R02) */
+const char *bb_op_message(int kind);        /* the service's failure detail of an operation (tests, a11y) */
+void bb_pkg_import_set_path(const char *path);   /* tests / self-test: the path the Check action plans (the field's value) */
 void bb_view_placeholder(bb_shell *sh, int index);
 void bb_view_settings(bb_shell *sh);
 void bb_view_showcase(bb_shell *sh);

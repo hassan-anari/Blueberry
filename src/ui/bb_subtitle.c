@@ -46,6 +46,7 @@ static bbf_host *g_host;
 static bbf_jobs *g_jobs;
 static int g_engine_ok;                  /* subtitle@1 resolved through the host (provider loaded) */
 static int g_engine_checked;
+static uint64_t g_reg_seen;   /* PRV-008: registry revision the resolution reflects */
 static int g_loads;
 static uint64_t g_ctx_gen;
 static int g_ctx_have;
@@ -2309,6 +2310,7 @@ static void complete(void *ui) {
         if (J.st != BBF_OK) cpy(g.err, sizeof g.err, J.err);
         g_engine_checked = 0;
         q_catalog = 1;
+        bb_pkg_notify_changed("subtitle-kit");   /* PRV-008: the central list and every feature re-read the registry */
         break;
     default: break;
     }
@@ -2552,6 +2554,8 @@ int bb_ss_poll(void *ui, void *host, void *jobs) {
         g_engine_checked = 0;
         g.nproj = 0; g.proj_status = 0;
     }
+    /* PRV-008: a registry mutation anywhere (central import/remove, another kit): resolve the engine again, between jobs */
+    if (J.op == J_NONE && bb_pkg_registry_revision() != g_reg_seen) { g_reg_seen = bb_pkg_registry_revision(); g_engine_checked = 0; }
     if (!g_engine_checked && J.op == J_NONE) {
         g_engine_checked = 1;
         engine_resolve();

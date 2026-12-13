@@ -28,8 +28,12 @@ $env:GH_TOKEN = gh auth token
 python tools\release\acquire_installer_packages.py --dest D:\blueberry-eng
 D:\blueberry-eng\start-blueberry-engineering.cmd
 ```
-Director Studio and Subtitle Studio → *Install engineering packages*; Packages → import Media/ASR folders. Check each
-module opens and works as accepted (Director view, Media import/ASR transcript, Subtitle Studio Rules compose/export).
+**PRV-R02 update:** install all nine identities in one step in Settings → **Packages & resources** → *Add packages from a
+folder* → `D:\blueberry-eng\engineering` → **Check** → **Import (9)**. The rows appear under *Installed packages* without a
+restart. The full steps (pickers, dependency refusal, remove confirmation, cancel, restart) are in
+`docs/development/product/prv-r02/OWNER_PROCEDURE.md`. The Director/Subtitle *Install engineering packages* actions still
+work and refresh the same list. Check each module opens and works as accepted (Director view, Media import/ASR transcript,
+Subtitle Studio Rules compose/export).
 
 ## 3. Optional Semantic FP32 (user-initiated; Rules stays the default)
 ```powershell

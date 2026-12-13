@@ -52,6 +52,58 @@ static int p_import(void *pm, const char *d, const char *id, const char *v, cons
     PM_JOB(bbf_pkg_import((bbf_pkgmgr *)pm, d, id, v, pr, e));
     return rc;
 }
+static int p_remove(void *pm, const char *id, const char *v, char *impact, size_t icap, bbf_error *e) {
+    int rc;
+    PM_JOB(bbf_pkg_remove((bbf_pkgmgr *)pm, id, v, 0, impact, icap, e));   /* never forced from the UI */
+    return rc;
+}
+static int p_verify(void *pm, const char *id, bbf_error *e) { int rc; PM_JOB(bbf_pkg_verify((bbf_pkgmgr *)pm, id, e)); return rc; }
+static int p_rollback(void *pm, const char *id, bbf_error *e) { int rc; PM_JOB(bbf_pkg_rollback((bbf_pkgmgr *)pm, id, e)); return rc; }
+static int p_trust_add(void *pm, const char *k, const char *pub, const char *allow, bbf_error *e) {
+    int rc;
+    PM_JOB(bbf_pkg_trust_add((bbf_pkgmgr *)pm, k, pub, allow, e));
+    return rc;
+}
+#ifdef BB_HAVE_PROVISION
+#include "bb_provision.h"
+static int p_is_pinned(const char *id, const char *v) {
+    const bb_prov_set *st = bb_prov_current();
+    int i;
+    for (i = 0; st && i < st->n; i++) if (!strcmp(st->items[i].id, id) && !strcmp(st->items[i].version, v)) return 1;
+    return 0;
+}
+static int p_import_pinned(void *pm, const char *d, const char *id, const char *v, const bbf_progress *pr, bbf_error *e) {
+    int rc;
+    char *plan = NULL, msg[600] = "";
+    (void)v;
+    pm_enter(1);
+    rc = bb_prov_plan((bbf_pkgmgr *)pm, d, id, NULL, &plan, msg, sizeof msg);
+    if (rc == BBF_OK) rc = bb_prov_run((bbf_pkgmgr *)pm, plan, pr, NULL, msg, sizeof msg);
+    pm_leave();
+    bbf_free(plan);
+    if (rc != BBF_OK && e) { e->code = rc; snprintf(e->message, sizeof e->message, "%.470s", msg[0] ? msg : bbf_status_name(rc)); }
+    return rc;
+}
+#endif
+
+/* ---- PRV-008 registry-change notification: a lock-free monotonic counter */
+static volatile uint64_t g_reg_rev;
+static const char *volatile g_reg_origin;
+#if defined(_MSC_VER)
+#include <intrin.h>
+#define REV_INC() ((uint64_t)_InterlockedIncrement64((volatile __int64 *)&g_reg_rev))
+#define REV_GET() ((uint64_t)_InterlockedCompareExchange64((volatile __int64 *)&g_reg_rev, 0, 0))
+#else
+#define REV_INC() __atomic_add_fetch(&g_reg_rev, 1, __ATOMIC_SEQ_CST)
+#define REV_GET() __atomic_load_n(&g_reg_rev, __ATOMIC_SEQ_CST)
+#endif
+void bb_pkg_notify_changed(const char *origin) {
+    g_reg_origin = origin ? origin : "unknown";
+    (void)REV_INC();
+}
+uint64_t bb_pkg_registry_revision(void) { return REV_GET(); }
+const char *bb_pkg_last_change_origin(void) { const char *o = g_reg_origin; return o ? o : ""; }
+
 static int p_provider(void *pm, const char *cap, char *out, size_t n) {   /* UI thread */
     int rc;
     if (!pm_enter(0)) { if (out && n) out[0] = 0; return BBF_E_BUSY; }
@@ -118,6 +170,14 @@ const bb_pkg_service *bb_services_pkg(void) {
     p->install = p_install;
     p->import_dir = p_import;
     p->provider = p_provider;
+    p->remove = p_remove;
+    p->verify = p_verify;
+    p->rollback = p_rollback;
+    p->trust_add = p_trust_add;
+#ifdef BB_HAVE_PROVISION
+    p->is_pinned = p_is_pinned;
+    p->import_pinned = p_import_pinned;
+#endif
     if (!c) { p->why_key = "svc.pkg_not_connected"; return p; }
     p->pm = c->pkgmgr;
     p->quarantined = c->registry_quarantined != 0;
@@ -182,6 +242,21 @@ int bb_pkg_rows(const char *list_json, bb_pkg_row *out, int cap, int *verificati
         r->active = cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(p, "active"));
         r->pins = (int)num(p, "pins", 0);
         r->disk_bytes = num(p, "disk_bytes", -1);
+        r->loaded = cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(p, "loaded"));
+        {   /* dependencies as the registry recorded them for this version */
+            const cJSON *d;
+            cJSON_ArrayForEach(d, cJSON_GetObjectItemCaseSensitive(p, "dependencies")) {
+                char di[96], dv[48];
+                size_t l = strlen(r->deps);
+                str(d, "id", di, sizeof di);
+                str(d, "version", dv, sizeof dv);
+                if (di[0] && l + 4 < sizeof r->deps) snprintf(r->deps + l, sizeof r->deps - l, "%s%s %s", l ? ", " : "", di, dv);
+            }
+        }
+    }
+    {   /* versions of the same id (rollback is offered only where another installed version exists) */
+        int i, k, m = n < cap ? n : cap;
+        for (i = 0; i < m; i++) for (k = 0; k < m; k++) if (!strcmp(out[i].id, out[k].id) && !strcmp(out[k].state, "installed")) out[i].versions++;
     }
     cJSON_Delete(root);
     return n;

@@ -5,6 +5,11 @@
 /* REQ-9 without the native shell: no UI operation can run, so there is nothing to bind or quiesce */
 void bb_services_bind(const bbf_ui_context *ctx) { (void)ctx; }
 int bb_ops_quiesce(int timeout_ms) { (void)timeout_ms; return BBF_OK; }
+/* PRV-008 notification: no projection exists without the native shell; the counter still moves for any consumer */
+static volatile uint64_t g_reg_rev;
+void bb_pkg_notify_changed(const char *origin) { (void)origin; g_reg_rev++; }
+uint64_t bb_pkg_registry_revision(void) { return g_reg_rev; }
+const char *bb_pkg_last_change_origin(void) { return ""; }
 
 int bb_shell_available(void) { return 0; }
 int bb_shell_default_locale(void) { return BBF_LOCALE_EN; }

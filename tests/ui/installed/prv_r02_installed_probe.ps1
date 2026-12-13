@@ -18,6 +18,7 @@ public static class W32 {
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
   [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int c);
   [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowW(string cls, string title);
   [StructLayout(LayoutKind.Sequential)] public struct RECT { public int L, T, R, B; }
 }
 '@
@@ -131,11 +132,12 @@ function TypePath([string]$path) {
     $vp = $null; [void]$ed.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern, [ref]$vp)
     return $(if ($vp) { $vp.Current.Value } else { '' })
 }
-function TopDialog([string[]]$titles, [int]$Sec = 20) {   # a top-level Win32 dialog (#32770) with one of these titles
+function TopDialog([string[]]$titles, [int]$Sec = 20) {   # a Win32 dialog (#32770) with one of these titles
     $until = (Get-Date).AddSeconds($Sec)
     do {
-        foreach ($w in $AE::RootElement.FindAll($TS::Children, $True_)) {
-            try { if ($w.Current.ClassName -eq '#32770' -and $titles -contains $w.Current.Name) { return $w } } catch {}
+        foreach ($t in $titles) {
+            $h = [W32]::FindWindowW('#32770', $t)
+            if ($h -ne [IntPtr]::Zero) { return $AE::FromHandle($h) }
         }
         Start-Sleep -Milliseconds 300
     } while ((Get-Date) -lt $until)

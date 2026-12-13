@@ -1,5 +1,26 @@
 # Semantic FP32 — remaining product activation checklist (Personal V1, optional)
 
+> **BB-PRODUCT-INT06 correction (2026-12-13) — what is actually delivered.** The original table below (PH06-SEM-INT07,
+> "activation NOT started") is kept for history; this block supersedes its "Missing" column where they differ.
+>
+> | Area | Delivered in engineering (TEST trust, engineering Studio build) | Evidence | Still open |
+> |---|---|---|---|
+> | 1.1 runtime acquisition/import | owner acquisition `tools/release/acquire_semantic_optional.py` (restricted drafts, exact pins) + Studio Optional card install over the package manager | act01 `issued` I02–I03; unified U10 | production successor (2.2) |
+> | 1.2 local model | `build_local_model_package.py` (pinned upstream, unchanged `reference.py`, content pins, refuses git trees); installed from the same folder | act01 refusals; U10 with fixture model | real-weight build is owner-run; L2 two-device reproduction deferred |
+> | engine | **`bb.subtitle` 1.2.0-eng.1 issued** (draft 480009153; existing `subtitle@1` + `semantic_model`), installed by the Optional card by exact manifest pin, removed first (1.1.0 re-activated) | act01 `issued` I03/I09; U10 | production `bb.subtitle` 1.2.0 (E3) |
+> | 1.3 disclosure / disk | sizes from the three manifests, free-space preflight, one Job Center install job, cancel + recovery | act01 host H-cases, `issued` I02 | — |
+> | 1.4 removal | user removal from the card; truthful BUSY outcomes for the process-lifetime runtime | act01 R20–R33, `issued` I09 | A8 physical |
+> | 4.1/4.3 opt-in, states | persisted opt-in independent of install and session; 7 truthful states | act01 unit U01–U23, `issued` I04 | — |
+> | 5 zero eager init | no load, lease, probe or job at launch/restore | act01 O02/O03/O14, `issued` I04 | physical A-items |
+> | 6/7 first use, admission, Job Center | RA02 reservation on the main thread → ONE admitted Job Center job → signed-feature gate → engine → host services → runtime | act01 optiona O04–O07, `issued` I05–I07 | A10 physical |
+> | 8 release | retention 0, release on the main thread, D3 listener, reconciliation, cancel | optiona O06–O11 | — |
+> | no silent Rules | an explicit FP32 request never yields a Rules result | optiona O05, `issued` I06/I10 | — |
+> | 2.2/2.3/3 production trust, activation, `semantic@1` | **not delivered by design**: owner decision PR #31 comment 7662244779 defers production signing/trust to final release; E3/E4 separate | — | E1/E2/E3/E4/E5, D-SIGN |
+>
+> Cloud CI never had weights: the issued engine's real FP32 path ends in a truthful "model not installed" refusal
+> (`issued` I06), and the real runtime rejects the fake model (optiona O05 ort). **No FP32 inference acceptance is
+> claimed.** Physical A1–A10 and Persian B1 remain owner-run; QA4 stays FAIL; M4 stays calculated.
+
 Status: **HANDOFF ONLY — activation NOT started, NOT authorized.** Prepared by PH06-SEM-INT07 on 2026-12-12.
 Semantic FP32 is an owner-approved **optional** Personal V1 capability (#69 comment 7593865922). Binding inputs:
 #105 owner startup requirement (comment 7655376728) and the owner-approved product architecture "Lightweight Core and

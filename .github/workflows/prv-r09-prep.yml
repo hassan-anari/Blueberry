@@ -1,0 +1,194 @@
+name: prv-r09-prep
+# PRV-R09 (Issue #136 PRV-002): targeted acceptance of the application-controlled model preparation mechanism.
+#   linux   : generated recipes/embedded sources current; ASR preparation wrapper vs the committed issued identities
+#             (metadata only, no weights); gcc build with warnings as errors; CTest label "prep" (fixture world served on
+#             127.0.0.1; host Python as the runtime seam) + production-library checks.
+#   windows : locked MinGW-w64 UCRT64 toolchain, engineering Media + Subtitle configuration, full build (UI panel included),
+#             CTest label "prep" with the REAL pinned CPython embeddable runtime (https python.org, SHA-256 pinned) running
+#             the unchanged tooling on FIXTURE data, plus the UI i18n/packages tests.
+#   boundary: no model weights or package archives in any artifact (existing restricted-boundary checker).
+# FIXTURES ONLY: no real model weights are downloaded, converted, cached or uploaded anywhere in this workflow; nothing
+# here claims real-weight reproducibility, FP32 acceptance or Persian quality.
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "exact branch or full SHA"
+        required: false
+        default: ""
+  push:
+    branches: [remediation/prv-r09-model-provisioning]
+    paths:
+      - "CMakeLists.txt"
+      - "cmake/**"
+      - "include/**"
+      - "src/**"
+      - "tests/prep/**"
+      - "tools/prep/**"
+      - "packaging/prep/**"
+      - "assets/i18n/**"
+      - "engines/asr/packaging/**"
+      - "engines/semantic/packaging/**"
+      - "engines/semantic/model/**"
+      - "integrations/media_asr/issued/**"
+      - ".github/workflows/prv-r09-prep.yml"
+concurrency:
+  group: prv-r09-prep-${{ inputs.ref || github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+env:
+  PYTHONIOENCODING: utf-8
+
+jobs:
+  linux:
+    name: Linux x64 gcc (prep fixtures, Werror)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          fetch-depth: 1
+      - name: Toolchain
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends ninja-build >/dev/null
+          mkdir -p evidence
+          { echo "source_sha=$(git rev-parse HEAD)"; gcc --version | head -1; cmake --version | head -1; python3 --version; } | tee evidence/toolchain.txt
+      - name: Generated recipes and embedded sources are current
+        run: python3 tools/prep/gen_prep_recipes.py --check 2>&1 | tee evidence/gen_check.txt
+      - name: Recipes name exactly the issued ASR identities and the pinned Semantic snapshot (metadata only)
+        run: |
+          set -o pipefail
+          python3 - <<'EOF' 2>&1 | tee evidence/recipe_identity.txt
+          import hashlib, json, sys
+          sys.path.insert(0, "engines/asr/packaging")
+          import make_packages as mp
+          d = json.load(open("packaging/prep/prep-recipes.v1.json"))
+          ids = {(r["id"], r["version"]): r for r in d["recipes"]}
+          for k, want in mp.MODEL_ISSUED_MANIFEST_SHA256.items():
+              pid, ver = k.split("@")
+              r = ids[(pid, ver)]
+              mb = open(f"integrations/media_asr/issued/{pid}-{ver}.manifest.json", "rb").read()
+              assert hashlib.sha256(mb).hexdigest() == want == r["identity"]["manifest_sha256"], k
+              assert [f["sha256"] for f in r["downloads"]] == [f["sha256"] for p in mp.LOCK["packs"] if p["package_id"] == pid for f in p["files"]]
+              print("ASR", k, want, "downloads", [f["url"] for f in r["downloads"]])
+          sem = ids[("bb.semantic.shenavasanj-fp32", "1.0.0-bb.1")]
+          assert sem["identity"]["content_pins"]["shenavasanj_fp32.onnx"].startswith("189cd1a5")
+          assert sem["identity"]["content_pins"]["vocab.txt"].startswith("8d960672")
+          print("SEMANTIC content pins", sem["identity"]["content_pins"], "toolchain", sem["toolchain"], "wheels", len(d["toolchains"][sem["toolchain"]]["wheels"]))
+          print("RECIPES OK", len(ids))
+          EOF
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: deps-cache
+          key: bb-deps-linux-${{ hashFiles('cmake/BBDepsLock.cmake') }}
+      - name: Configure + build the prep targets (warnings as errors)
+        run: |
+          set -o pipefail
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBB_WERROR=ON -DBB_FETCH_DEPS=ON -DBB_ASSERTS=ON \
+            -DBB_DEPS_DIR="$PWD/deps-cache" -DBB_SOURCE_SHA=$(git rev-parse HEAD) 2>&1 | tee evidence/configure.log
+          cmake --build build -j4 --target test_prep_production test_prep_bin 2>&1 | tee evidence/build.log
+      - name: CTest label prep
+        run: |
+          set -o pipefail
+          ctest --test-dir build -L prep --output-on-failure -V --timeout 600 2>&1 | tee evidence/ctest_prep.log
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: prv-r09-evidence-linux
+          path: evidence
+          retention-days: 30
+
+  windows:
+    name: Windows x64 (MinGW-w64 UCRT64 locked; engineering Media + Subtitle; real pinned runtime on fixtures)
+    runs-on: windows-2025
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - name: Git line endings
+        shell: pwsh
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          fetch-depth: 1
+      - name: Source SHA
+        shell: pwsh
+        run: |
+          $sha = (git rev-parse HEAD).Trim()
+          "BB_SHA=$sha" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c   # v2.34.0
+        with:
+          msystem: UCRT64
+          release: true
+          update: false
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: msys2-pkg-cache
+          key: msys2-ucrt64-${{ hashFiles('tools/ci/msys2-ucrt64.lock') }}
+      - name: Locked toolchain
+        run: |
+          mkdir -p evidence
+          bash tools/ci/msys2_install_locked.sh tools/ci/msys2-ucrt64.lock msys2-pkg-cache 2>&1 | tail -5
+          { echo "source_sha=$BB_SHA"; gcc --version | head -1; cmake --version | head -1; python --version; } | tee evidence/toolchain.txt
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: deps-cache
+          key: bb-deps-${{ hashFiles('cmake/BBDepsLock.cmake') }}
+      - name: Configure (engineering Media + Subtitle Studio, warnings as errors)
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBB_WERROR=ON -DBB_FETCH_DEPS=ON -DBB_ASSERTS=OFF \
+            -DBB_ENG_MEDIA_WORKFLOW=ON -DBB_ENG_SUBTITLE_STUDIO=ON \
+            -DBB_DEPS_DIR="$PWD/deps-cache" -DBB_SOURCE_SHA=$BB_SHA -DCMAKE_EXE_LINKER_FLAGS="-static" 2>&1 | tee evidence/configure.log
+      - name: Build (executable + UI panel + prep tests)
+        run: cmake --build build -j4 2>&1 | tee evidence/build.log
+      - name: CTest prep (real pinned CPython embeddable runtime over https; fixture data only)
+        env:
+          BBPREP_REAL_RUNTIME: "1"
+        run: |
+          set -o pipefail
+          ctest --test-dir build -L prep --output-on-failure -V --timeout 900 2>&1 | tee evidence/ctest_prep.log
+          grep -q "real_runtime=PASS-CHECKED" evidence/ctest_prep.log
+      - name: CTest UI (i18n catalogue, shell, packages view) + package manager production checks
+        run: |
+          set -o pipefail
+          ctest --test-dir build -R "test_ui_|test_pkg_production|test_pkg_f04" -LE heavy --output-on-failure --timeout 600 2>&1 | tee evidence/ctest_ui.log
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: prv-r09-evidence-windows
+          path: evidence
+          retention-days: 30
+
+  boundary:
+    name: Restricted boundary (no weights / package archives in artifacts)
+    needs: [linux, windows]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          fetch-depth: 1
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
+        with:
+          path: run-artifacts
+      - name: Boundary checks
+        run: |
+          set -o pipefail
+          mkdir -p evb
+          python3 packaging/distribution/check_restricted_boundary.py artifacts run-artifacts | tee evb/artifact_boundary.txt
+          python3 packaging/distribution/check_restricted_boundary.py workflows . | tee evb/workflow_boundary.txt
+          # no file above 10 MB and no model/package archive extension in any evidence artifact
+          ! find run-artifacts -type f \( -size +10M -o -name "*.onnx" -o -name "*.tzf" -o -name "*.tzf.gz" -o -name "*.safetensors" -o -name "*.whl" -o -name "*.zip" \) | grep . | tee evb/forbidden_files.txt
+          echo "BOUNDARY OK" | tee -a evb/artifact_boundary.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: prv-r09-evidence-boundary
+          path: evb
+          retention-days: 30

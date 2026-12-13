@@ -283,6 +283,16 @@ char *bbf_prep_list_json(bbf_prep *p, bbf_error *err) {
             if (!okq) cJSON_AddItemToArray(miss, cJSON_Duplicate(q, 1));
         }
         cJSON_AddItemToObject(o, "requires_missing", miss);
+        {   /* packages the model needs to be USED (not to be prepared): reported, never installed from here */
+            cJSON *nf = cJSON_CreateArray();
+            cJSON_ArrayForEach(q, cJSON_GetObjectItemCaseSensitive(r, "needs_for_use")) {
+                char act[64];
+                const char *c = js(q, "version");
+                int okq = bbf_pkg_active(p->pm, js(q, "id"), act, sizeof act, NULL, 0) == 1 && (!c || bbf_version_identical(act, c));
+                if (!okq) cJSON_AddItemToArray(nf, cJSON_Duplicate(q, 1));
+            }
+            cJSON_AddItemToObject(o, "needs_for_use_missing", nf);
+        }
         env_key(p, r, k);
         pj(envd, p->root, "env"); pj(envd, envd, k); pj(ok, envd, "ENV.ok");
         cJSON_AddBoolToObject(o, "toolchain_present", bbf_exists(ok));

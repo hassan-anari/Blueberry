@@ -67,7 +67,7 @@ def asr_recipes(sources, runtime):
             "identity": {"manifest_sha256": sha(mb), "archive_sha256": m["archive"]["sha256"], "archive_bytes": arch,
                          "installed_bytes": inst, "manifest": base, "signature": base + ".sig",
                          "signer_key_id": json.loads(sb)["key_id"]},
-            "requires": m.get("dependencies", []),
+            "requires": m.get("dependencies", []), "needs_for_use": [],
             "downloads": [{"name": f["name"], "url": f["url"], "sha256": f["sha256"], "bytes": f["bytes"],
                            "dest": f"cache/{pid}/{f['name']}"} for f in pk["files"]],
             "runtime": runtime["id"], "toolchain": None,
@@ -112,8 +112,10 @@ def semantic_recipe(sources, runtime, tc):
                      "signer_key_id": "test-j-semantic-model", "manifest_sha256": None,
                      "note": "manifest/archive digests vary with the local DEFLATE build; the product pins the content "
                              "(src/ui/bb_semantic_opt.c PINS, engines/semantic/src/bbsem_pins.h)"},
-        "requires": [{"id": "runtime.semantic-ort", "version": "1.32.0-bb.2"}, {"id": "bb.subtitle", "version": "1.2.0-eng.1"}],
-        "requires_note": "runtime and engine packages come from the shared package catalog (R03), not from this service",
+        "requires": [],
+        "needs_for_use": [{"id": "runtime.semantic-ort", "version": "1.32.0-bb.2"}, {"id": "bb.subtitle", "version": "1.2.0-eng.1"}],
+        "needs_for_use_note": "the model package has no package dependency and can be prepared first; FP32 use also needs the "
+                              "runtime and engine packages, which come from the shared package catalogue (R03), not from this service",
         "downloads": dl, "runtime": runtime["id"], "toolchain": tc["id"],
         "sources": SEM_SOURCES,
         "steps": [{"script": "engines/semantic/packaging/build_local_model_package.py",

@@ -99,7 +99,20 @@ def main():
     variant("recipes-offline.json", offline)
     variant("recipes-badsource.json", lambda d: d["sources"]["tools/prep/prepare_asr_model.py"].__setitem__("sha256", "3" * 64))
     variant("recipes-flaky.json", lambda d: [f.__setitem__("url", f["url"].replace(base + "/", base + "/flaky/")) for f in asr(d)["downloads"]])
-    rc = subprocess.run([exe, work, sys.executable]).returncode
+    extra = []
+    if os.environ.get("BBPREP_REAL_RUNTIME") == "1":   # Windows CI: the real pinned CPython embeddable runtime (https)
+        real = json.load(open(os.path.join(ROOT, "packaging", "prep", "prep-recipes.v1.json")))["runtimes"]
+        rt = list(real.values())[0]
+
+        def realrt(d):
+            d["runtimes"] = {rt["id"]: rt}
+            for r in d["recipes"]:
+                r["runtime"] = rt["id"]
+            for t in d["toolchains"].values():
+                t["runtime"] = rt["id"]
+        variant("recipes-realrt.json", realrt)
+        extra = ["real-runtime"]
+    rc = subprocess.run([exe, work, sys.executable] + extra).returncode
     print(f"fixture server: {STATS}")
     if rc == 0 and (STATS["range_206"] < 1 or STATS["flaky_drops"] < 1):
         print("FAIL: no interrupted-and-resumed transfer was observed")

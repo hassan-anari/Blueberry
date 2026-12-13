@@ -682,6 +682,7 @@
      "version": ">=1.0.0"
     }
    ],
+   "needs_for_use": [],
    "downloads": [
     {
      "name": "shenava-rizeh-v1.5.tzf",
@@ -757,6 +758,7 @@
      "version": ">=1.0.0"
     }
    ],
+   "needs_for_use": [],
    "downloads": [
     {
      "name": "en-fa.tzf.gz",
@@ -831,6 +833,7 @@
      "version": ">=1.0.0"
     }
    ],
+   "needs_for_use": [],
    "downloads": [
     {
      "name": "shenava-rizeh-v1.6.tzf",
@@ -899,7 +902,8 @@
     "manifest_sha256": null,
     "note": "manifest/archive digests vary with the local DEFLATE build; the product pins the content (src/ui/bb_semantic_opt.c PINS, engines/semantic/src/bbsem_pins.h)"
    },
-   "requires": [
+   "requires": [],
+   "needs_for_use": [
     {
      "id": "runtime.semantic-ort",
      "version": "1.32.0-bb.2"
@@ -909,7 +913,7 @@
      "version": "1.2.0-eng.1"
     }
    ],
-   "requires_note": "runtime and engine packages come from the shared package catalog (R03), not from this service",
+   "needs_for_use_note": "the model package has no package dependency and can be prepared first; FP32 use also needs the runtime and engine packages, which come from the shared package catalogue (R03), not from this service",
    "downloads": [
     {
      "name": "model.safetensors",

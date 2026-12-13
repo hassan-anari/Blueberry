@@ -37,6 +37,7 @@ static void on_prog(void *u, double f, const char *stage) {
     if (c->cancel_stage && stage && !strcmp(stage, c->cancel_stage) && f >= c->cancel_at) c->cancel = 1;
 }
 
+static int g_real_runtime;   /* argv[3] "real-runtime" (Windows CI): the pinned CPython embeddable runtime, no host seam */
 static bbf_prep *open_prep(bbf_pkgmgr *pm, const char *root, const char *recipes, bbf_error *e) {
     char rp[900], sp[900], wr[900];
     bbf_prep_config c;
@@ -45,7 +46,7 @@ static bbf_prep *open_prep(bbf_pkgmgr *pm, const char *root, const char *recipes
     snprintf(wr, sizeof wr, "%s/prep", root);
     memset(&c, 0, sizeof c);
     c.abi = 1; c.size = (uint32_t)sizeof c; c.pm = pm; c.work_root = wr;
-    c.test_recipes_json = rp; c.test_sources_dir = sp; c.test_interpreter = g_py;
+    c.test_recipes_json = rp; c.test_sources_dir = sp; c.test_interpreter = g_real_runtime ? NULL : g_py;
     return bbf_prep_open(&c, e);
 }
 static const char *state_of(bbf_prep *p, const char *id, char *buf, size_t cap) {
@@ -232,6 +233,31 @@ int main(int argc, char **argv) {
         }
         if (pm2) bbf_pkg_close(pm2);
     }
+    /* P10 (Windows CI only): the REAL pinned runtime (python.org embeddable, https, SHA-256 pinned) runs the unchanged
+     * tooling on fixture data: path file, wheel directories, wheel data files in the prefix, Windows zip host; the fixture
+     * ASR archive must again equal its signed identity, now produced by the pinned runtime itself */
+    if (argc >= 4 && !strcmp(argv[3], "real-runtime")) {
+        char r3[600];
+        bbf_pkgmgr *pm3 = fresh_pm(r3, sizeof r3, "realrt");
+        bbf_prep *p3;
+        g_real_runtime = 1;
+        p3 = pm3 ? open_prep(pm3, r3, "recipes-realrt.json", &e) : NULL;
+        CHECK(p3 != NULL);
+        if (p3) {
+            memset(&c, 0, sizeof c);
+            rc = run(p3, "bb.asr.test.prep-fixture", &c, &e);
+            printf("real-runtime asr rc=%s msg=%s\n", bbf_status_name(rc), e.message);
+            CHECK_EQ_INT(rc, BBF_OK);
+            memset(&c, 0, sizeof c);
+            rc = run(p3, "bb.test.prep-convert-fixture", &c, &e);
+            printf("real-runtime convert rc=%s msg=%s\n", bbf_status_name(rc), e.message);
+            CHECK_EQ_INT(rc, BBF_OK);
+            CHECK(bbf_pkg_active(pm3, "bb.test.prep-convert-fixture", v, sizeof v, NULL, 0) == 1);
+            printf("real_runtime=PASS-CHECKED\n");
+            bbf_prep_close(p3);
+        }
+        if (pm3) bbf_pkg_close(pm3);
+    } else printf("real_runtime=NOT RUN (host interpreter seam only)\n");
     bbf_net_grant_release(grant);
     return CHECK_DONE("test_prep");
 }

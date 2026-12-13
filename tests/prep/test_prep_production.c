@@ -56,6 +56,8 @@ int main(void) {
         CHECK(known);
         printf("recipe %s@%s state=%s download=%.0f peak=%.0f\n", id, v, st, cJSON_GetObjectItemCaseSensitive(it, "download_bytes")->valuedouble,
                cJSON_GetObjectItemCaseSensitive(it, "disk_peak_bytes")->valuedouble);
+        if (!strcmp(id, "bb.semantic.shenavasanj-fp32"))   /* use needs runtime + engine: reported, not installed here */
+            CHECK(cJSON_GetArraySize(cJSON_GetObjectItemCaseSensitive(it, "needs_for_use_missing")) == 2);
 #ifndef _WIN32
         CHECK(!strcmp(st, "blocked"));   /* the pinned runtime is Windows x64 only: truthful, never "available" */
 #endif
@@ -69,7 +71,7 @@ int main(void) {
     CHECK(plan.download_total_bytes == 34619127ull + 2204103ull + 11133606ull);   /* pinned files + the pinned runtime */
     CHECK_EQ_INT(bbf_prep_plan_get(p, "bb.asr.fa.shenava-rizeh-v1.5", "1.5.1", &plan, &e), BBF_E_NOT_FOUND);   /* no nearest-version fallback */
     CHECK_EQ_INT(bbf_prep_plan_get(p, "bb.semantic.shenavasanj-fp32", "1.0.0-bb.1", &plan, &e), BBF_OK);
-    CHECK(plan.requires_missing == 2);   /* runtime.semantic-ort + bb.subtitle 1.2.0-eng.1 come from the catalogue (R03) */
+    CHECK(plan.requires_missing == 0);   /* the model can be prepared before its runtime/engine (catalogue, R03) arrive */
     {
         bbf_progress pr; volatile int cancel = 0;
         memset(&pr, 0, sizeof pr); pr.cancel = &cancel;

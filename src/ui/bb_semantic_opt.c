@@ -45,6 +45,15 @@ static const bbsem_install_pins PINS_D4 = {
     "test-j-semantic-runtime", "7b9eb51f1a40781728ccb5e606bec1b11b4af0dba7acaf25e13ac2a70142a5c2",
     "test-j-semantic-model", "ffd2c15259d9fd734b98f9994d4b298034c28b2edd67eb71dce40497ba37039b" };
 static const bbsem_install_pins *PINS = &PINS_D4;
+/* PRV-R09: the locally PREPARED model package (src/prep, Packages > Models prepared on this device) is signed with the same
+ * engineering TEST key as the folder-built one; the same compiled-in public key is trusted before its import. A production
+ * build refuses the insertion (F-04) and the import then fails truthfully as untrusted. */
+void bb_semopt_engineering_model_trust(void *pm);
+void bb_semopt_engineering_model_trust(void *pm) {
+    bbf_error e;
+    memset(&e, 0, sizeof e);
+    if (pm) (void)bbf_pkg_trust_add((bbf_pkgmgr *)pm, PINS->model_key_id, PINS->model_key_pub, "model", &e);   /* CONFLICT = present */
+}
 #define SEM_HOST_MODULE "bb.subtitle"
 
 typedef struct inst_job { void *pm; char dir[1024], root[1024]; bbsem_install_plan plan; int rc; char msg[600]; double frac; } inst_job;

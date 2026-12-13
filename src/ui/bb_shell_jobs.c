@@ -144,6 +144,7 @@ static cui_id job_row(bb_shell *sh, const bbf_job_info *j, int ordinal) {
 #ifdef BB_ENG_MEDIA_WORKFLOW
         else if (!strncmp(j->stage, "ma.", 3)) snprintf(line, sizeof line, "%s \xc2\xb7 %s \xc2\xb7 %s", p2, bb_t(sh, j->stage), bb_t(sh, "ma.job.local_no_upload"));   /* PH06-MA-I01/I02 i18n stage keys */
 #endif
+        else if (!strncmp(j->stage, "prep.stage.", 11)) snprintf(line, sizeof line, "%s \xc2\xb7 %s", p2, bb_t(sh, j->stage));   /* PRV-R09 */
         else if (j->stage[0]) snprintf(line, sizeof line, "%s \xc2\xb7 %s", p2, j->stage);
         else snprintf(line, sizeof line, "%s", p2);
         role = BB_ROLE_ACCENT;

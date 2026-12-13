@@ -141,7 +141,7 @@ jobs:
           "installed=$exe setup_exit=$irc" | Tee-Object ev/installed.txt
           (Get-FileHash $exe -Algorithm SHA256).Hash.ToLower() | Tee-Object ev/SHA256-installed-blueberry-exe.txt
           $media = (Get-ChildItem -Recurse $pk -Filter "module.media-1.1.1.manifest.json" | Select-Object -First 1).FullName
-          powershell -NoProfile -ExecutionPolicy Bypass -File tests/ui/installed/prv_r02_installed_probe.ps1 -Exe $exe -Pkgs $pk -PickManifest $media -Ev (Join-Path $PWD "ev/installed-ui")
+          powershell -NoProfile -ExecutionPolicy Bypass -File tests/ui/installed/prv_r02_installed_probe.ps1 -Exe $exe -Pkgs $pk -PickManifest $media -EvDir (Join-Path $PWD "ev/installed-ui")
           $prc = $LASTEXITCODE
           & "$pre/blueberry-setup.exe" uninstall 2>&1 | Tee-Object ev/setup-uninstall.txt
           Remove-Item -Recurse -Force (Join-Path $env:LOCALAPPDATA "Blueberry\packages") -ErrorAction SilentlyContinue

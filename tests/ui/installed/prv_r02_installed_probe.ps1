@@ -8,7 +8,7 @@ param(
     [Parameter(Mandatory = $true)][string]$Exe,
     [Parameter(Mandatory = $true)][string]$Pkgs,      # folder holding the nine accepted identities (any depth <= 4)
     [Parameter(Mandatory = $true)][string]$PickManifest,   # module.media's manifest: its dependency (runtime.ffmpeg-min) is not beside it
-    [Parameter(Mandatory = $true)][string]$Ev
+    [Parameter(Mandatory = $true)][string]$EvDir   # not -Ev: that is the common -ErrorVariable alias
 )
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms, System.Drawing
@@ -21,7 +21,7 @@ public static class W32 {
   [StructLayout(LayoutKind.Sequential)] public struct RECT { public int L, T, R, B; }
 }
 '@
-New-Item -ItemType Directory -Force $Ev | Out-Null
+New-Item -ItemType Directory -Force $EvDir | Out-Null
 $AE = [System.Windows.Automation.AutomationElement]
 $TS = [System.Windows.Automation.TreeScope]
 $True_ = [System.Windows.Automation.Condition]::TrueCondition
@@ -32,23 +32,23 @@ $IDS = @(@('runtime.ffmpeg-min','8.1.4-bb.4'), @('module.media','1.1.1'), @('mod
 
 function Case($id, $ok, $detail) {
     $s = if ($ok) { 'PASS' } else { $script:fail++; 'FAIL' }
-    "CASE $id $s $detail" | Tee-Object -Append -FilePath (Join-Path $Ev 'cases.txt')
+    "CASE $id $s $detail" | Tee-Object -Append -FilePath (Join-Path $EvDir 'cases.txt')
 }
 function Els { $script:root.FindAll($TS::Descendants, $True_) }
 function Names {
-    $o = @(); foreach ($e in (Els)) { try { $c = $e.Current; $o += ('{0}`t{1}`t{2}' -f $c.ControlType.ProgrammaticName, [int]$c.IsEnabled, $c.Name) } catch {} }
+    $o = @(); foreach ($e in (Els)) { try { $c = $e.Current; $o += ("{0}`t{1}`t{2}" -f $c.ControlType.ProgrammaticName, [int]$c.IsEnabled, $c.Name) } catch {} }
     return $o
 }
 function Dump($label) {
     $script:step++
     $n = '{0:D2}-{1}' -f $script:step, $label
-    (Names) | Out-File -Encoding utf8 (Join-Path $Ev "uia-$n.tsv")
+    (Names) | Out-File -Encoding utf8 (Join-Path $EvDir "uia-$n.tsv")
     try {
         $r = New-Object W32+RECT; [void][W32]::GetWindowRect($script:hwnd, [ref]$r)
         $w = $r.R - $r.L; $h = $r.B - $r.T
         if ($w -gt 0 -and $h -gt 0) {
             $bmp = New-Object System.Drawing.Bitmap $w, $h; $g = [System.Drawing.Graphics]::FromImage($bmp)
-            $g.CopyFromScreen($r.L, $r.T, 0, 0, $bmp.Size); $bmp.Save((Join-Path $Ev "shot-$n.png")); $g.Dispose(); $bmp.Dispose()
+            $g.CopyFromScreen($r.L, $r.T, 0, 0, $bmp.Size); $bmp.Save((Join-Path $EvDir "shot-$n.png")); $g.Dispose(); $bmp.Dispose()
         }
     } catch {}
 }
@@ -93,15 +93,22 @@ function Launch {
     Press 'Packages & resources' 30
     if (-not (Find 'Package folder or manifest' -Sec 30)) { throw 'Packages screen did not open' }
 }
-function RowShown($id, $ver) { return [bool](Find "Remove: $id $ver" -Sec 0) }
+function NameSet {
+    $h = New-Object 'System.Collections.Generic.HashSet[string]'
+    foreach ($e in (Els)) { try { [void]$h.Add($e.Current.Name) } catch {} }
+    return ,$h
+}
+function RowShown($id, $ver) { return (NameSet).Contains("Remove: $id $ver") }
 function WaitRows([bool]$want, $list, [int]$Sec) {
     $until = (Get-Date).AddSeconds($Sec)
     do {
-        $ok = $true; foreach ($p in $list) { if ((RowShown $p[0] $p[1]) -ne $want) { $ok = $false; break } }
+        $h = NameSet; $ok = $true
+        foreach ($p in $list) { if ($h.Contains("Remove: $($p[0]) $($p[1])") -ne $want) { $ok = $false; break } }
         if ($ok) { return $true }; Start-Sleep -Milliseconds 500
     } while ((Get-Date) -lt $until)
     return $false
 }
+function CountRows($list) { $h = NameSet; $n = 0; foreach ($p in $list) { if ($h.Contains("Remove: $($p[0]) $($p[1])")) { $n++ } }; return $n }
 function TypePath([string]$path) {
     $ed = Find 'Package folder or manifest' -Sec 10
     $ed.SetFocus(); [void][W32]::SetForegroundWindow($script:hwnd); Start-Sleep -Milliseconds 300
@@ -130,8 +137,7 @@ try {
     Launch
     Dump 'packages-screen'
     Case 'U01.packages_screen_sections' ([bool](Find 'Add packages from a folder' -Sec 5) -and [bool](Find 'Installed packages' -Sec 5) -and -not (Find 'Available packages' -Sec 0)) 'R02 sections shown; no second catalogue panel'
-    $none = $true; foreach ($p in $IDS) { if (RowShown $p[0] $p[1]) { $none = $false } }
-    Case 'U02.clean_profile_nothing_installed' $none 'no registry rows before any import'
+    Case 'U02.clean_profile_nothing_installed' ((CountRows $IDS) -eq 0) 'no registry rows before any import'
 
     # native folder picker: opens as a real Win32 dialog titled by the panel; Cancel leaves the field unchanged
     Press "Choose folder$([char]0x2026)"
@@ -220,7 +226,7 @@ try {
     } while (-not $done -and (Get-Date) -lt $until)
     Start-Sleep -Seconds 2; Dump 'cancelled'
     $cn = if ($done) { $done.Current.Name } else { '' }
-    $nshown = 0; foreach ($p in $chain) { if (RowShown $p[0] $p[1]) { $nshown++ } }
+    $nshown = CountRows $chain
     $m = [regex]::Match($cn, 'cancelling:\s*(\d+)')
     Case 'U13.import_cancelled' ($cn.StartsWith('Cancelled.') -and $m.Success -and [int]$m.Groups[1].Value -eq $nshown -and $nshown -lt 5) "status='$cn' rows_back=$nshown"
 
@@ -244,5 +250,5 @@ try {
 } finally {
     if ($script:proc -and -not $script:proc.HasExited) { $script:proc.CloseMainWindow() | Out-Null; if (-not $script:proc.WaitForExit(20000)) { $script:proc.Kill() } }
 }
-"SUMMARY installed-ui fail=$script:fail" | Tee-Object -Append -FilePath (Join-Path $Ev 'cases.txt')
+"SUMMARY installed-ui fail=$script:fail" | Tee-Object -Append -FilePath (Join-Path $EvDir 'cases.txt')
 exit $script:fail

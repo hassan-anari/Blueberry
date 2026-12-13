@@ -185,14 +185,19 @@ jobs:
           $ErrorActionPreference = 'Stop'
           New-Item -ItemType Directory -Force ev, obj | Out-Null
           $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
-          $cmd = "`"$vs\VC\Auxiliary\Build\vcvars64.bat`" >nul && cl /nologo /c /std:c11 /W3 /WX /utf-8 /D_CRT_SECURE_NO_WARNINGS /DBB_UI_NATIVE=1 /DBB_UI_WIN32=1 /Iinclude /Isrc\ui /I`"$env:CJ`" src\ui\bb_services.c src\ui\bb_pkg_import.c /Foobj\ && dumpbin /nologo /disasm obj\bb_services.obj > ev\bb_services.disasm.txt && cl 2>&1 | findstr /C:Version"
+          $cmd = "`"$vs\VC\Auxiliary\Build\vcvars64.bat`" >nul && cl /nologo /c /O2 /std:c11 /W3 /WX /utf-8 /D_CRT_SECURE_NO_WARNINGS /DBB_UI_NATIVE=1 /DBB_UI_WIN32=1 /Iinclude /Isrc\ui /I`"$env:CJ`" src\ui\bb_services.c src\ui\bb_pkg_import.c /Foobj\ && dumpbin /nologo /disasm obj\bb_services.obj > ev\bb_services.disasm.txt && cl 2>&1 | findstr /C:Version"
           cmd /c $cmd 2>&1 | Tee-Object ev/msvc.txt
           if (-not (Test-Path obj\bb_services.obj) -or -not (Test-Path obj\bb_pkg_import.obj)) { throw "MSVC compile failed" }
           $d = Get-Content ev\bb_services.disasm.txt -Raw
-          $m = [regex]::Matches($d, 'lock (xadd|cmpxchg)')
-          "locked instructions in bb_services.obj: $($m.Count)" | Tee-Object -Append ev/msvc.txt
-          if ($m.Count -lt 2) { throw "expected the interlocked increment and the interlocked load" }
-          ([regex]::Matches($d, '(?m)^bb_pkg_(notify_changed|registry_revision):') | ForEach-Object { $_.Value }) | Tee-Object -Append ev/msvc.txt
+          $bad = 0
+          foreach ($f in 'bb_pkg_notify_changed', 'bb_pkg_registry_revision') {
+            $m = [regex]::Match($d, "(?ms)^$f`:\r?\n(.*?)(?=^\S+:\r?\n|\z)")
+            $body = if ($m.Success) { $m.Groups[1].Value } else { '' }
+            $l = [regex]::Matches($body, '(?m)lock\s+\w+.*$') | ForEach-Object { $_.Value.Trim() }
+            "$f : $($l -join ' | ')" | Tee-Object -Append ev/msvc.txt
+            if (-not $l) { $bad++ }
+          }
+          if ($bad) { throw "a revision function has no locked instruction" }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
         if: always()
         with:

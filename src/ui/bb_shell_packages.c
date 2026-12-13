@@ -27,6 +27,9 @@
 #include "bb_director.h"
 #endif
 #include "bbf/bbf_net.h"
+#if defined(BB_UI_WIN32)
+#include <cui/cui_app.h>   /* native folder / file dialogs (cui_app_file_dialog) */
+#endif
 #ifdef BB_HAVE_PROVISION
 #include "bb_shell_provision.h"   /* PRV-R03 acquisition card: the one catalogue + download path of the accepted set */
 #endif

@@ -242,6 +242,7 @@ int main(void) {
         printf("untrusted signer refused: %s\n", bb_op_message(K_IMPORT));
         CHECK(strstr(bb_op_message(K_IMPORT), "bb.rogue.ui") != NULL);
         CHECK_EQ_INT(bbf_pkg_active(pm, "bb.rogue.ui", NULL, 0, NULL, 0), 0);
+        tk_frames(sh, 3);
         CHECK(tk_find_ex(sh, bb_t(sh, "pkgi.failed"), 0, 1, NULL) >= 0);
         CHECK(tk_find(sh, bb_t(sh, "path.retry"), NULL) >= 0);           /* retry = plan again, then import */
         CHECK(list_settled(sh));
@@ -351,11 +352,6 @@ int main(void) {
             CHECK_EQ_INT(fx_package(dd, &kd, "bb.fx.zero", "1.0.0", "font", "", ff, 1, msha), BBF_OK);
             bb_pkg_import_set_path(dd);
             tk_frames(sh, 2);
-            if (tk_find(sh, bb_t(sh, "pkgi.check"), NULL) < 0) {   /* diagnostics: what the page exposes */
-                const cui_a11y_tree *t = cui_a11y_tree_get(tk_ui(sh));
-                int q;
-                for (q = 0; t && q < t->count; q++) if (t->nodes[q].name) fprintf(stderr, "  a11y: %s [%.0f,%.0f %.0fx%.0f]\n", t->nodes[q].name, t->nodes[q].rect.x, t->nodes[q].rect.y, t->nodes[q].rect.w, t->nodes[q].rect.h);
-            }
             CHECK(tk_click(sh, bb_t(sh, "pkgi.check")));
             CHECK(wait_done(sh, K_SCAN, 10000));
             tk_frames(sh, 3);
@@ -371,12 +367,6 @@ int main(void) {
             {   /* the pending surface wakes the headless shell on its own cadence: give it real time */
                 int t;
                 for (t = 0; t < 60; t++) { bb_shell_frame(sh, 1.0 / 60); bbf_sleep_ms(10); }
-            }
-            if (getenv("BB_TEST_DUMP")) {
-                const cui_a11y_tree *t = cui_a11y_tree_get(tk_ui(sh));
-                int q;
-                fprintf(stderr, "scan state %d\n", bb_op_state(K_SCAN));
-                for (q = 0; t && q < t->count; q++) if (t->nodes[q].name) fprintf(stderr, "  a11y: %s\n", t->nodes[q].name);
             }
             CHECK(tk_find_ex(sh, bb_t(sh, "pkgi.importing"), 0, 1, NULL) >= 0);   /* progress names the package being imported */
             png(sh, "SET-02_en-dark_1600x1800_importing");

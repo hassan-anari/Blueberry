@@ -393,6 +393,7 @@ static void pkg_rows(bb_shell *sh, const bb_pkg_service *svc) {
         } else if (o->p.state != BB_PEND_IDLE &&
                    cui_button(ui, bb_t(sh, "path.retry"), .variant = CUI_BUTTON_OUTLINE, .size = CUI_SIZE_SM))
             memset(&o->p, 0, sizeof o->p);
+        lifecycle_outcome(sh);   /* the outcome of the operation that caused this re-read stays visible */
         return;
     }
     n = bb_pkg_rows(o->out, rows, 48, &vp);
@@ -470,6 +471,7 @@ static void pkg_rows(bb_shell *sh, const bb_pkg_service *svc) {
             }
         }
         if (!strcmp(g_confirm_remove, key)) {
+            cui_push_id_int(ui, 7000);   /* own id scope: the confirmation's "Remove" is not the row's "Remove" */
             cui_row(ui, .width = CUI_FILL, .gap = 8, .pad_y = 4, .align = CUI_ALIGN_CENTER) {
                 char q[300];
                 snprintf(q, sizeof q, "%.120s %.95s %.47s?", bb_t(sh, "pkg.remove_confirm"), r->id, r->version);
@@ -480,6 +482,7 @@ static void pkg_rows(bb_shell *sh, const bb_pkg_service *svc) {
                 }
                 if (cui_button(ui, bb_t(sh, "pkg.remove_keep"), .variant = CUI_BUTTON_GHOST, .size = CUI_SIZE_SM)) g_confirm_remove[0] = 0;
             }
+            cui_pop_id(ui);
         }
         cui_pop_id(ui);
     }

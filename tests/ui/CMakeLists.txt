@@ -306,6 +306,17 @@ if(BB_UI_NATIVE)
   target_compile_definitions(test_ui_workspace PRIVATE BB_UI_EVIDENCE="${BB_UI_EVIDENCE}")
   target_link_libraries(test_ui_workspace PRIVATE cui::cui)
   set_tests_properties(test_ui_workspace PROPERTIES TIMEOUT 300)
+  # PRV-R01 (PRV-001, PRV-011): startup gate + mandatory workspace entry on the REAL composition and product shell
+  bb_add_test(test_ui_startup ui test_ui_startup.c)
+  target_include_directories(test_ui_startup PRIVATE ${CMAKE_SOURCE_DIR}/src/app)
+  target_compile_definitions(test_ui_startup PRIVATE BB_UI_EVIDENCE="${BB_UI_EVIDENCE}"
+                             BB_N13_FIXTURES="${CMAKE_SOURCE_DIR}/tests/fixtures/packages/n13")
+  target_link_libraries(test_ui_startup PRIVATE bbf_app cui::cui)
+  if(TARGET bbf_sqlite3)
+    target_link_libraries(test_ui_startup PRIVATE bbf_sqlite3)
+    target_compile_definitions(test_ui_startup PRIVATE BB_SU_SQLITE=1)
+  endif()
+  set_tests_properties(test_ui_startup PROPERTIES TIMEOUT 600)
   # secure system DLL loading (CUI patch 0005): pure checks everywhere, loader + planted-DLL checks on Windows
   bb_add_test(test_ui_sysdll ui test_ui_sysdll.c)
   target_link_libraries(test_ui_sysdll PRIVATE cui::cui)

@@ -103,4 +103,7 @@ bb_online *bbf_app__online(struct bbf_app *a);
 const struct bbf_ui_context *bbf_app__context(struct bbf_app *a);
 bbf_jobs *bbf_app__jobs(struct bbf_app *a);
 bbf_settings *bbf_app__settings(struct bbf_app *a);
+/* PRV-R01: the startup host the GUI run publishes (tests bind it to a headless shell; installed on first call) */
+struct bb_startup_host;
+const struct bb_startup_host *bbf_app__startup_host(struct bbf_app *a);
 #endif

@@ -861,8 +861,8 @@ void bb_view_packages(bb_shell *sh) {
      *   1 Get packages      R03 card: the one catalogue of the accepted set + anonymous download (BB_HAVE_PROVISION)
      *   2 Add from device   R02: local folder/manifest import; accepted pinned identities run through R03's service
      *   3 Installed         R02: registry rows, lifecycle (Verify, Roll back, Remove with confirmation)
-     *   4 Models            R09: models prepared on this device (BB_HAVE_PREP)
-     *   5 Pins              existing workspace pins
+     *   4 Pins              existing workspace pins
+     *   5 Models            R09: models prepared on this device (BB_HAVE_PREP)
      * No other section downloads or installs. */
 #ifdef BB_HAVE_PROVISION
     bb_prov_card(sh);
@@ -871,10 +871,10 @@ void bb_view_packages(bb_shell *sh) {
     bb_panel_begin_id(sh, "pkg-installed", bb_t(sh, "pkg.installed"), "package");
     pkg_rows(sh, svc);
     bb_panel_end(sh);
-#ifdef BB_HAVE_PREP
-    bb_models_panel(sh);
-#endif
     pin_section(sh, svc);
+#ifdef BB_HAVE_PREP
+    bb_models_panel(sh);   /* after the pins, as R09 placed it (#140): the central rows and pins keep their positions */
+#endif
 }
 
 /* ------------------------------------------------------------------ SET-05 */

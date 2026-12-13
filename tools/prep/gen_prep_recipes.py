@@ -202,7 +202,8 @@ def fixture(out_dir, base_url):
         open(os.path.join(cache, pk["package_id"], n), "wb").write(b)
     pf = mp.model_files(cache, pk)
     arch = mp.zip_payload(pf)
-    m = mp.model_manifest(pk, pf, arch, {"repository": "fixture", "revision": "fixture"})
+    mp.MODEL_ISSUE_REVISION = "fixture"   # the fixture copy of make_packages.py carries the same value (below)
+    m = mp.model_manifest(pk, pf, arch, {"repository": "https://github.com/hassan-anari/Blueberry", "revision": "fixture"})
     mb = (json.dumps(m, indent=1, ensure_ascii=False) + "\n").encode()
     sig = (json.dumps({"alg": "ed25519", "key_id": kid,
                        "sig": ed25519_ref.sign(seed, mp.DOMAIN + b"\n" + mb).hex()}) + "\n").encode()
@@ -213,9 +214,10 @@ def fixture(out_dir, base_url):
     # fixture lock + fixture issued identity injected into the embedded tool copies (only in the fixture world)
     lock = {"note": "fixture", "engine": mp.LOCK["engine"], "packs": [pk]}
     mpsrc = read("engines/asr/packaging/make_packages.py").decode()
+    real_rev = mpsrc.split('MODEL_ISSUE_REVISION = "')[1].split('"')[0]
     key = f'"{pk["package_id"]}@{pk["package_version"]}": "{sha(mb)}",'
     mpsrc = mpsrc.replace("MODEL_ISSUED_MANIFEST_SHA256 = {\n", "MODEL_ISSUED_MANIFEST_SHA256 = {\n    " + key + "\n", 1)
-    mpsrc = mpsrc.replace(f'MODEL_ISSUE_REVISION = "{mp.MODEL_ISSUE_REVISION}"', 'MODEL_ISSUE_REVISION = "fixture"', 1)
+    mpsrc = mpsrc.replace(f'MODEL_ISSUE_REVISION = "{real_rev}"', 'MODEL_ISSUE_REVISION = "fixture"', 1)
     srcs = {"tools/prep/prepare_asr_model.py": read("tools/prep/prepare_asr_model.py"),
             "engines/asr/packaging/make_packages.py": mpsrc.encode(),
             "engines/asr/packaging/models.lock.json": (json.dumps(lock, indent=1) + "\n").encode(),
@@ -258,8 +260,9 @@ def fixture(out_dir, base_url):
                         "manifest": "integrations/media_asr/issued/bb.asr.test.prep-fixture-1.0.0.manifest.json",
                         "signature": "integrations/media_asr/issued/bb.asr.test.prep-fixture-1.0.0.manifest.json.sig",
                         "signer_key_id": kid},
-           "requires": [], "downloads": [{"name": f["name"], "url": f["url"], "sha256": f["sha256"], "bytes": f["bytes"],
-                                          "dest": f"cache/{pk['package_id']}/{f['name']}"} for f in pk["files"]],
+           "requires": m.get("dependencies", []),
+           "downloads": [{"name": f["name"], "url": f["url"], "sha256": f["sha256"], "bytes": f["bytes"],
+                          "dest": f"cache/{pk['package_id']}/{f['name']}"} for f in pk["files"]],
            "runtime": runtime["id"], "toolchain": None,
            "sources": ["tools/prep/prepare_asr_model.py", "engines/asr/packaging/make_packages.py",
                        "engines/asr/packaging/models.lock.json", "engines/asr/packaging/ed25519_ref.py",

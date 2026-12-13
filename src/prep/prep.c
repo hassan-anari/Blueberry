@@ -645,8 +645,36 @@ static int verify_output(const cJSON *r, const char *outd, bbf_error *err) {
 
 /* ------------------------------------------------------------------ run */
 static void report(const bbf_progress *pr, double f, const char *stage) { if (pr && pr->report) pr->report(pr->user, f, stage); }
+/* the package manager reports its own 0..1 for the import: mapped into this run's "install" band */
+typedef struct imp_map { const bbf_progress *outer; } imp_map;
+static void imp_report(void *u, double f, const char *stage) {
+    imp_map *m = (imp_map *)u;
+    (void)stage;
+    if (f < 0) f = 0;
+    if (f > 1) f = 1;
+    report(m->outer, 0.93 + 0.05 * f, "install");
+}
 
+/* one run's progress is monotonic for the user (the package manager and transfer retries report their own fractions) */
+typedef struct mono { const bbf_progress *outer; double hi; } mono;
+static void mono_report(void *u, double f, const char *stage) {
+    mono *m = (mono *)u;
+    if (f < m->hi) f = m->hi;
+    m->hi = f;
+    if (m->outer && m->outer->report) m->outer->report(m->outer->user, f, stage);
+}
+
+static int prep_run_inner(bbf_prep *p, const char *id, const char *version, const bbf_progress *pr, bbf_error *err);
 int bbf_prep_run(bbf_prep *p, const char *id, const char *version, const bbf_progress *pr, bbf_error *err) {
+    mono m;
+    bbf_progress mp;
+    m.outer = pr; m.hi = 0.0;
+    memset(&mp, 0, sizeof mp);
+    mp.user = &m; mp.report = mono_report; mp.cancel = pr ? pr->cancel : NULL;
+    return prep_run_inner(p, id, version, &mp, err);
+}
+
+static int prep_run_inner(bbf_prep *p, const char *id, const char *version, const bbf_progress *pr, bbf_error *err) {
     cJSON *r;
     const cJSON *f, *tc;
     char jd[P_MAX], srcroot[P_MAX], outd[P_MAX], d[P_MAX], miss[256];
@@ -705,7 +733,14 @@ int bbf_prep_run(bbf_prep *p, const char *id, const char *version, const bbf_pro
     if (cancelled(pr)) { rc = bbf_err(err, BBF_CANCELLED, "prep", "cancelled before installation"); goto done; }
     /* 5. install through the existing package manager */
     report(pr, 0.93, "install");
-    if ((rc = bbf_pkg_import(p->pm, outd, id, version, pr && pr->cancel ? pr : NULL, err)) != BBF_OK) goto done;
+    {
+        imp_map im;
+        bbf_progress ip;
+        im.outer = pr;
+        memset(&ip, 0, sizeof ip);
+        ip.user = &im; ip.report = imp_report; ip.cancel = pr ? pr->cancel : NULL;
+        if ((rc = bbf_pkg_import(p->pm, outd, id, version, &ip, err)) != BBF_OK) goto done;
+    }
     if (installed_state(p, r, NULL, 0) != 1) { rc = bbf_err(err, BBF_E_VERIFY, "prep", "installed package is not the expected identity"); goto done; }
     /* 6. cleanup: weights and work files are now inside the package store only */
     report(pr, 0.98, "cleanup");

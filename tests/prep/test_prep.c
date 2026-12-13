@@ -1,0 +1,237 @@
+/* PRV-R09 — fixture acceptance of the model preparation mechanism (bb_prep_testseam + bb_packages_testtrust).
+ * Run by tests/prep/run_prep_tests.py, which builds the fixture world (gen_prep_recipes.py --fixture), serves it over a
+ * loopback HTTP server with Range support and a flaky/tampered path, and passes:
+ *   argv[1] fixture world dir   argv[2] host Python interpreter (test seam; production uses the pinned runtime)
+ * No real model, no weights, no network beyond 127.0.0.1. */
+#if !defined(_WIN32) && !defined(_POSIX_C_SOURCE)
+#define _POSIX_C_SOURCE 200809L
+#endif
+#include "pkg_fixture.h"
+#include "bbf_check.h"
+#include "bbf/bbf_net.h"
+#include "bbf/bbf_prep.h"
+#include "cJSON.h"
+#include <stdlib.h>
+#include <string.h>
+
+static const char *g_world, *g_py;
+static char g_kid[96], g_pub[80];
+
+static void put_env(const char *k, const char *v) {
+#ifdef _WIN32
+    char b[256];
+    snprintf(b, sizeof b, "%s=%s", k, v ? v : "");
+    _putenv(b);
+#else
+    if (v) setenv(k, v, 1); else unsetenv(k);
+#endif
+}
+
+typedef struct pctx { volatile int cancel; const char *cancel_stage; double cancel_at; int reports; char last_stage[32]; double last; int monotonic_violations; } pctx;
+static void on_prog(void *u, double f, const char *stage) {
+    pctx *c = (pctx *)u;
+    c->reports++;
+    if (f + 1e-9 < c->last) { c->monotonic_violations++; printf("progress went back %.4f -> %.4f (%s -> %s)\n", c->last, f, c->last_stage, stage ? stage : ""); }
+    c->last = f;
+    snprintf(c->last_stage, sizeof c->last_stage, "%s", stage ? stage : "");
+    if (c->cancel_stage && stage && !strcmp(stage, c->cancel_stage) && f >= c->cancel_at) c->cancel = 1;
+}
+
+static bbf_prep *open_prep(bbf_pkgmgr *pm, const char *root, const char *recipes, bbf_error *e) {
+    char rp[900], sp[900], wr[900];
+    bbf_prep_config c;
+    snprintf(rp, sizeof rp, "%s/%s", g_world, recipes);
+    snprintf(sp, sizeof sp, "%s/sources", g_world);
+    snprintf(wr, sizeof wr, "%s/prep", root);
+    memset(&c, 0, sizeof c);
+    c.abi = 1; c.size = (uint32_t)sizeof c; c.pm = pm; c.work_root = wr;
+    c.test_recipes_json = rp; c.test_sources_dir = sp; c.test_interpreter = g_py;
+    return bbf_prep_open(&c, e);
+}
+static const char *state_of(bbf_prep *p, const char *id, char *buf, size_t cap) {
+    bbf_error e;
+    char *l = bbf_prep_list_json(p, &e);
+    cJSON *d = l ? cJSON_Parse(l) : NULL, *it;
+    buf[0] = 0;
+    cJSON_ArrayForEach(it, cJSON_GetObjectItemCaseSensitive(d, "items")) {
+        cJSON *i = cJSON_GetObjectItemCaseSensitive(it, "id"), *s = cJSON_GetObjectItemCaseSensitive(it, "state");
+        if (cJSON_IsString(i) && !strcmp(i->valuestring, id) && cJSON_IsString(s)) snprintf(buf, cap, "%s", s->valuestring);
+    }
+    cJSON_Delete(d);
+    bbf_free(l);
+    return buf;
+}
+/* the ASR model packs depend on module.asr (>=1.0.0): a placeholder package stands in for the engine module here */
+static int install_module_placeholder(bbf_pkgmgr *pm, const char *root) {
+    fx_key k;
+    char d[700], sha[65];
+    bbf_error e;
+    fx_key_make(&k, "test-prv-r09-placeholder", 77);
+    if (bbf_pkg_trust_add(pm, k.id, k.pub, "placeholder", &e) != BBF_OK) return BBF_E_UNTRUSTED;
+    snprintf(d, sizeof d, "%s/module-asr-placeholder", root);
+    bbf_mkdirs(d);
+    if (fx_package(d, &k, "module.asr", "1.0.0", "placeholder", "", NULL, 0, sha) != BBF_OK) return BBF_E_IO;
+    return bbf_pkg_import(pm, d, "module.asr", "1.0.0", NULL, &e);
+}
+static bbf_pkgmgr *fresh_pm(char *root, size_t cap, const char *tag) {
+    bbf_error e;
+    bbf_pkgmgr *pm;
+    fx_root(root, cap, tag);
+    pm = fx_open(root, &e);
+    if (pm) bbf_pkg_trust_add(pm, g_kid, g_pub, "model", &e);
+    if (pm && strcmp(tag, "recipes-requires.json") && strcmp(tag, "prep-main") && install_module_placeholder(pm, root) != BBF_OK) {
+        bbf_pkg_close(pm); return NULL;
+    }
+    return pm;
+}
+static int run(bbf_prep *p, const char *id, pctx *c, bbf_error *e) {
+    bbf_progress pr;
+    memset(&pr, 0, sizeof pr);
+    pr.user = c; pr.report = on_prog; pr.cancel = &c->cancel;
+    memset(e, 0, sizeof *e);
+    return bbf_prep_run(p, id, "1.0.0", &pr, e);
+}
+/* negative control: a fresh manager + the named recipe variant; expect rc, and the package never installed */
+static void negative(const char *variant, const char *id, int want, const char *msg_part) {
+    char root[600], st[32], v[64];
+    bbf_error e;
+    pctx c;
+    bbf_pkgmgr *pm = fresh_pm(root, sizeof root, variant);
+    bbf_prep *p = pm ? open_prep(pm, root, variant, &e) : NULL;
+    int rc;
+    CHECK(p != NULL);
+    if (!p) return;
+    memset(&c, 0, sizeof c);
+    rc = run(p, id, &c, &e);
+    printf("negative %-28s rc=%s msg=%s\n", variant, bbf_status_name(rc), e.message);
+    CHECK_EQ_INT(rc, want);
+    if (msg_part) CHECK(strstr(e.message, msg_part) != NULL);
+    CHECK(bbf_pkg_active(pm, id, v, sizeof v, NULL, 0) == 0);   /* nothing installed, nothing substituted */
+    CHECK(strcmp(state_of(p, id, st, sizeof st), "installed") != 0);
+    bbf_prep_close(p);
+    bbf_pkg_close(pm);
+}
+
+int main(int argc, char **argv) {
+    bbf_error e;
+    char root[600], kp[900], st[32], v[64], *keys;
+    size_t kn = 0;
+    bbf_pkgmgr *pm;
+    bbf_prep *p;
+    bbf_prep_plan plan;
+    uint64_t grant = 0;
+    pctx c;
+    int rc;
+    if (argc < 3) { printf("usage: test_prep WORLD PYTHON\n"); return 2; }
+    g_world = argv[1]; g_py = argv[2];
+    bbf_platform_init(&e);
+    snprintf(kp, sizeof kp, "%s/fixture-keys.json", g_world);
+    keys = fx_read(kp, &kn);
+    CHECK(keys != NULL);
+    {
+        cJSON *k = keys ? cJSON_Parse(keys) : NULL;
+        snprintf(g_kid, sizeof g_kid, "%s", cJSON_GetObjectItemCaseSensitive(k, "key_id")->valuestring);
+        snprintf(g_pub, sizeof g_pub, "%s", cJSON_GetObjectItemCaseSensitive(k, "public_key_hex")->valuestring);
+        cJSON_Delete(k);
+        bbf_free(keys);
+    }
+    pm = fresh_pm(root, sizeof root, "prep-main");
+    CHECK(pm != NULL);
+    p = open_prep(pm, root, "recipes.json", &e);
+    CHECK(p != NULL);
+    if (!p) return CHECK_DONE("test_prep");
+
+    /* P1 listing before anything: nothing on disk, no network touched; the plan names the missing engine module */
+    memset(&plan, 0, sizeof plan); plan.abi = 1; plan.size = (uint32_t)sizeof plan;
+    CHECK_EQ_INT(bbf_prep_plan_get(p, "bb.asr.test.prep-fixture", "1.0.0", &plan, &e), BBF_OK);
+    CHECK(plan.download_bytes > 1000000 && plan.disk_peak_bytes > 0 && plan.platform_supported == 1 && plan.requires_missing == 1);
+    /* P2 no substitution: an unknown version is refused, never mapped to the nearest recipe */
+    memset(&c, 0, sizeof c);
+    {   bbf_progress pr; memset(&pr, 0, sizeof pr); pr.cancel = &c.cancel;
+        CHECK_EQ_INT(bbf_prep_run(p, "bb.asr.test.prep-fixture", "1.0.1", &pr, &e), BBF_E_NOT_FOUND); }
+    /* P2b dependency resolution: the model needs module.asr; nothing starts until it is installed (catalogue, R03) */
+    CHECK(!strcmp(state_of(p, "bb.asr.test.prep-fixture", st, sizeof st), "blocked"));
+    memset(&c, 0, sizeof c);
+    CHECK_EQ_INT(run(p, "bb.asr.test.prep-fixture", &c, &e), BBF_E_DEPENDENCY);
+    CHECK(strstr(e.message, "module.asr") != NULL);
+    CHECK_EQ_INT(install_module_placeholder(pm, root), BBF_OK);
+    CHECK(!strcmp(state_of(p, "bb.asr.test.prep-fixture", st, sizeof st), "available"));
+    /* P3 no network authorisation -> refused before any byte */
+    memset(&c, 0, sizeof c);
+    CHECK_EQ_INT(run(p, "bb.asr.test.prep-fixture", &c, &e), BBF_E_FORBIDDEN);
+    CHECK_EQ_INT(bbf_net_grant_acquire("test: user prepares a model", &grant), BBF_OK);
+
+    /* P4 ASR path: pinned download -> unchanged packaging tooling -> exact issued identity -> package manager import */
+    memset(&c, 0, sizeof c);
+    rc = run(p, "bb.asr.test.prep-fixture", &c, &e);
+    printf("asr run rc=%s msg=%s stage=%s reports=%d\n", bbf_status_name(rc), e.message, c.last_stage, c.reports);
+    CHECK_EQ_INT(rc, BBF_OK);
+    CHECK(bbf_pkg_active(pm, "bb.asr.test.prep-fixture", v, sizeof v, NULL, 0) == 1 && !strcmp(v, "1.0.0"));
+    CHECK(!strcmp(state_of(p, "bb.asr.test.prep-fixture", st, sizeof st), "installed"));
+    CHECK(c.reports > 5 && c.monotonic_violations == 0 && !strcmp(c.last_stage, "done"));
+    CHECK_EQ_INT(bbf_pkg_verify(pm, "bb.asr.test.prep-fixture", &e), BBF_OK);
+    /* P5 idempotent: already the exact identity -> OK without work */
+    memset(&c, 0, sizeof c);
+    CHECK_EQ_INT(run(p, "bb.asr.test.prep-fixture", &c, &e), BBF_OK);
+
+    /* P6 toolchain path, cancelled during the pinned download: partial kept, nothing installed */
+    memset(&c, 0, sizeof c); c.cancel_stage = "download"; c.cancel_at = 0.0;
+    rc = run(p, "bb.test.prep-convert-fixture", &c, &e);
+    printf("convert cancel@download rc=%s msg=%s\n", bbf_status_name(rc), e.message);
+    CHECK_EQ_INT(rc, BBF_CANCELLED);
+    CHECK(bbf_pkg_active(pm, "bb.test.prep-convert-fixture", v, sizeof v, NULL, 0) == 0);
+    /* P7 cancelled while the step runs (process tree ended promptly), nothing installed */
+    put_env("BBPREP_FIXTURE_SLEEP", "30");
+    memset(&c, 0, sizeof c); c.cancel_stage = "prepare"; c.cancel_at = 0.70;   /* after the step printed "3." */
+    {
+        double t0 = bbf_now();
+        rc = run(p, "bb.test.prep-convert-fixture", &c, &e);
+        printf("convert cancel@prepare rc=%s msg=%s after %.1fs\n", bbf_status_name(rc), e.message, bbf_now() - t0);
+        CHECK_EQ_INT(rc, BBF_CANCELLED);
+        CHECK(bbf_now() - t0 < 25.0);
+    }
+    put_env("BBPREP_FIXTURE_SLEEP", NULL);
+    CHECK(bbf_pkg_active(pm, "bb.test.prep-convert-fixture", v, sizeof v, NULL, 0) == 0);
+    /* P8 explicit retry resumes and completes; content pin verified; toolchain data file installed in the prefix */
+    memset(&c, 0, sizeof c);
+    rc = run(p, "bb.test.prep-convert-fixture", &c, &e);
+    printf("convert retry rc=%s msg=%s\n", bbf_status_name(rc), e.message);
+    CHECK_EQ_INT(rc, BBF_OK);
+    CHECK(bbf_pkg_active(pm, "bb.test.prep-convert-fixture", v, sizeof v, NULL, 0) == 1);
+    CHECK(!strcmp(state_of(p, "bb.test.prep-convert-fixture", st, sizeof st), "installed"));
+    /* P9 step refusal surfaces the step's own REFUSED text */
+    CHECK_EQ_INT(bbf_prep_cleanup(p, NULL, NULL, BBF_PREP_CLEAN_PARTIAL | BBF_PREP_CLEAN_TOOLCHAIN, &e), BBF_OK);
+    bbf_prep_close(p);
+    bbf_pkg_close(pm);
+
+    put_env("BBPREP_FIXTURE_FAIL", "1");
+    negative("recipes.json", "bb.test.prep-convert-fixture", BBF_E_VERIFY, "REFUSED");
+    put_env("BBPREP_FIXTURE_FAIL", NULL);
+    /* negative controls (each on a fresh manager): tampered/wrong pins, wrong identity, disk, dependency, network */
+    negative("recipes-badsha.json", "bb.asr.test.prep-fixture", BBF_E_VERIFY, "pinned SHA-256");
+    negative("recipes-tampered.json", "bb.asr.test.prep-fixture", BBF_E_VERIFY, "pinned SHA-256");
+    negative("recipes-badident.json", "bb.asr.test.prep-fixture", BBF_E_VERIFY, "not the issued identity");
+    negative("recipes-badpin.json", "bb.test.prep-convert-fixture", BBF_E_VERIFY, "content pin");
+    negative("recipes-bigdisk.json", "bb.asr.test.prep-fixture", BBF_E_DISK_FULL, NULL);
+    negative("recipes-requires.json", "bb.asr.test.prep-fixture", BBF_E_DEPENDENCY, "install first");
+    negative("recipes-offline.json", "bb.asr.test.prep-fixture", BBF_E_NETWORK, NULL);
+    negative("recipes-badsource.json", "bb.asr.test.prep-fixture", BBF_E_VERIFY, "does not match its pin");
+    /* interrupted transfer (server drops the first attempt half way) -> automatic resume with Range -> installed */
+    {
+        char r2[600];
+        bbf_pkgmgr *pm2 = fresh_pm(r2, sizeof r2, "flaky");
+        bbf_prep *p2 = pm2 ? open_prep(pm2, r2, "recipes-flaky.json", &e) : NULL;
+        CHECK(p2 != NULL);
+        if (p2) {
+            memset(&c, 0, sizeof c);
+            rc = run(p2, "bb.asr.test.prep-fixture", &c, &e);
+            printf("flaky rc=%s msg=%s\n", bbf_status_name(rc), e.message);
+            CHECK_EQ_INT(rc, BBF_OK);
+            CHECK(bbf_pkg_active(pm2, "bb.asr.test.prep-fixture", v, sizeof v, NULL, 0) == 1);
+            bbf_prep_close(p2);
+        }
+        if (pm2) bbf_pkg_close(pm2);
+    }
+    bbf_net_grant_release(grant);
+    return CHECK_DONE("test_prep");
+}

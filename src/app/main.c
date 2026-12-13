@@ -3,6 +3,7 @@
  *   blueberry --build-info     the same identity as one JSON object (PH09-REL-I01; read-only, creates nothing)
  *   blueberry --status         startup report (probe mode: read-only, creates nothing, no recovery, no network)
  *   blueberry --diagnose-packages  read-only package registry diagnosis JSON (PH03 CR-D1; creates/locks/changes nothing)
+ *   blueberry --provision ...  PRV-R03: plan / install / download / status of the accepted packages (bb_provision_cli.c)
  *   blueberry                  composes every service (CR-003 r2 §6) and runs the native UI
  * Launcher arguments (CR-002 D-08), accepted before the mode: --bb-version <v> [--bb-trial].
  * Exit codes: 0 ok, 2 usage, 3 not implemented (no native UI in this configuration), 4 startup/UI failure.
@@ -23,6 +24,10 @@
 #endif
 #ifndef BB_TRUST_MODE
 #define BB_TRUST_MODE "engineering-unsigned"
+#endif
+
+#ifdef BB_HAVE_PROVISION
+int bb_provision_main(int argc, char **argv);   /* src/provision/bb_provision_cli.c (PRV-R03) */
 #endif
 
 int main(int argc, char **argv) {
@@ -53,6 +58,9 @@ int main(int argc, char **argv) {
                b->contract_version, (unsigned)b->core_api, (unsigned)b->module_abi, b->platform, b->channel, BB_DIST_CHANNEL, BB_TRUST_MODE);
         return 0;
     }
+#ifdef BB_HAVE_PROVISION
+    if (!strcmp(mode, "--provision")) return bb_provision_main(argc - i - 1, argv + i + 1);   /* PRV-R03 */
+#endif
     if (!strcmp(mode, "--diagnose-packages")) {
         char *j;
         if (i + 1 < argc) { fprintf(stderr, "usage: blueberry --diagnose-packages\n"); return 2; }

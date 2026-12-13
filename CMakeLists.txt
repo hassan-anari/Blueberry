@@ -137,8 +137,18 @@ if(BB_ENG_MEDIA_WORKFLOW)
   include(cmake/BBEngMediaWorkflow.cmake)
 endif()
 
+# PRV-R03 (PRV-002/005): provisioning of the existing accepted packages (local verified files and the public anonymous
+# HTTPS index) through the existing package manager; blueberry --provision ... and the Packages "Essential media" card.
+if(TARGET bb_dep_cjson)
+  add_subdirectory(src/provision)
+endif()
+
 add_executable(blueberry src/app/main.c)
 target_link_libraries(blueberry PRIVATE bbf_app)
+if(TARGET bb_provision)
+  target_link_libraries(blueberry PRIVATE bb_provision)
+  target_compile_definitions(blueberry PRIVATE BB_HAVE_PROVISION=1)
+endif()
 target_compile_definitions(blueberry PRIVATE BB_RELEASE_VERSION="${BB_RELEASE_VERSION}" BB_BUILD_ID="${BB_BUILD_ID}"
   BB_DIST_CHANNEL="${BB_DIST_CHANNEL}" BB_TRUST_MODE="${BB_TRUST_MODE}")
 bb_target_defaults(blueberry)

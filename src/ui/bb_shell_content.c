@@ -27,6 +27,7 @@
 #include "bb_services.h"
 #include "bb_workspace.h"
 #include "bb_ui_kit.h"   /* BB-UX02 shared board / page-context primitives */
+#include <cJSON.h>
 #include <stdio.h>
 #include <string.h>
 #include <stdarg.h>
@@ -110,6 +111,7 @@ typedef struct bb_cnt_view {
     long long rs_src_rev, rs_base_rev;
     int rs_ndiff;
     int board_scroll;                /* PH03-W04-R01: the board needed its horizontal scroll this frame (tests) */
+    int board_wrap;                  /* PRV-015: the columns did not fit and continue on the next row (tests) */
     float board_colw;                /* ... and the column width the shared layout gave it */
     int undo_valid;                  /* the last restore/undo of this page can be undone (compare-and-apply) */
     char undo_kind[16], undo_id[37], undo_applied_sha[65], undo_prev_sha[65];
@@ -142,6 +144,21 @@ typedef struct bb_cnt_view {
     int bad_field;                   /* field the last validation refused (-1 none) */
     unsigned saves, refusals;        /* tests */
     float colw, pagew;               /* this frame's detail column / page widths (long unbroken text wraps inside them) */
+    /* PRV-R06 PRV-012 title edit: bound to the exact head it started from (rev AND sha256) */
+    bool t_edit;
+    int t_confirm;                   /* approved content: the save waits for "Save and return to Review" */
+    char t_draft[BB_TITLE_BUF];
+    long long t_rev;
+    char t_sha[65];
+    int t_rc;
+    char t_msg[400];
+    unsigned renames;                /* tests */
+    /* PRV-R06 PRV-017 delete: confirmation bound to the exact head, with the dependents read when it opened */
+    bool del_open;
+    bb_content_deps del_deps;
+    long long del_rev;
+    char del_sha[65], del_title[200];
+    unsigned deletes;                /* tests */
     int b_frame, d_frame;            /* frame each page was last drawn in: a gap = the page was (re-)entered -> re-read */
 } bb_cnt_view;
 
@@ -559,6 +576,7 @@ static void board_refused(bb_shell *sh, const bb_content_service *s, int rc, con
     bb_refusal_code(e, code, sizeof code);
     if (!code[0] && rc == BBF_E_CONFLICT) bbf_strlcpy(code, "stale_revision", sizeof code);
     if (!code[0] && rc == BBF_E_FORBIDDEN) bbf_strlcpy(code, "forbidden", sizeof code);
+    if (rc == BBF_E_BUSY) bbf_strlcpy(code, "busy", sizeof code);   /* PRV-R06-D01: bounded lock wait expired; nothing written */
     bbf_log(BBF_LOG_WARN, "ui", "content board: %s refused: %s %s", what, bbf_status_name(rc), e ? e->message : "");
     why_text(sh, code, why, sizeof why);
     bb_fmt(msg, sizeof msg, "%s %s", bb_t(sh, "cnt.action_refused"), why);
@@ -670,7 +688,9 @@ static void stage_menu_items(bb_shell *sh, const bb_content_service *s, const bb
         if (vd->allowed) {
             if (cui_menu_item(ui, stage_label(sh, bb_stage_name(t)), .icon = CUI_ICON_ARROW_RIGHT)) act = "move", act_to = t;
             any = 1;
-        } else if (listed_refusal(vd->reason)) {
+        } else if (listed_refusal(vd->reason) ||
+                   /* PRV-014: approved content shows why it cannot be scheduled / published here (publication service) */
+                   (st == BB_STAGE_APPROVED && (t == BB_STAGE_SCHEDULED || t == BB_STAGE_PUBLISHED) && !strcmp(vd->reason, "event_not_client"))) {
             why_text(sh, vd->reason, why, sizeof why);
             bb_fmt(label, sizeof label, "%s \xC2\xB7 %s", stage_label(sh, bb_stage_name(t)), why);
             cui_menu_item(ui, label, .disabled = true);
@@ -980,10 +1000,28 @@ void bb_view_board(bb_shell *sh) {
             ncols++;
         }
         bl = bb_board_measure(page_width(sh), ncols, 12.0f);
+        if (bl.scroll) {
+            /* PRV-015 (Issue #136): a horizontally scrolling board left the rightmost columns (Scheduled, Archived)
+             * outside the window with no pointer or keyboard path to them: the CUI horizontal bar is drawn only after
+             * a sideways scroll and cannot be dragged, a plain wheel scrolls the page, and keyboard focus does not
+             * scroll sideways. Columns that do not fit now continue on the next row (same 240..320 px rule, in stage
+             * order, LTR and RTL), so every column, card and card menu is inside the page and reachable; the page
+             * scrolls vertically as before. Cosmetic board geometry stays with the later UI alignment. */
+            int per = (int)((page_width(sh) + 12.0f) / (240.0f + 12.0f));
+            if (per < 1) per = 1;
+            if (per > ncols) per = ncols;
+            bl = bb_board_measure(page_width(sh), per, 12.0f);
+            bl.content_w = page_width(sh);
+            bl.scroll = 0;
+            v->board_wrap = 1;
+        } else v->board_wrap = 0;
         colw = bl.column_w;
         v->board_scroll = bl.scroll;
         v->board_colw = colw;
-        bb_board_begin(sh, "cnt-board", &bl, 12.0f);
+        if (v->board_wrap) {
+            cui_push_id(ui, "cnt-board");
+            cui_row_begin(ui, &(cui_box){ .width = CUI_PX(bl.content_w), .gap = 12.0f, .wrap = true, .align = CUI_ALIGN_START });
+        } else bb_board_begin(sh, "cnt-board", &bl, 12.0f);
         {
             for (col = 0; col < BB_COL_COUNT; col++) {
                 char id[24];
@@ -1040,7 +1078,8 @@ void bb_view_board(bb_shell *sh) {
                 bb_board_column_end(sh);
             }
         }
-        bb_board_end(sh);
+        if (v->board_wrap) { cui_box_end(ui); cui_pop_id(ui); }
+        else bb_board_end(sh);
     }
     board_pending(sh, s);
 }
@@ -1187,6 +1226,47 @@ static void undo_last(bb_shell *sh, const bb_content_service *s) {
     detail_note(BB_ROLE_SUCCESS, msg);
 }
 
+/* PRV-013: the stage of an exact revision ("" when its payload is not readable: purged / tombstone / error) */
+static void rev_stage(const bb_content_service *s, const char *id, long long rev, const char *sha, char out[24]) {
+    bbf_error e;
+    char st[16], *d;
+    cJSON *o, *x;
+    out[0] = 0;
+    memset(&e, 0, sizeof e);
+    if (rev < 1 || !sha || !sha[0] || !(d = bb_content_revision_data(s, "content_item", id, rev, sha, st, &e))) return;
+    o = cJSON_Parse(d);
+    bbf_free(d);
+    x = o ? cJSON_GetObjectItemCaseSensitive(o, "stage") : NULL;
+    if (cJSON_IsString(x)) bbf_strlcpy(out, x->valuestring, 24);
+    cJSON_Delete(o);
+}
+/* PRV-013 (Issue #136): every stage change in the Activity list names its stages ("Stage: Planned -> Scripting"), read
+ * from the exact revisions (rev AND sha256) and their exact parents, so legitimate per-transition revisions are told
+ * apart at a glance from anything else. Reads only rows whose changed fields include /stage (and creates). */
+static void hist_stages(const bb_content_service *s, const char *id) {
+    bb_cnt_view *v = CV();
+    static char got[BB_HIST_MAX][24];
+    static unsigned char have[BB_HIST_MAX];
+    int i, j;
+    memset(have, 0, sizeof have);
+    for (i = 0; i < v->nhist; i++) {
+        bb_hist_row *h = &v->hist[i];
+        h->stage_from[0] = h->stage_to[0] = 0;
+        if (h->deleted || h->purged) continue;
+        if (strcmp(h->op, "create") && !strstr(h->changed, "stage")) continue;
+        if (!have[i]) { rev_stage(s, id, h->rev, h->sha256, got[i]); have[i] = 1; }
+        bbf_strlcpy(h->stage_to, got[i], sizeof h->stage_to);
+        if (!strcmp(h->op, "create") || h->parent_rev < 1) continue;
+        for (j = 0; j < v->nhist; j++)
+            if (v->hist[j].rev == h->parent_rev && !strcmp(v->hist[j].sha256, h->parent_sha)) break;
+        if (j < v->nhist) {
+            if (!have[j]) { rev_stage(s, id, v->hist[j].rev, v->hist[j].sha256, got[j]); have[j] = 1; }
+            bbf_strlcpy(h->stage_from, got[j], sizeof h->stage_from);
+        } else rev_stage(s, id, h->parent_rev, h->parent_sha, h->stage_from);
+        if (!strcmp(h->stage_from, h->stage_to)) h->stage_from[0] = h->stage_to[0] = 0;   /* not a stage change */
+    }
+}
+
 static void detail_load(bb_shell *sh, const bb_content_service *s, const char *id) {
     bb_cnt_view *v = CV();
     bbf_error e;
@@ -1205,6 +1285,17 @@ static void detail_load(bb_shell *sh, const bb_content_service *s, const char *i
         return;
     }
     v->d_rc = bb_cnt_parse(j, &v->item) == 0 ? BBF_OK : BBF_E_FORMAT;
+    if (v->d_rc != BBF_OK) {   /* PRV-017: a deleted item (tombstone head, no data) is said to be deleted, not "unreadable" */
+        cJSON *o = cJSON_Parse(j);
+        int gone = o && cJSON_IsString(cJSON_GetObjectItemCaseSensitive(o, "deleted_at"));
+        cJSON_Delete(o);
+        if (gone) {
+            bbf_free(j);
+            v->d_rc = BBF_E_STATE;
+            bbf_strlcpy(v->d_err, bb_t(sh, "cnt.deleted_item"), sizeof v->d_err);
+            return;
+        }
+    }
     bbf_free(j);
     if (v->d_rc) { status_text(sh, "cnt.get_failed", NULL, v->d_err, sizeof v->d_err); return; }
     memset(&e, 0, sizeof e);
@@ -1221,6 +1312,7 @@ static void detail_load(bb_shell *sh, const bb_content_service *s, const char *i
         bbf_free(j);
         v->d_hist_rc = n < 0 ? BBF_E_FORMAT : BBF_OK;
         v->nhist = n < 0 ? 0 : n;
+        hist_stages(s, id);
     }
     v->d_bhist_rc = BBF_OK;
     if (v->brief.present) {
@@ -1399,7 +1491,15 @@ static void hist_list(bb_shell *sh, const bb_hist_row *h, int n, int total, int 
                 snprintf(b, sizeof b, "%.60s \xC2\xB7 %.60s", h[i].op[0] && strcmp(bb_t(sh, ok), ok) ? bb_t(sh, ok) : h[i].op,
                          h[i].origin[0] && strcmp(bb_t(sh, gk), gk) ? bb_t(sh, gk) : h[i].origin);
                 cui_text(ui, b, .size = 13, .color = bb_c(sh, BB_ROLE_TEXT));
-                if (h[i].changed[0]) {
+                if (h[i].stage_to[0]) {   /* PRV-013: the stage change in words */
+                    char sa[80], sb[80];
+                    bbf_strlcpy(sb, stage_label(sh, h[i].stage_to), sizeof sb);
+                    if (h[i].stage_from[0]) {
+                        bbf_strlcpy(sa, stage_label(sh, h[i].stage_from), sizeof sa);
+                        bb_tpl2(b, sizeof b, bb_t(sh, "cnt.hist.stage_move"), sa, sb);
+                    } else bb_tpl2(b, sizeof b, bb_t(sh, "cnt.hist.stage_set"), sb, NULL);
+                    cui_text(ui, b, .size = 12, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY));
+                } else if (h[i].changed[0]) {
                     changed_text(sh, h[i].changed, b, sizeof b);
                     cui_text(ui, b, .size = 12, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY));
                 }
@@ -1415,6 +1515,13 @@ static void hist_list(bb_shell *sh, const bb_hist_row *h, int n, int total, int 
             snprintf(gk, sizeof gk, "cnt.origin.%.15s", h[i].origin);
             when_text(h[i].created_at, w, sizeof w);
             changed_text(sh, h[i].changed, ch, sizeof ch);
+            if (h[i].stage_to[0]) {
+                char sa[80], sb[80];
+                bbf_strlcpy(sb, stage_label(sh, h[i].stage_to), sizeof sb);
+                bbf_strlcpy(sa, h[i].stage_from[0] ? stage_label(sh, h[i].stage_from) : "", sizeof sa);
+                if (sa[0]) bb_tpl2(ch, sizeof ch, bb_t(sh, "cnt.hist.stage_move"), sa, sb);
+                else bb_tpl2(ch, sizeof ch, bb_t(sh, "cnt.hist.stage_set"), sb, NULL);
+            }
             snprintf(nm, sizeof nm, "%s \xC2\xB7 %.60s \xC2\xB7 %.60s%s%s \xC2\xB7 %s%s%.60s", a,
                      h[i].op[0] && strcmp(bb_t(sh, ok), ok) ? bb_t(sh, ok) : h[i].op,
                      h[i].origin[0] && strcmp(bb_t(sh, gk), gk) ? bb_t(sh, gk) : h[i].origin, ch[0] ? " \xC2\xB7 " : "", ch, w,
@@ -1800,6 +1907,284 @@ static void brief_panel(bb_shell *sh, const bb_content_service *s) {
     bb_panel_end(sh);
 }
 
+/* ============================================================== PRV-R06 content operations (Issue #136) */
+static int stage_is(const bb_cnt_row *it, int st) { return bb_stage_of(it->stage) == st; }
+static int publication_state(const bb_cnt_row *it) { return stage_is(it, BB_STAGE_SCHEDULED) || stage_is(it, BB_STAGE_PUBLISHED); }
+
+/* PRV-012: begin a title edit on the head the page shows */
+static void title_begin(bb_cnt_view *v) {
+    if (v->item.deleted || !v->item.title_ok) return;
+    v->t_edit = true;
+    v->t_confirm = 0;
+    v->t_rc = 0;
+    v->t_msg[0] = 0;
+    bbf_strlcpy(v->t_draft, v->item.title, sizeof v->t_draft);
+    v->t_rev = v->item.rev;
+    bbf_strlcpy(v->t_sha, v->item.sha256, sizeof v->t_sha);
+}
+static void title_cancel(bb_cnt_view *v) { v->t_edit = false; v->t_confirm = 0; v->t_msg[0] = 0; v->t_rc = 0; }
+/* save: validation first (nothing written), approved content asks first, then ONE revision on the exact base */
+static int title_save(bb_shell *sh, const bb_content_service *s, int confirmed) {
+    bb_cnt_view *v = CV();
+    bbf_error e;
+    char id[37], why[300], ttl[200];
+    long long nr = 0;
+    int rc, unchanged = 0, w;
+    long cps = 0;
+    if (!v->t_edit) return BBF_E_STATE;
+    w = bb_text_check(v->t_draft, 1, BB_TITLE_MAX_CP, sizeof v->t_draft, &cps);
+    if (w != BB_TEXT_OK) {
+        limit_text(sh, bb_t(sh, "cnt.title"), w, cps, v->t_msg, sizeof v->t_msg, BB_TITLE_MAX_CP);
+        return v->t_rc = (w == BB_TEXT_INVALID ? BBF_E_FORMAT : BBF_E_ARG);
+    }
+    if (strcmp(v->t_draft, v->item.title) && stage_is(&v->item, BB_STAGE_APPROVED) && !confirmed) {
+        v->t_confirm = 1;   /* OD-CD-04: an edit of approved content returns it to review; the user decides */
+        return v->t_rc = BBF_E_STATE;
+    }
+    bbf_strlcpy(id, v->item.id, sizeof id);
+    memset(&e, 0, sizeof e);
+    rc = bb_content_rename(s, id, v->t_rev, v->t_sha, v->t_draft, &nr, NULL, &unchanged, &e);
+    v->t_rc = rc;
+    if (rc != BBF_OK) {
+        char code[48];
+        bb_refusal_code(&e, code, sizeof code);
+        if (!code[0] && rc == BBF_E_CONFLICT) bbf_strlcpy(code, "stale_revision", sizeof code);
+        why_text(sh, code, why, sizeof why);
+        bb_fmt(v->t_msg, sizeof v->t_msg, "%s %s", bb_t(sh, "cnt.rename_refused"), why);
+        bbf_log(BBF_LOG_WARN, "ui", "content: rename refused: %s %s", bbf_status_name(rc), e.message);
+        v->refusals++;
+        v->t_confirm = 0;
+        content_reload(sh, s);
+        if (rc == BBF_E_CONFLICT && !v->item.deleted) {
+            /* the text the user typed is kept; the edit is now bound to the head they can see (a new Save is a new,
+             * informed decision over the title shown above) */
+            v->t_rev = v->item.rev;
+            bbf_strlcpy(v->t_sha, v->item.sha256, sizeof v->t_sha);
+        } else if (v->item.deleted) v->t_edit = false;
+        return rc;
+    }
+    bbf_strlcpy(ttl, v->t_draft, sizeof ttl);
+    v->t_edit = false;
+    v->t_confirm = 0;
+    v->t_msg[0] = 0;
+    if (!unchanged) {
+        v->renames++;
+        content_reload(sh, s);
+        bb_fmt(why, sizeof why, "%s \xE2\x80\x9C%s\xE2\x80\x9D", bb_t(sh, "cnt.renamed"), ttl);
+        note(BB_ROLE_SUCCESS, why);
+    }
+    return BBF_OK;
+}
+static void title_editor(bb_shell *sh, const bb_content_service *s) {
+    cui_ctx *ui = sh->ui;
+    bb_cnt_view *v = CV();
+    if (!v->t_edit) return;
+    cui_column(ui, .gap = 8, .width = CUI_FILL, .id = "cnt-title-edit") {
+        cui_row(ui, .gap = 8, .width = CUI_FILL, .align = CUI_ALIGN_CENTER) {
+            int f = cui_input(ui, "cnt-title-input", v->t_draft, sizeof v->t_draft, .placeholder = bb_t(sh, "cnt.title"), .width = CUI_FILL,
+                              .autofocus = true, .error = v->t_msg[0] ? v->t_msg : NULL);
+            bb_a11y(sh, 0, CUI_A11Y_EDIT, bb_t(sh, "cnt.title"), v->t_draft, 0u);
+            if (f & CUI_CHANGED) { v->t_msg[0] = 0; v->t_confirm = 0; }
+            if (!v->t_confirm) {
+                if (cui_button(ui, bb_t(sh, "cnt.title_save"), .variant = CUI_BUTTON_PRIMARY, .size = CUI_SIZE_SM) || (f & CUI_SUBMITTED))
+                    title_save(sh, s, 0);
+                bb_a11y(sh, 0, CUI_A11Y_BUTTON, bb_t(sh, "cnt.title_save"), "", 0u);
+            }
+            if (cui_button(ui, bb_t(sh, "common.cancel"), .variant = CUI_BUTTON_GHOST, .size = CUI_SIZE_SM)) title_cancel(v);
+            bb_a11y(sh, 0, CUI_A11Y_BUTTON, bb_t(sh, "common.cancel"), "", 0u);
+        }
+        if (v->t_confirm) {
+            cui_row(ui, .gap = 8, .width = CUI_FILL, .align = CUI_ALIGN_CENTER, .wrap = true) {
+                bb_status_line(sh, "triangle-alert", BB_ROLE_WARNING, bb_t(sh, "cnt.rename_approved_confirm"));
+                if (cui_button(ui, bb_t(sh, "cnt.rename_approved_go"), .variant = CUI_BUTTON_PRIMARY, .size = CUI_SIZE_SM)) title_save(sh, s, 1);
+                bb_a11y(sh, 0, CUI_A11Y_BUTTON, bb_t(sh, "cnt.rename_approved_go"), "", 0u);
+            }
+        }
+    }
+}
+
+/* PRV-017: open the delete confirmation on the exact head, with the records that point at the item */
+static void delete_begin(bb_shell *sh, const bb_content_service *s) {
+    bb_cnt_view *v = CV();
+    bbf_error e;
+    memset(&e, 0, sizeof e);
+    bb_content_dependents(s, v->item.id, &v->del_deps, &e);
+    v->del_rev = v->item.rev;
+    bbf_strlcpy(v->del_sha, v->item.sha256, sizeof v->del_sha);
+    bbf_strlcpy(v->del_title, v->item.title, sizeof v->del_title);
+    v->del_open = true;
+    (void)sh;
+}
+static int delete_confirm(bb_shell *sh, const bb_content_service *s) {
+    bb_cnt_view *v = CV();
+    bbf_error e;
+    char id[37], msg[400];
+    int rc;
+    if (!v->del_open) return BBF_E_STATE;
+    if (bb_content_deps_blocking(&v->del_deps)) return BBF_E_STATE;   /* the dialog offers no delete then */
+    v->del_open = false;
+    bbf_strlcpy(id, v->item.id, sizeof id);
+    memset(&e, 0, sizeof e);
+    rc = bb_content_delete(s, id, v->del_rev, v->del_sha, &e);
+    if (rc != BBF_OK) {
+        if (rc == BBF_E_STATE && !strncmp(e.message, "has_dependents", 14)) {   /* created meanwhile: show them */
+            delete_begin(sh, s);
+            return rc;
+        }
+        detail_refused(sh, s, rc, &e, "delete");
+        return rc;
+    }
+    v->deletes++;
+    v->t_edit = false;
+    board_load(sh, s);
+    bb_fmt(msg, sizeof msg, "%s \xE2\x80\x9C%s\xE2\x80\x9D", bb_t(sh, "cnt.deleted_msg"), v->del_title);
+    note(BB_ROLE_SUCCESS, msg);
+    {
+        bbf_error ne;
+        bb_router_navigate_id(&sh->st->router, "PLAN-01", NULL, 0, &ne);
+    }
+    return BBF_OK;
+}
+static void dep_line(bb_shell *sh, int n, const char *key) {
+    char l[200];
+    if (n <= 0) return;
+    bb_fmt(l, sizeof l, "%d \xC2\xB7 %s", n, bb_t(sh, key));
+    cui_text(sh->ui, l, .size = 13, .color = bb_c(sh, BB_ROLE_TEXT));
+    bb_a11y(sh, 0, CUI_A11Y_TEXT, l, "", 0u);
+}
+static void para(bb_shell *sh, const char *key, int role) {
+    cui_text(sh->ui, bb_t(sh, key), .size = 13, .color = bb_c(sh, role), .width = CUI_FILL);
+    bb_a11y(sh, 0, CUI_A11Y_TEXT, bb_t(sh, key), "", 0u);
+}
+static void delete_dialog(bb_shell *sh, const bb_content_service *s) {
+    cui_ctx *ui = sh->ui;
+    bb_cnt_view *v = CV();
+    const bb_content_deps *d = &v->del_deps;
+    int blocked;
+    if (!v->del_open) return;
+    blocked = bb_content_deps_blocking(d);
+    if (cui_dialog_begin(ui, bb_t(sh, blocked ? "cnt.delete_blocked_title" : "cnt.delete_title"), &v->del_open,
+                         &(cui_dialog_opts){ .width = 500 })) {
+        cui_column(ui, .gap = 8, .width = CUI_FILL) {
+            cui_text(ui, v->del_title, .font = sh->f_semibold, .size = 14, .color = bb_c(sh, BB_ROLE_TEXT), .width = CUI_FILL);
+            if (blocked) {
+                para(sh, d->rc != BBF_OK ? "cnt.delete_unread" : "cnt.delete_blocked", BB_ROLE_TEXT_SECONDARY);
+                dep_line(sh, d->documents, "cnt.dep.documents");
+                dep_line(sh, d->assets, "cnt.dep.assets");
+                dep_line(sh, d->calendar, "cnt.dep.calendar");
+                dep_line(sh, d->plans, "cnt.dep.plans");
+                para(sh, "cnt.delete_archive_hint", BB_ROLE_TEXT_MUTED);
+            } else {
+                para(sh, "cnt.delete_permanent", BB_ROLE_TEXT_SECONDARY);
+                if (d->briefs > 0) para(sh, "cnt.delete_kept_brief", BB_ROLE_TEXT_SECONDARY);
+                para(sh, "cnt.delete_files", BB_ROLE_TEXT_MUTED);
+                para(sh, "cnt.delete_archive_hint", BB_ROLE_TEXT_MUTED);
+            }
+        }
+        cui_dialog_footer_begin(ui);
+        if (cui_button(ui, bb_t(sh, "common.cancel"), .variant = CUI_BUTTON_GHOST)) v->del_open = false;
+        bb_a11y(sh, 0, CUI_A11Y_BUTTON, bb_t(sh, "common.cancel"), "", 0u);
+        if (!stage_is(&v->item, BB_STAGE_ARCHIVED) && v->mc[BB_STAGE_ARCHIVED].allowed) {
+            if (cui_button(ui, bb_t(sh, "cnt.archive_instead"), .variant = CUI_BUTTON_OUTLINE, .icon = CUI_ICON_ARCHIVE)) {
+                v->del_open = false;
+                bbf_strlcpy(v->pend_act, "move", sizeof v->pend_act);
+                bbf_strlcpy(v->pend_id, v->item.id, sizeof v->pend_id);
+                bbf_strlcpy(v->pend_sha, v->item.sha256, sizeof v->pend_sha);
+                bbf_strlcpy(v->pend_title, v->item.title, sizeof v->pend_title);
+                v->pend_rev = v->item.rev;
+                v->pend_to = BB_STAGE_ARCHIVED;
+            }
+            bb_a11y(sh, 0, CUI_A11Y_BUTTON, bb_t(sh, "cnt.archive_instead"), "", 0u);
+        }
+        if (!blocked) {
+            if (cui_button(ui, bb_t(sh, "cnt.delete_confirm"), .variant = CUI_BUTTON_DANGER, .icon = CUI_ICON_TRASH_2)) delete_confirm(sh, s);
+            bb_a11y(sh, 0, CUI_A11Y_BUTTON, bb_t(sh, "cnt.delete_confirm"), v->del_title, 0u);
+        }
+        cui_dialog_footer_end(ui);
+        cui_dialog_end(ui);
+    }
+}
+
+/* Rename / Archive (or Restore from archive) / Delete: separate actions with separate outcomes */
+static void lifecycle_actions(bb_shell *sh, const bb_content_service *s) {
+    cui_ctx *ui = sh->ui;
+    bb_cnt_view *v = CV();
+    const bb_cnt_row *it = &v->item;
+    int pub = publication_state(it);
+    const char *why;
+    if (it->deleted) return;
+    menu_verdicts(s, it);
+    /* rename */
+    why = !can(BB_ACT_WRITE) ? "cnt.auth.read_only_role" : pub ? "cnt.why.publication_active" : !it->title_ok ? "cnt.title_unfit" : NULL;
+    if (cui_button(ui, bb_t(sh, "cnt.rename"), .variant = CUI_BUTTON_OUTLINE, .size = CUI_SIZE_SM, .icon = CUI_ICON_PENCIL,
+                   .disabled = why != NULL || v->t_edit, .tooltip = why ? bb_t(sh, why) : NULL))
+        title_begin(v);
+    bb_a11y(sh, 0, CUI_A11Y_BUTTON, bb_t(sh, "cnt.rename"), why ? bb_t(sh, why) : "", why ? CUI_A11Y_DISABLED : 0u);
+    /* archive / restore from archive (the canonical stage moves; reversible) */
+    if (stage_is(it, BB_STAGE_ARCHIVED)) {
+        int ok = v->mc[BB_STAGE_DRAFT].allowed;
+        if (cui_button(ui, bb_t(sh, "cnt.unarchive"), .variant = CUI_BUTTON_OUTLINE, .size = CUI_SIZE_SM, .icon = CUI_ICON_ROTATE_CCW,
+                       .disabled = !ok)) {
+            bbf_strlcpy(v->pend_act, "move", sizeof v->pend_act);
+            bbf_strlcpy(v->pend_id, it->id, sizeof v->pend_id);
+            bbf_strlcpy(v->pend_sha, it->sha256, sizeof v->pend_sha);
+            bbf_strlcpy(v->pend_title, it->title, sizeof v->pend_title);
+            v->pend_rev = it->rev;
+            v->pend_to = BB_STAGE_DRAFT;
+        }
+        bb_a11y(sh, 0, CUI_A11Y_BUTTON, bb_t(sh, "cnt.unarchive"), "", ok ? 0u : CUI_A11Y_DISABLED);
+    } else {
+        int ok = v->mc[BB_STAGE_ARCHIVED].allowed;
+        if (cui_button(ui, bb_t(sh, "cnt.archive"), .variant = CUI_BUTTON_OUTLINE, .size = CUI_SIZE_SM, .icon = CUI_ICON_ARCHIVE,
+                       .disabled = !ok, .tooltip = bb_t(sh, "cnt.archive_tip"))) {
+            bbf_strlcpy(v->pend_act, "move", sizeof v->pend_act);
+            bbf_strlcpy(v->pend_id, it->id, sizeof v->pend_id);
+            bbf_strlcpy(v->pend_sha, it->sha256, sizeof v->pend_sha);
+            bbf_strlcpy(v->pend_title, it->title, sizeof v->pend_title);
+            v->pend_rev = it->rev;
+            v->pend_to = BB_STAGE_ARCHIVED;
+        }
+        bb_a11y(sh, 0, CUI_A11Y_BUTTON, bb_t(sh, "cnt.archive"), bb_t(sh, "cnt.archive_tip"), ok ? 0u : CUI_A11Y_DISABLED);
+    }
+    /* delete (permanent; dependents block; storage checks the delete authority and protects publication states) */
+    why = !BB_CONTENT_DELETE_ADMITTED ? "cnt.why.delete_not_admitted"   /* PRV-R06-D02: fails closed, Archive stays */
+        : !can(BB_ACT_DELETE) ? "cnt.auth.read_only_role" : pub ? "cnt.why.publication_active" : NULL;
+    if (cui_button(ui, bb_t(sh, "cnt.delete"), .variant = CUI_BUTTON_GHOST, .size = CUI_SIZE_SM, .icon = CUI_ICON_TRASH_2,
+                   .disabled = why != NULL, .tooltip = why ? bb_t(sh, why) : bb_t(sh, "cnt.delete_tip")))
+        delete_begin(sh, s);
+    bb_a11y(sh, 0, CUI_A11Y_BUTTON, bb_t(sh, "cnt.delete"), why ? bb_t(sh, why) : bb_t(sh, "cnt.delete_tip"), why ? CUI_A11Y_DISABLED : 0u);
+}
+
+/* PRV-014: the next step after review / approval, in the workflow this version actually has (the local Composer and
+ * its manual export), and what it does not have (scheduling / publishing to an account). Nothing here writes. */
+static void next_step_panel(bb_shell *sh, const bb_content_service *s) {
+    cui_ctx *ui = sh->ui;
+    bb_cnt_view *v = CV();
+    const bb_cnt_row *it = &v->item;
+    int rv = stage_is(it, BB_STAGE_REVIEW), ap = stage_is(it, BB_STAGE_APPROVED);
+    (void)s;
+    if (it->deleted || (!rv && !ap)) return;
+    bb_panel_begin_id(sh, "cnt-next", bb_t(sh, ap ? "cnt.next.approved_title" : "cnt.next.review_title"), "arrow-right");
+    para(sh, ap ? "cnt.next.approved_body" : "cnt.next.review_body", BB_ROLE_TEXT_SECONDARY);
+    if (ap) para(sh, "cnt.next.not_in_version", BB_ROLE_TEXT_MUTED);
+    cui_row(ui, .gap = 8, .wrap = true) {
+        if (cui_button(ui, bb_t(sh, "cnt.next.open_composer"), .variant = ap ? CUI_BUTTON_PRIMARY : CUI_BUTTON_OUTLINE, .size = CUI_SIZE_SM,
+                       .icon = CUI_ICON_SEND))
+            bb_publish_request(sh, it->id, it->rev);   /* SOC-03 on the exact content id and the revision shown here */
+        bb_a11y(sh, 0, CUI_A11Y_BUTTON, bb_t(sh, "cnt.next.open_composer"), it->id, 0u);
+        if (bb_nav_module_available(sh, "PLAN-02")) {
+            if (cui_button(ui, bb_t(sh, "cnt.next.open_calendar"), .variant = CUI_BUTTON_OUTLINE, .size = CUI_SIZE_SM, .icon = CUI_ICON_CALENDAR)) {
+                bbf_error e;
+                char id[37];
+                bbf_strlcpy(id, it->id, sizeof id);
+                bb_router_navigate_ctx(&sh->st->router, "PLAN-02", NULL, 0, id, &e);   /* carries the exact content id */
+            }
+            bb_a11y(sh, 0, CUI_A11Y_BUTTON, bb_t(sh, "cnt.next.open_calendar"), it->id, 0u);
+        }
+    }
+    bb_panel_end(sh);
+}
+
 void bb_view_content(bb_shell *sh) {
     g_when_sh = sh;
     cui_ctx *ui = sh->ui;
@@ -1828,7 +2213,7 @@ void bb_view_content(bb_shell *sh) {
          * its draft and its base (a save is still bound to the head it started from), unless the item can no longer be
          * edited at all (deleted, several live briefs, unfit text), which ends the edit with that reason. */
         int same = v->d_loaded && !strcmp(v->d_id, id);
-        if (!same) { v->editing = false; v->b_note[0] = 0; v->undo_valid = 0; v->rs_open = false; v->cmp_rev = 0; }
+        if (!same) { v->editing = false; v->b_note[0] = 0; v->undo_valid = 0; v->rs_open = false; v->cmp_rev = 0; v->t_edit = false; v->del_open = false; }
         if (!v->editing) { v->save_msg[0] = 0; v->save_rc = 0; v->saved_rev = 0; }
         detail_load(sh, s, id);
         if (v->editing && edit_locked(v)) {
@@ -1875,6 +2260,7 @@ void bb_view_content(bb_shell *sh) {
         }
     }
     bb_a11y(sh, cui_make_id(ui, "cnt-title"), CUI_A11Y_HEADING, v->item.title, "", 0u);   /* the full title (F-02) */
+    title_editor(sh, s);   /* PRV-012 */
     {   /* PLAN-04-3 / BB-UX02 S-06: "Content board > <title>" as the top bar's context (the board crumb navigates back) */
         char shown[200];
         bb_crumb cr[2];
@@ -1941,8 +2327,10 @@ void bb_view_content(bb_shell *sh) {
         }
         module_entries(sh, &v->item);
         disabled_action(sh, "cnt.video_editor", "cnt.v2", CUI_ICON_VIDEO);
+        lifecycle_actions(sh, s);   /* PRV-012 / PRV-015 / PRV-017 */
     }
     bb_panel_end(sh);
+    next_step_panel(sh, s);   /* PRV-014 */
     /* body: brief + revisions | checklist + files | activity; stacks below 1300 px (activity becomes a section) */
     cui_box(ui, .dir = narrow ? CUI_COLUMN : CUI_ROW, .width = CUI_FILL, .gap = 16, .align = CUI_ALIGN_START, .id = "cnt-body") {
         cui_column(ui, .width = CUI_FILL, .max_width = colw, .gap = 16) {
@@ -1970,6 +2358,7 @@ void bb_view_content(bb_shell *sh) {
     }
     }
     restore_dialog(sh, s);
+    delete_dialog(sh, s);
     board_pending(sh, s);
 }
 
@@ -2057,3 +2446,14 @@ int bb_content_restore_rev(bb_shell *sh, long long rev, int confirm) {
 int bb_content_undo_now(bb_shell *sh) { unsigned b = CV()->undos; undo_last(sh, bb_content_svc()); return CV()->undos > b ? BBF_OK : BBF_E_STATE; }
 int bb_content_undo_available(void) { return CV()->undo_valid; }
 void bb_content_board_attention(int on) { CV()->attention_only = on != 0; }
+
+/* PRV-R06 tests (the page's own controls; nothing bypasses the paths the buttons take) */
+int bb_content_title_editing(void) { return CV()->t_edit; }
+void bb_content_title_set(const char *t) { bbf_strlcpy(CV()->t_draft, t ? t : "", sizeof CV()->t_draft); CV()->t_confirm = 0; CV()->t_msg[0] = 0; }
+int bb_content_title_save(bb_shell *sh) { return title_save(sh, bb_content_svc(), 0); }
+int bb_content_title_confirm(bb_shell *sh) { return CV()->t_confirm ? title_save(sh, bb_content_svc(), 1) : BBF_E_STATE; }
+void bb_content_title_cancel(void) { title_cancel(CV()); }
+int bb_content_delete_confirm(bb_shell *sh) { return delete_confirm(sh, bb_content_svc()); }
+int bb_content_board_wrapped(void) { return CV()->board_wrap; }
+unsigned bb_content_renames(void) { return CV()->renames; }
+unsigned bb_content_deletes(void) { return CV()->deletes; }

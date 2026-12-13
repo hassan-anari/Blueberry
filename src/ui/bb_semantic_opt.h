@@ -20,6 +20,7 @@ int bb_semopt_created(void);
 /* engineering Studio builds only (TEST trust): package pins of the fixture identities (NULL = the D4 pins); Resource Admission adapter counters */
 void bb_semopt__test_pins(const bbsem_install_pins *p);
 int bb_semopt__test_opt_in(int on);
+void bb_semopt__test_memory_settings(int on);
 int bb_semopt__ra_stats(int *reserves, int *submits, int *release_calls, int *listener_calls);
 #endif
 #endif

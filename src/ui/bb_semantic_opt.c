@@ -53,8 +53,19 @@ static struct {
 /* ---- controller wiring */
 /* the settings handle is read when used (the shell may attach its settings after the card was first drawn) */
 static bbf_settings *cur_settings(void) { if (S.sh && S.sh->st->svc.settings) S.settings = (bbf_settings *)S.sh->st->svc.settings; return S.settings; }
-static char *s_get(void *u, const char *k) { bbf_settings *st = cur_settings(); char *v = st ? bbf_settings_get(st, k, "") : NULL; (void)u; if (v && !v[0]) { bbf_free(v); v = NULL; } return v; }
-static int s_set(void *u, const char *k, const char *v) { bbf_error e; bbf_settings *st = cur_settings(); (void)u; memset(&e, 0, sizeof e); return st ? bbf_settings_set(st, k, v, &e) : BBF_E_UNAVAILABLE; }
+static int g_mem_settings; static char g_mem_opt[8];   /* test seam only (bb_semopt__test_memory_settings) */
+static char *s_get(void *u, const char *k) {
+    bbf_settings *st = cur_settings(); char *v; (void)u;
+    if (g_mem_settings) { (void)k; return g_mem_opt[0] ? bbf_strdup(g_mem_opt) : NULL; }
+    v = st ? bbf_settings_get(st, k, "") : NULL;
+    if (v && !v[0]) { bbf_free(v); v = NULL; }
+    return v;
+}
+static int s_set(void *u, const char *k, const char *v) {
+    bbf_error e; bbf_settings *st = cur_settings(); (void)u; memset(&e, 0, sizeof e);
+    if (g_mem_settings) { (void)k; snprintf(g_mem_opt, sizeof g_mem_opt, "%s", v); return BBF_OK; }
+    return st ? bbf_settings_set(st, k, v, &e) : BBF_E_UNAVAILABLE;
+}
 static void s_free(char *p) { bbf_free(p); }
 static int be_installed(void *u, char *d, size_t cap) { (void)u; return S.pm ? bbsem_install_status((bbf_pkgmgr *)S.pm, PINS, d, cap) : 0; }
 /* MAIN thread: bb.subtitle available for the explicit request (lazy host load; never at launch or restore) */
@@ -150,6 +161,8 @@ int bb_semopt_request_fp32(bb_shell *sh) {
 #if defined(BB_ENG_SUBTITLE_STUDIO)
 /* engineering Studio builds only (TEST trust, BB_ENG_SUBTITLE_STUDIO) and their tests: other package pins (the fixture identities) */
 void bb_semopt__test_pins(const bbsem_install_pins *p) { PINS = p ? p : &PINS_D4; if (S.act) bbsem_act_refresh(S.act); }
+/* the headless Studio test shell has no settings store (svc.settings NULL): the persisted opt-in then lives in memory */
+void bb_semopt__test_memory_settings(int on) { g_mem_settings = on != 0; if (!on) g_mem_opt[0] = 0; }
 int bb_semopt__test_opt_in(int on) { if (!S.act) return BBF_E_STATE; S.opt = on != 0; return bbsem_act_set_opt_in(S.act, on); }
 int bb_semopt__ra_stats(int *reserves, int *submits, int *release_calls, int *listener_calls) {
     bbsem_ra_adapter_stats st; memset(&st, 0, sizeof st);

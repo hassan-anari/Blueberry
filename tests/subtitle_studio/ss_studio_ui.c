@@ -1128,7 +1128,7 @@ int main(int argc, char **argv) {
         STEP("U121.fp32_compose_not_opted_in_refused_before_admission_no_rules_result", d->composes > c0 && d->compose_status == BBF_E_STATE && d->doc_seq == seq0 &&
              bb_semopt__ra_stats(&rs1, NULL, NULL, NULL) == BBF_OK && rs1 == rs0, "compose %s (%s), doc seq %u->%u, reserves %d->%d",
              bbf_status_name(d->compose_status), d->compose_msg, seq0, d->doc_seq, rs0, rs1);
-        bb_semopt__test_pins(&KITPINS);
+        bb_semopt__test_pins(&KITPINS); bb_semopt__test_memory_settings(1);   /* this headless shell has no settings store */
         {   int orc = bb_semopt__test_opt_in(1); if (orc != BBF_OK) logf_("INFO U122 opt-in write: %s\n", bbf_status_name(orc)); }
         c0 = d->composes; seq0 = d->doc_seq;
         { int rq = bb_semopt_request_fp32(g_sh); ok = rq == BBF_OK; if (!ok) logf_("INFO U122 request: %s (opted %d)\n", bbf_status_name(rq), bb_semopt_fp32_selectable()); }
@@ -1142,7 +1142,7 @@ int main(int argc, char **argv) {
         bb_ss_set_provider("rules"); settle(30);
         STEP("U123.back_to_rules_composes_normally_without_admission", d->composes > c0 && d->compose_status == BBF_OK && d->doc_seq > seq0 &&
              bb_semopt__ra_stats(&rs0, NULL, NULL, NULL) == BBF_OK && rs0 == rs1, "compose %s, doc seq %u->%u, reserves %d", bbf_status_name(d->compose_status), seq0, d->doc_seq, rs0);
-        bb_semopt__test_opt_in(0); bb_semopt__test_pins(NULL);
+        bb_semopt__test_opt_in(0); bb_semopt__test_pins(NULL); bb_semopt__test_memory_settings(0);
     }
 #endif
 

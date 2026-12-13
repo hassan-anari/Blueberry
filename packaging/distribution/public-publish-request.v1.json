@@ -1,0 +1,13 @@
+{
+ "schema": "blueberry.public_publish_request.v1",
+ "task": "PRV-R03",
+ "authority": "Owner decision #136 comment 7674350545; eligibility per packaging/distribution/public-eligibility.v1.json (only 'eligible' identities; holds D-R03-1/2/3 excluded)",
+ "publish": [
+  "module.media@1.1.1",
+  "font.base@1.0.0",
+  "bb.tpl.core@1.0.0",
+  "bb.director@0.8.2",
+  "bb.materials.core@1.0.1",
+  "bb.assets.interior@1.0.1"
+ ]
+}

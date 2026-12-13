@@ -194,7 +194,8 @@ int bb_pending_surface(bb_shell *sh, bb_pending *p, int kind, int n, const char 
 void bb_localtime(time_t t, struct tm *out);   /* thread-safe local time on every platform */
 void bb_view_home(bb_shell *sh);
 void bb_shell_set_home_fixture(bb_shell *sh, const bb_home_fixture *fx);   /* tests only */
-void bb_view_packages(bb_shell *sh);        /* SET-02 */
+void bb_view_packages(bb_shell *sh);
+void bb_ops_refresh_list(void);          /* PRV-R03 hook: installed rows re-read */        /* SET-02 */
 void bb_view_updates(bb_shell *sh);         /* SET-05 */
 void bb_ov05_open(bb_shell *sh, const char *package_id);
 void bb_ov05(bb_shell *sh);                 /* OV-05 dialog (overlay pass) */

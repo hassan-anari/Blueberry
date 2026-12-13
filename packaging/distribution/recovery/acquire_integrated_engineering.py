@@ -16,10 +16,13 @@ Layout written under <build>/engineering (keep it local; never upload, cache or 
 A transcription model package is NOT included (upstream weights, G11; build it with engines/asr/packaging/make_packages.py).
 """
 import argparse, os, shutil, subprocess, sys, tempfile
-import yaml
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
+sys.path.insert(0, os.path.join(ROOT, "tools", "release"))
+import eng_preflight  # noqa: E402  (PRV-003: friendly preflight before the first third-party import)
+eng_preflight.require(need=("yaml",), want=(), tool="acquire_integrated_engineering.py")
+import yaml  # noqa: E402
 
 
 def main():

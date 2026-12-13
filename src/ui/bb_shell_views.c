@@ -3,6 +3,9 @@
  * what is unavailable and why ("—" with a reason, never 0; no fictional analytics, no fixture media).
  * Layout follows docs/design/layouts/HOME-01-Overview.png and SCREEN_SPECIFICATIONS.md (HOME-01). */
 #include "bb_shell_priv.h"
+#ifdef BB_HAVE_PROVISION
+#include "bb_shell_provision.h"
+#endif
 #include "bb_ui_kit.h"
 #include "bb_workspace.h"
 #include <stdio.h>
@@ -132,6 +135,9 @@ void bb_view_home(bb_shell *sh) {
     int wide = room >= 1440.0f - 252.0f;
     const bb_home_fixture *fx = sh->home_fx;
     int fx_ready = fx && bb_pending_tick(&sh->home_fx_pending, bbf_now()) != BB_PEND_PENDING;
+#ifdef BB_HAVE_PROVISION
+    if (!fx) bb_prov_first_use(sh);   /* PRV-R03-D01: essential media offered at first use (acquisition owner R03) */
+#endif
     if (fx) {   /* a fixture is never mistaken for the user's data */
         cui_row(ui, .gap = 8, .width = CUI_FILL) {
             cui_badge(ui, fx->label ? fx->label : bb_t(sh, "fixture.badge"), .tone = CUI_TONE_WARNING, .icon = CUI_ICON_INFO);

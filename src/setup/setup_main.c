@@ -9,6 +9,9 @@
  *   blueberry-setup recover   [--prefix DIR]      repair after an interruption: staging leftovers, damaged pending/current
  *   blueberry-setup status    [--prefix DIR]      JSON: activation record, installed versions (verified), registration
  *   blueberry-setup verify    [--source DIR]      verify a bundle only (manifest schema + SHA-256 + exact inventory)
+ *   (no arguments)                                 PRV-R03-D01: install + essential media (beside-setup "packages" folder, else public)
+ *   PRV-R03: install ... [--essentials DIR | --download-essentials]; provision (--essentials DIR | --download-essentials)
+ *            essential media (runtime.ffmpeg-min + module.media) through the INSTALLED product's own provisioning
  *   blueberry-setup --version
  *
  * Layout: <prefix> (default %LOCALAPPDATA%\Programs\Blueberry, per-user, no elevation)
@@ -43,6 +46,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifdef _WIN32
+#include <io.h>
+#endif
 
 #ifndef BB_RELEASE_VERSION
 #define BB_RELEASE_VERSION "0.0.0"
@@ -380,7 +386,53 @@ static void read_receipt(const char *prefix, receipt *r) {
     }
     bj_free(doc);
 }
-typedef struct opts { const char *source, *prefix; int remove_user_data; unsigned long wait_pid; } opts;
+typedef struct opts { const char *source, *prefix; int remove_user_data; unsigned long wait_pid; const char *essentials; int download_essentials; } opts;
+
+/* ------------------------------------------------------------------ PRV-R03: essential media provisioning
+ * Setup never writes user data itself: on the user's explicit request (install --essentials DIR, install
+ * --download-essentials, or provision ...) it runs the INSTALLED product's own provisioning
+ * (<prefix>/versions/<current>/blueberry --provision install|download --select essential), i.e. the same package manager,
+ * pins and verification the in-app Packages card uses. A failure never undoes the installed core: the result is
+ * "partial" (exit 6) with the reason, and the app offers repair (Packages > Essential media) or a rerun. */
+static int run_provision(const char *prefix, const char *ver, const opts *o, char *why, size_t cap) {
+    char vd[ST_PATH], exe[ST_PATH];
+    const char *args[8];
+    int n = 0, code = -1, rc;
+    bbf_error e;
+    memset(&e, 0, sizeof e);
+    vdir(vd, sizeof vd, prefix, ver);
+    pj(exe, sizeof exe, vd, "blueberry" EXE);
+    if (!bbf_exists(exe)) { snprintf(why, cap, "installed entry %s missing", exe); return BBF_E_NOT_FOUND; }
+    args[n++] = "--provision";
+    if (o->essentials) { args[n++] = "install"; args[n++] = "--source"; args[n++] = o->essentials; }
+    else args[n++] = "download";
+    args[n++] = "--select"; args[n++] = "essential";
+    say("essential media: %s (%s)", o->essentials ? "installing from the verified local folder" : "downloading anonymously from the public package index",
+        o->essentials ? o->essentials : "https");
+    rc = bbf_process_spawn(exe, args, n, 30 * 60 * 1000, &code, &e);
+    if (rc != BBF_OK) { snprintf(why, cap, "provisioning did not run: %s", e.message[0] ? e.message : bbf_status_name(rc)); return rc; }
+    if (code != 0) { snprintf(why, cap, "provisioning exit %d (see the JSON above; the core stays installed)", code); return BBF_E_STATE; }
+    return BBF_OK;
+}
+
+static int cmd_provision(const opts *o) {
+    char prefix[ST_PATH], data_root[ST_PATH], why[400] = "", detail[600];
+    bbf_activation a;
+    bbf_error e;
+    memset(&e, 0, sizeof e);
+    if (!o->essentials && !o->download_essentials) { say("provision needs --essentials DIR or --download-essentials"); return result("provision", ST_EXIT_USAGE, NULL); }
+    if (default_prefix(prefix, sizeof prefix, data_root, sizeof data_root) != BBF_OK) return result("provision", ST_EXIT_IO, NULL);
+    if (o->prefix) bbf_strlcpy(prefix, o->prefix, sizeof prefix);
+    BBF_STRUCT_INIT_HEADER(a, bbf_activation, 1);
+    if (bbf_activation_read(prefix, &a, &e) != BBF_OK || !a.current[0]) { say("Blueberry is not installed at %s", prefix); return result("provision", ST_EXIT_REFUSED, "stage=activation"); }
+    if (run_provision(prefix, a.current, o, why, sizeof why) != BBF_OK) {
+        say("essential media NOT provisioned: %s", why);
+        snprintf(detail, sizeof detail, "version=%s essentials=failed", a.current);
+        return result("provision", ST_EXIT_PARTIAL, detail);
+    }
+    snprintf(detail, sizeof detail, "version=%s essentials=ready", a.current);
+    return result("provision", ST_EXIT_OK, detail);
+}
 
 /* ------------------------------------------------------------------ install / upgrade */
 static int cmd_install(const opts *o) {
@@ -622,6 +674,18 @@ static int cmd_install(const opts *o) {
     snprintf(detail, sizeof detail, "version=%s mode=%s current=%s pending=%s previous=%s", m.version, mode, act.current,
              act.pending[0] ? act.pending : "-", act.previous[0] ? act.previous : "-");
     bbf_file_unlock(lk);
+    if (o->essentials || o->download_essentials) {   /* PRV-R03: only on the user's explicit request */
+        char pw[400] = "";
+        size_t dl = strlen(detail);
+        if (run_provision(prefix, act.current[0] ? act.current : m.version, o, pw, sizeof pw) != BBF_OK) {
+            say("Blueberry is installed, but essential media was NOT provisioned: %s. Open Settings > Packages > Essential media to repair, or rerun with \"provision\".", pw);
+            snprintf(detail + dl, sizeof detail - dl, " essentials=failed");
+            st_manifest_free(&m);
+            bbf_free(mbytes);
+            return result("install", ST_EXIT_PARTIAL, detail);
+        }
+        snprintf(detail + dl, sizeof detail - dl, " essentials=ready");
+    }
     st_manifest_free(&m);
     bbf_free(mbytes);
     return result("install", ST_EXIT_OK, detail);
@@ -1090,7 +1154,23 @@ int main(int argc, char **argv) {
     int i;
     memset(&o, 0, sizeof o);
     bbf_platform_init(NULL);
-    if (argc < 2) goto usage;
+    if (argc < 2) {
+        /* PRV-R03-D01: started without arguments (double-click in Explorer) = the ordinary install, which includes the
+         * Functional Core: essential media from a verified "packages" folder beside setup when present (packages the
+         * owner already acquired), otherwise from the public package index. A failure keeps the installed core and
+         * says how Blueberry offers the essentials again at first start (Overview / Packages). */
+        char pk[ST_PATH];
+        int rc;
+        pj(pk, sizeof pk, bbf_exe_dir(), "packages");
+        if (bbf_exists(pk)) o.essentials = pk; else o.download_essentials = 1;
+        rc = cmd_install(&o);
+        if (rc == ST_EXIT_PARTIAL)
+            say("Essential media can be installed later from Blueberry itself: Overview > Set up essential media, or Settings > Packages & resources > Essential media.");
+#ifdef _WIN32
+        if (_isatty(_fileno(stdin))) { say("Press Enter to close."); (void)getchar(); }
+#endif
+        return rc;
+    }
     cmd = argv[1];
     if (!strcmp(cmd, "--version")) {
         printf("blueberry-setup release=%s build=%s platform=%s channel=%s trust=%s signed=no\n", BB_RELEASE_VERSION, BB_BUILD_ID, bbf_platform_tag(), BB_DIST_CHANNEL, BB_TRUST_MODE);
@@ -1102,6 +1182,8 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--remove-user-data")) o.remove_user_data = 1;
         else if (!strcmp(argv[i], "--wait-pid") && i + 1 < argc) o.wait_pid = strtoul(argv[++i], NULL, 10);
         else if (!strcmp(argv[i], "--quiet")) g_quiet = 1;
+        else if (!strcmp(argv[i], "--essentials") && i + 1 < argc) o.essentials = argv[++i];   /* PRV-R03 */
+        else if (!strcmp(argv[i], "--download-essentials")) o.download_essentials = 1;      /* PRV-R03 */
         else goto usage;
     }
     if (!strcmp(cmd, "install")) return cmd_install(&o);
@@ -1110,8 +1192,10 @@ int main(int argc, char **argv) {
     if (!strcmp(cmd, "recover")) return cmd_recover(&o);
     if (!strcmp(cmd, "status")) return cmd_status(&o);
     if (!strcmp(cmd, "verify")) return cmd_verify(&o);
+    if (!strcmp(cmd, "provision")) return cmd_provision(&o);
 usage:
-    fprintf(stderr, "usage: blueberry-setup install [--source DIR] [--prefix DIR] | uninstall [--prefix DIR] [--remove-user-data] |\n"
+    fprintf(stderr, "usage: blueberry-setup install [--source DIR] [--prefix DIR] [--essentials DIR | --download-essentials] |\n"
+                    "       provision (--essentials DIR | --download-essentials) [--prefix DIR] | uninstall [--prefix DIR] [--remove-user-data] |\n"
                     "       rollback [--prefix DIR] | recover [--prefix DIR] | status [--prefix DIR] | verify [--source DIR] | --version\n");
     return ST_EXIT_USAGE;
 }

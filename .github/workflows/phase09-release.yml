@@ -327,7 +327,7 @@ jobs:
           inst = open(f"distu/Blueberry-{os.environ['REL_N']}-windows-x64/INSTALL.txt", encoding="utf-8").read()
           r = {"zip": os.path.basename(z), "bytes": os.path.getsize(z), "members": names, "trust": m["trust"], "channel": m["channel"],
                "coordination": m.get("coordination"), "label": m["label"], "production": m["production"], "release": m["release"],
-               "acquisition_procedure_in_install_txt": "acquire_installer_packages.py" in inst,
+               "acquisition_procedure_in_install_txt": "Essential media" in inst and "--download-essentials" in inst,   # PRV-R03: in-app acquisition
                "no_package_member": not any(n.endswith((".manifest.json.sig",)) or "/engineering/" in n for n in names)}
           json.dump(r, open("evidence-p/deliverable-contents-integrated.json", "w"), indent=2); print(json.dumps(r, indent=2))
           assert r["trust"] == "engineering-test-trust" and r["channel"] == "engineering" and r["coordination"] == "install.lock/1"

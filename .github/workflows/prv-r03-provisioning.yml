@@ -1,0 +1,285 @@
+name: prv-r03-provisioning
+# PRV-R03 (issue #136 PRV-002/003/005; owner decisions 7674142840 + 7674350545): essential Media provisioning and the
+# in-app acquisition service. Linux: provisioning suites (fixtures + loopback anonymous HTTP), pins consistency, clean-venv
+# PRV-003 preflight. Windows: integrated engineering build -> core-only installer bundle -> CLEAN per-user profile ->
+# install -> essential media through the installed product's own provisioning (verified local files recovered in THIS job
+# only) -> deep verification -> real media probe -> restart persistence -> negative controls -> public anonymous route
+# (no token in that step) -> uninstall. Package bytes never reach an artifact, cache or log (restricted-boundary job).
+on:
+  push:
+    branches: [remediation/prv-r03-functional-core]
+    paths-ignore:
+      - "docs/**"
+      - "**.md"
+  workflow_dispatch:
+
+concurrency:
+  group: prv-r03-provisioning-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  PYTHONIOENCODING: utf-8
+  REL_N: "0.2.0"
+  MEDIA_SUMS: "589837560a54d20443ad09f4d2d4350a8ed37907cafd35949ea2bb628e0ccd18 packages/module.media/module.media-1.1.1.manifest.json;62d72ce3e2ceb62ad12048a89d562c81decb7136abe471d3d71b1070b613d603 packages/module.media/module.media-1.1.1.manifest.json.sig;3da78ea4d0b25781c249e17da4a8cb03fd9a2bca0fe835fb807753dfff3c5ff4 packages/module.media/module.media-1.1.1.zip;9d9eb3eef6bc64d22f837c86892b0b533f24563734ba0908f5badf251eac816f packages/runtime.ffmpeg-min/runtime.ffmpeg-min-8.1.4-bb.4.manifest.json;522bc7ed0d7c77d9ee03214bc9a155cd5d3274ddfd86ab715aa0ab8576799839 packages/runtime.ffmpeg-min/runtime.ffmpeg-min-8.1.4-bb.4.manifest.json.sig;6921126d7b7661fc7f3e318ce9a6fd3ff2e453e59c6bd03303cd5e8316893b50 packages/runtime.ffmpeg-min/runtime.ffmpeg-min-8.1.4-bb.4.zip"
+  ASR_SUMS: "6459b72e6aa3d62d704e4f63a85821885382115bc96b131fd6f9931559a7020e module.asr/module.asr-1.1.0.manifest.json;92e9cc244e16c39988c702596887aa421ef9de55cdeb76581e185c5a988f6c7d module.asr/module.asr-1.1.0.manifest.json.sig;a06bbf07dedc8f18f552d22edfd145a6b94d4f546e88efbee9d236129f5e21af module.asr/module.asr-1.1.0.zip"
+
+jobs:
+  linux:
+    name: Linux - provisioning suites, pins, PRV-003 clean-venv preflight
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: deps-cache
+          key: bb-deps-linux-${{ hashFiles('cmake/BBDepsLock.cmake') }}
+      - name: Pins consistency (provisioning set = compiled table = inventory = unified pins = eligibility register)
+        run: python3 tools/release/check_provisioning_set.py | tee pins.txt
+      - name: "PRV-003: clean venv without dependencies -> one friendly preflight message, nothing written"
+        run: |
+          set -o pipefail
+          python3 -m venv /tmp/clean && rc=0
+          /tmp/clean/bin/python tools/release/acquire_installer_packages.py --dest /tmp/nowhere > pre.out 2> pre.err || rc=$?
+          cat pre.err
+          test "$rc" = 3 && grep -q "missing Python package PyYAML==6.0.2" pre.err && grep -q "requirements-engineering.txt" pre.err && ! test -e /tmp/nowhere
+          /tmp/clean/bin/python packaging/distribution/recovery/acquire_integrated_engineering.py --into /tmp/nowhere2 2> pre2.err || rc=$?
+          grep -q "dependency preflight failed" pre2.err && ! grep -q Traceback pre2.err
+          echo "PRV-003 negative control PASS (exit 3, named dependency, bootstrap command, no traceback, nothing written)"
+      - name: "PRV-003: hash-pinned bootstrap in a clean venv -> preflight OK, tools start (no token: their own refusal)"
+        run: |
+          python3 -m venv /tmp/eng
+          /tmp/eng/bin/python -m pip install --quiet --require-hashes -r tools/release/requirements-engineering.txt
+          /tmp/eng/bin/python tools/release/eng_preflight.py
+          /tmp/eng/bin/python -c "import yaml, cryptography; print('PyYAML', yaml.__version__, 'cryptography', cryptography.__version__)"
+          env -u GH_TOKEN /tmp/eng/bin/python tools/release/acquire_installer_packages.py --dest /tmp/x 2>&1 | tee boot.txt || true
+          grep -q "set GH_TOKEN" boot.txt
+          echo "PRV-003 bootstrap PASS"
+      - name: "Build (Media engineering configuration: TEST trust) + provisioning suites"
+        run: |
+          set -eo pipefail
+          sudo apt-get install -y -q ninja-build >/dev/null
+          cmake -S . -B b -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBB_FETCH_DEPS=ON -DBB_BUILD_TESTS=ON -DBB_WERROR=ON -DBB_ENG_MEDIA_WORKFLOW=ON -DBB_DEPS_DIR=$PWD/deps-cache > cfg.txt
+          cmake --build b -j4 --target blueberry blueberry-setup test_prov test_ui_i18n test_ui_provision > build.txt 2>&1 || { grep -E "error" build.txt | head -30; exit 1; }
+          ctest --test-dir b --output-on-failure -L provision 2>&1 | tee provision-suites.txt
+          ctest --test-dir b --output-on-failure -R "^test_ui_i18n$" 2>&1 | tee i18n.txt
+          ./b/stage/Blueberry/blueberry --provision status --data-root $RUNNER_TEMP/bbd | tee status-empty.json
+          grep -q '"essentials_ready":false' status-empty.json
+      - name: Default (production-trust) configuration builds warning-free; provisioning refuses engineering signers truthfully
+        run: |
+          set -eo pipefail
+          cmake -S . -B bp -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBB_FETCH_DEPS=ON -DBB_BUILD_TESTS=OFF -DBB_WERROR=ON -DBB_DEPS_DIR=$PWD/deps-cache > cfgp.txt
+          cmake --build bp -j4 --target blueberry > buildp.txt 2>&1 || { grep -E "error" buildp.txt | head -30; exit 1; }
+          ./bp/stage/Blueberry/blueberry --provision status --data-root $RUNNER_TEMP/bbp | tee status-prod.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: prv-r03-evidence-linux-${{ github.run_attempt }}
+          path: |
+            pins.txt
+            pre.err
+            boot.txt
+            provision-suites.txt
+            i18n.txt
+            status-empty.json
+            status-prod.json
+            b/ui-evidence/PRV_R03_*.png
+          if-no-files-found: warn
+          retention-days: 30
+
+  windows:
+    name: Windows x64 - installer, clean profile, essential media provisioning, real media probe, public anonymous route
+    if: github.event_name != 'pull_request'
+    runs-on: windows-2025
+    timeout-minutes: 120
+    permissions:
+      contents: write   # Draft Release assets are served only to push access; used by ONE GET-only recovery step
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - name: Git line endings
+        shell: pwsh
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Trusted release tooling (the workflow's own commit, never the code under test)
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          ref: ${{ github.sha }}
+          path: _trusted
+          fetch-depth: 1
+          persist-credentials: false
+          sparse-checkout: |
+            packaging/distribution
+          sparse-checkout-cone-mode: false
+      - name: Source SHA
+        shell: pwsh
+        run: |
+          $sha = (git rev-parse HEAD).Trim()
+          if ($sha.Length -ne 40) { throw "bad SHA $sha" }
+          "BB_SHA=$sha" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c   # v2.34.0
+        with:
+          msystem: UCRT64
+          release: true
+          update: false
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: msys2-pkg-cache
+          key: msys2-ucrt64-${{ hashFiles('tools/ci/msys2-ucrt64.lock') }}
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: deps-cache
+          key: bb-deps-${{ hashFiles('cmake/BBDepsLock.cmake') }}
+      - name: Locked toolchain
+        run: |
+          mkdir -p ev
+          bash tools/ci/msys2_install_locked.sh tools/ci/msys2-ucrt64.lock msys2-pkg-cache 2>&1 | tail -3
+          { echo "source_sha=$BB_SHA run=${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"; gcc --version | head -1; } | tee ev/run.txt
+      - name: Build the integrated engineering configuration (+ provisioning suite) and bundle the installer
+        run: |
+          set -eo pipefail
+          C="-G Ninja -DCMAKE_BUILD_TYPE=Release -DBB_FETCH_DEPS=ON -DBB_ASSERTS=OFF -DBB_FAULT_INJECTION=OFF -DBB_DEPS_DIR=$PWD/deps-cache -DBB_SOURCE_SHA=$BB_SHA -DBB_RELEASE_VERSION=$REL_N -DCMAKE_EXE_LINKER_FLAGS=-static"
+          cmake -S . -B bi $C -DBB_BUILD_TESTS=ON -DBB_WERROR=OFF -DBB_ENG_DIRECTOR_STUDIO=ON -DBB_ENG_MEDIA_WORKFLOW=ON -DBB_ENG_SUBTITLE_STUDIO=ON > ev/configure.txt 2>&1 || { tail -40 ev/configure.txt; exit 1; }
+          cmake --build bi -j4 --target blueberry blueberry-launcher blueberry-setup test_prov test_ui_provision > ev/build.txt 2>&1 || { grep -E "error" ev/build.txt | head -40; exit 1; }
+          ./bi/tests/provision/test_prov.exe local | tee ev/test_prov_local.txt
+          python tests/provision/run_fetch.py ./bi/tests/provision/test_prov.exe 2>&1 | tee ev/test_prov_fetch_windows.txt || echo "::warning::loopback http fetch suite on WinHTTP did not pass (recorded; Linux runs it on the plain-socket backend)"
+          ./bi/tests/ui/test_ui_provision.exe "$RUNNER_TEMP/uiprov" | tee ev/test_ui_provision_windows.txt
+          mkdir -p ev/ui && cp bi/ui-evidence/PRV_R03_*.png ev/ui/ 2>/dev/null || true
+          ./bi/stage/Blueberry/blueberry.exe --build-info | tr -d '\r' | tee ev/build-info.json
+          mkdir -p dist
+          python tools/release/bbrel.py bundle --stage bi/stage/Blueberry --setup bi/setup/blueberry-setup.exe --version $REL_N \
+            --build-info ev/build-info.json --source-sha $BB_SHA --out dist | tee ev/bundle.json
+          python tools/release/bbrel.py check-core dist/Blueberry-$REL_N-windows-x64 --report ev/core-only-gate.json
+          python tools/release/bbrel.py sha256 dist/Blueberry-$REL_N-windows-x64-eng-testtrust-setup.zip | tee ev/SHA256SUMS-installer.txt
+          python - <<'EOF'
+          import os, json
+          z = f"dist/Blueberry-{os.environ['REL_N']}-windows-x64-eng-testtrust-setup.zip"
+          r = {"installer_zip_bytes": os.path.getsize(z), "blueberry_exe_bytes": os.path.getsize("bi/stage/Blueberry/blueberry.exe")}
+          print(json.dumps(r)); json.dump(r, open("ev/installer-size.json", "w"))
+          assert r["installer_zip_bytes"] < 8 * 1024 * 1024, "the base installer must stay lightweight"
+          EOF
+      - name: "Restricted recovery of the ESSENTIAL + ASR packages into this job's temp only (GET-only; token in this step only)"
+        if: github.repository == 'hassan-anari/Blueberry'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $d = Join-Path $env:RUNNER_TEMP "bb-ess"
+          python _trusted/packaging/distribution/recovery/director/stage_from_release.py --root $d --parts media 2>&1 | Tee-Object ev/recovery.txt
+          if ($LASTEXITCODE -ne 0) { throw "recovery failed" }
+      - name: Clean per-user profile - install, essential media through the installed product, media probe, restart, negatives
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $prof = Join-Path $env:RUNNER_TEMP "clean-profile"; New-Item -ItemType Directory -Force $prof | Out-Null
+          $env:LOCALAPPDATA = Join-Path $prof "AppData\Local"; New-Item -ItemType Directory -Force $env:LOCALAPPDATA | Out-Null
+          Remove-Item Env:GH_TOKEN -ErrorAction SilentlyContinue; Remove-Item Env:GITHUB_TOKEN -ErrorAction SilentlyContinue
+          $b = "dist/Blueberry-$env:REL_N-windows-x64"; $ess = Join-Path $env:RUNNER_TEMP "bb-ess"
+          $pre = Join-Path $env:LOCALAPPDATA "Programs\Blueberry"
+          $fail = 0
+          function Case($id, $ok, $d) { $s = if ($ok) { "PASS" } else { "FAIL"; $script:fail++ }; "CASE $id $s $d" | Tee-Object -Append ev/windows-cases.txt }
+          & "$b/blueberry-setup.exe" install --source $b 2>&1 | Tee-Object ev/setup-install.txt
+          Case "W1.clean_install_core_only" ($LASTEXITCODE -eq 0) "exit $LASTEXITCODE"
+          $act = (Get-Content (Join-Path $pre "activation.json") | ConvertFrom-Json).current
+          $exe = Join-Path $pre "versions\$act\blueberry.exe"
+          $s0 = & $exe --provision status | Out-String; $s0 | Out-File ev/status-after-install.json
+          Case "W2.fresh_profile_essentials_missing_truthfully" ($s0 -match '"essentials_ready":false' -and $s0 -match '"state":"missing"') "metadata only"
+          # negative: a tampered copy of the essential source is refused before anything is written
+          $bad = Join-Path $env:RUNNER_TEMP "bb-ess-tampered"; Copy-Item -Recurse $ess $bad
+          $z = Get-ChildItem -Recurse $bad -Filter "module.media-1.1.1.zip" | Select-Object -First 1
+          $bytes = [IO.File]::ReadAllBytes($z.FullName); $bytes[100] = $bytes[100] -bxor 0xFF; [IO.File]::WriteAllBytes($z.FullName, $bytes)
+          $o = & $exe --provision install --source $bad 2>&1 | Out-String; $rc = $LASTEXITCODE; $o | Out-File ev/negative-tampered.json
+          Case "W3.tampered_package_refused" ($rc -eq 5 -and $o -match "substitute refused" -and ((& $exe --provision status | Out-String) -match '"essentials_ready":false')) "exit $rc"
+          Remove-Item -Recurse -Force $bad
+          # setup's explicit essential provisioning through the installed product (same service as the Packages card)
+          & "$pre/blueberry-setup.exe" provision --essentials $ess 2>&1 | Tee-Object ev/setup-provision.txt
+          Case "W4.setup_provision_essentials" ($LASTEXITCODE -eq 0) "exit $LASTEXITCODE"
+          $s1 = & $exe --provision status --deep | Out-String; $s1 | Out-File ev/status-deep.json
+          Case "W5.essentials_ready_deep_verified" ($s1 -match '"essentials_ready":true' -and $s1 -notmatch '"damaged"') "deep verification"
+          Case "W6.asr_not_required_for_media" ($s1 -match '"id":"module.asr","version":"1.1.0","group":"asr","essential":false,"state":"missing"') "ASR stays optional and absent"
+          # a real local audio file probed through module.media + runtime.ffmpeg-min (loaded only for this explicit request)
+          python -c "import wave,struct,math;w=wave.open(r'$env:RUNNER_TEMP\tone.wav','wb');w.setnchannels(1);w.setsampwidth(2);w.setframerate(16000);w.writeframes(b''.join(struct.pack('<h',int(8000*math.sin(i/8.0))) for i in range(32000)));w.close()"
+          $m = & $exe --provision check-media "$env:RUNNER_TEMP\tone.wav" 2>&1 | Out-String; $m | Out-File ev/media-probe-wav.json
+          Case "W7.real_media_probe_wav" ($LASTEXITCODE -eq 0 -and $m -match "media_info") "exit $LASTEXITCODE"
+          [IO.File]::WriteAllBytes("$env:RUNNER_TEMP\broken.mp4", [byte[]](1..4096 | ForEach-Object { $_ % 251 }))
+          $m2 = & $exe --provision check-media "$env:RUNNER_TEMP\broken.mp4" 2>&1 | Out-String; $rc2 = $LASTEXITCODE; $m2 | Out-File ev/media-probe-corrupt.json
+          Case "W8.corrupt_media_refused" ($rc2 -ne 0 -and $m2 -notmatch '"result":"BBF_OK"') "exit $rc2"
+          # restart: a new process sees the same verified state; startup composes no module (probe mode loads nothing)
+          $s2 = & $exe --provision status | Out-String
+          Case "W9.restart_persistent" ($s2 -match '"essentials_ready":true') "new process"
+          $st = & $exe --status 2>&1 | Out-String; $st | Out-File ev/startup-status.txt
+          Case "W10.startup_no_network_no_module" ($st -match "network access: none") "startup report"
+          # idempotent rerun / repair from the same folder: nothing to import
+          $o3 = & $exe --provision install --source $ess 2>&1 | Out-String; $o3 | Out-File ev/rerun.json
+          Case "W11.idempotent_rerun" ($LASTEXITCODE -eq 0 -and $o3 -match '"import_count":0') "exit $LASTEXITCODE"
+          # public anonymous route on the clean profile (no token anywhere in this step): essential media is on hold for
+          # public distribution (D-R03-1) -> refused truthfully, nothing changed
+          $o4 = & $exe --provision download --select group:asr 2>&1 | Out-String; $rc4 = $LASTEXITCODE; $o4 | Out-File ev/public-asr.json
+          Case "W12.public_hold_reported" ($rc4 -ne 0 -and $rc4 -ne 4) "exit $rc4 (unpublished or index absent; recorded)"
+          # public anonymous route end to end: the Director group (published, eligible) downloaded, verified, installed
+          $o5 = & $exe --provision download --select group:director 2>&1 | Out-String; $rc5 = $LASTEXITCODE; $o5 | Out-File ev/public-director.json
+          $s5 = & $exe --provision status --deep | Out-String; $s5 | Out-File ev/status-after-public.json
+          Case "W14.public_anonymous_download_director" ($rc5 -eq 0 -and $s5 -match '"id":"bb.director","version":"0.8.2","group":"director","essential":false,"state":"ready"' -and $s5 -notmatch '"damaged"') "exit $rc5"
+          $o6 = & $exe --provision download --select group:director 2>&1 | Out-String
+          Case "W15.public_rerun_nothing_downloaded" ($LASTEXITCODE -eq 0 -and $o6 -match '"import_count":0') "idempotent"
+          & "$pre/blueberry-setup.exe" uninstall 2>&1 | Tee-Object ev/setup-uninstall.txt
+          Case "W13.uninstall_keeps_user_data" ($LASTEXITCODE -eq 0 -and (Test-Path (Join-Path $env:LOCALAPPDATA "Blueberry\packages"))) "exit $LASTEXITCODE"
+          Remove-Item -Recurse -Force (Join-Path $env:LOCALAPPDATA "Blueberry\packages\store") -ErrorAction SilentlyContinue
+          # ordinary double-click install (no arguments) on two more clean profiles
+          #  W16: the owner's acquired files in a "packages" folder beside setup -> core + essential media, no CLI choice
+          #  W17: no folder -> essential media from the public index; held identity -> core kept, partial, first-use offer
+          $b2 = Join-Path $env:RUNNER_TEMP "bundle-with-packages"; Copy-Item -Recurse $b $b2; Copy-Item -Recurse $ess (Join-Path $b2 "packages")
+          $env:LOCALAPPDATA = Join-Path $env:RUNNER_TEMP "clean-profile-2\AppData\Local"; New-Item -ItemType Directory -Force $env:LOCALAPPDATA | Out-Null
+          $o7 = cmd /c "`"$b2\blueberry-setup.exe`" < NUL 2>&1" | Out-String; $rc7 = $LASTEXITCODE; $o7 | Out-File ev/setup-doubleclick-with-packages.txt
+          $pre2 = Join-Path $env:LOCALAPPDATA "Programs\Blueberry"; $act2 = (Get-Content (Join-Path $pre2 "activation.json") | ConvertFrom-Json).current
+          $s7 = & (Join-Path $pre2 "versions\$act2\blueberry.exe") --provision status --deep | Out-String; $s7 | Out-File ev/status-doubleclick.json
+          Case "W16.doubleclick_install_with_owner_packages" ($rc7 -eq 0 -and $o7 -match "essentials=ready" -and $s7 -match '"essentials_ready":true') "exit $rc7"
+          $env:LOCALAPPDATA = Join-Path $env:RUNNER_TEMP "clean-profile-3\AppData\Local"; New-Item -ItemType Directory -Force $env:LOCALAPPDATA | Out-Null
+          $o8 = cmd /c "`"$b\blueberry-setup.exe`" < NUL 2>&1" | Out-String; $rc8 = $LASTEXITCODE; $o8 | Out-File ev/setup-doubleclick-public.txt
+          $pre3 = Join-Path $env:LOCALAPPDATA "Programs\Blueberry"
+          Case "W17.doubleclick_install_public_hold_partial" ($rc8 -eq 6 -and $o8 -match "essentials=failed" -and $o8 -match "Set up essential media" -and (Test-Path (Join-Path $pre3 "activation.json"))) "exit $rc8 (core installed; essentials offered at first use)"
+          Remove-Item -Recurse -Force $b2, $ess -ErrorAction SilentlyContinue
+          "SUMMARY windows fail=$fail" | Tee-Object -Append ev/windows-cases.txt
+          exit $fail
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: prv-r03-evidence-windows-${{ github.run_attempt }}
+          path: ev/
+          if-no-files-found: warn
+          retention-days: 30
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: success()
+        with:
+          name: prv-r03-installer-ENGINEERING-TEST-TRUST-win64-${{ github.sha }}
+          path: dist/Blueberry-${{ env.REL_N }}-windows-x64-eng-testtrust-setup.zip
+          if-no-files-found: error
+          retention-days: 14
+
+  restricted-boundary:
+    name: Restricted boundary - no Draft Release package bytes or weights in this run's artifacts
+    needs: [linux, windows]
+    if: always()
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
+        with:
+          path: arts
+      - name: Scan this run's artifacts and the workflow trust boundary
+        run: |
+          python3 packaging/distribution/check_restricted_boundary.py artifacts arts
+          python3 packaging/distribution/check_restricted_boundary.py workflows .

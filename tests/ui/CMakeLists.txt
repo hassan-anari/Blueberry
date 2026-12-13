@@ -341,3 +341,14 @@ if(BB_UI_NATIVE)
     target_compile_definitions(test_ui_sysdll PRIVATE BB_SYSDLL_PROBE="$<TARGET_FILE:bb_sysdll_probe>")
   endif()
 endif()
+
+# PRV-R03-D01: the real in-app provisioning controls (Overview first use + Packages card) on the shipped shell bound to a
+# real TEST-trust package manager; built only where the shell carries the provisioning card and bb_packages is test trust
+if(BB_UI_NATIVE AND TARGET bb_provision AND BB_ENG_MEDIA_WORKFLOW)
+  bb_add_test(test_ui_provision ui test_ui_provision.c ${CMAKE_SOURCE_DIR}/tests/packages/pkg_fixture.c)
+  target_include_directories(test_ui_provision PRIVATE ${CMAKE_SOURCE_DIR}/tests/packages ${CMAKE_SOURCE_DIR}/src/packages ${CMAKE_SOURCE_DIR}/src/provision)
+  target_compile_definitions(test_ui_provision PRIVATE BB_UI_EVIDENCE="${BB_UI_EVIDENCE}" ${BB_PKG_TEST_DEFS})
+  target_link_libraries(test_ui_provision PRIVATE cui::cui bb_provision bb_dep_cjson bb_dep_miniz bb_dep_monocypher)
+  target_compile_options(test_ui_provision PRIVATE $<$<C_COMPILER_ID:GNU>:-Wno-format-truncation>)
+  set_tests_properties(test_ui_provision PROPERTIES TIMEOUT 300 LABELS "provision")
+endif()

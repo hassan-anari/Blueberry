@@ -144,35 +144,28 @@ Uninstall: Settings > Apps > Blueberry, or ... blueberry-setup.exe uninstall
   Program files are removed; your data in %LOCALAPPDATA%\\Blueberry is KEPT.
   To delete your data as well: blueberry-setup.exe uninstall --remove-user-data
 
-Optional modules (media, transcription, subtitles, semantic, Director/GPU, models, templates) are not included;
-Blueberry offers them on demand. Licences: payload\\licenses\\. Version: blueberry.exe --version / --build-info.
+Essential media is installed by Blueberry itself (Settings > Packages & resources > Essential media, or
+"blueberry-setup.exe install --download-essentials"). Optional modules (transcription, subtitles, semantic, Director/GPU,
+models) are not included; Blueberry offers them on demand. Licences: payload\\licenses\\. Version: blueberry.exe --version / --build-info.
 """
 
 
-# PH09-REL-INT02: the unified (test-trust) bundle names the owner acquisition procedure; it carries no package
+# PRV-R03: the unified (test-trust) bundle names the IN-APP acquisition; developer tooling is no longer the user path
 ACQUIRE_TXT = r"""
-ENGINEERING-UNIFIED TEST-TRUST: optional packages (owner-acquired, never bundled)
-  The accepted Director 0.8.2 (+ packs 1.0.1), Media (runtime.ffmpeg-min 8.1.4-bb.4, module.media 1.1.1), ASR
-  (module.asr 1.1.0) and Subtitle (bb.subtitle 1.1.0, bb.tpl.core 1.0.0, font.base 1.0.0) packages live only in the
-  repository's restricted Draft Releases (push access required). On your own machine, from a checkout of this build's
-  source SHA, with your own GitHub CLI login:
-    $env:GH_TOKEN = gh auth token
-    python tools\release\acquire_installer_packages.py --dest <a folder outside %LOCALAPPDATA%\Programs\Blueberry
-                                                                 and %LOCALAPPDATA%\Blueberry>
-  Every file is verified (release record, canonical inventory, gate pins, TEST signatures); a mismatch writes nothing.
-  Start Blueberry with <dest>\start-blueberry-engineering.cmd, then:
-    Director Studio -> Install engineering packages; Subtitle Studio -> Install engineering packages;
-    Packages -> import engineering\media\packages\runtime.ffmpeg-min, engineering\media\packages\module.media,
-                engineering\asr\module.asr
-  No credential is stored in Blueberry or in this bundle. No transcription model is included (G11).
-
-OPTIONAL SEMANTIC FP32 (engineering, TEST trust; user-initiated; Rules stays the default)
-    python tools\release\acquire_semantic_optional.py --dest D:\blueberry-semantic
-  acquires the FP32 engineering engine bb.subtitle 1.2.0-eng.1 and runtime.semantic-ort 1.32.0-bb.2 (restricted Draft
-  Releases, exact pins). Construct the model locally into the same folder (weights are never distributed):
-    python engines\semantic\packaging\build_local_model_package.py --work <work dir outside git> --out D:\blueberry-semantic
-  Then Subtitle Studio -> Optional -> folder -> Check folder -> Install; opt in; choose FP32 explicitly. Remove from the
-  same card (bb.subtitle 1.1.0 becomes active again). Not production signing; not FP32 quality acceptance.
+PACKAGES (PRV-R03): everything is installed from inside Blueberry - no GitHub account, token, Git, gh, Python or
+PowerShell is needed.
+  Essential media (video/audio import, inspection, preview; runtime.ffmpeg-min 8.1.4-bb.4 + module.media 1.1.1,
+  about 8 MB download, 20 MB installed):
+    Settings > Packages & resources > Essential media > Download and install      (anonymous HTTPS, public index)
+    or, with verified package files you already have:  ... > Install from a folder  (any folder holding them)
+    or at install time:  blueberry-setup.exe install --download-essentials
+                         blueberry-setup.exe install --essentials <folder>
+    repair later:        blueberry-setup.exe provision --essentials <folder>   (or the Verify / Download buttons)
+  Optional extensions (Subtitle renderer + templates + fonts, speech recognition engine, Director) are downloaded
+  only when you choose them on the same card. Language models are prepared separately (R09).
+  Only the exact accepted package identities compiled into this build are installed; every file is verified by the
+  package manager (signature, archive, inventory). Engineering TEST signatures; production signing is deferred.
+  A package whose public distribution is still on hold (see PR #142) installs from a local folder only.
 """
 
 
@@ -207,8 +200,20 @@ def cmd_check_core(a):
             problems.append(f"unexpected top-level bundle file: {rel}")
     if payload_files > gate["max_payload_files"]:
         problems.append(f"payload has {payload_files} files (> {gate['max_payload_files']})")
+    # PRV-R03 (PRV-005): the gate distinguishes ESSENTIAL packages (provisioned by the product at install/first use, never
+    # inside the bundle bytes) from OPTIONAL heavy extensions (explicit user choice). Both stay out of the bundle; an
+    # essential or optional package file found in the bundle is a failure either way.
+    pset = json.load(open(os.path.join(ROOT, "packaging", "distribution", "provisioning-set.v1.json"), encoding="utf-8"))
+    pkg_names = {f"{p['id']}-{p['version']}".lower() for p in pset["packages"]}
+    for rel, is_dir in names:
+        base = rel.rsplit("/", 1)[-1].lower()
+        if any(base.startswith(n + ".") for n in pkg_names):
+            problems.append(f"package file inside the installer bundle: {rel} (essential packages are provisioned, not bundled)")
     report = {"bundle": root, "payload_files": payload_files, "problems": problems,
-              "verdict": "PASS" if not problems else "FAIL", "optional_modules_excluded": [m["id"] for m in inv["optional_modules"]]}
+              "verdict": "PASS" if not problems else "FAIL", "optional_modules_excluded": [m["id"] for m in inv["optional_modules"]],
+              "essential_provisioned": [f"{p['id']}@{p['version']}" for p in pset["packages"] if p["essential"]],
+              "optional_on_demand": [f"{p['id']}@{p['version']}" for p in pset["packages"] if not p["essential"]],
+              "essential_route": "blueberry --provision (setup --essentials/--download-essentials, Packages > Essential media)"}
     if a.report:
         json.dump(report, open(a.report, "w"), indent=2)
     print(json.dumps(report, indent=2))

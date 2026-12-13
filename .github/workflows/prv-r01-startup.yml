@@ -124,7 +124,7 @@ jobs:
         id: exe
         continue-on-error: true
         run: |
-          set -uo pipefail
+          set +e -uo pipefail   # the window self-test asserts the NORMAL shell (UX03); behind the gate it exits non-zero by design
           S=$PWD/build/stage/Blueberry
           T=$PWD/build/tests/ui/test_ui_startup.exe
           fail=0
@@ -145,7 +145,7 @@ jobs:
             rc=$?
             [ $k = busy ] && { touch "$D/Blueberry/release"; wait; }
             (cd "$D" && find Blueberry/packages -maxdepth 1 -type f -name "packages.db*" -exec sha256sum {} \; 2>/dev/null) > "$E/registry_after.txt"
-            cat "$D"/Blueberry/logs/*.log > "$E/app_log.txt" 2>/dev/null || true
+            cat "$D"/Blueberry/logs/* > "$E/app_log.txt" 2>/dev/null || true
             gate=$(grep -m1 "  gate " "$E/stdout.txt" || echo "(no gate line)")
             entry=$(grep -m1 -o "workspace entry: [^\"]*" "$E/app_log.txt" | head -1 || true)
             opened=$(grep -m1 -o "workspace entry: opened [^\"]*" "$E/app_log.txt" | head -1 || true)

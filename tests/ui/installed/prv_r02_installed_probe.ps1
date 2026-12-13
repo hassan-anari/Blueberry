@@ -124,14 +124,18 @@ function WaitRows([bool]$want, $list, [int]$Sec) {
     return $false
 }
 function CountRows($list) { $h = NameSet; $n = 0; foreach ($p in $list) { if ($h.Contains("Remove: $($p[0]) $($p[1])")) { $n++ } }; return $n }
+function PathEdit {   # the field itself (its label is a Text element with the same name)
+    $c = New-Object System.Windows.Automation.AndCondition (New-Object System.Windows.Automation.PropertyCondition ($AE::NameProperty), 'Package folder or manifest'), (New-Object System.Windows.Automation.PropertyCondition ($AE::ControlTypeProperty), ([System.Windows.Automation.ControlType]::Edit))
+    return $script:root.FindFirst($TS::Descendants, $c)
+}
+function PathValue { $ed = PathEdit; $vp = $null; if ($ed -and $ed.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern, [ref]$vp)) { return $vp.Current.Value }; return '' }
 function TypePath([string]$path) {
-    $ed = Find 'Package folder or manifest' -Sec 10
+    $ed = PathEdit
     $ed.SetFocus(); [void][W32]::SetForegroundWindow($script:hwnd); Start-Sleep -Milliseconds 300
     [System.Windows.Forms.SendKeys]::SendWait('^a'); [System.Windows.Forms.SendKeys]::SendWait('{BACKSPACE}')
     $esc = ($path -replace '([+^%~(){}\[\]])', '{$1}')
     [System.Windows.Forms.SendKeys]::SendWait($esc); Start-Sleep -Milliseconds 400
-    $vp = $null; [void]$ed.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern, [ref]$vp)
-    return $(if ($vp) { $vp.Current.Value } else { '' })
+    return (PathValue)
 }
 function TopDialog([string[]]$titles, [int]$Sec = 20) {   # a Win32 dialog (#32770) with one of these titles
     $until = (Get-Date).AddSeconds($Sec)
@@ -189,8 +193,7 @@ try {
         if ($set) { if (-not (DlgButton $d '1' 'Open')) { [void][W32]::SetForegroundWindow([IntPtr]$d.Current.NativeWindowHandle); [System.Windows.Forms.SendKeys]::SendWait('{ENTER}') } }
         else { [void][W32]::SetForegroundWindow([IntPtr]$d.Current.NativeWindowHandle); Start-Sleep -Milliseconds 500; [System.Windows.Forms.SendKeys]::SendWait(($PickManifest -replace '([+^%~(){}\[\]])', '{$1}') + '{ENTER}') }
         Start-Sleep -Milliseconds 1000
-        $ed = Find 'Package folder or manifest' -Sec 10; $vp = $null
-        if ($ed.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern, [ref]$vp)) { $picked = $vp.Current.Value }
+        $picked = PathValue
     }
     Case 'U04.native_file_picker_sets_path' ($picked -ieq $PickManifest) "field='$picked'"
 

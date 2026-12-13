@@ -1,0 +1,20 @@
+PASS X1 - Rules output byte-identical over 3 processes (2376 bytes, no timing)
+PASS X2 - changing every ASR confidence (null/0/1/0.123457) leaves the result byte-identical; no ASR value echoed
+PASS X3 - contract fixture transcript-fa.json (index valid=True): exit 0 
+PASS X3 - contract fixture transcript-word-ends-before-start.json (index valid=False): exit 12 bbsem: transcript: words[2] end_us < start_us (E_SCHEMA)
+PASS X3 - contract fixture transcript-confidence-range.json (index valid=False): exit 12 bbsem: transcript: words[0].confidence invalid (E_SCHEMA)
+FAIL X3 - contract fixture transcript-unknown-segment.json (index valid=False): exit 0 
+PASS X4 - malformed 'not json': exit 12 bbsem: transcript: transcript is not valid JSON (E_SCHEMA)
+PASS X4 - malformed 'empty': exit 11 bbsem: transcript: empty or oversized transcript (E_ARG)
+PASS X4 - malformed 'wrong schema': exit 12 bbsem: transcript: schema is not blueberry.transcript.v1 (E_SCHEMA)
+PASS X4 - malformed 'words missing': exit 12 bbsem: transcript: words missing (E_SCHEMA)
+PASS X4 - malformed 'id pattern': exit 12 bbsem: transcript: words[0].id invalid (E_SCHEMA)
+PASS X4 - malformed 'invalid utf-8': exit 12 bbsem: transcript: transcript is not valid UTF-8 (E_SCHEMA)
+PASS X5 - binding pass-through: {"transcript_id": "5a6b7c8d-9e0f-4a5b-9c6d-7e8f9a0b1c2d", "transcript_sha256": "abababababababababababababababababababababababababababababababab", "projection_sha256": "5a657c2547e877f556a5e100ea8ff10
+PASS X5b - uppercase host transcript digest refused: exit 11 bbsem: transcript: transcript_sha256 must be 64 lowercase hex (E_ARG)
+PASS X6 - CLI overrides identical under rules and auto (auto provider: shenavasanj); orphan counted
+FAIL X7 - word text "سل\u0000ام" accepted; bound projection digest covers the truncated text "سل" (projection not byte-identical)
+PASS X8a - AUTO without model: {"provider": "rules", "provider_version": "bbsem-rules-1.0.0", "rules_version": "bbsem-rules-1.0.0", "model": null, "fallback_reason": "model not loaded", "semantic_scores_are_not_asr_confidence": tru
+PASS X8b - AUTO with model: provider shenavasanj, runtime bb_sem_shenavasanj 0.2.0 (tract-onnx 0.23.11)
+PASS X9 - per-word keys: ['approved', 'break_after', 'break_source', 'confidence', 'emphasis', 'emphasis_source', 'flags', 'highlight', 'highlight_source', 'importance', 'score_source', 'uncertain', 'word_id']
+qa_cli_checks: 17 PASS, 2 FAIL

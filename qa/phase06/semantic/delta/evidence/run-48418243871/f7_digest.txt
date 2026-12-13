@@ -1,0 +1,2 @@
+qa_delta_host digest: 6843 projections, 0 refused by bbsem_input_from_words
+{"projections": 6843, "compared": 6843, "n_refused": 0, "n_encoding_mismatches": 0, "n_collisions": 0, "distinct_digests": 6824, "distinct_projections": 6824, "result": "PASS"}

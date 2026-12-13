@@ -1,0 +1,6 @@
+LOCAL pre-check before the Windows run (zig cc build of the tested source 48c12484 CLI, linux-aarch64; NOT the reviewed binary):
+qa170  : { "cases": 170, "identical": 170, "mismatched": 0, "per_category": {  "norm": {   "cases": 25,   "identical": 25,   "mismatch": []  },  "zw": {   "cases": 22,   "identical": 22,   "mismatch": []  },  "mix": {   "ca
+delta  : { "cases": 3109, "identical": 3109, "mismatched": 0, "per_category": {  "ar_marks": {   "cases": 17,   "identical": 17,   "mismatch": []  },  "ar_letters": {   "cases": 45,   "identical": 45,   "mismatch": []  },  "ar_pres": {   "cases": 78,   "identical": 78,   "mismatch": []  },  "ws_ctrl": {   "cases": 59
+allcp  : { "cases": 17376, "identical": 17376, "mismatched": 0, "per_category": {  "allcp": {   "cases": 17376,   "identic
+digest : {'projections': 6843, 'n_encoding_mismatches': 0, 'n_collisions': 0, 'result': 'PASS'}
+upstream: tokenizers 0.23.3, tokenizer.json 7ee3c3a8ef6fa2772f58c302dcf621f69349a4c0a397aab949f029bff9a739c1

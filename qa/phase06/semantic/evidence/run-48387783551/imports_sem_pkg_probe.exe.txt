@@ -1,0 +1,311 @@
+
+Dump of file art\bin\sem_pkg_probe.exe
+
+File Type: EXECUTABLE IMAGE
+
+  Section contains the following imports:
+
+    bcrypt.dll
+             140216790 Import Address Table
+             140216140 Import Name Table
+                     0 time date stamp
+                     0 Index of first forwarder reference
+
+                          1D BCryptGenRandom
+
+    KERNEL32.dll
+             1402167A0 Import Address Table
+             140216150 Import Name Table
+                     0 time date stamp
+                     0 Index of first forwarder reference
+
+                           0 AcquireSRWLockExclusive
+                          25 AreFileApisANSI
+                          97 CloseHandle
+                          D0 CreateDirectoryW
+                          DF CreateFileMappingW
+                          E2 CreateFileW
+                         10A CreateThread
+                         113 CreateToolhelp32Snapshot
+                         12A DeleteCriticalSection
+                         131 DeleteFileW
+                         13C DeviceIoControl
+                         152 EnterCriticalSection
+                         198 FindClose
+                         19E FindFirstFileExW
+                         1A3 FindFirstFileW
+                         1AF FindNextFileW
+                         1C3 FlushFileBuffers
+                         1C6 FlushViewOfFile
+                         1CB FormatMessageW
+                         1CF FreeLibrary
+                         23D GetCurrentProcess
+                         23E GetCurrentProcessId
+                         242 GetCurrentThreadId
+                         250 GetDiskFreeSpaceExW
+                         257 GetDriveTypeW
+                         265 GetExitCodeProcess
+                         26D GetFileAttributesExW
+                         270 GetFileAttributesW
+                         272 GetFileInformationByHandle
+                         278 GetFileSizeEx
+                         27A GetFileType
+                         27C GetFinalPathNameByHandleW
+                         285 GetFullPathNameW
+                         28D GetLastError
+                         2A2 GetModuleFileNameW
+                         2A6 GetModuleHandleW
+                         2C9 GetOverlappedResult
+                         2DF GetProcAddress
+                         2E5 GetProcessHandleCount
+                         2E6 GetProcessHeap
+                         2F0 GetProcessTimes
+                         316 GetSystemInfo
+                         31C GetSystemTimeAsFileTime
+                         32B GetTempPathW
+                         33F GetTickCount64
+                         37E HeapAlloc
+                         37F HeapCompact
+                         380 HeapCreate
+                         382 HeapDestroy
+                         384 HeapFree
+                         388 HeapReAlloc
+                         38A HeapSize
+                         38E HeapValidate
+                         398 InitializeConditionVariable
+                         39B InitializeCriticalSection
+                         3A2 InitializeSRWLock
+                         3D3 K32EnumProcessModules
+                         3E4 K32GetProcessMemoryInfo
+                         3F9 LeaveCriticalSection
+                         3FF LoadLibraryExW
+                         40B LocalFree
+                         418 LockFileEx
+                         41C MapViewOfFile
+                         426 MoveFileExW
+                         42D MultiByteToWideChar
+                         44E OpenProcess
+                         457 OutputDebugStringA
+                         485 QueryDosDeviceW
+                         48E QueryPerformanceCounter
+                         48F QueryPerformanceFrequency
+                         4B6 ReadFile
+                         4D0 ReleaseSRWLockExclusive
+                         4D9 RemoveDirectoryW
+                         53E SetEndOfFile
+                         54C SetFileAttributesW
+                         54F SetFileInformationByHandle
+                         552 SetFilePointerEx
+                         5A0 SetUnhandledExceptionFilter
+                         5B0 Sleep
+                         5B2 SleepConditionVariableSRW
+                         5D0 Thread32First
+                         5D1 Thread32Next
+                         5DA TryAcquireSRWLockExclusive
+                         5DC TryEnterCriticalSection
+                         5E5 UnlockFileEx
+                         5E6 UnmapViewOfFile
+                         604 VirtualProtect
+                         606 VirtualQuery
+                         60F WaitForSingleObject
+                         610 WaitForSingleObjectEx
+                         617 WakeAllConditionVariable
+                         618 WakeConditionVariable
+                         63B WideCharToMultiByte
+                         64F WriteFile
+
+    api-ms-win-crt-convert-l1-1-0.dll
+             140216A98 Import Address Table
+             140216448 Import Name Table
+                     0 time date stamp
+                     0 Index of first forwarder reference
+
+                          61 strtod
+
+    api-ms-win-crt-environment-l1-1-0.dll
+             140216AA8 Import Address Table
+             140216458 Import Name Table
+                     0 time date stamp
+                     0 Index of first forwarder reference
+
+                           0 __p__environ
+                           C _wgetenv
+                          12 getenv
+
+    api-ms-win-crt-filesystem-l1-1-0.dll
+             140216AC8 Import Address Table
+             140216478 Import Name Table
+                     0 time date stamp
+                     0 Index of first forwarder reference
+
+                          5D _wstat64
+                          62 remove
+
+    api-ms-win-crt-heap-l1-1-0.dll
+             140216AE0 Import Address Table
+             140216490 Import Name Table
+                     0 time date stamp
+                     0 Index of first forwarder reference
+
+                          17 _set_new_mode
+                          18 calloc
+                          19 free
+                          1A malloc
+                          1B realloc
+
+    api-ms-win-crt-locale-l1-1-0.dll
+             140216B10 Import Address Table
+             1402164C0 Import Name Table
+                     0 time date stamp
+                     0 Index of first forwarder reference
+
+                           9 _configthreadlocale
+
+    api-ms-win-crt-math-l1-1-0.dll
+             140216B20 Import Address Table
+             1402164D0 Import Name Table
+                     0 time date stamp
+                     0 Index of first forwarder reference
+
+                           9 __setusermatherr
+
+    api-ms-win-crt-private-l1-1-0.dll
+             140216B30 Import Address Table
+             1402164E0 Import Name Table
+                     0 time date stamp
+                     0 Index of first forwarder reference
+
+                         43E memchr
+                         43F memcmp
+                         440 memcpy
+                         441 memmove
+                         444 strchr
+                         445 strrchr
+                         446 strstr
+                         448 wcschr
+                         44A wcsstr
+
+    api-ms-win-crt-runtime-l1-1-0.dll
+             140216B80 Import Address Table
+             140216530 Import Name Table
+                     0 time date stamp
+                     0 Index of first forwarder reference
+
+                           0 _Exit
+                           4 __p___argc
+                           5 __p___argv
+                          14 _beginthreadex
+                          16 _cexit
+                          18 _configure_narrow_argv
+                          1E _crt_atexit
+                          20 _endthreadex
+                          23 _exit
+                          25 _fpreset
+                          33 _initialize_narrow_environment
+                          37 _seh_filter_exe
+                          39 _initterm
+                          3A _initterm_e
+                          44 _set_app_type
+                          4A _set_invalid_parameter_handler
+                          57 abort
+                          58 exit
+
+    api-ms-win-crt-stdio-l1-1-0.dll
+             140216C18 Import Address Table
+             1402165C8 Import Name Table
+                     0 time date stamp
+                     0 Index of first forwarder reference
+
+                           0 __acrt_iob_func
+                           1 __p__commode
+                           2 __p__fmode
+                           3 __stdio_common_vfprintf
+                           D __stdio_common_vsprintf
+                          10 __stdio_common_vsscanf
+                          3E _fseeki64
+                          43 _ftelli64
+                          85 _wfopen
+                          86 _wfopen_s
+                          88 _wfreopen_s
+                          99 fclose
+                          9C fflush
+                          A7 fputs
+                          AA fread
+                          AF fseek
+                          B3 ftell
+                          B4 fwrite
+                          C3 setvbuf
+
+    api-ms-win-crt-string-l1-1-0.dll
+             140216CB8 Import Address Table
+             140216668 Import Name Table
+                     0 time date stamp
+                     0 Index of first forwarder reference
+
+                          6B _wcsnicmp
+                          A0 memset
+                          A3 strcmp
+                          A7 strcspn
+                          A8 strlen
+                          A9 strncat
+                          AB strncmp
+                          B0 strspn
+                          B4 tolower
+                          B5 toupper
+                          B8 wcscat
+                          BA wcscmp
+                          BC wcscpy
+                          BF wcslen
+                          C2 wcsncmp
+
+    api-ms-win-crt-time-l1-1-0.dll
+             140216D38 Import Address Table
+             1402166E8 Import Name Table
+                     0 time date stamp
+                     0 Index of first forwarder reference
+
+                          29 _gmtime64_s
+                          2D _localtime64
+                          33 _mktime64
+                          3E _time64
+                          44 _utime64
+
+    api-ms-win-crt-utility-l1-1-0.dll
+             140216D68 Import Address Table
+             140216718 Import Name Table
+                     0 time date stamp
+                     0 Index of first forwarder reference
+
+                          1C qsort
+
+    WINHTTP.dll
+             140216D78 Import Address Table
+             140216728 Import Name Table
+                     0 time date stamp
+                     0 Index of first forwarder reference
+
+                           4 WinHttpAddRequestHeaders
+                           8 WinHttpCloseHandle
+                           9 WinHttpConnect
+                          15 WinHttpCrackUrl
+                          26 WinHttpOpen
+                          27 WinHttpOpenRequest
+                          39 WinHttpQueryHeaders
+                          3B WinHttpReadData
+                          3E WinHttpReceiveResponse
+                          41 WinHttpSendRequest
+                          44 WinHttpSetOption
+                          47 WinHttpSetTimeouts
+
+  Summary
+
+        1000 .bss
+       48000 .data
+        1000 .edata
+        2000 .idata
+        7000 .pdata
+       23000 .rdata
+        1000 .reloc
+        1000 .rsrc
+      199000 .text
+        8000 .xdata

@@ -1,0 +1,3 @@
+rules exit 0
+tract exit 0
+ort (onnxruntime.dll beside the plugin) exit 0

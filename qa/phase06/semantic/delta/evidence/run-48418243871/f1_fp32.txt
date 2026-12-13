@@ -1,0 +1,2 @@
+fp32 eval exit 0
+{"label": "D-F1 reviewed bbsem.exe ORT FP32 vs independent windowed FP32 (original 21 + delta subset)", "tolerance": 0.0001, "cases": 518, "words": 3103, "max_abs_diff": 5e-06, "worst": "qa-mix-006[0]", "over_tol": [], "null_mismatch": [], "missing": [], "strict_top1_changes": [], "tokenizer_mismatch_cases": {"cases": 0, "max_abs_diff": 0.0, "null_mismatch": 0, "strict_top1_changes": 0}, "result": "PASS", "n_over_tol": 0, "n_null_mismatch": 0, "n_missing": 0, "n_strict_top1_changes": 0}

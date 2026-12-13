@@ -1,0 +1,8 @@
+current (simulator check: examples not reproduced = 30 ) (59, 4443, 98.672, 24)
+tie-band 0.005 (59, 4443, 98.672, 26)
+tie-band 0.01 (31, 4443, 99.302, 16)
+tie-band 0.015 (21, 4443, 99.527, 10)
+tie-band 0.02 (17, 4443, 99.617, 8)
+tie-band 0.03 (15, 4443, 99.662, 7)
+FP32 decisions changed by tie-band 0.02 vs current: 128 of 4443
+inputs: author decision_policy_sim.py @a308d23 unchanged; AV r4/ort_fp32_q0.jsonl, r4/ort_int8_q0.jsonl (artifact 16336623652); Rules eval of the 321 cases by a LOCAL zig build of 48c12484 (bbsem CLI)

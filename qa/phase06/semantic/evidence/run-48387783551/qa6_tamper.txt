@@ -1,0 +1,6 @@
+T0 PM-installed package loads: exit 0 (expect 0)
+PASS T1 one flipped byte in the INT8 ONNX: exit 15 (expect 15); AUTO falls back to rules: True; bbsem: model load: model file shenavasanj_int8.onnx sha256 mismatch (corrupt) (E_CORRUPT)
+PASS T2 truncated INT8 ONNX: exit 15 (expect 15); AUTO falls back to rules: True; bbsem: model load: model file shenavasanj_int8.onnx has 163040245 bytes, descriptor says 163044341 (incomplete or corrupt) (E_CORRUPT)
+PASS T3 vocab removed: exit 13 (expect 13); AUTO falls back to rules: True; bbsem: model load: model file vocab.txt missing (incomplete package) (E_MISSING)
+PASS T4 descriptor revision altered: exit 14 (expect 14); AUTO falls back to rules: True; bbsem: model load: model identity shenavasanj-v1.0 Reza2kn/ShenavaSanj-v1.0@0000000000000000000000000000000000000000 is not the frozen Reza2kn/ShenavaSanj-v1.0@c1f2c771b50e3febf38c095d2c2093063128e195 (E_INCOMPATIBLE)
+PASS T5 FP32 ONNX renamed into the INT8 slot: exit 15 (expect 15); AUTO falls back to rules: True; bbsem: model load: model file shenavasanj_int8.onnx has 649245700 bytes, descriptor says 163044341 (incomplete or corrupt) (E_CORRUPT)

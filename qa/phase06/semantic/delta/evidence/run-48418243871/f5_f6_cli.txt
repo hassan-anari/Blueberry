@@ -1,0 +1,10 @@
+PASS transcript-fa.json exit 0 
+PASS transcript-word-ends-before-start.json exit 12 bbsem: transcript: words[2] end_us < start_us (E_SCHEMA)
+PASS transcript-unknown-segment.json exit 12 bbsem: transcript: words[0].segment_id s000009 does not name a transcript segment (E_SCHEMA)
+PASS transcript-confidence-range.json exit 12 bbsem: transcript: words[0].confidence invalid (E_SCHEMA)
+PASS F6 U+0000 start exit 12 bbsem: transcript: transcript contains U+0000, which the projection cannot carry without loss (refused) (E_SCHEMA)
+PASS F6 U+0000 middle exit 12 bbsem: transcript: transcript contains U+0000, which the projection cannot carry without loss (refused) (E_SCHEMA)
+PASS F6 U+0000 end exit 12 bbsem: transcript: transcript contains U+0000, which the projection cannot carry without loss (refused) (E_SCHEMA)
+PASS F6 U+0000 segment exit 12 bbsem: transcript: transcript contains U+0000, which the projection cannot carry without loss (refused) (E_SCHEMA)
+PASS F6 escaped backslash + literal u0000 accepted exit 0 
+qa_fixtures_cli: 9 checks, 0 FAIL

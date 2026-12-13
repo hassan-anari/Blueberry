@@ -1,0 +1,4 @@
+"language":"fa","direction":"up","words":[]} -> E_SCHEMA direction invalid
+"language":"fa","direction":"rtl","words":{}} -> E_SCHEMA words missing
+"language":"fa","direction":"rtl","words":[]} -> ACCEPTED 
+LOCAL zig build of 48c12484 component: the two QA01 G2 negative documents that C3 did not complete (direction 'up', words object) are refused for the tested defect once all required members are present; complete empty transcript accepted.

@@ -1,0 +1,21 @@
+{"unresolved_imports": 0, "unresolved_delay_loads": 0, "vc_runtime_in_bundle": ["msvcp140.dll", "msvcp140_1.dll", "vcruntime140.dll", "vcruntime140_1.dll"], "result": "PASS"}
+authenticode bbss_ort.dll: NotSigned  (recorded only; not an authorisation)
+authenticode msvcp140_1.dll: Valid CN=Microsoft Windows Software Compatibility Publisher, O=Microsoft Corporation, L=Redmond, S=Washington, C=US (recorded only; not an authorisation)
+authenticode msvcp140.dll: Valid CN=Microsoft Windows Software Compatibility Publisher, O=Microsoft Corporation, L=Redmond, S=Washington, C=US (recorded only; not an authorisation)
+authenticode onnxruntime.dll: Valid CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington, C=US (recorded only; not an authorisation)
+authenticode vcruntime140_1.dll: Valid CN=Microsoft Windows Software Compatibility Publisher, O=Microsoft Corporation, L=Redmond, S=Washington, C=US (recorded only; not an authorisation)
+authenticode vcruntime140.dll: Valid CN=Microsoft Windows Software Compatibility Publisher, O=Microsoft Corporation, L=Redmond, S=Washington, C=US (recorded only; not an authorisation)
+loaded module vcruntime140.dll from C:\rt\ort\vcruntime140.dll
+loaded module vcruntime140_1.dll from C:\rt\ort\vcruntime140_1.dll
+loaded module msvcp140.dll from C:\rt\ort\msvcp140.dll
+loaded module msvcp140_1.dll from C:\rt\ort\msvcp140_1.dll
+loaded module onnxruntime.dll from C:\rt\ort\onnxruntime.dll
+loaded module bbss_ort.dll from C:\rt\ort\bbss_ort.dll
+in-process: 6 of 6 runtime/closure modules from the verified bundle, 0 from elsewhere (eval exit 0)
+bbsem: model load: runtime file msvcp140.dll missing (incomplete runtime bundle) (E_MISSING)
+N-a bundle without msvcp140.dll (System32 has one: True): exit 13 (expect 13 E_MISSING, no fallback)
+System32 vcruntime140.dll eb1ee979bf02324712346e5bdbfc59c785388bc50d18cc2688aae4b0734915a0 14.52.37029.0
+bbsem: model load: runtime file vcruntime140.dll does not match the runtime manifest (size/SHA-256) (E_CORRUPT)
+N-b System32 vcruntime140.dll substituted into the bundle: exit 15 (expect 15 E_CORRUPT)
+bbsem: model not loaded: runtime file msvcp140.dll missing (incomplete runtime bundle) (E_MISSING); Rules remains available
+N-c AUTO with the broken bundle: exit 0 provider=rules

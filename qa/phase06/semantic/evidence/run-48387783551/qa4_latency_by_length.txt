@@ -1,0 +1,34 @@
+{
+ "bb_sem_ort bucket0": {
+  "cases": 259,
+  "ms_per_word_median": 1.5675000000025345
+ },
+ "bb_sem_ort bucket1": {
+  "cases": 39,
+  "ms_per_word_median": 0.6361636363656296
+ },
+ "bb_sem_ort bucket3": {
+  "cases": 9,
+  "ms_per_word_median": 0.647852083333215
+ },
+ "bb_sem_ort bucket6": {
+  "cases": 14,
+  "ms_per_word_median": 0.6307292857144375
+ },
+ "bb_sem_shenavasanj bucket0": {
+  "cases": 259,
+  "ms_per_word_median": 10.644999999991947
+ },
+ "bb_sem_shenavasanj bucket1": {
+  "cases": 39,
+  "ms_per_word_median": 5.830442857144037
+ },
+ "bb_sem_shenavasanj bucket3": {
+  "cases": 9,
+  "ms_per_word_median": 7.107875806452152
+ },
+ "bb_sem_shenavasanj bucket6": {
+  "cases": 14,
+  "ms_per_word_median": 8.141582142857017
+ }
+}

@@ -1,0 +1,18 @@
+-- The C compiler identification is GNU 16.2.0
+-- Detecting C compiler ABI info
+-- Detecting C compiler ABI info - done
+-- Check for working C compiler: D:/a/_temp/msys64/ucrt64/bin/cc.exe - skipped
+-- Detecting C compile features
+-- Detecting C compile features - done
+-- Found Python3: C:/hostedtoolcache/windows/Python/3.12.10/x64/python3.exe (found version "3.12.10") found components: Interpreter
+-- Found Git: C:/Program Files/Git/cmd/git.exe (found version "2.56.1.windows.1")
+-- Performing Test CMAKE_HAVE_LIBC_PTHREAD
+-- Performing Test CMAKE_HAVE_LIBC_PTHREAD - Success
+-- Found Threads: TRUE
+-- bb_storage: real SQLite WAL store (bbf_sqlite3), contract v1.3.0 (storage ext + bbf_pkgreg + installed-version membership)
+-- D-PACKAGES: storage extension reference provider: 1
+-- D-PACKAGES: installed-version membership (bbf_pkgreg_commit_ex): 1; verified pins (bbf_pin_add_verified): 1
+-- D-PACKAGES: registry backend = pkgreg (packages.db via bbf_pkgreg, v1.3.0 membership)
+-- Configuring done (12.1s)
+-- Generating done (0.1s)
+-- Build files have been written to: D:/a/Blueberry/Blueberry/corebuild

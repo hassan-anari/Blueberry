@@ -1,0 +1,68 @@
+{
+ "cases": 3109,
+ "identical": 3109,
+ "mismatched": 0,
+ "per_category": {
+  "ar_marks": {
+   "cases": 17,
+   "identical": 17,
+   "mismatch": []
+  },
+  "ar_letters": {
+   "cases": 45,
+   "identical": 45,
+   "mismatch": []
+  },
+  "ar_pres": {
+   "cases": 78,
+   "identical": 78,
+   "mismatch": []
+  },
+  "ws_ctrl": {
+   "cases": 59,
+   "identical": 59,
+   "mismatch": []
+  },
+  "marks_any": {
+   "cases": 168,
+   "identical": 168,
+   "mismatch": []
+  },
+  "case_acc": {
+   "cases": 168,
+   "identical": 168,
+   "mismatch": []
+  },
+  "cjk": {
+   "cases": 69,
+   "identical": 69,
+   "mismatch": []
+  },
+  "emoji": {
+   "cases": 6,
+   "identical": 6,
+   "mismatch": []
+  },
+  "digits": {
+   "cases": 43,
+   "identical": 43,
+   "mismatch": []
+  },
+  "punct": {
+   "cases": 447,
+   "identical": 447,
+   "mismatch": []
+  },
+  "len": {
+   "cases": 9,
+   "identical": 9,
+   "mismatch": []
+  },
+  "random": {
+   "cases": 2000,
+   "identical": 2000,
+   "mismatch": []
+  }
+ },
+ "mismatches": []
+}

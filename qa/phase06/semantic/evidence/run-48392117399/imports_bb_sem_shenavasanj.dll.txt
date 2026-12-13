@@ -1,0 +1,172 @@
+
+Dump of file art\bin\bb_sem_shenavasanj.dll
+
+File Type: DLL
+
+  Section contains the following imports:
+
+    bcryptprimitives.dll
+             180FCA360 Import Address Table
+             18111A748 Import Name Table
+                     0 time date stamp
+                     0 Index of first forwarder reference
+
+                           0 ProcessPrng
+
+    kernel32.dll
+             180FCA370 Import Address Table
+             18111A758 Import Name Table
+                     0 time date stamp
+                     0 Index of first forwarder reference
+
+                           0 GetSystemTimeAsFileTime
+                           0 FreeLibrary
+                           0 GetSystemInfo
+                           0 DuplicateHandle
+                           0 FlushFileBuffers
+                           0 Sleep
+                           0 GetLastError
+                           0 CloseHandle
+                           0 GetProcAddress
+                           0 GetModuleHandleA
+
+    KERNEL32.dll
+             180FCA000 Import Address Table
+             18111A3E8 Import Name Table
+                     0 time date stamp
+                     0 Index of first forwarder reference
+
+                         665 WriteFile
+                         38A HeapSize
+                         30D GetStringTypeW
+                         3E9 LCMapStringW
+                         61F VirtualProtect
+                          E8 CreateFileMappingW
+                         417 MapViewOfFile
+                         246 GetCurrentProcess
+                         603 UnmapViewOfFile
+                          B7 CompareStringOrdinal
+                         2E9 GetProcessHeap
+                         385 HeapFree
+                         1D8 FreeEnvironmentStringsW
+                         62A WaitForSingleObject
+                         57D SetLastError
+                         28A GetFullPathNameW
+                         24B GetCurrentThreadId
+                         56B SetFileInformationByHandle
+                         308 GetStdHandle
+                         388 HeapReAlloc
+                         486 QueryPerformanceCounter
+                         114 CreateThread
+                          EB CreateFileW
+                          DE CreateEventW
+                         247 GetCurrentProcessId
+                         4AF ReadFileEx
+                         5D0 SleepEx
+                         666 WriteFileEx
+                         4AE ReadFile
+                         2CC GetOverlappedResult
+                         50E RtlCaptureContext
+                         516 RtlLookupFunctionEntry
+                         51D RtlVirtualUnwind
+                          8D CancelIo
+                         571 SetFileTime
+                         277 GetFileInformationByHandle
+                         278 GetFileInformationByHandleEx
+                         316 GetSystemDirectoryW
+                         362 GetWindowsDirectoryW
+                         107 CreateProcessW
+                         5DD TerminateProcess
+                         267 GetEnvironmentStringsW
+                         26C GetExitCodeProcess
+                         56E SetFilePointerEx
+                         5B0 SetThreadStackGuarantee
+                         24A GetCurrentThread
+                         23F GetCurrentDirectoryW
+                         205 GetCommandLineW
+                         693 lstrlenW
+                         1A8 FindFirstFileExW
+                         1A2 FindClose
+                         18B ExitProcess
+                         5D8 SwitchToThread
+                         651 WideCharToMultiByte
+                         62B WaitForSingleObjectEx
+                         3F9 LoadLibraryA
+                          F8 CreateMutexA
+                         4EB ReleaseMutex
+                         281 GetFinalPathNameByHandleW
+                         299 GetLogicalDrives
+                         47D QueryDosDeviceW
+                         269 GetEnvironmentVariableW
+                         381 HeapAlloc
+                         2A6 GetModuleFileNameW
+                         428 MultiByteToWideChar
+                         664 WriteConsoleW
+                         22A GetConsoleMode
+                         22E GetConsoleOutputCP
+                         275 GetFileAttributesW
+                         1C8 FlsFree
+                         1C7 FlsAlloc
+                         2A9 GetModuleHandleExW
+                         2AA GetModuleHandleW
+                         3BF IsThreadAFiber
+                         1CB FlsSetValue
+                         27F GetFileType
+                         1D5 FormatMessageW
+                         628 WaitForMultipleObjects
+                         487 QueryPerformanceFrequency
+                         598 SetStdHandle
+                         1B9 FindNextFileW
+                         3FB LoadLibraryExW
+                         204 GetCommandLineA
+                         1EF GetCPInfo
+                         2CB GetOEMCP
+                         1E0 GetACP
+                         3C3 IsValidCodePage
+                         600 UnhandledExceptionFilter
+                         3B5 IsDebuggerPresent
+                         518 RtlPcToFileHeader
+                         134 DeleteCriticalSection
+                         39C InitializeCriticalSectionEx
+                         3F5 LeaveCriticalSection
+                         15C EnterCriticalSection
+                         49D RaiseException
+                         158 EncodePointer
+                         1C9 FlsGetValue
+                         3A3 InterlockedFlushSList
+                         51C RtlUnwindEx
+                         3BD IsProcessorFeaturePresent
+                         306 GetStartupInfoW
+                         5BD SetUnhandledExceptionFilter
+                         39F InitializeSListHead
+
+    ntdll.dll
+             180FCA3C8 Import Address Table
+             18111A7B0 Import Name Table
+                     0 time date stamp
+                     0 Index of first forwarder reference
+
+                         218 NtReadFile
+                         2A7 NtWriteFile
+                         1AE NtOpenFile
+                         12C NtCreateNamedPipeFile
+                         52C RtlNtStatusToDosError
+
+    api-ms-win-core-synch-l1-2-0.dll
+             180FCA340 Import Address Table
+             18111A728 Import Name Table
+                     0 time date stamp
+                     0 Index of first forwarder reference
+
+                          3B WakeByAddressSingle
+                          38 WaitOnAddress
+                          3A WakeByAddressAll
+
+  Summary
+
+        7000 .data
+        1000 .fptable
+       52000 .pdata
+      152000 .rdata
+       1D000 .reloc
+      FC9000 .text

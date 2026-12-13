@@ -1,0 +1,101 @@
+{
+ "checks": [
+  {
+   "id": "X1",
+   "result": "PASS",
+   "detail": "Rules output byte-identical over 3 processes (2376 bytes, no timing)"
+  },
+  {
+   "id": "X2",
+   "result": "PASS",
+   "detail": "changing every ASR confidence (null/0/1/0.123457) leaves the result byte-identical; no ASR value echoed"
+  },
+  {
+   "id": "X3",
+   "result": "PASS",
+   "detail": "contract fixture transcript-fa.json (index valid=True): exit 0 "
+  },
+  {
+   "id": "X3",
+   "result": "PASS",
+   "detail": "contract fixture transcript-word-ends-before-start.json (index valid=False): exit 12 bbsem: transcript: words[2] end_us < start_us (E_SCHEMA)"
+  },
+  {
+   "id": "X3",
+   "result": "PASS",
+   "detail": "contract fixture transcript-confidence-range.json (index valid=False): exit 12 bbsem: transcript: words[0].confidence invalid (E_SCHEMA)"
+  },
+  {
+   "id": "X3",
+   "result": "FAIL",
+   "detail": "contract fixture transcript-unknown-segment.json (index valid=False): exit 0 "
+  },
+  {
+   "id": "X4",
+   "result": "PASS",
+   "detail": "malformed 'not json': exit 12 bbsem: transcript: transcript is not valid JSON (E_SCHEMA)"
+  },
+  {
+   "id": "X4",
+   "result": "PASS",
+   "detail": "malformed 'empty': exit 11 bbsem: transcript: empty or oversized transcript (E_ARG)"
+  },
+  {
+   "id": "X4",
+   "result": "PASS",
+   "detail": "malformed 'wrong schema': exit 12 bbsem: transcript: schema is not blueberry.transcript.v1 (E_SCHEMA)"
+  },
+  {
+   "id": "X4",
+   "result": "PASS",
+   "detail": "malformed 'words missing': exit 12 bbsem: transcript: words missing (E_SCHEMA)"
+  },
+  {
+   "id": "X4",
+   "result": "PASS",
+   "detail": "malformed 'id pattern': exit 12 bbsem: transcript: words[0].id invalid (E_SCHEMA)"
+  },
+  {
+   "id": "X4",
+   "result": "PASS",
+   "detail": "malformed 'invalid utf-8': exit 12 bbsem: transcript: transcript is not valid UTF-8 (E_SCHEMA)"
+  },
+  {
+   "id": "X5",
+   "result": "PASS",
+   "detail": "binding pass-through: {\"transcript_id\": \"5a6b7c8d-9e0f-4a5b-9c6d-7e8f9a0b1c2d\", \"transcript_sha256\": \"abababababababababababababababababababababababababababababababab\", \"projection_sha256\": \"5a657c2547e877f556a5e100ea8ff10"
+  },
+  {
+   "id": "X5b",
+   "result": "PASS",
+   "detail": "uppercase host transcript digest refused: exit 11 bbsem: transcript: transcript_sha256 must be 64 lowercase hex (E_ARG)"
+  },
+  {
+   "id": "X6",
+   "result": "PASS",
+   "detail": "CLI overrides identical under rules and auto (auto provider: shenavasanj); orphan counted"
+  },
+  {
+   "id": "X7",
+   "result": "FAIL",
+   "detail": "word text \"سل\\u0000ام\" accepted; bound projection digest covers the truncated text \"سل\" (projection not byte-identical)"
+  },
+  {
+   "id": "X8a",
+   "result": "PASS",
+   "detail": "AUTO without model: {\"provider\": \"rules\", \"provider_version\": \"bbsem-rules-1.0.0\", \"rules_version\": \"bbsem-rules-1.0.0\", \"model\": null, \"fallback_reason\": \"model not loaded\", \"semantic_scores_are_not_asr_confidence\": tru"
+  },
+  {
+   "id": "X8b",
+   "result": "PASS",
+   "detail": "AUTO with model: provider shenavasanj, runtime bb_sem_shenavasanj 0.2.0 (tract-onnx 0.23.11)"
+  },
+  {
+   "id": "X9",
+   "result": "PASS",
+   "detail": "per-word keys: ['approved', 'break_after', 'break_source', 'confidence', 'emphasis', 'emphasis_source', 'flags', 'highlight', 'highlight_source', 'importance', 'score_source', 'uncertain', 'word_id']"
+  }
+ ],
+ "pass": 17,
+ "fail": 2
+}

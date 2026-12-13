@@ -1,0 +1,32 @@
+{
+ "bb.semantic.shenavasanj-int8": {
+  "id": "bb.semantic.shenavasanj-int8",
+  "version": "1.0.0",
+  "archive_bytes": 118549315,
+  "archive_sha256": "fe8f628a8a9139866f09f7f1309cbdd68c6c6f60402f7209a15dfc6c7c5f55b0",
+  "installed_bytes": 164272747,
+  "manifest_sha256": "a39a9f408e6a191026335fa127dfdabf417f82cbe6ec4c22719ba78c04d1332b",
+  "files": {
+   "LICENSE-ShenavaSanj.txt": {
+    "bytes": 11358,
+    "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+   },
+   "PROVENANCE.json": {
+    "bytes": 671,
+    "sha256": "df428c221a44ad0574ee3d301c80339a0575ae55139c3eb9ed366a085dccbf25"
+   },
+   "bbsem-model.json": {
+    "bytes": 868,
+    "sha256": "cd3efcf0b1ded421084bcb6bfa6a2c9ef89bd9631139499372305d2d3c71b2dd"
+   },
+   "shenavasanj_int8.onnx": {
+    "bytes": 163044341,
+    "sha256": "ae0fce4fb1f818bac30efeaa7af2a2c3ecc1bd47947c69a8a7e71380a3694168"
+   },
+   "vocab.txt": {
+    "bytes": 1215509,
+    "sha256": "8d960672ac78c1c4c7adcf44dcfe0a4a4073f24ae575fd4ad6b8c7c8d5493a3c"
+   }
+  }
+ }
+}

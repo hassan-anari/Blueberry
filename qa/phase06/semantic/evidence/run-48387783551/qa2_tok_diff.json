@@ -1,0 +1,563 @@
+{
+ "cases": 170,
+ "identical": 149,
+ "mismatched": 21,
+ "per_category": {
+  "norm": {
+   "cases": 25,
+   "identical": 23,
+   "mismatch": [
+    "qa-norm-023",
+    "qa-norm-024"
+   ]
+  },
+  "zw": {
+   "cases": 22,
+   "identical": 17,
+   "mismatch": [
+    "qa-zw-014",
+    "qa-zw-015",
+    "qa-zw-016",
+    "qa-zw-017",
+    "qa-zw-018"
+   ]
+  },
+  "mix": {
+   "cases": 28,
+   "identical": 19,
+   "mismatch": [
+    "qa-mix-004",
+    "qa-mix-005",
+    "qa-mix-006",
+    "qa-mix-009",
+    "qa-mix-010",
+    "qa-mix-018",
+    "qa-mix-019",
+    "qa-mix-020",
+    "qa-mix-028"
+   ]
+  },
+  "num": {
+   "cases": 12,
+   "identical": 12,
+   "mismatch": []
+  },
+  "punct": {
+   "cases": 30,
+   "identical": 29,
+   "mismatch": [
+    "qa-punct-027"
+   ]
+  },
+  "unk": {
+   "cases": 21,
+   "identical": 19,
+   "mismatch": [
+    "qa-unk-015",
+    "qa-unk-016"
+   ]
+  },
+  "zero": {
+   "cases": 10,
+   "identical": 8,
+   "mismatch": [
+    "qa-zero-008",
+    "qa-zero-009"
+   ]
+  },
+  "win": {
+   "cases": 22,
+   "identical": 22,
+   "mismatch": []
+  }
+ },
+ "mismatches": [
+  {
+   "id": "qa-norm-023",
+   "cat": "norm",
+   "kind": "ids differ",
+   "text": "سلامؐ علیکؕم",
+   "ref_tokens": [
+    "[CLS]",
+    "سلام",
+    "علیکم",
+    "[SEP]"
+   ],
+   "native_tokens": [
+    "[CLS]",
+    "[UNK]",
+    "[UNK]",
+    "[SEP]"
+   ],
+   "ref_zero_token_words": [],
+   "native_zero_token_words": [],
+   "first_scored_token_changes": false
+  },
+  {
+   "id": "qa-norm-024",
+   "cat": "norm",
+   "kind": "ids differ",
+   "text": "کتابࣰ جدید",
+   "ref_tokens": [
+    "[CLS]",
+    "کتاب",
+    "جدید",
+    "[SEP]"
+   ],
+   "native_tokens": [
+    "[CLS]",
+    "[UNK]",
+    "جدید",
+    "[SEP]"
+   ],
+   "ref_zero_token_words": [],
+   "native_zero_token_words": [],
+   "first_scored_token_changes": false
+  },
+  {
+   "id": "qa-zw-014",
+   "cat": "zw",
+   "kind": "ids differ",
+   "text": "می خواهم بروم",
+   "ref_tokens": [
+    "[CLS]",
+    "می",
+    "خواهم",
+    "بروم",
+    "[SEP]"
+   ],
+   "native_tokens": [
+    "[CLS]",
+    "[UNK]",
+    "بروم",
+    "[SEP]"
+   ],
+   "ref_zero_token_words": [],
+   "native_zero_token_words": [],
+   "first_scored_token_changes": true
+  },
+  {
+   "id": "qa-zw-015",
+   "cat": "zw",
+   "kind": "ids differ",
+   "text": "کتاب ها",
+   "ref_tokens": [
+    "[CLS]",
+    "کتاب",
+    "ها",
+    "[SEP]"
+   ],
+   "native_tokens": [
+    "[CLS]",
+    "[UNK]",
+    "[SEP]"
+   ],
+   "ref_zero_token_words": [],
+   "native_zero_token_words": [],
+   "first_scored_token_changes": true
+  },
+  {
+   "id": "qa-zw-016",
+   "cat": "zw",
+   "kind": "ids differ",
+   "text": "نیم⁠فاصله",
+   "ref_tokens": [
+    "[CLS]",
+    "نیم",
+    "##فاصله",
+    "[SEP]"
+   ],
+   "native_tokens": [
+    "[CLS]",
+    "[UNK]",
+    "[SEP]"
+   ],
+   "ref_zero_token_words": [],
+   "native_zero_token_words": [],
+   "first_scored_token_changes": true
+  },
+  {
+   "id": "qa-zw-017",
+   "cat": "zw",
+   "kind": "ids differ",
+   "text": "متن⁡ریاضی",
+   "ref_tokens": [
+    "[CLS]",
+    "متن",
+    "##ریا",
+    "##ضی",
+    "[SEP]"
+   ],
+   "native_tokens": [
+    "[CLS]",
+    "[UNK]",
+    "[SEP]"
+   ],
+   "ref_zero_token_words": [],
+   "native_zero_token_words": [],
+   "first_scored_token_changes": true
+  },
+  {
+   "id": "qa-zw-018",
+   "cat": "zw",
+   "kind": "ids differ",
+   "text": "آیه۝۱۲",
+   "ref_tokens": [
+    "[CLS]",
+    "ایه",
+    "##۱۲",
+    "[SEP]"
+   ],
+   "native_tokens": [
+    "[CLS]",
+    "[UNK]",
+    "[SEP]"
+   ],
+   "ref_zero_token_words": [],
+   "native_zero_token_words": [],
+   "first_scored_token_changes": true
+  },
+  {
+   "id": "qa-mix-004",
+   "cat": "mix",
+   "kind": "ids differ",
+   "text": "برند Škoda در ایران",
+   "ref_tokens": [
+    "[CLS]",
+    "برند",
+    "sk",
+    "##oda",
+    "در",
+    "ایران",
+    "[SEP]"
+   ],
+   "native_tokens": [
+    "[CLS]",
+    "برند",
+    "[UNK]",
+    "در",
+    "ایران",
+    "[SEP]"
+   ],
+   "ref_zero_token_words": [],
+   "native_zero_token_words": [],
+   "first_scored_token_changes": true
+  },
+  {
+   "id": "qa-mix-005",
+   "cat": "mix",
+   "kind": "ids differ",
+   "text": "آقای Erdoğan گفت",
+   "ref_tokens": [
+    "[CLS]",
+    "اقای",
+    "er",
+    "##do",
+    "##gan",
+    "گفت",
+    "[SEP]"
+   ],
+   "native_tokens": [
+    "[CLS]",
+    "اقای",
+    "[UNK]",
+    "گفت",
+    "[SEP]"
+   ],
+   "ref_zero_token_words": [],
+   "native_zero_token_words": [],
+   "first_scored_token_changes": true
+  },
+  {
+   "id": "qa-mix-006",
+   "cat": "mix",
+   "kind": "ids differ",
+   "text": "شهر İstanbul زیباست",
+   "ref_tokens": [
+    "[CLS]",
+    "شهر",
+    "istanbul",
+    "زیباست",
+    "[SEP]"
+   ],
+   "native_tokens": [
+    "[CLS]",
+    "شهر",
+    "[UNK]",
+    "زیباست",
+    "[SEP]"
+   ],
+   "ref_zero_token_words": [],
+   "native_zero_token_words": [],
+   "first_scored_token_changes": false
+  },
+  {
+   "id": "qa-mix-009",
+   "cat": "mix",
+   "kind": "ids differ",
+   "text": "Łódź و Gdańsk",
+   "ref_tokens": [
+    "[CLS]",
+    "ł",
+    "##od",
+    "##z",
+    "و",
+    "gd",
+    "##ans",
+    "##k",
+    "[SEP]"
+   ],
+   "native_tokens": [
+    "[CLS]",
+    "[UNK]",
+    "و",
+    "[UNK]",
+    "[SEP]"
+   ],
+   "ref_zero_token_words": [],
+   "native_zero_token_words": [],
+   "first_scored_token_changes": true
+  },
+  {
+   "id": "qa-mix-010",
+   "cat": "mix",
+   "kind": "ids differ",
+   "text": "Ørsted و Æsir",
+   "ref_tokens": [
+    "[CLS]",
+    "ø",
+    "##rs",
+    "##te",
+    "##d",
+    "و",
+    "æ",
+    "##si",
+    "##r",
+    "[SEP]"
+   ],
+   "native_tokens": [
+    "[CLS]",
+    "ors",
+    "##te",
+    "##d",
+    "و",
+    "[UNK]",
+    "[SEP]"
+   ],
+   "ref_zero_token_words": [],
+   "native_zero_token_words": [],
+   "first_scored_token_changes": true
+  },
+  {
+   "id": "qa-mix-018",
+   "cat": "mix",
+   "kind": "ids differ",
+   "text": "Привет دوست",
+   "ref_tokens": [
+    "[CLS]",
+    "п",
+    "##р",
+    "##и",
+    "##в",
+    "##е",
+    "##т",
+    "دوست",
+    "[SEP]"
+   ],
+   "native_tokens": [
+    "[CLS]",
+    "[UNK]",
+    "دوست",
+    "[SEP]"
+   ],
+   "ref_zero_token_words": [],
+   "native_zero_token_words": [],
+   "first_scored_token_changes": true
+  },
+  {
+   "id": "qa-mix-019",
+   "cat": "mix",
+   "kind": "ids differ",
+   "text": "ΑΘΗΝΑ یونان",
+   "ref_tokens": [
+    "[CLS]",
+    "α",
+    "##θ",
+    "##η",
+    "##ν",
+    "##α",
+    "یونان",
+    "[SEP]"
+   ],
+   "native_tokens": [
+    "[CLS]",
+    "[UNK]",
+    "یونان",
+    "[SEP]"
+   ],
+   "ref_zero_token_words": [],
+   "native_zero_token_words": [],
+   "first_scored_token_changes": true
+  },
+  {
+   "id": "qa-mix-020",
+   "cat": "mix",
+   "kind": "ids differ",
+   "text": "東京 و 北京",
+   "ref_tokens": [
+    "[CLS]",
+    "[UNK]",
+    "[UNK]",
+    "و",
+    "[UNK]",
+    "[UNK]",
+    "[SEP]"
+   ],
+   "native_tokens": [
+    "[CLS]",
+    "[UNK]",
+    "و",
+    "[UNK]",
+    "[SEP]"
+   ],
+   "ref_zero_token_words": [],
+   "native_zero_token_words": [],
+   "first_scored_token_changes": true
+  },
+  {
+   "id": "qa-mix-028",
+   "cat": "mix",
+   "kind": "ids differ",
+   "text": "µ و Ω و Å",
+   "ref_tokens": [
+    "[CLS]",
+    "[UNK]",
+    "و",
+    "ω",
+    "و",
+    "a",
+    "[SEP]"
+   ],
+   "native_tokens": [
+    "[CLS]",
+    "[UNK]",
+    "و",
+    "[UNK]",
+    "و",
+    "a",
+    "[SEP]"
+   ],
+   "ref_zero_token_words": [],
+   "native_zero_token_words": [],
+   "first_scored_token_changes": false
+  },
+  {
+   "id": "qa-punct-027",
+   "cat": "punct",
+   "kind": "ids differ",
+   "text": "یک・دو",
+   "ref_tokens": [
+    "[CLS]",
+    "یک",
+    "[UNK]",
+    "دو",
+    "[SEP]"
+   ],
+   "native_tokens": [
+    "[CLS]",
+    "[UNK]",
+    "[SEP]"
+   ],
+   "ref_zero_token_words": [],
+   "native_zero_token_words": [],
+   "first_scored_token_changes": true
+  },
+  {
+   "id": "qa-unk-015",
+   "cat": "unk",
+   "kind": "ids differ",
+   "text": " خط",
+   "ref_tokens": [
+    "[CLS]",
+    "خط",
+    "[SEP]"
+   ],
+   "native_tokens": [
+    "[CLS]",
+    "[UNK]",
+    "[SEP]"
+   ],
+   "ref_zero_token_words": [],
+   "native_zero_token_words": [],
+   "first_scored_token_changes": false
+  },
+  {
+   "id": "qa-unk-016",
+   "cat": "unk",
+   "kind": "ids differ",
+   "text": "ab\u0000cd",
+   "ref_tokens": [
+    "[CLS]",
+    "abc",
+    "##d",
+    "[SEP]"
+   ],
+   "native_tokens": [
+    "[CLS]",
+    "ab",
+    "[SEP]"
+   ],
+   "ref_zero_token_words": [],
+   "native_zero_token_words": [],
+   "first_scored_token_changes": true
+  },
+  {
+   "id": "qa-zero-008",
+   "cat": "zero",
+   "kind": "ids differ",
+   "text": "قبل ؐ بعد",
+   "ref_tokens": [
+    "[CLS]",
+    "قبل",
+    "بعد",
+    "[SEP]"
+   ],
+   "native_tokens": [
+    "[CLS]",
+    "قبل",
+    "[UNK]",
+    "بعد",
+    "[SEP]"
+   ],
+   "ref_zero_token_words": [
+    1
+   ],
+   "native_zero_token_words": [],
+   "first_scored_token_changes": true
+  },
+  {
+   "id": "qa-zero-009",
+   "cat": "zero",
+   "kind": "ids differ",
+   "text": "قبل ️ بعد",
+   "ref_tokens": [
+    "[CLS]",
+    "قبل",
+    "بعد",
+    "[SEP]"
+   ],
+   "native_tokens": [
+    "[CLS]",
+    "قبل",
+    "[UNK]",
+    "بعد",
+    "[SEP]"
+   ],
+   "ref_zero_token_words": [
+    1
+   ],
+   "native_zero_token_words": [],
+   "first_scored_token_changes": true
+  }
+ ]
+}

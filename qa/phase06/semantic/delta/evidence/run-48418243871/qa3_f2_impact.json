@@ -1,0 +1,122 @@
+{
+ "strict_top1_changes": 17,
+ "top1_fp32_gap_max": 0.01254,
+ "top1_fp32_gap_median": 0.0033,
+ "highlight_cases_changed": 16,
+ "swap_pairs": 17,
+ "swap_fp32_gap_max": 0.01915,
+ "swap_fp32_gap_median": 0.00451,
+ "swaps_within_0.02": 17,
+ "unpaired_flips (threshold/count changes)": 1,
+ "top1": [
+  {
+   "id": "fa001",
+   "fp32_gap": 0.00839,
+   "fp32_top": 0.8999,
+   "int8_top_in_fp32": 0.8915
+  },
+  {
+   "id": "fa012",
+   "fp32_gap": 0.00286,
+   "fp32_top": 0.8879,
+   "int8_top_in_fp32": 0.885
+  },
+  {
+   "id": "fa097",
+   "fp32_gap": 0.01254,
+   "fp32_top": 0.8437,
+   "int8_top_in_fp32": 0.8312
+  },
+  {
+   "id": "j4-zwnj-04",
+   "fp32_gap": 2e-05,
+   "fp32_top": 0.8331,
+   "int8_top_in_fp32": 0.8331
+  },
+  {
+   "id": "j4-arvar-03",
+   "fp32_gap": 0.00183,
+   "fp32_top": 0.8821,
+   "int8_top_in_fp32": 0.8802
+  },
+  {
+   "id": "qa-norm-003",
+   "fp32_gap": 0.00074,
+   "fp32_top": 0.9425,
+   "int8_top_in_fp32": 0.9418
+  },
+  {
+   "id": "qa-norm-021",
+   "fp32_gap": 0.00547,
+   "fp32_top": 0.9479,
+   "int8_top_in_fp32": 0.9424
+  },
+  {
+   "id": "qa-win-006",
+   "fp32_gap": 0.0033,
+   "fp32_top": 0.8724,
+   "int8_top_in_fp32": 0.8691
+  },
+  {
+   "id": "qa-win-007",
+   "fp32_gap": 0.00215,
+   "fp32_top": 0.8713,
+   "int8_top_in_fp32": 0.8691
+  },
+  {
+   "id": "qa-win-008",
+   "fp32_gap": 0.00215,
+   "fp32_top": 0.8713,
+   "int8_top_in_fp32": 0.8691
+  },
+  {
+   "id": "qa-win-009",
+   "fp32_gap": 0.00215,
+   "fp32_top": 0.8713,
+   "int8_top_in_fp32": 0.8691
+  },
+  {
+   "id": "qa-win-010",
+   "fp32_gap": 0.00574,
+   "fp32_top": 0.8748,
+   "int8_top_in_fp32": 0.8691
+  },
+  {
+   "id": "qa-win-013",
+   "fp32_gap": 0.0041,
+   "fp32_top": 0.8732,
+   "int8_top_in_fp32": 0.8691
+  },
+  {
+   "id": "qa-win-014",
+   "fp32_gap": 0.00108,
+   "fp32_top": 0.8732,
+   "int8_top_in_fp32": 0.8721
+  },
+  {
+   "id": "qa-win-015",
+   "fp32_gap": 0.0041,
+   "fp32_top": 0.8732,
+   "int8_top_in_fp32": 0.8691
+  },
+  {
+   "id": "qa-win-016",
+   "fp32_gap": 0.00989,
+   "fp32_top": 0.879,
+   "int8_top_in_fp32": 0.8691
+  },
+  {
+   "id": "qa-win-018",
+   "fp32_gap": 0.00609,
+   "fp32_top": 0.8962,
+   "int8_top_in_fp32": 0.8901
+  }
+ ],
+ "unpaired": [
+  {
+   "id": "qa-win-021",
+   "word": 199,
+   "fp32_emphasis": 0.623313069343567
+  }
+ ]
+}

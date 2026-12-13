@@ -1,0 +1,171 @@
+{
+	"suite":	"qa_sem_host suite (fake provider, test pins)",
+	"pass":	38,
+	"fail":	3,
+	"info":	0,
+	"checks":	[{
+			"id":	"A1",
+			"result":	"PASS",
+			"detail":	"projection copies ids/text bytes (ZWNJ, emoji)/segment/timing; caller mutation after creation has no effect"
+		}, {
+			"id":	"A2",
+			"result":	"PASS",
+			"detail":	"10 words incl. repeat, zero-token ZWNJ word, timestamps near 2^53: count, order and ids 1:1 in 3 analyses; input unchanged"
+		}, {
+			"id":	"A3",
+			"result":	"PASS",
+			"detail":	"result retains its bound input: word ids/timestamps valid after the caller's release"
+		}, {
+			"id":	"A4",
+			"result":	"PASS",
+			"detail":	"projection digest changes with text (+1 trailing space), end_us (+1 us), segment, direction; equal for host revision/transcript digest changes"
+		}, {
+			"id":	"A5",
+			"result":	"FAIL",
+			"detail":	"2-word projection vs 1-word projection whose text embeds LF/TAB: digests 27d225180246d3942fb37ac0e90f86acb218d8a9929702603cafc7d12a8986ab / 27d225180246d3942fb37ac0e90f86acb218d8a9929702603cafc7d12a8986ab"
+		}, {
+			"id":	"A6",
+			"result":	"FAIL",
+			"detail":	"text \"ab\\u0000cd\" accepted and projected as \"ab\" (2 bytes) — not byte-identical to the transcript"
+		}, {
+			"id":	"B1",
+			"result":	"PASS",
+			"detail":	"result carries generation 977, transcript id, host digest, host revision and projection digest verbatim"
+		}, {
+			"id":	"B2",
+			"result":	"PASS",
+			"detail":	"no host digest/revision -> null, never fabricated"
+		}, {
+			"id":	"B3",
+			"result":	"PASS",
+			"detail":	"malformed host digest (uppercase, short, non-hex) and over-long host revision rejected E_ARG"
+		}, {
+			"id":	"C1",
+			"result":	"PASS",
+			"detail":	"older generation completing after a newer one is refused E_STALE; current stays the newer result"
+		}, {
+			"id":	"C2",
+			"result":	"PASS",
+			"detail":	"newest generation bound to another projection (expected digest mismatch) refused E_STALE"
+		}, {
+			"id":	"C3",
+			"result":	"PASS",
+			"detail":	"matching generation + digest accepted, replaces previous (released by the slot)"
+		}, {
+			"id":	"C4",
+			"result":	"PASS",
+			"detail":	"12 concurrent analyses, completion order shuffled: accepted 1, stale 11, current generation 15 (newest 15)"
+		}, {
+			"id":	"D1",
+			"result":	"PASS",
+			"detail":	"Rules: 201 analyses identical digest b13edd77899f9192; with a model loaded, RULES output identical and takes no model lease"
+		}, {
+			"id":	"E1",
+			"result":	"PASS",
+			"detail":	"MODEL without a model -> E_UNAVAILABLE (no result)"
+		}, {
+			"id":	"E2",
+			"result":	"PASS",
+			"detail":	"AUTO without a model -> rules, fallback_reason \"model not loaded\", no model identity"
+		}, {
+			"id":	"E3",
+			"result":	"PASS",
+			"detail":	"AUTO with model -> provider shenavasanj, runtime \"bbss-fake 1.0 (test fixture, no inference)\", variant int8, no fallback reason"
+		}, {
+			"id":	"E4",
+			"result":	"PASS",
+			"detail":	"AUTO with failing inference -> rules labelled rules, reason \"model failed (E_INFERENCE): inference failed: fake inference failure\", no model identity, no lease"
+		}, {
+			"id":	"E5",
+			"result":	"PASS",
+			"detail":	"MODEL with failing inference -> E_INFERENCE, no partial result"
+		}, {
+			"id":	"E6",
+			"result":	"PASS",
+			"detail":	"no lease/active work left behind by failed analyses"
+		}, {
+			"id":	"E7",
+			"result":	"PASS",
+			"detail":	"8 load failures (ABI, open, missing descriptor, flipped/truncated ONNX, identity, unsafe name, missing plugin) reported with the right class; AUTO stays rules"
+		}, {
+			"id":	"F1",
+			"result":	"PASS",
+			"detail":	"overrides survive re-analysis and RULES->MODEL->AUTO provider changes; sources 'override'; orphan kept and counted (1)"
+		}, {
+			"id":	"F2",
+			"result":	"PASS",
+			"detail":	"invalid overrides rejected E_ARG: emphasis 1.5, NaN, highlight 2, approved without decision, null id, duplicate id, negative count"
+		}, {
+			"id":	"F3",
+			"result":	"FAIL",
+			"detail":	"zero-token word with emphasis override 0.95: importance unavailable, emphasis 0.95 (override), highlight 1 (source unavailable)"
+		}, {
+			"id":	"G1",
+			"result":	"PASS",
+			"detail":	"19/19 malformed word encodings refused with E_SCHEMA/E_ARG"
+		}, {
+			"id":	"G2",
+			"result":	"PASS",
+			"detail":	"11/11 malformed documents (empty, truncated, array, null, wrong schema, BOM, uppercase/nil UUID, language FA, direction, words object) refused"
+		}, {
+			"id":	"G3",
+			"result":	"PASS",
+			"detail":	"200000-deep nesting refused without crash; 20000-word transcript (2146 KiB) projected"
+		}, {
+			"id":	"G4",
+			"result":	"PASS",
+			"detail":	"NULL context/input/out, unknown provider, out-of-range options refused E_ARG; NULL-safe accessors/release; no admission leak"
+		}, {
+			"id":	"G5",
+			"result":	"PASS",
+			"detail":	"vocabulary without [UNK]/[CLS]/[SEP] refused E_CORRUPT"
+		}, {
+			"id":	"H1",
+			"result":	"PASS",
+			"detail":	"RULES: results identical for ASR confidence 0.123457 vs 0.987654/null; no ASR value echoed; projection excludes ASR confidence; flag present"
+		}, {
+			"id":	"H2",
+			"result":	"PASS",
+			"detail":	"MODEL (fake): results identical for ASR confidence 0.123457 vs 0.987654/null; no ASR value echoed; projection excludes ASR confidence; flag present"
+		}, {
+			"id":	"L1",
+			"result":	"PASS",
+			"detail":	"cancel 5/40/120/400 ms after admission of a 400-word model analysis: E_CANCELLED, no partial result, worst latency 15.8 ms, no active work or lease left"
+		}, {
+			"id":	"L2",
+			"result":	"PASS",
+			"detail":	"10 simultaneous requests, limit 3: admitted 3, E_BUSY 7, max observed active 3, leases 3"
+		}, {
+			"id":	"L3",
+			"result":	"PASS",
+			"detail":	"unload_check/unload_if_idle/destroy refused while model results are owned; OK only after the last release"
+		}, {
+			"id":	"L4",
+			"result":	"PASS",
+			"detail":	"slot-owned model result holds the lease (unload BUSY); replacing it with a newer Rules result releases the lease"
+		}, {
+			"id":	"L5",
+			"result":	"PASS",
+			"detail":	"cancel_and_unload during analysis: OK in 9.9 ms, job E_CANCELLED, model unloaded"
+		}, {
+			"id":	"L6",
+			"result":	"PASS",
+			"detail":	"cancel_and_unload with an owned result: E_TIMEOUT after 156 ms, model stays loaded, result still readable"
+		}, {
+			"id":	"L7",
+			"result":	"PASS",
+			"detail":	"after release cancel_and_unload succeeds"
+		}, {
+			"id":	"L8",
+			"result":	"PASS",
+			"detail":	"second load E_BUSY; UI thread: load E_THREAD, rules OK, auto E_THREAD"
+		}, {
+			"id":	"L9",
+			"result":	"PASS",
+			"detail":	"300 analyses (4 threads, half cancelled at varying points): completed 79, cancelled 150, busy 71; active 0, leases 0, unload OK"
+		}, {
+			"id":	"L10",
+			"result":	"PASS",
+			"detail":	"context destroyed cleanly after the lifecycle suite"
+		}]
+}

@@ -1,0 +1,7 @@
+cycle 1: load=OK analyze=OK refuse=E_BUSY unload=OK destroy=OK ws 9.2 MB private 3.2 MB (loaded 197.3 MB)
+cycle 2: load=OK analyze=OK refuse=E_BUSY unload=OK destroy=OK ws 10.0 MB private 5.0 MB (loaded 201.3 MB)
+cycle 3: load=OK analyze=OK refuse=E_BUSY unload=OK destroy=OK ws 10.1 MB private 4.1 MB (loaded 206.4 MB)
+cycle 4: load=OK analyze=OK refuse=E_BUSY unload=OK destroy=OK ws 10.4 MB private 4.4 MB (loaded 210.1 MB)
+cycle 5: load=OK analyze=OK refuse=E_BUSY unload=OK destroy=OK ws 10.2 MB private 4.5 MB (loaded 215.5 MB)
+cycle 6: load=OK analyze=OK refuse=E_BUSY unload=OK destroy=OK ws 10.4 MB private 4.4 MB (loaded 214.9 MB)
+cycles: 0 of 6 failed

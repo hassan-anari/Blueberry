@@ -1,0 +1,1 @@
+LOCAL re-verification of the downloaded artifact 16339929749 (sha256:a9ad564ce769605abf61c934709c4eb82dd347d80698092019f712ed3d0bc1cc): SHA256SUMS.txt entries verified 58, mismatched 0; every evidence file except the list itself is listed; evidence step exit 0 (F14 closed in the QA delta workflow).

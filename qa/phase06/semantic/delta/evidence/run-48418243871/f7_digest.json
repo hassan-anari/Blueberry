@@ -1,0 +1,13 @@
+{
+ "projections": 6843,
+ "compared": 6843,
+ "refused_by_component": [],
+ "n_refused": 0,
+ "encoding_mismatches": [],
+ "n_encoding_mismatches": 0,
+ "collisions": [],
+ "n_collisions": 0,
+ "distinct_digests": 6824,
+ "distinct_projections": 6824,
+ "result": "PASS"
+}

@@ -1,0 +1,29 @@
+PASS DF5-1 — word naming an unknown segment refused: E_SCHEMA (words[0].segment_id s000002 does not name a transcript segment)
+PASS DF5-2 — segments member missing refused: required member segments missing
+PASS DF5-3 — duplicate segment id refused: duplicate segment id s000001
+PASS DF5-4 — segment id outside the s###### pattern refused: segments[0].id invalid
+PASS DF5-5 — segments as object refused: segments missing
+PASS DF5-6 — segment confidence outside 0..1 refused: segments[0].confidence invalid
+PASS DF5-7 — valid two-segment transcript accepted; ids, segment ids and timing preserved (accepted)
+PASS DF5-8 — each of the 9 required header members removed -> refused E_SCHEMA (9/9); complete header accepted
+PASS DF6-1 — \u0000 at word start/middle/end refused E_SCHEMA with an explicit U+0000 message (never truncated)
+PASS DF6-2 — \u0000 in segment text refused: transcript contains U+0000, which the projection cannot carry without loss (refused)
+INFO DF6-3 — \u0000 inside an unknown (ignored) member: transcript contains U+0000, which the projection cannot carry without loss (refused)
+PASS DF6-4 — escaped backslash + literal 'u0000' accepted and preserved byte-exact (\u0000)
+PASS DF6-5 — escaped backslash followed by a real \u0000 refused: transcript contains U+0000, which the projection cannot carry without loss (refused)
+PASS DF6-6 — raw NUL byte inside the JSON buffer refused: transcript is not valid UTF-8
+PASS DF6-7 — \u0001 accepted and preserved byte-exact (3 bytes)
+PASS DF7-1 — original QA01 A5 collision pair now distinct: 2371f6156887cb25e5b95669e1207132afb0982c3c91a27f79cabdeb7c2589e7 / bbc5f3ff935469304e7a56c019b561921e2e1faffd137432d15fe61be2f7dec7
+PASS DF7-2 — text carrying a forged length prefix does not collide
+PASS DQ3-1 — Rules analysis with no model/runtime in the process: OK provider rules
+PASS DQ3-2 — Rules result binds the same projection; word ids 1:1 in order
+PASS DQ3-3 — Rules deterministic over 50 analyses, same generation (digest 2516a71fed21b0be)
+PASS DQ3-4 — AUTO without a model = rules (fallback "model not loaded")
+PASS DQ3-5 — Rules/AUTO: emphasis+highlight+approval, highlight+break overrides preserved and sourced 'override'; orphan kept and counted
+PASS DF8-0 — fake model loaded (test pins, engineering build): OK 
+PASS DF8-1 — QA01 F3 case: zero-token word + emphasis override 0.95 -> importance unavailable, emphasis override, automatic highlight 1 sourced override
+PASS DF8-2 — zero-token word without override: importance/emphasis/highlight all null and 'unavailable' (override removed -> automatic state restored)
+PASS DF8-3 — zero-token word + highlight override only -> highlight 1 (override), emphasis null (unavailable)
+PASS DF8-4 — zero-token word + emphasis override 0.10 -> automatic highlight 0 sourced override
+PASS DF8-5 — provenance invariants on 170 cases / 1530 results (Rules, MODEL fake, AUTO x none/emphasis/mixed overrides): 0 violations  (skipped 0 inputs the projection refuses)
+qa_delta_host suite: 27 PASS, 0 FAIL, 1 INFO

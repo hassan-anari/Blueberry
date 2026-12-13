@@ -1,0 +1,4 @@
+189cd1a588b9c7c18bb564a51638d0a5c65646d6d3aa4342a75e3eee89e3f6c2  shenavasanj_fp32.onnx
+ae0fce4fb1f818bac30efeaa7af2a2c3ecc1bd47947c69a8a7e71380a3694168  shenavasanj_int8.onnx
+PASS FP32 ONNX reproduced = frozen pin
+PASS INT8 ONNX reproduced = frozen pin

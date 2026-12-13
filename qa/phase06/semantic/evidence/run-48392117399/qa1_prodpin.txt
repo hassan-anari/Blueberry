@@ -1,0 +1,1 @@
+PASS PP1 — production-pin QA build refuses the fixture model: E_INCOMPATIBLE (int8 ONNX sha256 61ea2f7c6b7060e3d71965b68c5f24f6bb38993eb1e7e3e36f6bad5139594dab is not the pinned ae0fce4fb1f818bac30efeaa7af2a2c3ecc1bd47947c69a8a7e71380a3694168)

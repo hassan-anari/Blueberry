@@ -1,0 +1,37 @@
+{
+	"pass":	8,
+	"fail":	0,
+	"checks":	[{
+			"id":	"DQ5-1",
+			"result":	"PASS",
+			"detail":	"product library + bin\\qa_impostor.dll: load E_UNAVAILABLE, plugin code executed=no, plugin/runtime modules in process=0, AUTO=rules (fallback \"model not loaded\")"
+		}, {
+			"id":	"DQ5-1m",
+			"result":	"PASS",
+			"detail":	"MODEL request after the refused load: E_UNAVAILABLE (no partial result)"
+		}, {
+			"id":	"DQ5-2",
+			"result":	"PASS",
+			"detail":	"product library + art\\bin\\bbss_fake.dll: load E_UNAVAILABLE, plugin code executed=no, plugin/runtime modules in process=0, AUTO=rules (fallback \"model not loaded\")"
+		}, {
+			"id":	"DQ5-2m",
+			"result":	"PASS",
+			"detail":	"MODEL request after the refused load: E_UNAVAILABLE (no partial result)"
+		}, {
+			"id":	"DQ5-3",
+			"result":	"PASS",
+			"detail":	"product library + C:\\rt\\ort\\bbss_ort.dll: load E_UNAVAILABLE, plugin code executed=no, plugin/runtime modules in process=0, AUTO=rules (fallback \"model not loaded\")"
+		}, {
+			"id":	"DQ5-3m",
+			"result":	"PASS",
+			"detail":	"MODEL request after the refused load: E_UNAVAILABLE (no partial result)"
+		}, {
+			"id":	"DQ5-4",
+			"result":	"PASS",
+			"detail":	"product library + bin\\qa_fail.dll: load E_UNAVAILABLE, plugin code executed=no, plugin/runtime modules in process=0, AUTO=rules (fallback \"model not loaded\")"
+		}, {
+			"id":	"DQ5-4m",
+			"result":	"PASS",
+			"detail":	"MODEL request after the refused load: E_UNAVAILABLE (no partial result)"
+		}]
+}

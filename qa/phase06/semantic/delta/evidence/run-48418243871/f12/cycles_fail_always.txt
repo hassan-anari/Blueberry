@@ -1,0 +1,5 @@
+cycle 1: load=OK analyze=E_INFERENCE refuse=NOT_RUN unload=OK destroy=OK ws 4.1 MB private 0.9 MB (loaded 6.2 MB)  <-- FAILED
+cycle 2: load=OK analyze=E_INFERENCE refuse=NOT_RUN unload=OK destroy=OK ws 4.2 MB private 1.1 MB (loaded 6.7 MB)  <-- FAILED
+cycle 3: load=OK analyze=E_INFERENCE refuse=NOT_RUN unload=OK destroy=OK ws 4.3 MB private 1.2 MB (loaded 6.7 MB)  <-- FAILED
+cycle 4: load=OK analyze=E_INFERENCE refuse=NOT_RUN unload=OK destroy=OK ws 4.3 MB private 1.7 MB (loaded 6.7 MB)  <-- FAILED
+cycles: 4 of 4 failed

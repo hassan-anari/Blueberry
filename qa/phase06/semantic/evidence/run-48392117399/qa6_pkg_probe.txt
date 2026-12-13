@@ -1,0 +1,13 @@
+PASS P01  open the real package manager (test-trust build) + bind storage — windows-x64
+PASS P02  semantic-model package refused before its signer is trusted — rc=-6 (BBF_E_UNTRUSTED) signer "test-j-semantic-model" is not in the trust store (production trust store is empty: fail-closed, PH02-DEC-009)
+PASS P03  test signing key (class model) accepted by the test-trust build — keys added=1
+PASS P04  offline import of the semantic-model data package (class model) -> active — bb.semantic.shenavasanj-int8@1.0.0 rc=0 C:\pmroot/packages\store\bb.semantic.shenavasanj-int8\1.0.0\payload
+PASS P05  bbf_pkg_verify (manifest signature + every file hash) — rc=0 verified
+PASS P06  re-import of the same version idempotent or refused, never a second copy — rc=0 (BBF_OK)
+model_dir=C:\pmroot/packages\store\bb.semantic.shenavasanj-int8\1.0.0\payload
+PASS P07  tampered archive refused, nothing activated — rc=-5 (BBF_E_VERIFY) bb.semantic.shenavasanj-int8@1.0.0: archive does not match the signed hash/size
+PASS P08  manifest altered after signing refused, nothing activated — rc=-4 (BBF_E_FORMAT) manifest: not a JSON object
+sem_pkg_probe install: 8 PASS, 0 FAIL
+PASS P09  remove the semantic-model package through the package manager — bb.semantic.shenavasanj-int8 rc=0 (BBF_OK)  impact=
+sem_pkg_probe remove: 1 PASS, 0 FAIL
+bbsem: model not loaded: model descriptor bbsem-model.json not found (E_MISSING); Rules remains available

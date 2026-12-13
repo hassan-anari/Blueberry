@@ -2769,6 +2769,7 @@
  "pkg.verifying": "Verifying package…",
  "pkg.rolling_back": "Switching to the previous version…",
  "pkg.op_refused": "Not changed:",
+ "pkg.remove_needed": "Other installed packages still need it.",
  "pkgi.title": "Add packages from a folder",
  "pkgi.body": "Choose a folder with Blueberry packages (or one package's .manifest.json). Blueberry checks each signature and installs dependencies first.",
  "pkgi.path": "Package folder or manifest",

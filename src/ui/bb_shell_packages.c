@@ -389,8 +389,10 @@ static void lifecycle_outcome(bb_shell *sh) {
         } else {
             /* actionable refusal: the registry's reason (dependents, pins, in use) rather than a bare code */
             const char *why = o->impact[0] ? o->impact : o->msg;
-            snprintf(line, sizeof line, "%.120s %.95s %.40s. %.80s %.380s", bb_t(sh, "pkg.op_refused"), o->a, o->b,
-                     bb_status_sentence_s(sh, o->p.result), why);
+            /* a refused removal names who still needs the package (the generic sentence for its status reads as if
+             * something were missing) */
+            const char *what = K[i] == OP_REMOVE && o->impact[0] ? bb_t(sh, "pkg.remove_needed") : bb_status_sentence_s(sh, o->p.result);
+            snprintf(line, sizeof line, "%.120s %.95s %.40s. %.120s %.380s", bb_t(sh, "pkg.op_refused"), o->a, o->b, what, why);
             bb_status_line(sh, "circle-alert", o->p.result == BBF_E_BUSY ? BB_ROLE_WARNING : BB_ROLE_ERROR, line);
         }
     }
@@ -453,6 +455,10 @@ static void pkg_rows(bb_shell *sh, const bb_pkg_service *svc) {
                                                                : !strcmp(r->state, "verification_pending") ? CUI_TONE_WARNING : CUI_TONE_NEUTRAL);
             if (r->active) cui_badge(ui, bb_t(sh, "pkg.badge_active"), .tone = CUI_TONE_INFO);
             if (r->loaded) cui_badge(ui, bb_t(sh, "pkg.badge_loaded"), .tone = CUI_TONE_WARNING);
+        }
+        /* PRV-R02-D01: the row's actions on their own wrapping line (beside the badges they overflowed a 1024 px window) */
+        cui_row(ui, .gap = 8, .wrap = true, .pad_y = 2) {
+            cui_box(ui, .width = CUI_PX(18), .height = CUI_PX(1)) {}   /* aligned under the text, past the icon */
             if (cui_button(ui, bb_t(sh, "pkg.pin"), .variant = CUI_BUTTON_OUTLINE, .size = CUI_SIZE_SM, .disabled = !can_pin,
                            .tooltip = bb_t(sh, svc->quarantined ? "pkg.pin_quarantined" : !svc->project_id ? "pkg.pin_no_workspace"
                                                     : !installed ? "pkg.pin_not_installed" : "pkg.pin_tip"))) {

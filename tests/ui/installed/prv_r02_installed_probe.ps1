@@ -268,10 +268,12 @@ try {
         if (-not $done) { $done = Find 'Imported and verified:' -Prefix -Sec 1 }
     } while (-not $done -and (Get-Date) -lt $until)
     Start-Sleep -Seconds 2; Dump 'cancelled'
-    $cn = if ($done) { $done.Current.Name } else { '' }
-    $nshown = CountRows $chain
+    $cn = ''; if ($done) { try { $cn = [string]$done.Current.Name } catch {} }
+    if (-not $cn) { $cn = [string](@((Names) | Where-Object { $_ -match 'Cancelled\. Imported before cancelling:|Imported and verified:' }) | Select-Object -First 1) -replace '^.*\t', '' }
+    $nshown = [int](CountRows $chain)
     $m = [regex]::Match($cn, 'cancelling:\s*(\d+)')
-    Case 'U13.import_cancelled' ($cn.StartsWith('Cancelled.') -and $m.Success -and [int]$m.Groups[1].Value -eq $nshown -and $nshown -lt 5) "status='$cn' rows_back=$nshown"
+    $ok13 = $cn.StartsWith('Cancelled.') -and $m.Success -and ([int]$m.Groups[1].Value -eq $nshown) -and ($nshown -lt 5)
+    Case 'U13.import_cancelled' $ok13 "status='$cn' rows_back=$nshown cancel_button_found=$([bool]$c)"
 
     # retry after cancel: plan again from the current registry, import the rest
     Press 'Check again' 30
@@ -288,7 +290,7 @@ try {
     Case 'U15.restart_persistent' (WaitRows $true $IDS 60) 'nine rows after restart'
     Dump 'restart'
 } catch {
-    Case 'U99.probe_error' $false ($_.Exception.Message -replace "`r?`n", ' ')
+    Case 'U99.probe_error' $false (('line {0}: {1} :: {2}' -f $_.InvocationInfo.ScriptLineNumber, $_.InvocationInfo.Line.Trim(), $_.Exception.Message) -replace "`r?`n", ' ')
     try { Dump 'error' } catch {}
 } finally {
     if ($script:proc -and -not $script:proc.HasExited) { $script:proc.CloseMainWindow() | Out-Null; if (-not $script:proc.WaitForExit(20000)) { $script:proc.Kill() } }

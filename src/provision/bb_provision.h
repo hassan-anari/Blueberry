@@ -109,6 +109,12 @@ int bb_prov_selection_bytes(const char *selection, int64_t *archive_bytes, int64
  * verifies the signature and every file again. Network use needs a grant the caller holds for the user's explicit action
  * (bbf_net_grant_acquire); nothing here runs at startup. Rate limiting (HTTP 403/429 with Retry-After or
  * X-RateLimit-Reset), offline and cancellation are reported as distinct statuses; a retry resumes partial archives. */
+/* The product's data roots for in-app jobs (packages store, temp for the download staging). The composition root sets
+ * them from the paths it opened (portable flag, --data-root); unset: the default per-user resolution. Copies. */
+void bb_prov_set_roots(const char *packages_root, const char *temp_root);
+/* fills the roots (set ones, else bbf_paths_resolve(NULL)); BBF_OK or the resolution error */
+int bb_prov_roots(char *packages_root, size_t pcap, char *temp_root, size_t tcap);
+
 #define BB_PROV_INDEX_SCHEMA "blueberry.package_index.v1"
 #define BB_PROV_INDEX_URL "https://github.com/hassan-anari/Blueberry/releases/download/bb-packages-index-v1/package-index.v1.json"
 #define BB_PROV_INDEX_MAX (1024u * 1024u)

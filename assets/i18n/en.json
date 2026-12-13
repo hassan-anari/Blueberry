@@ -2788,5 +2788,9 @@
  "prov.g.director_body": "Download %s, installed %s",
  "prov.job.download": "Download packages",
  "prov.job.install": "Install packages from a folder",
- "prov.job.verify": "Verify essential components"
+ "prov.job.verify": "Verify essential components",
+ "prov.first.title": "Set up essential media",
+ "prov.first.install": "Install essential media",
+ "prov.first.later": "Later",
+ "prov.first.unpublished": "Essential media is not available for download yet. Install it from a folder that holds the package files."
 }

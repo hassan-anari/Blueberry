@@ -9,6 +9,7 @@
  *   blueberry-setup recover   [--prefix DIR]      repair after an interruption: staging leftovers, damaged pending/current
  *   blueberry-setup status    [--prefix DIR]      JSON: activation record, installed versions (verified), registration
  *   blueberry-setup verify    [--source DIR]      verify a bundle only (manifest schema + SHA-256 + exact inventory)
+ *   (no arguments)                                 PRV-R03-D01: install + essential media (beside-setup "packages" folder, else public)
  *   PRV-R03: install ... [--essentials DIR | --download-essentials]; provision (--essentials DIR | --download-essentials)
  *            essential media (runtime.ffmpeg-min + module.media) through the INSTALLED product's own provisioning
  *   blueberry-setup --version
@@ -45,6 +46,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifdef _WIN32
+#include <io.h>
+#endif
 
 #ifndef BB_RELEASE_VERSION
 #define BB_RELEASE_VERSION "0.0.0"
@@ -1150,7 +1154,23 @@ int main(int argc, char **argv) {
     int i;
     memset(&o, 0, sizeof o);
     bbf_platform_init(NULL);
-    if (argc < 2) goto usage;
+    if (argc < 2) {
+        /* PRV-R03-D01: started without arguments (double-click in Explorer) = the ordinary install, which includes the
+         * Functional Core: essential media from a verified "packages" folder beside setup when present (packages the
+         * owner already acquired), otherwise from the public package index. A failure keeps the installed core and
+         * says how Blueberry offers the essentials again at first start (Overview / Packages). */
+        char pk[ST_PATH];
+        int rc;
+        pj(pk, sizeof pk, bbf_exe_dir(), "packages");
+        if (bbf_exists(pk)) o.essentials = pk; else o.download_essentials = 1;
+        rc = cmd_install(&o);
+        if (rc == ST_EXIT_PARTIAL)
+            say("Essential media can be installed later from Blueberry itself: Overview > Set up essential media, or Settings > Packages & resources > Essential media.");
+#ifdef _WIN32
+        if (_isatty(_fileno(stdin))) { say("Press Enter to close."); (void)getchar(); }
+#endif
+        return rc;
+    }
     cmd = argv[1];
     if (!strcmp(cmd, "--version")) {
         printf("blueberry-setup release=%s build=%s platform=%s channel=%s trust=%s signed=no\n", BB_RELEASE_VERSION, BB_BUILD_ID, bbf_platform_tag(), BB_DIST_CHANNEL, BB_TRUST_MODE);

@@ -14,6 +14,9 @@
 #endif
 #include "bb_provision.h"
 #include "bbf/bbf_net.h"
+#include "bbf/bbf_update.h"
+#include "bbf/bbf_activation.h"
+#include "bbf_update_internal.h"
 #include <stdarg.h>
 #include <stdlib.h>
 #include <string.h>
@@ -240,10 +243,58 @@ static int cmd_fetch(const char *dir, const char *url, const char *cs) {
     return 0;
 }
 
+/* ---- D01 C: public package releases and the index can never be taken for an application update. The release list is
+ * the shape GitHub returns for the real public tags (public-pkg/<id>/v<ver>, bb-packages-index-v1), deliberately NOT
+ * marked prerelease and carrying an asset named like an update manifest; a v9.9.9 release without a manifest is the
+ * positive control showing the list was read and a real update tag WOULD be considered. */
+static int cmd_updater(void) {
+    char root[700], repo[800], app[900], tmp[900], p[1000], d[1000];
+    fx_transport ft; bbf_update_config c; bbf_update *u; bbf_pkgmgr *pm; bbf_error e; int found = 0, rc; uint64_t g = 0;
+    const char *plat = bbf_platform_tag();
+    char rel[4096];
+    fx_root(root, sizeof root, "prov-upd");
+    memset(&e, 0, sizeof e);
+    pm = fx_open(root, &e);
+    snprintf(repo, sizeof repo, "%s/repo", root); bbf_mkdirs(repo);
+    snprintf(app, sizeof app, "%s/app", root); snprintf(tmp, sizeof tmp, "%s/tmp", root); bbf_mkdirs(tmp);
+    snprintf(d, sizeof d, "%s/versions/1.0.0", app); bbf_mkdirs(d);
+    snprintf(p, sizeof p, "%s/%s", d, BBF_ACTIVATION_ENTRY); fx_write_str(p, "MZ core");
+    snprintf(rel, sizeof rel,
+             "[{\"tag_name\":\"public-pkg/module.media/v1.1.1\",\"draft\":false,\"prerelease\":false,\"assets\":[{\"name\":\"blueberry-update-%s.json\",\"browser_download_url\":\"" FX_URL "/x.json\"}]},"
+             "{\"tag_name\":\"bb-packages-index-v1\",\"draft\":false,\"prerelease\":false,\"assets\":[{\"name\":\"package-index.v1.json\",\"browser_download_url\":\"" FX_URL "/i.json\"}]},"
+             "{\"tag_name\":\"public-pkg/bb.director/v0.8.2\",\"draft\":false,\"prerelease\":true,\"assets\":[]}]", plat);
+    snprintf(p, sizeof p, "%s/releases.json", repo); fx_write_str(p, rel);
+    fx_transport_init(&ft, repo);
+    BBF_STRUCT_INIT_HEADER(c, bbf_update_config, 1);
+    c.app_root = app; c.temp_root = tmp; c.current_version = "1.0.0"; c.platform = plat; c.core_api = 1; c.releases_url = FX_URL "/releases.json";
+    u = bbf_update_open(&c, NULL, pm, &e);
+    if (!u) { t_case("U0.open", 0, "%s", e.message); return 1; }
+    bbf_update__set_transport(u, &ft.t);
+    bbf_net_grant_acquire("test: check for updates", &g);
+    rc = bbf_update_check(u, 1, &found, &e);
+    t_case("U1.package_releases_never_an_update", rc == BBF_OK && !found && ft.requests == 1, "%s found=%d requests=%d %s", bbf_status_name(rc), found, ft.requests, e.message);
+    bbf_update_close(u);
+    /* positive control: the same list plus a real update tag without a manifest -> considered (NOT_FOUND manifest) */
+    rel[strlen(rel) - 1] = 0;
+    strcat(rel, ",{\"tag_name\":\"v9.9.9\",\"draft\":false,\"prerelease\":false,\"assets\":[]}]");
+    fx_write_str(p, rel);
+    {   char r2[700]; snprintf(r2, sizeof r2, "%s/tmp2", root); bbf_mkdirs(r2); c.temp_root = r2; }
+    memset(&e, 0, sizeof e);
+    u = bbf_update_open(&c, NULL, pm, &e);
+    bbf_update__set_transport(u, &ft.t);
+    rc = bbf_update_check(u, 1, &found, &e);
+    t_case("U2.positive_control_update_tag_considered", rc == BBF_E_NOT_FOUND && !found && strstr(e.message, "9.9.9"), "%s %s", bbf_status_name(rc), e.message);
+    bbf_update_close(u);
+    bbf_net_grant_release(g);
+    bbf_pkg_close(pm);
+    return 0;
+}
+
 int main(int argc, char **argv) {
     int r = 2;
     bbf_platform_init(NULL);
     if (argc == 1 || (argc == 2 && !strcmp(argv[1], "local"))) r = cmd_local();
+    else if (argc == 2 && !strcmp(argv[1], "updater")) r = cmd_updater();
     else if (argc == 3 && !strcmp(argv[1], "publish")) r = cmd_publish(argv[2]);
     else if (argc == 5 && !strcmp(argv[1], "fetch")) r = cmd_fetch(argv[2], argv[3], argv[4]);
     else { fprintf(stderr, "usage: test_prov [local] | publish DIR | fetch DIR INDEX_URL ok|tampered|unpublished|offline|cancel\n"); return 2; }

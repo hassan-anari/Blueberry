@@ -116,7 +116,7 @@ static void reap(bb_shell *sh) {
 
 static int start(bb_shell *sh, int kind, const char *selection, const char *source) {
     const bb_pkg_service *ps = bb_services_pkg();
-    bbf_paths paths;
+    char tmp[1024];
     bbf_error e;
     if (P.j || !ps || !ps->pm || !sh->st->svc.jobs || sh->st->jobs_status != BBF_OK) return BBF_E_BUSY;
     if (!(P.a = (prov_job *)calloc(1, sizeof *P.a))) return BBF_E_INTERNAL;
@@ -125,11 +125,8 @@ static int start(bb_shell *sh, int kind, const char *selection, const char *sour
     snprintf(P.a->selection, sizeof P.a->selection, "%s", selection);
     snprintf(P.a->source, sizeof P.a->source, "%s", source ? source : "");
     /* the product's data root (the same resolution the composition root uses: portable flag or %LOCALAPPDATA%) */
-    memset(&e, 0, sizeof e);
-    if (bbf_paths_resolve(&paths, NULL, &e) == BBF_OK) {
-        snprintf(P.a->packages_root, sizeof P.a->packages_root, "%s", bbf_root(&paths, BBF_ROOT_PACKAGES));
-        bbf_path_join(P.a->staging, sizeof P.a->staging, bbf_root(&paths, BBF_ROOT_TEMP), "provision-download");
-    }
+    if (bb_prov_roots(P.a->packages_root, sizeof P.a->packages_root, tmp, sizeof tmp) == BBF_OK)
+        bbf_path_join(P.a->staging, sizeof P.a->staging, tmp, "provision-download");
     if (kind == PJ_DOWNLOAD && !P.a->staging[0]) { free(P.a); P.a = NULL; P.last_rc = BBF_E_UNAVAILABLE; snprintf(P.last_msg, sizeof P.last_msg, "no download folder in this run"); return BBF_E_UNAVAILABLE; }
     memset(&e, 0, sizeof e);
     P.j = bbf_job_submit((bbf_jobs *)sh->st->svc.jobs, "packages", bb_t(sh, kind == PJ_VERIFY ? "prov.job.verify" : kind == PJ_DOWNLOAD ? "prov.job.download" : "prov.job.install"),
@@ -248,7 +245,7 @@ void bb_prov_card(bb_shell *sh) {
     }
     if (P.show_folder && !busy) {
         cui_input(sh->ui, "prov-folder", P.folder, sizeof P.folder, .label = bb_t(sh, "prov.folder"), .placeholder = "D:\\blueberry-packages", .width = CUI_FILL);
-        bb_a11y(sh, 0, CUI_A11Y_EDIT, bb_t(sh, "prov.folder"), P.folder, CUI_A11Y_FOCUSABLE);
+        bb_a11y(sh, 0, CUI_A11Y_EDIT, bb_t(sh, "prov.folder"), P.folder, 0);
         cui_row(sh->ui, .gap = 8, .wrap = true) {
 #if defined(BB_UI_WIN32) && defined(_WIN32)
             if (cui_button(sh->ui, bb_t(sh, "prov.browse"), .variant = CUI_BUTTON_OUTLINE, .size = CUI_SIZE_SM)) pick_folder(P.folder, sizeof P.folder);
@@ -287,6 +284,57 @@ void bb_prov_card(bb_shell *sh) {
     }
     bbf_free(st);
     bb_panel_end(sh);
+}
+
+/* PRV-R03-D01 first use: the Overview offers essential media once, until it is installed or the user chooses Later.
+ * The same job and the same messages as the Packages card; "Install from a folder" opens that card with the folder
+ * field shown (packages the owner already acquired). Never starts anything by itself. */
+static bool g_later;
+void bb_prov_first_use(bb_shell *sh) {
+    const bb_pkg_service *ps = bb_services_pkg();
+    int st, busy;
+    reap(sh);
+    busy = P.j != NULL;
+    if (!ps || !ps->pm || g_later) return;
+    st = bb_prov_essentials_ready((bbf_pkgmgr *)ps->pm);
+    if (st == 1 && !busy && P.last_rc == 0) return;          /* ready: nothing to offer */
+    if (st == BBF_E_BUSY && !busy) return;                     /* unknown right now: never a wrong prompt */
+    if (st == 1 && P.last_kind && P.last_rc == BBF_OK) {       /* just finished here: say so once */
+        bb_status_line(sh, "circle-check", BB_ROLE_SUCCESS, bb_t(sh, "prov.installed_ok"));
+        return;
+    }
+    cui_column(sh->ui, .id = "prov-first-use", .width = CUI_FILL, .pad = 16, .radius = 12, .border = 1, .border_color = bb_c(sh, BB_ROLE_BORDER), .gap = 8) {
+        char line[400], b1[32], b2[32]; int64_t ab = 0, ub = 0; const char *args[2];
+        cui_row(sh->ui, .gap = 10, .align = CUI_ALIGN_CENTER, .width = CUI_FILL) {
+            bb_icon(sh, "film", 18, bb_c(sh, BB_ROLE_ACCENT));
+            cui_text(sh->ui, bb_t(sh, "prov.first.title"), .font = sh->f_semibold, .size = 15.0f, .color = bb_c(sh, BB_ROLE_TEXT), .width = CUI_FILL);
+        }
+        bb_prov_selection_bytes("essential", &ab, &ub, NULL);
+        args[0] = mbs(b1, sizeof b1, ab); args[1] = mbs(b2, sizeof b2, ub);
+        fill(line, sizeof line, bb_t(sh, "prov.essential_body"), args, 2);
+        small(sh, line);
+        if (busy) {
+            char pct[64];
+            snprintf(pct, sizeof pct, "%s %.0f%%", bb_t(sh, P.a->stage == 1 ? "prov.stage.download" : P.a->stage == 2 ? "prov.stage.import" : "prov.stage.plan"), P.a->frac * 100.0);
+            bb_thinking(sh, pct);
+            cui_request_wakeup(sh->ui, 0.25f);
+        } else if (P.last_rc && P.last_rc != BBF_OK && P.last_rc != BBF_CANCELLED) {
+            small(sh, bb_t(sh, P.last_rc == BBF_E_NOT_FOUND ? "prov.first.unpublished" : "prov.err.failed"));
+        }
+        cui_row(sh->ui, .gap = 8, .wrap = true) {
+            if (!busy && cui_button(sh->ui, bb_t(sh, "prov.first.install"), .variant = CUI_BUTTON_PRIMARY, .icon = CUI_ICON_DOWNLOAD))
+                start(sh, PJ_DOWNLOAD, "essential", NULL);
+            if (!busy && cui_button(sh->ui, bb_t(sh, "prov.from_folder"), .variant = CUI_BUTTON_OUTLINE, .icon = CUI_ICON_FOLDER)) {
+                bbf_error e;
+                P.show_folder = true;
+                memset(&e, 0, sizeof e);
+                bb_router_navigate_id(&sh->st->router, "SET-02", NULL, 0, &e);
+            }
+            if (busy && cui_button(sh->ui, bb_t(sh, "common.cancel"), .variant = CUI_BUTTON_GHOST)) bbf_job_cancel(P.j);
+            if (!busy && cui_button(sh->ui, bb_t(sh, "prov.first.later"), .variant = CUI_BUTTON_GHOST)) g_later = true;
+        }
+    }
+    bb_a11y(sh, cui_make_id(sh->ui, "prov-first-use"), CUI_A11Y_GROUP, bb_t(sh, "prov.first.title"), busy ? "installing" : "not installed", 0);
 }
 
 int bb_prov_ui_quiesce(int timeout_ms) {

@@ -31,6 +31,9 @@
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
+#ifdef BB_HAVE_PROVISION
+#include "bb_provision.h"   /* PRV-R03: in-app provisioning jobs use the roots this composition opened */
+#endif
 
 #define APP_DRAIN_MS 15000      /* bounded wait for jobs to observe cancellation (shutdown, restore) */
 #define APP_QUIESCE_MS 10000
@@ -408,6 +411,9 @@ bbf_app *bbf_app_init(const bbf_app_config *cfg, bbf_error *err) {
     bbf_net_authorize(0, "startup: network denied by default");
     if (a->status[BBF_SVC_PLATFORM] == BBF_OK && !a->probe)
         a->have_paths = bbf_paths_init(&a->paths, cfg->data_root, &e) == BBF_OK;
+#ifdef BB_HAVE_PROVISION
+    if (a->have_paths) bb_prov_set_roots(bbf_root(&a->paths, BBF_ROOT_PACKAGES), bbf_root(&a->paths, BBF_ROOT_TEMP));
+#endif
     {
         bbf_log_config lc;
         BBF_STRUCT_INIT_HEADER(lc, bbf_log_config, 1);

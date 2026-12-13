@@ -787,3 +787,25 @@ done:
     if (err && cap) err[0] = 0;
     return BBF_OK;
 }
+
+/* ------------------------------------------------------------------ data roots for in-app jobs */
+static char g_pkg_root[1024], g_tmp_root[1024];
+void bb_prov_set_roots(const char *packages_root, const char *temp_root) {
+    snprintf(g_pkg_root, sizeof g_pkg_root, "%s", packages_root ? packages_root : "");
+    snprintf(g_tmp_root, sizeof g_tmp_root, "%s", temp_root ? temp_root : "");
+}
+int bb_prov_roots(char *packages_root, size_t pcap, char *temp_root, size_t tcap) {
+    bbf_paths p;
+    bbf_error e;
+    int rc;
+    if (g_pkg_root[0] && g_tmp_root[0]) {
+        snprintf(packages_root, pcap, "%s", g_pkg_root);
+        snprintf(temp_root, tcap, "%s", g_tmp_root);
+        return BBF_OK;
+    }
+    memset(&e, 0, sizeof e);
+    if ((rc = bbf_paths_resolve(&p, NULL, &e)) != BBF_OK) return rc;
+    snprintf(packages_root, pcap, "%s", bbf_root(&p, BBF_ROOT_PACKAGES));
+    snprintf(temp_root, tcap, "%s", bbf_root(&p, BBF_ROOT_TEMP));
+    return BBF_OK;
+}

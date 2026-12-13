@@ -2788,5 +2788,9 @@
  "prov.g.director_body": "دانلود %s، پس از نصب %s",
  "prov.job.download": "دانلود بسته‌ها",
  "prov.job.install": "نصب بسته‌ها از پوشه",
- "prov.job.verify": "بررسی صحت اجزای ضروری"
+ "prov.job.verify": "بررسی صحت اجزای ضروری",
+ "prov.first.title": "راه‌اندازی رسانهٔ ضروری",
+ "prov.first.install": "نصب رسانهٔ ضروری",
+ "prov.first.later": "بعداً",
+ "prov.first.unpublished": "رسانهٔ ضروری هنوز برای دانلود در دسترس نیست. آن را از پوشه‌ای که فایل‌های بسته را دارد نصب کنید."
 }

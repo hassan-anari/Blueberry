@@ -63,7 +63,7 @@ no new admission estimates.
 ### No new eager initialization
 
 The diff adds code only to the session teardown (`drop_session_state`), the hidden-page branch of `bb_ds_frame_end`,
-context attach / forget. Nothing runs at startup, workspace restore or before the Studio page is shown; the engine is
+context attach / forget, and the settle of the engineering-only `BB_UI_IDLE_PROBE` (`src/ui/bb_shell.c`, Studio builds). Nothing runs at startup, workspace restore or before the Studio page is shown; the engine is
 still resolved only by the page (`engine_resolve` from `bb_ds_poll` with a UI context). R08-07: idle outside the Studio,
 `bb.director` not loaded. Startup idle probe (`BB_UI_IDLE_PROBE`, shipped shell, real window) run on base and candidate.
 
@@ -92,7 +92,36 @@ Local pre-verification (Linux aarch64, Debug, fault injection, sandbox):
 (Headless CPU ms are dominated by the forced software rasterisation of every test frame and are not an idle figure; the
 idle figure is "renders 0, wakes 0" here and "frames per 3 s" in the real window probe.)
 
-Windows CI results: see the Draft PR (run ids, SHAs and BEFORE / AFTER `RES` tables posted there).
+### Windows CI (targeted) — executable candidate `35cf3071541c427fc33a2228a30a8b00b3fe844e`
+
+Run [49129748348](https://github.com/hassan-anari/Blueberry/actions/runs/49129748348) (`prv-r08-director-resources`, both
+jobs success). Runner: windows-2025, Intel Xeon Platinum 8370C, 4 logical CPUs, 16 GB, Microsoft Hyper-V Video (no
+physical GPU), CUI software renderer. BEFORE = base `90a37f58` product code + the R08 test file; AFTER = candidate.
+
+| Case / phase | BEFORE (base) | AFTER (candidate) |
+|---|---|---|
+| `ds_studio_ui` (headless + real Win32 window) | 201 passed, **4 failed** (R08-05, R08-06, R08-07, R08-W1*) | **205 passed, 0 failed** |
+| `ds_lifecycle engineering` (open / render / pick / edit / commit / cancel / close / unload) | — | 42 pass, 0 fail |
+| Startup idle probe, shipped `blueberry.exe`, real window, production loop | idle 1 / hover 3 / overlay 3 frames per 3 s, PASS | identical, PASS |
+| Studio entry → scene open (private bytes) | +42 MB (30.6 → 73.0 MB) | +45 MB (24.3 → 69.9 MB) |
+| Static scene idle, 60 forced headless frames | 0 renders, 0 timed wakes | 0 renders, 0 timed wakes |
+| 40 orbit steps | 21 renders (coalesced), frames released 1:1 | 21 renders, released 1:1 |
+| After close: viewport / preview texture, staging | held / held / held | released |
+| Leave Studio from scene list → `bb.director` | still loaded (also 60 frames later) | unloaded |
+| 12 entry / exit cycles with an open stored scene | leases 0 every cycle; private bytes cycle 2→12 +4 KB; handles 165 → 165 | leases 0; −176 KB; handles 165 → 165 |
+| Real Win32 window, Studio with scene open, production loop | idle 8 frames / 3 s* | idle **1** frame / 3 s, hover 3, overlay 3, PASS; CPU 234 ms in 9.3 s for the whole probe |
+| Real window teardown | leases 0, frames 353/353 | leases 0, frames 349/349; private bytes 57.8 → 16.1 MB after the window closed |
+
+\* The BEFORE window probe counted the new window context's own first renders (viewport, preview, three thumbnails)
+because the base `BB_UI_IDLE_PROBE` settle only waited for "nothing to redraw", not for Studio work in flight; the
+candidate's probe settle also waits for `bb_ds_pending()` (probe code only, production loop unchanged). This is a probe
+measurement correction, **not** a product idle defect: the headless R08-02 / R08-04 show 0 renders and 0 wakes on both.
+
+Linux x64 ASan + UBSan (same run): `ds_studio_ui` 177 / 0, `ds_lifecycle` 42 / 0, no sanitizer report (memory figures
+under ASan include its quarantine and are not comparable).
+
+Repository PR gates on the candidate: phase03-build, phase03-win-e2e, phase03-e2e, contracts-v1, server-ci,
+qa-phase03-backend-validation (see PR #144 checks).
 
 ### Hosted CI vs physical devices (limitations)
 
@@ -110,6 +139,8 @@ Windows CI results: see the Draft PR (run ids, SHAs and BEFORE / AFTER `RES` tab
 * R02 (PR #138) also edits `src/ui/bb_director.c` (registry revision → re-resolve, `bb_pkg_notify_changed`). Hunks do not
   overlap; semantics compose: a registry change re-resolves only while the page is shown or not hidden-unloaded, and the R08
   unload makes the hidden Studio hold nothing for package mutations to wait on. No package-state interface changed by R08.
+* `src/ui/bb_shell.c` (R01 owns startup / workspace): R08's only hunk is inside `idle_probe_after` (engineering
+  `BB_UI_IDLE_PROBE`, `#ifdef BB_ENG_DIRECTOR_STUDIO`); no startup, restore or scheduling code is touched.
 
 ## Finding dispositions
 

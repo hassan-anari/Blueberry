@@ -42,7 +42,7 @@ typedef struct inst_job { void *pm; char dir[1024], root[1024]; bbsem_install_pl
 typedef struct sem_req { int (*work)(void *arg, volatile int *cancel, char *msg, size_t cap); void *arg; } sem_req;
 
 static struct {
-    bbsem_act *act; bbsem_ra_adapter *ra; bbf_jobs *jobs; bbf_settings *settings; void *pm; bbf_host *host;
+    bbsem_act *act; bbsem_ra_adapter *ra; bbf_jobs *jobs; bbf_settings *settings; void *pm; bbf_host *host; bb_shell *sh;
     char folder[1024]; int plan_rc; bbsem_install_plan plan; char plan_msg[600];
     bbf_job *ij; inst_job *ia; int inst_rc; char inst_msg[600];
     int remove_rc; char remove_msg[600];
@@ -51,8 +51,10 @@ static struct {
 } S;
 
 /* ---- controller wiring */
-static char *s_get(void *u, const char *k) { char *v = S.settings ? bbf_settings_get(S.settings, k, "") : NULL; (void)u; if (v && !v[0]) { bbf_free(v); v = NULL; } return v; }
-static int s_set(void *u, const char *k, const char *v) { bbf_error e; (void)u; memset(&e, 0, sizeof e); return S.settings ? bbf_settings_set(S.settings, k, v, &e) : BBF_E_UNAVAILABLE; }
+/* the settings handle is read when used (the shell may attach its settings after the card was first drawn) */
+static bbf_settings *cur_settings(void) { if (S.sh && S.sh->st->svc.settings) S.settings = (bbf_settings *)S.sh->st->svc.settings; return S.settings; }
+static char *s_get(void *u, const char *k) { bbf_settings *st = cur_settings(); char *v = st ? bbf_settings_get(st, k, "") : NULL; (void)u; if (v && !v[0]) { bbf_free(v); v = NULL; } return v; }
+static int s_set(void *u, const char *k, const char *v) { bbf_error e; bbf_settings *st = cur_settings(); (void)u; memset(&e, 0, sizeof e); return st ? bbf_settings_set(st, k, v, &e) : BBF_E_UNAVAILABLE; }
 static void s_free(char *p) { bbf_free(p); }
 static int be_installed(void *u, char *d, size_t cap) { (void)u; return S.pm ? bbsem_install_status((bbf_pkgmgr *)S.pm, PINS, d, cap) : 0; }
 /* MAIN thread: bb.subtitle available for the explicit request (lazy host load; never at launch or restore) */
@@ -106,6 +108,7 @@ static void route_cancel(void *u) { (void)u; if (S.act) bbsem_act_cancel(S.act);
 static void ensure(bb_shell *sh) {
     const bb_pkg_service *ps = bb_services_pkg();
     S.pm = ps ? ps->pm : NULL;
+    S.sh = sh;
     if (S.act || !sh->st->svc.jobs) return;
     {   bbsem_act_config c; char err[200]; bb_ss_model_route rt;
         memset(&c, 0, sizeof c); c.abi = 1; c.size = sizeof c;

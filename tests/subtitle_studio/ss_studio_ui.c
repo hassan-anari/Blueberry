@@ -1128,9 +1128,11 @@ int main(int argc, char **argv) {
         STEP("U121.fp32_compose_not_opted_in_refused_before_admission_no_rules_result", d->composes > c0 && d->compose_status == BBF_E_STATE && d->doc_seq == seq0 &&
              bb_semopt__ra_stats(&rs1, NULL, NULL, NULL) == BBF_OK && rs1 == rs0, "compose %s (%s), doc seq %u->%u, reserves %d->%d",
              bbf_status_name(d->compose_status), d->compose_msg, seq0, d->doc_seq, rs0, rs1);
-        bb_semopt__test_pins(&KITPINS); bb_semopt__test_opt_in(1);
+        bb_semopt__test_pins(&KITPINS);
+        {   int orc = bb_semopt__test_opt_in(1); if (orc != BBF_OK) logf_("INFO U122 opt-in write: %s\n", bbf_status_name(orc)); }
         c0 = d->composes; seq0 = d->doc_seq;
-        ok = bb_semopt_request_fp32(g_sh) == BBF_OK; settle(60); tk_frames(g_sh, 4);
+        { int rq = bb_semopt_request_fp32(g_sh); ok = rq == BBF_OK; if (!ok) logf_("INFO U122 request: %s (opted %d)\n", bbf_status_name(rq), bb_semopt_fp32_selectable()); }
+        settle(60); tk_frames(g_sh, 4);
         bb_semopt__ra_stats(&rs1, &sb1, &rl1, &li1);
         STEP("U122.fp32_request_admitted_job_then_signed_feature_gate_refuses_1_1_0_truthfully", ok && d->composes > c0 && d->compose_status != BBF_OK &&
              strstr(d->compose_msg, "semantic_model") && d->doc_seq == seq0 && rs1 == rs0 + 1 && sb1 >= 1 && !strcmp(bb_semopt_state_token(), "ERROR"),

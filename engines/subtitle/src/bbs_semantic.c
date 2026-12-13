@@ -68,7 +68,10 @@ static int map_sem(int code) {
     case BBSEM_E_INCOMPATIBLE: return BBF_E_INCOMPATIBLE;
     case BBSEM_E_ARG: case BBSEM_E_SCHEMA: return BBF_E_ARG;
     case BBSEM_E_CANCELLED: return BBF_CANCELLED;
-    default: return BBF_E_MODULE;                     /* inference / runtime failure */
+    /* inference / runtime failure (E_INFERENCE, E_INCOMPATIBLE runtime, ...): the optional model cannot be used now. Only
+     * statuses of the engine result contract may be returned (bbs_module.c status_name): BBF_E_MODULE is not one of
+     * them and made the host quarantine the module (ACT03 run 49044938446, real runtime + fake model). */
+    default: return BBF_E_UNAVAILABLE;
     }
 }
 /* loads the session once (host job thread). Caller holds sem_lock. */

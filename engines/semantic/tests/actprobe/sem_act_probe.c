@@ -805,7 +805,8 @@ static int run_optiona(const char *dll, const char *mode, const char *dist) {
                 bbsem_act_get_state(a, NULL, 0) == BBSEM_ACT_READY, "result %s in %.1f ms: %s; state %s", bbf_status_name(r), (now_s() - t0) * 1000, msg, st(a));
         else
             rec("O05", "the engine reaches the REAL runtime through the host's verified services (runtime.semantic-ort 1.32.0-bb.2); the real ONNX Runtime rejects the FAKE model -> truthful refusal, no session, no Rules result; NOT FP32 inference acceptance",
-                r == BBF_E_MODULE && strstr(msg, "E_INFERENCE") && strstr(msg, "nothing substituted") && bbsem_act_get_state(a, NULL, 0) == BBSEM_ACT_ERROR,
+                r == BBF_E_UNAVAILABLE && strstr(msg, "E_INFERENCE") && strstr(msg, "nothing substituted") && bbsem_act_get_state(a, NULL, 0) == BBSEM_ACT_ERROR &&
+                bbf_host_is_loaded(g_h, OA_MOD),   /* a truthful refusal, never a quarantine of the engine */
                 "result %s in %.1f ms: %s; state %s", bbf_status_name(r), (now_s() - t0) * 1000, msg, st(a));
         if (fake)
             rec("O06", "after the job (retention 0): the session is resident in bb.subtitle until the main thread releases it, so it is the retained account (bb.subtitle / semantic.session); nothing is double counted",
@@ -870,7 +871,8 @@ static int run_optiona(const char *dll, const char *mode, const char *dist) {
         memset(&e, 0, sizeof e); bbf_host_unload_if_idle(g_h, OA_MOD, &e);
     }
     /* Rules / off compatibility through the same engine variant (no controller, no admission, no model) */
-    {   char *res = NULL; int r1, r2;
+    {   char *res = NULL; int r1, r2; bbf_error e0; memset(&e0, 0, sizeof e0);
+        bbf_host_load(g_h, OA_MOD, &e0);   /* as the Studio does (bbf_host_require) before its first engine call */
         r1 = oa_compose(req_rules, &res, msg, sizeof msg); { int ok1 = r1 == BBF_OK && strstr(msg, "provider rules"); bbf_free(res); res = NULL;
         r2 = oa_compose(req_off, &res, err, sizeof err); bbf_free(res);
         rec("O12", "Rules and off stay unchanged through the FP32 variant: provider rules / off compose OK without any model, runtime or reservation",

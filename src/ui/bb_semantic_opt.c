@@ -30,10 +30,20 @@
 #include <stdlib.h>
 #include <string.h>
 
+/* BB-PRODUCT-INT06: the issued FP32 engineering engine (restricted draft pkg/bb.subtitle/v1.2.0-eng.1; existing subtitle@1 +
+ * existing feature semantic_model) is installed from the same folder, after the runtime and the model, by its exact
+ * manifest digest; the engineering TEST keys of the runtime and the locally built model are compiled in (this file is only
+ * built in the TEST-trust engineering Studio configuration; a production build refuses runtime trust insertion). */
+#define BBSEM_ENG_ENGINE_ID "bb.subtitle"
+#define BBSEM_ENG_ENGINE_VERSION "1.2.0-eng.1"
+#define BBSEM_ENG_ENGINE_MANIFEST_SHA256 "3d1353e9ab9e4aba197cad4106c10b0a6d8ff0c4865767f377ba896e8cc5f9c5"
 static const bbsem_install_pins PINS_D4 = {
     "runtime.semantic-ort", "1.32.0-bb.2", "83129ba3db8b24d248f6c3e23fd237bcd72dd2e66608c139624b891e1fec630d",
     "bb.semantic.shenavasanj-fp32", "1.0.0-bb.1", "shenavasanj_fp32.onnx",
-    "189cd1a588b9c7c18bb564a51638d0a5c65646d6d3aa4342a75e3eee89e3f6c2", "8d960672ac78c1c4c7adcf44dcfe0a4a4073f24ae575fd4ad6b8c7c8d5493a3c" };
+    "189cd1a588b9c7c18bb564a51638d0a5c65646d6d3aa4342a75e3eee89e3f6c2", "8d960672ac78c1c4c7adcf44dcfe0a4a4073f24ae575fd4ad6b8c7c8d5493a3c",
+    BBSEM_ENG_ENGINE_ID, BBSEM_ENG_ENGINE_VERSION, BBSEM_ENG_ENGINE_MANIFEST_SHA256,
+    "test-j-semantic-runtime", "7b9eb51f1a40781728ccb5e606bec1b11b4af0dba7acaf25e13ac2a70142a5c2",
+    "test-j-semantic-model", "ffd2c15259d9fd734b98f9994d4b298034c28b2edd67eb71dce40497ba37039b" };
 static const bbsem_install_pins *PINS = &PINS_D4;
 #define SEM_HOST_MODULE "bb.subtitle"
 
@@ -259,6 +269,9 @@ void bb_semopt_card(bb_shell *sh) {
             if (cui_button(sh->ui, bb_t(sh, "sem.install"), .variant = CUI_BUTTON_PRIMARY, .icon = CUI_ICON_UPLOAD,
                            .disabled = busy || S.plan_rc != BBF_OK || !S.plan.required_bytes || !S.pm)) {
                 bbf_error e; memset(&e, 0, sizeof e);
+                /* BB-PRODUCT-INT06: the engine package becomes the active bb.subtitle; an idle loaded instance is unloaded
+                 * first on this (main) thread so the package manager can activate it (an engine in use is refused truthfully) */
+                if (PINS->engine_id) (void)be_unload(NULL);
                 S.ia = (inst_job *)calloc(1, sizeof *S.ia);
                 if (S.ia) {
                     char v[64] = "", root[1024] = "";
@@ -283,6 +296,7 @@ void bb_semopt_card(bb_shell *sh) {
         else if (S.inst_rc && S.inst_rc != BBF_OK) cui_alert(sh->ui, bb_t(sh, "sem.install_failed"), .description = S.inst_msg[0] ? S.inst_msg : bbf_status_name(S.inst_rc), .tone = CUI_TONE_DANGER, .icon = CUI_ICON_CIRCLE_ALERT);
     } else {
         if (cui_button(sh->ui, bb_t(sh, "sem.remove"), .icon = CUI_ICON_TRASH_2, .disabled = busy || !S.pm)) {
+            if (PINS->engine_id) (void)be_unload(NULL);   /* BB-PRODUCT-INT06: idle engine unloaded on the main thread first */
             S.remove_rc = bbsem_install_remove((bbf_pkgmgr *)S.pm, S.act, PINS, S.remove_msg, sizeof S.remove_msg);
         }
         if (S.remove_rc && S.remove_rc != BBF_OK) cui_alert(sh->ui, bb_t(sh, "sem.remove_failed"), .description = S.remove_msg, .tone = CUI_TONE_WARNING, .icon = CUI_ICON_CIRCLE_ALERT);

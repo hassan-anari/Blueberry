@@ -23,13 +23,15 @@ name: phase06-semantic-act01
 on:
   workflow_dispatch:
   push:
-    branches: [phase06/semantic-personal-activation]
+    branches: [phase06/semantic-personal-activation, integration/product-int06-final]   # BB-PRODUCT-INT06: head-exact on the integration candidate
     paths:
       - engines/semantic/**
       - engines/subtitle/src/**
       - engines/subtitle/CMakeLists.txt
       - engines/subtitle/packaging/**
       - src/ui/bb_semantic_opt.*
+      - src/ui/bb_subtitle.c
+      - packaging/distribution/releases.v1.json
       - src/core/bbf_admission.*
       - .github/workflows/phase06-semantic-act01.yml
 permissions:
@@ -65,6 +67,14 @@ jobs:
           for v in list(need.values()) + [fp32, vocab]:
               assert '"%s"' % v in ui, "UI pin missing: " + v
           print("PINS CONSISTENT: UI install pins = bbsem_pins.h D4 services-route identity", need, "FP32", fp32, "vocab", vocab)
+          # BB-PRODUCT-INT06: the UI's FP32 engine pin = the issued restricted identity (release record + canonical inventory)
+          import json
+          rel = json.load(open("packaging/distribution/releases.v1.json"))["releases"]["bb.subtitle@1.2.0-eng.1"]["assets"]["bb.subtitle-1.2.0-eng.1.manifest.json"]["sha256"]
+          inv = [f["sha256"] for e in json.load(open("packaging/distribution/package-inventory.v1.json"))["packages"] if e["id"] == "bb.subtitle" and e["version"] == "1.2.0-eng.1" for f in e["files"] if f["name"].endswith(".manifest.json")][0]
+          eng = re.search(r'#define BBSEM_ENG_ENGINE_MANIFEST_SHA256 "([0-9a-f]{64})"', ui).group(1)
+          assert rel == inv == eng and re.search(r'#define BBSEM_ENG_ENGINE_VERSION "1.2.0-eng.1"', ui), (rel, inv, eng)
+          sub = open("src/ui/bb_subtitle.c").read(); assert '#define SS_MODULE_FP32_ENG "1.2.0-eng.1"' in sub
+          print("ENGINE PIN CONSISTENT: UI bb.subtitle 1.2.0-eng.1 manifest", eng, "= releases.v1.json = package-inventory.v1.json; Studio kit keeps it active")
           PY
           mkdir -p "$RUNNER_TEMP/out"
           if python3 $SEM/packaging/build_local_model_package.py --work "$PWD/tmp-work" --out "$RUNNER_TEMP/out" > ev/local_builder_git_refusal.txt 2>&1; then echo "builder accepted a work dir inside the git tree"; exit 1; fi
@@ -140,6 +150,11 @@ jobs:
           "source_sha=${{ github.sha }} run=${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }} attempt=${{ github.run_attempt }} image=$env:ImageOS/$env:ImageVersion" | Tee-Object ev/run_windows.txt
           python packaging/distribution/release_store.py recover --package "runtime.semantic-ort@1.32.0-bb.2" --dest "$env:RUNNER_TEMP/semrel" --files-only 2>&1 | Tee-Object ev/release_recovery.txt
           if ($LASTEXITCODE) { throw "release recovery failed" }
+          # BB-PRODUCT-INT06: the issued FP32 engineering engine and the accepted 1.1.0 (restricted drafts, GET only)
+          foreach ($p in "bb.subtitle@1.2.0-eng.1", "bb.subtitle@1.1.0") {
+            python packaging/distribution/release_store.py recover --package $p --dest "$env:RUNNER_TEMP/semrel" --files-only 2>&1 | Tee-Object -Append ev/release_recovery.txt
+            if ($LASTEXITCODE) { throw "release recovery failed: $p" }
+          }
       - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c   # v2.34.0
         with:
           msystem: UCRT64
@@ -203,10 +218,14 @@ jobs:
           # PH06-SEM-ACT03 Option A through the bb.subtitle FP32 variant: fake runtime (result) and the real runtime (refusal)
           ./fb/sem_act_probe.exe optiona "$(cygpath -m "$PWD/bsub-test-fake/bb_subtitle.dll")" fake > ev/act_optiona_fake_windows.txt 2>&1; f=$?
           ./fb/sem_act_probe.exe optiona "$(cygpath -m "$PWD/bsub-test-ort/bb_subtitle.dll")" ort "$T/semrel" > ev/act_optiona_ort_windows.txt 2>&1; g=$?
-          cat ev/act_unit_windows.txt ev/act_host_windows.txt ev/act_real_windows.txt ev/act_restart_windows.txt ev/act_optiona_fake_windows.txt ev/act_optiona_ort_windows.txt
-          echo "exit unit=$a host=$b real=$c restart=$d optiona_fake=$f optiona_ort=$g" | tee ev/act_exit_windows.txt
+          # BB-PRODUCT-INT06: the ISSUED engine 1.2.0-eng.1 through the product installer pins (engine + runtime product pins, fake model)
+          ENG=$(python -c "import json;print(json.load(open('packaging/distribution/releases.v1.json'))['releases']['bb.subtitle@1.2.0-eng.1']['assets']['bb.subtitle-1.2.0-eng.1.manifest.json']['sha256'])")
+          ./fb/sem_act_probe.exe issued "$T/semrel" "$ENG" > ev/act_issued_windows.txt 2>&1; i=$?
+          cat ev/act_unit_windows.txt ev/act_host_windows.txt ev/act_real_windows.txt ev/act_restart_windows.txt ev/act_optiona_fake_windows.txt ev/act_optiona_ort_windows.txt ev/act_issued_windows.txt
+          echo "exit unit=$a host=$b real=$c restart=$d optiona_fake=$f optiona_ort=$g issued=$i" | tee ev/act_exit_windows.txt
           set -e
-          ! grep -q '^FAIL' ev/act_unit_windows.txt ev/act_host_windows.txt ev/act_real_windows.txt ev/act_restart_windows.txt ev/act_optiona_fake_windows.txt ev/act_optiona_ort_windows.txt
+          ! grep -q '^FAIL' ev/act_unit_windows.txt ev/act_host_windows.txt ev/act_real_windows.txt ev/act_restart_windows.txt ev/act_optiona_fake_windows.txt ev/act_optiona_ort_windows.txt ev/act_issued_windows.txt
+          grep -q 'sem_act_probe issued: 12 PASS, 0 FAIL' ev/act_issued_windows.txt
           grep -q 'sem_act_probe unit: 23 PASS, 0 FAIL' ev/act_unit_windows.txt
           grep -q 'sem_act_probe optiona fake: 15 PASS, 0 FAIL' ev/act_optiona_fake_windows.txt
           grep -q 'sem_act_probe optiona ort: 12 PASS, 0 FAIL' ev/act_optiona_ort_windows.txt

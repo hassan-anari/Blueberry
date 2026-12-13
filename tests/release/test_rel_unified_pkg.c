@@ -13,6 +13,13 @@
  *          media@1, asr@1 and subtitle@1 through the real native host (module availability).
  * check:   no import: the same packages are still active and verified and the module still resolves (after in-app
  *          update, repair and rollback of the core).
+ * sem:     BB-PRODUCT-INT06 (usage: test_rel_unified_pkg sem DATA_ROOT ENG_DIR SEM_DIR ENGINE_MANIFEST_SHA256): after
+ *          `install`, the optional Semantic set acquired by the owner procedure (tools/release/acquire_semantic_optional.py:
+ *          bb.subtitle 1.2.0-eng.1 + runtime.semantic-ort 1.32.0-bb.2 from the restricted drafts) plus the FAKE fixture model
+ *          bb.semantic.test-fixture 0.0.1 (engines/semantic/packaging/make_packages.py fixture; TEST key
+ *          test-j-semantic-model; no weights) is installed into the INSTALLED core's package root through the product's
+ *          own installer (bbsem_install: engine + runtime product pins and compiled engineering keys; fixture model pins),
+ *          subtitle@1 resolves from the FP32 engine through the host, then the set is removed and 1.1.0 is active again.
  * Output: "CASE id PASS|FAIL details" and "SUMMARY test_rel_unified_pkg pass=N fail=M". Never staged or shipped. */
 #if !defined(_WIN32) && !defined(_POSIX_C_SOURCE)
 #define _POSIX_C_SOURCE 200809L
@@ -24,6 +31,7 @@
 #include "bbf/bbf_crypto.h"
 #include "bbf/bbf_platform.h"
 #include "bbf/bbf_interop.h"
+#include "bbsem_install.h"   /* BB-PRODUCT-INT06: the product's optional Semantic installer (engines/semantic/activation) */
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -76,6 +84,54 @@ static void sha_of(const char *dir, const char *name, char out[65]) {
 }
 static int is_loaded_cb(void *u, const char *id) { return bbf_host_is_loaded((bbf_host *)u, id); }
 
+/* ---- BB-PRODUCT-INT06: optional Semantic installation and removal on the installed core (see the header) */
+static int subtitle_resolves(bbf_pkgmgr *pm, char *ver, size_t vcap, char *msg, size_t mcap) {
+    bbf_trust_gate g; bbf_jobs_config jc; bbf_host_config hc; bbf_jobs *js = NULL; bbf_host *h = NULL; bbf_error e;
+    const void *t = NULL; bbf_module_inst *mi = NULL;
+    memset(&e, 0, sizeof e); ver[0] = 0; msg[0] = 0;
+    memset(&jc, 0, sizeof jc); jc.abi = 1; jc.size = (uint32_t)sizeof jc; jc.workers = 1;
+    js = bbf_jobs_new(&jc, &e);
+    if (js && bbf_pkg_trust_gate(pm, &g, &e) == BBF_OK) {
+        memset(&hc, 0, sizeof hc); hc.abi = 1; hc.size = (uint32_t)sizeof hc; hc.jobs = js; hc.trust = &g; hc.locale = "en";
+        h = bbf_host_new(&hc, &e);
+    }
+    if (h) { bbf_pkg_set_loaded_query(pm, is_loaded_cb, h); bbf_host_declare(h, "bb.subtitle", "bb.subtitle", NULL); t = bbf_host_require(h, BBF_CAP_SUBTITLE_V1, &mi, &e); }
+    bbf_pkg_active(pm, "bb.subtitle", ver, vcap, NULL, 0);
+    fmtb(msg, mcap, "%s", t ? "resolved through the native host (signed package, test-trust gate)" : e.message);
+    if (h) { bbf_pkg_set_loaded_query(pm, NULL, NULL); bbf_host_free(h); }
+    if (js) bbf_jobs_free(js);
+    return t != NULL;
+}
+static void sem_scenario(bbf_pkgmgr *pm, const char *pkg_root, const char *dir, const char *engine_msha) {
+    bbsem_install_pins p; bbsem_install_plan pl; char err[700] = "", v[64] = "", m[600]; int rc, ok;
+    memset(&p, 0, sizeof p);
+    p.runtime_id = "runtime.semantic-ort"; p.runtime_version = "1.32.0-bb.2"; p.runtime_manifest_sha256 = "83129ba3db8b24d248f6c3e23fd237bcd72dd2e66608c139624b891e1fec630d";
+    p.model_id = "bb.semantic.test-fixture"; p.model_version = "0.0.1"; p.model_onnx_name = "fake_int8.onnx";
+    p.model_onnx_sha256 = "61ea2f7c6b7060e3d71965b68c5f24f6bb38993eb1e7e3e36f6bad5139594dab"; p.model_vocab_sha256 = "d793fedeade4adb8e2f77f9eb7f353abc4c6da9603f039cd1e572e47e3b0f90c";
+    p.engine_id = "bb.subtitle"; p.engine_version = "1.2.0-eng.1"; p.engine_manifest_sha256 = engine_msha;
+    p.runtime_key_id = "test-j-semantic-runtime"; p.runtime_key_pub = "7b9eb51f1a40781728ccb5e606bec1b11b4af0dba7acaf25e13ac2a70142a5c2";
+    p.model_key_id = "test-j-semantic-model"; p.model_key_pub = "ffd2c15259d9fd734b98f9994d4b298034c28b2edd67eb71dce40497ba37039b";
+    bbf_pkg_active(pm, "bb.subtitle", v, sizeof v, NULL, 0);
+    t_case("U10.precondition_rules_engine_1.1.0_active", !strcmp(v, "1.1.0") && bbsem_install_status(pm, &p, NULL, 0) == 0, "bb.subtitle %s; Semantic not installed (core-only installer, optional set acquired separately)", v);
+    rc = bbsem_install_plan_from(dir, &p, &pl, err, sizeof err);
+    t_case("U10.plan_exact_identities_and_sizes", rc == BBF_OK && !strcmp(pl.engine_manifest_sha256, engine_msha) && pl.engine_download > 0,
+           "%s engine %.12s runtime %.12s; download %lld B, installed %lld B, required %lld B %s", bbf_status_name(rc), pl.engine_manifest_sha256,
+           pl.runtime_manifest_sha256, (long long)pl.download_bytes, (long long)pl.installed_bytes, (long long)pl.required_bytes, err);
+    if (rc != BBF_OK) return;
+    rc = bbsem_install_run(pm, pkg_root, dir, &p, &pl, NULL, err, sizeof err);
+    v[0] = 0; bbf_pkg_active(pm, "bb.subtitle", v, sizeof v, NULL, 0);
+    t_case("U10.user_initiated_install", rc == BBF_OK && bbsem_install_status(pm, &p, NULL, 0) == 1 && !strcmp(v, "1.2.0-eng.1"),
+           "%s; bb.subtitle %s active, runtime + fixture model active %s", bbf_status_name(rc), v, err);
+    ok = subtitle_resolves(pm, v, sizeof v, m, sizeof m);
+    t_case("U10.fp32_engine_resolves_subtitle@1", ok && !strcmp(v, "1.2.0-eng.1"), "bb.subtitle %s %s", v, m);
+    rc = bbsem_install_remove(pm, NULL, &p, err, sizeof err);
+    v[0] = 0; bbf_pkg_active(pm, "bb.subtitle", v, sizeof v, NULL, 0);
+    t_case("U10.user_removal_restores_1.1.0", (rc == BBF_OK || (rc == BBF_E_BUSY && (strstr(err, "restart") || strstr(err, "next starts")))) && !strcmp(v, "1.1.0") &&
+           bbsem_install_status(pm, &p, NULL, 0) == 0, "%s; bb.subtitle %s active %s", bbf_status_name(rc), v, err);
+    ok = subtitle_resolves(pm, v, sizeof v, m, sizeof m);
+    t_case("U10.rules_engine_resolves_after_removal", ok && !strcmp(v, "1.1.0"), "bb.subtitle %s %s", v, m);
+}
+
 int main(int argc, char **argv) {
     const char *mode, *data_root, *kit;
     bbf_paths paths;
@@ -83,9 +139,10 @@ int main(int argc, char **argv) {
     bbf_store_config sc;
     bbf_pkgmgr *pm = NULL;
     bbf_error e;
-    int i, install;
-    if (argc != 4 || (strcmp(argv[1], "install") && strcmp(argv[1], "check"))) {
-        fprintf(stderr, "usage: test_rel_unified_pkg install|check DATA_ROOT ENG_DIR\n");
+    int i, install, sem;
+    sem = argc == 6 && !strcmp(argv[1], "sem");
+    if (!sem && (argc != 4 || (strcmp(argv[1], "install") && strcmp(argv[1], "check")))) {
+        fprintf(stderr, "usage: test_rel_unified_pkg install|check DATA_ROOT ENG_DIR | sem DATA_ROOT ENG_DIR SEM_DIR ENGINE_MANIFEST_SHA256\n");
         return 2;
     }
     mode = argv[1]; data_root = argv[2]; kit = argv[3];
@@ -177,6 +234,7 @@ int main(int argc, char **argv) {
         if (h) { bbf_pkg_set_loaded_query(pm, NULL, NULL); bbf_host_free(h); }
         if (js) bbf_jobs_free(js);
     }
+    if (sem) sem_scenario(pm, c.packages_root, argv[4], argv[5]);
     {
         char *j = bbf_pkg_list_json(pm, &e);
         if (j) { printf("PACKAGES %s\n", j); bbf_free(j); }

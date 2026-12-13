@@ -1193,6 +1193,82 @@
    }
   },
   {
+   "id": "bb.subtitle",
+   "version": "1.2.0-eng.1",
+   "group": "Subtitle FP32 engineering engine (ACT03 Option A variant; BB-PRODUCT-INT06 issuance)",
+   "class": "native",
+   "license_declared": "LicenseRef-Blueberry-pending",
+   "files": [
+    {
+     "name": "bb.subtitle-1.2.0-eng.1.zip",
+     "sha256": "56192dd8ce7ff5680603c475682d8ab5394fca01e9916c57513868b829357c72",
+     "bytes": 1256901
+    },
+    {
+     "name": "bb.subtitle-1.2.0-eng.1.manifest.json",
+     "sha256": "3d1353e9ab9e4aba197cad4106c10b0a6d8ff0c4865767f377ba896e8cc5f9c5",
+     "bytes": 2501
+    },
+    {
+     "name": "bb.subtitle-1.2.0-eng.1.manifest.json.sig",
+     "sha256": "f08a525a356d46b6f91e542bf88c088bac1b86d9a997d6dbd1d0a72a90432186",
+     "bytes": 190
+    }
+   ],
+   "entry": {
+    "name": "bb_subtitle.dll",
+    "sha256": "5f52fb93d3001217c5b8a262b446923eaf0c3772887fa226720d71c0ba5a0d62",
+    "bytes": 3015627
+   },
+   "engine_manifest_sha256": "16f5bb22a6d553bc9a7cc8b6e80da2193950cc583b4d2718515b71b384e087a9",
+   "installed_bytes": 3058486,
+   "source_sha": "2630f5da881b129da85509c3590bc9247640a760",
+   "producing_run": 49053551674,
+   "authority": "BB-PRODUCT-INT06 C; owner decision PR #31 comment 7662244779 (engineering TEST trust; production signing/trust deferred to final release)",
+   "capability": "subtitle@1 (existing) + feature semantic_model (existing); optional package runtime.semantic-ort (purpose runtime); consumes semantic-model; no new capability, ABI or contract",
+   "pins": "runtime.semantic-ort 1.32.0-bb.2 manifest 83129ba3; model bb.semantic.shenavasanj-fp32 1.0.0-bb.1 ONNX 189cd1a5 / vocab 8d960672 (constructed locally by the user)",
+   "locations": [],
+   "status": "VERIFIED-RECOVERABLE (restricted Draft Release; upload + authenticated re-download in the producing run)",
+   "trust": "engineering TEST signature (test-bb-subtitle-ci, public fixture seed); not production; not activated",
+   "reproducible": "no (source SHA embedded in the binary, as 1.1.0, RS-2); this recorded build IS the identity; a rebuild takes a new version",
+   "distribution": "not authorized (FriBidi static LGPL RS-5, #80 R-1)",
+   "unchanged": "bb.subtitle 1.1.0, font.base 1.0.0, bb.tpl.core 1.0.0 and runtime.semantic-ort 1.32.0-bb.2 are not altered or reissued",
+   "release_store": {
+    "kind": "same-repository GitHub Draft Release (never published; push access required)",
+    "tag": "pkg/bb.subtitle/v1.2.0-eng.1",
+    "release_id": 480009153,
+    "assets": {
+     "PROVENANCE.json": {
+      "asset_id": 872618428,
+      "bytes": 1309,
+      "sha256": "951a8cf4ed6dd2032841eb2aaca8e82ee06a9057f0982b5a792dd1e7e2a1d191"
+     },
+     "SHA256SUMS.txt": {
+      "asset_id": 872618464,
+      "bytes": 306,
+      "sha256": "77aadfdf6775549033027d4a92882880899f011ae6cb8e3ff493382a3cdf199b"
+     },
+     "bb.subtitle-1.2.0-eng.1.manifest.json": {
+      "asset_id": 872618506,
+      "bytes": 2501,
+      "sha256": "3d1353e9ab9e4aba197cad4106c10b0a6d8ff0c4865767f377ba896e8cc5f9c5"
+     },
+     "bb.subtitle-1.2.0-eng.1.manifest.json.sig": {
+      "asset_id": 872618555,
+      "bytes": 190,
+      "sha256": "f08a525a356d46b6f91e542bf88c088bac1b86d9a997d6dbd1d0a72a90432186"
+     },
+     "bb.subtitle-1.2.0-eng.1.zip": {
+      "asset_id": 872618610,
+      "bytes": 1256901,
+      "sha256": "56192dd8ce7ff5680603c475682d8ab5394fca01e9916c57513868b829357c72"
+     }
+    },
+    "verified": "2026-12-13 05:2x +0330 (upload + authenticated re-download, run 49053551674)"
+   },
+   "evidence": "Actions artifact 16650128884 int06-evidence-subtitle-eng-issue (text only: ISSUED.json, identity, upload; no package bytes), expires 2027-03-13 05:24 +0330"
+  },
+  {
    "id": "font.base",
    "version": "1.0.0",
    "group": "Subtitle data",

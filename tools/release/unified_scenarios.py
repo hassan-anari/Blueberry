@@ -14,6 +14,10 @@ module.media 1.1.1, module.asr 1.1.0, font.base 1.0.0, bb.tpl.core 1.0.0, bb.sub
   U3 core-only bundle                    U4 optional packages through the EXISTING package manager (installed core)
   U5 package integrity                   U6 launch + module availability (director_view@1, media@1, asr@1, subtitle@1)
   U7 in-app update, repair, rollback     U8 user workspaces preserved     U9 uninstall boundary
+  U10 (BB-PRODUCT-INT06, with --sem) optional Semantic set installed and removed by the product's own installer on the
+      installed core: the issued FP32 engineering engine bb.subtitle 1.2.0-eng.1 + runtime.semantic-ort 1.32.0-bb.2
+      (acquired by tools/release/acquire_semantic_optional.py from the restricted drafts) + the FAKE fixture model
+      (no weights); subtitle@1 from the FP32 engine, then removal re-activates 1.1.0. Not FP32 inference acceptance.
 Exit 1 when any check FAILs."""
 import argparse, json, os, shutil, subprocess, sys
 
@@ -37,6 +41,8 @@ def main():
         ap.add_argument(k, required=True)
     ap.add_argument("--core-bundle", default="")
     ap.add_argument("--gui", action="store_true")
+    ap.add_argument("--sem", default="", help="BB-PRODUCT-INT06: folder with the acquired optional Semantic set + fixture model")
+    ap.add_argument("--sem-engine", default="", help="manifest SHA-256 of bb.subtitle 1.2.0-eng.1 (releases.v1.json)")
     a = ap.parse_args()
     bn, bn1 = os.path.abspath(a.bundle_n), os.path.abspath(a.bundle_n1)
     work = os.path.abspath(a.work)
@@ -105,6 +111,15 @@ def main():
     plist = next((l for l in out_install.splitlines() if l.startswith("PACKAGES ")), "")
     want = ("bb.director", "bb.materials.core", "bb.assets.interior", "runtime.ffmpeg-min", "module.media", "module.asr", "font.base", "bb.tpl.core", "bb.subtitle")
     check("U5.registry_lists_installed_packages", all(f'"{x}"' in plist for x in want), f"{sum(1 for x in want if chr(34) + x + chr(34) in plist)}/9 listed")
+    if a.sem:   # U10 BB-PRODUCT-INT06: optional Semantic installation and removal (before the U8 store snapshot)
+        check("U10.semantic_folder_outside_installation_and_data", not os.path.abspath(a.sem).startswith(u.prefix) and not os.path.abspath(a.sem).startswith(u.data), a.sem)
+        rc, out = u.run(os.path.abspath(a.pkg_test), "sem", u.data, os.path.abspath(a.eng), os.path.abspath(a.sem), a.sem_engine, timeout=900)
+        cases = [l for l in out.splitlines() if l.startswith("CASE U10.")]
+        for l in cases:
+            parts = l.split(" ", 3)
+            check(parts[1], parts[2] == "PASS", parts[3] if len(parts) > 3 else "")
+        check("U10.driver_completed", rc == 0 and len(cases) == 6, f"exit={rc} cases={len(cases)}")
+        check("U10.installer_bundle_still_core_only", not any(n.startswith(("bb.subtitle-1.2.0", "runtime.semantic-ort", "bb.semantic.")) for n in os.listdir(a.bundle_n)), a.bundle_n)
     pk_before = S.sha_tree(os.path.join(u.data, "packages"))
 
     # U7 in-app update (existing update manager, test-trust fixture of the SAME configuration)

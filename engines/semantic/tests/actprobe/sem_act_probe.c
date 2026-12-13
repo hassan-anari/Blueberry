@@ -898,12 +898,131 @@ out:
     return g_fail ? 1 : 0;
 }
 
+/* ================================================================== BB-PRODUCT-INT06: the ISSUED engineering engine
+ * bb.subtitle 1.2.0-eng.1 (restricted draft pkg/bb.subtitle/v1.2.0-eng.1) through the PRODUCT installer pins: the accepted
+ * bb.subtitle 1.1.0 is active first (as the Studio kit installs it); the user's folder holds the issued engine, the canonical
+ * runtime 1.32.0-bb.2 (both recovered from their drafts, unchanged) and a FAKE model (cloud CI never has weights, so the
+ * model content pins are the fixture's; engine and runtime pins are the product's). The issued engine looks for the REAL
+ * pinned model bb.semantic.shenavasanj-fp32 1.0.0-bb.1, which is not installed: an explicit FP32 request passes admission,
+ * Job Center and the signed-feature gate and ends in the engine's truthful refusal (no Rules substitute). NOT FP32 inference
+ * acceptance (that needs the locally built real model: owner-run A1-A10). */
+static bbsem_install_pins g_is_pins;
+static int is_installed(void *u, char *d, size_t cap) { (void)u; return bbsem_install_status(g_pm, &g_is_pins, d, cap); }
+static bbsem_act *mk_is(oa_be *b, bbsem_ra_adapter **ad) {
+    bbsem_act_config c; char err[200]; bbsem_act *a;
+    memset(&c, 0, sizeof c); c.abi = 1; c.size = sizeof c; c.jobs = g_js;
+    c.backend.user = b; c.backend.installed = is_installed; c.backend.load = oa_load; c.backend.run = oa_run;
+    c.backend.unload_if_idle = oa_unload; c.backend.cancel_and_unload = oa_cunload; c.backend.prepare = oa_prepare;
+    c.settings.get = set_get; c.settings.set = set_set; c.settings.free_str = set_free; c.retain_ms = 0; c.release_on_main = 1;
+    *ad = bbsem_ra_adapter_new(g_h, OA_MOD); bbsem_ra_adapter_bind(*ad, &c);
+    a = bbsem_act_new(&c, err, sizeof err); if (!a) printf("new: %s\n", err);
+    bbsem_ra_adapter_attach(*ad, a);
+    return a;
+}
+static int run_issued(const char *dist, const char *engine_msha) {
+    static const char *const EV = "1.2.0-eng.1", *const RV = "1.32.0-bb.2";
+    static const char *const ext[3] = { ".zip", ".manifest.json", ".manifest.json.sig" };
+    char m_model[65] = "", err[700], msg[700], req_rules[16384], s1p[1200], s2p[1200], v[64] = "", bad[1000];
+    bbsem_install_plan pl; bbsem_install_pins wrong; bbf_adm_stats a0, a1; bbsem_ra_adapter_stats rs; bbsem_act_stats as;
+    oa_be b; bbsem_ra_adapter *ad = NULL; bbsem_act *a = NULL; int r = 0, sub, i, ok; bbf_error e;
+    memset(&b, 0, sizeof b);
+    if (oa_request("model", g_oa_req_model, sizeof g_oa_req_model) || oa_request("rules", req_rules, sizeof req_rules)) { rec("I00", "compose requests", 0, "%s", BB_COMPOSE_FIXTURE); return 1; }
+    if (setup("semact-issued")) return 1;
+    memset(&e, 0, sizeof e);
+    /* the Studio kit's TEST key and the accepted engine 1.1.0, as bb_subtitle.c install_kit does */
+    bbf_pkg_trust_add(g_pm, "test-bb-subtitle-ci", "e22288d87e20a53cbba0c98db69193a2cd17aa6835a5fb95c374dbc131705751", "native,data", &e);
+    ok = bbf_pkg_import(g_pm, dist, "bb.subtitle", "1.1.0", NULL, &e) == BBF_OK;
+    bbf_pkg_active(g_pm, "bb.subtitle", v, sizeof v, NULL, 0);
+    /* the user's folder: issued engine + canonical runtime (unchanged bytes) + fake model */
+    for (i = 0; i < 3; i++) {
+        snprintf(s1p, sizeof s1p, "%s/bb.subtitle-%s%s", dist, EV, ext[i]); snprintf(s2p, sizeof s2p, "%s/bb.subtitle-%s%s", g_user, EV, ext[i]); ok = ok && copy_file(s1p, s2p) == BBF_OK;
+        snprintf(s1p, sizeof s1p, "%s/runtime.semantic-ort-%s%s", dist, RV, ext[i]); snprintf(s2p, sizeof s2p, "%s/runtime.semantic-ort-%s%s", g_user, RV, ext[i]); ok = ok && copy_file(s1p, s2p) == BBF_OK;
+    }
+    ok = ok && !model_pkg(g_user, "bb.semantic.model.fake", "1.0.0", NULL, m_model);
+    rec("I00", "accepted bb.subtitle 1.1.0 active (Studio kit, TEST key test-bb-subtitle-ci); the folder holds the ISSUED engine 1.2.0-eng.1 and the canonical runtime 1.32.0-bb.2 unchanged, plus a FAKE model (no weights)",
+        ok && !strcmp(v, "1.1.0"), "active %s, model manifest %.12s, %s", v, m_model, e.message);
+    memset(&g_is_pins, 0, sizeof g_is_pins);
+    g_is_pins.runtime_id = "runtime.semantic-ort"; g_is_pins.runtime_version = RV; g_is_pins.runtime_manifest_sha256 = "83129ba3db8b24d248f6c3e23fd237bcd72dd2e66608c139624b891e1fec630d";
+    g_is_pins.model_id = "bb.semantic.model.fake"; g_is_pins.model_version = "1.0.0"; g_is_pins.model_onnx_name = "fake_int8.onnx";
+    g_is_pins.model_onnx_sha256 = "61ea2f7c6b7060e3d71965b68c5f24f6bb38993eb1e7e3e36f6bad5139594dab"; g_is_pins.model_vocab_sha256 = "d793fedeade4adb8e2f77f9eb7f353abc4c6da9603f039cd1e572e47e3b0f90c";
+    g_is_pins.engine_id = "bb.subtitle"; g_is_pins.engine_version = EV; g_is_pins.engine_manifest_sha256 = engine_msha;
+    g_is_pins.runtime_key_id = "test-j-semantic-runtime"; g_is_pins.runtime_key_pub = "7b9eb51f1a40781728ccb5e606bec1b11b4af0dba7acaf25e13ac2a70142a5c2";
+    g_is_pins.model_key_id = "test-j-semantic-model"; g_is_pins.model_key_pub = "ffd2c15259d9fd734b98f9994d4b298034c28b2edd67eb71dce40497ba37039b";
+    wrong = g_is_pins; wrong.engine_manifest_sha256 = "0000000000000000000000000000000000000000000000000000000000000000";
+    r = bbsem_install_plan_from(g_user, &wrong, &pl, bad, sizeof bad);
+    rec("I01", "plan refuses an engine whose manifest is not the pinned identity (BBF_E_VERIFY), nothing installed",
+        r == BBF_E_VERIFY && strstr(bad, "not the pinned identity") && !active("runtime.semantic-ort"), "%s %s", bbf_status_name(r), bad);
+    r = bbsem_install_plan_from(g_user, &g_is_pins, &pl, err, sizeof err);
+    rec("I02", "plan: issued engine manifest equals the product pin; sizes disclosed from the three manifests (engine + runtime + model)",
+        r == BBF_OK && !strcmp(pl.engine_manifest_sha256, engine_msha) && pl.engine_download > 0 && pl.engine_installed > 0 && pl.download_bytes == pl.runtime_download + pl.model_download + pl.engine_download,
+        "%s engine %.12s %lld/%lld B, total download %lld B %s", bbf_status_name(r), pl.engine_manifest_sha256, (long long)pl.engine_download, (long long)pl.engine_installed, (long long)pl.download_bytes, err);
+    r = bbsem_install_run(g_pm, g_root, g_user, &g_is_pins, &pl, NULL, err, sizeof err);
+    v[0] = 0; bbf_pkg_active(g_pm, "bb.subtitle", v, sizeof v, NULL, 0);
+    rec("I03", "user-initiated install through the real package manager: engineering keys added, runtime + model + engine verified and imported; bb.subtitle 1.2.0-eng.1 active, 1.1.0 retained",
+        r == BBF_OK && bbsem_install_status(g_pm, &g_is_pins, NULL, 0) == 1 && !strcmp(v, EV), "%s active %s %s", bbf_status_name(r), v, err);
+    if (r != BBF_OK || oa_new_host()) goto out;
+    /* launch and workspace restore: zero heavy initialisation (opted in, installed) */
+    snprintf(g_set_val, sizeof g_set_val, "1");
+    a = mk_is(&b, &ad); bbsem_act_get_stats(a, &as); adm(&a0);
+    rec("I04", "launch / restore with the issued engine installed and opt-in persisted: Installed-Inactive, bb.subtitle not loaded, no lease, no job, 0 RA probes (installed, opted in and loaded are independent)",
+        bbsem_act_get_state(a, NULL, 0) == BBSEM_ACT_INSTALLED_INACTIVE && !bbf_host_is_loaded(g_h, OA_MOD) && bbf_pkg_lease_count(g_pm, "runtime.semantic-ort") == 0 &&
+        !as.jobs_submitted && a0.probes == 0 && a0.inflight_tickets == 0, "state %s loaded %d jobs %d probes %llu", st(a), bbf_host_is_loaded(g_h, OA_MOD), as.jobs_submitted, (unsigned long long)a0.probes);
+    {   uint64_t jid = 0; char owner[128] = ""; int found;
+        sub = bbsem_act_request(a, NULL, err, sizeof err);
+        adm(&a1); found = oa_find_fp32x(&jid, 1, owner, sizeof owner); bbsem_ra_adapter_stats_get(ad, &rs);
+        rec("I05", "explicit FP32 request: shared admission reserves on the main thread, then ONE Job Center job owned by bb.subtitle (admitted submit)",
+            sub == BBF_OK && found && !strcmp(owner, OA_MOD) && rs.reserves == 1 && rs.submits == 1, "submit %s, job %d owner %s, reserves %d submits %d", bbf_status_name(sub), found, owner, rs.reserves, rs.submits);
+        bbsem_act_wait(a, 120000, &r, msg, sizeof msg);
+        v[0] = 0; bbf_pkg_active(g_pm, "bb.subtitle", v, sizeof v, NULL, 0);
+        rec("I06", "the host loads the ISSUED engine 1.2.0-eng.1 under TEST trust, the signed-feature gate admits provider \"model\" (semantic_model is signed), the engine asks the host services for the pinned REAL model, which is not installed -> truthful refusal, nothing substituted, no Rules result, engine not quarantined",
+            r != BBF_OK && !strcmp(v, EV) && !strstr(msg, "needs the signed feature") && strstr(msg, "nothing substituted") &&
+            !(b.last_res && strstr(b.last_res, "provider rules")) && bbsem_act_get_state(a, NULL, 0) == BBSEM_ACT_ERROR && bbf_host_is_loaded(g_h, OA_MOD),
+            "result %s, active %s, state %s: %s", bbf_status_name(r), v, st(a), msg);
+        bbsem_act_tick(a); adm(&a1); bbsem_act_get_stats(a, &as);
+        rec("I07", "after the refusal: reservation released once, no retained session, no model or runtime lease",
+            a1.inflight_tickets == 0 && a1.retained_sessions == 0 && !as.reservations_held && bbf_pkg_lease_count(g_pm, "bb.semantic.model.fake") == 0,
+            "inflight %d retained %d held %d", a1.inflight_tickets, a1.retained_sessions, as.reservations_held);
+    }
+    {   char *res = NULL; int r1 = oa_compose(req_rules, &res, msg, sizeof msg);
+        rec("I08", "Rules works by default through the issued engine: provider rules composes without admission, model or runtime", r1 == BBF_OK && strstr(msg, "provider rules"), "%s %s", bbf_status_name(r1), msg);
+        bbf_free(res); }
+    oa_free(a, ad); a = NULL;
+    /* removal (the Optional card unloads an idle bb.subtitle on the main thread first) */
+    memset(&e, 0, sizeof e); bbf_host_unload_if_idle(g_h, OA_MOD, &e);
+    r = bbsem_install_remove(g_pm, NULL, &g_is_pins, err, sizeof err);
+    v[0] = 0; bbf_pkg_active(g_pm, "bb.subtitle", v, sizeof v, NULL, 0);
+    rec("I09", "user removal: the FP32 engine is removed first and the package manager re-activates the retained accepted 1.1.0; model removed; runtime removed or, when its process-lifetime library is still mapped, reported truthfully",
+        (r == BBF_OK || (r == BBF_E_BUSY && (strstr(err, "restart") || strstr(err, "next starts")))) && !strcmp(v, "1.1.0") && !active("bb.semantic.model.fake") &&
+        bbsem_install_status(g_pm, &g_is_pins, NULL, 0) == 0, "%s active %s: %s", bbf_status_name(r), v, err);
+    {   char *res = NULL; int r1; memset(&e, 0, sizeof e); bbf_host_load(g_h, OA_MOD, &e);
+        r1 = oa_compose(req_rules, &res, msg, sizeof msg); bbf_free(res);
+        if (b.last_res) bbf_free(b.last_res);
+        memset(&b, 0, sizeof b); a = mk_is(&b, &ad); adm(&a0);
+        sub = bbsem_act_request(a, NULL, err, sizeof err); adm(&a1);
+        rec("I10", "after removal: Rules still composes on 1.1.0; an FP32 request is refused truthfully (not installed) with no reservation and no Rules substitute",
+            r1 == BBF_OK && strstr(msg, "provider rules") && sub == BBF_E_UNAVAILABLE && a1.admitted == a0.admitted && bbsem_act_get_state(a, NULL, 0) == BBSEM_ACT_NOT_INSTALLED,
+            "rules %s, request %s (%s), state %s", bbf_status_name(r1), bbf_status_name(sub), err, st(a));
+        oa_free(a, ad); a = NULL; memset(&e, 0, sizeof e); bbf_host_unload_if_idle(g_h, OA_MOD, &e); }
+    adm(&a1);
+    rec("I11", "end: no reservation in flight, no retained account, bb.subtitle not loaded", a1.inflight_tickets == 0 && a1.retained_sessions == 0 && !bbf_host_is_loaded(g_h, OA_MOD),
+        "inflight %d retained %d loaded %d", a1.inflight_tickets, a1.retained_sessions, bbf_host_is_loaded(g_h, OA_MOD));
+out:
+    if (b.last_res) bbf_free(b.last_res);
+    if (a) oa_free(a, ad);
+    if (g_h) { bbf_host_free(g_h); g_h = NULL; }
+    if (g_js) bbf_jobs_free(g_js);
+    if (g_pm) bbf_pkg_close(g_pm);
+    printf("sem_act_probe issued: %d PASS, %d FAIL\n", g_pass, g_fail);
+    return g_fail ? 1 : 0;
+}
+
 int main(int argc, char **argv) {
     if (argc >= 2 && !strcmp(argv[1], "unit")) return run_unit();
     if (argc >= 2 && !strcmp(argv[1], "host")) return run_host();
     if (argc >= 3 && !strcmp(argv[1], "real")) return run_real(argv[2], argc >= 4 ? argv[3] : NULL);
     if (argc >= 3 && !strcmp(argv[1], "real-restart")) return run_restart(argv[2]);
     if (argc >= 4 && !strcmp(argv[1], "optiona")) return run_optiona(argv[2], argv[3], argc >= 5 ? argv[4] : NULL);
-    fprintf(stderr, "usage: sem_act_probe unit | host | real DIST_DIR [RESTART_STATE] | real-restart RESTART_STATE | optiona ENGINE_DLL fake|ort [DIST_DIR]\n");
+    if (argc >= 4 && !strcmp(argv[1], "issued")) return run_issued(argv[2], argv[3]);
+    fprintf(stderr, "usage: sem_act_probe unit | host | real DIST_DIR [RESTART_STATE] | real-restart RESTART_STATE | optiona ENGINE_DLL fake|ort [DIST_DIR] | issued DIST_DIR ENGINE_MANIFEST_SHA256\n");
     return 2;
 }

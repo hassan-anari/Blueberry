@@ -389,6 +389,10 @@ jobs:
             packaging/distribution
             tools/release/acquire_installer_packages.py
             .github/workflows/product-i01-integrated.yml
+            tools/release/acquire_semantic_optional.py
+            src/ui/bb_semantic_opt.c
+            engines/semantic/packaging
+            engines/semantic/tests/fixtures/fake_model
           sparse-checkout-cone-mode: false
       - name: Source SHA
         shell: pwsh
@@ -444,17 +448,28 @@ jobs:
           python -m pip install --quiet pyyaml cryptography
           python _trusted/tools/release/acquire_installer_packages.py --dest (Join-Path $env:RUNNER_TEMP "bb-eng-acquired") 2>&1 | Tee-Object evidence-u/acquisition.txt
           if ($LASTEXITCODE -ne 0) { throw "acquisition failed" }
+          # BB-PRODUCT-INT06: the optional Semantic set by the owner procedure (separate from the core-only installer) +
+          # the FAKE fixture model (TEST key test-j-semantic-model; no weights) in the same folder
+          $sem = Join-Path $env:RUNNER_TEMP "bb-sem-acquired"
+          python _trusted/tools/release/acquire_semantic_optional.py --dest $sem 2>&1 | Tee-Object evidence-u/acquisition-semantic.txt
+          if ($LASTEXITCODE -ne 0) { throw "semantic acquisition failed" }
+          python _trusted/engines/semantic/packaging/make_packages.py fixture --out (Join-Path $env:RUNNER_TEMP "bb-sem-fixture") | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw "fixture model failed" }
+          Copy-Item (Join-Path $env:RUNNER_TEMP "bb-sem-fixture\packages\bb.semantic.test-fixture\*") $sem
+          $eng = python -c "import json;print(json.load(open('_trusted/packaging/distribution/releases.v1.json'))['releases']['bb.subtitle@1.2.0-eng.1']['assets']['bb.subtitle-1.2.0-eng.1.manifest.json']['sha256'])"
+          "SEM_ENGINE=$eng" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
       - name: Unified installation matrix (install, identity, 9 packages, integrity, launch + 4 modules, in-app update, repair, rollback, workspaces, uninstall)
         shell: pwsh
         run: |
           python tools/release/unified_scenarios.py --bundle-n "distu/Blueberry-$env:REL_N-windows-x64" --bundle-n1 "distu1/Blueberry-$env:REL_N1-windows-x64" `
             --eng (Join-Path $env:RUNNER_TEMP "bb-eng-acquired\engineering") --pkg-test build-ut/tests/release/test_rel_unified_pkg.exe `
             --inapp-test build-ut/tests/release/test_rel_inapp_update.exe --fixture release-fixture-u --core-bundle "distc/Blueberry-$env:REL_N-windows-x64" `
-            --work "$env:RUNNER_TEMP\ph09-unified" --report evidence-u/unified-scenarios.json --gui 2>&1 | Tee-Object -FilePath evidence-u/unified-scenarios.log
+            --work "$env:RUNNER_TEMP\ph09-unified" --report evidence-u/unified-scenarios.json --gui `
+            --sem (Join-Path $env:RUNNER_TEMP "bb-sem-acquired") --sem-engine $env:SEM_ENGINE 2>&1 | Tee-Object -FilePath evidence-u/unified-scenarios.log
           $rc = $LASTEXITCODE
           Get-ChildItem -Recurse -Filter commands.log "$env:RUNNER_TEMP\ph09-unified" | ForEach-Object {
             Copy-Item $_.FullName (Join-Path evidence-u ("scenario-" + $_.Directory.Name + ".log")) }
-          Remove-Item -Recurse -Force (Join-Path $env:RUNNER_TEMP "bb-eng-acquired") -ErrorAction SilentlyContinue
+          Remove-Item -Recurse -Force (Join-Path $env:RUNNER_TEMP "bb-eng-acquired"), (Join-Path $env:RUNNER_TEMP "bb-sem-acquired"), (Join-Path $env:RUNNER_TEMP "bb-sem-fixture") -ErrorAction SilentlyContinue
           exit $rc
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
         if: always()

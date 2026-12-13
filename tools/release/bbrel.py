@@ -165,6 +165,14 @@ ENGINEERING-UNIFIED TEST-TRUST: optional packages (owner-acquired, never bundled
     Packages -> import engineering\media\packages\runtime.ffmpeg-min, engineering\media\packages\module.media,
                 engineering\asr\module.asr
   No credential is stored in Blueberry or in this bundle. No transcription model is included (G11).
+
+OPTIONAL SEMANTIC FP32 (engineering, TEST trust; user-initiated; Rules stays the default)
+    python tools\release\acquire_semantic_optional.py --dest D:\blueberry-semantic
+  acquires the FP32 engineering engine bb.subtitle 1.2.0-eng.1 and runtime.semantic-ort 1.32.0-bb.2 (restricted Draft
+  Releases, exact pins). Construct the model locally into the same folder (weights are never distributed):
+    python engines\semantic\packaging\build_local_model_package.py --work <work dir outside git> --out D:\blueberry-semantic
+  Then Subtitle Studio -> Optional -> folder -> Check folder -> Install; opt in; choose FP32 explicitly. Remove from the
+  same card (bb.subtitle 1.1.0 becomes active again). Not production signing; not FP32 quality acceptance.
 """
 
 

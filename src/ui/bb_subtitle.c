@@ -24,6 +24,7 @@
 #include <time.h>
 
 #define SS_MODULE "bb.subtitle"
+#define SS_MODULE_FP32_ENG "1.2.0-eng.1"   /* BB-PRODUCT-INT06: issued FP32 engineering engine (optional, user-installed) */
 #define SS_CAP "subtitle@1"
 #define SS_TPL_PACK "bb.tpl.core"
 #define SS_FONT_PACK "font.base"
@@ -513,6 +514,9 @@ static int install_kit(ss_job *jb) {
     for (i = 0; i < 3 && st == BBF_OK; i++) {
         char have[64] = "";
         if (bbf_pkg_active(jb->pm, order[i], have, sizeof have, NULL, 0) == 1 && !strcmp(have, vers[i])) continue;
+        /* BB-PRODUCT-INT06: the optional FP32 engineering engine (installed by the user from the Optional card) is kept
+         * active; the kit never re-imports the accepted 1.1.0 over it (removing the FP32 engine re-activates 1.1.0) */
+        if (!strcmp(order[i], SS_MODULE) && bbf_pkg_active(jb->pm, order[i], have, sizeof have, NULL, 0) == 1 && !strcmp(have, SS_MODULE_FP32_ENG)) continue;
         memset(&e, 0, sizeof e);
         st = bbf_pkg_import(jb->pm, p, order[i], vers[i], NULL, &e);
         if (st != BBF_OK) snprintf(jb->err, sizeof jb->err, "import %s %s: %.300s", order[i], vers[i], e.message);

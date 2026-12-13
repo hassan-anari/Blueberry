@@ -10,6 +10,26 @@ Confirmed: Windows x64, C99/CUI desktop, Persian and English, Instagram V1, loca
 ### V1 boundaries
 In scope: profile, discovery, 30-day planning, board/calendar, direction, asset management, limited one-source subtitle preparation, local transcription/preview/export, templates, Instagram connection, publishing, inbox, automation, analytics, agent, account/support/site. V1 permits subtitle text overlays, position, audio cleanup, format fit/crop and bounded trim only insofar as required for subtitle preparation; no full NLE, multi-clip assembly, auto B-roll insertion, transitions, effects timeline or general editor. Owner review of this narrow trim boundary required. V1 can import existing edited files. Editor and future platform entries must not expose active routes or simulated success. Mobile recording companion, YouTube/TikTok and other integrations deferred; no mobile app required to film.
 
+### V2 — AI Production Studio (owner-approved future direction, 2026-12-13)
+
+AI Production Studio introduces an optional AI-driven content production pipeline alongside the existing human production workflow. It is a second major V2 workstream alongside the non-destructive Video Editor, not a replacement for Director Studio or a V1 deliverable.
+
+V1 manages content strategy, research, planning, scripting, direction and bounded post-production; original content recording remains the user's responsibility. V2 extends this workflow by enabling the Agent to coordinate original visual and audiovisual content generation through specialized production tools and authorized AI providers.
+
+Proposed capabilities (BB-FUT-013 through BB-FUT-022):
+
+- Agent-controlled 3D scene creation, animation, lighting and rendering through Blender MCP or equivalent interfaces; Blender is optional rather than a mandatory dependency for every production workflow.
+- Script-to-scene and storyboard-to-video production, with editable shot lists, reference images and reusable scene assets.
+- AI-generated images, video, animation, voice, music and sound effects through provider-agnostic adapters. GPT, Claude or equivalent orchestrators coordinate specialized generation tools; their exact selection and capabilities require future feasibility validation.
+- Human, AI and hybrid production paths sharing the same Brand, Workspace, approved script, Content Item identity and lifecycle. Preserve independent manual production.
+- Integrate generated assets with Media Library, V2 Video Editor, Subtitle Studio, Publishing and Analytics without duplicating canonical data.
+- Support scene-level regeneration, revision history, user approval, manual asset replacement, continuity checks for brand/character/product identity and truthful execution reporting. Do not promise perfect generative consistency.
+- Estimate and authorize generation costs; enforce resource budgets, provider permissions, content and voice rights, provenance, explicit consent for external transfer, workspace isolation, bounded MCP access and validated tool execution. Support progress, cancel, retry and recovery.
+
+AI Production Studio is an optional independently managed module, with on-demand acquisition and lazy initialization under the existing package/resource policy. A separate V2 specification, technical feasibility validation and owner-approved acceptance criteria are required before implementation. This record approves the future product direction only, not a particular provider, cost, release date or implementation sequence.
+
+Explicitly outside V1 and the current corrective wave: no production implementation, active routes, generation services, Blender installation, provider calls, contracts or simulated functionality. The existing V1 Agent scope and human production path remain unchanged.
+
 ## 3. Users and primary jobs
 Primary: Persian-speaking solo creators and business owners making short Instagram videos regularly (education, services, retail). Secondary: small content teams, social managers, freelancers and agencies with multiple brands. Prioritize individual workflow, then multi-user governance. Validate personas and willingness to pay with interviews; Jupitrr demonstrates comparable workflows, not Iranian product-market fit. Target measurable goals: less active work, fewer redundant uploads, less tool switching, reliable Persian captions, consistent posting and actionable analytics. Measure end-to-end before/after on paired content tasks rather than claiming a prevalidated time saving.
 

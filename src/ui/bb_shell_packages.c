@@ -845,7 +845,6 @@ static void recovery_panel(bb_shell *sh) {
 }
 
 #ifdef BB_HAVE_PREP
-void bb_models_panel(bb_shell *sh);   /* PRV-R09: models prepared on this device (src/ui/bb_shell_models.c) */
 #endif
 void bb_view_packages(bb_shell *sh) {
     cui_ctx *ui = sh->ui;

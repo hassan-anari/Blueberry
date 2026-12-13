@@ -76,9 +76,19 @@ static int picker(bb_shell *sh, const char *pid, char *iso, size_t iso_cap, char
         wstart = bb_week_start(sh->st->locale);
         cui_row(ui, .gap = 2) {
             for (col = 0; col < 7; col++) {
-                char wk[16];
+                char wk[16], one[8];
+                const char *w;
                 snprintf(wk, sizeof wk, "cal.wds.%d", (wstart + col) % 7);
-                cui_text(ui, bb_t(sh, wk), .size = 11.5f, .color = bb_c(sh, BB_ROLE_TEXT_MUTED), .width = CUI_PX(34), .align = CUI_TEXT_CENTER);
+                w = bb_t(sh, wk);
+                if (sh->st->locale == BBF_LOCALE_FA) {   /* FA column heads: the day name's first letter (ش ی د س چ پ ج) */
+                    size_t n = 1;
+                    while (w[n] && ((unsigned char)w[n] & 0xC0) == 0x80) n++;
+                    if (n >= sizeof one) n = 0;
+                    memcpy(one, w, n);
+                    one[n] = 0;
+                    w = one;
+                }
+                cui_text(ui, w, .size = 11.5f, .color = bb_c(sh, BB_ROLE_TEXT_MUTED), .width = CUI_PX(34), .align = CUI_TEXT_CENTER);
             }
         }
         lead = bb_weekday(first) - wstart;
@@ -141,7 +151,7 @@ int bb_date_field(bb_shell *sh, const char *id, const char *label, char *iso, si
     snprintf(lbl, sizeof lbl, "%s", label);
     snprintf(pid, sizeof pid, "%s-picker", id);
     snprintf(bid, sizeof bid, "%s-pick", id);
-    cui_row(ui, .gap = 4, .width = CUI_FILL, .align = CUI_ALIGN_END) {
+    cui_row(ui, .gap = 4, .width = CUI_FILL, .align = CUI_ALIGN_START) {
         cui_column(ui, .width = CUI_FILL) {
             int f = cui_input(ui, "date-text", text, text_cap, .label = lbl, .placeholder = ph, .hint = error ? NULL : hint, .error = error,
                               .width = CUI_FILL);
@@ -155,7 +165,7 @@ int bb_date_field(bb_shell *sh, const char *id, const char *label, char *iso, si
         }
         snprintf(nm, sizeof nm, "%s \xC2\xB7 %s", lbl, hint);
         bb_a11y(sh, fid, CUI_A11Y_EDIT, nm, text, 0u);
-        {
+        cui_column(ui, .pad_top = 22) {   /* level with the text box under its label; the hint / error stays below the box */
             bool open = cui_popover_is_open(ui, pid);
             if (bb_icon_btn(sh, bid, CUI_ICON_CALENDAR, bb_t(sh, "date.pick"), NULL, false, open)) {
                 int y, m, d;
@@ -170,8 +180,9 @@ int bb_date_field(bb_shell *sh, const char *id, const char *label, char *iso, si
                     bb_date_ymd(cal, bb_date_iso_valid(iso) ? iso_days(iso) : today_days(), &y, &m, &d);
                     g_pick.owner = fid; g_pick.cal = cal; g_pick.y = y; g_pick.m = m;
                 }
-                if (picker(sh, "dp-grid", iso, iso_cap, text, text_cap, bad)) cui_popover_close(ui, pid);
+                int picked = picker(sh, "dp-grid", iso, iso_cap, text, text_cap, bad);
                 cui_popover_end(ui);
+                if (picked) cui_popover_close(ui, pid);   /* after the popover's frame: a pick closes it */
             }
         }
     }

@@ -420,7 +420,7 @@ static void edit_goals(bb_shell *sh, bb_brand_profile *p) {
                 if (small_btn(sh, bb_t(sh, "brand.remove"), CUI_ICON_TRASH_2, false, NULL)) del = i;
             }
             fld(sh, BB_BR_GOALS, i, "title", p->goals[i].title, sizeof p->goals[i].title, 0);
-            cui_row(ui, .gap = 8, .width = CUI_FILL) {
+            cui_row(ui, .gap = 8, .width = CUI_FILL, .align = CUI_ALIGN_START) {   /* PRV-010: labels level when a hint shows */
                 fld(sh, BB_BR_GOALS, i, "kpi", p->goals[i].kpi, sizeof p->goals[i].kpi, 0);
                 fld(sh, BB_BR_GOALS, i, "target", p->goals[i].target, sizeof p->goals[i].target, 0);
                 fld_date(sh, BB_BR_GOALS, i, "due", p->goals[i].due, sizeof p->goals[i].due, p->goals[i].due_text, sizeof p->goals[i].due_text,
@@ -536,7 +536,7 @@ static void edit_offers(bb_shell *sh, bb_brand_profile *p) {
             }
             fld(sh, BB_BR_OFFERS, i, "name", p->products[i].name, sizeof p->products[i].name, 0);
             fld(sh, BB_BR_OFFERS, i, "description", p->products[i].description, sizeof p->products[i].description, 1);
-            cui_row(ui, .gap = 8, .width = CUI_FILL) {
+            cui_row(ui, .gap = 8, .width = CUI_FILL, .align = CUI_ALIGN_START) {
                 fld(sh, BB_BR_OFFERS, i, "price", p->products[i].price, sizeof p->products[i].price, 0);
                 fld_date(sh, BB_BR_OFFERS, i, "valid_until", p->products[i].valid_until, sizeof p->products[i].valid_until,
                          p->products[i].valid_text, sizeof p->products[i].valid_text, &p->products[i].valid_bad);

@@ -76,8 +76,9 @@ print(json.dumps({"python": sys.version.split()[0], "torch": torch.__version__, 
         p = out["loaded"].get(n, "")
         if not p.lower().startswith(sys32):
             raise SystemExit(f"FAIL: {n} was loaded from {p or 'nowhere'}, not from the system folder")
+    pyn = os.path.normcase(os.path.abspath(py)) + os.sep   # the runtime's own vcruntime140/_1 (python.org embeddable)
     for n, p in out["loaded"].items():
-        if not (p.lower().startswith(sys32) or p.lower().startswith(py.lower())):
+        if not (p.lower().startswith(sys32) or os.path.normcase(os.path.abspath(p)).startswith(pyn)):
             raise SystemExit(f"FAIL: {n} loaded from an unexpected place: {p}")
     assert out["torch"] == "2.15.0+cpu" and out["onnxruntime"] == "1.32.0", out
     print("TOOLCHAIN IMPORT WITH SYSTEM MICROSOFT RUNTIME: PASS")

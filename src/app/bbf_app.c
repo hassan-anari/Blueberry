@@ -27,6 +27,9 @@
 #include "bbf_app_recovery.h"
 #include "bbf_app_online.h"
 #include "../ui/agent/bb_agent_host.h"
+#ifdef BB_HAVE_PREP
+#include "bb_prep.h"   /* PRV-R09-D02 A: composition-internal data-root binding (src/prep/api) */
+#endif
 #include "bbf/bbf_storage_sync.h"
 #include <stdarg.h>
 #include <stdio.h>
@@ -516,6 +519,16 @@ bbf_app *bbf_app_init(const bbf_app_config *cfg, bbf_error *err) {
         if (a->have_paths) open_packages(a);
         else { a->status[BBF_SVC_PACKAGES] = BBF_E_UNAVAILABLE; a->status[BBF_SVC_UPDATE] = BBF_E_UNAVAILABLE; }
         open_host(a);
+#ifdef BB_HAVE_PREP
+        /* PRV-R09-D02 A (composition-internal, no ABI): model preparation works under the roots bound here, beside the
+         * registry the package manager was just opened on; it never resolves a root of its own */
+        if (a->have_paths) {
+            const char *pr_roots[BBF_ROOT_COUNT];
+            int ri;
+            for (ri = 0; ri < BBF_ROOT_COUNT; ri++) pr_roots[ri] = a->paths.root[ri];
+            bb_prep_publish_roots(pr_roots);
+        }
+#endif
         if (a->have_paths) install_ops(a);   /* OD-6/OD-8/OD-9: no network, nothing opened */
         ctx_sync(a);
         /* step 7: UI last, with the live context */
@@ -561,6 +574,9 @@ void bbf_app_shutdown(bbf_app *a) {
     a->online = NULL;
     bbf_ui_free(a->ui);   /* cancels and waits for its own operations */
     a->ui = NULL;
+#ifdef BB_HAVE_PREP
+    bb_prep_publish_roots(NULL);   /* PRV-R09-D02 A: withdrawn with the UI that used it */
+#endif
     if (!drain_jobs(a, APP_DRAIN_MS)) {
         /* a job did not observe cancellation in time: join the pool FIRST so no job can touch a freed handle */
         a->undrained = 1;

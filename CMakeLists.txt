@@ -123,6 +123,11 @@ target_link_libraries(bbf_app PUBLIC bbf_core bbf_api bb_ui bb_storage bb_packag
 # PH04-AB-M1 R4: the composition publishes the Agent host (src/ui/agent/bb_agent_host.h, internal)
 target_link_libraries(bbf_app PUBLIC bb_agent)
 bb_target_defaults(bbf_app)
+# PRV-R09-D02 A: the composition publishes its bound data root to model preparation (composition-internal, no ABI)
+if(TARGET bb_prep)
+  target_link_libraries(bbf_app PUBLIC bb_prep)
+  target_compile_definitions(bbf_app PRIVATE BB_HAVE_PREP=1)
+endif()
 # PH03-INT02 R2 (F-INT-02): controlled server-origin configuration. Empty by default: a stock build names no server and
 # never touches the network until the user enters one (AUTH-01 Server) and acts. A staging/production build sets this
 # only under the owner-approved policy in docs/development/phase03/integration/int02/SERVER_ORIGIN_POLICY.md; it is a

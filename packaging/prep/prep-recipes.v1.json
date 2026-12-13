@@ -25,7 +25,8 @@
      "unpacked_bytes": 9448,
      "files": 8,
      "max_file_bytes": 6449,
-     "data_dirs": []
+     "data_dirs": [],
+     "max_path_chars": 46
     },
     {
      "name": "annotated-types",
@@ -37,7 +38,8 @@
      "unpacked_bytes": 36347,
      "files": 7,
      "max_file_bytes": 15009,
-     "data_dirs": []
+     "data_dirs": [],
+     "max_path_chars": 48
     },
     {
      "name": "anyio",
@@ -49,7 +51,8 @@
      "unpacked_bytes": 553035,
      "files": 53,
      "max_file_bytes": 112180,
-     "data_dirs": []
+     "data_dirs": [],
+     "max_path_chars": 39
     },
     {
      "name": "click",
@@ -61,7 +64,8 @@
      "unpacked_bytes": 449840,
      "files": 22,
      "max_file_bytes": 149005,
-     "data_dirs": []
+     "data_dirs": [],
+     "max_path_chars": 42
     },
     {
      "name": "colorama",
@@ -73,7 +77,8 @@
      "unpacked_bytes": 77669,
      "files": 17,
      "max_file_bytes": 17158,
-     "data_dirs": []
+     "data_dirs": [],
+     "max_path_chars": 45
     },
     {
      "name": "filelock",
@@ -85,7 +90,8 @@
      "unpacked_bytes": 1145633,
      "files": 76,
      "max_file_bytes": 494961,
-     "data_dirs": []
+     "data_dirs": [],
+     "max_path_chars": 48
     },
     {
      "name": "flatbuffers",
@@ -97,7 +103,8 @@
      "unpacked_bytes": 99856,
      "files": 15,
      "max_file_bytes": 44454,
-     "data_dirs": []
+     "data_dirs": [],
+     "max_path_chars": 47
     },
     {
      "name": "fsspec",
@@ -109,7 +116,8 @@
      "unpacked_bytes": 810582,
      "files": 62,
      "max_file_bytes": 80278,
-     "data_dirs": []
+     "data_dirs": [],
+     "max_path_chars": 42
     },
     {
      "name": "h11",
@@ -121,7 +129,8 @@
      "unpacked_bytes": 103935,
      "files": 17,
      "max_file_bytes": 26863,
-     "data_dirs": []
+     "data_dirs": [],
+     "max_path_chars": 41
     },
     {
      "name": "hf-xet",
@@ -133,7 +142,8 @@
      "unpacked_bytes": 10516183,
      "files": 7,
      "max_file_bytes": 10208256,
-     "data_dirs": []
+     "data_dirs": [],
+     "max_path_chars": 50
     },
     {
      "name": "httpcore2",
@@ -145,7 +155,8 @@
      "unpacked_bytes": 315067,
      "files": 37,
      "max_file_bytes": 31228,
-     "data_dirs": []
+     "data_dirs": [],
+     "max_path_chars": 46
     },
     {
      "name": "httpx2",
@@ -157,7 +168,8 @@
      "unpacked_bytes": 417539,
      "files": 37,
      "max_file_bytes": 75806,
-     "data_dirs": []
+     "data_dirs": [],
+     "max_path_chars": 43
     },
     {
      "name": "huggingface-hub",
@@ -169,7 +181,8 @@
      "unpacked_bytes": 3383357,
      "files": 180,
      "max_file_bytes": 728671,
-     "data_dirs": []
+     "data_dirs": [],
+     "max_path_chars": 76
     },
     {
      "name": "idna",
@@ -181,7 +194,8 @@
      "unpacked_bytes": 346196,
      "files": 16,
      "max_file_bytes": 237174,
-     "data_dirs": []
+     "data_dirs": [],
+     "max_path_chars": 39
     },
     {
      "name": "jinja2",
@@ -193,7 +207,8 @@
      "unpacked_bytes": 496892,
      "files": 31,
      "max_file_bytes": 74131,
-     "data_dirs": []
+     "data_dirs": [],
+     "max_path_chars": 43
     },
     {
      "name": "kernels",
@@ -205,7 +220,8 @@
      "unpacked_bytes": 6787775,
      "files": 56,
      "max_file_bytes": 6053376,
-     "data_dirs": []
+     "data_dirs": [],
+     "max_path_chars": 60
     },
     {
      "name": "markdown-it-py",
@@ -217,7 +233,8 @@
      "unpacked_bytes": 258772,
      "files": 74,
      "max_file_bytes": 13081,
-     "data_dirs": []
+     "data_dirs": [],
+     "max_path_chars": 59
     },
     {
      "name": "markupsafe",
@@ -229,7 +246,8 @@
      "unpacked_bytes": 35603,
      "files": 11,
      "max_file_bytes": 13760,
-     "data_dirs": []
+     "data_dirs": [],
+     "max_path_chars": 47
     },
     {
      "name": "mdurl",
@@ -241,7 +259,8 @@
      "unpacked_bytes": 23308,
      "files": 11,
      "max_file_bytes": 11374,
-     "data_dirs": []
+     "data_dirs": [],
+     "max_path_chars": 30
     },
     {
      "name": "ml-dtypes",
@@ -253,7 +272,8 @@
      "unpacked_bytes": 1830915,
      "files": 12,
      "max_file_bytes": 1177600,
-     "data_dirs": []
+     "data_dirs": [],
+     "max_path_chars": 60
     },
     {
      "name": "mpmath",
@@ -265,21 +285,8 @@
      "unpacked_bytes": 1950197,
      "files": 92,
      "max_file_bytes": 283512,
-     "data_dirs": []
-    },
-    {
-     "name": "msvc-runtime",
-     "version": "14.51.36231",
-     "file": "msvc_runtime-14.51.36231-cp312-cp312-win_amd64.whl",
-     "url": "https://files.pythonhosted.org/packages/98/33/be9ef68901200813fc174a06758b4ae48ca4eb58fa783280dd879d5fd048/msvc_runtime-14.51.36231-cp312-cp312-win_amd64.whl",
-     "sha256": "89f70d1a37bb64164cdb09d02dd82d6b1400e1310be2995b4ed5a9f23efe2222",
-     "bytes": 2052033,
-     "unpacked_bytes": 5119510,
-     "files": 28,
-     "max_file_bytes": 643512,
-     "data_dirs": [
-      "msvc_runtime-14.51.36231.data"
-     ]
+     "data_dirs": [],
+     "max_path_chars": 36
     },
     {
      "name": "networkx",
@@ -291,7 +298,8 @@
      "unpacked_bytes": 7298220,
      "files": 604,
      "max_file_bytes": 139967,
-     "data_dirs": []
+     "data_dirs": [],
+     "max_path_chars": 87
     },
     {
      "name": "numpy",
@@ -303,7 +311,8 @@
      "unpacked_bytes": 41963134,
      "files": 945,
      "max_file_bytes": 20589568,
-     "data_dirs": []
+     "data_dirs": [],
+     "max_path_chars": 79
     },
     {
      "name": "onnx",
@@ -315,7 +324,8 @@
      "unpacked_bytes": 20514631,
      "files": 1192,
      "max_file_bytes": 4000017,
-     "data_dirs": []
+     "data_dirs": [],
+     "max_path_chars": 111
     },
     {
      "name": "onnxruntime",
@@ -327,7 +337,8 @@
      "unpacked_bytes": 50533531,
      "files": 324,
      "max_file_bytes": 23516512,
-     "data_dirs": []
+     "data_dirs": [],
+     "max_path_chars": 100
     },
     {
      "name": "packaging",
@@ -339,7 +350,8 @@
      "unpacked_bytes": 533676,
      "files": 29,
      "max_file_bytes": 97768,
-     "data_dirs": []
+     "data_dirs": [],
+     "max_path_chars": 48
     },
     {
      "name": "protobuf",
@@ -351,7 +363,8 @@
      "unpacked_bytes": 1750973,
      "files": 64,
      "max_file_bytes": 779618,
-     "data_dirs": []
+     "data_dirs": [],
+     "max_path_chars": 51
     },
     {
      "name": "pydantic",
@@ -363,7 +376,8 @@
      "unpacked_bytes": 1990898,
      "files": 112,
      "max_file_bytes": 144949,
-     "data_dirs": []
+     "data_dirs": [],
+     "max_path_chars": 47
     },
     {
      "name": "pydantic-core",
@@ -375,7 +389,8 @@
      "unpacked_bytes": 6155323,
      "files": 11,
      "max_file_bytes": 5785600,
-     "data_dirs": []
+     "data_dirs": [],
+     "max_path_chars": 65
     },
     {
      "name": "pygments",
@@ -387,7 +402,8 @@
      "unpacked_bytes": 4621166,
      "files": 349,
      "max_file_bytes": 157900,
-     "data_dirs": []
+     "data_dirs": [],
+     "max_path_chars": 42
     },
     {
      "name": "pyyaml",
@@ -399,7 +415,8 @@
      "unpacked_bytes": 476989,
      "files": 24,
      "max_file_bytes": 252416,
-     "data_dirs": []
+     "data_dirs": [],
+     "max_path_chars": 39
     },
     {
      "name": "regex",
@@ -411,7 +428,8 @@
      "unpacked_bytes": 1231215,
      "files": 10,
      "max_file_bytes": 737792,
-     "data_dirs": []
+     "data_dirs": [],
+     "max_path_chars": 47
     },
     {
      "name": "rich",
@@ -423,7 +441,8 @@
      "unpacked_bytes": 1245816,
      "files": 105,
      "max_file_bytes": 140235,
-     "data_dirs": []
+     "data_dirs": [],
+     "max_path_chars": 38
     },
     {
      "name": "safetensors",
@@ -435,7 +454,8 @@
      "unpacked_bytes": 848323,
      "files": 15,
      "max_file_bytes": 734720,
-     "data_dirs": []
+     "data_dirs": [],
+     "max_path_chars": 67
     },
     {
      "name": "setuptools",
@@ -447,7 +467,8 @@
      "unpacked_bytes": 3002768,
      "files": 348,
      "max_file_bytes": 365819,
-     "data_dirs": []
+     "data_dirs": [],
+     "max_path_chars": 70
     },
     {
      "name": "shellingham",
@@ -459,7 +480,8 @@
      "unpacked_bytes": 18479,
      "files": 13,
      "max_file_bytes": 4516,
-     "data_dirs": []
+     "data_dirs": [],
+     "max_path_chars": 41
     },
     {
      "name": "sympy",
@@ -473,7 +495,8 @@
      "max_file_bytes": 446778,
      "data_dirs": [
       "sympy-1.14.0.data"
-     ]
+     ],
+     "max_path_chars": 75
     },
     {
      "name": "tokenizers",
@@ -485,7 +508,8 @@
      "unpacked_bytes": 8241663,
      "files": 31,
      "max_file_bytes": 7860736,
-     "data_dirs": []
+     "data_dirs": [],
+     "max_path_chars": 66
     },
     {
      "name": "tomlkit",
@@ -497,7 +521,8 @@
      "unpacked_bytes": 226493,
      "files": 17,
      "max_file_bytes": 85972,
-     "data_dirs": []
+     "data_dirs": [],
+     "max_path_chars": 41
     },
     {
      "name": "torch",
@@ -509,7 +534,8 @@
      "unpacked_bytes": 484090334,
      "files": 12354,
      "max_file_bytes": 309509120,
-     "data_dirs": []
+     "data_dirs": [],
+     "max_path_chars": 130
     },
     {
      "name": "tqdm",
@@ -521,7 +547,8 @@
      "unpacked_bytes": 233479,
      "files": 39,
      "max_file_bytes": 58047,
-     "data_dirs": []
+     "data_dirs": [],
+     "max_path_chars": 38
     },
     {
      "name": "transformers",
@@ -533,7 +560,8 @@
      "unpacked_bytes": 55524506,
      "files": 2986,
      "max_file_bytes": 321638,
-     "data_dirs": []
+     "data_dirs": [],
+     "max_path_chars": 101
     },
     {
      "name": "truststore",
@@ -545,7 +573,8 @@
      "unpacked_bytes": 63033,
      "files": 11,
      "max_file_bytes": 20503,
-     "data_dirs": []
+     "data_dirs": [],
+     "max_path_chars": 44
     },
     {
      "name": "typer",
@@ -557,7 +586,8 @@
      "unpacked_bytes": 471365,
      "files": 43,
      "max_file_bytes": 60982,
-     "data_dirs": []
+     "data_dirs": [],
+     "max_path_chars": 39
     },
     {
      "name": "typing-extensions",
@@ -569,7 +599,8 @@
      "unpacked_bytes": 182767,
      "files": 5,
      "max_file_bytes": 165012,
-     "data_dirs": []
+     "data_dirs": [],
+     "max_path_chars": 51
     },
     {
      "name": "typing-inspection",
@@ -581,11 +612,28 @@
      "unpacked_bytes": 55266,
      "files": 9,
      "max_file_bytes": 23278,
-     "data_dirs": []
+     "data_dirs": [],
+     "max_path_chars": 50
     }
    ],
-   "download_bytes": 208045871,
-   "unpacked_bytes": 752883568
+   "download_bytes": 205993838,
+   "unpacked_bytes": 747764058,
+   "max_path_chars": 130,
+   "system_requirements": [
+    {
+     "kind": "msvc-redist-x64",
+     "name": "Microsoft Visual C++ Redistributable (x64)",
+     "min_version": "14.44",
+     "dlls": [
+      "msvcp140.dll",
+      "msvcp140_1.dll",
+      "vcruntime140_threads.dll"
+     ],
+     "official_url": "https://aka.ms/vc14/vc_redist.x64.exe",
+     "evidence": "PE imports of the pinned wheels (PRV-R09-D02): torch 2.15.0+cpu c10/torch_cpu import MSVCP140, VCRUNTIME140_THREADS (linker 14.42); onnxruntime 1.32.0 imports MSVCP140, MSVCP140_1 (linker 14.44); torch bundles none of them; the CPython 3.12.10 embeddable ships only vcruntime140/vcruntime140_1; numpy/onnx/ml-dtypes bundle their own renamed msvcp140. Microsoft: the redistributable must be at least the build tools version.",
+     "install": "system-wide by the user from Microsoft (administrator, UAC); Blueberry never installs or elevates; preparation refuses before any download while it is missing or older"
+    }
+   ]
   }
  },
  "sources": {
@@ -998,11 +1046,12 @@
     "manifest": "bb.semantic.shenavasanj-fp32-1.0.0-bb.1.manifest.json",
     "verify": "content_pins"
    },
-   "download_bytes": 874608096,
-   "toolchain_download_bytes": 208045871,
-   "toolchain_installed_bytes": 752883568,
-   "disk_peak_bytes": 4218362079,
-   "memory_note": "conversion and packaging load the full FP32 model (several GB of memory while preparing)"
+   "download_bytes": 872556063,
+   "toolchain_download_bytes": 205993838,
+   "toolchain_installed_bytes": 747764058,
+   "disk_peak_bytes": 4213242569,
+   "memory_note": "conversion and packaging load the full FP32 model (several GB of memory while preparing)",
+   "work_path_chars": 96
   }
  ]
 }

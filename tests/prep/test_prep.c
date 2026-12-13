@@ -92,6 +92,44 @@ static int run(bbf_prep *p, const char *id, pctx *c, bbf_error *e) {
     memset(e, 0, sizeof *e);
     return bbf_prep_run(p, id, "1.0.0", &pr, e);
 }
+
+/* PRV-R09-D02 B: a work root of exactly `len` characters under root (padding folders of at most 60 characters) */
+static int deep_work_root(char *out, size_t cap, const char *root, size_t len) {
+    size_t n, room, take, k;
+    snprintf(out, cap, "%s/deep", root);
+    n = strlen(out);
+    while (n + 5 < len && n + 70 < cap) {
+        room = len - 5 - n;                       /* characters still to add before "/prep" */
+        if (room == 1) { out[n++] = 'z'; out[n] = 0; break; }
+        take = room - 1 > 60 ? 60 : room - 1;
+        out[n++] = '/';
+        for (k = 0; k < take; k++) out[n++] = (char)('a' + (int)(k % 26));
+        out[n] = 0;
+    }
+    snprintf(out + n, cap - n, "/prep");
+    bbf_mkdirs(out);
+    return (int)strlen(out);
+}
+static bbf_prep *open_prep_wr(bbf_pkgmgr *pm, const char *wr, const char *recipes, bbf_error *e) {
+    char rp[900], sp[900];
+    bbf_prep_config c;
+    snprintf(rp, sizeof rp, "%s/%s", g_world, recipes);
+    snprintf(sp, sizeof sp, "%s/sources", g_world);
+    memset(&c, 0, sizeof c);
+    c.abi = 1; c.size = (uint32_t)sizeof c; c.pm = pm; c.work_root = wr;
+    c.test_recipes_json = rp; c.test_sources_dir = sp; c.test_interpreter = g_real_runtime ? NULL : g_py;
+    return bbf_prep_open(&c, e);
+}
+static int dir_has_jobs(const char *wr) { char j[1200]; snprintf(j, sizeof j, "%s/j", wr); return bbf_exists(j); }
+static int dir_has_dl(const char *wr) { char j[1200]; snprintf(j, sizeof j, "%s/dl", wr); return bbf_exists(j); }
+#ifdef _WIN32
+#include <windows.h>
+static int os_long_paths(void) {
+    DWORD v = 0, sz = sizeof v;
+    return RegGetValueW(HKEY_LOCAL_MACHINE, L"SYSTEM\\CurrentControlSet\\Control\\FileSystem", L"LongPathsEnabled", RRF_RT_REG_DWORD,
+                        NULL, &v, &sz) == ERROR_SUCCESS && v == 1;
+}
+#endif
 /* negative control: a fresh manager + the named recipe variant; expect rc, and the package never installed */
 static void negative(const char *variant, const char *id, int want, const char *msg_part) {
     char root[600], st[32], v[64];
@@ -235,6 +273,82 @@ int main(int argc, char **argv) {
         }
         if (pm2) bbf_pkg_close(pm2);
     }
+    /* PRV-R09-D02 B: Windows path preflight (simulated OS policy on every host; refused BEFORE any download) */
+    {
+        char r4[600], wr[1200];
+        bbf_pkgmgr *pm4 = fresh_pm(r4, sizeof r4, "deep");
+        bbf_prep *p4;
+        CHECK(pm4 != NULL);
+        if (pm4) {
+            deep_work_root(wr, sizeof wr, r4, 200);
+            bbf_prep__test_os_policy(0, 1, NULL);            /* Windows without long paths */
+            p4 = open_prep_wr(pm4, wr, "recipes.json", &e);
+            CHECK(p4 != NULL);
+            if (p4) {
+                memset(&c, 0, sizeof c);
+                rc = run(p4, "bb.asr.test.prep-fixture", &c, &e);
+                printf("deep200 no-longpaths rc=%s msg=%s\n", bbf_status_name(rc), e.message);
+                CHECK_EQ_INT(rc, BBF_E_INCOMPATIBLE);
+                CHECK(strstr(e.message, "LongPathsEnabled") != NULL && strstr(e.message, "nothing was downloaded") != NULL);
+                CHECK(!dir_has_jobs(wr) && !dir_has_dl(wr));   /* nothing fetched, nothing written */
+                CHECK(!strcmp(state_of(p4, "bb.asr.test.prep-fixture", st, sizeof st), "blocked"));
+#ifndef _WIN32   /* on Windows the success path runs on the real OS with the pinned longPathAware python.exe (P10) */
+                bbf_prep__test_os_policy(1, 1, NULL);        /* long paths enabled: the same deep root prepares */
+                memset(&c, 0, sizeof c);
+                rc = run(p4, "bb.asr.test.prep-fixture", &c, &e);
+                printf("deep200 longpaths rc=%s msg=%s\n", bbf_status_name(rc), e.message);
+                CHECK_EQ_INT(rc, BBF_OK);
+                CHECK(bbf_pkg_active(pm4, "bb.asr.test.prep-fixture", v, sizeof v, NULL, 0) == 1);
+                CHECK_EQ_INT(bbf_prep_cleanup(p4, NULL, NULL, BBF_PREP_CLEAN_PARTIAL | BBF_PREP_CLEAN_TOOLCHAIN, &e), BBF_OK);
+#endif
+                bbf_prep_close(p4);
+            }
+            /* hard limit: the interpreter path / working folder exceed MAX_PATH even with long paths */
+            deep_work_root(wr, sizeof wr, r4, 240);
+            p4 = open_prep_wr(pm4, wr, "recipes.json", &e);
+            CHECK(p4 != NULL);
+            if (p4) {
+                memset(&c, 0, sizeof c);
+                rc = run(p4, "bb.test.prep-convert-fixture", &c, &e);
+                printf("deep240 longpaths rc=%s msg=%s\n", bbf_status_name(rc), e.message);
+                CHECK_EQ_INT(rc, BBF_E_INCOMPATIBLE);
+                CHECK(strstr(e.message, "even with Windows long paths") != NULL);
+                CHECK(!dir_has_jobs(wr) && !dir_has_dl(wr));
+                bbf_prep_close(p4);
+            }
+            bbf_prep__test_os_policy(-1, -1, NULL);
+            bbf_pkg_close(pm4);
+        }
+    }
+    /* PRV-R09-D02 C: Microsoft Visual C++ runtime system requirement (official redistributable; never installed here) */
+    {
+        char r5[600];
+        bbf_pkgmgr *pm5 = fresh_pm(r5, sizeof r5, "recipes-redist.json");
+        bbf_prep *p5 = pm5 ? open_prep(pm5, r5, "recipes-redist.json", &e) : NULL;
+        CHECK(p5 != NULL);
+        if (p5) {
+            char wr5[700];
+            snprintf(wr5, sizeof wr5, "%s/prep", r5);
+            bbf_prep__test_os_policy(-1, -1, "");          /* not installed */
+            memset(&c, 0, sizeof c);
+            rc = run(p5, "bb.test.prep-convert-fixture", &c, &e);
+            printf("redist missing rc=%s msg=%s\n", bbf_status_name(rc), e.message);
+            CHECK_EQ_INT(rc, BBF_E_DEPENDENCY);
+            CHECK(strstr(e.message, "https://aka.ms/vc14/vc_redist.x64.exe") != NULL && strstr(e.message, "is missing") != NULL);
+            CHECK(!dir_has_jobs(wr5) && !dir_has_dl(wr5));
+            bbf_prep__test_os_policy(-1, -1, "14.30");     /* older than the toolchain was built with */
+            rc = run(p5, "bb.test.prep-convert-fixture", &c, &e);
+            printf("redist old rc=%s msg=%s\n", bbf_status_name(rc), e.message);
+            CHECK_EQ_INT(rc, BBF_E_DEPENDENCY);
+            CHECK(strstr(e.message, "is older") != NULL);
+            CHECK(!strcmp(state_of(p5, "bb.test.prep-convert-fixture", st, sizeof st), "blocked"));
+            bbf_prep__test_os_policy(-1, -1, "14.51");     /* present and new enough */
+            CHECK(strcmp(state_of(p5, "bb.test.prep-convert-fixture", st, sizeof st), "blocked") != 0);
+            bbf_prep__test_os_policy(-1, -1, NULL);
+            bbf_prep_close(p5);
+        }
+        if (pm5) bbf_pkg_close(pm5);
+    }
     /* P10 (Windows CI only): the REAL pinned runtime (python.org embeddable, https, SHA-256 pinned) runs the unchanged
      * tooling on fixture data: path file, wheel directories, wheel data files in the prefix, Windows zip host; the fixture
      * ASR archive must again equal its signed identity, now produced by the pinned runtime itself */
@@ -255,6 +369,39 @@ int main(int argc, char **argv) {
             printf("real-runtime convert rc=%s msg=%s\n", bbf_status_name(rc), e.message);
             CHECK_EQ_INT(rc, BBF_OK);
             CHECK(bbf_pkg_active(pm3, "bb.test.prep-convert-fixture", v, sizeof v, NULL, 0) == 1);
+            /* D02 B on the real OS: a ~200-character preparation folder; files beyond 260 characters through download,
+             * extraction, the pinned python.exe reading them, the package import and cleanup when Windows long paths are
+             * enabled, else the actionable refusal before any download */
+            {
+                char wr6[1200], r6[600], dummy[64];
+                bbf_pkgmgr *pm6 = fresh_pm(r6, sizeof r6, "realrt-deep");
+                bbf_prep *p6;
+                int lp6 = 0;
+#ifdef _WIN32
+                lp6 = os_long_paths();
+#endif
+                deep_work_root(wr6, sizeof wr6, r6, 200);
+                p6 = pm6 ? open_prep_wr(pm6, wr6, "recipes-realrt.json", &e) : NULL;
+                CHECK(p6 != NULL);
+                if (p6) {
+                    memset(&c, 0, sizeof c);
+                    rc = run(p6, "bb.asr.test.prep-fixture", &c, &e);
+                    printf("real-runtime deep200 LongPathsEnabled=%d rc=%s msg=%s\n", lp6, bbf_status_name(rc), e.message);
+                    if (lp6) {
+                        CHECK_EQ_INT(rc, BBF_OK);
+                        CHECK(bbf_pkg_active(pm6, "bb.asr.test.prep-fixture", dummy, sizeof dummy, NULL, 0) == 1);
+                        CHECK_EQ_INT(bbf_prep_cleanup(p6, NULL, NULL, BBF_PREP_CLEAN_PARTIAL | BBF_PREP_CLEAN_TOOLCHAIN, &e), BBF_OK);
+                        { char envd[1300]; snprintf(envd, sizeof envd, "%s/env", wr6); CHECK(!bbf_exists(envd)); }
+                        printf("real_runtime_deep_path=PASS-CHECKED\n");
+                    } else {
+                        CHECK_EQ_INT(rc, BBF_E_INCOMPATIBLE);
+                        CHECK(!dir_has_dl(wr6));
+                        printf("real_runtime_deep_path=REFUSED-AS-DESIGNED (long paths disabled on this host)\n");
+                    }
+                    bbf_prep_close(p6);
+                }
+                if (pm6) bbf_pkg_close(pm6);
+            }
             printf("real_runtime=PASS-CHECKED\n");
             bbf_prep_close(p3);
         }

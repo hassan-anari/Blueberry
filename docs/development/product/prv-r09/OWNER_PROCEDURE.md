@@ -49,8 +49,12 @@ and does not establish real-weight reproducibility, FP32 acceptance or Persian q
 
 ## 3. Semantic FP32 (B) — real local preparation
 1. Same panel → `bb.semantic.shenavasanj-fp32` → **Download and prepare** → confirm (≈ 875 MB).
-   Stages: *Getting the conversion tools* (CPython runtime + 47 pinned wheels incl. torch 2.15.0+cpu, transformers 5.26.0,
-   tokenizers 0.23.3, onnx 1.23.2, onnxruntime 1.32.0, msvc-runtime 14.51.36231) → *Downloading the model* (pinned
+   Prerequisite (PRV-R09-D02 C): the **Microsoft Visual C++ Redistributable (x64) 14.44 or newer**, installed by the owner from
+   Microsoft's permalink https://aka.ms/vc14/vc_redist.x64.exe (administrator/UAC; Blueberry never installs or elevates).
+   Without it the panel shows the item *blocked* with that link and nothing is downloaded. Record the installed version
+   (`C:\Windows\System32\msvcp140.dll` → Properties → Details).
+   Stages: *Getting the conversion tools* (CPython runtime + 46 pinned wheels incl. torch 2.15.0+cpu, transformers 5.26.0,
+   tokenizers 0.23.3, onnx 1.23.2, onnxruntime 1.32.0; no msvc-runtime wheel) → *Downloading the model* (pinned
    snapshot `Reza2kn/ShenavaSanj-v1.0@c1f2c771…`, every file per `engines/semantic/model/PIN.txt`, LICENSE pinned) →
    *Building the package* (the unchanged `build_local_model_package.py --skip-download` → `reference.py --export`) →
    *Verifying* (ONNX `189cd1a5…`, vocab `8d960672…`) → *Installing*.
@@ -61,7 +65,15 @@ and does not establish real-weight reproducibility, FP32 acceptance or Persian q
    model as installed; tick the opt-in and choose FP32 explicitly on a document (unchanged INT06 procedure §3 items 1–6).
 4. The conversion toolchain is removed after success (≈ 0.8 GB); **Remove preparation tools** clears anything left.
 
+## 3a. Data folder and Windows paths (PRV-R09-D02 A/B)
+- Preparation works under the data folder this run was started with (`<data>\cache\prep`, beside `<data>\packages`):
+  the default per-user folder, the portable folder, or `--data-root`. Repeat §2 once with `blueberry --data-root
+  D:\BB Test Root` and confirm the package appears in *that* profile's Packages list only.
+- Deep data folders: with Windows long paths disabled, a data folder whose preparation folder is longer than the item's
+  budget shows the item *blocked* with the exact allowed length and nothing is downloaded; with long paths enabled
+  (`LongPathsEnabled = 1`) the same folder prepares. The preparation folder itself may not exceed 228 characters.
+
 ## 4. What to record (Issue #136, PRV-002)
-OS build, free space before/after, each job's outcome and duration, the installed manifest digests (ASR) and the
+OS build, Microsoft Visual C++ Redistributable version, LongPathsEnabled, the data folder used, free space before/after, each job's outcome and duration, the installed manifest digests (ASR) and the
 content-pin outcome (Semantic), Task Manager memory during conversion, cancel/resume behaviour, and whether ASR/FP32
 inference ran. Physical A1–A10, B1 stay open until measured on RD-A/RD-B; historical QA4 stays FAIL.

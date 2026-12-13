@@ -265,9 +265,11 @@ char *bbf_prep_list_json(bbf_prep *p, bbf_error *err) {
         cJSON *o = cJSON_CreateObject(), *miss = cJSON_CreateArray(), *q;
         static const char *copy[] = { "id", "version", "kind", "consumer", "role", "title", "license_declared", "redistribution", NULL };
         char det[256], ms[256], envd[P_MAX], k[13], ok[P_MAX];
+        bbf_error oe;
         const cJSON *idn = cJSON_GetObjectItemCaseSensitive(r, "identity");
         uint64_t res = 0, tot = 0, need = pending_bytes(p, r, &res, &tot);
         int st = installed_state(p, r, det, sizeof det), i, nm = requires_missing(p, r, ms, sizeof ms);
+        memset(&oe, 0, sizeof oe);
         for (i = 0; copy[i]; i++) if (js(r, copy[i])) cJSON_AddStringToObject(o, copy[i], js(r, copy[i]));
         cJSON_AddItemToObject(o, "languages", cJSON_Duplicate(cJSON_GetObjectItemCaseSensitive(r, "languages"), 1));
         cJSON_AddNumberToObject(o, "download_bytes", (double)ju(r, "download_bytes"));
@@ -300,6 +302,10 @@ char *bbf_prep_list_json(bbf_prep *p, bbf_error *err) {
         else if (st == 2) { cJSON_AddStringToObject(o, "state", "other_version"); cJSON_AddStringToObject(o, "detail", det); }
         else if (!platform_supported(p)) { cJSON_AddStringToObject(o, "state", "blocked"); cJSON_AddStringToObject(o, "detail", "local preparation runs on Windows x64 only"); }
         else if (nm) { char m[300]; snprintf(m, sizeof m, "install first: %s", ms); cJSON_AddStringToObject(o, "state", "blocked"); cJSON_AddStringToObject(o, "detail", m); }
+        else if (prep_os_path_preflight(p->root, r, toolchain_of(p, r), NULL, &oe) != BBF_OK ||
+                 prep_os_system_preflight(toolchain_of(p, r), &oe) != BBF_OK) {   /* D02 B/C: refused before any download */
+            cJSON_AddStringToObject(o, "state", "blocked"); cJSON_AddStringToObject(o, "detail", oe.message);
+        }
         else if (res) { cJSON_AddStringToObject(o, "state", "partial"); cJSON_AddStringToObject(o, "detail", ""); }
         else { cJSON_AddStringToObject(o, "state", "available"); cJSON_AddStringToObject(o, "detail", ""); }
         (void)tot;
@@ -576,9 +582,10 @@ static int run_steps(bbf_prep *p, const cJSON *r, const envinfo *ev, const char 
     pj(outd, jd, "out");
     pj(logp, jd, "prep.log");
     cJSON_ArrayForEach(st, cJSON_GetObjectItemCaseSensitive(r, "steps")) {
-        const char *argv[40], *env_add[16], *env_del[] = { "PYTHONPATH", "PYTHONHOME", "PYTHONSTARTUP", "PYTHONUSERBASE",
+        const char *argv[40], *env_add[24], *env_del[] = { "PYTHONPATH", "PYTHONHOME", "PYTHONSTARTUP", "PYTHONUSERBASE",
                                                            "PYTHONINSPECT", "PYTHONEXECUTABLE", "VIRTUAL_ENV", NULL };
         char script[P_MAX], args[30][P_MAX], e_path[16384 + 16], e_root[P_MAX + 32], e_syspath[P_MAX * 2 + 16];
+        char home[P_MAX], sub[P_MAX], e_up[P_MAX + 16], e_home[P_MAX + 16], e_hf[P_MAX + 24], e_torch[P_MAX + 24], e_xdg[P_MAX + 24];
         const cJSON *a;
         stepctx c;
         int n = 0, i = 0, code = -1, rc;
@@ -604,6 +611,15 @@ static int run_steps(bbf_prep *p, const cJSON *r, const envinfo *ev, const char 
         env_add[n++] = "REF_THREADS=4";
         snprintf(e_root, sizeof e_root, "BBPREP_ENV_ROOT=%s", ev->py);
         env_add[n++] = e_root;
+        /* D02 B: the user's profile is not inherited (allow-list); libraries that look for a home or cache folder get one
+         * inside this job (deleted with it) instead of resolving "~" against the working folder or the real profile */
+        pj(home, jd, "home");
+        bbf_mkdirs(home);
+        snprintf(e_up, sizeof e_up, "USERPROFILE=%s", home); env_add[n++] = e_up;
+        snprintf(e_home, sizeof e_home, "HOME=%s", home); env_add[n++] = e_home;
+        pj(sub, home, "hf"); snprintf(e_hf, sizeof e_hf, "HF_HOME=%s", sub); env_add[n++] = e_hf;
+        pj(sub, home, "torch"); snprintf(e_torch, sizeof e_torch, "TORCH_HOME=%s", sub); env_add[n++] = e_torch;
+        pj(sub, home, "cache"); snprintf(e_xdg, sizeof e_xdg, "XDG_CACHE_HOME=%s", sub); env_add[n++] = e_xdg;
         if (p->test_interp && ev->pypath[0]) { snprintf(e_path, sizeof e_path, "PYTHONPATH=%s", ev->pypath); env_add[n++] = e_path; }
         if (!p->test_interp) {   /* production: PATH is the system directories only (the user's PATH is never inherited) */
 #ifdef _WIN32
@@ -712,6 +728,9 @@ static int prep_run_inner(bbf_prep *p, const char *id, const char *version, cons
     if (installed_state(p, r, NULL, 0) == 1) { report(pr, 1.0, "done"); goto done; }
     if (!platform_supported(p)) { rc = bbf_err(err, BBF_E_UNAVAILABLE, "prep", "local model preparation runs on Windows x64 only"); goto done; }
     if (requires_missing(p, r, miss, sizeof miss)) { rc = bbf_err(err, BBF_E_DEPENDENCY, "prep", "install first: %s", miss); goto done; }
+    /* D02 B/C: operating-system preflight before any download (path limits, Microsoft runtime); never redirected */
+    if ((rc = prep_os_path_preflight(p->root, r, tc, NULL, err)) != BBF_OK) goto done;
+    if ((rc = prep_os_system_preflight(tc, err)) != BBF_OK) goto done;
     if (!bbf_net_authorized()) { rc = bbf_err(err, BBF_E_FORBIDDEN, "prep", "network access was not authorised for this preparation"); goto done; }
     /* disk preflight: the recipe's peak minus what is already present (resumable files, an existing toolchain) */
     if ((rc = bbf_mkdirs(p->root)) != BBF_OK) { rc = bbf_err(err, rc, "prep", "cannot create the preparation area"); goto done; }

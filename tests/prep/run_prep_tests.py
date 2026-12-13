@@ -98,6 +98,10 @@ def main():
         d.clear(); d.update(json.loads(s))
     variant("recipes-offline.json", offline)
     variant("recipes-badsource.json", lambda d: d["sources"]["tools/prep/prepare_asr_model.py"].__setitem__("sha256", "3" * 64))
+    variant("recipes-redist.json", lambda d: [t.__setitem__("system_requirements", [{
+        "kind": "msvc-redist-x64", "name": "Microsoft Visual C++ Redistributable (x64)", "min_version": "14.44",
+        "dlls": ["msvcp140.dll", "vcruntime140_threads.dll"], "official_url": "https://aka.ms/vc14/vc_redist.x64.exe"}])
+        for t in d["toolchains"].values()])
     variant("recipes-flaky.json", lambda d: [f.__setitem__("url", f["url"].replace(base + "/", base + "/flaky/")) for f in asr(d)["downloads"]])
     extra = []
     if os.environ.get("BBPREP_REAL_RUNTIME") == "1":   # Windows CI: the real pinned CPython embeddable runtime (https)

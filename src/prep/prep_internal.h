@@ -24,4 +24,11 @@ int prep_proc_run(const char *exe, const char *const *argv, const char *cwd, con
                   const char *const *env_del, volatile int *cancel, prep_line_fn on_line, void *user, int *exit_code,
                   bbf_error *err);
 
+/* PRV-R09-D02 B/C (prep_os.c): preflight before any download. BBF_OK, or BBF_E_INCOMPATIBLE (Windows path limits) /
+ * BBF_E_DEPENDENCY (Microsoft Visual C++ runtime) with an actionable message. */
+struct cJSON;
+int prep_os_path_preflight(const char *work_root, const struct cJSON *recipe, const struct cJSON *toolchain,
+                           const struct cJSON *sources_obj, bbf_error *err);
+int prep_os_system_preflight(const struct cJSON *toolchain, bbf_error *err);
+
 #endif

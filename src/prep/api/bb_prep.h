@@ -82,5 +82,28 @@ BBF_API int bbf_prep_run(bbf_prep *p, const char *id, const char *version, const
 /* id/version NULL with BBF_PREP_CLEAN_PARTIAL: every recipe. Refused (BBF_E_BUSY) while a run is active. */
 BBF_API int bbf_prep_cleanup(bbf_prep *p, const char *id, const char *version, uint32_t what, bbf_error *err);
 
+/* ---- PRV-R09-D02 A: composition-bound data root (composition-internal; NOT include/bbf, no ABI promise) ----
+ * The composition root (src/app/bbf_app.c) publishes the roots it bound for this run (bbf_paths of the default per-user
+ * or portable root, or of --data-root) once the package manager is opened on the same roots, and withdraws them at
+ * shutdown. Consumers never resolve a root on their own: while nothing is published, bb_prep_bound_work_root answers
+ * BBF_E_UNAVAILABLE and preparation does not start (it is never redirected to another root). Main thread only. */
+void bb_prep_publish_roots(const char *const *root_paths);   /* BBF_ROOT_COUNT entries (bbf_paths.root); NULL withdraws */
+int bb_prep_bound_work_root(char *out, size_t cap, bbf_error *err);       /* <BBF_ROOT_CACHE>/prep */
+int bb_prep_bound_packages_root(char *out, size_t cap, bbf_error *err);   /* <BBF_ROOT_PACKAGES> (registry) */
+
+/* ---- PRV-R09-D02 B/C: operating-system preflight, run before any download (bbf_prep_run, bbf_prep_list_json) ----
+ * Windows paths: the deepest path a recipe creates (toolchain wheel files, job files) must fit MAX_PATH (259) unless
+ * Windows long paths are enabled (LongPathsEnabled = 1; the pinned python.exe is longPathAware). Two limits hold even
+ * then and are refused with BBF_E_INCOMPATIBLE: the interpreter path (CreateProcessW from a non-longPathAware host)
+ * and the step's working folder (lpCurrentDirectory, 258). The refusal names the data folder and the length it may have.
+ * Microsoft runtime: a toolchain's "system_requirements" (Microsoft Visual C++ Redistributable x64, minimum version,
+ * DLL names) are checked in the system folder; missing or older -> BBF_E_DEPENDENCY naming Microsoft's official
+ * permalink. The service never installs or elevates anything. */
+#ifdef BBF_PREP_TEST_SEAMS_API
+/* TEST library only: simulate the operating system for the preflight. long_paths/enforce: -1 = real. redist: NULL = real,
+ * "" = not installed, else the installed version ("14.44"). */
+void bbf_prep__test_os_policy(int long_paths_enabled, int enforce_windows_paths, const char *redist_version);
+#endif
+
 BBF_EXTERN_C_END
 #endif

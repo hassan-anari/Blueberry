@@ -73,7 +73,6 @@ static int prep_fn(bbf_job *j, void *arg) {
 }
 
 static void ensure_open(bb_shell *sh, void *pm) {
-    bbf_paths paths;
     bbf_error e;
     char wr[1100];
     bbf_prep_config c;
@@ -82,9 +81,9 @@ static void ensure_open(bb_shell *sh, void *pm) {
     if (M.prep) { bbf_prep_close(M.prep); M.prep = NULL; }
     M.pm = pm;
     memset(&e, 0, sizeof e);
-    /* the default data root (portable flag honoured); creates nothing */
-    if (bbf_paths_resolve(&paths, NULL, &e) != BBF_OK) { M.open_rc = e.code ? e.code : BBF_E_UNAVAILABLE; return; }
-    if (bbf_path_join(wr, sizeof wr, bbf_root(&paths, BBF_ROOT_CACHE), "prep") != BBF_OK) { M.open_rc = BBF_E_ARG; return; }
+    /* PRV-R09-D02 A: the data root the composition bound for this run (default, portable or --data-root), published by
+     * the composition root beside the registry pm was opened on; never resolved here, never redirected */
+    if (bb_prep_bound_work_root(wr, sizeof wr, &e) != BBF_OK) { M.open_rc = e.code ? e.code : BBF_E_UNAVAILABLE; return; }
     memset(&c, 0, sizeof c);
     c.abi = 1; c.size = (uint32_t)sizeof c; c.pm = (bbf_pkgmgr *)pm; c.work_root = wr; c.keep_toolchain = 0;
     M.prep = bbf_prep_open(&c, &e);
@@ -180,6 +179,9 @@ static void poll_job(bb_shell *sh) {
     M.job = NULL;
     free(M.ja);
     M.ja = NULL;
+    /* INTEGRATION (final integrator, R02 PRV-008): the preparation attempt has ended (installed, failed or cancelled) and
+     * may have mutated the registry through bbf_pkg_import: call bb_pkg_notify_changed("model-preparation") here. Not
+     * called on this branch: the function exists only on R02's branch (PR #138, src/ui/bb_services.h). */
     refresh_list(1);
 }
 

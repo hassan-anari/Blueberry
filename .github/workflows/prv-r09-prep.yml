@@ -77,6 +77,14 @@ jobs:
           assert sem["identity"]["content_pins"]["shenavasanj_fp32.onnx"].startswith("189cd1a5")
           assert sem["identity"]["content_pins"]["vocab.txt"].startswith("8d960672")
           print("SEMANTIC content pins", sem["identity"]["content_pins"], "toolchain", sem["toolchain"], "wheels", len(d["toolchains"][sem["toolchain"]]["wheels"]))
+          tcd = d["toolchains"][sem["toolchain"]]
+          ver = {w["name"]: w["version"] for w in tcd["wheels"]}
+          assert "msvc-runtime" not in ver, "third-party msvc-runtime wheel must not be pinned (PRV-R09-D02 C)"
+          assert (ver["torch"], ver["onnxruntime"], ver["onnx"], ver["transformers"], ver["tokenizers"]) == \
+              ("2.15.0+cpu", "1.32.0", "1.23.2", "5.26.0", "0.23.3"), ver   # inference/conversion toolchain unchanged
+          sr = tcd["system_requirements"][0]
+          assert sr["official_url"] == "https://aka.ms/vc14/vc_redist.x64.exe" and sr["min_version"] == "14.44", sr
+          print("TOOLCHAIN", len(ver), "wheels, max_path_chars", tcd["max_path_chars"], "system requirement", sr["name"], sr["min_version"], sr["dlls"])
           print("RECIPES OK", len(ids))
           EOF
       - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
@@ -88,7 +96,7 @@ jobs:
           set -o pipefail
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBB_WERROR=ON -DBB_FETCH_DEPS=ON -DBB_ASSERTS=ON \
             -DBB_DEPS_DIR="$PWD/deps-cache" -DBB_SOURCE_SHA=$(git rev-parse HEAD) 2>&1 | tee evidence/configure.log
-          cmake --build build -j4 --target test_prep_production test_prep_bin test_pkg_production bb_packages bb_packages_testtrust blueberry 2>&1 | tee evidence/build.log
+          cmake --build build -j4 --target test_prep_production test_prep_bin test_prep_binding test_pkg_production bb_packages bb_packages_testtrust blueberry 2>&1 | tee evidence/build.log
       - name: Fixture ASR archive identity (digest-only diagnostic, host interpreter)
         run: python3 tools/prep/zip_identity_diag.py 2>&1 | tee evidence/zip_identity_host.txt
       - name: CTest label prep
@@ -168,6 +176,33 @@ jobs:
           python -c "import sys; a, b = (open(f, encoding='utf-8').read().splitlines()[2:] for f in sys.argv[1:]); sys.exit(0 if a == b and a else 'DIFFERENT archive/members (host vs pinned runtime)')" \
             evidence/zip_identity_host.txt evidence/zip_identity_runtime.txt
           echo "IDENTICAL archive + members (locked host vs real pinned runtime)" | tee -a evidence/zip_identity_runtime.txt
+      # PRV-R09-D02 C: the official Microsoft route. The runner already has the redistributable; this records its version,
+      # verifies the Authenticode signature of Microsoft's permalink download (never installed here) and imports the
+      # pinned conversion toolchain (no model, no weights) on the pinned runtime with the SYSTEM Microsoft runtime only.
+      - name: Microsoft Visual C++ runtime (official redistributable) evidence
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force evidence | Out-Null
+          $o = @()
+          foreach ($n in "msvcp140.dll","msvcp140_1.dll","vcruntime140.dll","vcruntime140_1.dll","vcruntime140_threads.dll") {
+            $f = Join-Path $env:SystemRoot "System32\$n"
+            if (Test-Path $f) { $o += "$n $((Get-Item $f).VersionInfo.FileVersion)" } else { $o += "$n MISSING" }
+          }
+          $lp = (Get-ItemProperty "HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem").LongPathsEnabled
+          $o += "LongPathsEnabled=$lp"
+          $vc = Join-Path $env:RUNNER_TEMP "vc_redist.x64.exe"
+          Invoke-WebRequest -Uri "https://aka.ms/vc14/vc_redist.x64.exe" -OutFile $vc
+          $sig = Get-AuthenticodeSignature $vc
+          $o += "vc_redist.x64.exe (aka.ms/vc14) version $((Get-Item $vc).VersionInfo.FileVersion) sha256 $((Get-FileHash $vc).Hash) signature $($sig.Status) signer $($sig.SignerCertificate.Subject)"
+          $o | Tee-Object evidence/msvc_runtime.txt
+          if ($sig.Status -ne "Valid" -or $sig.SignerCertificate.Subject -notmatch "O=Microsoft Corporation") { throw "the redistributable is not a valid Microsoft-signed file" }
+          Remove-Item $vc
+      - name: Pinned conversion toolchain imports with the system Microsoft runtime (no msvc-runtime wheel, no weights)
+        run: |
+          set -o pipefail
+          python tools/prep/toolchain_import_check.py "$(cygpath -m "$RUNNER_TEMP")/tcimport" 2>&1 | tee evidence/toolchain_import.txt
+          grep -q "TOOLCHAIN IMPORT WITH SYSTEM MICROSOFT RUNTIME: PASS" evidence/toolchain_import.txt
+          rm -rf "$(cygpath -u "$RUNNER_TEMP")/tcimport"
       - name: CTest prep (real pinned CPython embeddable runtime over https; fixture data only)
         env:
           BBPREP_REAL_RUNTIME: "1"
@@ -175,6 +210,7 @@ jobs:
           set -o pipefail
           ctest --test-dir build -L prep --output-on-failure -V --timeout 900 2>&1 | tee evidence/ctest_prep.log
           grep -q "real_runtime=PASS-CHECKED" evidence/ctest_prep.log
+          grep -E "real_runtime_deep_path=(PASS-CHECKED|REFUSED-AS-DESIGNED)" evidence/ctest_prep.log
       # production-trust suites (test_pkg_production, test_pkg_f04_artifacts, ...) are excluded on this ENGINEERING (test
       # trust) configuration exactly as in product-i01-integrated.yml; they run on the default configuration there
       - name: CTest UI (i18n catalogue, shell, packages view) on the engineering configuration

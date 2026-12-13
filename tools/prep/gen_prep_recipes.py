@@ -126,6 +126,9 @@ def semantic_recipe(sources, runtime, tc):
         # toolchain + runtime + snapshot + exported ONNX + package archive + staged import copy + installed payload
         "disk_peak_bytes": tc_un + 40 * 1000 * 1000 + snap + onnx_est + arch_est + arch_est + inst_est + 256 * MIB,
         "memory_note": "conversion and packaging load the full FP32 model (several GB of memory while preparing)",
+        # D02 B: deepest path the conversion creates under its job folder ({work}/work/..., out/) for the Windows path
+        # preflight; an estimate until the owner-run preparation records the real tree
+        "work_path_chars": 96,
     }
 
 
@@ -141,7 +144,10 @@ def build(tc):
            "runtimes": {runtime["id"]: runtime},
            "toolchains": {tc["id"]: {"runtime": runtime["id"], "wheels": tc["wheels"],
                                      "download_bytes": sum(w["bytes"] for w in tc["wheels"]),
-                                     "unpacked_bytes": sum(w["unpacked_bytes"] for w in tc["wheels"])}},
+                                     "unpacked_bytes": sum(w["unpacked_bytes"] for w in tc["wheels"]),
+                                     # D02 B: longest wheel member path (Windows path preflight); C: Microsoft runtime
+                                     "max_path_chars": max(w["max_path_chars"] for w in tc["wheels"]),
+                                     "system_requirements": tc.get("system_requirements", [])}},
            "sources": {rel: {"sha256": sha(b), "bytes": len(b)} for rel, b in sorted(sources.items())},
            "recipes": recipes}
     js = (json.dumps(doc, indent=1, ensure_ascii=False) + "\n").encode()
@@ -278,7 +284,7 @@ def fixture(out_dir, base_url):
             inf = [i for i in z.infolist() if not i.is_dir()]
         wheels.append({"name": n.split("-")[0], "version": "1.0", "file": n, "url": f"{base_url}/upstream/{n}", "sha256": sha(b),
                        "bytes": len(b), "unpacked_bytes": sum(i.file_size for i in inf), "files": len(inf),
-                       "max_file_bytes": max(i.file_size for i in inf),
+                       "max_file_bytes": max(i.file_size for i in inf), "max_path_chars": max(len(i.filename) for i in inf),
                        "data_dirs": sorted({i.filename.split("/")[0] for i in inf if ".data/" in i.filename})})
     # fixture "conversion": a stand-in for build_local_model_package.py that imports the toolchain and writes a tiny
     # package signed by a fixture key (exercises: toolchain env, step run, progress lines, output verification)
@@ -321,7 +327,9 @@ def fixture(out_dir, base_url):
            "runtimes": {runtime["id"]: runtime},
            "toolchains": {"fixture-toolchain-1": {"runtime": runtime["id"], "wheels": wheels,
                                                   "download_bytes": sum(w["bytes"] for w in wheels),
-                                                  "unpacked_bytes": sum(w["unpacked_bytes"] for w in wheels)}},
+                                                  "unpacked_bytes": sum(w["unpacked_bytes"] for w in wheels),
+                                                  "max_path_chars": max(w["max_path_chars"] for w in wheels),
+                                                  "system_requirements": []}},
            "sources": {rel: {"sha256": sha(b), "bytes": len(b)} for rel, b in sorted(srcs.items())},
            "recipes": [asr, conv_rec]}
     open(os.path.join(out_dir, "recipes.json"), "wb").write((json.dumps(doc, indent=1) + "\n").encode())

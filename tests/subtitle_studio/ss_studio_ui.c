@@ -1114,7 +1114,7 @@ int main(int argc, char **argv) {
             for (i = 0; t && i < t->count; i++) if (t->nodes[i].name && !strcmp(t->nodes[i].name, bb_t(g_sh, "ss.model_title")) && t->nodes[i].value && !strcmp(t->nodes[i].value, "UNAVAILABLE")) shown = 1;
             STEP("U119d.studio_inspector_model_row_shown_unavailable_never_enabled", shown && !bb_semopt_fp32_selectable(), "token %s", bb_semopt_state_token()); } }
     {   char *b = bb_ss_body_json(); STEP("U120.requests_name_rules_only", b && !strstr(b, "\"model\""), ""); free(b); }
-#if defined(BBF_PKG_TEST_TRUST)
+#if defined(BB_ENG_SUBTITLE_STUDIO)
     /* ---- PH06-SEM-ACT03 (Option A, the real path in the shipped Studio): an FP32 choice is the Studio's compose with
      * provider "model", handed to the activation controller: opt-in and installed checks, shared Resource Admission
      * (BB-CORE-RA02, reserve before any heavy step), lazy bb.subtitle, ONE admitted job, then the host's signed-feature

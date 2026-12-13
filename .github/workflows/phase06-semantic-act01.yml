@@ -49,6 +49,7 @@ jobs:
           persist-credentials: false
       - name: Toolchain
         run: |
+          sudo apt-get update -q > /dev/null
           sudo apt-get install -y -q ninja-build pkg-config libharfbuzz-dev libfreetype-dev libfribidi-dev libass-dev zlib1g-dev > /dev/null
           mkdir -p ev; { echo "source_sha=$GITHUB_SHA run=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID attempt=$GITHUB_RUN_ATTEMPT"; gcc --version | head -1; cmake --version | head -1; } | tee ev/toolchain_linux.txt
       - name: UI pins = engineering pins (bb_semantic_opt.c vs bbsem_pins.h) + local model builder refusals (no download)

@@ -262,8 +262,9 @@ static int run_unit(void) {
         { int loads0 = b.loads, rel0 = r2.ra.releases, cr = -1;
           bbsem_act_request(a, NULL, err, sizeof err);
           if (find_job(js, &jid, title, sizeof title)) cr = bbf_jobs_cancel_id(js, jid);
-          bbsem_act_wait(a, 3000, &r, msg, sizeof msg);
+          /* a cancelled queued job reaches DONE when the pool takes it (without running it): free the workers first */
           g_ublock = 0; for (i = 0; i < 3; i++) if (bl[i]) { bbf_job_wait(bl[i], 3000); bbf_job_release(bl[i]); }
+          bbsem_act_wait(a, 3000, &r, msg, sizeof msg);
           bbsem_act_get_stats(a, &s);
           rec("U19", "queued cancellation: the job never ran, its unused reservation is released exactly once, nothing loaded",
               cr == BBF_OK && b.loads == loads0 && r2.ra.releases == rel0 + 1 && r2.ra.live == 0 && !s.reservations_held,
@@ -702,6 +703,7 @@ static int oa_new_host(void) {
     BBF_STRUCT_INIT_HEADER(hc, bbf_host_config, 1); hc.jobs = g_js; hc.trust = &g_gate; hc.locale = "en";
     if (!(g_h = bbf_host_new(&hc, &e))) { printf("host: %s\n", e.message); return 1; }
     bbf_pkg_set_loaded_query(g_pm, is_loaded_cb, g_h);
+    bbf_host_declare(g_h, OA_MOD, OA_MOD, NULL);   /* as the Studio does (bb_subtitle.c) */
     return 0;
 }
 static int adm(bbf_adm_stats *s) { memset(s, 0, sizeof *s); s->abi = 1; s->size = (uint32_t)sizeof *s; return bbf_adm_stats_get(g_h, 0, s); }
@@ -856,9 +858,9 @@ static int run_optiona(const char *dll, const char *mode, const char *dist) {
         if (oa_find_fp32(&jid)) { bbf_job_info in[60]; int n, k; memset(in, 0, sizeof in); in[0].abi = 1; in[0].size = sizeof in[0]; n = bbf_jobs_list(g_js, in, 60);
             for (k = 0; k < n && k < 60; k++) if (in[k].id == jid) queued = in[k].state == BBF_JOB_QUEUED;
             cr = bbf_jobs_cancel_id(g_js, jid); }
-        bbsem_act_wait(a, 10000, &r, msg, sizeof msg);
-        g_block = 0;
+        g_block = 0;   /* the cancelled queued job reaches DONE when a slot frees (it never runs) */
         for (i = 0; i < 4; i++) if (bl[i]) { bbf_job_wait(bl[i], 5000); bbf_job_release(bl[i]); }
+        bbsem_act_wait(a, 10000, &r, msg, sizeof msg);
         bbsem_act_tick(a); adm(&s1); bbsem_act_get_stats(a, &as);
         rec("O11", "queued cancellation: an FP32 job waiting for a bb.subtitle slot is cancelled from its Job Center row -> its unused reservation is released (once), the work never ran, nothing loaded",
             nb == 4 && sub == BBF_OK && queued && cr == BBF_OK && b.runs == 0 && s1.inflight_tickets == 0 && s1.retained_sessions == 0 && !as.reservations_held &&

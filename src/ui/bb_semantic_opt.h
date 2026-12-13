@@ -15,9 +15,9 @@ int bb_semopt_request_fp32(bb_shell *sh);
 int bb_semopt_fp32_selectable(void);               /* installed AND opted in */
 /* tests: stats of the live controller (0 when none was created) */
 int bb_semopt_created(void);
-#if defined(BBF_PKG_TEST_TRUST)
+#if defined(BB_ENG_SUBTITLE_STUDIO)
 #include "bbsem_install.h"
-/* TEST-trust builds only: package pins of the fixture identities (NULL = the D4 pins); Resource Admission adapter counters */
+/* engineering Studio builds only (TEST trust): package pins of the fixture identities (NULL = the D4 pins); Resource Admission adapter counters */
 void bb_semopt__test_pins(const bbsem_install_pins *p);
 int bb_semopt__test_opt_in(int on);
 int bb_semopt__ra_stats(int *reserves, int *submits, int *release_calls, int *listener_calls);

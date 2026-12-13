@@ -144,8 +144,8 @@ int bb_semopt_request_fp32(bb_shell *sh) {
     return bb_ss_compose_now();
 }
 
-#if defined(BBF_PKG_TEST_TRUST)
-/* TEST-trust builds only (the engineering Studio and its tests): use other package pins (the fixture identities) */
+#if defined(BB_ENG_SUBTITLE_STUDIO)
+/* engineering Studio builds only (TEST trust, BB_ENG_SUBTITLE_STUDIO) and their tests: other package pins (the fixture identities) */
 void bb_semopt__test_pins(const bbsem_install_pins *p) { PINS = p ? p : &PINS_D4; if (S.act) bbsem_act_refresh(S.act); }
 int bb_semopt__test_opt_in(int on) { if (!S.act) return BBF_E_STATE; S.opt = on != 0; return bbsem_act_set_opt_in(S.act, on); }
 int bb_semopt__ra_stats(int *reserves, int *submits, int *release_calls, int *listener_calls) {

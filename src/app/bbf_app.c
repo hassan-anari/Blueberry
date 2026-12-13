@@ -884,7 +884,12 @@ static int ws_create(void *user, const char *name, char out_id[37], bbf_error *e
     if (!name || !*name || !out_id) return bbf_err(err, BBF_E_ARG, "app", "a workspace name is required");
     return bbf_store_create_workspace(&a->scfg, name, out_id, err);   /* local only (linking is an explicit action) */
 }
-static int ws_open(void *user, const char *ws, const char *brand, bbf_error *err) { return ws_open_impl((bbf_app *)user, ws, brand, 0, err); }
+/* PRV-011: in the product GUI run (startup host published) no brand is ever named automatically; headless callers of the
+ * 1.4.0 context operations keep the earlier contract (open(ws, NULL) on a brandless workspace names one "Default") */
+static int ws_open(void *user, const char *ws, const char *brand, bbf_error *err) {
+    bbf_app *a = (bbf_app *)user;
+    return ws_open_impl(a, ws, brand, bb_startup_host_get() == &a->su_host ? 0 : 1, err);
+}
 static int ws_close(void *user, bbf_error *err) {
     int rc = bbf_app_workspace_close((bbf_app *)user);
     return rc == BBF_OK ? BBF_OK : bbf_err(err, rc, "app", "the workspace could not close (a UI operation is still running)");

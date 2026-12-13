@@ -578,11 +578,76 @@ static void t_fa_light(void) {
     stop();
 }
 
+/* seed mode (Windows evidence for the real blueberry.exe, tools/ci in phase03 PRV-R01 workflow):
+ *   test_ui_startup --seed <kind> <data_root>
+ * kinds: clean | one | multiple | invalid_last | legacy_brandless | foreign | corrupt | newer | phase02 */
+static int seed_ws(bbf_store_config *sc, const char *name, const char *brand, char ws[37], char br[37]) {
+    bbf_error e;
+    bbf_store *s;
+    br[0] = 0;
+    if (bbf_store_create_workspace(sc, name, ws, &e) != BBF_OK) return 1;
+    if (!brand) return 0;
+    if (!(s = bbf_store_open(sc, ws, &e))) return 1;
+    if (bbf_brand_create(s, brand, "en", br, &e) != BBF_OK || bbf_ws_setting_set(s, "app.default_brand", br, &e) != BBF_OK) { bbf_store_close(s); return 1; }
+    bbf_store_close(s);
+    return 0;
+}
+static int seed_last(bbf_store_config *sc, const char *ws, const char *br) {
+    bbf_error e;
+    bbf_settings *set = bbf_settings_open(sc->user_root, &e);
+    char sel[80];
+    int rc;
+    snprintf(sel, sizeof sel, "%s|%s", ws, br);
+    rc = set && bbf_settings_set(set, "app.workspace", sel, &e) == BBF_OK ? 0 : 1;
+    bbf_settings_close(set);
+    return rc;
+}
+static int seed_main(const char *kind, const char *root) {
+    bbf_store_config sc;
+    bbf_paths p;
+    bbf_error e;
+    char w1[37], b1[37], w2[37], b2[37], pk[1100], db[1200];
+    bbf_platform_init(&e);
+    store_cfg(root, &sc, &p);
+    pkg_root(root, pk, sizeof pk);
+    snprintf(db, sizeof db, "%s/packages.db", pk);
+    if (!strcmp(kind, "clean")) return 0;
+    if (!strcmp(kind, "one")) return seed_ws(&sc, "Solo Workspace", "Solo Brand", w1, b1);
+    if (!strcmp(kind, "multiple") || !strcmp(kind, "invalid_last")) {
+        if (seed_ws(&sc, "First Workspace", "First Brand", w1, b1) || seed_ws(&sc, "Second Workspace", "Second Brand", w2, b2)) return 1;
+        printf("seed: last=%s|%s\n", w2, !strcmp(kind, "multiple") ? b2 : "00000000-0000-4000-8000-0000000000aa");
+        return seed_last(&sc, w2, !strcmp(kind, "multiple") ? b2 : "00000000-0000-4000-8000-0000000000aa");
+    }
+    if (!strcmp(kind, "legacy_brandless")) return seed_ws(&sc, "Legacy Workspace", NULL, w1, b1);
+    if (!strcmp(kind, "corrupt")) return bbf_write_file_atomic(db, "SQLite format 3\0garbage-garbage-garbage", 40) == BBF_OK ? 0 : 1;
+#if BB_SU_SQLITE
+    if (!strcmp(kind, "foreign")) {
+        char *sql = slurp_sql("spike_r1e_packages_schema.sql");
+        int rc = sql && sql_db(db, sql) == SQLITE_OK ? 0 : 1;
+        free(sql);
+        return rc;
+    }
+    if (!strcmp(kind, "newer"))
+        return sql_db(db, "CREATE TABLE pkgreg_meta(k TEXT PRIMARY KEY, v TEXT NOT NULL) STRICT; PRAGMA user_version = 4;") == SQLITE_OK ? 0 : 1;
+    if (!strcmp(kind, "phase02")) {
+        char *sql = slurp_sql("pkgreg_schema1_c6b979c.sql");
+        int rc = sql && sql_db(db, sql) == SQLITE_OK ? 0 : 1;
+        free(sql);
+        if (!rc) rc = sql_db(db, "INSERT INTO pkgreg_meta VALUES('created_by','0.2.0');"
+                                 "INSERT INTO pkgreg_doc VALUES(1,'{\"schema\":1,\"catalog_serial\":0,\"packages\":{},\"pins\":[]}',1,0);") == SQLITE_OK ? 0 : 1;
+        return rc;
+    }
+#endif
+    fprintf(stderr, "seed: unknown or unsupported kind %s\n", kind);
+    return 2;
+}
+
 int main(int argc, char **argv) {
     bbf_error e;
     const char *tmp = getenv("TMPDIR") ? getenv("TMPDIR") : (getenv("TEMP") ? getenv("TEMP") : "/tmp");
     uint64_t tag;
     if (argc == 3 && !strcmp(argv[1], "--hold")) return hold_main(argv[2]);
+    if (argc == 4 && !strcmp(argv[1], "--seed")) return seed_main(argv[2], argv[3]);
     bbf_strlcpy(g_self, argv[0], sizeof g_self);
     bbf_platform_init(&e);
     bbf_random_bytes(&tag, sizeof tag);

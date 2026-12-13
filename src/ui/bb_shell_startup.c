@@ -51,7 +51,8 @@ static struct su_view {
 } g_su;
 
 static int selftest_env(void) {
-    const char *a = getenv("BB_UI_SELFTEST"), *b = getenv("BB_UI_IDLE_PROBE"), *c = getenv("BB_MA_SELFTEST");
+    const char *a = getenv("BB_UI_SELFTEST"), *b = getenv("BB_UI_IDLE_PROBE"), *c = getenv("BB_MA_SELFTEST"), *f = getenv("BB_SU_ENFORCE");
+    if (f && !strcmp(f, "1")) return 0;   /* PRV-R01 Windows evidence: the self-test window runs the real entry rules */
     return (a && !strcmp(a, "1")) || (b && !strcmp(b, "1")) || (c && *c);
 }
 
@@ -250,7 +251,7 @@ static int open_ctx(bb_shell *sh, const char *ws, const char *brand) {
         g_su.from_shell = 0;
         g_su.err[0] = 0;
         g_su.entries++;
-        bbf_log(BBF_LOG_INFO, "ui", "workspace entry: opened %s", ws);
+        bbf_log(BBF_LOG_INFO, "ui", "workspace entry: opened %s brand %s", ws, brand ? brand : "-");
     }
     return rc;
 }
@@ -295,6 +296,8 @@ static void su_entry(bb_shell *sh, const bb_startup_host *h) {
     for (i = 0; i < g_su.nrows; i++) if (g_su.valid[i]) snprintf(ids[k++], 37, "%s", g_su.rows[i].id);
     if (s->last_selection) s->last_selection(s->user, lw, lb);
     d = bb_su_entry_decide((const char (*)[37])ids, k, lw, &target);
+    bbf_log(BBF_LOG_INFO, "ui", "workspace entry: %d listed, %d valid, last %s -> %s", g_su.nrows, k, strlen(lw) == 36 ? "set" : "none",
+            d == BB_SU_ENTRY_SETUP ? "setup" : d == BB_SU_ENTRY_OPEN_ONLY ? "open the only workspace" : d == BB_SU_ENTRY_RESTORE_LAST ? "restore last" : "chooser");
     switch (d) {
     case BB_SU_ENTRY_SETUP: g_su.phase = SU_SETUP; break;
     case BB_SU_ENTRY_OPEN_ONLY: try_open(sh, h, ids[target], !strcmp(ids[target], lw) && lb[0] ? lb : NULL, 0); break;

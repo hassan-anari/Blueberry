@@ -1196,7 +1196,11 @@ static int idle_probe_after(bb_shell *sh, cui_app *app, idle_probe *p) {
     ULONGLONG now = GetTickCount64();
     float wake;
     if (p->phase == 0) {   /* settle: start once a frame asks for nothing more (fonts, first layout, fades) */
-        if ((++p->f0 < 3 || bb_shell_wants_frame(sh, &wake)) && p->f0 < 600) {
+        int busy = 0;
+#ifdef BB_ENG_DIRECTOR_STUDIO
+        busy = bb_ds_pending();   /* PRV-R08: Studio work in flight (the frames a new window context asks for) is not idle */
+#endif
+        if ((++p->f0 < 3 || bb_shell_wants_frame(sh, &wake) || busy) && p->f0 < 600) {
             cui_request_wakeup(cui_app_ui(app), 0.05f);
             return 0;
         }

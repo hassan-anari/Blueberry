@@ -471,10 +471,11 @@ static int engines(const bb_ma_rt *rt, const bbf_media_v1 **media, bbf_module_in
     if (need_asr && !bbf_host_require(rt->host, BBF_CAP_ASR_V1, &ai, err)) return err && err->code ? err->code : BBF_E_UNAVAILABLE;
     return BBF_OK;
 }
-static int deps_ok(const bb_ma_rt *rt, int deep, bb_ma_dep d[BB_MA_DEP_COUNT], bbf_error *err) {
-    bb_ma_dep tmp[BB_MA_DEP_COUNT];
-    int bad = bb_ma_deps_check(rt->pm, deep, d ? d : tmp);
-    return bad ? bbf_err(err, BBF_E_UNAVAILABLE, "media", "required packages are not the exact verified versions") : BBF_OK;
+/* PRV-R04: only the packages the operation needs (BB_MA_NEED_*) decide; an import never needs module.asr */
+static int deps_ok(const bb_ma_rt *rt, int deep, unsigned need, bb_ma_dep d[BB_MA_DEP_COUNT], bbf_error *err) {
+    bb_ma_dep tmp[BB_MA_DEP_COUNT], *x = d ? d : tmp;
+    bb_ma_deps_check(rt->pm, deep, x);
+    return bb_ma_deps_bad_for(x, need) ? bbf_err(err, BBF_E_UNAVAILABLE, "media", "required packages are not the exact verified versions") : BBF_OK;
 }
 static const char *asset_kind(const char *p) {   /* registry kind before the probe; the probe decides what is usable */
     static const char *const AUDIO[] = { ".wav", ".mp3", ".m4a", ".aac", ".opus", ".ogg", ".flac", ".wma", NULL };
@@ -518,7 +519,7 @@ static int import_start(const bb_ma_rt *rt, const char *path, char out_asset_id[
     if (out_asset_id) out_asset_id[0] = 0;
     if (!rt || !rt->store || !rt->sc || !path || !path[0]) return bbf_err(err, BBF_E_ARG, "media", "import");
     if (!rt->jobs) return bbf_err(err, BBF_E_UNAVAILABLE, "media", "no job pool in this run");
-    if ((rc = deps_ok(rt, 0, deps, err)) != BBF_OK) return rc;
+    if ((rc = deps_ok(rt, 0, BB_MA_NEED_IMPORT, deps, err)) != BBF_OK) return rc;
     if (!(l = slot_new())) return bbf_err(err, BBF_E_BUSY, "media", "too many media jobs");
     t = &g_ij[slot_index(l)];
     memset(t, 0, sizeof *t);
@@ -776,7 +777,7 @@ int bb_ma_transcribe(const bb_ma_rt *rt, const char *asset_id, const char *langu
     if (!rt || !rt->store || !rt->sc || !asset_id || !language || !model) return bbf_err(err, BBF_E_ARG, "media", "transcribe");
     if ((rc = bb_ma_asset_get(rt->store, asset_id, &a, err)) != BBF_OK) return rc;
     if (a.state != BB_MA_ASSET_READY) return bbf_err(err, BBF_E_UNSUPPORTED, "media", "asset %s has no decodable audio track", asset_id);
-    if ((rc = deps_ok(rt, 1, NULL, err)) != BBF_OK) return rc;
+    if ((rc = deps_ok(rt, 1, BB_MA_NEED_TRANSCRIBE, NULL, err)) != BBF_OK) return rc;
     /* exact model pin: installed with these manifest bytes, or NOT_FOUND / VERIFY; never a substitute */
     list = bbf_pkg_list_json(rt->pm, err);
     n = bb_ma_models_eval(list, m, BB_MA_MAX_MODELS);

@@ -31,7 +31,7 @@
 #define MA_QUEUE 16
 typedef struct mv {
     char ws[37], brand[37]; uint64_t gen; int recovered, recover_n;
-    bb_ma_dep dep[BB_MA_DEP_COUNT]; int deps_bad; double deps_at;
+    bb_ma_dep dep[BB_MA_DEP_COUNT]; int deps_bad, deps_import_bad; double deps_at;   /* PRV-R04: import needs runtime + media only */
     bb_ma_model model[BB_MA_MAX_MODELS]; int nmodels;
     bb_ma_asset asset[BB_MA_MAX_ASSETS]; int nassets;
     bb_ma_job job[BB_MA_MAX_JOBS]; int njobs;
@@ -151,6 +151,7 @@ static void refresh(bb_shell *sh, const bb_ma_rt *rt, int force) {
     if (force || now - g.deps_at > 5.0) {
         bb_ma_engineering_trust(rt->pm);
         g.deps_bad = bb_ma_deps_check(rt->pm, 0, g.dep);
+        g.deps_import_bad = bb_ma_deps_bad_for(g.dep, BB_MA_NEED_IMPORT);
         l = rt->pm ? bbf_pkg_list_json(rt->pm, &e) : NULL;
         g.nmodels = bb_ma_models_eval(l, g.model, BB_MA_MAX_MODELS);
         bbf_free(l);
@@ -460,8 +461,9 @@ static void deps_row(bb_shell *sh) {   /* compact "Speech tools" status: the exa
     cui_ctx *ui = sh->ui;
     char b[160];
     cui_row(ui, .gap = 8, .width = CUI_FILL, .align = CUI_ALIGN_CENTER) {
-        bb_icon(sh, g.deps_bad ? "triangle-alert" : "circle-check", 15, bb_c(sh, g.deps_bad ? BB_ROLE_WARNING : BB_ROLE_SUCCESS));
-        snprintf(b, sizeof b, "%s", bb_t(sh, g.deps_bad ? "ma.deps.not_ready" : "ma.deps.ready"));
+        bb_icon(sh, g.deps_bad ? "triangle-alert" : "circle-check", 15, bb_c(sh, g.deps_import_bad ? BB_ROLE_WARNING : g.deps_bad ? BB_ROLE_TEXT_SECONDARY : BB_ROLE_SUCCESS));
+        /* PRV-R04: import/preview readiness and the optional transcription are stated separately */
+        snprintf(b, sizeof b, "%s", bb_t(sh, g.deps_import_bad ? "ma.deps.not_ready" : g.deps_bad ? "ma.deps.import_ready_asr_missing" : "ma.deps.ready"));
         cui_text(ui, b, .size = 12.5f, .color = ma_sec(sh), .width = CUI_FILL);
         if (cui_button(ui, bb_t(sh, "ma.deps.details"), .variant = CUI_BUTTON_GHOST, .size = CUI_SIZE_SM)) g.deps_open = !g.deps_open;
     }
@@ -488,7 +490,8 @@ static void deps_panel(bb_shell *sh) {
                       .tone = d->state == BB_MA_DEP_OK ? CUI_TONE_SUCCESS : d->state == BB_MA_DEP_UNKNOWN ? CUI_TONE_NEUTRAL : CUI_TONE_WARNING);
         }
     }
-    if (g.deps_bad) refusal_card(sh, BB_MA_R_MISSING_DEPS, NULL);
+    if (g.deps_import_bad) refusal_card(sh, BB_MA_R_MISSING_DEPS, NULL);
+    else if (g.deps_bad) cui_text(ui, bb_t(sh, "ma.deps.asr_optional"), .size = 12, .color = ma_sec(sh), .width = CUI_FILL);
 }
 
 static const char *asset_state_key(int s) {
@@ -699,7 +702,7 @@ static void library(bb_shell *sh, const bb_ma_rt *rt, float width) {
     if (!g.nassets) {
         cui_box(ui, .width = CUI_PX(width), .pad = 32, .bg = bb_c(sh, BB_ROLE_SURFACE), .border = 1, .border_color = bb_c(sh, BB_ROLE_BORDER), .radius = 12) {
             if (cui_empty_state(ui, bb_t(sh, "ma.empty.title"), .icon = CUI_ICON_UPLOAD, .description = bb_t(sh, "ma.empty.desc"),
-                                .action = g.deps_bad ? NULL : bb_t(sh, "ma.import")))
+                                .action = g.deps_import_bad ? NULL : bb_t(sh, "ma.import")))
                 g.import_open = true;
         }
         return;
@@ -1457,7 +1460,7 @@ void bb_media_header_actions(bb_shell *sh, int screen) {
     int have = rt_get(sh, &rt), compact = header_compact(sh);
     cui_badge(ui, bb_t(sh, compact ? "ma.engineering_short" : "ma.engineering"), .tone = CUI_TONE_VIOLET, .size = CUI_SIZE_SM);
     if (screen == bb_router_find_id("MEDIA-01")) {
-        if (header_btn(sh, bb_t(sh, "ma.import"), bb_t(sh, "ma.import"), CUI_BUTTON_PRIMARY, CUI_ICON_UPLOAD, !have || g.deps_bad != 0 || (bb_router_current(&sh->st->router)->cnt[0] && bb_nav_resolve(bb_router_current(&sh->st->router)->cnt, 0, NULL) != BB_NAV_LIVE)))   /* I01: no import for an unusable item */
+        if (header_btn(sh, bb_t(sh, "ma.import"), bb_t(sh, "ma.import"), CUI_BUTTON_PRIMARY, CUI_ICON_UPLOAD, !have || g.deps_import_bad != 0 || (bb_router_current(&sh->st->router)->cnt[0] && bb_nav_resolve(bb_router_current(&sh->st->router)->cnt, 0, NULL) != BB_NAV_LIVE)))   /* I01: no import for an unusable item */
             { g.import_open = true; g.last_refusal = BB_MA_R_NONE; g.rights = false; }
     } else if (screen == bb_router_find_id("MEDIA-02")) {
         const bb_ma_asset *a = current_detail(sh);
@@ -1557,6 +1560,43 @@ void bb_view_media(bb_shell *sh) {
     remove_dialog(sh, &rt);
     tx_dialog(sh, &rt);
     bb_media_selftest_frame(sh);
+}
+
+/* ------------------------------------------------------------------ PRV-R04: Subtitle Studio entry */
+static void deps_only(bb_shell *sh, int force) {   /* the dependency half of refresh(): registry read, no engine */
+    bb_ma_rt rt;
+    double now = bbf_now();
+    bbf_error e;
+    char *l;
+    if (!force && g.deps_at > 0 && now - g.deps_at <= 5.0) return;
+    rt_get(sh, &rt);
+    memset(&e, 0, sizeof e);
+    g.deps_bad = bb_ma_deps_check(rt.pm, 0, g.dep);   /* registry read only (trust is set up by the Media runtime's own poll) */
+    g.deps_import_bad = bb_ma_deps_bad_for(g.dep, BB_MA_NEED_IMPORT);
+    l = rt.pm ? bbf_pkg_list_json(rt.pm, &e) : NULL;
+    g.nmodels = bb_ma_models_eval(l, g.model, BB_MA_MAX_MODELS);
+    bbf_free(l);
+    g.deps_at = now;
+}
+void bb_media_caps_get(bb_shell *sh, int force, bb_media_caps *out) {
+    int i;
+    memset(out, 0, sizeof *out);
+    deps_only(sh, force);
+    out->known = g.dep[BB_MA_DEP_MEDIA].state != BB_MA_DEP_UNKNOWN && g.deps_at > 0;
+    out->import_ok = out->known && g.deps_import_bad == 0;
+    out->asr_ok = out->known && g.dep[BB_MA_DEP_ASR].state == BB_MA_DEP_OK;
+    out->nmodels = g.nmodels;
+    for (i = 0; i < g.nmodels; i++) if (g.model[i].state == BB_MA_DEP_OK) out->models_ok++;
+    for (i = 0; i < BB_MA_DEP_COUNT && i < 3; i++) out->dep_state[i] = g.dep[i].state;
+}
+int bb_media_open_import(bb_shell *sh, const char *cnt) {
+    bbf_error e;
+    int rc;
+    memset(&e, 0, sizeof e);
+    rc = bb_router_navigate_ctx(&sh->st->router, "MEDIA-01", NULL, 0, cnt && cnt[0] && bb_router_uuid_ok(cnt) ? cnt : NULL, &e);
+    if (rc != BBF_OK) return rc;
+    g.import_open = true; g.nq = 0; g.last_refusal = BB_MA_R_NONE; g.rights = false; g.import_path[0] = 0;
+    return BBF_OK;
 }
 
 /* tests and the self-test driver: select an asset / open the transcription dialog without a pointer */

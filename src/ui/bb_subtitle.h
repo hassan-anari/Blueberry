@@ -174,6 +174,17 @@ int bb_ss_import_file(const char *path);              /* blueberry.transcript.v1
  * THAT content item (content identity, word ids, absolute times, source/engine provenance kept; nothing re-registered) */
 int bb_ss_import_transcript(const char *content_id, const char *transcript_doc_id);
 int bb_ss_import_sample(void);
+/* PRV-R04 (PRV-022): the import's own checks, before any engine or storage work. bb_ss_import_file normalises the
+ * path (surrounding whitespace and quotes), refuses a media file (Import video is the route) and any other extension than
+ * .srt / .json (BBF_E_UNSUPPORTED), and a path that does not exist (BBF_E_NOT_FOUND, ss.reason.file_missing); a file that
+ * cannot be read is ss.reason.file_unreadable, a network path ss.reason.file_not_local. None of these needs Media or ASR. */
+enum { BB_SS_FILE_OTHER = 0, BB_SS_FILE_JSON, BB_SS_FILE_SRT, BB_SS_FILE_MEDIA };
+int bb_ss_path_normalize(const char *in, char *out, size_t cap);
+int bb_ss_file_kind(const char *path);
+int bb_ss_sample_available(void);                      /* 1 when the built-in sample ships with this installation */
+/* PRV-R04: the exact active version of a Studio package ("bb.subtitle", "bb.tpl.core", "font.base"): 1 active (ver
+ * filled), 0 not installed/active, -1 no package manager. Registry read only. */
+int bb_ss_pkg_active(const char *package_id, char *ver, size_t cap);
 /* I03 B: an explicit transcript_ref (JSON). Every part verified (R0..R12); more than one part -> BBF_E_UNSUPPORTED
  * (ss.reason.long_gated, nothing written: long-transcript editing is not enabled); one part -> the document's handoff */
 int bb_ss_import_ref(const char *ref_json);

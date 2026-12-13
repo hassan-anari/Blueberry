@@ -15,6 +15,12 @@
 #include "bb_present.h"                    /* BB-UX02 shared presentation (PR #109): paths, durations, names */
 #include "bb_ui_kit.h"                     /* BB-UX02 shared UI kit: Details, template tiles, inspector sections */
 #include "bb_semantic_opt.h"               /* PH06-SEM-ACT01: optional Semantic FP32 module (same card, no module manager) */
+#ifdef BB_ENG_MEDIA_WORKFLOW
+#include "bb_media.h"                       /* PRV-R04: BB_MA_DEP_* of the shared capability state */
+#endif
+#if defined(BB_UI_WIN32)
+#include <cui/cui_app.h>                   /* PRV-R04: native file dialog (Browse) in the windowed product only */
+#endif
 #include <math.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -154,14 +160,35 @@ static void page_context(bb_shell *sh, const bb_ss *d) {
     c[1].label = nm; c[1].route = NULL; c[1].param = NULL;
     bb_shell_context(sh, c, 2);
 }
+/* PRV-R04 (PRV-006): SUB-01 Import video is the EXISTING Media import (MEDIA-01 / OV-06: native Browse, consent,
+ * fingerprint progress, cancel) attached to this route's content item; its state is the verified package state Media
+ * itself uses (runtime + Media engine for import/preview; speech recognition is never required to import). Nothing is
+ * loaded to decide it. */
+static void video_entry(bb_shell *sh) {
+    const char *why = NULL;
+#ifdef BB_ENG_MEDIA_WORKFLOW
+    bb_media_caps c;
+    const char *cnt = bb_router_current(&sh->st->router)->cnt;
+    bb_media_caps_get(sh, 0, &c);
+    if (!c.known) why = "ss.media_state_unknown";
+    else if (!c.import_ok) why = "ss.media_not_ready";
+    else if (cnt[0] && bb_nav_resolve(cnt, 0, NULL) != BB_NAV_LIVE) why = "ss.media_item_unusable";
+    if (cui_button(sh->ui, bb_t(sh, "ss.import_video"), .variant = CUI_BUTTON_PRIMARY, .icon = CUI_ICON_UPLOAD, .disabled = why != NULL,
+                   .tooltip = bb_t(sh, why ? why : "ss.import_video_tip")) && !why)
+        bb_media_open_import(sh, cnt);
+#else
+    why = "ss.media_not_in_build";
+    cui_button(sh->ui, bb_t(sh, "ss.import_video"), .variant = CUI_BUTTON_PRIMARY, .icon = CUI_ICON_UPLOAD, .disabled = true, .tooltip = bb_t(sh, why));
+#endif
+    bb_a11y(sh, 0, CUI_A11Y_BUTTON, bb_t(sh, "ss.import_video"), why ? bb_t(sh, why) : "", why ? CUI_A11Y_DISABLED : CUI_A11Y_FOCUSABLE);
+}
 /* header actions of the Studio pages, in the foundation's top bar beside the shared actions (as Content / Calendar) */
 int bb_ss_header_actions(bb_shell *sh) {
     const bb_ss *d = bb_ss_get(); char b[400];
     if (!d) return 0;
     if (d->state != BB_SS_READY || g_sv.tab == TAB_PROJECTS || project_hidden(sh, d)) {
-        if (g_sv.tab == TAB_PROJECTS) {   /* SUB-01: Import video needs Media; transcripts import in the page */
-            cui_button(sh->ui, bb_t(sh, "ss.import_video"), .variant = CUI_BUTTON_PRIMARY, .icon = CUI_ICON_UPLOAD, .disabled = true, .tooltip = bb_t(sh, "ss.media_needed"));
-            bb_a11y(sh, 0, CUI_A11Y_BUTTON, bb_t(sh, "ss.import_video"), "UNAVAILABLE", CUI_A11Y_DISABLED);
+        if (g_sv.tab == TAB_PROJECTS) {   /* SUB-01: video/audio through Media; transcripts import in the page */
+            video_entry(sh);
             cui_gap(sh->ui, 6);
         }
         return 0;
@@ -235,9 +262,38 @@ static void packages_panel(bb_shell *sh, const bb_ss *d) {
             bb_t(sh, d->engine_version[0] ? "ss.installed" : "ss.not_installed"), d->engine_version[0] ? CUI_TONE_SUCCESS : CUI_TONE_WARNING);
     pkg_row(sh, CUI_ICON_LAYERS, bb_t(sh, "ss.pkg_templates"), nfmt(sh, b, sizeof b, "%d %s", d->ntpl, bb_t(sh, "ss.templates")),
             bb_t(sh, d->catalog_status == BBF_OK ? "ss.installed" : "ss.not_installed"), d->catalog_status == BBF_OK ? CUI_TONE_SUCCESS : CUI_TONE_WARNING);
-    pkg_row(sh, CUI_ICON_TYPE, bb_t(sh, "ss.pkg_fonts"), bb_t(sh, "ss.pkg_fonts_sub"), bb_t(sh, "ss.installed"), CUI_TONE_SUCCESS);
-    pkg_row(sh, CUI_ICON_VIDEO, bb_t(sh, "ss.pkg_media"), bb_t(sh, "ss.media_needed"), bb_t(sh, "ss.not_available"), CUI_TONE_NEUTRAL);
-    pkg_row(sh, CUI_ICON_MIC, bb_t(sh, "ss.pkg_speech"), bb_t(sh, "ss.speech_unavailable"), bb_t(sh, "ss.not_available"), CUI_TONE_NEUTRAL);
+    {   /* PRV-R04 (PRV-006): every row is the registry's verified state, never a fixed label */
+        char fv[64]; int fa = bb_ss_pkg_active("font.base", fv, sizeof fv);
+        pkg_row(sh, CUI_ICON_TYPE, bb_t(sh, "ss.pkg_fonts"), bb_t(sh, "ss.pkg_fonts_sub"), bb_t(sh, fa == 1 ? "ss.installed" : fa == 0 ? "ss.not_installed" : "ss.state_unknown"),
+                fa == 1 ? CUI_TONE_SUCCESS : fa == 0 ? CUI_TONE_WARNING : CUI_TONE_NEUTRAL);
+    }
+#ifdef BB_ENG_MEDIA_WORKFLOW
+    {   bb_media_caps c; const char *mk, *sk, *ssub; int mt, st, manage;
+        bb_media_caps_get(sh, 0, &c);
+        if (!c.known) { mk = "ss.state_unknown"; mt = CUI_TONE_NEUTRAL; }
+        else if (c.import_ok) { mk = "ss.installed"; mt = CUI_TONE_SUCCESS; }
+        else if (c.dep_state[0] == BB_MA_DEP_MISSING || c.dep_state[1] == BB_MA_DEP_MISSING) { mk = "ss.not_installed"; mt = CUI_TONE_WARNING; }
+        else { mk = "ss.needs_repair"; mt = CUI_TONE_WARNING; }   /* present but not the exact verified, active version */
+        pkg_row(sh, CUI_ICON_VIDEO, bb_t(sh, "ss.pkg_media"), bb_t(sh, c.import_ok ? "ss.media_ready_sub" : "ss.media_missing_sub"), bb_t(sh, mk), mt);
+        /* installed is not loaded: the engine and the model load only when a transcription is requested */
+        ssub = "ss.speech_missing_sub";
+        if (!c.known) { sk = "ss.state_unknown"; st = CUI_TONE_NEUTRAL; }
+        else if (c.asr_ok && c.models_ok > 0) { sk = "ss.installed"; st = CUI_TONE_SUCCESS; ssub = "ss.speech_ready_sub"; }
+        else if (c.asr_ok) { sk = "ss.speech_no_model"; st = CUI_TONE_WARNING; }
+        else if (c.dep_state[2] == BB_MA_DEP_MISSING) { sk = "ss.optional_not_installed"; st = CUI_TONE_NEUTRAL; }
+        else { sk = "ss.needs_repair"; st = CUI_TONE_WARNING; }
+        pkg_row(sh, CUI_ICON_MIC, bb_t(sh, "ss.pkg_speech"), c.asr_ok && c.models_ok > 0 ? nfmt(sh, b, sizeof b, "%d %s", c.models_ok, bb_t(sh, c.models_ok == 1 ? "ss.speech_model_one" : "ss.speech_models_n")) : bb_t(sh, ssub),
+                bb_t(sh, sk), st);
+        manage = c.known && (!c.import_ok || !c.asr_ok || c.models_ok == 0);
+        if (manage && cui_button(sh->ui, bb_t(sh, "ss.manage_packages"), .variant = CUI_BUTTON_SECONDARY, .size = CUI_SIZE_SM, .icon = CUI_ICON_PACKAGE)) {
+            bbf_error e; memset(&e, 0, sizeof e);
+            bb_router_navigate_id(&sh->st->router, "SET-02", NULL, 0, &e);   /* the central Packages & resources (R02) */
+        }
+    }
+#else
+    pkg_row(sh, CUI_ICON_VIDEO, bb_t(sh, "ss.pkg_media"), bb_t(sh, "ss.media_not_in_build"), bb_t(sh, "ss.not_available"), CUI_TONE_NEUTRAL);
+    pkg_row(sh, CUI_ICON_MIC, bb_t(sh, "ss.pkg_speech"), bb_t(sh, "ss.speech_not_in_build"), bb_t(sh, "ss.not_available"), CUI_TONE_NEUTRAL);
+#endif
     cui_separator(sh->ui);
     cui_row(sh->ui, .gap = 8, .width = CUI_FILL, .align = CUI_ALIGN_CENTER) {
         cui_text(sh->ui, bb_t(sh, "ss.runs_offline"), .size = 13, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY), .width = CUI_FILL);
@@ -269,8 +325,19 @@ static void import_panel(bb_shell *sh, const bb_ss *d) {
     bb_a11y(sh, 0, CUI_A11Y_EDIT, bb_t(sh, "ss.import_path"), g_sv.import_path, CUI_A11Y_FOCUSABLE);
     cui_row(sh->ui, .gap = 8, .wrap = true) {
         if (cui_button(sh->ui, bb_t(sh, "ss.import_action"), .variant = CUI_BUTTON_PRIMARY, .icon = CUI_ICON_UPLOAD, .disabled = !g_sv.import_path[0] || d->busy)) bb_ss_import_file(g_sv.import_path);
-        if (cui_button(sh->ui, bb_t(sh, "ss.import_sample"), .icon = CUI_ICON_FILE_TEXT, .disabled = d->busy)) bb_ss_import_sample();
+#if defined(BB_UI_WIN32)
+        if (cui_button(sh->ui, bb_t(sh, "ss.import_browse"), .icon = CUI_ICON_FOLDER_OPEN, .disabled = d->busy)) {   /* PRV-R04: native picker */
+            char out[1024] = ""; cui_file_dialog_opts fo;
+            memset(&fo, 0, sizeof fo);
+            fo.kind = CUI_FILE_OPEN; fo.title = bb_t(sh, "ss.import"); fo.filter_name = bb_t(sh, "ss.import_filter"); fo.filter = "srt;json";
+            if (cui_app_file_dialog(sh->app, &fo, out, sizeof out) && out[0]) { snprintf(g_sv.import_path, sizeof g_sv.import_path, "%s", out); bb_ss_import_file(out); }
+        }
+#endif
+        {   int smp = bb_ss_sample_available();   /* PRV-R04: the sample ships with the engineering kit only */
+            if (cui_button(sh->ui, bb_t(sh, "ss.import_sample"), .icon = CUI_ICON_FILE_TEXT, .disabled = d->busy || !smp, .tooltip = smp ? NULL : bb_t(sh, "ss.reason.sample_missing"))) bb_ss_import_sample();
+        }
     }
+    small(sh, bb_t(sh, "ss.import_text_only"));
     if (cui_dropped_file_count(sh->ui) > 0) { const char *f = cui_dropped_file(sh->ui, 0); if (f) { snprintf(g_sv.import_path, sizeof g_sv.import_path, "%s", f); bb_ss_import_file(f); } }
     if (d->busy && d->busy_what && !strcmp(d->busy_what, "ss.busy.import")) bb_thinking(sh, bb_t(sh, "ss.busy.import"));
     else if (d->import_status == BBF_OK && d->import_reopened) cui_badge(sh->ui, bb_t(sh, "ss.import_reopened"), .tone = CUI_TONE_SUCCESS, .dot = true);

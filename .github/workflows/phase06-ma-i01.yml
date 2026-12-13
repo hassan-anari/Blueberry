@@ -13,7 +13,7 @@ on:
     # PH06-MA-I03: the dependent draft candidate branch (shared transcript contract adaptation) runs the same gates;
     # PH06-MA-INT01: the dedicated combined-integration branch runs them too
     # PH06-MS-INT02: the combined Media + Subtitle product branch (the consumer is IN the tree; no throw-away merge)
-    branches: [ph06-ma-i01-media-workflow, ph06-ma-i03-transcript-contract, ph06-ma-int01-media-final, ph06-ms-int02-media-subtitle]
+    branches: [ph06-ma-i01-media-workflow, ph06-ma-i03-transcript-contract, ph06-ma-int01-media-final, ph06-ms-int02-media-subtitle, remediation/prv-r04-media-subtitle]   # PRV-R04 targeted CI
   workflow_dispatch:
 
 concurrency:

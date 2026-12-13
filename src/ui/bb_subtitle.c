@@ -1371,21 +1371,56 @@ static int ends_with(const char *s, const char *suf) {
 static char q_handoff_content[37], q_handoff_doc[37], q_handoff_title[200];   /* Media handoff waiting for the engine's validation */
 static char *q_handoff_text;             /* owned: the handoff transcript body (verified, reassembled) */
 static cJSON *q_handoff_ref;             /* owned: its verified transcript_ref (I03 B) */
+/* PRV-R04 (PRV-022): bb_ss_path_normalize / bb_ss_file_kind live in bb_ss_path.c (pure, unit-tested) */
+static int import_refuse_now(int st, const char *key, const char *detail) {
+    g.import_status = st;
+    cpy(g.import_reason_key, sizeof g.import_reason_key, key);
+    cpy(g.import_err, sizeof g.import_err, detail ? detail : "");
+    g.import_rollback = 0; g.import_kind = 0; g.import_reopened = 0;
+    return st;
+}
+/* PRV-R04 (PRV-022): the reason of a source file that could not be read, never a "pinned package" message */
+static const char *file_read_reason(int st) {
+    return st == BBF_E_NOT_FOUND ? "ss.reason.file_missing" : st == BBF_E_FORBIDDEN ? "ss.reason.file_not_local" : "ss.reason.file_unreadable";
+}
 int bb_ss_import_file(const char *path) {
+    char p[1100];
+    int kind;
     ss_init();
-    if (!g_engine_ok) return g.import_status = BBF_E_UNAVAILABLE;
-    if (scope(&(bbf_scope){ 0 })) return g.import_status = BBF_E_UNAVAILABLE;
-    if (!path || !path[0]) return g.import_status = BBF_E_ARG;
-    free(q_import_path); q_import_path = dup(path);
-    free(q_handoff_text); q_handoff_text = NULL;
     g.import_status = 0; g.import_err[0] = 0; g.import_reason_key[0] = 0; g.import_rollback = 0;
+    if (!g_engine_ok) return import_refuse_now(BBF_E_UNAVAILABLE, "ss.reason.renderer_unavailable", "");
+    if (scope(&(bbf_scope){ 0 })) return import_refuse_now(BBF_E_UNAVAILABLE, "ss.reason.no_workspace", "");
+    if (bb_ss_path_normalize(path, p, sizeof p) != BBF_OK || !p[0]) return import_refuse_now(BBF_E_ARG, "ss.reason.path_empty", "");
+    /* a text-only import needs neither Media nor speech recognition: the subtitle engine alone validates it */
+    kind = bb_ss_file_kind(p);
+    if (kind == BB_SS_FILE_MEDIA) return import_refuse_now(BBF_E_UNSUPPORTED, "ss.reason.file_is_media", p);
+    if (kind == BB_SS_FILE_OTHER) return import_refuse_now(BBF_E_UNSUPPORTED, "ss.reason.file_unsupported", p);
+    if (!bbf_exists(p)) return import_refuse_now(BBF_E_NOT_FOUND, "ss.reason.file_missing", p);
+    free(q_import_path); q_import_path = dup(p);
+    free(q_handoff_text); q_handoff_text = NULL;
     return BBF_OK;
 }
-int bb_ss_import_sample(void) {
-    char k[1024], p[1200];
-    ss_init();
+static void sample_path(char *p, size_t cap) {
+    char k[1024];
     kit_dir(k, sizeof k);
-    snprintf(p, sizeof p, "%s/samples/transcript_synthetic_mixed_fa.json", k);
+    snprintf(p, cap, "%s/samples/transcript_synthetic_mixed_fa.json", k);
+}
+int bb_ss_pkg_active(const char *package_id, char *ver, size_t cap) {
+    char v[64] = "";
+    int r;
+    if (ver && cap) ver[0] = 0;
+    if (!pm() || !package_id) return -1;
+    r = bbf_pkg_active(pm(), package_id, v, sizeof v, NULL, 0) == 1;
+    if (r && ver && cap) cpy(ver, cap, v);
+    return r;
+}
+int bb_ss_sample_available(void) { char p[1200]; sample_path(p, sizeof p); return bbf_exists(p) ? 1 : 0; }
+int bb_ss_import_sample(void) {
+    char p[1200];
+    ss_init();
+    sample_path(p, sizeof p);
+    /* PRV-R04 (PRV-022): the sample ships with the engineering kit only; its absence is said as such */
+    if (!bbf_exists(p)) { g.import_status = 0; return import_refuse_now(BBF_E_NOT_FOUND, "ss.reason.sample_missing", p); }
     return bb_ss_import_file(p);
 }
 /* registers the source file as an external asset of the content (path + SHA-256; never moved or changed) */
@@ -1555,7 +1590,8 @@ static void import_complete(void) {
     /* everything the import will write is prepared before the transaction */
     {   char asha[65] = "";
         uint64_t n = 0;
-        if (bbf_sha256_file(J.path2, asha, &n) != BBF_OK) { g.import_status = BBF_E_IO; return; }
+        int hr = bbf_sha256_file(J.path2, asha, &n);
+        if (hr != BBF_OK) { import_refuse_now(hr == BBF_E_NOT_FOUND ? BBF_E_NOT_FOUND : BBF_E_IO, file_read_reason(hr), J.path2); return; }
         if (J.kind == 2) {
             char *t2 = srt_transcript(J.res, "00000000-0000-4000-8000-000000000000", asha, J.lang, g.engine_version);
             if (!t2) { g.import_status = BBF_E_FORMAT; cpy(g.import_err, sizeof g.import_err, "the SRT file has no text cues"); return; }
@@ -2285,7 +2321,10 @@ static void complete(void *ui) {
         break;
     case J_IMPORT:
         if (J.st == BBF_OK) import_complete();
-        else { g.import_status = J.st; cpy(g.import_err, sizeof g.import_err, J.msg[0] ? J.msg : J.err); }
+        else {   /* PRV-R04: the engine's refusal is the engine's, never a guess about packages or the file */
+            g.import_status = J.st; cpy(g.import_err, sizeof g.import_err, J.msg[0] ? J.msg : J.err);
+            cpy(g.import_reason_key, sizeof g.import_reason_key, J.st == BBF_E_FORMAT || J.st == BBF_E_ARG ? "ss.reason.engine_rejected_content" : "ss.reason.engine_refused");
+        }
         break;
     case J_CATALOG:
         g.catalog_status = J.st;
@@ -2395,13 +2434,14 @@ static void schedule(void) {
         q_import_path = NULL;
         memset(&e, 0, sizeof e);
         cpy(J.path2, sizeof J.path2, path);
-        if (bbf_path_is_local(path, &e) != BBF_OK) { g.import_status = BBF_E_FORBIDDEN; cpy(g.import_err, sizeof g.import_err, e.message); free(path); return; }
+        if (bbf_path_is_local(path, &e) != BBF_OK) { import_refuse_now(BBF_E_FORBIDDEN, "ss.reason.file_not_local", e.message); free(path); return; }
         if (ends_with(path, ".srt")) {
             cJSON *in = cJSON_CreateObject(), *src; char h[37];
             /* language of the imported text: Persian when the file holds Arabic-script letters (U+0600..U+06FF) */
             const char *lang = "en";
-            if (bbf_read_file(path, &txt, &n) == BBF_OK) { size_t i; for (i = 0; i + 1 < n; i++) if (((unsigned char)txt[i] == 0xD8 || (unsigned char)txt[i] == 0xD9 || (unsigned char)txt[i] == 0xDA || (unsigned char)txt[i] == 0xDB)) { lang = "fa"; break; } bbf_free(txt); }
-            else { g.import_status = BBF_E_NOT_FOUND; cpy(g.import_err, sizeof g.import_err, path); free(path); return; }
+            int rr = bbf_read_file(path, &txt, &n);
+            if (rr == BBF_OK) { size_t i; for (i = 0; i + 1 < n; i++) if (((unsigned char)txt[i] == 0xD8 || (unsigned char)txt[i] == 0xD9 || (unsigned char)txt[i] == 0xDA || (unsigned char)txt[i] == 0xDB)) { lang = "fa"; break; } bbf_free(txt); }
+            else { cJSON_Delete(in); import_refuse_now(rr == BBF_E_NOT_FOUND ? BBF_E_NOT_FOUND : rr, file_read_reason(rr), path); free(path); return; }
             bbf_uuid_v4(h);
             cJSON_AddStringToObject(in, "schema", "blueberry.subtitle_import_request.v1");
             src = cJSON_AddObjectToObject(in, "source");
@@ -2416,11 +2456,13 @@ static void schedule(void) {
             /* a blueberry.transcript.v1 document: the engine's own compose is the validation (the same request the
              * project will make), so nothing is stored unless the transcript is accepted */
             cJSON *t, *b;
-            if (bbf_read_file(path, &txt, &n) != BBF_OK || n > SS_MAX_FILE) { if (txt) bbf_free(txt); g.import_status = BBF_E_NOT_FOUND; cpy(g.import_err, sizeof g.import_err, path); free(path); return; }
+            int rr = bbf_read_file(path, &txt, &n);
+            if (rr != BBF_OK) { if (txt) bbf_free(txt); import_refuse_now(rr, file_read_reason(rr), path); free(path); return; }
+            if (n > SS_MAX_FILE) { bbf_free(txt); import_refuse_now(BBF_E_ARG, "ss.reason.file_too_large", path); free(path); return; }
             J.in_text = dup(txt); bbf_free(txt);
             t = cJSON_Parse(J.in_text);
             if (!cJSON_IsObject(t) || !js(t, "schema") || strcmp(js(t, "schema"), SS_TR_SCHEMA)) {
-                cJSON_Delete(t); free(J.in_text); J.in_text = NULL; g.import_status = BBF_E_FORMAT; cpy(g.import_err, sizeof g.import_err, "not a blueberry.transcript.v1 document"); free(path); return;
+                cJSON_Delete(t); free(J.in_text); J.in_text = NULL; import_refuse_now(BBF_E_FORMAT, "ss.reason.not_transcript_json", "not a blueberry.transcript.v1 document"); free(path); return;
             }
             b = new_body(t, "00000000-0000-4000-8000-000000000000", default_template());
             {   cJSON *keep = g_body; g_body = b; sha_of_transcript(); J.req = compose_request(1); g_body = keep; }

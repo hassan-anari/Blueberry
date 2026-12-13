@@ -242,6 +242,16 @@ int bb_media_header(bb_shell *sh, int screen, char *title, size_t tcap, char *su
 void bb_media_header_actions(bb_shell *sh, int screen);
 void bb_media_view_provenance(const char *job_id);
 int bb_media_view_quiesce(bb_shell *sh, int timeout_ms);
+/* PRV-R04 (PRV-006): Subtitle Studio's video/audio entry into the EXISTING Media import (no second pipeline).
+ * bb_media_caps reads the verified package state the Media page itself uses (registry list only: nothing is loaded,
+ * leased or probed), refreshed at most every 5 s or when force is set. import_ok: exact runtime + Media verified (import,
+ * inspection, preview); asr_ok: module.asr verified; models_ok: number of declared ASR models whose exact pin is verified.
+ * known 0: the package manager is unavailable (nothing is claimed). */
+typedef struct bb_media_caps { int known, import_ok, asr_ok, models_ok, nmodels; int dep_state[3]; } bb_media_caps;
+void bb_media_caps_get(bb_shell *sh, int force, bb_media_caps *out);
+/* opens MEDIA-01 with the import dialog (native Browse, consent, progress, cancel) attached to content item cnt (the
+ * Studio route's item; NULL/"" = the Media page's own new item). Returns BBF_OK or the router's status. */
+int bb_media_open_import(bb_shell *sh, const char *cnt);
 void bb_media_selftest_begin(bb_shell *sh);                       /* BB_MA_SELFTEST: open the last workspace, install the shot list */
 void bb_media_selftest_prepare(bb_shell *sh, const char *label);   /* per shot: selection, dialog, provenance, a live job */
 /* I02-CONT A: the shell finished a frame of an MA- shot (keyboard traversal keys go in BETWEEN frames); the shell captured

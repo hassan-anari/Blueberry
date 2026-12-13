@@ -101,6 +101,7 @@ def main():
     ap.add_argument("--request", required=True)
     ap.add_argument("--evidence", required=True)
     ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--kits", help="directory of corresponding-source kits (make_source_kits.py); required for identities whose eligibility names a source obligation")
     a = ap.parse_args()
     if not os.environ.get("GH_TOKEN") and not a.dry_run:
         sys.exit("GH_TOKEN (the workflow's scoped token) is required on the publisher side")
@@ -140,9 +141,18 @@ def main():
         for role, n in names.items():
             out[role] = put_asset(rel, n, blobs[role], "application/zip" if role == "archive" else "application/json", a.dry_run)
         base = f"{DL}/{urllib.parse.quote(tag, safe='/')}"
+        kit_entry = {}
+        kname = f"{p['id']}-{p['version']}.corresponding-source.tar.gz"
+        if elig[key].get("source_kit_required") or (a.kits and os.path.exists(os.path.join(a.kits, kname))):
+            kp = os.path.join(a.kits or "", kname)
+            if not os.path.exists(kp):
+                sys.exit(f"FAIL {key}: its corresponding-source kit {kname} is required beside the binary (same release) and was not built")
+            kb = open(kp, "rb").read()
+            out["source_kit"] = put_asset(rel, kname, kb, "application/gzip", a.dry_run)
+            kit_entry = {"source_kit": f"{base}/{kname}", "source_kit_sha256": sha(kb)}
         published.append({"id": p["id"], "version": p["version"], "manifest_sha256": p["manifest_sha256"], "archive_sha256": p["archive_sha256"],
                           "archive_bytes": p["archive_bytes"], "signature_sha256": p["signature_sha256"], "license": elig[key]["license"],
-                          "manifest": f"{base}/{names['manifest']}", "signature": f"{base}/{names['signature']}", "archive": f"{base}/{names['archive']}"})
+                          "manifest": f"{base}/{names['manifest']}", "signature": f"{base}/{names['signature']}", "archive": f"{base}/{names['archive']}", **kit_entry})
         ev["packages"].append({"identity": key, "tag": tag, "assets": out})
         print(f"{key}: {tag} {out}")
     # index: merge with the published index (never drops an identity silently), serial + 1 on change
@@ -160,7 +170,7 @@ def main():
              "packages": pkgs}
     data = (json.dumps(index, indent=1, sort_keys=True) + "\n").encode()
     if changed:
-        rel = ensure_public_release(INDEX_TAG, "Blueberry public package index v1", "Versioned index of public Blueberry package assets (schema blueberry.package_index.v1). Read anonymously by Blueberry.", False, a.dry_run)
+        rel = ensure_public_release(INDEX_TAG, "Blueberry public package index v1", "Versioned index of public Blueberry package assets (schema blueberry.package_index.v1). Read anonymously by Blueberry. Not an application release (the updater reads only v<semver> releases).", True, a.dry_run)
         ev["index"] = put_asset(rel, INDEX_ASSET, data, "application/json", a.dry_run, replace=True)
     else:
         ev["index"] = "unchanged"

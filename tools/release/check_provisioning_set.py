@@ -64,9 +64,22 @@ def main():
         m = re.search(r'\{ "%s", "%s", "[^"]+", "([0-9a-f]{64})", "([0-9a-f]{64})"' % (re.escape(p["id"]), re.escape(p["version"])), t)
         if not m or m.group(1) != p["archive_sha256"] or m.group(2) != p["manifest_sha256"]:
             bad.append(f"{p['id']}: unified-installer pins differ")
-    el = {f"{e['id']}@{e['version']}" for e in json.loads(rd("packaging/distribution/public-eligibility.v1.json"))["packages"]}
-    if el != {f"{p['id']}@{p['version']}" for p in pk}:
-        bad.append("public eligibility register does not list exactly the provisioning set")
+    elj = json.loads(rd("packaging/distribution/public-eligibility.v1.json"))["packages"]
+    el = {f"{e['id']}@{e['version']}" for e in elj}
+    if not {f"{p['id']}@{p['version']}" for p in pk} <= el:
+        bad.append("public eligibility register does not list every identity of the provisioning set")
+    for e in elj:   # D01: an identity outside the compiled set is a catalog candidate and can never be "eligible" yet
+        if f"{e['id']}@{e['version']}" not in {f"{p['id']}@{p['version']}" for p in pk} and e["status"] == "eligible":
+            bad.append(f"{e['id']}@{e['version']}: eligible but not a compiled pin of the app")
+    # D01: every identity that needs a corresponding-source kit has a kit spec
+    kits = json.loads(rd("packaging/distribution/source-kits.v1.json"))["kits"]
+    for e in elj:
+        if e.get("source_kit_required") and f"{e['id']}@{e['version']}" not in kits:
+            bad.append(f"{e['id']}@{e['version']}: source kit required but not specified")
+    # D01 C: no public package/index tag can ever look like an application update tag (updater: ^v<semver>$ only)
+    for tag in [f"public-pkg/{p['id']}/v{p['version']}" for p in pk] + ["bb-packages-index-v1"]:
+        if re.match(r"^v[0-9]", tag):
+            bad.append(f"{tag}: could be read as an application update tag")
     for b in bad:
         print("FAIL", b)
     print(f"PROVISIONING SET {'FAIL' if bad else 'PASS'}: {len(pk)} identities, essential = {s['essential']}")

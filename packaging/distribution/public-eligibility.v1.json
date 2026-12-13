@@ -1,18 +1,127 @@
 {
  "schema": "blueberry.public_eligibility.v1",
- "task": "PRV-R03",
+ "task": "PRV-R03 / PRV-R03-D01",
  "authority": "Owner decision issue #136 comment 7674350545 (public distribution of ELIGIBLE reviewed project packages; third-party rights not inferred from owner consent)",
  "note": "Only identities listed with status 'eligible' may be published by .github/workflows/prv-r03-public-packages.yml. 'hold' needs the named owner/legal decision first. Model weights are never published (R09: lawful upstream + local preparation).",
  "packages": [
-  {"id": "runtime.ffmpeg-min", "version": "8.1.4-bb.4", "essential": true, "license": "LGPL-2.1-or-later (FFmpeg n8.1.4 b591b1fc, --disable-gpl/nonfree default; libdav1d BSD-2, libass ISC, harfbuzz MIT, freetype FTL, fribidi LGPL-2.1, zlib, libvpl MIT, AMF MIT, nv-codec-headers MIT)",
-   "status": "hold", "conditions": ["LGPL corresponding source published beside the binary (upstream source archives of FFmpeg + LGPL deps at the deps.lock pins, plus engines/media/ffmpeg/build_ffmpeg.sh); the publisher attaches them automatically", "OWNER DECISION D-R03-1: acknowledge codec patent posture of the enabled software decoders h264, hevc, aac/aac_latm (and hwaccel paths) for public binary distribution, or approve a reduced decoder set"]},
-  {"id": "module.media", "version": "1.1.1", "essential": true, "license": "first-party (LicenseRef-Blueberry-pending) + GCC runtime exception notices", "status": "eligible", "conditions": []},
-  {"id": "font.base", "version": "1.0.0", "essential": false, "license": "OFL-1.1 (Inter, Vazirmatn, Noto Emoji; licence texts inside the package)", "status": "eligible", "conditions": []},
-  {"id": "bb.tpl.core", "version": "1.0.0", "essential": false, "license": "first-party templates (community.sticker-tilt is a first-party catalogue entry)", "status": "eligible", "conditions": []},
-  {"id": "bb.subtitle", "version": "1.1.0", "essential": false, "license": "first-party + statically linked FriBidi (LGPL-2.1), freetype, harfbuzz, libass, cJSON, zlib", "status": "hold", "conditions": ["OWNER/LEGAL DECISION D-R03-2: LGPL-2.1 section 6 for the statically linked FriBidi - the complete source at the producing revision is public (SOURCES.txt) and relinking is possible from source; confirm this satisfies the relink requirement or reissue with FriBidi as a separate DLL"]},
-  {"id": "module.asr", "version": "1.1.0", "essential": false, "license": "GPL-3.0-or-later (static MSVC CRT)", "status": "hold", "conditions": ["OWNER/LEGAL DECISION D-R03-3: GPL-3.0 corresponding source (public repository at 3ed2ee57 + whisper.cpp pins) and the MSVC CRT system-library position (Core boundary decision G11/L-01)"]},
-  {"id": "bb.director", "version": "0.8.2", "essential": false, "license": "MIT (first-party) + notices inside the package", "status": "eligible", "conditions": []},
-  {"id": "bb.materials.core", "version": "1.0.1", "essential": false, "license": "CC0-1.0 (reproducible from 0f17e0b3)", "status": "eligible", "conditions": []},
-  {"id": "bb.assets.interior", "version": "1.0.1", "essential": false, "license": "CC0-1.0 (reproducible from 0f17e0b3)", "status": "eligible", "conditions": []}
- ]
+  {
+   "id": "runtime.ffmpeg-min",
+   "version": "8.1.4-bb.4",
+   "essential": true,
+   "license": "LGPL-2.1-or-later (FFmpeg n8.1.4 b591b1fc, --disable-gpl/nonfree default; libdav1d BSD-2, libass ISC, harfbuzz MIT, freetype FTL, fribidi LGPL-2.1, zlib, libvpl MIT, AMF MIT, nv-codec-headers MIT)",
+   "status": "hold",
+   "conditions": [
+    "B-1 codec patent exposure accepted by the owner (no clearance claimed)",
+    "B-2 first-party terms permitting modification/reverse engineering for module.media (LGPL-2.1 s6) - the combination is distributed once the runtime is public"
+   ],
+   "source_kit_required": true,
+   "copyright": "ESTABLISHED: verify_ffmpeg_lgpl.py C1-C6 PASS on the issued bytes (configure line embedded == CONFIGURE_FLAGS == build_ffmpeg.sh@63c67513; no gpl/nonfree/version3; all 6 DLLs LGPL 2.1+; SOURCES == deps.lock == kit; every licence text shipped); corresponding-source kit built (source-kits.v1.json), published in the same release"
+  },
+  {
+   "id": "module.media",
+   "version": "1.1.1",
+   "essential": true,
+   "license": "first-party (LicenseRef-Blueberry-pending) + GCC runtime exception notices",
+   "status": "eligible",
+   "conditions": []
+  },
+  {
+   "id": "font.base",
+   "version": "1.0.0",
+   "essential": false,
+   "license": "OFL-1.1 (Inter, Vazirmatn, Noto Emoji; licence texts inside the package)",
+   "status": "eligible",
+   "conditions": []
+  },
+  {
+   "id": "bb.tpl.core",
+   "version": "1.0.0",
+   "essential": false,
+   "license": "first-party templates (community.sticker-tilt is a first-party catalogue entry)",
+   "status": "eligible",
+   "conditions": []
+  },
+  {
+   "id": "bb.subtitle",
+   "version": "1.1.0",
+   "essential": false,
+   "license": "first-party + statically linked FriBidi (LGPL-2.1), freetype, harfbuzz, libass, cJSON, zlib",
+   "status": "hold",
+   "conditions": [
+    "B-2 first-party terms (LGPL-2.1 s6: modification for own use + reverse engineering for debugging)",
+    "relink job evidence on Windows recorded in PR #142"
+   ],
+   "source_kit_required": true,
+   "copyright": "RELINK PATH: corresponding-source kit + relink.sh rebuild bb_subtitle.dll from the kit alone with a modified FriBidi (prv-r03-compliance relink job); no binary change and no successor needed"
+  },
+  {
+   "id": "module.asr",
+   "version": "1.1.0",
+   "essential": false,
+   "license": "GPL-3.0-or-later (static MSVC CRT)",
+   "status": "hold",
+   "conditions": [
+    "B-3 static MSVC runtime position or successor 1.1.1 (windows-gnu)"
+   ],
+   "source_kit_required": true,
+   "copyright": "GPL-3.0-or-later Corresponding Source kit built (engines/asr@3ed2ee57, tinyasr@70dc7786, cargo vendor of Cargo.lock); first-party crate declared GPL-3.0-or-later (Cargo.toml, manifest)"
+  },
+  {
+   "id": "bb.director",
+   "version": "0.8.2",
+   "essential": false,
+   "license": "MIT (first-party) + notices inside the package",
+   "status": "eligible",
+   "conditions": []
+  },
+  {
+   "id": "bb.materials.core",
+   "version": "1.0.1",
+   "essential": false,
+   "license": "CC0-1.0 (reproducible from 0f17e0b3)",
+   "status": "eligible",
+   "conditions": []
+  },
+  {
+   "id": "bb.assets.interior",
+   "version": "1.0.1",
+   "essential": false,
+   "license": "CC0-1.0 (reproducible from 0f17e0b3)",
+   "status": "eligible",
+   "conditions": []
+  },
+  {
+   "id": "bb.subtitle",
+   "version": "1.2.0-eng.1",
+   "essential": false,
+   "license": "LicenseRef-Blueberry-pending; statically links FreeType (FTL), HarfBuzz (MIT), FriBidi (LGPL-2.1-or-later), zlib, cJSON (MIT)",
+   "status": "hold",
+   "source_kit_required": true,
+   "copyright": "as bb.subtitle 1.1.0 (kit + relink.sh at revision 2630f5da)",
+   "catalog": "not in the app's compiled set yet: Semantic engineering engine, R09 owns its activation/model preparation; joins the one catalog as an explicit-only semantic group when published",
+   "conditions": [
+    "B-2",
+    "relink job evidence",
+    "R09: catalog entry + model preparation (weights never published)"
+   ]
+  },
+  {
+   "id": "runtime.semantic-ort",
+   "version": "1.32.0-bb.2",
+   "essential": false,
+   "license": "MIT (ONNX Runtime 1.32.0) AND MPL-2.0 (Eigen, EIGEN_MPL2_ONLY) AND permissive deps (ThirdPartyNotices) AND LicenseRef-Blueberry-Engineering (bbss_ort.dll)",
+   "status": "hold",
+   "source_kit_required": true,
+   "copyright": "MPL-2.0 Source Code Form of Eigen in the kit (archive SHA-1 verified against onnxruntime cmake/deps.txt); notices shipped",
+   "catalog": "as bb.subtitle 1.2.0-eng.1 (R09)",
+   "conditions": [
+    "B-2 (ii) end-user terms protecting Microsoft Distributable Code (bb_onnxruntime_mt.dll links the MSVC runtime statically)"
+   ]
+  }
+ ],
+ "blockers": {
+  "B-1": "D-R03-1 codec patent exposure (owner risk decision; NOT a copyright condition and NOT cleared by any check here): runtime.ffmpeg-min contains software decoders h264, hevc, aac, aac_latm, mp3float and the native aac encoder; hwaccel (d3d11va/dxva2) and h264_mf/nvenc/amf/qsv delegate to OS/driver components. Options: accept the exposure for public engineering distribution, or obtain pool licences / legal opinion first. Removing essential codecs is not an option (owner).",
+  "B-2": "D-LIC / PH02-DEC-007 first-party distribution terms (owner): the terms under which Blueberry first-party binaries are distributed must (i) permit modification of the work for the customer's own use and reverse engineering for debugging such modifications (LGPL-2.1 s6 / LGPL-3 s4) - needed where first-party code is combined with LGPL code: module.media + runtime.ffmpeg-min, bb.subtitle 1.1.0 / 1.2.0-eng.1 (static FriBidi); and (ii) include end-user terms that protect Microsoft Distributable Code at least as much as the Visual Studio licence (static MSVC runtime in bb_onnxruntime_mt.dll, and in bb_asr.dll unless B-3 replaces it). Draft text: docs/development/remediation/prv-r03/LICENSING_DISPOSITIONS.md.",
+  "B-3": "D-R03-3 module.asr static MSVC runtime inside a GPL-3.0-or-later binary (owner/legal): GPL-3.0 s1 System Libraries covers libraries shipped with 'a compiler used to produce the work', but the Visual Studio Distributable Code terms require imposing protective terms on end users and forbid subjecting Distributable Code to an Excluded License - in tension with GPL-3.0 s10 (no further restrictions). Recommended: authorize an immutable successor module.asr 1.1.1 built for x86_64-pc-windows-gnu (GCC Runtime Library Exception, same toolchain class as Core) and re-run ASR acceptance; or record a legal acceptance of the system-library position."
+ }
 }

@@ -63,7 +63,7 @@ jobs:
           set -eo pipefail
           sudo apt-get install -y -q ninja-build >/dev/null
           cmake -S . -B b -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBB_FETCH_DEPS=ON -DBB_BUILD_TESTS=ON -DBB_WERROR=ON -DBB_ENG_MEDIA_WORKFLOW=ON -DBB_DEPS_DIR=$PWD/deps-cache > cfg.txt
-          cmake --build b -j4 --target blueberry blueberry-setup test_prov test_ui_i18n > build.txt 2>&1 || { grep -E "error" build.txt | head -30; exit 1; }
+          cmake --build b -j4 --target blueberry blueberry-setup test_prov test_ui_i18n test_ui_provision > build.txt 2>&1 || { grep -E "error" build.txt | head -30; exit 1; }
           ctest --test-dir b --output-on-failure -L provision 2>&1 | tee provision-suites.txt
           ctest --test-dir b --output-on-failure -R "^test_ui_i18n$" 2>&1 | tee i18n.txt
           ./b/stage/Blueberry/blueberry --provision status --data-root $RUNNER_TEMP/bbd | tee status-empty.json
@@ -86,6 +86,7 @@ jobs:
             i18n.txt
             status-empty.json
             status-prod.json
+            b/ui-evidence/PRV_R03_*.png
           if-no-files-found: warn
           retention-days: 30
 
@@ -146,9 +147,11 @@ jobs:
           set -eo pipefail
           C="-G Ninja -DCMAKE_BUILD_TYPE=Release -DBB_FETCH_DEPS=ON -DBB_ASSERTS=OFF -DBB_FAULT_INJECTION=OFF -DBB_DEPS_DIR=$PWD/deps-cache -DBB_SOURCE_SHA=$BB_SHA -DBB_RELEASE_VERSION=$REL_N -DCMAKE_EXE_LINKER_FLAGS=-static"
           cmake -S . -B bi $C -DBB_BUILD_TESTS=ON -DBB_WERROR=OFF -DBB_ENG_DIRECTOR_STUDIO=ON -DBB_ENG_MEDIA_WORKFLOW=ON -DBB_ENG_SUBTITLE_STUDIO=ON > ev/configure.txt 2>&1 || { tail -40 ev/configure.txt; exit 1; }
-          cmake --build bi -j4 --target blueberry blueberry-launcher blueberry-setup test_prov > ev/build.txt 2>&1 || { grep -E "error" ev/build.txt | head -40; exit 1; }
+          cmake --build bi -j4 --target blueberry blueberry-launcher blueberry-setup test_prov test_ui_provision > ev/build.txt 2>&1 || { grep -E "error" ev/build.txt | head -40; exit 1; }
           ./bi/tests/provision/test_prov.exe local | tee ev/test_prov_local.txt
           python tests/provision/run_fetch.py ./bi/tests/provision/test_prov.exe 2>&1 | tee ev/test_prov_fetch_windows.txt || echo "::warning::loopback http fetch suite on WinHTTP did not pass (recorded; Linux runs it on the plain-socket backend)"
+          ./bi/tests/ui/test_ui_provision.exe "$RUNNER_TEMP/uiprov" | tee ev/test_ui_provision_windows.txt
+          mkdir -p ev/ui && cp bi/ui-evidence/PRV_R03_*.png ev/ui/ 2>/dev/null || true
           ./bi/stage/Blueberry/blueberry.exe --build-info | tr -d '\r' | tee ev/build-info.json
           mkdir -p dist
           python tools/release/bbrel.py bundle --stage bi/stage/Blueberry --setup bi/setup/blueberry-setup.exe --version $REL_N \
@@ -230,7 +233,20 @@ jobs:
           & "$pre/blueberry-setup.exe" uninstall 2>&1 | Tee-Object ev/setup-uninstall.txt
           Case "W13.uninstall_keeps_user_data" ($LASTEXITCODE -eq 0 -and (Test-Path (Join-Path $env:LOCALAPPDATA "Blueberry\packages"))) "exit $LASTEXITCODE"
           Remove-Item -Recurse -Force (Join-Path $env:LOCALAPPDATA "Blueberry\packages\store") -ErrorAction SilentlyContinue
-          Remove-Item -Recurse -Force $ess -ErrorAction SilentlyContinue
+          # ordinary double-click install (no arguments) on two more clean profiles
+          #  W16: the owner's acquired files in a "packages" folder beside setup -> core + essential media, no CLI choice
+          #  W17: no folder -> essential media from the public index; held identity -> core kept, partial, first-use offer
+          $b2 = Join-Path $env:RUNNER_TEMP "bundle-with-packages"; Copy-Item -Recurse $b $b2; Copy-Item -Recurse $ess (Join-Path $b2 "packages")
+          $env:LOCALAPPDATA = Join-Path $env:RUNNER_TEMP "clean-profile-2\AppData\Local"; New-Item -ItemType Directory -Force $env:LOCALAPPDATA | Out-Null
+          $o7 = cmd /c "`"$b2\blueberry-setup.exe`" < NUL 2>&1" | Out-String; $rc7 = $LASTEXITCODE; $o7 | Out-File ev/setup-doubleclick-with-packages.txt
+          $pre2 = Join-Path $env:LOCALAPPDATA "Programs\Blueberry"; $act2 = (Get-Content (Join-Path $pre2 "activation.json") | ConvertFrom-Json).current
+          $s7 = & (Join-Path $pre2 "versions\$act2\blueberry.exe") --provision status --deep | Out-String; $s7 | Out-File ev/status-doubleclick.json
+          Case "W16.doubleclick_install_with_owner_packages" ($rc7 -eq 0 -and $o7 -match "essentials=ready" -and $s7 -match '"essentials_ready":true') "exit $rc7"
+          $env:LOCALAPPDATA = Join-Path $env:RUNNER_TEMP "clean-profile-3\AppData\Local"; New-Item -ItemType Directory -Force $env:LOCALAPPDATA | Out-Null
+          $o8 = cmd /c "`"$b\blueberry-setup.exe`" < NUL 2>&1" | Out-String; $rc8 = $LASTEXITCODE; $o8 | Out-File ev/setup-doubleclick-public.txt
+          $pre3 = Join-Path $env:LOCALAPPDATA "Programs\Blueberry"
+          Case "W17.doubleclick_install_public_hold_partial" ($rc8 -eq 6 -and $o8 -match "essentials=failed" -and $o8 -match "Set up essential media" -and (Test-Path (Join-Path $pre3 "activation.json"))) "exit $rc8 (core installed; essentials offered at first use)"
+          Remove-Item -Recurse -Force $b2, $ess -ErrorAction SilentlyContinue
           "SUMMARY windows fail=$fail" | Tee-Object -Append ev/windows-cases.txt
           exit $fail
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2

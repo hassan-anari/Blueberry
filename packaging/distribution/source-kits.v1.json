@@ -1,0 +1,61 @@
+{
+ "schema": "blueberry.source_kits.v1",
+ "task": "PRV-R03-D01",
+ "note": "Corresponding-source kits published beside a package's binary in the SAME public release (LGPL-2.1 s4/s6(d), GPL-3.0 s6(d), MPL-2.0 s3.2: equivalent access from the same place). Built by tools/release/make_source_kits.py from exact pins only: upstream git commits (sparse paths where the build uses a subset), the Blueberry source revision that produced the binary, and archives verified by their published digest. Copyleft components are REQUIRED; permissive components are included where they are compiled into the same binary so the kit rebuilds it.",
+ "kits": {
+  "runtime.ffmpeg-min@8.1.4-bb.4": {
+   "obligation": "LGPL-2.1-or-later s4 (the Library in object form: complete corresponding source + scripts used to control compilation)",
+   "blueberry": {"revision": "63c67513b0228d5a85bdbc7ff26d5acf16feb55e", "paths": ["engines/media/ffmpeg", "tools/ci/msys2-ucrt64.lock"]},
+   "upstream": [
+    {"name": "ffmpeg", "repo": "https://github.com/FFmpeg/FFmpeg.git", "commit": "b591b1fc0f69af869a2462963b96ef8aeeb456b6", "license": "LGPL-2.1-or-later", "required": true},
+    {"name": "fribidi", "repo": "https://github.com/fribidi/fribidi.git", "commit": "68162babff4f39c4e2dc164a5e825af93bda9983", "license": "LGPL-2.1-or-later", "required": true},
+    {"name": "zlib", "repo": "https://github.com/madler/zlib.git", "commit": "51b7f2abdade71cd9bb0e7a373ef2610ec6f9daf", "license": "Zlib"},
+    {"name": "freetype", "repo": "https://github.com/freetype/freetype.git", "commit": "0a0221a1347e2f1e07c395263540026e9a0aa7c7", "license": "FTL"},
+    {"name": "harfbuzz", "repo": "https://github.com/harfbuzz/harfbuzz.git", "commit": "7497c4147469fd4102a7229222586ad5c743c5a1", "license": "MIT"},
+    {"name": "libass", "repo": "https://github.com/libass/libass.git", "commit": "bbb3c7f1570a4a021e52683f3fbdf74fe492ae84", "license": "ISC"},
+    {"name": "dav1d", "repo": "https://github.com/videolan/dav1d.git", "commit": "b546257f770768b2c88258c533da38b91a06f737", "license": "BSD-2-Clause"},
+    {"name": "nv-codec-headers", "repo": "https://github.com/FFmpeg/nv-codec-headers.git", "commit": "c69278340ab1d5559c7d7bf0edf615dc33ddbba7", "license": "MIT"},
+    {"name": "amf", "repo": "https://github.com/GPUOpen-LibrariesAndSDKs/AMF.git", "commit": "afed28d37aca1938da2eedc50599bb3535a987ec", "license": "MIT", "paths": ["amf/public/include", "LICENSE.txt"]},
+    {"name": "libvpl", "repo": "https://github.com/intel/libvpl.git", "commit": "c45b5d786bf7cdabbe49ff1bab78693ad78feb78", "license": "MIT"}
+   ],
+   "readme": "FFMPEG-SOURCE.md"
+  },
+  "bb.subtitle@1.1.0": {
+   "obligation": "LGPL-2.1-or-later s6(a) for the statically linked GNU FriBidi: the complete source of the work that uses the Library and of FriBidi, so the user can modify FriBidi and relink bb_subtitle.dll (RELINK.md; demonstrated by prv-r03-compliance relink job)",
+   "blueberry": {"revision": "5a83c716fcfbb142a3f01d8df75b3754bb35872c", "paths": ["engines/subtitle", "engines/semantic/include", "engines/semantic/src", "include", "contracts/v1/native", "tools/ci/msys2-ucrt64.lock"]},
+   "upstream": [
+    {"name": "fribidi", "repo": "https://github.com/fribidi/fribidi.git", "commit": "68162babff4f39c4e2dc164a5e825af93bda9983", "license": "LGPL-2.1-or-later", "required": true},
+    {"name": "zlib", "repo": "https://github.com/madler/zlib.git", "commit": "51b7f2abdade71cd9bb0e7a373ef2610ec6f9daf", "license": "Zlib"},
+    {"name": "freetype", "repo": "https://github.com/freetype/freetype.git", "commit": "0a0221a1347e2f1e07c395263540026e9a0aa7c7", "license": "FTL"},
+    {"name": "harfbuzz", "repo": "https://github.com/harfbuzz/harfbuzz.git", "commit": "7497c4147469fd4102a7229222586ad5c743c5a1", "license": "MIT"},
+    {"name": "libass", "repo": "https://github.com/libass/libass.git", "commit": "bbb3c7f1570a4a021e52683f3fbdf74fe492ae84", "license": "ISC"},
+    {"name": "cjson", "repo": "https://github.com/DaveGamble/cJSON.git", "commit": "acc76239bee01d8e9c858ae2cab296704e52d916", "license": "MIT"}
+   ],
+   "readme": "RELINK.md"
+  },
+  "bb.subtitle@1.2.0-eng.1": {
+   "obligation": "LGPL-2.1-or-later s6(a) for the statically linked GNU FriBidi (as 1.1.0)",
+   "blueberry": {"revision": "2630f5da881b129da85509c3590bc9247640a760", "paths": ["engines/subtitle", "engines/semantic/include", "engines/semantic/src", "include", "contracts/v1/native", "tools/ci/msys2-ucrt64.lock"]},
+   "upstream": "same-as:bb.subtitle@1.1.0",
+   "readme": "RELINK.md"
+  },
+  "module.asr@1.1.0": {
+   "obligation": "GPL-3.0-or-later s6(d): Corresponding Source of bb_asr.dll (Blueberry engines/asr at the producing revision, tinyasr at its pin, every statically linked crate at its Cargo.lock version); System Libraries (Rust standard library and MSVC C runtime shipped with the compiler) excluded per s1",
+   "blueberry": {"revision": "3ed2ee578afb430edf7382e5d774ff523a6a0c23", "paths": ["engines/asr", "include", "contracts/v1/native"]},
+   "upstream": [
+    {"name": "tinyasr", "repo": "https://github.com/dkaraush/tinyasr.git", "commit": "70dc7786290e6481693242ab9f296b6e446576e1", "license": "GPL-3.0-or-later", "required": true, "paths": ["src", "include", "Cargo.toml", "LICENSE", "README.md"]}
+   ],
+   "cargo_vendor": {"manifest": "engines/asr/Cargo.toml", "requires_tinyasr_at": "engines/asr/_deps/tinyasr"},
+   "readme": "GPL-SOURCE.md"
+  },
+  "runtime.semantic-ort@1.32.0-bb.2": {
+   "obligation": "MPL-2.0 s3.2 for Eigen (compiled with EIGEN_MPL2_ONLY, onnxruntime cmake/adjust_global_compile_flags.cmake): Source Code Form of the Eigen files; onnxruntime (MIT) and its permissive dependencies need notices only (ThirdPartyNotices in the package)",
+   "blueberry": {"revision": "4454b6961e99e106ef7422f908bea1c60da64842", "paths": ["engines/semantic/providers/ort", "engines/semantic/include", "engines/semantic/ci/ortstatic.trigger"]},
+   "upstream": [
+    {"name": "eigen", "archive": "https://github.com/eigen-mirror/eigen/archive/bc3b39870ecb690a623a3f49149a358b95c5781d/eigen-bc3b39870ecb690a623a3f49149a358b95c5781d.zip", "sha1": "18eca78e961ac5e9123ccdff5035ab340dcc5e11", "license": "MPL-2.0", "required": true},
+    {"name": "onnxruntime-pin", "repo": "https://github.com/microsoft/onnxruntime.git", "commit": "fab30a46491a40f5e4c968b80e8a59acbbb91b53", "license": "MIT", "paths": ["cmake/deps.txt", "cmake/adjust_global_compile_flags.cmake", "LICENSE", "ThirdPartyNotices.txt"]}
+   ],
+   "readme": "MPL-SOURCE.md"
+  }
+ }
+}

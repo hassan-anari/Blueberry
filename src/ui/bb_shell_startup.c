@@ -362,7 +362,7 @@ static void brand_setup_screen(bb_shell *sh, const bb_startup_host *h) {
     int ok = filled(g_su.brand_name) && h->add_initial_brand;
     snprintf(sub, sizeof sub, "%s %s", bb_t(sh, "su.brand_setup_subtitle"), g_su.target_name);
     bb_page_title(sh, bb_t(sh, "su.brand_setup_title"), sub);
-    bb_panel_begin_id(sh, "su-brand-setup", bb_t(sh, "su.brand_name"), "tag");
+    bb_panel_begin_id(sh, "su-brand-setup", bb_t(sh, "ws.brand_create_title"), "tag");
     cui_input(ui, "su-brand-name2", g_su.brand_name, sizeof g_su.brand_name, .label = bb_t(sh, "su.brand_name"), .placeholder = bb_t(sh, "ws.brand_placeholder"), .width = CUI_FILL);
     bb_a11y(sh, 0, CUI_A11Y_EDIT, bb_t(sh, "su.brand_name"), g_su.brand_name, 0);
     locale_seg(sh, "su-brand-locale2");
@@ -400,7 +400,11 @@ static void brand_choice_screen(bb_shell *sh) {
             if (cui_button(ui, bb_t(sh, "ws.open"), .variant = CUI_BUTTON_OUTLINE, .size = CUI_SIZE_SM) &&
                 open_ctx(sh, g_su.target_ws, g_su.brands[i].id) != BBF_OK && g_su.phase != SU_DONE)
                 set_err(sh, "ws.switch_failed", NULL);
-            bb_a11y(sh, 0, CUI_A11Y_BUTTON, g_su.brands[i].name, "", 0);
+            {
+                char nm[200];
+                snprintf(nm, sizeof nm, "%s %s", bb_t(sh, "ws.open"), g_su.brands[i].name);
+                bb_a11y(sh, 0, CUI_A11Y_BUTTON, nm, "", 0);
+            }
             cui_pop_id(ui);
         }
     }
@@ -431,10 +435,12 @@ static void chooser_screen(bb_shell *sh, const bb_startup_host *h) {
                 if (!g_su.valid[i]) cui_text(ui, bb_t(sh, strcmp(r->state, "ok") && r->state[0] ? "su.ws_unreadable" : "ws.online_signed_out"),
                                              .size = 12, .color = bb_c(sh, BB_ROLE_WARNING), .width = CUI_FILL);
             }
+            char nm[200];
+            snprintf(nm, sizeof nm, "%s %s", bb_t(sh, "ws.open"), r->name[0] ? r->name : bb_t(sh, "ws.unnamed"));
             cui_push_id(ui, id);
             if (cui_button(ui, bb_t(sh, "ws.open"), .variant = CUI_BUTTON_OUTLINE, .size = CUI_SIZE_SM, .disabled = !g_su.valid[i]))
                 try_open(sh, h, r->id, !strcmp(r->id, lw) && lb[0] ? lb : NULL, 0);
-            bb_a11y(sh, 0, CUI_A11Y_BUTTON, r->name[0] ? r->name : bb_t(sh, "ws.unnamed"), "", g_su.valid[i] ? 0u : CUI_A11Y_DISABLED);
+            bb_a11y(sh, 0, CUI_A11Y_BUTTON, nm, "", g_su.valid[i] ? 0u : CUI_A11Y_DISABLED);
             cui_pop_id(ui);
         }
     }

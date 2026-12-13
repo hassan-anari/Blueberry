@@ -27,6 +27,7 @@
 #include "bbf/bbf_storage_ext.h"
 #include "bbf/bbf_storage_sync.h"
 #include "bbf/bbf_crypto.h"
+#include "bbf/bbf_file.h"
 #include "bbf_app_online.h"
 #include "../contract/bbf_check.h"
 #include <stdio.h>
@@ -113,7 +114,7 @@ static int start(const char *root, int locale, int dark) {
     bb_services_bind(g_st.svc.context);
     g_st.reduce_motion = 1;
     g_st.reduce_motion_follow_os = 0;
-    if (!dark) g_st.theme.mode = BBF_THEME_LIGHT;
+    bb_theme_set_mode(&g_st.theme, dark ? BBF_THEME_DARK : BBF_THEME_LIGHT);
     g_sh = bb_shell_create_headless(&g_st, 1280, 900, 1.0f, &e);
     if (!g_sh) return 0;
     cui_a11y_enable(tk_ui(g_sh), true);
@@ -273,7 +274,11 @@ static void t_clean_setup_and_restart(void) {
         CHECK(visible(bb_t(g_sh, "su.last_invalid")));
         CHECK(visible("Second") && visible("Studio One"));
         png("chooser_en_dark");
-        CHECK(tk_click(g_sh, "Second"));
+        {
+            char nm[160];
+            snprintf(nm, sizeof nm, "%s %s", bb_t(g_sh, "ws.open"), "Second");
+            CHECK(tk_click(g_sh, nm));
+        }
         frames(3);
         CHECK_EQ_INT(bb_startup_test_phase(), P_DONE);
         CHECK(!strcmp(open_ws(), ws2) && !strcmp(open_brand(), b2));
@@ -434,40 +439,69 @@ static void t_corrupt(void) {
     stop();
 }
 
-static void t_busy(void) {
-    char root[1000], pk[1100];
-    bbf_pkg_config pc;
-    bbf_pkgmgr *holder;
+static char g_self[1024];
+
+/* child mode: a SECOND process holding <root>/packages/packages.lock EXCLUSIVELY (what a registry set-aside / restore in
+ * another Blueberry process does; ordinary package managers share it) until <root>/release appears (bounded) */
+static int hold_main(const char *root) {
+    bbf_file_lock *lk = NULL;
     bbf_paths p;
     bbf_error e;
-    printf("STEP busy registry (another holder): blocked; Check again after release -> entry\n");
+    char lp[1200], flag[1200];
+    int i;
+    bbf_platform_init(&e);
+    if (bbf_paths_init(&p, root, &e) != BBF_OK) return 2;
+    bbf_mkdirs(bbf_root(&p, BBF_ROOT_PACKAGES));
+    snprintf(lp, sizeof lp, "%s/packages.lock", bbf_root(&p, BBF_ROOT_PACKAGES));
+    if (bbf_file_lock_acquire(lp, 0, &lk, &e) != BBF_OK) { fprintf(stderr, "holder: %s\n", e.message); return 3; }
+    snprintf(flag, sizeof flag, "%s/held", root);
+    bbf_write_file_atomic(flag, "1", 1);
+    snprintf(flag, sizeof flag, "%s/release", root);
+    for (i = 0; i < 600 && !bbf_exists(flag); i++) bbf_sleep_ms(100);
+    bbf_file_unlock(lk);
+    snprintf(flag, sizeof flag, "%s/released", root);
+    bbf_write_file_atomic(flag, "1", 1);
+    return 0;
+}
+
+static void t_busy(void) {
+    char root[1000], pk[1100], cmd[2600], flag[1200];
+    int i;
+    printf("STEP busy registry (held by a SECOND process): blocked; Check again after release -> entry\n");
     root_of("busy", root, sizeof root);
     pkg_root(root, pk, sizeof pk);
-    bbf_paths_init(&p, root, &e);
-    BBF_STRUCT_INIT_HEADER(pc, bbf_pkg_config, 1);
-    pc.packages_root = bbf_root(&p, BBF_ROOT_PACKAGES);
-    pc.temp_root = bbf_root(&p, BBF_ROOT_TEMP);
-    pc.platform = bbf_platform_tag();
-    pc.core_api = BBF_CORE_API_VERSION;
-    holder = bbf_pkg_open(&pc, &e);
-    CHECK(holder != NULL);
+#if defined(_WIN32)
+    snprintf(cmd, sizeof cmd, "start \"\" /b \"%s\" --hold \"%s\"", g_self, root);
+#else
+    snprintf(cmd, sizeof cmd, "\"%s\" --hold \"%s\" &", g_self, root);
+#endif
+    CHECK(system(cmd) == 0);
+    snprintf(flag, sizeof flag, "%s/held", root);
+    for (i = 0; i < 300 && !bbf_exists(flag); i++) bbf_sleep_ms(100);
+    CHECK(bbf_exists(flag));
     CHECK(start(root, BBF_LOCALE_EN, 1));
-    if (!g_sh) { bbf_pkg_close(holder); return; }
-    printf("  packages status with a holder: %s\n", bbf_status_name(bbf_app_service_status(g_app, BBF_SVC_PACKAGES)));
-    if (bbf_app_service_status(g_app, BBF_SVC_PACKAGES) == BBF_E_BUSY) {
-        CHECK_EQ_INT(bb_startup_test_phase(), P_BLOCKED);
-        CHECK(visible(bb_t(g_sh, "su.reason.busy")));
-        CHECK(click("su.retry"));
-        CHECK_EQ_INT(bb_startup_test_phase(), P_BLOCKED);  /* still held */
-        bbf_pkg_close(holder);
-        holder = NULL;
-        CHECK(click("su.retry"));
-        frames(2);
-        CHECK_EQ_INT(bb_startup_test_phase(), P_SETUP);
-        CHECK(g_ctx->pkgmgr != NULL);
-    } else printf("  NOTE: an in-process holder does not make the registry busy on this platform (lock is per process)\n");
+    snprintf(flag, sizeof flag, "%s/release", root);
+    if (!g_sh) { bbf_write_file_atomic(flag, "1", 1); return; }
+    printf("  packages status while another process holds the registry: %s\n", bbf_status_name(bbf_app_service_status(g_app, BBF_SVC_PACKAGES)));
+    CHECK_EQ_INT(bbf_app_service_status(g_app, BBF_SVC_PACKAGES), BBF_E_BUSY);
+    CHECK_EQ_INT(bb_startup_test_phase(), P_BLOCKED);
+    CHECK(visible(bb_t(g_sh, "su.reason.busy")));
+    CHECK(!visible(bb_t(g_sh, "su.setup_title")));
+    png("recovery_busy_en_dark");
+    CHECK(click("su.retry"));
+    CHECK_EQ_INT(bb_startup_test_phase(), P_BLOCKED);   /* still held: nothing changed */
+    bbf_write_file_atomic(flag, "1", 1);
+    {
+        char rel[1200];
+        snprintf(rel, sizeof rel, "%s/released", root);
+        for (i = 0; i < 300 && !bbf_exists(rel); i++) bbf_sleep_ms(100);
+        CHECK(bbf_exists(rel));
+    }
+    CHECK(click("su.retry"));
+    frames(2);
+    CHECK_EQ_INT(bb_startup_test_phase(), P_SETUP);
+    CHECK(g_ctx->pkgmgr != NULL);
     stop();
-    if (holder) bbf_pkg_close(holder);
 }
 
 static void t_newer(void) {
@@ -504,6 +538,13 @@ static void t_phase02_registry(void) {
     sql = slurp_sql("pkgreg_schema1_c6b979c.sql");
     CHECK(sql && sql_db(db, sql) == SQLITE_OK);
     free(sql);
+    CHECK(sql_db(db, "INSERT INTO pkgreg_meta VALUES('created_by','0.2.0');"   /* as test_pkg_n13 t_pkgreg_older */
+                     "INSERT INTO pkgreg_doc VALUES(1,'{\"schema\":1,\"catalog_serial\":0,\"packages\":{},\"pins\":[]}',1,0);") == SQLITE_OK);
+    {
+        char *d = bbf_app_diagnose_packages(root, NULL);
+        CHECK(d && strstr(d, "\"classification\":\"older_supported\"") != NULL);
+        bbf_free(d);
+    }
     CHECK(start(root, BBF_LOCALE_EN, 1));
     if (!g_sh) return;
     printf("  packages: %s, phase %d\n", bbf_status_name(bbf_app_service_status(g_app, BBF_SVC_PACKAGES)), bb_startup_test_phase());
@@ -537,10 +578,12 @@ static void t_fa_light(void) {
     stop();
 }
 
-int main(void) {
+int main(int argc, char **argv) {
     bbf_error e;
     const char *tmp = getenv("TMPDIR") ? getenv("TMPDIR") : (getenv("TEMP") ? getenv("TEMP") : "/tmp");
     uint64_t tag;
+    if (argc == 3 && !strcmp(argv[1], "--hold")) return hold_main(argv[2]);
+    bbf_strlcpy(g_self, argv[0], sizeof g_self);
     bbf_platform_init(&e);
     bbf_random_bytes(&tag, sizeof tag);
     snprintf(g_base, sizeof g_base, "%s/bb-prv-r01-%llx", tmp, (unsigned long long)tag);

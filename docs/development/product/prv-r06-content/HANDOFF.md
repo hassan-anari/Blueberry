@@ -75,36 +75,36 @@ Publishing source changed. No new contract or operation.
   inside the window width. Restore from archive (card menu Draft) verified. Cosmetic board geometry remains deferred to
   the later UI alignment; data and stages unchanged.
 
-### PRV-017 delete content — FIXED via the admitted lifecycle, with a reported gap
-* Archive (reversible stage move) and Delete (permanent) are separate actions on PLAN-04. Delete opens a confirmation
-  that states it is permanent, keeps the revision history, keeps the brief, never touches files on disk, and offers
-  Archive instead. Confirm writes ONE tombstone revision through `bbf_entity_delete` on the exact head (storage checks
-  the `delete` authority; scheduled/published protected; stale head refused).
-* No cascade: any live post draft / Director / Subtitle / Analytics document, media asset, calendar entry or plan item
-  that points at the item blocks the delete with the counts, and Archive is offered instead. A deleted item disappears
-  from the board (also after restart) and its page says it was deleted instead of "could not be read".
-* PRV-R06-D01 (atomic check + tombstone) — FIXED with the admitted storage transaction. `bb_content_delete` now runs the
-  exact-head check, the dependent reads and `bbf_entity_delete` inside ONE `bbf_tx_begin`/`bbf_tx_commit`
-  (`bbf_storage.h`, Phase 02 contract: BEGIN IMMEDIATE, nested calls are SAVEPOINTs). The workspace write lock is held
-  from before the check until the commit, so a writer on another handle/process either committed first (seen:
-  `has_dependents`, nothing written) or waits and writes after the tombstone; any failure rolls the whole transaction
-  back. Lock wait expired -> `BBF_E_BUSY`, refused with "another change was in progress; nothing was changed". Stub build
-  (no SQLite) fails closed (`NOT_IMPLEMENTED`). No new operation, contract, cascade, resurrection or file deletion.
-  Evidence: `test_ui_content_r06` R06-T6 (second store handle inserting a document inside the window -> BUSY after the
-  bounded wait, exactly one tombstone, zero dependents; dependent committed after the dialog opened -> refused, dialog
-  re-opens blocked with counts, no Delete button; stale head -> CONFLICT, nothing written; lock held by another writer ->
-  BUSY, nothing written; restart keeps all of it).
-* Gaps (existing policy, not implemented): (1) a delete cannot be undone — storage refuses resurrection by design
-  (OD-RU); (2) no admitted cascade/purge for the item's brief, which stays as an orphaned live record (not shown, kept as
-  data).
-* Deferred contract decision (storage, C-STORAGE owner; recorded, not changed by R06): after the tombstone commits,
-  storage still ACCEPTS a new child (e.g. `document`) whose `content_id` names the deleted `content_item` (R06-T6 records
-  `BBF_OK`). The delete itself is atomic; refusing child writes that point at a tombstoned parent would need a storage
-  policy/contract change ("refuse child create/update when the referenced content_item is deleted").
+### PRV-017 delete content — DEFERRED (fails closed); Archive retained. Owner decision required (PRV-R06-D02)
+* **D02 finding.** The admitted contracts require a referenced `content_item` to *exist*, not to be *live*:
+  SPEC.md "Deletion" (tombstone, no resurrection) defines no child rule; sync.v1 `Blocked.dependency_missing` and the
+  server writer (`domain._check_refs` reads `entity_heads` without `deleted_at IS NULL`; `_check_stage_policy` treats a
+  deleted parent as "no stage" -> accepted) and the native writer (`bb_stg_policy.c` child rule: deleted parent -> no
+  refusal) all ACCEPT a new or updated `brief` / `document` / `asset` whose `content_id` names a tombstoned
+  `content_item`. Enforcing "live parent" only natively would diverge from the server writer and sync (ops the server
+  accepts would be refused locally, pulled children of deleted parents would be inconsistent), so it is a new policy and
+  contract admission, not an R06 change.
+* **Disposition.** Permanent delete fails closed: `bb_content_delete` returns `BBF_E_UNSUPPORTED delete_not_admitted`
+  and reads/writes nothing; the Delete control stays visible but disabled with the reason ("not available yet ... Archive
+  it instead"). Archive (reversible stage move) is unchanged and is the admitted way off the board. No cascade,
+  resurrection, physical-file deletion or storage change.
+* **Kept for admission.** The D01 atomic path (exact-head check + dependent reads + `bbf_entity_delete` in one
+  `bbf_tx_begin`; accepted at `24df40bd`, test R06-T5/T6, W01 run 49145177287 174/0) stays in source behind
+  `BB_CONTENT_DELETE_ADMITTED` (default 0; compiles clean with 1).
+* **Owner decision required (C-STORAGE + server + contracts):** admit a live-parent rule: "a create or update of a
+  `brief`, `document` or `asset` whose `data.content_id` names a tombstoned `content_item` is refused", at the native
+  writer (`bb_stg_policy` child rule, inside the write transaction) and the server writer (`_check_stage_policy`, under
+  the workspace lock), with one refusal code in `errors.v1.json` / sync.v1 (e.g. `validation_failed` pointer
+  `/data/content_id` code `content_deleted`, or `Blocked.dependency_missing`), plus the sync rule for children pulled
+  after their parent's tombstone. Then build with `BB_CONTENT_DELETE_ADMITTED=1` and re-run R06-T5/T6.
+* Existing policy limits unchanged: a delete could never be undone (OD-RU); the brief is not cascaded.
+* Evidence: `test_ui_content_r06` R06-T7 (Delete disabled with reason, Archive enabled, click opens nothing, service
+  refuses `delete_not_admitted`, history and counts unchanged, archive = one revision, restart keeps it; records storage
+  accepting a child of a tombstone created via the storage API = `BBF_OK`).
 
 ## Evidence (local, Linux headless, real SQLite store)
 * Build: Debug, `BB_WERROR=ON BB_ASSERTS=ON BB_UI_NATIVE=ON`, GCC 14.2: clean.
-* `test_ui_content_r06`: PASS 174/0 after PRV-R06-D01 (130/0 before). Regression on the same tree: `test_ui_content`, `test_ui_content_bounds`,
+* `test_ui_content_r06`: PASS 123/0 after PRV-R06-D02 (delete not admitted; 174/0 at D01 with T5/T6 built). Regression on the same tree: `test_ui_content`, `test_ui_content_bounds`,
   `test_ui_plan_w04`, `test_ui_plan_w06`, `test_ui_publish`, `test_ui_calendar`, `test_ui_i18n`, `test_ui_a11y`,
   `test_ui_product_nav` and the storage suites PASS (see PR comment for the run list and the reruns of
   load-timeouts).

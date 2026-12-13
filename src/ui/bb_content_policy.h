@@ -113,11 +113,22 @@ typedef struct bb_content_deps {
 } bb_content_deps;
 int bb_content_dependents(const bb_content_service *s, const char *id, bb_content_deps *out, bbf_error *err);
 int bb_content_deps_blocking(const bb_content_deps *d);   /* documents + assets + calendar + plans, or 1 when unread */
+/* PRV-R06-D02: permanent delete of a content_item is NOT admitted and fails closed. The admitted contracts (SPEC.md
+ * Deletion, sync.v1 Blocked dependency_missing, the server's _check_refs/_check_stage_policy and the native
+ * bb_stg_policy child rule) require a referenced content_item to EXIST, not to be LIVE: storage and server both accept a
+ * new or updated brief/document/asset whose content_id names a tombstoned content_item. Enforcing "live parent" is a
+ * new policy/contract admission (native storage + server writer + sync refusal code), an owner decision, so the UI
+ * does not offer a delete that would let new work attach to deleted content. Archive stays. When the owner admits the
+ * live-parent rule at both writers, build with BB_CONTENT_DELETE_ADMITTED=1 to restore the D01 atomic path. */
+#ifndef BB_CONTENT_DELETE_ADMITTED
+#define BB_CONTENT_DELETE_ADMITTED 0
+#endif
 /* Delete (PRV-017): one tombstone revision of content_item on the exact head (rev AND sha256) through the admitted
  * bbf_entity_delete; storage checks the "delete" authority and protects scheduled / published content. The exact-head
  * check, the dependent reads and the tombstone run in ONE storage transaction (bbf_tx_begin, BEGIN IMMEDIATE; PRV-R06-D01),
  * so no writer can add a dependent between the check and the write; any blocking dependent refuses with BBF_E_STATE
  * "has_dependents" and nothing is written. A delete cannot be undone (no resurrection, OD-RU); its history stays. Files on disk are never touched. */
+/* Not admitted (BB_CONTENT_DELETE_ADMITTED 0): refuses with BBF_E_UNSUPPORTED "delete_not_admitted", nothing read or written. */
 int bb_content_delete(const bb_content_service *s, const char *id, long long base_rev, const char *base_sha, bbf_error *err);
 /* tests only: called inside the delete transaction after the dependent check, before the tombstone write */
 void bb_content_delete_set_test_hook(void (*fn)(const char *content_id, void *ctx), void *ctx);

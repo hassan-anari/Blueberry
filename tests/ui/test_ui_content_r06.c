@@ -248,6 +248,7 @@ static int inside(bb_shell *sh, cui_rect r, int w, int h) {
     return r.w > 0 && r.x >= 0 && r.y >= 0 && r.x + r.w <= (float)w + 0.5f && r.y + r.h <= (float)h + 0.5f;
 }
 
+#if BB_CONTENT_DELETE_ADMITTED
 /* PRV-R06-D01: a writer on a second handle tries to add a dependent inside the delete window */
 struct d01_writer { bbf_store *wb; const bbf_scope *sc; int rc, calls; };
 static void d01_hook(const char *cid, void *p) {
@@ -273,6 +274,7 @@ static int docs_of(bbf_store *s, const bbf_scope *sc, const char *cid) {
     bbf_free(j);
     return a ? n : -1;
 }
+#endif
 int main(void) {
     bbf_error e;
     bb_ui_state st;
@@ -572,6 +574,7 @@ int main(void) {
     }
     printf("R06-T4 done\n");
 
+#if BB_CONTENT_DELETE_ADMITTED   /* T5/T6: the D01 atomic delete (accepted at 24df40bd); only built when delete is admitted */
     /* ================================================================ R06-T5 PRV-017 delete */
     {
         char did[37], bid[37], cal[37], docid[37];
@@ -787,6 +790,69 @@ int main(void) {
         CHECK(tree_has(sh, bb_t(sh, "cnt.deleted_item")));
     }
     printf("R06-T6 done\n");
+#else
+    /* ================================================================ R06-T7 PRV-R06-D02 delete fails closed, Archive kept */
+    {
+        char did[37], child[37], dd[256], op[37], sha3[65];
+        long long r3;
+        int all0, rc;
+        CHECK_EQ_INT(bb_content_quick_add(sh, "Delete probe"), BBF_OK);
+        CHECK_EQ_INT(id_of(wa, &s1, "Delete probe", did), 0);
+        go_content(sh, &st, did);
+        /* Delete is shown, disabled, with the reason; Archive is offered and enabled */
+        CHECK(find_nv(sh, bb_t(sh, "cnt.delete"), bb_t(sh, "cnt.why.delete_not_admitted"), NULL) >= 0);
+        CHECK((state_nv(sh, bb_t(sh, "cnt.delete"), NULL) & CUI_A11Y_DISABLED) != 0);
+        CHECK(find_nv(sh, bb_t(sh, "cnt.archive"), NULL, NULL) >= 0);
+        CHECK((state_nv(sh, bb_t(sh, "cnt.archive"), NULL) & CUI_A11Y_DISABLED) == 0);
+        snap(sh, "T7_delete_not_admitted_en-dark_1600x1000");
+        /* a click on the disabled control opens nothing and writes nothing */
+        n0 = history_n(wa, &s1, "content_item", did);
+        all0 = count_kind(wa, &s1, "content_item", 1);
+        CHECK(click_nv(sh, bb_t(sh, "cnt.delete"), NULL));
+        tk_frames(sh, 3);
+        CHECK(!tree_has(sh, bb_t(sh, "cnt.delete_title")));
+        /* the service refuses even when driven directly (no UI path to a permanent delete) */
+        CHECK(bb_content_delete_confirm(sh) != BBF_OK);   /* no dialog was opened: nothing to confirm */
+        {
+            bb_content_service svc0;
+            memset(&svc0, 0, sizeof svc0);
+            CHECK_EQ_INT(bb_content_delete(&svc0, did, 1, "", &e), BBF_E_UNSUPPORTED);
+            CHECK(strstr(e.message, "delete_not_admitted") != NULL);
+        }
+        tk_frames(sh, 2);
+        CHECK_EQ_INT(history_n(wa, &s1, "content_item", did), n0);
+        CHECK_EQ_INT(count_kind(wa, &s1, "content_item", 1), all0);
+        /* Archive remains the admitted way off the board */
+        CHECK(click_nv(sh, bb_t(sh, "cnt.archive"), NULL));
+        tk_frames(sh, 4);
+        CHECK_EQ_STR(stage_now(wa, &s1, did, sbuf), "archived");
+        CHECK_EQ_INT(history_n(wa, &s1, "content_item", did), n0 + 1);
+        /* the residual gap, recorded as storage behaviour (not changed by R06): a tombstone made below the UI by the
+         * storage API still accepts a new child that references it -> the live-parent rule is not admitted */
+        CHECK_EQ_INT(bb_content_quick_add(sh, "Tombstone probe"), BBF_OK);
+        CHECK_EQ_INT(id_of(wa, &s1, "Tombstone probe", child), 0);
+        r3 = head(wa, &s1, "content_item", child, sha3, NULL, 0);
+        CHECK_EQ_INT(bbf_entity_delete(wa, &s1, "content_item", child, r3, sha3, op, &e), BBF_OK);   /* setup, storage API */
+        snprintf(dd, sizeof dd, "{\"content_id\":\"%s\",\"doc_kind\":\"note\",\"schema\":\"r06.d02\"}", child);
+        rc = create_kind(wa, &s1, "document", dd, op);
+        fprintf(g_ev, "T7 storage: create document referencing a tombstoned content_item -> %s (live-parent rule not admitted)\n",
+                bbf_status_name(rc));
+        /* restart: nothing deleted through the UI, the archive persists */
+        bbf_store_close(wa);
+        wa = bbf_store_open(&sc, ws, &e);
+        CHECK(wa != NULL);
+        ctx.workspace = wa;
+        bump(&ctx);
+        go(sh, &st, "home");
+        go(sh, &st, "work/board");
+        CHECK(tree_has(sh, "Concurrent title"));   /* the T2 rename that won is what persists */
+        CHECK_EQ_STR(stage_now(wa, &s1, did, sbuf), "archived");
+        CHECK_EQ_INT(history_n(wa, &s1, "content_item", did), n0 + 1);
+        go_content(sh, &st, did);
+        CHECK((state_nv(sh, bb_t(sh, "cnt.delete"), NULL) & CUI_A11Y_DISABLED) != 0);
+    }
+    printf("R06-T7 done\n");
+#endif
 #endif
     (void)data;
     if (g_ev != stdout) fclose(g_ev);

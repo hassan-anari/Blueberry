@@ -2147,7 +2147,8 @@ static void lifecycle_actions(bb_shell *sh, const bb_content_service *s) {
         bb_a11y(sh, 0, CUI_A11Y_BUTTON, bb_t(sh, "cnt.archive"), bb_t(sh, "cnt.archive_tip"), ok ? 0u : CUI_A11Y_DISABLED);
     }
     /* delete (permanent; dependents block; storage checks the delete authority and protects publication states) */
-    why = !can(BB_ACT_DELETE) ? "cnt.auth.read_only_role" : pub ? "cnt.why.publication_active" : NULL;
+    why = !BB_CONTENT_DELETE_ADMITTED ? "cnt.why.delete_not_admitted"   /* PRV-R06-D02: fails closed, Archive stays */
+        : !can(BB_ACT_DELETE) ? "cnt.auth.read_only_role" : pub ? "cnt.why.publication_active" : NULL;
     if (cui_button(ui, bb_t(sh, "cnt.delete"), .variant = CUI_BUTTON_GHOST, .size = CUI_SIZE_SM, .icon = CUI_ICON_TRASH_2,
                    .disabled = why != NULL, .tooltip = why ? bb_t(sh, why) : bb_t(sh, "cnt.delete_tip")))
         delete_begin(sh, s);

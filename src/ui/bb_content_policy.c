@@ -512,6 +512,7 @@ int bb_content_deps_blocking(const bb_content_deps *d) {
     return d->rc != BBF_OK ? 1 : d->documents + d->assets + d->calendar + d->plans;
 }
 
+#if BB_CONTENT_DELETE_ADMITTED
 static void (*g_del_hook)(const char *content_id, void *ctx);
 static void *g_del_hook_ctx;
 void bb_content_delete_set_test_hook(void (*fn)(const char *content_id, void *ctx), void *ctx) { g_del_hook = fn; g_del_hook_ctx = ctx; }
@@ -544,3 +545,11 @@ int bb_content_delete(const bb_content_service *s, const char *id, long long bas
     if (rc) { bbf_tx_rollback(st); return rc; }
     return bbf_tx_commit(st, err);
 }
+#else
+void bb_content_delete_set_test_hook(void (*fn)(const char *content_id, void *ctx), void *ctx) { (void)fn; (void)ctx; }
+/* PRV-R06-D02: fail closed (see bb_content_policy.h). Archive is the admitted way to take content off the board. */
+int bb_content_delete(const bb_content_service *s, const char *id, long long base_rev, const char *base_sha, bbf_error *err) {
+    (void)s; (void)id; (void)base_rev; (void)base_sha;
+    return bbf_err(err, BBF_E_UNSUPPORTED, "ui", "delete_not_admitted: a live-parent rule for content children is not admitted");
+}
+#endif

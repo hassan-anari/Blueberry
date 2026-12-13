@@ -33,4 +33,4 @@ Not yet acknowledged by R01/R03/R04.
 2. Installed-build UIA probe with the six kit packages + Media/FFmpeg/ASR imports (restricted packages; Windows job).
 3. Owner procedure correction (INT06 §2 -> Packages > Add packages from a folder > `<dest>\engineering` > Check > Import).
 4. Coordinate catalogue refresh/fetch with R03 (`catalog_json` reads the cache only), model prep with R09.
-5. Full local `ctest -L ui` under -j8: test_ui_ux03 / test_ui_overlay timed out (300 s) under load; to re-run serially.
+5. Local default config `ctest -L ui` (55 tests): 53 passed under -j8; test_ui_ux03 / test_ui_overlay timed out (300 s) under load and PASS re-run serially (79.7 s / 172.6 s). Neither touches SET-02.

@@ -21,6 +21,8 @@
 #include "bb_brand.h"
 #include "bb_content.h"
 #include "bb_services.h"
+#include "bb_shell_date.h"
+#include "bb_date_input.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -101,7 +103,13 @@ typedef struct bb_br_view {
     /* onboarding */
     int step;
     int ob_done[OB_STEPS];
+    /* PRV-R05 (PRV-009): leaving a section with unsaved changes asks Save / Discard / Stay; nothing is dropped silently */
+    bool leave_open;
+    int leave_kind;                  /* LEAVE_TAB / LEAVE_STEP */
+    int leave_target;                /* the tab or onboarding step the user asked for */
+    unsigned leave_asked, leave_saved, leave_discarded, leave_stayed;
 } bb_br_view;
+enum { LEAVE_NONE = 0, LEAVE_TAB, LEAVE_STEP };
 
 static bb_br_view g_bv;
 static int g_bv_init;
@@ -122,7 +130,9 @@ static void scope_check(const bb_content_service *s) {
     bb_brand_free(&v->draft);
     memset(&v->cur, 0, sizeof v->cur);
     v->loaded = 0;
-    v->editing = -1;
+    v->editing = -1;                 /* PRV-009: a scope change releases the edit: no edit lock survives in another scope */
+    v->leave_open = false;
+    v->leave_kind = LEAVE_NONE;
     v->msg[0] = 0;
     v->save_rc = 0;
     v->issue_set = 0;
@@ -217,7 +227,15 @@ static void issue_text(bb_shell *sh, const bb_br_issue *is, char *out, size_t ca
     case BB_TEXT_TOO_LONG: snprintf(w, sizeof w, "%s (%ld)", bb_t(sh, "cnt.text_too_long"), is->cps); break;
     case BB_BR_REQUIRED: case BB_TEXT_EMPTY: snprintf(w, sizeof w, "%s", bb_t(sh, "brand.v.required")); break;
     case BB_BR_BAD_NUMBER: snprintf(w, sizeof w, "%s", bb_t(sh, "brand.v.number")); break;
-    case BB_BR_BAD_DATE: snprintf(w, sizeof w, "%s", bb_t(sh, "brand.v.date")); break;
+    case BB_BR_BAD_DATE: {   /* PRV-010: the refusal in the user's calendar (format, impossible day, out of range) */
+        const bb_brand_profile *d = &BV()->draft;
+        int din = BB_DIN_INVALID;
+        if (is->section == BB_BR_GOALS && is->item >= 0 && is->item < d->ngoals && d->goals[is->item].due_bad) din = d->goals[is->item].due_bad;
+        if (is->section == BB_BR_OFFERS && is->item >= 0 && is->item < d->nproducts && d->products[is->item].valid_bad)
+            din = d->products[is->item].valid_bad;
+        snprintf(w, sizeof w, "%s", bb_date_field_refusal(sh, din));
+        break;
+    }
     case BB_BR_BAD_COLOR: snprintf(w, sizeof w, "%s", bb_t(sh, "brand.v.color")); break;
     case BB_BR_BAD_CHOICE: snprintf(w, sizeof w, "%s", bb_t(sh, "brand.v.choice")); break;
     case BB_BR_TOO_MANY: snprintf(w, sizeof w, "%s", bb_t(sh, "brand.v.too_many")); break;
@@ -263,6 +281,70 @@ static int save_section(bb_shell *sh, const bb_content_service *s) {
     return rc;
 }
 
+/* ------------------------------------------------------------------ PRV-R05 (PRV-009) leaving a section being edited
+ * Read-mode navigation always works. Leaving the section being edited (another tab, another onboarding step):
+ *  - unchanged draft: the edit is released and the navigation happens (nothing to lose, no lingering edit lock);
+ *  - changed draft: one explicit decision, Save (the normal exact-base save; on success the navigation happens), Discard
+ *    (the draft is dropped, the head is untouched) or Stay (Esc, the close button or a click outside also stay).
+ * A refused save (validation, revision conflict, authority) keeps the draft and the edit open on its section, with the
+ * existing message and recovery (Discard and reload). Nothing is saved or dropped without the user's choice. */
+static void ob_enter(int step);
+static int edit_dirty(void) {
+    bb_br_view *v = BV();
+    return v->editing >= 0 && bb_brand_section_dirty(&v->cur, &v->draft, v->editing);
+}
+static void leave_apply(void) {
+    bb_br_view *v = BV();
+    int k = v->leave_kind, t = v->leave_target;
+    v->leave_kind = LEAVE_NONE;
+    v->leave_open = false;
+    if (k == LEAVE_TAB) v->tab = t;
+    else if (k == LEAVE_STEP) ob_enter(t);
+}
+/* 1: navigate now; 0: the decision dialog is open (the caller stays where it is) */
+static int leave_request(int kind, int target) {
+    bb_br_view *v = BV();
+    if (v->editing < 0) return 1;
+    if (!edit_dirty()) { end_edit(); v->msg[0] = 0; v->save_rc = 0; return 1; }
+    v->leave_kind = kind;
+    v->leave_target = target;
+    v->leave_open = true;
+    v->leave_asked++;
+    return 0;
+}
+static int save_section(bb_shell *sh, const bb_content_service *s);
+static void leave_dialog(bb_shell *sh, const bb_content_service *s) {
+    cui_ctx *ui = sh->ui;
+    bb_br_view *v = BV();
+    char tk[48], title[200];
+    if (!v->leave_open && v->leave_kind == LEAVE_NONE) return;
+    if (v->editing < 0) { leave_apply(); return; }   /* the edit ended meanwhile: nothing left to decide */
+    snprintf(tk, sizeof tk, "brand.panel.%s", bb_br_section_key(v->editing));
+    snprintf(title, sizeof title, "%s \xC2\xB7 %s", bb_t(sh, "brand.leave_title"), bb_t(sh, tk));
+    if (v->leave_open && cui_dialog_begin(ui, title, &v->leave_open, &(cui_dialog_opts){ .description = bb_t(sh, "brand.leave_body"), .width = 500 })) {
+        cui_dialog_footer_begin(ui);
+        if (cui_button(ui, bb_t(sh, "brand.leave_stay"), .variant = CUI_BUTTON_GHOST)) v->leave_open = false;
+        bb_a11y(sh, 0, CUI_A11Y_BUTTON, bb_t(sh, "brand.leave_stay"), "", 0u);
+        if (cui_button(ui, bb_t(sh, "brand.leave_discard"), .variant = CUI_BUTTON_OUTLINE, .icon = CUI_ICON_TRASH_2)) {
+            end_edit();
+            v->msg[0] = 0;
+            v->save_rc = 0;
+            v->leave_discarded++;
+            leave_apply();
+        }
+        bb_a11y(sh, 0, CUI_A11Y_BUTTON, bb_t(sh, "brand.leave_discard"), "", 0u);
+        if (v->leave_kind != LEAVE_NONE &&
+            cui_button(ui, bb_t(sh, "brand.leave_save"), .variant = CUI_BUTTON_PRIMARY, .icon = CUI_ICON_SAVE)) {
+            if (save_section(sh, s) == BBF_OK) { v->leave_saved++; leave_apply(); }
+            else { v->leave_open = false; v->leave_kind = LEAVE_NONE; }   /* refused: draft and edit kept, message shown */
+        }
+        bb_a11y(sh, 0, CUI_A11Y_BUTTON, bb_t(sh, "brand.leave_save"), "", 0u);
+        cui_dialog_footer_end(ui);
+        cui_dialog_end(ui);
+    }
+    if (!v->leave_open && v->leave_kind != LEAVE_NONE) { v->leave_kind = LEAVE_NONE; v->leave_stayed++; }   /* Stay / Esc / close */
+}
+
 /* ------------------------------------------------------------------ small widgets */
 static void label_value(bb_shell *sh, const char *k, const char *val) {
     cui_ctx *ui = sh->ui;
@@ -290,6 +372,13 @@ static void fld(bb_shell *sh, int section, int item, const char *field, char *bu
     if (multi) cui_textarea(ui, id, buf, cap, .label = nm, .width = CUI_FILL, .height = 56, .error = fld_err(sh, section, item, field));
     else cui_input(ui, id, buf, cap, .label = nm, .width = CUI_FILL, .error = fld_err(sh, section, item, field));
     bb_a11y(sh, 0, multi ? CUI_A11Y_TEXTAREA : CUI_A11Y_EDIT, nm, buf, 0u);
+}
+/* PRV-010: a date member through the shared calendar-aware field (canonical ISO stored; text in the user's calendar) */
+static void fld_date(bb_shell *sh, int section, int item, const char *field, char *iso, size_t iso_cap, char *text, size_t text_cap, int *bad) {
+    char id[64], nm[160];
+    field_name(sh, section, field, nm, sizeof nm);
+    snprintf(id, sizeof id, "br-%s-%d-%s", bb_br_section_key(section), item, field);
+    bb_date_field(sh, id, nm, iso, iso_cap, text, text_cap, bad, fld_err(sh, section, item, field));
 }
 static int small_btn(bb_shell *sh, const char *label, const char *icon, bool disabled, const char *why) {
     int hit = cui_button(sh->ui, label, .variant = CUI_BUTTON_OUTLINE, .size = CUI_SIZE_SM, .icon = icon, .disabled = disabled,
@@ -334,7 +423,8 @@ static void edit_goals(bb_shell *sh, bb_brand_profile *p) {
             cui_row(ui, .gap = 8, .width = CUI_FILL) {
                 fld(sh, BB_BR_GOALS, i, "kpi", p->goals[i].kpi, sizeof p->goals[i].kpi, 0);
                 fld(sh, BB_BR_GOALS, i, "target", p->goals[i].target, sizeof p->goals[i].target, 0);
-                fld(sh, BB_BR_GOALS, i, "due", p->goals[i].due, sizeof p->goals[i].due, 0);
+                fld_date(sh, BB_BR_GOALS, i, "due", p->goals[i].due, sizeof p->goals[i].due, p->goals[i].due_text, sizeof p->goals[i].due_text,
+                         &p->goals[i].due_bad);
             }
         }
         cui_pop_id(ui);
@@ -448,7 +538,8 @@ static void edit_offers(bb_shell *sh, bb_brand_profile *p) {
             fld(sh, BB_BR_OFFERS, i, "description", p->products[i].description, sizeof p->products[i].description, 1);
             cui_row(ui, .gap = 8, .width = CUI_FILL) {
                 fld(sh, BB_BR_OFFERS, i, "price", p->products[i].price, sizeof p->products[i].price, 0);
-                fld(sh, BB_BR_OFFERS, i, "valid_until", p->products[i].valid_until, sizeof p->products[i].valid_until, 0);
+                fld_date(sh, BB_BR_OFFERS, i, "valid_until", p->products[i].valid_until, sizeof p->products[i].valid_until,
+                         p->products[i].valid_text, sizeof p->products[i].valid_text, &p->products[i].valid_bad);
             }
             fld(sh, BB_BR_OFFERS, i, "cta", p->products[i].cta, sizeof p->products[i].cta, 0);
         }
@@ -772,6 +863,7 @@ static void section_panel(bb_shell *sh, const bb_content_service *s, int sec, co
     }
     if (v->cur.unfit[sec]) bb_status_line(sh, "triangle-alert", BB_ROLE_WARNING, bb_t(sh, bb_brand_unfit_key(v->cur.unfit_why[sec])));
     if (v->editing == sec && !max_items_overview) {
+        bb_status_line(sh, "info", BB_ROLE_TEXT_MUTED, bb_t(sh, "brand.editing_note"));   /* PRV-009: the active edit is stated */
         section_editor(sh, sec, &v->draft);
         edit_footer(sh, s, 0);
     } else if (max_items_overview) {
@@ -892,7 +984,11 @@ void bb_view_brand(bb_shell *sh) {
     }
     before = v->tab;
     cui_tabs(ui, "br-tabs", tabs, BB_BR_SECTIONS + 1, &v->tab, .variant = CUI_TABS_UNDERLINE);
-    if (v->tab != before && v->editing >= 0 && v->editing != v->tab - 1) v->tab = before;   /* finish or cancel the edit first */
+    if (v->tab != before && v->editing >= 0 && v->editing != v->tab - 1) {   /* PRV-009: ask, never a silent dead tab */
+        int target = v->tab;
+        v->tab = before;
+        if (leave_request(LEAVE_TAB, target)) v->tab = target;
+    }
     if (v->read_only) bb_status_line(sh, "lock", BB_ROLE_WARNING, bb_t(sh, "brand.read_only"));
     if (!v->cur.present && v->editing < 0) {
         bb_panel_begin_id(sh, "br-empty", bb_t(sh, "brand.empty_title"), "sparkles");
@@ -947,6 +1043,7 @@ void bb_view_brand(bb_shell *sh) {
         }
     }
     if (v->msg[0] && v->editing < 0) bb_status_line(sh, v->save_rc == BBF_OK ? "circle-check" : "circle-x", v->save_rc == BBF_OK ? BB_ROLE_SUCCESS : BB_ROLE_ERROR, v->msg);
+    leave_dialog(sh, s);
 }
 
 /* header: title = brand name; subtitle = strategy line + revision */
@@ -1000,6 +1097,9 @@ static void ob_enter(int step) {
     if (k_steps[step].section >= 0 && k_steps[step].available) begin_edit(k_steps[step].section);
 }
 
+/* PRV-009: step navigation through the same decision (a changed draft is never dropped by Back / Skip / the rail) */
+static void ob_go(int step) { if (leave_request(LEAVE_STEP, step)) ob_enter(step); }
+
 void bb_view_onboarding(bb_shell *sh) {
     cui_ctx *ui = sh->ui;
     const bb_content_service *s = bb_content_svc();
@@ -1029,8 +1129,8 @@ void bb_view_onboarding(bb_shell *sh) {
                 if (narrow) snprintf(l, sizeof l, "%d", i + 1);
                 else snprintf(l, sizeof l, "%d  %s%s", i + 1, bb_t(sh, key), k_steps[i].available ? "" : bb_t(sh, "ob.unavailable_suffix"));
                 if (cui_button(ui, l, .variant = i == v->step ? CUI_BUTTON_SECONDARY : CUI_BUTTON_GHOST, .size = CUI_SIZE_SM,
-                               .icon = v->ob_done[i] ? CUI_ICON_CHECK : NULL, .width = narrow ? CUI_FIT : CUI_FILL))
-                    ob_enter(i);
+                               .icon = v->ob_done[i] ? CUI_ICON_CHECK : NULL, .width = narrow ? CUI_FIT : CUI_FILL) && i != v->step)
+                    ob_go(i);
                 bb_a11y(sh, 0, CUI_A11Y_TAB, bb_t(sh, key), k_steps[i].available ? "" : bb_t(sh, "ob.unavailable"), i == v->step ? CUI_A11Y_SELECTED : 0u);
             }
         }
@@ -1060,7 +1160,7 @@ void bb_view_onboarding(bb_shell *sh) {
             edit_footer(sh, s, 1);
             bb_panel_end(sh);
             cui_row(ui, .gap = 8, .wrap = true, .width = CUI_FILL, .id = "ob-nav") {
-                if (small_btn(sh, bb_t(sh, "ob.back"), CUI_ICON_ARROW_LEFT, v->step == 0, NULL)) ob_enter(v->step - 1);
+                if (small_btn(sh, bb_t(sh, "ob.back"), CUI_ICON_ARROW_LEFT, v->step == 0, NULL)) ob_go(v->step - 1);
                 cui_spacer(ui);
                 if (!strcmp(st->key, "summary")) {
                     if (cui_button(ui, bb_t(sh, "ob.finish"), .variant = CUI_BUTTON_PRIMARY, .icon = CUI_ICON_ARROW_RIGHT)) {
@@ -1071,7 +1171,7 @@ void bb_view_onboarding(bb_shell *sh) {
                     }
                     bb_a11y(sh, 0, CUI_A11Y_BUTTON, bb_t(sh, "ob.finish"), "", 0u);
                 } else {
-                    if (cui_button(ui, bb_t(sh, "ob.skip"), .variant = CUI_BUTTON_GHOST)) ob_enter(v->step + 1);
+                    if (cui_button(ui, bb_t(sh, "ob.skip"), .variant = CUI_BUTTON_GHOST)) ob_go(v->step + 1);
                     bb_a11y(sh, 0, CUI_A11Y_BUTTON, bb_t(sh, "ob.skip"), "", 0u);
                     if (v->editing == st->section && st->section >= 0) {
                         if (cui_button(ui, bb_t(sh, "ob.save_continue"), .variant = CUI_BUTTON_PRIMARY, .icon = CUI_ICON_ARROW_RIGHT) &&
@@ -1114,6 +1214,7 @@ void bb_view_onboarding(bb_shell *sh) {
             }
         }
     }
+    leave_dialog(sh, s);
 }
 
 /* tests */
@@ -1132,6 +1233,10 @@ bb_brand_profile *bb_brand_draft(void) { return &BV()->draft; }
 const bb_brand_profile *bb_brand_current(void) { return &BV()->cur; }
 int bb_brand_save_now(bb_shell *sh) { return save_section(sh, bb_content_svc()); }
 void bb_brand_reload(void) { const bb_content_service *s = bb_content_svc(); if (s->available) { scope_check(s); load(s); } }
+int bb_brand_leave_open(void) { return BV()->leave_open; }
+int bb_brand_dirty(void) { return edit_dirty(); }
+void bb_brand_leave_counts(unsigned out[4]) { out[0] = BV()->leave_asked; out[1] = BV()->leave_saved; out[2] = BV()->leave_discarded; out[3] = BV()->leave_stayed; }
+int bb_brand_tab(void) { return BV()->tab; }
 void bb_brand_reset_view(void) {
     bb_brand_free(&BV()->cur);
     bb_brand_free(&BV()->draft);

@@ -331,6 +331,12 @@ void bb_brand_reload(void);
 void bb_brand_date_text(bb_shell *sh, const char *ymd, char *out, size_t cap);
 void bb_brand_labelled_text(const char *label, const char *sep, const char *user, char *out, size_t cap);
 void bb_brand_reset_view(void);
+/* PRV-R05 (PRV-009) leave-section decision seams: dialog open, active draft changed, counts {asked, saved, discarded,
+ * stayed}, current tab */
+int bb_brand_leave_open(void);
+int bb_brand_dirty(void);
+void bb_brand_leave_counts(unsigned out[4]);
+int bb_brand_tab(void);
 /* PH08-ANL-I01 local Analytics workspace (bb_shell_analytics.c): ANL-01 overview, ANL-02 content insights on the exact
  * content id, ANL-03 review (structured findings). Model: bb_analytics.h. */
 void bb_view_analytics(bb_shell *sh);           /* ANL-01 analytics */

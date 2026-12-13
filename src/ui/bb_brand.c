@@ -1,6 +1,7 @@
 /* Brand Profile & Strategy model (PH03-W05-I01; owner: B-UI). See bb_brand.h. Calls only the admitted native storage
  * contract (bbf_storage_sync.h) on the store and scope of the live REQ-9 context; parses with cJSON (unknown keys kept). */
 #include "bb_brand.h"
+#include "bb_date_input.h"
 #include "bbf/bbf_storage.h"
 #include "bbf/bbf_storage_sync.h"
 #include <cJSON.h>
@@ -273,16 +274,7 @@ void bb_brand_copy(bb_brand_profile *dst, const bb_brand_profile *src) {
 }
 
 /* ------------------------------------------------------------------ validation */
-int bb_br_date_valid(const char *s) {
-    static const int md[12] = { 31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31 };
-    int y, m, d, i;
-    if (!s || strlen(s) != 10 || s[4] != '-' || s[7] != '-') return 0;
-    for (i = 0; i < 10; i++) if (i != 4 && i != 7 && (s[i] < '0' || s[i] > '9')) return 0;
-    y = atoi(s); m = atoi(s + 5); d = atoi(s + 8);
-    if (y < 1900 || y > 2999 || m < 1 || m > 12 || d < 1 || d > md[m - 1]) return 0;
-    if (m == 2 && d == 29 && !((y % 4 == 0 && y % 100 != 0) || y % 400 == 0)) return 0;
-    return 1;
-}
+int bb_br_date_valid(const char *s) { return bb_date_iso_valid(s); }   /* PRV-R05: the one shared canonical rule */
 /* "" or an integer lo..hi (no sign, no spaces, at most 15 digits) */
 static int num_ok(const char *s, long long lo, long long hi) {
     long long v = 0;
@@ -334,7 +326,7 @@ int bb_brand_validate(const bb_brand_profile *p, unsigned mask, bb_br_issue *iss
             T(g->title, BB_BR_NAME_CP, 1, BB_BR_GOALS, i, "title");
             T(g->kpi, BB_BR_NAME_CP, 0, BB_BR_GOALS, i, "kpi");
             T(g->target, BB_BR_NAME_CP, 0, BB_BR_GOALS, i, "target");
-            if (g->due[0] && !bb_br_date_valid(g->due)) return set_issue(issue, BB_BR_GOALS, i, "due", BB_BR_BAD_DATE, 0);
+            if (g->due_bad || (g->due[0] && !bb_br_date_valid(g->due))) return set_issue(issue, BB_BR_GOALS, i, "due", BB_BR_BAD_DATE, 0);
         }
     }
     if (mask & (1u << BB_BR_AUDIENCE)) {
@@ -395,7 +387,7 @@ int bb_brand_validate(const bb_brand_profile *p, unsigned mask, bb_br_issue *iss
             T(q->description, BB_BR_TEXT_CP, 0, BB_BR_OFFERS, i, "description");
             T(q->price, BB_BR_NAME_CP, 0, BB_BR_OFFERS, i, "price");
             T(q->cta, BB_BR_NAME_CP, 0, BB_BR_OFFERS, i, "cta");
-            if (q->valid_until[0] && !bb_br_date_valid(q->valid_until)) return set_issue(issue, BB_BR_OFFERS, i, "valid_until", BB_BR_BAD_DATE, 0);
+            if (q->valid_bad || (q->valid_until[0] && !bb_br_date_valid(q->valid_until))) return set_issue(issue, BB_BR_OFFERS, i, "valid_until", BB_BR_BAD_DATE, 0);
         }
     }
     if (mask & (1u << BB_BR_CONSTRAINTS)) {
@@ -657,6 +649,84 @@ int bb_brand_goal_move(bb_brand_profile *p, int i, int delta) {
     t = p->goals[i]; p->goals[i] = p->goals[j]; p->goals[j] = t;
     return 1;
 }
+
+/* ------------------------------------------------------------------ PRV-R05 editor dates and dirty state */
+static void date_to_text(const char *iso, char *text, size_t cap, int *bad, int calendar, int locale, int digits_pref) {
+    bb_date_input_format(iso, calendar, locale, digits_pref, text, cap);
+    *bad = 0;
+}
+void bb_brand_dates_to_text(bb_brand_profile *p, int calendar, int locale, int digits_pref) {
+    int i;
+    for (i = 0; i < p->ngoals; i++)
+        date_to_text(p->goals[i].due, p->goals[i].due_text, sizeof p->goals[i].due_text, &p->goals[i].due_bad, calendar, locale, digits_pref);
+    for (i = 0; i < p->nproducts; i++)
+        date_to_text(p->products[i].valid_until, p->products[i].valid_text, sizeof p->products[i].valid_text, &p->products[i].valid_bad,
+                     calendar, locale, digits_pref);
+}
+static int date_from_text(const char *text, char *iso, size_t cap, int *bad, int calendar) {
+    char got[11];
+    int rc = bb_date_input_parse(text, calendar, got);
+    if (rc == BB_DIN_EMPTY) { iso[0] = 0; *bad = 0; return 0; }
+    if (rc == BB_DIN_OK) { bbf_strlcpy(iso, got, cap); *bad = 0; return 0; }
+    *bad = rc;   /* the canonical member keeps its last value; validation refuses the section */
+    return 1;
+}
+int bb_brand_dates_from_text(bb_brand_profile *p, int calendar) {
+    int i, n = 0;
+    for (i = 0; i < p->ngoals; i++) n += date_from_text(p->goals[i].due_text, p->goals[i].due, sizeof p->goals[i].due, &p->goals[i].due_bad, calendar);
+    for (i = 0; i < p->nproducts; i++)
+        n += date_from_text(p->products[i].valid_text, p->products[i].valid_until, sizeof p->products[i].valid_until, &p->products[i].valid_bad, calendar);
+    return n;
+}
+#define NE(a, b) (strcmp((a), (b)) != 0)
+static const char *eff_or(const char *v, const char *dflt) { return v[0] ? v : dflt; }
+int bb_brand_section_dirty(const bb_brand_profile *h, const bb_brand_profile *d, int sec) {
+    int i;
+    if (!h || !d) return 0;
+    switch (sec) {
+    case BB_BR_PROFILE: return NE(h->summary, d->summary) || NE(h->tagline, d->tagline) || NE(h->industry, d->industry) || NE(h->website, d->website);
+    case BB_BR_GOALS:
+        if (h->ngoals != d->ngoals) return 1;
+        for (i = 0; i < d->ngoals; i++) {
+            const bb_br_goal *a = &h->goals[i], *b = &d->goals[i];
+            if (NE(a->id, b->id) || NE(a->title, b->title) || NE(a->kpi, b->kpi) || NE(a->target, b->target) || NE(a->due, b->due) || b->due_bad) return 1;
+        }
+        return 0;
+    case BB_BR_AUDIENCE:
+        if (h->npersonas != d->npersonas) return 1;
+        for (i = 0; i < d->npersonas; i++) {
+            const bb_br_persona *a = &h->personas[i], *b = &d->personas[i];
+            if (NE(a->id, b->id) || NE(a->name, b->name) || NE(a->description, b->description) || NE(a->channel, b->channel) || NE(a->objection, b->objection))
+                return 1;
+        }
+        return 0;
+    case BB_BR_VOICE: return NE(h->tone, d->tone) || NE(h->traits, d->traits) || NE(h->sample, d->sample) || NE(h->prohibited, d->prohibited);
+    case BB_BR_VISUAL: return NE(h->colors, d->colors) || NE(h->font, d->font) || NE(h->subtitle_preset, d->subtitle_preset) || NE(h->logo_note, d->logo_note);
+    case BB_BR_PILLARS:
+        if (h->npillars != d->npillars) return 1;
+        for (i = 0; i < d->npillars; i++)
+            if (NE(h->pillars[i].id, d->pillars[i].id) || NE(h->pillars[i].name, d->pillars[i].name) || NE(h->pillars[i].weight, d->pillars[i].weight)) return 1;
+        return 0;
+    case BB_BR_OFFERS:
+        if (h->nproducts != d->nproducts) return 1;
+        for (i = 0; i < d->nproducts; i++) {
+            const bb_br_product *a = &h->products[i], *b = &d->products[i];
+            if (NE(a->id, b->id) || NE(a->kind, b->kind) || NE(a->name, b->name) || NE(a->description, b->description) || NE(a->price, b->price) ||
+                NE(a->cta, b->cta) || NE(a->valid_until, b->valid_until) || b->valid_bad)
+                return 1;
+        }
+        return 0;
+    case BB_BR_CONSTRAINTS:
+        if (NE(h->filming_hours_max, d->filming_hours_max) || NE(h->travel_days_max, d->travel_days_max) || NE(h->blocked_dates, d->blocked_dates) ||
+            NE(h->budget_amount, d->budget_amount) || NE(h->notes, d->notes))
+            return 1;
+        /* currency / period are written only with an amount; the editor's selects show IRT / month for an empty value */
+        return d->budget_amount[0] && (NE(eff_or(h->budget_currency, "IRT"), eff_or(d->budget_currency, "IRT")) ||
+                                       NE(eff_or(h->budget_period, "month"), eff_or(d->budget_period, "month")));
+    default: return 0;
+    }
+}
+#undef NE
 
 /* ------------------------------------------------------------------ storage */
 static int scope_of(const bb_content_service *s, bbf_scope *sc, bbf_error *err) {

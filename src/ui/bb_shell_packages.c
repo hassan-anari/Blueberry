@@ -19,6 +19,7 @@
 #include "bb_shell_priv.h"
 #include "bb_ui_kit.h"
 #include "bb_services.h"
+#include "bb_pkg_import.h"
 #ifdef BB_ENG_SUBTITLE_STUDIO
 #include "bb_subtitle.h"
 #endif
@@ -45,13 +46,81 @@ typedef struct bb_op {
     const bb_update_service *upd;
     bb_pkg_service pkgv;             /* REQ-9: the job's own copy; the live service struct is refreshed every frame */
     bb_update_service updv;
+    uint64_t rev_at_start;           /* PRV-008: registry revision when the job started (a list read before a change is re-read) */
+    volatile int cur;                /* PRV-004: index (in plan order) of the package being imported */
+    volatile double frac;            /* overall fraction of a batch import (0..1) */
+    char msg[320];                   /* the service's failure detail (bbf_error.message) */
+    char impact[512];                /* remove: the dependents / pins the registry names when it refuses */
 } bb_op;
-enum { OP_LIST = 0, OP_UPDATE_CHECK, OP_PLAN, OP_INSTALL, OP_IMPORT, OP_COUNT };
+/* PRV-R02: OP_IMPORT is the planned local import (one Job Center job, packages in dependency order); OP_SCAN the planner;
+ * OP_REMOVE / OP_VERIFY / OP_ROLLBACK the registry's lifecycle operations; OP_CATALOG reads the shared catalogue cache */
+enum { OP_LIST = 0, OP_UPDATE_CHECK, OP_PLAN, OP_INSTALL, OP_IMPORT, OP_SCAN, OP_REMOVE, OP_VERIFY, OP_ROLLBACK, OP_CATALOG, OP_COUNT };
+static bb_pkgi_plan g_plan;          /* written by OP_SCAN / OP_IMPORT while their job runs, read by the UI only when idle */
+static char g_import_path[1024];     /* the folder or manifest the user chose (UI thread) */
+static char g_scan_path[1024];       /* the copy the scan job reads */
+static char g_confirm_remove[160];   /* "id\tversion" awaiting the user's confirmation ("" none) */
 static bb_op g_ops[OP_COUNT];       /* UI thread owns them; a job only writes its own op until DONE */
 static double g_timeout_scale = 1.0;   /* tests shorten the deadlines; the product never changes it */
 void bb_ops_set_timeout_scale(double s) { g_timeout_scale = s > 0 ? s : 1.0; }
 
 static void report(void *user, double fraction, const char *stage) { bbf_job_progress((bbf_job *)user, fraction, stage); }
+
+/* PRV-004 batch import: every READY package of the plan, dependencies first, through the existing verified import
+ * service. Engineering TEST trust: when the registry itself reports test trust, the exact pinned engineering key the
+ * package's .sig names is added first (never an unknown key; a production manager refuses fixture keys anyway). Stops at
+ * the first refusal (already imported packages stay: each import is its own verified transaction); cancellation is
+ * honoured between packages and inside one through the service's cancel flag. */
+typedef struct sub_pr { bbf_job *j; bb_op *o; int i, n; } sub_pr;
+static void sub_report(void *user, double f, const char *stage) {
+    sub_pr *s = (sub_pr *)user;
+    double t = s->n > 0 ? ((double)s->i + (f < 0 ? 0 : f > 1 ? 1 : f)) / (double)s->n : 1.0;
+    (void)stage;
+    s->o->frac = t;
+    bbf_job_progress(s->j, t, s->o->b);
+}
+static int import_batch(bb_op *o, bbf_job *j) {
+    int i, rc = BBF_OK, n = g_plan.norder;
+    o->found = 0;
+    for (i = 0; i < n; i++) {
+        bb_pkgi_item *it = &g_plan.items[g_plan.order[i]];
+        bbf_error e;
+        bbf_progress pr;
+        sub_pr sp;
+        const char *pub = NULL, *allow = NULL;
+        if (bbf_job_cancelled(j)) { rc = BBF_CANCELLED; break; }
+        o->cur = i;
+        snprintf(o->b, sizeof o->b, "%.40s %.20s", it->id, it->version);
+        o->frac = n ? (double)i / n : 0;
+        bbf_job_progress(j, o->frac, o->b);
+        memset(&e, 0, sizeof e);
+        if (g_plan.test_trust && o->pkg->trust_add && bb_pkgi_engineering_key(it->key_id, &pub, &allow)) {
+            int t = o->pkg->trust_add(o->pkg->pm, it->key_id, pub, allow, &e);   /* CONFLICT: already present */
+            if (t != BBF_OK && t != BBF_E_CONFLICT) {
+                it->result = t;
+                snprintf(it->result_msg, sizeof it->result_msg, "%.250s", e.message);
+                snprintf(o->msg, sizeof o->msg, "%.60s %.30s: %.220s", it->id, it->version, e.message);
+                rc = t;
+                break;
+            }
+            memset(&e, 0, sizeof e);
+        }
+        sp.j = j; sp.o = o; sp.i = i; sp.n = n;
+        memset(&pr, 0, sizeof pr);
+        pr.user = &sp;
+        pr.report = sub_report;
+        pr.cancel = bbf_job_cancel_flag(j);
+        it->result = o->pkg->import_dir(o->pkg->pm, it->dir, it->id, it->version, &pr, &e);
+        snprintf(it->result_msg, sizeof it->result_msg, "%.250s", it->result == BBF_OK ? "" : e.message);
+        if (it->result != BBF_OK) {
+            rc = bbf_job_cancelled(j) ? BBF_CANCELLED : it->result;
+            snprintf(o->msg, sizeof o->msg, "%.60s %.30s: %.220s", it->id, it->version, e.message[0] ? e.message : bbf_status_name(it->result));
+            break;
+        }
+        o->found++;
+    }
+    if (rc == BBF_OK) { o->frac = 1.0; bbf_job_progress(j, 1.0, o->b); }
+    return rc;
+}
 
 static int op_fn(bbf_job *j, void *arg) {
     bb_op *o = (bb_op *)arg;
@@ -70,9 +139,27 @@ static int op_fn(bbf_job *j, void *arg) {
     case OP_UPDATE_CHECK: o->rc = o->upd->check(o->upd->u, 1, &o->found, &e); break;
     case OP_PLAN: o->rc = o->pkg->plan(o->pkg->pm, o->a, o->b[0] ? o->b : NULL, &o->out, &e); break;
     case OP_INSTALL: o->rc = o->pkg->install(o->pkg->pm, o->a, o->b[0] ? o->b : NULL, &pr, &e); break;
-    case OP_IMPORT: o->rc = o->pkg->import_dir(o->pkg->pm, o->a, NULL, NULL, &pr, &e); break;
+    case OP_IMPORT: o->rc = import_batch(o, j); break;
+    case OP_SCAN: {
+        char *list = o->pkg->list_json ? o->pkg->list_json(o->pkg->pm, &e) : NULL;   /* NULL: the import service decides */
+        o->rc = bb_pkgi_plan_build(g_scan_path, list, &g_plan);
+        if (o->rc != BBF_OK) snprintf(o->msg, sizeof o->msg, "%.300s", g_plan.scan_detail);
+        bbf_free(list);
+        break;
+    }
+    case OP_REMOVE:
+        o->impact[0] = 0;
+        o->rc = o->pkg->remove ? o->pkg->remove(o->pkg->pm, o->a, o->b, o->impact, sizeof o->impact, &e) : BBF_E_UNAVAILABLE;
+        break;
+    case OP_VERIFY: o->rc = o->pkg->verify ? o->pkg->verify(o->pkg->pm, o->a, &e) : BBF_E_UNAVAILABLE; break;
+    case OP_ROLLBACK: o->rc = o->pkg->rollback ? o->pkg->rollback(o->pkg->pm, o->a, &e) : BBF_E_UNAVAILABLE; break;
+    case OP_CATALOG:
+        o->out = o->pkg->catalog_json ? o->pkg->catalog_json(o->pkg->pm, &e) : NULL;
+        o->rc = o->out ? BBF_OK : (e.code ? e.code : BBF_E_NOT_FOUND);
+        break;
     default: o->rc = BBF_E_ARG;
     }
+    if (o->rc != BBF_OK && !o->msg[0] && e.message[0]) snprintf(o->msg, sizeof o->msg, "%.300s", e.message);
     if (bbf_job_cancelled(j) && o->rc != BBF_OK) return BBF_CANCELLED;
     return o->rc;
 }
@@ -92,6 +179,10 @@ static int op_start(bb_shell *sh, int kind, const char *title, double timeout, i
     o->kind = kind;
     o->rc = BBF_E_STATE;
     o->found = 0;
+    o->cur = 0;
+    o->frac = 0;
+    o->msg[0] = 0;
+    o->rev_at_start = bb_pkg_registry_revision();
     o->pkgv = *bb_services_pkg();
     o->updv = *bb_services_update();
     o->pkg = &o->pkgv;
@@ -119,13 +210,22 @@ static int op_start(bb_shell *sh, int kind, const char *title, double timeout, i
 static struct { uint64_t gen; int valid, rc, dirty; char *report; } g_pins;
 
 /* UI thread, every frame: collect finished jobs, enforce deadlines (a timed-out job is cancelled), end network grants */
-static uint64_t g_seen_gen;
+static uint64_t g_seen_gen, g_seen_rev;
 void bb_ops_poll(bb_shell *sh) {
     int k;
     if (bb_services_generation() != g_seen_gen) {   /* REQ-9: the root replaced a handle or the workspace */
         g_seen_gen = bb_services_generation();
         for (k = 0; k < OP_COUNT; k++)
             if (!g_ops[k].job && (k == OP_LIST || k == OP_PLAN)) memset(&g_ops[k].p, 0, sizeof g_ops[k].p);   /* re-read */
+        g_pins.dirty = 1;
+        if (sh->ui) cui_request_redraw(sh->ui);
+    }
+    if (bb_pkg_registry_revision() != g_seen_rev) {   /* PRV-008: a registry mutation ended somewhere (one load per frame) */
+        g_seen_rev = bb_pkg_registry_revision();
+        /* idle / finished projections are re-read when next shown; an in-flight read is re-read when it completes
+         * (rev_at_start below), so a pre-change snapshot is never kept */
+        if (!g_ops[OP_LIST].job) memset(&g_ops[OP_LIST].p, 0, sizeof g_ops[OP_LIST].p);
+        if (!g_ops[OP_CATALOG].job) memset(&g_ops[OP_CATALOG].p, 0, sizeof g_ops[OP_CATALOG].p);
         g_pins.dirty = 1;
         if (sh->ui) cui_request_redraw(sh->ui);
     }
@@ -142,9 +242,16 @@ void bb_ops_poll(bb_shell *sh) {
         bbf_job_release(o->job);
         o->job = NULL;
         op_release_net(o);
+        /* PRV-008: every mutation attempt that ENDED (done, failed, cancelled, timed out) may have changed the registry */
+        if (k == OP_INSTALL || k == OP_IMPORT || k == OP_REMOVE || k == OP_VERIFY || k == OP_ROLLBACK) {
+            static const char *const ORIGIN[OP_COUNT] = { 0, 0, 0, "central-install", "central-import", 0, "central-remove", "central-verify", "central-rollback", 0 };
+            bb_pkg_notify_changed(ORIGIN[k]);
+        }
+        if ((k == OP_LIST || k == OP_CATALOG) && o->rev_at_start != bb_pkg_registry_revision()) memset(&o->p, 0, sizeof o->p);
         if (sh->ui) cui_request_redraw(sh->ui);
     }
 }
+
 
 void bb_ops_cancel_all(void) {
     int k;
@@ -196,6 +303,8 @@ int bb_ops_quiesce(int timeout_ms) {
 }
 
 int bb_op_state(int kind) { return kind >= 0 && kind < OP_COUNT ? g_ops[kind].p.state : -1; }
+const char *bb_op_message(int kind) { return kind >= 0 && kind < OP_COUNT ? g_ops[kind].msg : ""; }
+void bb_pkg_import_set_path(const char *path) { snprintf(g_import_path, sizeof g_import_path, "%s", path ? path : ""); }
 
 static void op_cancel(bb_op *o) {
     if (o->p.state != BB_PEND_PENDING) return;
@@ -233,12 +342,50 @@ static const char *state_key(const char *st) {
     return "pkg.state_other";
 }
 
+/* PRV-R02 lifecycle: one operation at a time per kind; the button that started it shows its progress, the outcome is
+ * one status line under the list (with the registry's own reason when it refused) */
+static int lifecycle_busy(void) {
+    return g_ops[OP_REMOVE].p.state == BB_PEND_PENDING || g_ops[OP_VERIFY].p.state == BB_PEND_PENDING ||
+           g_ops[OP_ROLLBACK].p.state == BB_PEND_PENDING || g_ops[OP_IMPORT].p.state == BB_PEND_PENDING ||
+           g_ops[OP_INSTALL].p.state == BB_PEND_PENDING;
+}
+static void lifecycle_start(bb_shell *sh, int kind, const char *id, const char *ver, const char *title_key) {
+    bb_op *o = &g_ops[kind];
+    snprintf(o->a, sizeof o->a, "%.95s", id);
+    snprintf(o->b, sizeof o->b, "%.47s", ver ? ver : "");
+    op_start(sh, kind, bb_t(sh, title_key), OP_TIMEOUT_NET * 2, 0);
+}
+static void lifecycle_outcome(bb_shell *sh) {
+    static const int K[3] = { OP_REMOVE, OP_VERIFY, OP_ROLLBACK };
+    static const char *const OK[3] = { "pkg.removed", "pkg.verified", "pkg.rolled_back" };
+    static const char *const RUN[3] = { "pkg.removing", "pkg.verifying", "pkg.rolling_back" };
+    int i;
+    for (i = 0; i < 3; i++) {
+        bb_op *o = &g_ops[K[i]];
+        char line[1200];
+        if (o->p.state == BB_PEND_IDLE) continue;
+        if (o->p.state == BB_PEND_PENDING) { bb_thinking(sh, bb_t(sh, RUN[i])); continue; }
+        if (o->p.state == BB_PEND_DONE) {
+            snprintf(line, sizeof line, "%.120s: %.95s %.47s", bb_t(sh, OK[i]), o->a, o->b);
+            bb_status_line(sh, "circle-check", BB_ROLE_SUCCESS, line);
+        } else if (o->p.state == BB_PEND_CANCELLED || o->p.state == BB_PEND_TIMED_OUT) {
+            bb_status_line(sh, "circle-x", BB_ROLE_TEXT_MUTED, bb_t(sh, o->p.state == BB_PEND_CANCELLED ? "state.cancelled" : "state.timed_out"));
+        } else {
+            /* actionable refusal: the registry's reason (dependents, pins, in use) rather than a bare code */
+            const char *why = o->impact[0] ? o->impact : o->msg;
+            snprintf(line, sizeof line, "%.120s %.95s %.40s. %.80s %.380s", bb_t(sh, "pkg.op_refused"), o->a, o->b,
+                     bb_status_sentence_s(sh, o->p.result), why);
+            bb_status_line(sh, "circle-alert", o->p.result == BBF_E_BUSY ? BB_ROLE_WARNING : BB_ROLE_ERROR, line);
+        }
+    }
+}
+
 /* ------------------------------------------------------------------ SET-02 */
 static void pkg_rows(bb_shell *sh, const bb_pkg_service *svc) {
     cui_ctx *ui = sh->ui;
     bb_op *o = &g_ops[OP_LIST];
-    bb_pkg_row rows[32];
-    int n, i, vp = 0;
+    bb_pkg_row rows[48];
+    int n, i, vp = 0, busy = lifecycle_busy();
     if (o->p.state == BB_PEND_IDLE) op_start(sh, OP_LIST, bb_t(sh, "pkg.reading"), OP_TIMEOUT_LIST, 0);
     if (!bb_pending_surface(sh, &o->p, BB_SKEL_LIST, 4, bb_t(sh, "pkg.reading"))) {
         if (o->p.state == BB_PEND_PENDING) {
@@ -248,29 +395,47 @@ static void pkg_rows(bb_shell *sh, const bb_pkg_service *svc) {
             memset(&o->p, 0, sizeof o->p);
         return;
     }
-    n = bb_pkg_rows(o->out, rows, 32, &vp);
+    n = bb_pkg_rows(o->out, rows, 48, &vp);
     if (n < 0) { bb_status_line(sh, "circle-alert", BB_ROLE_ERROR, bb_t(sh, "pkg.list_unreadable")); return; }
     if (vp > 0) bb_status_line(sh, "clock", BB_ROLE_WARNING, bb_t(sh, "pkg.verification_pending_note"));
-    if (n == 0) { cui_empty_state(ui, bb_t(sh, "pkg.none"), .icon = CUI_ICON_PACKAGE, .description = bb_t(sh, "pkg.none_body")); return; }
-    for (i = 0; i < n && i < 32; i++) {
+    sh->pkg_rows_shown = n;
+    if (n == 0) {
+        cui_empty_state(ui, bb_t(sh, "pkg.none"), .icon = CUI_ICON_PACKAGE, .description = bb_t(sh, "pkg.none_body_import"));
+        lifecycle_outcome(sh);
+        return;
+    }
+    for (i = 0; i < n && i < 48; i++) {
         const bb_pkg_row *r = &rows[i];
         /* current installation = the registry's state now; nothing else (CR3-03) */
         int installed = !strcmp(r->state, "installed");
         int can_pin = installed && !svc->quarantined && svc->project_id && svc->pin;
-        char ver[80], size[32], nm[256];
+        /* removal: never while loaded (the registry refuses too), never while quarantined, never a pending version */
+        int can_remove = svc->remove && !busy && !svc->quarantined && strcmp(r->state, "verification_pending") && !r->loaded;
+        int can_verify = svc->verify && !busy && r->active;
+        int can_rollback = svc->rollback && !busy && r->active && r->versions > 1 && !r->loaded;
+        char ver[120], size[32], nm[256], key[160];
         if (i) cui_box(ui, .width = CUI_FILL, .height = CUI_PX(1), .bg = bb_c(sh, BB_ROLE_BORDER)) {}
-        snprintf(ver, sizeof ver, "%.47s%s", r->version, r->active ? " \xC2\xB7 active" : "");
+        snprintf(ver, sizeof ver, "%.47s \xC2\xB7 %.31s", r->version, r->kind[0] ? r->kind : "?");
         mb(r->disk_bytes, size, sizeof size);
+        snprintf(key, sizeof key, "%.95s\t%.47s", r->id, r->version);
         cui_push_id_int(ui, i);
         cui_row(ui, .width = CUI_FILL, .gap = 12, .pad_y = 8, .align = CUI_ALIGN_CENTER) {
             bb_icon(sh, "package", 18, bb_c(sh, installed ? BB_ROLE_ACCENT : BB_ROLE_TEXT_MUTED));
             cui_column(ui, .width = CUI_FILL, .gap = 2) {
                 cui_text(ui, r->id, .font = sh->f_medium, .size = 13.5f, .color = bb_c(sh, BB_ROLE_TEXT), .direction = CUI_DIRECTION_LTR);
                 cui_text(ui, ver, .size = 12.5f, .color = bb_c(sh, BB_ROLE_TEXT_MUTED), .direction = CUI_DIRECTION_LTR);
+                if (r->deps[0]) {
+                    char dl[260];
+                    snprintf(dl, sizeof dl, "%.40s %.200s", bb_t(sh, "pkg.depends_on"), r->deps);
+                    cui_text(ui, dl, .size = 12, .color = bb_c(sh, BB_ROLE_TEXT_MUTED), .direction = CUI_DIRECTION_LTR, .width = CUI_FILL);
+                }
             }
             cui_text(ui, size, .size = 12.5f, .color = bb_c(sh, BB_ROLE_TEXT_MUTED), .tabular = true);
+            /* three independent facts: installed (registry state), active (the version features use), loaded (host) */
             cui_badge(ui, bb_t(sh, state_key(r->state)), .tone = installed ? CUI_TONE_SUCCESS
                                                                : !strcmp(r->state, "verification_pending") ? CUI_TONE_WARNING : CUI_TONE_NEUTRAL);
+            if (r->active) cui_badge(ui, bb_t(sh, "pkg.badge_active"), .tone = CUI_TONE_INFO);
+            if (r->loaded) cui_badge(ui, bb_t(sh, "pkg.badge_loaded"), .tone = CUI_TONE_WARNING);
             if (cui_button(ui, bb_t(sh, "pkg.pin"), .variant = CUI_BUTTON_OUTLINE, .size = CUI_SIZE_SM, .disabled = !can_pin,
                            .tooltip = bb_t(sh, svc->quarantined ? "pkg.pin_quarantined" : !svc->project_id ? "pkg.pin_no_workspace"
                                                     : !installed ? "pkg.pin_not_installed" : "pkg.pin_tip"))) {
@@ -282,10 +447,241 @@ static void pkg_rows(bb_shell *sh, const bb_pkg_service *svc) {
             }
             snprintf(nm, sizeof nm, "%.60s: %.95s %.47s", bb_t(sh, "pkg.pin"), r->id, r->version);
             bb_a11y(sh, 0, CUI_A11Y_BUTTON, nm, "", can_pin ? 0u : CUI_A11Y_DISABLED);
+            if (svc->verify) {
+                if (cui_button(ui, bb_t(sh, "pkg.verify"), .variant = CUI_BUTTON_GHOST, .size = CUI_SIZE_SM, .disabled = !can_verify,
+                               .tooltip = bb_t(sh, r->active ? "pkg.verify_tip" : "pkg.verify_inactive")))
+                    lifecycle_start(sh, OP_VERIFY, r->id, r->version, "pkg.verifying");
+                snprintf(nm, sizeof nm, "%.60s: %.95s %.47s", bb_t(sh, "pkg.verify"), r->id, r->version);
+                bb_a11y(sh, 0, CUI_A11Y_BUTTON, nm, "", can_verify ? 0u : CUI_A11Y_DISABLED);
+            }
+            if (svc->rollback && r->versions > 1 && r->active) {
+                if (cui_button(ui, bb_t(sh, "pkg.rollback"), .variant = CUI_BUTTON_GHOST, .size = CUI_SIZE_SM, .disabled = !can_rollback,
+                               .tooltip = bb_t(sh, r->loaded ? "pkg.in_use_tip" : "pkg.rollback_tip")))
+                    lifecycle_start(sh, OP_ROLLBACK, r->id, r->version, "pkg.rolling_back");
+                snprintf(nm, sizeof nm, "%.60s: %.95s %.47s", bb_t(sh, "pkg.rollback"), r->id, r->version);
+                bb_a11y(sh, 0, CUI_A11Y_BUTTON, nm, "", can_rollback ? 0u : CUI_A11Y_DISABLED);
+            }
+            if (svc->remove) {
+                if (cui_button(ui, bb_t(sh, "pkg.remove"), .variant = CUI_BUTTON_OUTLINE, .size = CUI_SIZE_SM, .disabled = !can_remove,
+                               .tooltip = bb_t(sh, r->loaded ? "pkg.in_use_tip" : "pkg.remove_tip")))
+                    snprintf(g_confirm_remove, sizeof g_confirm_remove, "%s", key);   /* removal needs a second, explicit decision */
+                snprintf(nm, sizeof nm, "%.60s: %.95s %.47s", bb_t(sh, "pkg.remove"), r->id, r->version);
+                bb_a11y(sh, 0, CUI_A11Y_BUTTON, nm, "", can_remove ? 0u : CUI_A11Y_DISABLED);
+            }
+        }
+        if (!strcmp(g_confirm_remove, key)) {
+            cui_row(ui, .width = CUI_FILL, .gap = 8, .pad_y = 4, .align = CUI_ALIGN_CENTER) {
+                char q[300];
+                snprintf(q, sizeof q, "%.120s %.95s %.47s?", bb_t(sh, "pkg.remove_confirm"), r->id, r->version);
+                cui_text(ui, q, .size = 13, .color = bb_c(sh, BB_ROLE_TEXT), .width = CUI_FILL);
+                if (cui_button(ui, bb_t(sh, "pkg.remove_yes"), .variant = CUI_BUTTON_DANGER, .size = CUI_SIZE_SM, .disabled = !can_remove)) {
+                    lifecycle_start(sh, OP_REMOVE, r->id, r->version, "pkg.removing");
+                    g_confirm_remove[0] = 0;
+                }
+                if (cui_button(ui, bb_t(sh, "pkg.remove_keep"), .variant = CUI_BUTTON_GHOST, .size = CUI_SIZE_SM)) g_confirm_remove[0] = 0;
+            }
         }
         cui_pop_id(ui);
     }
+    lifecycle_outcome(sh);
     if (sh->pkg_note[0]) bb_status_line(sh, "info", BB_ROLE_INFO, sh->pkg_note);
+    if (cui_button(ui, bb_t(sh, "pkg.refresh"), .variant = CUI_BUTTON_GHOST, .size = CUI_SIZE_SM, .icon = CUI_ICON_REFRESH_CW))
+        memset(&o->p, 0, sizeof o->p);   /* explicit re-read (the list also follows every registry change by itself) */
+}
+
+/* ------------------------------------------------------------------ PRV-004: add packages from this device */
+static void plan_row(bb_shell *sh, const bb_pkgi_item *it, int idx, int pos, int running) {
+    cui_ctx *ui = sh->ui;
+    static const char *const SK[] = { "pkgi.st_ready", "pkgi.st_present", "pkgi.st_missing_dep", "pkgi.st_invalid", "pkgi.st_unsigned",
+                                      "pkgi.st_no_archive", "pkgi.st_duplicate", "pkgi.st_conflict", "pkgi.st_cycle", "pkgi.st_unselected" };
+    char nm[200], sz[32], dl[300];
+    int st = it->status >= 0 && it->status <= BB_PKGI_UNSELECTED ? it->status : BB_PKGI_INVALID;
+    int tone = st == BB_PKGI_READY ? CUI_TONE_INFO : st == BB_PKGI_PRESENT ? CUI_TONE_SUCCESS
+             : st == BB_PKGI_DUPLICATE || st == BB_PKGI_UNSELECTED ? CUI_TONE_NEUTRAL : CUI_TONE_DANGER;
+    const char *badge = bb_t(sh, SK[st]);
+    if (!running && st == BB_PKGI_READY && it->result != 1) {   /* after a run: what actually happened to this package */
+        badge = bb_t(sh, it->result == BBF_OK ? "pkgi.res_imported" : it->result == BBF_CANCELLED ? "state.cancelled" : "pkgi.res_failed");
+        tone = it->result == BBF_OK ? CUI_TONE_SUCCESS : it->result == BBF_CANCELLED ? CUI_TONE_NEUTRAL : CUI_TONE_DANGER;
+    }
+    snprintf(nm, sizeof nm, "%.95s %.47s", it->id[0] ? it->id : "?", it->version);
+    mb(it->archive_bytes, sz, sizeof sz);
+    cui_push_id_int(ui, 5000 + idx);
+    cui_row(ui, .width = CUI_FILL, .gap = 10, .pad_y = 4, .align = CUI_ALIGN_CENTER) {
+        char p[16];
+        snprintf(p, sizeof p, pos > 0 ? "%d." : "", pos);
+        cui_text(ui, p, .size = 12.5f, .color = bb_c(sh, BB_ROLE_TEXT_MUTED), .width = CUI_PX(24), .tabular = true);
+        cui_column(ui, .width = CUI_FILL, .gap = 2) {
+            cui_text(ui, nm, .font = sh->f_medium, .size = 13, .color = bb_c(sh, BB_ROLE_TEXT), .direction = CUI_DIRECTION_LTR);
+            if (!running && st == BB_PKGI_READY && it->result != 1 && it->result != BBF_OK && it->result_msg[0])
+                snprintf(dl, sizeof dl, "%.290s", it->result_msg);
+            else snprintf(dl, sizeof dl, "%.31s%s%.250s", it->kind, it->detail[0] ? " \xC2\xB7 " : "", it->detail);
+            cui_text(ui, dl, .size = 12, .color = bb_c(sh, BB_ROLE_TEXT_MUTED), .direction = CUI_DIRECTION_LTR, .width = CUI_FILL);
+        }
+        cui_text(ui, sz, .size = 12.5f, .color = bb_c(sh, BB_ROLE_TEXT_MUTED), .tabular = true);
+        cui_badge(ui, badge, .tone = tone);
+        bb_a11y(sh, 0, CUI_A11Y_TEXT, nm, bb_pkgi_status_name(st), 0u);
+    }
+    cui_pop_id(ui);
+}
+
+static void import_panel(bb_shell *sh, const bb_pkg_service *svc) {
+    cui_ctx *ui = sh->ui;
+    bb_op *scan = &g_ops[OP_SCAN], *imp = &g_ops[OP_IMPORT];
+    int scanning = scan->p.state == BB_PEND_PENDING, importing = imp->p.state == BB_PEND_PENDING, i;
+    int can_check = svc->import_dir && !scanning && !importing && !svc->quarantined;
+    bb_panel_begin_id(sh, "pkg-import", bb_t(sh, "pkgi.title"), "upload");
+    cui_text(ui, bb_t(sh, "pkgi.body"), .size = 13, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY), .width = CUI_FILL);
+    for (i = 0; ui && i < cui_dropped_file_count(ui); i++)   /* a folder or manifest dropped on the page */
+        if (!importing && !scanning) snprintf(g_import_path, sizeof g_import_path, "%s", cui_dropped_file(ui, i));
+    cui_row(ui, .gap = 8, .width = CUI_FILL, .align = CUI_ALIGN_END) {
+        cui_input(ui, "pkg-import-path", g_import_path, sizeof g_import_path, .label = bb_t(sh, "pkgi.path"),
+                  .placeholder = "D:\\blueberry-eng\\engineering", .width = CUI_FILL, .disabled = importing);
+        bb_a11y(sh, 0, CUI_A11Y_EDIT, bb_t(sh, "pkgi.path"), g_import_path, importing ? CUI_A11Y_DISABLED : 0u);
+#if defined(BB_UI_WIN32)
+        if (cui_button(ui, bb_t(sh, "pkgi.browse_folder"), .variant = CUI_BUTTON_SECONDARY, .icon = CUI_ICON_FOLDER_OPEN, .disabled = importing)) {
+            char out[1024] = "";
+            cui_file_dialog_opts fo;
+            memset(&fo, 0, sizeof fo);
+            fo.kind = CUI_FILE_FOLDER; fo.title = bb_t(sh, "pkgi.title");
+            if (cui_app_file_dialog(sh->app, &fo, out, sizeof out)) { snprintf(g_import_path, sizeof g_import_path, "%s", out); can_check = !scanning; }
+        }
+        if (cui_button(ui, bb_t(sh, "pkgi.browse_file"), .variant = CUI_BUTTON_SECONDARY, .icon = CUI_ICON_FILE, .disabled = importing)) {
+            char out[1024] = "";
+            cui_file_dialog_opts fo;
+            memset(&fo, 0, sizeof fo);
+            fo.kind = CUI_FILE_OPEN; fo.title = bb_t(sh, "pkgi.title"); fo.filter_name = bb_t(sh, "pkgi.filter"); fo.filter = "json;zip";
+            if (cui_app_file_dialog(sh->app, &fo, out, sizeof out)) snprintf(g_import_path, sizeof g_import_path, "%s", out);
+        }
+#endif
+        if (cui_button(ui, bb_t(sh, "pkgi.check"), .variant = CUI_BUTTON_OUTLINE, .disabled = !can_check || !g_import_path[0])) {
+            snprintf(g_scan_path, sizeof g_scan_path, "%s", g_import_path);
+            memset(&imp->p, 0, sizeof imp->p);
+            op_start(sh, OP_SCAN, bb_t(sh, "pkgi.checking"), OP_TIMEOUT_LIST, 0);
+        }
+    }
+    if (!svc->import_dir) bb_status_line(sh, "info", BB_ROLE_INFO, bb_t(sh, "pkgi.unavailable"));
+    if (svc->quarantined) bb_status_line(sh, "triangle-alert", BB_ROLE_WARNING, bb_t(sh, "pkg.quarantined"));
+    if (scan->p.state == BB_PEND_PENDING) {
+        bb_thinking(sh, bb_t(sh, "pkgi.checking"));
+        if (cui_button(ui, bb_t(sh, "common.cancel"), .variant = CUI_BUTTON_GHOST, .size = CUI_SIZE_SM)) op_cancel(scan);
+    } else if (scan->p.state == BB_PEND_FAILED) {
+        char line[420];
+        snprintf(line, sizeof line, "%.100s %.300s", bb_t(sh, "pkgi.nothing_found"), scan->msg);
+        bb_status_line(sh, "circle-alert", BB_ROLE_ERROR, line);
+    } else if (scan->p.state == BB_PEND_CANCELLED || scan->p.state == BB_PEND_TIMED_OUT) {
+        bb_status_line(sh, "circle-x", BB_ROLE_TEXT_MUTED, bb_t(sh, scan->p.state == BB_PEND_CANCELLED ? "state.cancelled" : "state.timed_out"));
+    } else if (scan->p.state == BB_PEND_DONE && g_plan.scan_rc == BBF_OK) {
+        char a[32], b[32], line[300];
+        int pos = 0, k;
+        /* the plan: import order first (numbered), then everything that will not be imported, each with its reason */
+        for (k = 0; k < g_plan.norder; k++) plan_row(sh, &g_plan.items[g_plan.order[k]], g_plan.order[k], ++pos, importing);
+        for (k = 0; k < g_plan.n; k++) if (g_plan.items[k].status != BB_PKGI_READY) plan_row(sh, &g_plan.items[k], k, 0, importing);
+        if (g_plan.scan_detail[0]) bb_status_line(sh, "triangle-alert", BB_ROLE_WARNING, g_plan.scan_detail);
+        mb(g_plan.nready ? g_plan.total_archive : -1, a, sizeof a);
+        mb(g_plan.nready ? g_plan.total_disk : -1, b, sizeof b);
+        snprintf(line, sizeof line, "%.60s %d \xC2\xB7 %.40s %.31s \xC2\xB7 %.40s %.31s", bb_t(sh, "pkgi.to_import"), g_plan.nready,
+                 bb_t(sh, "pkgi.archives"), a, bb_t(sh, "ov05.disk"), b);
+        cui_text(ui, line, .size = 13, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY));
+        sh->pkg_plan_ready = g_plan.nready;
+        sh->pkg_plan_refused = g_plan.nrefused;
+        if (importing) {
+            char st[200];
+            snprintf(st, sizeof st, "%.80s %.64s (%d / %d)", bb_t(sh, "pkgi.importing"), imp->b, imp->cur + 1, g_plan.norder);
+            cui_progress(ui, (float)imp->frac, .label = st, .show_value = true, .width = CUI_FILL);
+            bb_a11y(sh, 0, CUI_A11Y_TEXT, bb_t(sh, "pkgi.importing"), st, 0u);
+            if (cui_button(ui, bb_t(sh, "common.cancel"), .variant = CUI_BUTTON_GHOST)) op_cancel(imp);
+        } else {
+            int can_import = g_plan.nready > 0 && svc->import_dir && !svc->quarantined && !lifecycle_busy();
+            if (imp->p.state == BB_PEND_DONE) {
+                char ok[200];
+                snprintf(ok, sizeof ok, "%.120s %d", bb_t(sh, "pkgi.done"), imp->found);
+                bb_status_line(sh, "circle-check", BB_ROLE_SUCCESS, ok);
+            } else if (imp->p.state == BB_PEND_CANCELLED || imp->p.state == BB_PEND_TIMED_OUT) {
+                char c[200];
+                snprintf(c, sizeof c, "%.120s %d", bb_t(sh, "pkgi.cancelled_after"), imp->found);
+                bb_status_line(sh, "circle-x", BB_ROLE_TEXT_MUTED, c);
+            } else if (imp->p.state == BB_PEND_FAILED) {
+                char f[500];
+                snprintf(f, sizeof f, "%.80s %.80s %.320s", bb_t(sh, "pkgi.failed"), bb_status_sentence_s(sh, imp->p.result), imp->msg);
+                bb_status_line(sh, "circle-alert", BB_ROLE_ERROR, f);
+            }
+            if (imp->p.state == BB_PEND_IDLE) {
+                char lbl[120];
+                snprintf(lbl, sizeof lbl, "%.80s (%d)", bb_t(sh, "pkgi.import"), g_plan.nready);
+                if (cui_button(ui, lbl, .variant = CUI_BUTTON_PRIMARY, .icon = CUI_ICON_UPLOAD, .disabled = !can_import))
+                    op_start(sh, OP_IMPORT, bb_t(sh, "pkgi.job_title"), OP_TIMEOUT_NET * 10, 0);   /* local files: no network */
+                bb_a11y(sh, 0, CUI_A11Y_BUTTON, bb_t(sh, "pkgi.import"), "", can_import ? 0u : CUI_A11Y_DISABLED);
+            } else if (cui_button(ui, bb_t(sh, imp->p.state == BB_PEND_DONE ? "pkgi.check_again" : "path.retry"), .variant = CUI_BUTTON_OUTLINE,
+                                  .disabled = !can_check)) {
+                /* retry = plan again from the current registry (imported ones become "already installed"), then import */
+                snprintf(g_scan_path, sizeof g_scan_path, "%s", g_import_path[0] ? g_import_path : g_scan_path);
+                memset(&imp->p, 0, sizeof imp->p);
+                op_start(sh, OP_SCAN, bb_t(sh, "pkgi.checking"), OP_TIMEOUT_LIST, 0);
+            }
+        }
+    }
+    cui_text(ui, bb_t(sh, "pkgi.trust_note"), .size = 12, .color = bb_c(sh, BB_ROLE_TEXT_MUTED), .width = CUI_FILL);
+    bb_panel_end(sh);
+}
+
+/* ------------------------------------------------------------------ PRV-002 (central UI): the shared catalogue
+ * Reads the verified catalogue the acquisition service (R03) keeps on this device; Install / Update open OV-05, which
+ * plans and installs through the same package manager (bbf_pkg_plan / bbf_pkg_install, explicit network grant). No
+ * second catalogue, no second downloader here. */
+static void available_panel(bb_shell *sh, const bb_pkg_service *svc) {
+    cui_ctx *ui = sh->ui;
+    bb_op *c = &g_ops[OP_CATALOG];
+    bb_cat_row rows[48];
+    int n, i, stale = 0, shown = 0;
+    if (!svc->catalog_json) return;
+    bb_panel_begin_id(sh, "pkg-available", bb_t(sh, "pkg.available"), "download");
+    if (c->p.state == BB_PEND_IDLE) op_start(sh, OP_CATALOG, bb_t(sh, "pkg.cat_reading"), OP_TIMEOUT_LIST, 0);
+    if (c->p.state == BB_PEND_FAILED && c->p.result == BBF_E_NOT_FOUND) {
+        bb_status_line(sh, "info", BB_ROLE_INFO, bb_t(sh, "pkg.cat_none"));
+        bb_panel_end(sh);
+        return;
+    }
+    if (!bb_pending_surface(sh, &c->p, BB_SKEL_LIST, 2, bb_t(sh, "pkg.cat_reading"))) {
+        if (c->p.state != BB_PEND_PENDING && c->p.state != BB_PEND_IDLE &&
+            cui_button(ui, bb_t(sh, "path.retry"), .variant = CUI_BUTTON_OUTLINE, .size = CUI_SIZE_SM))
+            memset(&c->p, 0, sizeof c->p);
+        bb_panel_end(sh);
+        return;
+    }
+    n = bb_cat_rows(c->out, rows, 48, &stale);
+    if (n < 0) { bb_status_line(sh, "circle-alert", BB_ROLE_ERROR, bb_t(sh, "pkg.cat_unreadable")); bb_panel_end(sh); return; }
+    if (stale) bb_status_line(sh, "clock", BB_ROLE_WARNING, bb_t(sh, "pkg.cat_stale"));
+    for (i = 0; i < n && i < 48; i++) {
+        const bb_cat_row *r = &rows[i];
+        int is_update = 0, k;
+        char nm[200], sz[32], lbl[200];
+        if (!strcmp(r->state, "active") || !strcmp(r->state, "installed")) continue;   /* listed under Installed */
+        for (k = 0; k < n && k < 48; k++)   /* another version of this id is active: offering this one is an update */
+            if (k != i && !strcmp(rows[k].id, r->id) && !strcmp(rows[k].state, "active")) is_update = 1;
+        if (shown++) cui_box(ui, .width = CUI_FILL, .height = CUI_PX(1), .bg = bb_c(sh, BB_ROLE_BORDER)) {}
+        snprintf(nm, sizeof nm, "%.95s %.47s", r->id, r->version);
+        mb(r->download_bytes, sz, sizeof sz);
+        cui_push_id_int(ui, 9000 + i);
+        cui_row(ui, .width = CUI_FILL, .gap = 12, .pad_y = 6, .align = CUI_ALIGN_CENTER) {
+            bb_icon(sh, "package", 18, bb_c(sh, BB_ROLE_TEXT_MUTED));
+            cui_column(ui, .width = CUI_FILL, .gap = 2) {
+                cui_text(ui, nm, .font = sh->f_medium, .size = 13.5f, .color = bb_c(sh, BB_ROLE_TEXT), .direction = CUI_DIRECTION_LTR);
+                cui_text(ui, r->kind, .size = 12.5f, .color = bb_c(sh, BB_ROLE_TEXT_MUTED), .direction = CUI_DIRECTION_LTR);
+            }
+            cui_text(ui, sz, .size = 12.5f, .color = bb_c(sh, BB_ROLE_TEXT_MUTED), .tabular = true);
+            if (!strcmp(r->state, "incompatible")) cui_badge(ui, bb_t(sh, "pkg.cat_incompatible"), .tone = CUI_TONE_NEUTRAL);
+            else {
+                int can = !svc->quarantined && !lifecycle_busy();
+                if (cui_button(ui, bb_t(sh, is_update ? "pkg.update" : "pkg.install"), .variant = CUI_BUTTON_OUTLINE, .size = CUI_SIZE_SM, .disabled = !can))
+                    bb_ov05_open(sh, r->id);   /* plan (dependencies, sizes) + explicit install: OV-05 */
+                snprintf(lbl, sizeof lbl, "%.60s: %.95s %.40s", bb_t(sh, is_update ? "pkg.update" : "pkg.install"), r->id, r->version);
+                bb_a11y(sh, 0, CUI_A11Y_BUTTON, lbl, "", can ? 0u : CUI_A11Y_DISABLED);
+            }
+        }
+        cui_pop_id(ui);
+    }
+    if (!shown) bb_status_line(sh, "circle-check", BB_ROLE_SUCCESS, bb_t(sh, "pkg.cat_all_installed"));
+    bb_panel_end(sh);
 }
 
 static void pin_section(bb_shell *sh, const bb_pkg_service *svc) {
@@ -487,9 +883,12 @@ void bb_view_packages(bb_shell *sh) {
     if (svc->quarantined)
         cui_alert(ui, bb_t(sh, "pkg.quarantined"), .description = bb_t(sh, "pkg.quarantined_body"), .tone = CUI_TONE_WARNING,
                   .icon = CUI_ICON_TRIANGLE_ALERT);
-    bb_panel_begin(sh, bb_t(sh, "pkg.installed"), "package");
+    /* PRV-004: the local import entry is part of the page in every state (empty registry included) */
+    import_panel(sh, svc);
+    bb_panel_begin_id(sh, "pkg-installed", bb_t(sh, "pkg.installed"), "package");
     pkg_rows(sh, svc);
     bb_panel_end(sh);
+    available_panel(sh, svc);
     pin_section(sh, svc);
 }
 

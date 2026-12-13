@@ -41,6 +41,7 @@ static const bbf_director_view_v1 *V;
 static bbf_module_inst *g_inst;
 static int g_loads;                      /* module generation the table belongs to */
 static int g_engine_checked;             /* engine resolved for this (pm, host) */
+static uint64_t g_reg_seen;              /* PRV-008: registry revision the resolution reflects */
 static uint64_t g_ctx_gen;
 static int g_ctx_have;
 static char g_ws[37], g_brand[37];
@@ -828,6 +829,7 @@ static void complete(void *ui) {
         g.install_status = J.st;
         if (J.st != BBF_OK) cpy(g.err, sizeof g.err, J.err);
         g_engine_checked = 0;
+        bb_pkg_notify_changed("director-kit");   /* PRV-008: the central list and every feature re-read the registry */
         break;
     }
     if (J.out) { if (V && op != J_INSTALL) V->free_mem(J.out); J.out = NULL; }
@@ -1062,6 +1064,8 @@ int bb_ds_poll(void *ui, void *host, void *jobs) {
         g.nscenes = 0; g.scenes_status = 0;
     }
     if (ui) g_hidden_unloaded = 0;
+    /* PRV-008: a registry mutation anywhere (central import/remove, another kit): resolve the engine again, between jobs */
+    if (J.op == J_NONE && bb_pkg_registry_revision() != g_reg_seen) { g_reg_seen = bb_pkg_registry_revision(); g_engine_checked = 0; }
     if (!g_engine_checked && J.op == J_NONE && !g_hidden_unloaded) {
         g_engine_checked = 1;
         engine_resolve();

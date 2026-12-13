@@ -196,12 +196,16 @@ static int inst_fn(bbf_job *j, void *arg) {
     bbf_job_progress(j, 1, a->rc == BBF_OK ? "sem.install.done" : "sem.stage.failed");
     return a->rc;
 }
+static uint64_t S_reg_seen;
 static void reap(void) {
     if (S.ij && bbf_job_done(S.ij)) {
         S.inst_rc = S.ia->rc ? S.ia->rc : bbf_job_result(S.ij); snprintf(S.inst_msg, sizeof S.inst_msg, "%s", S.ia->msg);
         bbf_job_release(S.ij); S.ij = NULL; free(S.ia); S.ia = NULL;
         if (S.act) bbsem_act_refresh(S.act);
+        bb_pkg_notify_changed("semantic-optional-install");   /* PRV-008 */
     }
+    /* PRV-008: a change made elsewhere (central Package Manager) is reflected in the card's installed state */
+    if (!S.ij && bb_pkg_registry_revision() != S_reg_seen) { S_reg_seen = bb_pkg_registry_revision(); if (S.act) bbsem_act_refresh(S.act); }
 }
 
 static cui_tone tone_of(bbsem_act_state s) {
@@ -298,6 +302,7 @@ void bb_semopt_card(bb_shell *sh) {
         if (cui_button(sh->ui, bb_t(sh, "sem.remove"), .icon = CUI_ICON_TRASH_2, .disabled = busy || !S.pm)) {
             if (PINS->engine_id) (void)be_unload(NULL);   /* BB-PRODUCT-INT06: idle engine unloaded on the main thread first */
             S.remove_rc = bbsem_install_remove((bbf_pkgmgr *)S.pm, S.act, PINS, S.remove_msg, sizeof S.remove_msg);
+            bb_pkg_notify_changed("semantic-optional-remove");   /* PRV-008 */
         }
         if (S.remove_rc && S.remove_rc != BBF_OK) cui_alert(sh->ui, bb_t(sh, "sem.remove_failed"), .description = S.remove_msg, .tone = CUI_TONE_WARNING, .icon = CUI_ICON_CIRCLE_ALERT);
     }

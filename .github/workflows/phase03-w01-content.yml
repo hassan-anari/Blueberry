@@ -10,7 +10,7 @@ name: phase03-w01-content
 on:
   workflow_dispatch:
   push:
-    branches: [phase03/content-workspace, phase03/plan-board-detail-w04]
+    branches: [phase03/content-workspace, phase03/plan-board-detail-w04, remediation/prv-r06-content]
     paths:
       - "src/ui/**"
       - "src/storage/**"
@@ -93,7 +93,7 @@ jobs:
       - name: W01 + W04 suites (content, bounds, populated Win32 windows, PLAN-01/04 controls, candidate API, router, i18n)
         run: |
           set +e
-          ctest --test-dir build --output-on-failure -V -R "^(test_ui_content|test_ui_content_bounds|test_ui_content_window|test_ui_plan_w04|test_ui_plan_w04_window|test_storage_policy_api|test_ui_router|test_ui_i18n)$" \
+          ctest --test-dir build --output-on-failure -V -R "^(test_ui_content|test_ui_content_r06|test_ui_content_bounds|test_ui_content_window|test_ui_plan_w04|test_ui_plan_w04_window|test_storage_policy_api|test_ui_router|test_ui_i18n)$" \
             --output-junit "$PWD/evidence/ctest-w01-junit.xml" 2>&1 | tee evidence/ctest-w01.log
           rc=${PIPESTATUS[0]}
           set -e

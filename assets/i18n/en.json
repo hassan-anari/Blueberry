@@ -2783,5 +2783,6 @@
  "cnt.next.open_calendar": "Open Calendar",
  "cnt.hist.stage_move": "Stage: %s → %s",
  "cnt.hist.stage_set": "Stage: %s",
- "cnt.deleted_item": "This content was deleted. Its revision history is kept, but it can no longer be opened or edited."
+ "cnt.deleted_item": "This content was deleted. Its revision history is kept, but it can no longer be opened or edited.",
+ "cnt.why.busy": "another change to this workspace was in progress; nothing was changed. Try again."
 }

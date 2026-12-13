@@ -21,6 +21,7 @@
  *         scheduled/published protected by storage; read-only role refused; stale head refused. */
 #include "bb_ui_testkit.h"
 #include "bb_content.h"
+#include "bb_content_policy.h"
 #include "bb_services.h"
 #include "bbf_check.h"
 #include "bbf/bbf_platform.h"
@@ -247,6 +248,31 @@ static int inside(bb_shell *sh, cui_rect r, int w, int h) {
     return r.w > 0 && r.x >= 0 && r.y >= 0 && r.x + r.w <= (float)w + 0.5f && r.y + r.h <= (float)h + 0.5f;
 }
 
+/* PRV-R06-D01: a writer on a second handle tries to add a dependent inside the delete window */
+struct d01_writer { bbf_store *wb; const bbf_scope *sc; int rc, calls; };
+static void d01_hook(const char *cid, void *p) {
+    struct d01_writer *w = (struct d01_writer *)p;
+    char dd[256], nid[37];
+    long long t0 = bbf_unix_ms();
+    snprintf(dd, sizeof dd, "{\"content_id\":\"%s\",\"doc_kind\":\"note\",\"schema\":\"r06.d01\"}", cid);
+    w->rc = create_kind(w->wb, w->sc, "document", dd, nid);
+    w->calls++;
+    fprintf(g_ev, "T6 concurrent writer (second handle) inside the delete window: document create -> %s after %lld ms\n",
+            bbf_status_name(w->rc), (long long)(bbf_unix_ms() - t0));
+}
+static int docs_of(bbf_store *s, const bbf_scope *sc, const char *cid) {
+    bbf_error e;
+    char *j = bbf_entity_list_json(s, sc, "document", 0, &e);
+    cJSON *a = j ? cJSON_Parse(j) : NULL, *x;
+    int n = 0;
+    cJSON_ArrayForEach(x, a) {
+        cJSON *d = cJSON_GetObjectItem(x, "data"), *c = d ? cJSON_GetObjectItem(d, "content_id") : NULL;
+        if (cJSON_IsString(c) && !strcmp(c->valuestring, cid)) n++;
+    }
+    cJSON_Delete(a);
+    bbf_free(j);
+    return a ? n : -1;
+}
 int main(void) {
     bbf_error e;
     bb_ui_state st;
@@ -652,6 +678,115 @@ int main(void) {
         (void)bid;
     }
     printf("R06-T5 done\n");
+
+    /* ================================================================ R06-T6 PRV-R06-D01 atomic dependent check + delete */
+    {
+        struct d01_writer w;
+        char x[37], y[37], ydoc[37], dd[256], op[37], ysha[65];
+        bbf_store *wb = bbf_store_open(&sc, ws, &e);   /* a second writer on the same workspace database */
+        int rc;
+        CHECK(wb != NULL);
+        if (wb) {
+            CHECK_EQ_INT(bbf_store_set_busy_timeout(wb, 150), BBF_OK);
+            /* (a) the writer fires INSIDE the window (after the dependent check, before the tombstone) */
+            CHECK_EQ_INT(bb_content_quick_add(sh, "Atomic probe"), BBF_OK);
+            CHECK_EQ_INT(id_of(wa, &s1, "Atomic probe", x), 0);
+            go_content(sh, &st, x);
+            CHECK(click_nv(sh, bb_t(sh, "cnt.delete"), NULL));
+            tk_frames(sh, 3);
+            CHECK(tree_has(sh, bb_t(sh, "cnt.delete_permanent")));   /* no dependents: the dialog offers delete */
+            n0 = history_n(wa, &s1, "content_item", x);
+            memset(&w, 0, sizeof w);
+            w.wb = wb;
+            w.sc = &s1;
+            w.rc = 1;
+            bb_content_delete_set_test_hook(d01_hook, &w);
+            CHECK(click_nv(sh, bb_t(sh, "cnt.delete_confirm"), NULL));
+            tk_frames(sh, 6);
+            bb_content_delete_set_test_hook(NULL, NULL);
+            CHECK_EQ_INT(w.calls, 1);
+            CHECK_EQ_INT(w.rc, BBF_E_BUSY);                                /* it could not write between check and tombstone */
+            CHECK_EQ_INT(history_n(wa, &s1, "content_item", x), n0 + 1);  /* exactly one tombstone revision */
+            CHECK_EQ_INT(docs_of(wa, &s1, x), 0);                          /* no dependent of the deleted item exists */
+            dump_history(wa, &s1, x, "T6 after atomic delete");
+            /* the same writer retrying AFTER the commit: storage policy decides (recorded, not changed by R06) */
+            snprintf(dd, sizeof dd, "{\"content_id\":\"%s\",\"doc_kind\":\"note\",\"schema\":\"r06.d01\"}", x);
+            rc = create_kind(wb, &s1, "document", dd, ydoc);
+            fprintf(g_ev, "T6 writer retry after the tombstone committed (child of a deleted content_item): %s\n", bbf_status_name(rc));
+            if (rc == BBF_OK) {   /* clean up the recorded orphan so later checks see the product state */
+                long long r3 = head(wb, &s1, "document", ydoc, ysha, NULL, 0);
+                CHECK_EQ_INT(bbf_entity_delete(wb, &s1, "document", ydoc, r3, ysha, op, &e), BBF_OK);
+            }
+
+            /* (b) a dependent committed by the other handle AFTER the dialog opened, BEFORE Confirm: refused, shown */
+            CHECK_EQ_INT(bb_content_quick_add(sh, "Race probe"), BBF_OK);
+            CHECK_EQ_INT(id_of(wa, &s1, "Race probe", y), 0);
+            go_content(sh, &st, y);
+            CHECK(click_nv(sh, bb_t(sh, "cnt.delete"), NULL));
+            tk_frames(sh, 3);
+            CHECK(tree_has(sh, bb_t(sh, "cnt.delete_permanent")));
+            snprintf(dd, sizeof dd, "{\"content_id\":\"%s\",\"doc_kind\":\"note\",\"schema\":\"r06.d01\"}", y);
+            CHECK_EQ_INT(create_kind(wb, &s1, "document", dd, ydoc), BBF_OK);
+            n0 = history_n(wa, &s1, "content_item", y);
+            CHECK_EQ_INT(bb_content_delete_confirm(sh), BBF_E_STATE);
+            tk_frames(sh, 3);
+            CHECK_EQ_INT(history_n(wa, &s1, "content_item", y), n0);
+            CHECK(tree_has(sh, bb_t(sh, "cnt.delete_blocked")));   /* the dialog re-opens with the dependent counted */
+            CHECK(tree_has(sh, bb_t(sh, "cnt.dep.documents")));
+            CHECK(find_nv(sh, bb_t(sh, "cnt.delete_confirm"), NULL, NULL) < 0);   /* no delete button in the blocked dialog */
+            snap(sh, "T6_dependent_added_before_confirm_en-dark_1600x1000");
+            tk_key(sh, CUI_KEY_ESCAPE, 0);
+            tk_frames(sh, 2);
+            {
+                long long r3 = head(wb, &s1, "document", ydoc, ysha, NULL, 0);
+                CHECK_EQ_INT(bbf_entity_delete(wb, &s1, "document", ydoc, r3, ysha, op, &e), BBF_OK);   /* setup */
+            }
+
+            /* (c) stale: the other handle moves the item after the dialog opened: refused, nothing written */
+            go_content(sh, &st, y);
+            CHECK(click_nv(sh, bb_t(sh, "cnt.delete"), NULL));
+            tk_frames(sh, 3);
+            CHECK(tree_has(sh, bb_t(sh, "cnt.delete_permanent")));
+            CHECK_EQ_INT(walk_to(wb, &s1, y, "scripting"), BBF_OK);
+            n0 = history_n(wa, &s1, "content_item", y);
+            CHECK_EQ_INT(bb_content_delete_confirm(sh), BBF_E_CONFLICT);
+            tk_frames(sh, 3);
+            CHECK_EQ_INT(history_n(wa, &s1, "content_item", y), n0);
+            CHECK_EQ_STR(stage_now(wa, &s1, y, sbuf), "scripting");
+
+            /* (d) the other handle holds the workspace write lock when the user confirms: bounded wait, refused, nothing written */
+            CHECK_EQ_INT(bbf_store_set_busy_timeout(wa, 150), BBF_OK);
+            go_content(sh, &st, y);
+            CHECK(click_nv(sh, bb_t(sh, "cnt.delete"), NULL));
+            tk_frames(sh, 3);
+            CHECK_EQ_INT(bbf_tx_begin(wb, &e), BBF_OK);
+            n0 = history_n(wb, &s1, "content_item", y);
+            CHECK_EQ_INT(bb_content_delete_confirm(sh), BBF_E_BUSY);
+            CHECK_EQ_INT(bbf_tx_rollback(wb), BBF_OK);
+            tk_frames(sh, 3);
+            CHECK(tree_has(sh, bb_t(sh, "cnt.why.busy")));
+            snap(sh, "T6_delete_busy_refused_en-dark_1600x1000");
+            CHECK_EQ_INT(history_n(wa, &s1, "content_item", y), n0);
+            CHECK_EQ_INT(bbf_store_set_busy_timeout(wa, 5000), BBF_OK);
+            bbf_store_close(wb);
+        }
+        /* restart: the atomic delete stays, the refused ones changed nothing */
+        bbf_store_close(wa);
+        wa = bbf_store_open(&sc, ws, &e);
+        CHECK(wa != NULL);
+        ctx.workspace = wa;
+        bump(&ctx);
+        go(sh, &st, "home");
+        go(sh, &st, "work/board");
+        CHECK(!tree_has(sh, "Atomic probe"));
+        CHECK(tree_has(sh, "Race probe"));
+        CHECK_EQ_STR(stage_now(wa, &s1, y, sbuf), "scripting");
+        CHECK_EQ_INT(docs_of(wa, &s1, x), 0);
+        CHECK_EQ_INT(docs_of(wa, &s1, y), 0);
+        go_content(sh, &st, x);
+        CHECK(tree_has(sh, bb_t(sh, "cnt.deleted_item")));
+    }
+    printf("R06-T6 done\n");
 #endif
     (void)data;
     if (g_ev != stdout) fclose(g_ev);

@@ -114,10 +114,13 @@ typedef struct bb_content_deps {
 int bb_content_dependents(const bb_content_service *s, const char *id, bb_content_deps *out, bbf_error *err);
 int bb_content_deps_blocking(const bb_content_deps *d);   /* documents + assets + calendar + plans, or 1 when unread */
 /* Delete (PRV-017): one tombstone revision of content_item on the exact head (rev AND sha256) through the admitted
- * bbf_entity_delete; storage checks the "delete" authority and protects scheduled / published content. Dependents are
- * re-read immediately before the write; any blocking dependent refuses with BBF_E_STATE "has_dependents" and nothing is
- * written. A delete cannot be undone (no resurrection, OD-RU); its history stays. Files on disk are never touched. */
+ * bbf_entity_delete; storage checks the "delete" authority and protects scheduled / published content. The exact-head
+ * check, the dependent reads and the tombstone run in ONE storage transaction (bbf_tx_begin, BEGIN IMMEDIATE; PRV-R06-D01),
+ * so no writer can add a dependent between the check and the write; any blocking dependent refuses with BBF_E_STATE
+ * "has_dependents" and nothing is written. A delete cannot be undone (no resurrection, OD-RU); its history stays. Files on disk are never touched. */
 int bb_content_delete(const bb_content_service *s, const char *id, long long base_rev, const char *base_sha, bbf_error *err);
+/* tests only: called inside the delete transaction after the dependent check, before the tombstone write */
+void bb_content_delete_set_test_hook(void (*fn)(const char *content_id, void *ctx), void *ctx);
 
 /* ---------------------------------------------------------------- card media (admitted bbf_entity_list_json("asset") +
  * bbf_asset_get_json). One entry per live asset bound to a content item, newest last. kind: image | video | audio | ...;

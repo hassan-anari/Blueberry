@@ -81,18 +81,30 @@ Publishing source changed. No new contract or operation.
   Archive instead. Confirm writes ONE tombstone revision through `bbf_entity_delete` on the exact head (storage checks
   the `delete` authority; scheduled/published protected; stale head refused).
 * No cascade: any live post draft / Director / Subtitle / Analytics document, media asset, calendar entry or plan item
-  that points at the item blocks the delete with the counts, and Archive is offered instead. Dependents are re-read
-  immediately before the write. A deleted item disappears from the board (also after restart) and its page says it
-  was deleted instead of "could not be read".
-* Gaps (narrow, not implemented): (1) a delete cannot be undone — storage refuses resurrection by design (OD-RU); (2) no
-  admitted atomic "delete if no dependents" operation: the dependent check and the delete are separate transactions,
-  so a dependent created in between by another process is not caught; (3) no admitted cascade/purge for the item's
-  brief, which stays as an orphaned live record (by design: not shown, kept as data). Each needs an owner/contract
-  decision before any change.
+  that points at the item blocks the delete with the counts, and Archive is offered instead. A deleted item disappears
+  from the board (also after restart) and its page says it was deleted instead of "could not be read".
+* PRV-R06-D01 (atomic check + tombstone) — FIXED with the admitted storage transaction. `bb_content_delete` now runs the
+  exact-head check, the dependent reads and `bbf_entity_delete` inside ONE `bbf_tx_begin`/`bbf_tx_commit`
+  (`bbf_storage.h`, Phase 02 contract: BEGIN IMMEDIATE, nested calls are SAVEPOINTs). The workspace write lock is held
+  from before the check until the commit, so a writer on another handle/process either committed first (seen:
+  `has_dependents`, nothing written) or waits and writes after the tombstone; any failure rolls the whole transaction
+  back. Lock wait expired -> `BBF_E_BUSY`, refused with "another change was in progress; nothing was changed". Stub build
+  (no SQLite) fails closed (`NOT_IMPLEMENTED`). No new operation, contract, cascade, resurrection or file deletion.
+  Evidence: `test_ui_content_r06` R06-T6 (second store handle inserting a document inside the window -> BUSY after the
+  bounded wait, exactly one tombstone, zero dependents; dependent committed after the dialog opened -> refused, dialog
+  re-opens blocked with counts, no Delete button; stale head -> CONFLICT, nothing written; lock held by another writer ->
+  BUSY, nothing written; restart keeps all of it).
+* Gaps (existing policy, not implemented): (1) a delete cannot be undone — storage refuses resurrection by design
+  (OD-RU); (2) no admitted cascade/purge for the item's brief, which stays as an orphaned live record (not shown, kept as
+  data).
+* Deferred contract decision (storage, C-STORAGE owner; recorded, not changed by R06): after the tombstone commits,
+  storage still ACCEPTS a new child (e.g. `document`) whose `content_id` names the deleted `content_item` (R06-T6 records
+  `BBF_OK`). The delete itself is atomic; refusing child writes that point at a tombstoned parent would need a storage
+  policy/contract change ("refuse child create/update when the referenced content_item is deleted").
 
 ## Evidence (local, Linux headless, real SQLite store)
 * Build: Debug, `BB_WERROR=ON BB_ASSERTS=ON BB_UI_NATIVE=ON`, GCC 14.2: clean.
-* `test_ui_content_r06`: PASS 130/0. Regression on the same tree: `test_ui_content`, `test_ui_content_bounds`,
+* `test_ui_content_r06`: PASS 174/0 after PRV-R06-D01 (130/0 before). Regression on the same tree: `test_ui_content`, `test_ui_content_bounds`,
   `test_ui_plan_w04`, `test_ui_plan_w06`, `test_ui_publish`, `test_ui_calendar`, `test_ui_i18n`, `test_ui_a11y`,
   `test_ui_product_nav` and the storage suites PASS (see PR comment for the run list and the reruns of
   load-timeouts).

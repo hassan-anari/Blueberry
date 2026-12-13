@@ -576,6 +576,7 @@ static void board_refused(bb_shell *sh, const bb_content_service *s, int rc, con
     bb_refusal_code(e, code, sizeof code);
     if (!code[0] && rc == BBF_E_CONFLICT) bbf_strlcpy(code, "stale_revision", sizeof code);
     if (!code[0] && rc == BBF_E_FORBIDDEN) bbf_strlcpy(code, "forbidden", sizeof code);
+    if (rc == BBF_E_BUSY) bbf_strlcpy(code, "busy", sizeof code);   /* PRV-R06-D01: bounded lock wait expired; nothing written */
     bbf_log(BBF_LOG_WARN, "ui", "content board: %s refused: %s %s", what, bbf_status_name(rc), e ? e->message : "");
     why_text(sh, code, why, sizeof why);
     bb_fmt(msg, sizeof msg, "%s %s", bb_t(sh, "cnt.action_refused"), why);

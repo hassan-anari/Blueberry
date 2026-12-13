@@ -512,18 +512,35 @@ int bb_content_deps_blocking(const bb_content_deps *d) {
     return d->rc != BBF_OK ? 1 : d->documents + d->assets + d->calendar + d->plans;
 }
 
+static void (*g_del_hook)(const char *content_id, void *ctx);
+static void *g_del_hook_ctx;
+void bb_content_delete_set_test_hook(void (*fn)(const char *content_id, void *ctx), void *ctx) { g_del_hook = fn; g_del_hook_ctx = ctx; }
+
+/* PRV-R06-D01: the dependent check and the tombstone are ONE storage transaction. bbf_tx_begin (bbf_storage.h, admitted
+ * since the Phase 02 contract) opens BEGIN IMMEDIATE on the workspace database: the write lock is held from before the
+ * exact-head check and the dependent reads until the commit, and bbf_entity_delete joins it as a SAVEPOINT (storage's
+ * own writer, authority and publication guards unchanged). A writer on another handle or process either committed
+ * before (its dependent is seen: has_dependents, nothing written) or waits for the commit (bounded busy wait) and
+ * writes after the tombstone; it can never write between the check and the delete. Any failure rolls the whole
+ * transaction back. No new operation or contract. */
 int bb_content_delete(const bb_content_service *s, const char *id, long long base_rev, const char *base_sha, bbf_error *err) {
     bbf_scope sc;
     bb_content_deps d;
+    bbf_store *st;
     cJSON *o = NULL;
     char op[37];
     int rc;
     if ((rc = scope(s, &sc, err))) return rc;
-    if ((rc = head_doc(s, &sc, id, base_rev, base_sha, &o, err))) return rc;
+    st = (bbf_store *)s->store;
+    if ((rc = bbf_tx_begin(st, err))) return rc;   /* fails closed (BUSY, stub build: NOT_IMPLEMENTED) */
+    rc = head_doc(s, &sc, id, base_rev, base_sha, &o, err);
     cJSON_Delete(o);
-    if ((rc = bb_content_dependents(s, id, &d, err))) return rc;
-    if (bb_content_deps_blocking(&d))
-        return bbf_err(err, BBF_E_STATE, "ui", "has_dependents: %d documents, %d assets, %d calendar entries, %d plans",
-                       d.documents, d.assets, d.calendar, d.plans);
-    return bbf_entity_delete((bbf_store *)s->store, &sc, "content_item", id, (int64_t)base_rev, base_sha, op, err);
+    if (!rc) rc = bb_content_dependents(s, id, &d, err);
+    if (!rc && bb_content_deps_blocking(&d))
+        rc = bbf_err(err, BBF_E_STATE, "ui", "has_dependents: %d documents, %d assets, %d calendar entries, %d plans",
+                     d.documents, d.assets, d.calendar, d.plans);
+    if (!rc && g_del_hook) g_del_hook(id, g_del_hook_ctx);   /* tests only: a concurrent writer inside the window */
+    if (!rc) rc = bbf_entity_delete(st, &sc, "content_item", id, (int64_t)base_rev, base_sha, op, err);
+    if (rc) { bbf_tx_rollback(st); return rc; }
+    return bbf_tx_commit(st, err);
 }

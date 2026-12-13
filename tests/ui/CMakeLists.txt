@@ -133,6 +133,11 @@ if(BB_UI_NATIVE)
     target_compile_definitions(test_ui_plan_w06 PRIVATE BB_TEST_WORK_DIR="${CMAKE_BINARY_DIR}/test-work" BB_UI_EVIDENCE="${BB_UI_EVIDENCE}")
     target_link_libraries(test_ui_plan_w06 PRIVATE cui::cui bb_dep_cjson ${BB_STORAGE_SQLITE_TARGET})   # I02: P10 fixture fill
     set_tests_properties(test_ui_plan_w06 PROPERTIES TIMEOUT 300)
+    # PRV-R07 (Issue #136 PRV-016/018): live Overview + applied plan slots in the Calendar on the REAL C storage
+    bb_add_test(test_ui_overview ui test_ui_overview.c)
+    target_compile_definitions(test_ui_overview PRIVATE BB_TEST_WORK_DIR="${CMAKE_BINARY_DIR}/test-work" BB_UI_EVIDENCE="${BB_UI_EVIDENCE}")
+    target_link_libraries(test_ui_overview PRIVATE cui::cui bb_dep_cjson)
+    set_tests_properties(test_ui_overview PROPERTIES TIMEOUT 600)
     bb_add_test(test_ui_content_bounds ui test_ui_content_bounds.c)
     target_compile_definitions(test_ui_content_bounds PRIVATE BB_TEST_WORK_DIR="${CMAKE_BINARY_DIR}/test-work" BB_UI_EVIDENCE="${BB_UI_EVIDENCE}")
     target_link_libraries(test_ui_content_bounds PRIVATE cui::cui bb_dep_cjson)

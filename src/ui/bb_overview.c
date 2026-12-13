@@ -32,8 +32,8 @@ int bb_ovw_plan_slots(const char *plan_list_json, const bb_cnt_row *board, int n
                       bb_ovw_slot **out, bb_ovw_slot_stats *stats) {
     cJSON *a = plan_list_json ? cJSON_Parse(plan_list_json) : NULL, *e;
     bb_ovw_slot_stats st;
-    bb_ovw_slot *s = NULL;
-    int cap = 0, n = 0;
+    bb_ovw_slot *s = NULL, *seen = NULL;
+    int cap = 0, n = 0, nseen = 0, seen_cap = 0;
     memset(&st, 0, sizeof st);
     if (out) *out = NULL;
     if (stats) memset(stats, 0, sizeof *stats);
@@ -47,11 +47,26 @@ int bb_ovw_plan_slots(const char *plan_list_json, const bb_cnt_row *board, int n
             const char *cid = jstr(it, "content_id");
             int day = 0, row, k, dup = 0, covered = 0;
             st.items++;
-            if (!cid || !bb_uuid_valid(cid) || (row = bb_ovw_row_of(board, nboard, cid)) < 0) { st.missing++; continue; }
+            if (!cid || !bb_uuid_valid(cid)) { st.missing++; continue; }
             if (bb_cal_date_parse(jstr(it, "slot_date"), &day) != 0) { st.undated++; continue; }
-            if (bb_stage_of(board[row].stage) == BB_STAGE_ARCHIVED) { st.archived++; continue; }
-            for (k = 0; k < n && !dup; k++) dup = s[k].day == day && !strcmp(s[k].content_id, cid);
+            /* one (content, day) pair is decided once, whichever plan record repeats it: hidden reasons are not
+             * counted twice and a slot is never drawn twice */
+            for (k = 0; k < nseen && !dup; k++) dup = seen[k].day == day && !strcmp(seen[k].content_id, cid);
             if (dup) { st.duplicate++; continue; }
+            if (nseen == seen_cap) {
+                int nc = seen_cap ? seen_cap * 2 : 16;
+                bb_ovw_slot *t = (bb_ovw_slot *)bbf_alloc(sizeof *t * (size_t)nc);
+                if (!t) { bbf_free(seen); bbf_free(s); cJSON_Delete(a); return -1; }
+                if (seen) memcpy(t, seen, sizeof *t * (size_t)nseen);
+                bbf_free(seen);
+                seen = t;
+                seen_cap = nc;
+            }
+            memset(&seen[nseen], 0, sizeof seen[nseen]);
+            bbf_strlcpy(seen[nseen].content_id, cid, sizeof seen[nseen].content_id);
+            seen[nseen++].day = day;
+            if ((row = bb_ovw_row_of(board, nboard, cid)) < 0) { st.missing++; continue; }
+            if (bb_stage_of(board[row].stage) == BB_STAGE_ARCHIVED) { st.archived++; continue; }
             for (k = 0; cal && k < ncal && !covered; k++)
                 covered = !cal[k].deleted && cal[k].dated && cal[k].kind == BB_CALK_PUBLICATION && !strcmp(cal[k].content_id, cid) &&
                           cal[k].start_day <= day && day <= cal[k].end_day;
@@ -59,7 +74,7 @@ int bb_ovw_plan_slots(const char *plan_list_json, const bb_cnt_row *board, int n
             if (n == cap) {
                 int nc = cap ? cap * 2 : 16;
                 bb_ovw_slot *t = (bb_ovw_slot *)bbf_alloc(sizeof *t * (size_t)nc);
-                if (!t) { bbf_free(s); cJSON_Delete(a); return -1; }
+                if (!t) { bbf_free(seen); bbf_free(s); cJSON_Delete(a); return -1; }
                 if (s) memcpy(t, s, sizeof *t * (size_t)n);
                 bbf_free(s);
                 s = t;
@@ -74,6 +89,7 @@ int bb_ovw_plan_slots(const char *plan_list_json, const bb_cnt_row *board, int n
         }
     }
     cJSON_Delete(a);
+    bbf_free(seen);
     if (n > 1) qsort(s, (size_t)n, sizeof *s, slot_cmp);
     st.projected = n;
     if (stats) *stats = st;

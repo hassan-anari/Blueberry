@@ -1273,7 +1273,7 @@ static void side_panel(bb_shell *sh, float w) {
                 num(sh, n, nl, sizeof nl);
                 cui_push_id(ui, "plan-slots");
                 cui_row(ui, .width = CUI_FILL, .align = CUI_ALIGN_CENTER, .gap = 8) {
-                    cui_checkbox(ui, "", &v->show_plan);
+                    cui_checkbox(ui, "", &v->show_plan, .disabled = false);
                     bb_a11y(sh, 0, CUI_A11Y_CHECKBOX, bb_t(sh, "cal2.show.plan_slot"), v->show_plan ? "on" : "off", v->show_plan ? CUI_A11Y_CHECKED : 0u);
                     cui_box(ui, .width = CUI_PX(8), .height = CUI_PX(8), .radius = 2, .bg = bb_c(sh, BB_ROLE_ACCENT_SOFT)) {}
                     cui_text(ui, bb_t(sh, "cal2.show.plan_slot"), .size = 13, .color = bb_c(sh, BB_ROLE_TEXT), .nowrap = true);

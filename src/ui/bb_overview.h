@@ -34,7 +34,7 @@ typedef struct bb_ovw_slot_stats {
     int archived;                     /* hidden: content archived */
     int missing;                      /* hidden: content deleted / not in this scope / invalid reference */
     int undated;                      /* hidden: no valid slot_date */
-    int duplicate;                    /* hidden: the same content + day already projected */
+    int duplicate;                    /* hidden: the same content + day already decided (another plan record repeats it) */
     int covered;                      /* hidden: a stored publication entry of that content covers the day */
     int plans;                        /* live plan records */
 } bb_ovw_slot_stats;

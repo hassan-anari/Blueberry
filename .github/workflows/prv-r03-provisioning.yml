@@ -215,6 +215,12 @@ jobs:
           # public distribution (D-R03-1) -> refused truthfully, nothing changed
           $o4 = & $exe --provision download --select group:asr 2>&1 | Out-String; $rc4 = $LASTEXITCODE; $o4 | Out-File ev/public-asr.json
           Case "W12.public_hold_reported" ($rc4 -ne 0 -and $rc4 -ne 4) "exit $rc4 (unpublished or index absent; recorded)"
+          # public anonymous route end to end: the Director group (published, eligible) downloaded, verified, installed
+          $o5 = & $exe --provision download --select group:director 2>&1 | Out-String; $rc5 = $LASTEXITCODE; $o5 | Out-File ev/public-director.json
+          $s5 = & $exe --provision status --deep | Out-String; $s5 | Out-File ev/status-after-public.json
+          Case "W14.public_anonymous_download_director" ($rc5 -eq 0 -and $s5 -match '"id":"bb.director","version":"0.8.2","group":"director","essential":false,"state":"ready"' -and $s5 -notmatch '"damaged"') "exit $rc5"
+          $o6 = & $exe --provision download --select group:director 2>&1 | Out-String
+          Case "W15.public_rerun_nothing_downloaded" ($LASTEXITCODE -eq 0 -and $o6 -match '"import_count":0') "idempotent"
           & "$pre/blueberry-setup.exe" uninstall 2>&1 | Tee-Object ev/setup-uninstall.txt
           Case "W13.uninstall_keeps_user_data" ($LASTEXITCODE -eq 0 -and (Test-Path (Join-Path $env:LOCALAPPDATA "Blueberry\packages"))) "exit $LASTEXITCODE"
           Remove-Item -Recurse -Force (Join-Path $env:LOCALAPPDATA "Blueberry\packages\store") -ErrorAction SilentlyContinue

@@ -52,7 +52,7 @@ jobs:
           env -u GH_TOKEN -u GITHUB_TOKEN python3 - <<'PY'
           import hashlib, json, urllib.request
           u = "https://github.com/hassan-anari/Blueberry/releases/download/bb-packages-index-v1/package-index.v1.json"
-          idx = json.loads(urllib.request.urlopen(u, timeout=60).read())
+          idx = json.loads(urllib.request.urlopen(urllib.request.Request(u, headers={"User-Agent": "anon"}), timeout=60).read())
           out = []
           for p in idx["packages"]:
               for role, f in (("manifest", "manifest_sha256"), ("signature", "signature_sha256"), ("archive", "archive_sha256")):

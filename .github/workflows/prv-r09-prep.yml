@@ -161,8 +161,9 @@ jobs:
           echo "4acbed6dd1c744b0376e3b1cf57ce906f9dc9e95e68824584c8099a63025a3c3  $T/py31210.zip" | sha256sum -c -
           mkdir -p "$T/py31210" && python -m zipfile -e "$T/py31210.zip" "$T/py31210"
           "$T/py31210/python.exe" -I -S "$(cygpath -m "$PWD/tools/prep/zip_identity_diag.py")" 2>&1 | tee evidence/zip_identity_runtime.txt
-          diff <(sed -n '3,$p' evidence/zip_identity_host.txt) <(sed -n '3,$p' evidence/zip_identity_runtime.txt) \
-            && echo "IDENTICAL archive + members (host vs pinned runtime)" | tee -a evidence/zip_identity_runtime.txt
+          python -c "import sys; a, b = (open(f, encoding='utf-8').read().splitlines()[2:] for f in sys.argv[1:]); sys.exit(0 if a == b and a else 'DIFFERENT archive/members (host vs pinned runtime)')" \
+            evidence/zip_identity_host.txt evidence/zip_identity_runtime.txt
+          echo "IDENTICAL archive + members (locked host vs real pinned runtime)" | tee -a evidence/zip_identity_runtime.txt
       - name: CTest prep (real pinned CPython embeddable runtime over https; fixture data only)
         env:
           BBPREP_REAL_RUNTIME: "1"

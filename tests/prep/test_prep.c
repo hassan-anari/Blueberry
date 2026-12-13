@@ -125,6 +125,8 @@ int main(int argc, char **argv) {
     int rc;
     if (argc < 3) { printf("usage: test_prep WORLD PYTHON\n"); return 2; }
     g_world = argv[1]; g_py = argv[2];
+    put_env("BBPREP_LEAK_SENTINEL", "must-not-reach-the-step");   /* D01 B: allow-listed child environment (fixture_convert.py) */
+    put_env("HF_TOKEN", "must-not-reach-the-step");
     bbf_platform_init(&e);
     snprintf(kp, sizeof kp, "%s/fixture-keys.json", g_world);
     keys = fx_read(kp, &kn);

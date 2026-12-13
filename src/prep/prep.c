@@ -578,7 +578,7 @@ static int run_steps(bbf_prep *p, const cJSON *r, const envinfo *ev, const char 
     cJSON_ArrayForEach(st, cJSON_GetObjectItemCaseSensitive(r, "steps")) {
         const char *argv[40], *env_add[16], *env_del[] = { "PYTHONPATH", "PYTHONHOME", "PYTHONSTARTUP", "PYTHONUSERBASE",
                                                            "PYTHONINSPECT", "PYTHONEXECUTABLE", "VIRTUAL_ENV", NULL };
-        char script[P_MAX], args[30][P_MAX], e_path[16384 + 16], e_root[P_MAX + 32];
+        char script[P_MAX], args[30][P_MAX], e_path[16384 + 16], e_root[P_MAX + 32], e_syspath[P_MAX * 2 + 16];
         const cJSON *a;
         stepctx c;
         int n = 0, i = 0, code = -1, rc;
@@ -605,6 +605,16 @@ static int run_steps(bbf_prep *p, const cJSON *r, const envinfo *ev, const char 
         snprintf(e_root, sizeof e_root, "BBPREP_ENV_ROOT=%s", ev->py);
         env_add[n++] = e_root;
         if (p->test_interp && ev->pypath[0]) { snprintf(e_path, sizeof e_path, "PYTHONPATH=%s", ev->pypath); env_add[n++] = e_path; }
+        if (!p->test_interp) {   /* production: PATH is the system directories only (the user's PATH is never inherited) */
+#ifdef _WIN32
+            const char *sr = getenv("SystemRoot");
+            if (!sr || !*sr || strlen(sr) >= P_MAX) sr = "C:\\Windows";
+            snprintf(e_syspath, sizeof e_syspath, "PATH=%s\\System32;%s", sr, sr);
+#else
+            snprintf(e_syspath, sizeof e_syspath, "PATH=/usr/bin:/bin");
+#endif
+            env_add[n++] = e_syspath;
+        }
         env_add[n] = NULL;
         memset(&c, 0, sizeof c);
         c.g = g;

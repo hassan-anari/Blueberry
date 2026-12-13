@@ -27,6 +27,12 @@ def main():
     ap.add_argument("--work", required=True)
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
+    # PRV-R09-D01 B: the service's allow-listed environment must not carry the caller's credentials or proxies
+    leaked = [k for k in ("BBPREP_LEAK_SENTINEL", "GITHUB_TOKEN", "HF_TOKEN", "AWS_SECRET_ACCESS_KEY", "HTTPS_PROXY",
+                          "HTTP_PROXY", "VIRTUAL_ENV") if k in os.environ]
+    if leaked:
+        print(f"REFUSED: inherited environment reached the step: {', '.join(leaked)}", flush=True)
+        sys.exit(3)
     print("1. upstream snapshot (already downloaded by the service)", flush=True)
     src = open(os.path.join(a.work, "hf", "fixture.tzf"), "rb").read()
     print("2. conversion toolchain", flush=True)

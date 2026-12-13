@@ -45,6 +45,24 @@ static int name_in(const char *entry, const char *const *names) {
     }
     return 0;
 }
+/* PRV-R09-D01 B: the child environment is an ALLOW-LIST, never "inherit minus a deny-list": credentials (tokens, cloud
+ * keys), proxies, PYTHON* / VIRTUAL_ENV / CONDA*, PATH entries of the user and anything else the user's session carries
+ * never reach a preparation step. Production (env_del != NULL): only the names below survive; the caller supplies PATH
+ * (system directories only) and every PYTHON* setting. Test seam (env_del == NULL, host interpreter): PATH and the
+ * BBPREP_FIXTURE_* switches also survive. This is an environment policy, not OS-level isolation: the step still runs
+ * as the user with the user's file-system and network rights; "offline" is enforced by the HF/transformers offline
+ * settings and by the service having downloaded every pinned byte beforehand. */
+static const char *const k_env_keep[] = { "SYSTEMROOT", "SYSTEMDRIVE", "WINDIR", "TEMP", "TMP", "TMPDIR", "PATHEXT",
+                                          "NUMBER_OF_PROCESSORS", "PROCESSOR_ARCHITECTURE", "PROCESSOR_IDENTIFIER", "OS",
+                                          "LANG", "LC_ALL", "LC_CTYPE", "TZ", NULL };
+static const char *const k_env_keep_test[] = { "PATH", NULL };
+static int env_inherit(const char *entry, const char *const *env_del, const char *const *add) {
+    if (!entry || entry[0] == '=') return entry != NULL;           /* Windows per-drive cwd entries ("=C:=C:\\x") */
+    if (name_in(entry, add) || name_in(entry, env_del)) return 0;  /* replaced by env_add / explicitly removed */
+    if (name_in(entry, k_env_keep)) return 1;
+    if (!env_del) return name_in(entry, k_env_keep_test) || !strncmp(entry, "BBPREP_FIXTURE_", 15);
+    return 0;
+}
 /* names of env_add entries ("A=b" -> "A") as a NULL-terminated list of owned strings */
 static char **add_names(const char *const *env_add) {
     size_t n = 0, i;
@@ -121,7 +139,7 @@ static wchar_t *env_block(const char *const *env_add, const char *const *env_del
         memcpy(out + len, ws, sizeof(wchar_t) * _l); len += _l; } while (0)
     for (p = cur; p && *p; p += wcslen(p) + 1) {
         char *s = from_w(p);
-        int drop = !s || (s[0] != '=' && (name_in(s, env_del) || name_in(s, (const char *const *)an)));
+        int drop = !s || !env_inherit(s, env_del, (const char *const *)an);
         bbf_free(s);
         if (!drop) PUSHW(p);
     }
@@ -255,7 +273,7 @@ int prep_proc_run(const char *exe, const char *const *argv, const char *cwd, con
     env = (char **)bbf_alloc(sizeof *env * (n + 1));
     if (!env) { free_names(an); return bbf_err(err, BBF_E_INTERNAL, "prep", "out of memory"); }
     for (i = 0; environ && environ[i]; i++)
-        if (!name_in(environ[i], env_del) && !name_in(environ[i], (const char *const *)an)) env[k++] = environ[i];
+        if (env_inherit(environ[i], env_del, (const char *const *)an)) env[k++] = environ[i];
     for (i = 0; env_add && env_add[i]; i++) env[k++] = (char *)env_add[i];
     env[k] = NULL;
     if (pipe(fds) != 0) { rc = bbf_err(err, BBF_E_IO, "prep", "pipe failed"); goto out; }

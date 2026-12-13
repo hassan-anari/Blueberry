@@ -70,7 +70,7 @@ jobs:
           printf '#!/bin/sh\nexec python /tmp/meson-1.9.1/meson.py "$@"\n' > /tmp/mesonbin/meson; chmod +x /tmp/mesonbin/meson
           rc=0; PATH="/tmp/mesonbin:$PATH" JOBS=4 bash $SUB/deps/build_textdeps.sh "$PWD/textdeps" /d/tdwork > ev/textdeps_build.txt 2>&1 || rc=$?; tail -3 ev/textdeps_build.txt; test $rc -eq 0
           cp textdeps/share/blueberry/SOURCES.txt ev/textdeps_sources.txt
-          bash $SUB/deps/fetch_fonts.sh "$PWD/basefonts" > ev/fonts.txt
+          bash $SUB/deps/fetch_fonts.sh "$GITHUB_WORKSPACE/basefonts" > ev/fonts.txt
       - name: Build the FP32 engineering engine (-DBBS_SEMANTIC_MODEL=eng, version 1.2.0-eng.1) + module surface
         run: |
           set -eo pipefail

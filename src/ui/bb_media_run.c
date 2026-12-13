@@ -107,9 +107,18 @@ static live *slot_new(void) { int i; for (i = 0; i < MAX_LIVE; i++) if (!g_live[
 static live *slot_job(const char *job_id) { int i; for (i = 0; i < MAX_LIVE; i++) if (g_live[i].used && g_live[i].kind == 2 && !strcmp(g_live[i].rec.job_id, job_id)) return &g_live[i]; return NULL; }
 static const char *STAGES[] = { "", "open", "decode", "transcribe" };
 
+static volatile int g_selftest_hold_pm;   /* bb_ma__selftest_hold: 0 outside the engineering self-test */
+void bb_ma__selftest_hold(int permille) { g_selftest_hold_pm = permille < 0 ? 0 : permille > 1000 ? 1000 : permille; }
+
 static int tap_read(void *ctx, float *dst, uint32_t max_frames, uint32_t *got) {
     tap *t = (tap *)ctx;
-    int rc = t->inner->read(t->inner->ctx, dst, max_frames, got);
+    int rc;
+    /* self-test hold point (see bb_media.h): the job stays RUNNING and its cancel (row Cancel, MA-END, shutdown) ends
+     * the wait at once, so the hold never outlives the job's own cancellation */
+    while (g_selftest_hold_pm > 0 && t->hj && t->total > 0 && t->frames * 1000 >= (int64_t)g_selftest_hold_pm * t->total &&
+           !bbf_job_cancelled(t->hj))
+        bbf_sleep_ms(10);
+    rc = t->inner->read(t->inner->ctx, dst, max_frames, got);
     if (rc == BBF_OK && got) {
         t->frames += *got;
         /* the host job's own progress (OV-03 row): PCM the engine consumed / the adapter's length; only when known */

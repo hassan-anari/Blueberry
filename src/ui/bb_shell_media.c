@@ -1977,6 +1977,11 @@ void bb_media_selftest_prepare(bb_shell *sh, const char *label) {
     }
     if (!strcmp(label, "MA-RUN") && !bb_ma_pending() && (a = asset_named("sp_long")) != NULL) {
         char jid[37];
+        /* BB-CORE-RA02 OV-03 gate: the live transcription holds at 25 % (running, cancellable) so MA-RUN/MA-JCEND and
+         * the MA-KEYJ1 traversals see the same list on every runner - one running, the MA-BUSY transcriptions queued
+         * behind its module.asr slot, the finished reads done - instead of racing the runner's ASR speed (run
+         * 49042266463: the jobs finished during and before the traversal). Released at MA-END. */
+        bb_ma__selftest_hold(250);
         fprintf(stdout, "ma selftest: transcription of %s started: %s %s\n", a->name,
                 bbf_status_name(bb_ma_transcribe(&rt, a->asset_id, "fa", &md[0].pin, NULL, jid, &e)), e.message);
         bbf_strlcpy(g.sel, a->asset_id, sizeof g.sel);
@@ -2008,6 +2013,7 @@ void bb_media_selftest_prepare(bb_shell *sh, const char *label) {
     }
     if (!strcmp(label, "MA-END")) {
         kbd_close();
+        bb_ma__selftest_hold(0);
         for (i = 0; i < g.njobs; i++) if (!bb_ma_job_terminal(g.job[i].state)) bb_ma_cancel(&rt, g.job[i].job_id);
     }
     refresh(sh, &rt, 1);

@@ -363,6 +363,11 @@ int bb_ma_poll(const bb_ma_rt *rt);
  * or -1 when not known (indeterminate; never invented). stage "open" | "decode" | "transcribe" | "". */
 double bb_ma_job_progress(const char *job_id, char *stage, size_t cap);
 int bb_ma_pending(void);
+/* BB-CORE-RA02 OV-03 gate: ENGINEERING SELF-TEST ONLY (BB_MA_SELFTEST, bb_shell_media.c). A transcription that has
+ * consumed permille/1000 of its PCM holds there (still running, still cancellable through its job flag) until the hold
+ * is cleared with 0, so the Job Center list stays one running + the queued transcriptions while the keyboard traversal
+ * of the open OV-03 drawer is recorded. 0 (the default, and always outside the self-test) changes nothing. */
+void bb_ma__selftest_hold(int permille);
 /* engineering configuration only: inserts the pins.json engineering TEST keys into this package manager (once) */
 void bb_ma_engineering_trust(struct bbf_pkgmgr *pm);
 /* bounded shutdown: cancels this module's jobs one by one (per job) and waits; BBF_E_BUSY if one still runs */

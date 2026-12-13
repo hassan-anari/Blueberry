@@ -99,7 +99,7 @@ jobs:
           set -e
           grep -E "PASS test_|FAIL test_|ui selftest|ui_content|ui_plan_w04|W01B-|W04-|tests passed" evidence/ctest-w01.log | sed 's/^[0-9]*: //' | tee evidence/w01_summary.txt
           n=$(grep -c '<testcase' evidence/ctest-w01-junit.xml || true); echo "w01_testcases=$n" | tee -a evidence/w01_summary.txt
-          test "$n" = 8 || { echo "::error::expected 8 W01/W04 suites, got $n"; exit 1; }
+          test "$n" = 9 || { echo "::error::expected 9 W01/W04/R06 suites, got $n"; exit 1; }
           ls evidence/ui-window-w01/*.png | wc -l | sed 's/^/ui_window_w01_png=/' | tee -a evidence/w01_summary.txt
           ls evidence/ui-window-w04/*.png | wc -l | sed 's/^/ui_window_w04_png=/' | tee -a evidence/w01_summary.txt
           exit $rc

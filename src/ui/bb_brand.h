@@ -43,13 +43,23 @@ enum { BB_BR_BAD_NUMBER = 10, BB_BR_BAD_DATE, BB_BR_BAD_COLOR, BB_BR_BAD_CHOICE,
 /* why a stored section is unfit for this editor (shown read-only with the matching explanation; never rewritten) */
 enum { BB_BR_UNFIT_NONE = 0, BB_BR_UNFIT_VALUE, BB_BR_UNFIT_NUMBER, BB_BR_UNFIT_IDENTITY };
 
-typedef struct bb_br_goal { char id[37], title[BB_BR_NAME_BUF], kpi[BB_BR_NAME_BUF], target[BB_BR_NAME_BUF], due[16]; } bb_br_goal;
+/* PRV-R05: date members (due, valid_until) always hold the canonical Gregorian ISO "YYYY-MM-DD" or "". The editor-only
+ * members *_text (what the user types, in the preferred calendar, bb_date_input.h) and *_bad (BB_DIN_* of the last
+ * refused text, 0 when the text is the canonical value) are never parsed from nor written to the document. */
+#define BB_BR_DATE_TEXT 48
+typedef struct bb_br_goal {
+    char id[37], title[BB_BR_NAME_BUF], kpi[BB_BR_NAME_BUF], target[BB_BR_NAME_BUF], due[16];
+    char due_text[BB_BR_DATE_TEXT];
+    int due_bad;
+} bb_br_goal;
 typedef struct bb_br_persona {
     char id[37], name[BB_BR_NAME_BUF], description[BB_BR_TEXT_BUF], channel[BB_BR_NAME_BUF], objection[BB_BR_TEXT_BUF];
 } bb_br_persona;
 typedef struct bb_br_pillar { char id[37], name[BB_BR_NAME_BUF], weight[BB_BR_NUM_BUF]; } bb_br_pillar;
 typedef struct bb_br_product {
     char id[37], kind[16], name[BB_BR_NAME_BUF], description[BB_BR_TEXT_BUF], price[BB_BR_NAME_BUF], cta[BB_BR_NAME_BUF], valid_until[16];
+    char valid_text[BB_BR_DATE_TEXT];
+    int valid_bad;
 } bb_br_product;
 
 typedef struct bb_brand_profile {
@@ -115,7 +125,16 @@ int bb_br_json_int(double v, long long lo, long long hi, long long *out);
 int bb_br_text_int(const char *s, long long hi, long long *out);
 /* products: 1 when valid_until is a past date relative to today_ymd ("YYYY-MM-DD") */
 int bb_brand_price_expired(const bb_br_product *pr, const char *today_ymd);
-int bb_br_date_valid(const char *ymd);                         /* "" is not valid here */
+int bb_br_date_valid(const char *ymd);                         /* canonical ISO 1900..2999 (bb_date_iso_valid); "" is not valid here */
+/* PRV-R05 editor date text: the *_text members of every goal / offer of p shown in `calendar` (BB_DIN_*) with UI digits */
+void bb_brand_dates_to_text(bb_brand_profile *p, int calendar, int locale, int digits_pref);
+/* PRV-R05: parse every goal / offer *_text in `calendar` into the canonical member; a refused text keeps the last
+ * canonical value untouched and records *_bad (validation then refuses the section with BB_BR_BAD_DATE). Returns the
+ * number of refused texts. A text that is empty clears the date. */
+int bb_brand_dates_from_text(bb_brand_profile *p, int calendar);
+/* PRV-R05: 1 when the draft's section differs from the head it started from (what a save would change), counting a
+ * refused date text as a change; drives the Save / Discard / Stay decision. */
+int bb_brand_section_dirty(const bb_brand_profile *head, const bb_brand_profile *draft, int section);
 int bb_br_new_id(char out[37]);                                /* 0 ok */
 /* goal reorder: move item i by delta (-1 up, +1 down); 1 moved */
 int bb_brand_goal_move(bb_brand_profile *p, int i, int delta);

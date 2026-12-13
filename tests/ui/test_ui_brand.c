@@ -453,7 +453,7 @@ int main(void) {
         bad_goal_date(D());
         bb_brand_save_now(sh);
         tk_frames(sh, 3);
-        CHECK(tree_has(sh, bb_t(sh, "brand.v.date")));
+        CHECK(tree_has(sh, bb_t(sh, "date.v.gregorian")));   /* PRV-R05: the refusal names the user's calendar and format */
         snap(sh, "BRAND-01_invalid-date_en-dark_1600x1000");
         tk_click(sh, bb_t(sh, "common.cancel"));
         tk_frames(sh, 2);

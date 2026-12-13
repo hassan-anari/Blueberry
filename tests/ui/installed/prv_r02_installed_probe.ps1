@@ -275,8 +275,8 @@ try {
     $ok13 = $cn.StartsWith('Cancelled.') -and $m.Success -and ([int]$m.Groups[1].Value -eq $nshown) -and ($nshown -lt 5)
     Case 'U13.import_cancelled' $ok13 "status='$cn' rows_back=$nshown cancel_button_found=$([bool]$c)"
 
-    # retry after cancel: plan again from the current registry, import the rest (the cancelled run offers Retry)
-    if (Find 'Retry' -Sec 10 -Invokable) { Press 'Retry' 10 } else { Press 'Check again' 30 }
+    # retry after cancel: plan again from the current registry, import the rest (the cancelled run offers Try again)
+    if (Find 'Try again' -Sec 10 -Invokable) { Press 'Try again' 10 } else { Press 'Check again' 30 }
     $until = (Get-Date).AddSeconds(60)
     do { $imp = Find 'Import' -Sec 2 -Invokable; if ($imp -and $imp.Current.IsEnabled) { break }; Start-Sleep -Milliseconds 300 } while ((Get-Date) -lt $until)
     Press 'Import'

@@ -22,3 +22,10 @@ Pushes go through the GitHub REST git-data API (sandbox has no git credentials);
 - `python3 tools/release/check_provisioning_set.py`
 - `ctest -L provision` (Linux, Media engineering configuration)
 - `blueberry --provision status|plan|install|download|check-media`
+
+## PRV-R03-D01 (closure)
+- Executable head 459fba064668e0a270ef0b235ff1ab9d09f02e37 (code identical to bb93b07b except the compliance workflow).
+- prv-r03-provisioning run 49148908261 on 459fba06: Linux (test_prov 17, updater U1-U2, fetch 5, test_ui_provision 8/8, i18n), Windows W1-W17 + test_ui_provision 8/8 on Windows, boundary PASS.
+- prv-r03-compliance run 49148908185 on 459fba06: 5 deterministic source kits; FFmpeg LGPL check C1-C6 PASS on the issued bytes; FriBidi relink from the kit alone, unmodified + marked change, for bb.subtitle 1.1.0 and 1.2.0-eng.1 (exports/imports, LoadLibrary + bbf_module_entry, marker only in the modified relink); boundary PASS.
+- Index release bb-packages-index-v1 set to prerelease (it was GitHub's latest release).
+- Dispositions + blockers B-1..B-3: LICENSING_DISPOSITIONS.md. Nothing newly published: every held identity still has an owner/legal condition.

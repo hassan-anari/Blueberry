@@ -27,6 +27,7 @@
 #include "bbf_app_recovery.h"
 #include "bbf_app_online.h"
 #include "../ui/agent/bb_agent_host.h"
+#include "../ui/bb_startup.h"
 #include "bbf/bbf_storage_sync.h"
 #include <stdarg.h>
 #include <stdio.h>
@@ -73,6 +74,7 @@ struct bbf_app {
     bbf_ui_account_ops acops;
     bbf_ui_recovery_ops rcops;
     bb_online *online;
+    bb_startup_host su_host;   /* PRV-R01: startup gate + workspace entry (composition-internal, no public ABI) */
     bb_agent_host agent_host;  /* PH04-AB-M1 R4: published to the Agent view (composition-internal, no public ABI) */
     char agent_rec_dir[1100];  /* PH04-AG-DRAFT-PERSIST: <user root>/agent-recovery (device-local, never synced) */
     char exports_dir[1100];
@@ -81,6 +83,8 @@ struct bbf_app {
 };
 
 static void install_ops(bbf_app *a);
+static void install_startup_host(bbf_app *a);
+static int su_health(void *user, bb_startup_health *o);
 
 static int app_is_loaded(void *user, const char *id) { return bbf_host_is_loaded((bbf_host *)user, id) == 1; }
 
@@ -518,6 +522,16 @@ bbf_app *bbf_app_init(const bbf_app_config *cfg, bbf_error *err) {
         open_host(a);
         if (a->have_paths) install_ops(a);   /* OD-6/OD-8/OD-9: no network, nothing opened */
         ctx_sync(a);
+        /* PRV-R01: the shell's startup gate and workspace entry (GUI runs only; headless callers keep their behaviour) */
+        if (!a->headless) {
+            bb_startup_health h;
+            install_startup_host(a);
+            bb_startup_host_publish(&a->su_host);
+            if (!su_health(a, &h))
+                note(a, "  gate      BLOCKED before workspace entry: %s %s (reason %d); the recovery screen is shown\n", h.service,
+                     bbf_status_name(h.status), h.reason);
+            else note(a, "  gate      critical services usable: workspace entry follows\n");
+        }
         /* step 7: UI last, with the live context */
         if (!a->headless) {
             bbf_ui_services us;
@@ -556,7 +570,8 @@ void bbf_app_shutdown(bbf_app *a) {
      * explicit grant, and nothing on the shutdown path asks for one. */
     bbf_net_revoke_all("shutdown");
     bb_online_set_wakeup(a->online, NULL, NULL);   /* the UI's window may already be gone: no wake during teardown */
-    if (bb_agent_host_get() == &a->agent_host) bb_agent_host_publish(NULL);   /* withdrawn before its client is freed */
+    if (bb_agent_host_get() == &a->agent_host) bb_agent_host_publish(NULL);
+    if (bb_startup_host_get() == &a->su_host) bb_startup_host_publish(NULL);   /* PRV-R01 */   /* withdrawn before its client is freed */
     bb_online_free(a->online);   /* its Job Center trackers end (cancelled) before the pool drains; grants released */
     a->online = NULL;
     bbf_ui_free(a->ui);   /* cancels and waits for its own operations */
@@ -637,7 +652,16 @@ int bbf_app_workspace_close(bbf_app *a) {
     return BBF_OK;
 }
 
+static int su_pick_brand(bbf_store *s, const char *preferred, char out[37], bbf_error *err);
+
+/* allow_default: 1 = the public bbf_app_workspace_open contract (a brandless workspace opened without a brand id gets a
+ * brand named "Default", kept for the existing headless API callers); 0 = every product (UI) path (PRV-011): no brand is
+ * ever named automatically; a workspace without a brand returns BBF_E_STATE and the shell asks for the initial Brand. */
+static int ws_open_impl(bbf_app *a, const char *workspace_id, const char *brand_id, int allow_default, bbf_error *err);
 int bbf_app_workspace_open(bbf_app *a, const char *workspace_id, const char *brand_id, bbf_error *err) {
+    return ws_open_impl(a, workspace_id, brand_id, 1, err);
+}
+static int ws_open_impl(bbf_app *a, const char *workspace_id, const char *brand_id, int allow_default, bbf_error *err) {
     bbf_store *s;
     bbf_scope sc;
     char bid[37], sel[200];
@@ -649,7 +673,9 @@ int bbf_app_workspace_open(bbf_app *a, const char *workspace_id, const char *bra
     s = bbf_store_open(&a->scfg, workspace_id, err);
     if (!s) return err && err->code ? err->code : BBF_E_IO;
     if (brand_id) bbf_strlcpy(bid, brand_id, sizeof bid);
-    else {
+    else if (!allow_default) {
+        if ((rc = su_pick_brand(s, NULL, bid, err)) != BBF_OK) { bbf_store_close(s); return rc; }
+    } else {
         char *d = bbf_ws_setting_get(s, "app.default_brand", "");
         bbf_strlcpy(bid, d ? d : "", sizeof bid);
         bbf_free(d);
@@ -858,7 +884,7 @@ static int ws_create(void *user, const char *name, char out_id[37], bbf_error *e
     if (!name || !*name || !out_id) return bbf_err(err, BBF_E_ARG, "app", "a workspace name is required");
     return bbf_store_create_workspace(&a->scfg, name, out_id, err);   /* local only (linking is an explicit action) */
 }
-static int ws_open(void *user, const char *ws, const char *brand, bbf_error *err) { return bbf_app_workspace_open((bbf_app *)user, ws, brand, err); }
+static int ws_open(void *user, const char *ws, const char *brand, bbf_error *err) { return ws_open_impl((bbf_app *)user, ws, brand, 0, err); }
 static int ws_close(void *user, bbf_error *err) {
     int rc = bbf_app_workspace_close((bbf_app *)user);
     return rc == BBF_OK ? BBF_OK : bbf_err(err, rc, "app", "the workspace could not close (a UI operation is still running)");
@@ -962,6 +988,248 @@ static int host_close(void *app, bbf_error *err) {
     return rc == BBF_OK ? BBF_OK : bbf_err(err, rc, "app", "workspace did not close");
 }
 
+/* ------------------------------------------------------------------ PRV-R01: startup gate + workspace entry (internal)
+ * See src/ui/bb_startup.h. Critical: data roots, jobs, host, storage, settings and the package registry. The update
+ * service, missing optional packages, offline operation and remote services are never startup blockers. */
+static int su_health(void *user, bb_startup_health *o) {
+    bbf_app *a = (bbf_app *)user;
+    static const int crit[] = { BBF_SVC_JOBS, BBF_SVC_HOST, BBF_SVC_STORAGE, BBF_SVC_SETTINGS };
+    size_t i;
+    memset(o, 0, sizeof *o);
+    if (!a->have_paths) {
+        o->reason = BB_SU_DATA_ROOT;
+        o->status = a->recovery_status != BBF_OK ? a->recovery_status : BBF_E_IO;
+        bbf_strlcpy(o->service, "platform", sizeof o->service);
+        return 0;
+    }
+    for (i = 0; i < sizeof crit / sizeof crit[0]; i++)
+        if (a->status[crit[i]] != BBF_OK) {
+            o->reason = BB_SU_SERVICE;
+            o->status = a->status[crit[i]];
+            bbf_strlcpy(o->service, bbf_app_service_name(crit[i]), sizeof o->service);
+            return 0;
+        }
+    if (a->quarantined || !a->pkg) {
+        int st = a->status[BBF_SVC_PACKAGES];
+        bbf_strlcpy(o->service, "packages", sizeof o->service);
+        o->status = st != BBF_OK ? st : BBF_E_STATE;
+        if (a->quarantined) o->reason = a->recovery_status != BBF_OK ? BB_SU_REGISTRY_UPDATE : BB_SU_REGISTRY_INCOMPATIBLE;
+        else o->reason = st == BBF_E_BUSY ? BB_SU_REGISTRY_BUSY : st == BBF_E_INCOMPATIBLE ? BB_SU_REGISTRY_INCOMPATIBLE : BB_SU_REGISTRY;
+        return 0;
+    }
+    return 1;
+}
+
+/* reopen what this run can reopen, then the gate asks su_health again (never a weaker mode: same §6 steps 3-5) */
+static int su_recheck(void *user, bbf_error *err) {
+    bbf_app *a = (bbf_app *)user;
+    int rc;
+    if ((rc = compose_only(a, err)) != BBF_OK) return rc;
+    if (a->status[BBF_SVC_STORAGE] != BBF_OK) {   /* a read-only probe of the real store again */
+        char *list = bbf_store_list_workspaces_json(&a->scfg, err);
+        a->status[BBF_SVC_STORAGE] = list ? BBF_OK : (err && err->code ? err->code : BBF_E_IO);
+        bbf_free(list);
+        if (a->status[BBF_SVC_STORAGE] == BBF_OK && a->wsops.abi == 1) { a->ctx.workspace_ops = &a->wsops; ctx_sync(a); }
+    }
+    if (a->pkg && !a->quarantined) { bbf_err_clear(err); return BBF_OK; }
+    if (a->quarantined && a->recovery_status != BBF_OK)   /* an updater restore must complete first: nothing reopened */
+        return bbf_err(err, BBF_E_STATE, "app", "an interrupted update restore keeps the registry quarantined in this run: restart Blueberry");
+    if ((rc = bbf_ui_quiesce(a->ui, APP_QUIESCE_MS)) != BBF_OK) return bbf_err(err, rc, "app", "a UI operation is still running (nothing changed)");
+    if (a->jobs && bbf_jobs_active(a->jobs, NULL) > 0) return bbf_err(err, BBF_E_BUSY, "app", "jobs are running (nothing changed)");
+    a->ctx.pkgmgr = NULL;
+    a->ctx.update = NULL;
+    a->ctx.generation++;
+    close_packages_and_host(a);
+    a->quarantined = 0;   /* recovery_status is OK here: the quarantine was a newer schema seen by the last open */
+    if (!a->registry_bound) {
+        int rb = bbf_pkgreg_bind_storage(a->pcfg.packages_root, NULL);
+        a->registry_bound = rb == BBF_OK;
+    }
+    open_packages(a);
+    open_host(a);
+    reconcile(a);
+    ctx_sync(a);
+    bbf_log(a->pkg ? BBF_LOG_INFO : BBF_LOG_WARN, "app", "startup recheck: package registry %s", bbf_status_name(a->status[BBF_SVC_PACKAGES]));
+    if (!a->pkg) return bbf_err(err, a->status[BBF_SVC_PACKAGES] != BBF_OK ? a->status[BBF_SVC_PACKAGES] : BBF_E_STATE, "app",
+                                "the package registry still does not open");
+    bbf_err_clear(err);
+    return BBF_OK;
+}
+static char *su_diagnose(void *user, bbf_error *err) { return rc_diagnose(user, err); }
+static int su_set_aside(void *user, const char *confirmation, char **report, bbf_error *err) { return rc_set_aside(user, confirmation, report, err); }
+static int su_resume(void *user, const char *confirmation, int action, char **report, bbf_error *err) {
+    return rc_resume(user, confirmation, action, report, err);
+}
+
+/* live (not archived, not deleted) brands of an open store: ids (n returned, < 0 error; BBF_E_NOT_IMPLEMENTED stub) */
+static int su_live_brands(bbf_store *s, char ids[][37], int cap, char **raw_out, bbf_error *err) {
+    char *raw = bbf_brand_list_json(s, err);
+    bj_doc *d;
+    const bj_val *it;
+    int n = 0;
+    if (raw_out) *raw_out = NULL;
+    if (!raw) return err && err->code ? err->code : BBF_E_IO;
+    d = bj_parse(raw, strlen(raw), 16, err);
+    if (!d || !bj_is(bj_root(d), BJ_ARR)) { bj_free(d); bbf_free(raw); return bbf_err(err, BBF_E_FORMAT, "app", "brand list"); }
+    for (it = bj_root(d)->child; it && n < cap; it = it->next) {
+        const char *id = bj_str(bj_get(it, "id"));
+        if (!id || strlen(id) != 36 || bj_is(bj_get(it, "archived"), BJ_TRUE) || bj_is(bj_get(it, "deleted"), BJ_TRUE)) continue;
+        bbf_strlcpy(ids[n++], id, 37);
+    }
+    bj_free(d);
+    if (raw_out) *raw_out = raw; else bbf_free(raw);
+    return n;
+}
+
+/* preferred (when live) -> the workspace default (when live) -> the only live brand; BBF_E_STATE none; BBF_E_CONFLICT a choice */
+static int su_pick_brand(bbf_store *s, const char *preferred, char out[37], bbf_error *err) {
+    char ids[64][37], *def;
+    bbf_scope sc;
+    int n, i;
+    out[0] = 0;
+    def = bbf_ws_setting_get(s, "app.default_brand", "");
+    n = su_live_brands(s, ids, 64, NULL, err);
+    if (n == BBF_E_NOT_IMPLEMENTED) {   /* storage without brand listing: the scope check alone decides */
+        if (preferred && strlen(preferred) == 36 && bbf_scope_for(s, preferred, &sc, NULL) == BBF_OK) bbf_strlcpy(out, preferred, 37);
+        else if (def && strlen(def) == 36 && bbf_scope_for(s, def, &sc, NULL) == BBF_OK) bbf_strlcpy(out, def, 37);
+        bbf_free(def);
+        return out[0] ? (bbf_err_clear(err), BBF_OK) : bbf_err(err, BBF_E_STATE, "app", "the workspace has no brand yet: an initial Brand is required");
+    }
+    if (n < 0) { bbf_free(def); return n; }
+    for (i = 0; preferred && strlen(preferred) == 36 && i < n; i++) if (!strcmp(ids[i], preferred)) bbf_strlcpy(out, preferred, 37);
+    for (i = 0; !out[0] && def && strlen(def) == 36 && i < n; i++) if (!strcmp(ids[i], def)) bbf_strlcpy(out, def, 37);
+    bbf_free(def);
+    if (!out[0] && n == 1) bbf_strlcpy(out, ids[0], 37);
+    if (out[0]) { bbf_err_clear(err); return BBF_OK; }
+    if (n == 0) return bbf_err(err, BBF_E_STATE, "app", "the workspace has no brand yet: an initial Brand is required");
+    return bbf_err(err, BBF_E_CONFLICT, "app", "the workspace has several brands and none was last used or default: choose one");
+}
+
+static int su_resolve(void *user, const char *ws_id, const char *preferred, char brand_out[37], bbf_error *err) {
+    bbf_app *a = (bbf_app *)user;
+    bbf_store *s;
+    int rc;
+    if (brand_out) brand_out[0] = 0;
+    if ((rc = compose_only(a, err)) != BBF_OK) return rc;
+    if (!ws_id || strlen(ws_id) != 36 || !brand_out) return bbf_err(err, BBF_E_ARG, "app", "workspace id required");
+    if (a->ws && !strcmp(bbf_store_id(a->ws), ws_id)) return su_pick_brand(a->ws, preferred, brand_out, err);
+    if (!(s = bbf_store_open(&a->scfg, ws_id, err))) return err && err->code ? err->code : BBF_E_IO;
+    rc = su_pick_brand(s, preferred, brand_out, err);
+    bbf_store_close(s);
+    return rc;
+}
+
+static char *su_brands_of(void *user, const char *ws_id, bbf_error *err) {
+    bbf_app *a = (bbf_app *)user;
+    bbf_store *s;
+    char ids[64][37], *raw = NULL, *out;
+    int n, i, own;
+    size_t len = 1, cap;
+    if (compose_only(a, err) != BBF_OK) return NULL;
+    if (!ws_id || strlen(ws_id) != 36) { bbf_err(err, BBF_E_ARG, "app", "workspace id required"); return NULL; }
+    own = !(a->ws && !strcmp(bbf_store_id(a->ws), ws_id));
+    s = own ? bbf_store_open(&a->scfg, ws_id, err) : a->ws;
+    if (!s) return NULL;
+    n = su_live_brands(s, ids, 64, &raw, err);
+    if (own) bbf_store_close(s);
+    if (n < 0) return NULL;
+    {   /* the live brands only, as the storage listed them */
+        bj_doc *d = bj_parse(raw, strlen(raw), 16, err);
+        const bj_val *it;
+        cap = strlen(raw) + 4;
+        out = d ? (char *)bbf_alloc(cap) : NULL;
+        if (!out) { bj_free(d); bbf_free(raw); if (d) bbf_err(err, BBF_E_INTERNAL, "app", "out of memory"); return NULL; }
+        out[0] = '[';
+        for (it = bj_root(d)->child; it; it = it->next) {
+            const char *id = bj_str(bj_get(it, "id"));
+            int live = 0;
+            for (i = 0; id && i < n; i++) if (!strcmp(ids[i], id)) live = 1;
+            if (!live || len + it->rawlen + 2 >= cap) continue;
+            if (len > 1) out[len++] = ',';
+            memcpy(out + len, it->raw, it->rawlen);
+            len += it->rawlen;
+        }
+        out[len++] = ']';
+        out[len] = 0;
+        bj_free(d);
+    }
+    bbf_free(raw);
+    return out;
+}
+
+static int su_name_ok(const char *n) {
+    if (!n) return 0;
+    while (*n == ' ' || *n == '\t') n++;
+    return *n != 0;
+}
+
+/* the initial Brand of an open store with no live brand: created, made the workspace default */
+static int su_initial_brand(bbf_store *s, const char *name, const char *locale, char out[37], bbf_error *err) {
+    char ids[4][37];
+    int n, rc;
+    n = su_live_brands(s, ids, 4, NULL, err);
+    if (n > 0) return bbf_err(err, BBF_E_STATE, "app", "the workspace already has a brand (nothing changed)");
+    if (n < 0 && n != BBF_E_NOT_IMPLEMENTED) return n;
+    if ((rc = bbf_brand_create(s, name, locale, out, err)) != BBF_OK) return rc;
+    return bbf_ws_setting_set(s, "app.default_brand", out, err);
+}
+
+static int su_create_initial(void *user, const char *ws_name, const char *brand_name, const char *locale, char ws_out[37],
+                             char brand_out[37], bbf_error *err) {
+    bbf_app *a = (bbf_app *)user;
+    bbf_store *s;
+    int rc;
+    if (ws_out) ws_out[0] = 0;
+    if (brand_out) brand_out[0] = 0;
+    if ((rc = compose_only(a, err)) != BBF_OK) return rc;
+    if (!ws_out || !brand_out || !su_name_ok(ws_name) || !su_name_ok(brand_name))
+        return bbf_err(err, BBF_E_ARG, "app", "a workspace name and an initial Brand name are both required (nothing created)");
+    if (!locale || (strcmp(locale, "fa") && strcmp(locale, "en"))) locale = a->locale == BBF_LOCALE_FA ? "fa" : "en";
+    if ((rc = bbf_store_create_workspace(&a->scfg, ws_name, ws_out, err)) != BBF_OK) { ws_out[0] = 0; return rc; }
+    /* from here the workspace exists: a failure leaves it brandless, which the entry offers for initial Brand setup */
+    if (!(s = bbf_store_open(&a->scfg, ws_out, err))) return err && err->code ? err->code : BBF_E_IO;
+    rc = su_initial_brand(s, brand_name, locale, brand_out, err);
+    bbf_store_close(s);
+    if (rc != BBF_OK) { brand_out[0] = 0; bbf_log(BBF_LOG_WARN, "app", "workspace created without its initial brand (recoverable): %s", bbf_status_name(rc)); return rc; }
+    bbf_err_clear(err);
+    return BBF_OK;   /* the shell opens it through the workspace operations (quiesced switch) */
+}
+
+static int su_add_initial_brand(void *user, const char *ws_id, const char *brand_name, const char *locale, char brand_out[37],
+                                bbf_error *err) {
+    bbf_app *a = (bbf_app *)user;
+    bbf_store *s;
+    int rc;
+    if (brand_out) brand_out[0] = 0;
+    if ((rc = compose_only(a, err)) != BBF_OK) return rc;
+    if (!ws_id || strlen(ws_id) != 36 || !brand_out || !su_name_ok(brand_name))
+        return bbf_err(err, BBF_E_ARG, "app", "an initial Brand name is required (nothing created)");
+    if (!locale || (strcmp(locale, "fa") && strcmp(locale, "en"))) locale = a->locale == BBF_LOCALE_FA ? "fa" : "en";
+    if (a->ws && !strcmp(bbf_store_id(a->ws), ws_id)) rc = su_initial_brand(a->ws, brand_name, locale, brand_out, err);
+    else {
+        if (!(s = bbf_store_open(&a->scfg, ws_id, err))) return err && err->code ? err->code : BBF_E_IO;
+        rc = su_initial_brand(s, brand_name, locale, brand_out, err);
+        bbf_store_close(s);
+    }
+    if (rc != BBF_OK) { brand_out[0] = 0; return rc; }
+    bbf_err_clear(err);
+    return BBF_OK;
+}
+
+static void install_startup_host(bbf_app *a) {
+    memset(&a->su_host, 0, sizeof a->su_host);
+    a->su_host.user = a;
+    a->su_host.health = su_health;
+    a->su_host.diagnose_json = su_diagnose;
+    a->su_host.set_aside = su_set_aside;
+    a->su_host.resume = su_resume;
+    a->su_host.recheck = su_recheck;
+    a->su_host.brands_json_of = su_brands_of;
+    a->su_host.resolve_brand = su_resolve;
+    a->su_host.create_initial = su_create_initial;
+    a->su_host.add_initial_brand = su_add_initial_brand;
+}
+
 static void install_ops(bbf_app *a) {
     bb_online_host h;
     BBF_STRUCT_INIT_HEADER(a->wsops, bbf_ui_workspace_ops, 1);
@@ -1027,3 +1295,8 @@ bb_online *bbf_app__online(bbf_app *a) { return a ? a->online : NULL; }
 const bbf_ui_context *bbf_app__context(bbf_app *a) { return a ? &a->ctx : NULL; }
 bbf_jobs *bbf_app__jobs(bbf_app *a) { return a ? a->jobs : NULL; }
 bbf_settings *bbf_app__settings(bbf_app *a) { return a ? a->settings : NULL; }   /* PH03-INT02: UI-driven E2E binds the shell like bbf_ui_new */
+const struct bb_startup_host *bbf_app__startup_host(bbf_app *a) {   /* PRV-R01 tests: the host a GUI run publishes */
+    if (!a) return NULL;
+    if (!a->su_host.health) install_startup_host(a);
+    return &a->su_host;
+}

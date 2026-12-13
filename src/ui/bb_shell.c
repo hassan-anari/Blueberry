@@ -860,6 +860,21 @@ static void frame(bb_shell *sh) {
     sh->back_controls = 0;
     shortcuts(sh);
     bb_shell_agent_tick(sh);      /* Phase 04: Agent scope and transport events (no-op without a bound transport) */
+    if (bb_startup_gate(sh)) {   /* PRV-R01: recovery screen / workspace entry, before any normal shell surface */
+        cui_box_begin(ui, &(cui_box){ .dir = CUI_STACK, .width = CUI_FILL, .height = CUI_FILL, .bg = bb_c(sh, BB_ROLE_BACKGROUND),
+                                      .direction = bb_rtl(sh) ? CUI_DIRECTION_RTL : CUI_DIRECTION_LTR, .id = "startup-gate" });
+        cui_scroll(ui, .id = "startup-content", .width = CUI_FILL, .height = CUI_FILL) {
+            cui_row(ui, .width = CUI_FILL, .justify = CUI_JUSTIFY_CENTER) {
+                cui_column(ui, .pad_x = 26, .pad_top = 48, .pad_bottom = 26, .gap = 16, .width = CUI_PX(640)) { bb_startup_view(sh); }
+            }
+        }
+        cui_box_end(ui);
+        bb_ws_overlay(sh);
+        bb_ops_poll(sh);
+        schedule(sh);
+        sh->frame_count++;
+        return;
+    }
     loc = bb_router_current(&sh->st->router);
     bare = loc->index < BB_SCREEN_COUNT && bb_gen_screens[loc->index].shell != BB_SHELL_FULL;
     /* two layers (PH04-L02 QA-L-05): the page row, and the OV-01 overlay layer used below BB_DOCK_PUSH_MIN_W */

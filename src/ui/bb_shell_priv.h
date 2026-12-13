@@ -225,6 +225,11 @@ void bb_view_account(bb_shell *sh);         /* AUTH-01 */
 void bb_view_recovery(bb_shell *sh);        /* AUTH-02 */
 void bb_ws_sidebar(bb_shell *sh, int collapsed);   /* shell identity + switcher entry */
 void bb_ws_overlay(bb_shell *sh);           /* switch confirmation (overlay pass) */
+int bb_startup_gate(bb_shell *sh);          /* PRV-R01: 1 = the startup gate / workspace entry owns this frame */
+void bb_startup_view(bb_shell *sh);         /* PRV-R01: recovery screen, workspace setup, initial Brand, chooser */
+int bb_startup_host_present(void);          /* PRV-R01: the product composition published the startup host */
+int bb_startup_open_request(bb_shell *sh, const char *ws_id);   /* AUTH-03 open through the entry rules */
+int bb_startup_create_request(bb_shell *sh, const char *ws_name, const char *brand_name, const char *locale, bbf_error *err);
 int bb_ws_request_switch(bb_shell *sh, const char *ws_id, const char *brand_id);   /* BBF_OK switched; BUSY asked */
 int bb_ws_close(bb_shell *sh);   /* PH03-INT02 R2: OD-6 close of the open workspace (guards as a switch) */
 unsigned bb_ws_switch_count(bb_shell *sh);

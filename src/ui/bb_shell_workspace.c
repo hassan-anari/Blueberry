@@ -30,7 +30,7 @@ struct bb_ws_view {
     int nbrands;
     char list_err[200];
     /* forms */
-    char new_ws[96], new_brand[96];
+    char new_ws[96], new_brand[96], new_ws_brand[96];   /* PRV-011: a new workspace needs its initial Brand name */
     int new_brand_locale;            /* 0 FA, 1 EN */
     char form_err[200];
     /* switch */
@@ -220,7 +220,7 @@ int bb_ws_busy(bb_shell *sh) {
 }
 int bb_ws_dirty(bb_shell *sh) {
     struct bb_ws_view *v = V(sh);
-    return v->new_ws[0] || v->new_brand[0] || v->email[0] || v->password[0] || v->reg_email[0] || v->reg_password[0] || v->reg_invite[0];
+    return v->new_ws[0] || v->new_brand[0] || v->new_ws_brand[0] || v->email[0] || v->password[0] || v->reg_email[0] || v->reg_password[0] || v->reg_invite[0];
 }
 
 /* workspace-scoped UI state: nothing of the previous workspace/brand may stay on screen */
@@ -232,7 +232,7 @@ static void clear_scoped(bb_shell *sh) {
     sh->pins_stale_shown = sh->pins_pending_shown = 0;
     sh->search[0] = 0;
     sh->search_open = false;
-    v->new_ws[0] = v->new_brand[0] = 0;
+    v->new_ws[0] = v->new_brand[0] = v->new_ws_brand[0] = 0;
     v->form_err[0] = 0;
     v->switch_err[0] = 0;
 }
@@ -578,7 +578,7 @@ static void ws_row(bb_shell *sh, const bb_ws_row *r, int idx, const bb_account_i
             cui_push_id(ui, id);
             if (cui_button(ui, bb_t(sh, "ws.open"), .variant = CUI_BUTTON_OUTLINE, .size = CUI_SIZE_SM, .disabled = why != NULL || !s->open,
                            .tooltip = why ? why : (!s->open ? bb_t(sh, s->why_key ? s->why_key : "ws.ops_not_in_contract") : NULL)))
-                bb_ws_request_switch(sh, r->id, NULL);
+                bb_startup_open_request(sh, r->id);   /* PRV-011: initial Brand / brand choice when needed; no automatic brand */
             bb_a11y(sh, 0, CUI_A11Y_BUTTON, nm, "", why || !s->open ? CUI_A11Y_DISABLED : 0u);
             cui_pop_id(ui);
         }
@@ -648,6 +648,23 @@ void bb_view_workspaces(bb_shell *sh) {
         cui_separator(ui);
         /* create a LOCAL workspace (no account, no network) */
         cui_text(ui, bb_t(sh, "ws.create_title"), .font = sh->f_medium, .size = 13.5f, .color = bb_c(sh, BB_ROLE_TEXT));
+        if (bb_startup_host_present()) {   /* PRV-011: workspace name AND an explicit initial Brand name */
+            int ok = v->new_ws[0] && v->new_ws_brand[0];
+            cui_input(ui, "ws-new-name", v->new_ws, sizeof v->new_ws, .placeholder = bb_t(sh, "ws.create_placeholder"), .width = CUI_FILL);
+            bb_a11y(sh, 0, CUI_A11Y_EDIT, bb_t(sh, "ws.create_placeholder"), v->new_ws, 0);
+            cui_input(ui, "ws-new-brand", v->new_ws_brand, sizeof v->new_ws_brand, .placeholder = bb_t(sh, "su.brand_name"), .width = CUI_FILL);
+            bb_a11y(sh, 0, CUI_A11Y_EDIT, bb_t(sh, "su.brand_name"), v->new_ws_brand, 0);
+            if (cui_button(ui, bb_t(sh, "ws.create"), .variant = CUI_BUTTON_PRIMARY, .icon = CUI_ICON_PLUS, .disabled = !ok)) {
+                bbf_error e;
+                memset(&e, 0, sizeof e);
+                v->form_err[0] = 0;
+                if (bb_startup_create_request(sh, v->new_ws, v->new_ws_brand, sh->st->locale == BBF_LOCALE_FA ? "fa" : "en", &e) == BBF_OK) {
+                    v->new_ws[0] = v->new_ws_brand[0] = 0;
+                    reload(sh);
+                } else if (e.code) err_text(sh, "ws.create_failed", &e, v->form_err, sizeof v->form_err);
+            }
+            bb_a11y(sh, 0, CUI_A11Y_BUTTON, bb_t(sh, "ws.create"), "", ok ? 0u : CUI_A11Y_DISABLED);
+        } else
         cui_row(ui, .width = CUI_FILL, .gap = 8, .align = CUI_ALIGN_END) {
             int f = cui_input(ui, "ws-new-name", v->new_ws, sizeof v->new_ws, .placeholder = bb_t(sh, "ws.create_placeholder"),
                               .disabled = !s->create, .width = CUI_FILL);

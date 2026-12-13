@@ -1,0 +1,230 @@
+name: prv-r08-director-resources
+# PRV-R08 (Issue #136 PRV-019/020/021, corrective wave; owner scope comment 7674142840). Targeted evidence for the EXISTING
+# Director Studio only: resource behaviour of the reproducible workflows (startup idle, Studio entry, scene open, active
+# orbit, static scene idle, close, leave, repeated entry / exit, shutdown), save / reopen, existing controls, unload.
+#
+# The same R08 test cases (ds_studio_ui.c R08-*, R08-W*) are run against the frozen base 90a37f58 product code (BEFORE:
+# the candidate's test file dropped into the base tree, nothing else changed) and against the candidate (AFTER), in the
+# same job, on the same runner, with the same local engine identity. Only the candidate is gated.
+#
+# Engine: a LOCAL engineering identity built from the tested tree (CPU renderer; TEST signature; never issued, never
+# uploaded). No restricted Draft Release bytes, no GPU runtime, no privileged token: the GPU runtime lease path is not
+# exercised on hosted runners (no physical GPU); see the R08 record. Measurements are of the test process on a hosted
+# runner: shape (render counts, wakes, growth, release), not a physical-device performance verdict.
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "exact branch or full SHA to test (default: the workflow's commit)"
+        required: false
+        default: ""
+  push:
+    branches: [remediation/prv-r08-director-performance]
+
+concurrency:
+  group: prv-r08-director-resources-${{ inputs.ref || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  PYTHONIOENCODING: utf-8
+  BASE_SHA: 90a37f5862730ea2a3fff028adbe0015b795c1c4
+  LOCAL_VERSION: "0.8.2-local.1"
+  PACK_VERSION: "1.0.1"
+  PACK_SOURCE_SHA: 0f17e0b3abd540a715f055a57aecc098a82a8bdd
+  LINK_FLAGS: "-static-libgcc -Wl,-Bstatic -lwinpthread -Wl,-Bdynamic -Wl,--no-insert-timestamp"
+
+jobs:
+  windows:
+    name: Windows x64 - Studio R08 cases before (base) / after (candidate), shell headless + REAL Win32 window, lifecycle
+    runs-on: windows-2025
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - name: Git line endings
+        shell: pwsh
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          path: cand
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          ref: ${{ env.BASE_SHA }}
+          path: base
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c   # v2.34.0
+        with:
+          msystem: UCRT64
+          release: true
+          update: false
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: msys2-pkg-cache
+          key: msys2-ucrt64-${{ hashFiles('cand/tools/ci/msys2-ucrt64.lock') }}
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: deps-cache
+          key: bb-deps-win-${{ hashFiles('cand/cmake/BBDepsLock.cmake') }}
+      - name: Locked toolchain
+        run: |
+          mkdir -p evidence
+          bash cand/tools/ci/msys2_install_locked.sh cand/tools/ci/msys2-ucrt64.lock msys2-pkg-cache 2>&1 | tail -2
+          { echo "candidate=$(git -C cand rev-parse HEAD) base=$(git -C base rev-parse HEAD) run=${{ github.run_id }} attempt=${{ github.run_attempt }}";
+            echo "runner=windows-2025 msystem=$MSYSTEM"; gcc --version | head -1; cmake --version | head -1;
+            powershell -NoProfile -Command "Get-CimInstance Win32_Processor | Select-Object -First 1 Name,NumberOfLogicalProcessors | Format-List; Get-CimInstance Win32_ComputerSystem | Select-Object TotalPhysicalMemory | Format-List; Get-CimInstance Win32_VideoController | Select-Object Name,DriverVersion | Format-List"; } | tee evidence/toolchain.txt
+      - name: Base tree gets the candidate's R08 test file only (BEFORE measurement of the base product code)
+        run: |
+          cp cand/engines/director/studio/tests/ds_studio_ui.c base/engines/director/studio/tests/ds_studio_ui.c
+          git -C base status --short | tee evidence/base_tree_delta.txt
+          test "$(git -C base status --short | wc -l)" = "1"
+      - name: Build (engine local identity + kit, Studio test configuration) - base and candidate
+        run: |
+          set -eo pipefail
+          for t in base cand; do
+            ( cd $t
+              cmake -S engines/director -B bd -G Ninja -DCMAKE_BUILD_TYPE=Release -DDIR_ENGINE_VERSION=$LOCAL_VERSION -DDIR_ADVERTISE_VIEW=ON \
+                -DCMAKE_EXE_LINKER_FLAGS="$LINK_FLAGS" -DCMAKE_SHARED_LINKER_FLAGS="$LINK_FLAGS" > ../evidence/${t}_engine_configure.log 2>&1
+              cmake --build bd --target bb_director dir_describe -j4 > ../evidence/${t}_engine_build.log 2>&1 || { tail -30 ../evidence/${t}_engine_build.log; exit 1; }
+              ./bd/dir_describe.exe em.json
+              python - <<'PYEOF'
+          import json
+          a = json.load(open("em.json", encoding="utf-8")); b = json.loads(json.dumps(a)); b["version"] = "0.8.1-shape-local.1"
+          for p in b["provides"]:
+              if p["id"] == "director_view@1": p["table_min_size"] = 64; p["features"] = []
+          json.dump(b, open("em081.json", "w", encoding="utf-8"), indent=1)
+          PYEOF
+              python tools/director/package.py --engine-dll bd/bb_director.dll --engine-manifest em.json --packs engines/director/packs --version $LOCAL_VERSION --out kit \
+                --source-sha "$(git rev-parse HEAD)" --packs-source-sha $PACK_SOURCE_SHA --task PRV-R08-LOCAL > ../evidence/${t}_kit.txt
+              python tools/director/package.py --engine-dll bd/bb_director.dll --engine-manifest em081.json --packs engines/director/packs --version 0.8.1-shape-local.1 --out kit081 \
+                --source-sha "$(git rev-parse HEAD)" --packs-source-sha $PACK_SOURCE_SHA --task PRV-R08-LOCAL >> ../evidence/${t}_kit.txt
+              cp kit081/bb.director-0.8.1-shape-local.1.* kit/
+              C="-G Ninja -DCMAKE_BUILD_TYPE=Release -DBB_FETCH_DEPS=ON -DBB_BUILD_TESTS=ON -DBB_WERROR=OFF -DBB_ENG_DIRECTOR_STUDIO=ON -DBB_FAULT_INJECTION=ON -DBB_DEPS_DIR=$GITHUB_WORKSPACE/deps-cache -DBB_SOURCE_SHA=$(git rev-parse HEAD) -DCMAKE_EXE_LINKER_FLAGS=-static -DCMAKE_PROJECT_INCLUDE=$PWD/engines/director/studio/tests/ds_inject.cmake"
+              cmake -S . -B bt $C > ../evidence/${t}_configure.txt 2>&1 || { tail -40 ../evidence/${t}_configure.txt; exit 1; }
+              cmake --build bt --target ds_studio_ui ds_lifecycle blueberry -j4 > ../evidence/${t}_build.log 2>&1 || { grep -E "error|Error" ../evidence/${t}_build.log | head -40; exit 1; } )
+          done
+      - name: Clean startup idle - shipped shell, production loop, real Win32 window (BB_UI_IDLE_PROBE), base and candidate
+        continue-on-error: true
+        run: |
+          set +e
+          for t in base cand; do
+            d="$(cygpath -m "$PWD/evidence/${t}_startup_probe")"; mkdir -p "evidence/${t}_startup_probe"
+            ( cd $t/bt/stage/Blueberry 2>/dev/null || cd $t/bt; BB_UI_IDLE_PROBE=1 BB_UI_SELFTEST_DIR="$d" timeout 300 ./blueberry.exe > "$GITHUB_WORKSPACE/evidence/${t}_startup_probe.txt" 2>&1; echo "exit=$?" >> "$GITHUB_WORKSPACE/evidence/${t}_startup_probe.txt" )
+            echo "== $t"; cat evidence/${t}_startup_probe.txt; cat "evidence/${t}_startup_probe/ui-idle.txt" 2>/dev/null
+          done
+      - name: BEFORE - base product code, R08 cases (expected to show the retention findings; not gated)
+        continue-on-error: true
+        run: |
+          set +e
+          U="/c/r08 base پوشه ü"; rm -rf "$U"
+          ./base/bt/ds_studio_ui.exe "$(cygpath -m "$U")/root" "$(cygpath -m "$PWD/base/kit")" "$(cygpath -m "$PWD/evidence/before")" > evidence/before_ds_studio_ui.txt 2>&1; echo "exit=$?" | tee -a evidence/before_ds_studio_ui.txt
+          grep -E "^(CASE R08|RES )|ds_studio_ui:" evidence/before_ds_studio_ui.txt
+      - name: AFTER - candidate, Studio functional suite incl. R08 cases (headless + REAL Win32 window)
+        id: t_after
+        continue-on-error: true
+        run: |
+          set +e
+          U="/c/r08 cand پوشه ü"; rm -rf "$U"
+          ./cand/bt/ds_studio_ui.exe "$(cygpath -m "$U")/root" "$(cygpath -m "$PWD/cand/kit")" "$(cygpath -m "$PWD/evidence/after")" > evidence/after_ds_studio_ui.txt 2>&1; rc=$?
+          echo "exit=$rc" | tee -a evidence/after_ds_studio_ui.txt
+          grep -E "^(CASE R08|RES )|FAIL|ds_studio_ui:" evidence/after_ds_studio_ui.txt
+          test $rc -eq 0 && grep -qE "^PASS ds_studio_ui: [0-9]+ passed, 0 failed" evidence/after_ds_studio_ui.txt && grep -qE "^CASE R08-W1\..* PASS" evidence/after_ds_studio_ui.txt && grep -qE "^CASE R08-09\..* PASS" evidence/after_ds_studio_ui.txt
+      - name: AFTER - candidate, DS-03/04/05 lifecycle through the real host (open / render / pick / edit / commit / cancel / close / unload)
+        id: t_life
+        continue-on-error: true
+        run: |
+          set +e
+          R="C:/r08 life"; rm -rf "/c/r08 life"
+          ./cand/bt/ds_lifecycle.exe engineering "$R/root" "$(cygpath -m "$PWD/cand/kit")" "$R/out" $LOCAL_VERSION $PACK_VERSION 0.8.1-shape-local.1 > evidence/after_ds_lifecycle.txt 2>&1; rc=$?
+          echo "exit=$rc" | tee -a evidence/after_ds_lifecycle.txt
+          grep -E "SUMMARY|FAIL" evidence/after_ds_lifecycle.txt
+          test $rc -eq 0 && grep -qE "SUMMARY ds_lifecycle pass=[0-9]+ fail=0" evidence/after_ds_lifecycle.txt
+      - name: Gate
+        if: always()
+        run: |
+          { echo "## before (base $BASE_SHA)"; grep -E "^(CASE R08|RES )|ds_studio_ui:" evidence/before_ds_studio_ui.txt;
+            echo "## after (candidate $(git -C cand rev-parse HEAD))"; grep -E "^(CASE R08|RES )|ds_studio_ui:" evidence/after_ds_studio_ui.txt;
+            echo "## startup idle probe"; cat evidence/base_startup_probe/ui-idle.txt evidence/cand_startup_probe/ui-idle.txt 2>/dev/null; } > evidence/r08_summary.txt
+          rm -rf base/kit cand/kit base/kit081 cand/kit081
+          (cd evidence && find . -type f -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS.txt)
+          echo "after=${{ steps.t_after.outcome }} lifecycle=${{ steps.t_life.outcome }}" | tee evidence/gate.txt
+          test "${{ steps.t_after.outcome }}" = success && test "${{ steps.t_life.outcome }}" = success
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: prv-r08-evidence-windows
+          path: evidence/
+          retention-days: 30
+
+  linux-sanitizers:
+    name: Linux x64 - ASan+UBSan, Studio suite incl. R08 cases + lifecycle (candidate)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: deps-cache
+          key: bb-deps-linux-${{ hashFiles('cmake/BBDepsLock.cmake') }}
+      - name: Toolchain
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends ninja-build >/dev/null
+          mkdir -p evidence
+          { echo "source_sha=$(git rev-parse HEAD) run=${{ github.run_id }}"; gcc --version | head -1; cmake --version | head -1; nproc; free -m | head -2; } | tee evidence/toolchain.txt
+      - name: Local Linux engine kit (engineering identity of this run only)
+        run: |
+          set -eo pipefail
+          cmake -S engines/director -B bd -G Ninja -DCMAKE_BUILD_TYPE=Release -DDIR_ENGINE_VERSION=$LOCAL_VERSION -DDIR_ADVERTISE_VIEW=ON > evidence/engine_configure.log 2>&1
+          cmake --build bd --target bb_director dir_describe -j4 > evidence/engine_build.log 2>&1
+          ./bd/dir_describe em.json
+          python3 - <<'PYEOF'
+          import json
+          a = json.load(open("em.json", encoding="utf-8")); b = json.loads(json.dumps(a)); b["version"] = "0.8.1-shape-local.1"
+          for p in b["provides"]:
+              if p["id"] == "director_view@1": p["table_min_size"] = 64; p["features"] = []
+          json.dump(b, open("em081.json", "w", encoding="utf-8"), indent=1)
+          PYEOF
+          python3 tools/director/package.py --engine-dll bd/bb_director.so --engine-entry bb_director.so --platform linux-x64 --engine-manifest em.json \
+            --packs engines/director/packs --version $LOCAL_VERSION --out kit --source-sha "$(git rev-parse HEAD)" --packs-source-sha $PACK_SOURCE_SHA --task PRV-R08-LOCAL | tee evidence/linux_kit.txt
+          python3 tools/director/package.py --engine-dll bd/bb_director.so --engine-entry bb_director.so --platform linux-x64 --engine-manifest em081.json \
+            --packs engines/director/packs --version 0.8.1-shape-local.1 --out kit081 --source-sha "$(git rev-parse HEAD)" --packs-source-sha $PACK_SOURCE_SHA --task PRV-R08-LOCAL | tee -a evidence/linux_kit.txt
+          cp kit081/bb.director-0.8.1-shape-local.1.* kit/
+      - name: Configure + build (Debug, asserts, fault injection, ASan+UBSan, Studio configuration)
+        run: |
+          set -eo pipefail
+          SAN="-fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer"
+          C="-G Ninja -DCMAKE_BUILD_TYPE=Debug -DBB_WERROR=OFF -DBB_FETCH_DEPS=ON -DBB_BUILD_TESTS=ON -DBB_ASSERTS=ON -DBB_FAULT_INJECTION=ON -DBB_DEPS_DIR=$PWD/deps-cache -DBB_SOURCE_SHA=$(git rev-parse HEAD)"
+          cmake -S . -B bs $C -DBB_ENG_DIRECTOR_STUDIO=ON -DCMAKE_PROJECT_INCLUDE=$PWD/engines/director/studio/tests/ds_inject.cmake \
+            -DCMAKE_C_FLAGS="$SAN" -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined" > evidence/configure_studio.log 2>&1 || { tail -40 evidence/configure_studio.log; exit 1; }
+          cmake --build bs --target ds_studio_ui ds_lifecycle -j4 > evidence/build_studio.log 2>&1 || { grep -E "error" evidence/build_studio.log | head -40; exit 1; }
+      - name: Studio suites under ASan+UBSan (ds_lifecycle engineering, ds_studio_ui incl. R08)
+        env:
+          ASAN_OPTIONS: detect_leaks=1:abort_on_error=1:strict_string_checks=1
+          UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
+        run: |
+          set +e; rc=0
+          ./bs/ds_lifecycle engineering /tmp/dsl/root "$PWD/kit" /tmp/dsl/out $LOCAL_VERSION $PACK_VERSION 0.8.1-shape-local.1 > evidence/san_ds_lifecycle.txt 2>&1 || rc=1
+          grep -E "SUMMARY|FAIL" evidence/san_ds_lifecycle.txt
+          grep -qE "SUMMARY ds_lifecycle pass=[0-9]+ fail=0" evidence/san_ds_lifecycle.txt || rc=1
+          ./bs/ds_studio_ui /tmp/dsu/root "$PWD/kit" "$PWD/evidence/san_studio" > evidence/san_ds_studio_ui.txt 2>&1 || rc=1
+          grep -E "^(CASE R08|RES )|FAIL|ds_studio_ui:" evidence/san_ds_studio_ui.txt
+          grep -qE "^PASS ds_studio_ui: [0-9]+ passed, 0 failed" evidence/san_ds_studio_ui.txt || rc=1
+          if grep -qE "ERROR: AddressSanitizer|ERROR: LeakSanitizer|runtime error:" evidence/san_ds_lifecycle.txt evidence/san_ds_studio_ui.txt; then echo "::error::sanitizer report"; rc=1; fi
+          exit $rc
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: prv-r08-evidence-linux-sanitizers
+          path: evidence/
+          retention-days: 30

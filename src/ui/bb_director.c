@@ -452,9 +452,11 @@ static int take_frame(void *ui, bbf_video_frame *f, int target) {
 /* the UI context the Studio draws into changed (first window, a window replacing the headless shell, a reopened window):
  * textures of another context are never used again (they are not destroyed here: their context may be gone already);
  * the session's frames are requested for the new context */
+static void retired_flush(int destroy);   /* PRV-R08 */
 static void attach_ui(void *ui) {
     if (!ui || ui == g_tex_ui) return;
     g.ctx_attaches++;
+    retired_flush(0);
     g.vp_tex = g.pv_tex = 0; memset(g.th_tex, 0, sizeof g.th_tex);
     g.vp_w = g.vp_h = g.pv_w = g.pv_h = 0; g.vp_seq = 0; g.vp_is_orbit = 0;
     g_tex_ui = ui;
@@ -883,6 +885,24 @@ static void engine_resolve(void) {
     if (g.state < BB_DS_NO_WORKSPACE || g.state == BB_DS_ENGINE_UNAVAILABLE) g.state = BB_DS_NO_SCENE;
 }
 
+/* PRV-R08: a texture the page may already have handed to this frame's viewport / preview canvas (painted when the frame
+ * ends) is retired, not destroyed: bb_ds_frame_end destroys it one shell frame later, in the context that created it.
+ * A context change forgets retired textures with the others (that context may be gone); shutdown destroys them. */
+static uint64_t g_retired[4];
+static int g_nretired, g_retired_age;
+static void retire_tex(uint64_t t) {
+    if (!t) return;
+    if (g_nretired == (int)(sizeof g_retired / sizeof g_retired[0])) {   /* full: the oldest were retired in an earlier frame */
+        int i; for (i = 0; i < g_nretired; i++) cui_image_destroy((cui_ctx *)g_tex_ui, (cui_texture)g_retired[i]);
+        g_nretired = 0;
+    }
+    g_retired[g_nretired++] = t; g_retired_age = 0;
+}
+static void retired_flush(int destroy) {
+    int i;
+    if (destroy && g_tex_ui) for (i = 0; i < g_nretired; i++) cui_image_destroy((cui_ctx *)g_tex_ui, (cui_texture)g_retired[i]);
+    g_nretired = 0; g_retired_age = 0;
+}
 static void drop_session_state(void) {
     free(g_pending); g_pending = NULL;
     g_need_vp = g_need_pv = 0;
@@ -895,6 +915,14 @@ static void drop_session_state(void) {
     mirror_clear();
     undo_clear(); TH_INVALIDATE(); g.pick_guard = 0; g_vp_gpu = 0; g_pick_ref_done = 0; g.scene_gen++; g.vp_gen = 0;
     {   int i; for (i = 0; i < BB_DS_MAX_SHOT; i++) { if (g.th_tex[i] && g_tex_ui) cui_image_destroy((cui_ctx *)g_tex_ui, (cui_texture)g.th_tex[i]); g.th_tex[i] = 0; } }   /* no thumbnails of another scene */
+    /* PRV-R08 (PRV-021): the viewport / preview textures and the viewport's RGBA staging copy belong to the session as
+     * much as the thumbnails do (up to DS_MAX_RENDER_W x DS_MAX_RENDER_H x 4 bytes each). They were kept after a close,
+     * after leaving the Studio and after a workspace switch until the process ended; they go with the session now. The
+     * next open renders and creates them again (take_frame). Textures of a context that is gone were already forgotten
+     * (bb_ds_forget_textures / attach_ui set them to 0 without touching that context). */
+    if (g_tex_ui) { retire_tex(g.vp_tex); retire_tex(g.pv_tex); }   /* destroyed after the frame that may still paint them */
+    g.vp_tex = g.pv_tex = 0;
+    free(g_vp_rgba); g_vp_rgba = NULL; g_vp_cap = 0;
     g.content_stage[0] = 0; g.save_demoted = 0; g.save_reason[0] = 0;
 }
 
@@ -1099,6 +1127,7 @@ int bb_ds_poll(void *ui, void *host, void *jobs) {
 int bb_ds_frame_end(void *host, void *jobs) {
     int shown;
     ds_init();
+    if (g_nretired && g_retired_age++ >= 1) retired_flush(1);   /* PRV-R08: retired in an earlier, already painted frame */
     shown = g_shown_frame; g_shown_frame = 0;
     if (!host) return 0;
     if (!shown && (g_sess || J.op != J_NONE)) {
@@ -1111,6 +1140,14 @@ int bb_ds_frame_end(void *host, void *jobs) {
         } else if (g_sess && !clean && !g_hidden_parked && g.backend_used == 2 && J.op == J_NONE) {
             q_park = 1; g_hidden_parked = 1; g.hidden_parks++;
         }
+        bb_ds_poll(NULL, host, jobs);
+    } else if (!shown && V && !g_sess && J.op == J_NONE && !q_open && !q_install && !q_close && !g_unload_when_idle && !g_resume_id[0]) {
+        /* PRV-R08 (PRV-021): the Studio is not shown and holds no session (left from its scene list, or after Back to
+         * scenes): the engine generation the page resolved - and the GPU runtime lease that generation keeps once a GPU
+         * frame was rendered - is unloaded through the same existing host path as a hidden clean session
+         * (bbf_host_unload_if_idle on the main thread, refused while anything uses the module). It is resolved (loaded)
+         * again only when the page is shown. Installed is not loaded: nothing stays mapped for a page nobody looks at. */
+        g_unload_when_idle = 1;
         bb_ds_poll(NULL, host, jobs);
     }
     return bb_ds_pending();
@@ -1468,6 +1505,7 @@ int bb_ds_wait_idle(void *ui, int timeout_ms) {
 const uint8_t *bb_ds_viewport_rgba(int *w, int *h) { if (w) *w = g.vp_w; if (h) *h = g.vp_h; return g_vp_rgba; }
 void bb_ds_forget_textures(void) {
     ds_init();
+    retired_flush(1);   /* called while the context still exists (shell destroy / run end), after the last frame */
     g.vp_tex = g.pv_tex = 0; memset(g.th_tex, 0, sizeof g.th_tex); g.vp_w = g.vp_h = g.pv_w = g.pv_h = 0; g.vp_seq = 0; g.vp_is_orbit = 0;
     g_tex_ui = NULL;
     TH_INVALIDATE();

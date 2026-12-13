@@ -44,6 +44,7 @@
 #define SLEEP_MS(n) Sleep(n)
 #else
 #include <unistd.h>
+#include <dirent.h>
 #define SLEEP_MS(n) usleep((n) * 1000)
 #endif
 
@@ -78,6 +79,66 @@ static int settle(int seconds) {
     }
     tk_frames(g_sh, 3);
     return 1;
+}
+
+/* ---- PRV-R08 (PRV-021): process resource probe. Process-specific CPU time (user + kernel), memory (Windows: private
+ * bytes + working set + OS handle / GDI / USER object counts; Linux: VmRSS / VmHWM / RssAnon) read at named phases. A
+ * measurement of THIS test process on THIS machine (hosted runner, no physical GPU): evidence of shape (growth, release,
+ * idle work), never a physical-device performance verdict. GPU memory has no portable per-process counter here. */
+#if defined(_WIN32)
+#ifndef PSAPI_VERSION
+#define PSAPI_VERSION 2
+#endif
+#include <psapi.h>
+#endif
+typedef struct r08_res { double cpu_ms; double mem_kb, ws_kb; long handles, gdi, user; } r08_res;
+static r08_res r08_sample(void) {
+    r08_res r; memset(&r, 0, sizeof r);
+#if defined(_WIN32)
+    {   FILETIME c, x, k, u; PROCESS_MEMORY_COUNTERS_EX m; DWORD hc = 0; HANDLE p = GetCurrentProcess();
+        if (GetProcessTimes(p, &c, &x, &k, &u))
+            r.cpu_ms = ((double)(((unsigned long long)k.dwHighDateTime << 32) | k.dwLowDateTime) + (double)(((unsigned long long)u.dwHighDateTime << 32) | u.dwLowDateTime)) / 10000.0;
+        memset(&m, 0, sizeof m); m.cb = sizeof m;
+        if (GetProcessMemoryInfo(p, (PROCESS_MEMORY_COUNTERS *)&m, sizeof m)) { r.mem_kb = (double)m.PrivateUsage / 1024.0; r.ws_kb = (double)m.WorkingSetSize / 1024.0; }
+        if (GetProcessHandleCount(p, &hc)) r.handles = (long)hc;
+        r.gdi = (long)GetGuiResources(p, 0); r.user = (long)GetGuiResources(p, 1); }
+#else
+    {   FILE *f = fopen("/proc/self/status", "r"); char ln[256];
+        while (f && fgets(ln, sizeof ln, f)) {
+            if (!strncmp(ln, "RssAnon:", 8)) r.mem_kb = atof(ln + 8);
+            else if (!strncmp(ln, "VmRSS:", 6)) r.ws_kb = atof(ln + 6);
+        }
+        if (f) fclose(f);
+        f = fopen("/proc/self/stat", "r");
+        if (f) { char b[1024]; size_t n = fread(b, 1, sizeof b - 1, f); char *q; unsigned long ut = 0, st = 0; b[n] = 0; fclose(f);
+                 q = strrchr(b, ')'); if (q && sscanf(q + 2, "%*c %*d %*d %*d %*d %*d %*u %*u %*u %*u %*u %lu %lu", &ut, &st) == 2) r.cpu_ms = (double)(ut + st) * 1000.0 / (double)sysconf(_SC_CLK_TCK); }
+        {   DIR *dd = opendir("/proc/self/fd"); struct dirent *de; if (dd) { while ((de = readdir(dd)) != NULL) if (de->d_name[0] != '.') r.handles++; closedir(dd); } }
+    }
+#endif
+    return r;
+}
+static r08_res g_r08_prev; static double g_r08_t;
+static void r08_log(const char *phase) {
+    r08_res r = r08_sample(); double now = bbf_now();
+    logf_("RES %-34s cpu_ms %9.1f (+%8.1f in %6.2f s) mem_kb %9.0f ws_kb %9.0f handles %5ld gdi %4ld user %4ld\n", phase, r.cpu_ms,
+          g_r08_t > 0 ? r.cpu_ms - g_r08_prev.cpu_ms : 0.0, g_r08_t > 0 ? now - g_r08_t : 0.0, r.mem_kb, r.ws_kb, r.handles, r.gdi, r.user);
+    g_r08_prev = r; g_r08_t = now;
+}
+/* idle window: frames the shell itself would ask for (a pending redraw or a timed wake under 1 s) and Studio renders */
+typedef struct r08_idle { int frames, wants, short_wakes; unsigned renders; double cpu_ms; } r08_idle;
+static r08_idle r08_idle_window(int frames) {
+    r08_idle w; const bb_ds *d = bb_ds_get(); unsigned r0 = d->renders; r08_res a = r08_sample(), b; int i;
+    memset(&w, 0, sizeof w);
+    for (i = 0; i < frames; i++) {
+        float wake = -1.0f;
+        bb_shell_frame(g_sh, 1.0 / 60);
+        if (bb_shell_wants_frame(g_sh, &wake)) w.wants++;
+        if (wake > 0.0f && wake < 1.0f) w.short_wakes++;
+        w.frames++;
+    }
+    b = r08_sample();
+    w.renders = d->renders - r0; w.cpu_ms = b.cpu_ms - a.cpu_ms;
+    return w;
 }
 static int click(const char *key) { return tk_click(g_sh, bb_t(g_sh, key)); }
 static void theme(int light, int fa) {
@@ -898,6 +959,79 @@ int main(int argc, char **argv) {
     }
 
 
+
+    /* ---- PRV-R08 (Issue #136 PRV-021): resource behaviour of the EXISTING Studio workflows, measured in this process.
+     * Static scene idle does no render and asks for no timed wake; orbit interaction renders (coalesced, one job at a
+     * time) and stops when the input stops; leaving the scene / the Studio returns the frame buffers, the engine module,
+     * its GPU runtime generation and every asset lease (the existing host unload-if-idle path); repeated entry / exit does
+     * not accumulate; save / reopen and the existing controls keep working after re-entry. */
+    {   r08_idle iw; vp_px v; unsigned r0; int k, ok, loaded; r08_res c1, cN; bbf_error e3;
+        r08_log("R08.before_studio_entry");
+        bb_router_navigate_id(&g_st.router, "DIR-03", NULL, 0, &e3); tk_frames(g_sh, 6); settle(60);
+        r08_log("R08.studio_entry_scene_list");
+        bb_ds_open_scene(first_scene); settle(120);
+        v = vp_headless();
+        r08_log("R08.scene_opened");
+        STEP("R08-01.scene_open_ready_with_real_pixels", d->state == BB_DS_READY && !strcmp(d->scene_id, first_scene) && v.ok, "state %d " VP_FMT, d->state, VP_ARGS(v));
+        iw = r08_idle_window(60);
+        r08_log("R08.static_scene_idle_60_frames");
+        STEP("R08-02.static_scene_idle_no_render_no_timed_wake", iw.renders == 0 && iw.short_wakes == 0 && !bb_ds_pending(),
+             "frames %d renders %u wants %d short_wakes %d pending %d cpu_ms %.1f", iw.frames, iw.renders, iw.wants, iw.short_wakes, bb_ds_pending(), iw.cpu_ms);
+        r0 = d->renders;
+        for (k = 0; k < 40; k++) { bb_ds_orbit(3.0f, 0.5f, 0); tk_frames(g_sh, 1); }
+        settle(60);
+        v = vp_headless();
+        r08_log("R08.active_orbit_40_steps");
+        STEP("R08-03.orbit_interaction_renders_coalesced_then_stops", d->renders > r0 && d->renders - r0 <= 41 && v.ok && d->frames_released == d->frames_received,
+             "renders %u (40 orbit steps) frames %u/%u " VP_FMT, d->renders - r0, d->frames_released, d->frames_received, VP_ARGS(v));
+        iw = r08_idle_window(60);
+        STEP("R08-04.idle_after_interaction_no_render", iw.renders == 0 && iw.short_wakes == 0, "renders %u short_wakes %d cpu_ms %.1f", iw.renders, iw.short_wakes, iw.cpu_ms);
+        /* explicit close (Back to scenes): the session's frame buffers go with it */
+        bb_ds_close(); settle(60);
+        {   int vw = 0, vh2 = 0; const uint8_t *px = bb_ds_viewport_rgba(&vw, &vh2);
+            r08_log("R08.scene_closed_scene_list_shown");
+            STEP("R08-05.close_releases_viewport_preview_textures_and_staging", d->vp_tex == 0 && d->pv_tex == 0 && px == NULL && bbf_pkg_lease_count(pm, "bb.assets.interior") == 0,
+                 "vp_tex %d pv_tex %d staging %s leases %d", d->vp_tex != 0, d->pv_tex != 0, px ? "held" : "released", bbf_pkg_lease_count(pm, "bb.assets.interior")); }
+        /* leave the Studio from its scene list: no session to close, the idle engine generation is still unloaded */
+        bb_router_navigate_id(&g_st.router, "HOME-01", NULL, 0, &e3); tk_frames(g_sh, 6); settle(30); tk_frames(g_sh, 4);
+        loaded = bbf_host_is_loaded(host, "bb.director");
+        r08_log("R08.left_studio_from_scene_list");
+        STEP("R08-06.leave_studio_without_session_unloads_engine", !loaded && bbf_pkg_lease_count(pm, NULL) == 0, "loaded %d leases %d unloads %u", loaded, bbf_pkg_lease_count(pm, NULL), d->hidden_unloads);
+        iw = r08_idle_window(60);
+        r08_log("R08.idle_outside_studio_60_frames");
+        STEP("R08-07.idle_outside_studio_no_director_work", iw.renders == 0 && !bb_ds_pending() && !bbf_host_is_loaded(host, "bb.director"), "renders %u pending %d loaded %d", iw.renders, bb_ds_pending(), bbf_host_is_loaded(host, "bb.director"));
+        /* re-entry: the engine resolves again on demand, the stored scene reopens, an edit saves and reopens */
+        bb_router_navigate_id(&g_st.router, "DIR-03", NULL, 0, &e3); tk_frames(g_sh, 6); settle(60);
+        bb_ds_open_scene(first_scene); settle(120);
+        {   long long rev0 = d->doc_rev; double p[3]; int i0 = 0;
+            bb_ds_select(i0);
+            p[0] = d->obj[i0].pos[0] + 0.25; p[1] = d->obj[i0].pos[1]; p[2] = d->obj[i0].pos[2];
+            ok = bb_ds_move(i0, p, d->obj[i0].rot) == BBF_OK; settle(60);
+            click("ds.save"); settle(60);
+            ok = ok && d->save_status == BBF_OK && !d->dirty && d->doc_rev == rev0 + 1;
+            bb_ds_close(); settle(60);
+            bb_ds_open_scene(first_scene); settle(120);
+            v = vp_headless();
+            STEP("R08-08.reentry_edit_save_reopen", ok && d->state == BB_DS_READY && d->doc_rev == rev0 + 1 && fabs(d->obj[i0].pos[0] - p[0]) < 1e-6 && v.ok,
+                 "edit+save %d rev %lld -> %lld pos %.3f/%.3f " VP_FMT, ok, rev0, d->doc_rev, d->obj[i0].pos[0], p[0], VP_ARGS(v)); }
+        /* repeated entry / exit with an open, stored, clean scene (hidden close + unload + resume) */
+        c1 = r08_sample(); ok = 1;
+        for (k = 0; k < 12 && ok; k++) {
+            bb_router_navigate_id(&g_st.router, "HOME-01", NULL, 0, &e3); tk_frames(g_sh, 6); settle(30); tk_frames(g_sh, 4);
+            ok = !bbf_host_is_loaded(host, "bb.director") && bbf_pkg_lease_count(pm, NULL) == 0;
+            if (k == 1) { c1 = r08_sample(); r08_log("R08.cycle_02_outside"); }
+            bb_router_navigate_id(&g_st.router, "DIR-03", NULL, 0, &e3); tk_frames(g_sh, 6); settle(120);
+            ok = ok && d->state == BB_DS_READY && !strcmp(d->scene_id, first_scene);
+        }
+        bb_router_navigate_id(&g_st.router, "HOME-01", NULL, 0, &e3); tk_frames(g_sh, 6); settle(30); tk_frames(g_sh, 4);
+        cN = r08_sample(); r08_log("R08.cycle_12_outside");
+        STEP("R08-09.repeated_entry_exit_releases_every_cycle", ok && !bbf_host_is_loaded(host, "bb.director") && bbf_pkg_lease_count(pm, NULL) == 0 && d->frames_released == d->frames_received,
+             "cycles %d ok %d frames %u/%u mem_kb cycle2 %.0f cycle12 %.0f (delta %+.0f) handles %ld -> %ld", k, ok, d->frames_released, d->frames_received, c1.mem_kb, cN.mem_kb, cN.mem_kb - c1.mem_kb, c1.handles, cN.handles);
+        bb_router_navigate_id(&g_st.router, "DIR-03", NULL, 0, &e3); tk_frames(g_sh, 6); settle(120);
+        if (d->state == BB_DS_READY) { bb_ds_close(); settle(60); }
+        r08_log("R08.end_of_block");
+    }
+
     /* ---- PH05-DS-I03 (BB-UX01 DIR-03 delta DM1-DM6): the product page. Names, no diagnostics, the asset library kept in
      * place as unavailable, the shot strip of 9:16 renders, 9:16 shot framing on real pixels, scene undo / redo of the
      * working copy, the rail + inspector column at 1280 x 720. */
@@ -1167,6 +1301,30 @@ int main(int argc, char **argv) {
         } else STEP("U086.second_window_reopen_real_scene_pixels", 0, "%s", e.message);
         bb_shell_selftest_observe(NULL, NULL, NULL);
         bb_shell_selftest_shots(NULL, 0);
+        /* PRV-R08 (PRV-021): the PRODUCTION loop of a REAL Win32 window on the Studio with a stored scene open - real event
+         * wait, no forced redraws (the shell's own BB_UI_IDLE_PROBE: idle 3 s, one pointer move then 3 s, an overlay 3 s).
+         * Static scene idle must not render; process CPU time / private bytes / handles / GDI / USER around it. */
+        {   char pdir[1200], pl[600] = "", pp[1300]; FILE *pf; int prc, idle_frames = -1; r08_res a0, a1; double t0;
+            bb_ds_open_scene(first_scene); bb_ds_wait_idle(NULL, 120000);
+            snprintf(pdir, sizeof pdir, "%s/idle-probe", EVID); bbf_mkdirs(pdir);
+            _putenv_s("BB_UI_SELFTEST", "0"); _putenv_s("BB_UI_IDLE_PROBE", "1"); _putenv_s("BB_UI_SELFTEST_DIR", pdir);
+            bb_router_navigate_id(&g_st.router, "DIR-03", NULL, 0, &e);
+            r08_log("R08W.before_real_window_probe"); a0 = r08_sample(); t0 = bbf_now();
+            wsh = bb_shell_create(&g_st, &e);
+            prc = wsh ? bb_shell_run(wsh, &e) : BBF_E_UNAVAILABLE;
+            a1 = r08_sample(); r08_log("R08W.after_real_window_probe");
+            snprintf(pp, sizeof pp, "%s/ui-idle.txt", pdir);
+            pf = fopen(pp, "rb"); if (pf) { if (!fgets(pl, sizeof pl, pf)) pl[0] = 0; fclose(pf); }
+            {   const char *q = strstr(pl, "idle "); if (q) idle_frames = atoi(q + 5); }
+            STEP("R08-W1.real_window_studio_static_scene_idle_no_frames", idle_frames >= 0 && idle_frames <= 3 && d->state == BB_DS_READY && d->frames_released == d->frames_received,
+                 "probe rc %s idle_frames %d state %d frames %u/%u cpu_ms %.1f in %.1f s private_kb %.0f -> %.0f handles %ld -> %ld gdi %ld -> %ld | %s",
+                 bbf_status_name(prc), idle_frames, d->state, d->frames_released, d->frames_received, a1.cpu_ms - a0.cpu_ms, bbf_now() - t0, a0.mem_kb, a1.mem_kb, a0.handles, a1.handles, a0.gdi, a1.gdi, pl);
+            if (wsh) bb_shell_destroy(wsh);
+            _putenv_s("BB_UI_IDLE_PROBE", "0");
+            {   r08_res b = r08_sample();
+                STEP("R08-W2.real_window_teardown_returns_session_resources", bbf_pkg_lease_count(pm, "bb.assets.interior") == 0 && d->frames_released == d->frames_received,
+                     "asset leases %d frames %u/%u private_kb %.0f gdi %ld user %ld", bbf_pkg_lease_count(pm, "bb.assets.interior"), d->frames_released, d->frames_received, b.mem_kb, b.gdi, b.user); }
+        }
         {   int al = bbf_pkg_lease_count(pm, "bb.assets.interior") + bbf_pkg_lease_count(pm, "bb.materials.core"), rl = bbf_pkg_lease_count(pm, "bb.director.gpu.r3d");
             STEP("U082.window_teardown_released_everything", al == 0 && rl <= 1 && d->frames_released == d->frames_received, "asset leases %d, GPU runtime lease %d (engine generation; released at unload U090), frames %u/%u", al, rl, d->frames_released, d->frames_received); }
     }

@@ -20,6 +20,8 @@ public static class W32 {
   [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowW(string cls, string title);
   [DllImport("user32.dll")] public static extern IntPtr SendMessageW(IntPtr h, uint m, IntPtr w, IntPtr l);
+  [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+  [DllImport("user32.dll")] public static extern void mouse_event(uint f, uint x, uint y, uint d, IntPtr e);
   [StructLayout(LayoutKind.Sequential)] public struct RECT { public int L, T, R, B; }
 }
 '@
@@ -131,7 +133,13 @@ function PathEdit {   # the field itself (its label is a Text element with the s
 function PathValue { $ed = PathEdit; $vp = $null; if ($ed -and $ed.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern, [ref]$vp)) { return $vp.Current.Value }; return '' }
 function TypePath([string]$path) {
     $ed = PathEdit
-    $ed.SetFocus(); [void][W32]::SetForegroundWindow($script:hwnd); Start-Sleep -Milliseconds 300
+    [void][W32]::SetForegroundWindow($script:hwnd); Start-Sleep -Milliseconds 200
+    try { $ed.SetFocus() } catch {   # pointer fallback: click the field's centre (as a user would)
+        $r = $ed.Current.BoundingRectangle
+        [void][W32]::SetCursorPos([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height / 2))
+        [W32]::mouse_event(2, 0, 0, 0, [IntPtr]::Zero); [W32]::mouse_event(4, 0, 0, 0, [IntPtr]::Zero)
+    }
+    Start-Sleep -Milliseconds 300
     [System.Windows.Forms.SendKeys]::SendWait('^a'); [System.Windows.Forms.SendKeys]::SendWait('{BACKSPACE}')
     $esc = ($path -replace '([+^%~(){}\[\]])', '{$1}')
     [System.Windows.Forms.SendKeys]::SendWait($esc); Start-Sleep -Milliseconds 400

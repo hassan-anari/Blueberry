@@ -74,11 +74,22 @@ function Gone([string]$name, [int]$Sec = 30) {
     do { if (-not (Find $name -Sec 0)) { return $true }; Start-Sleep -Milliseconds 250 } while ((Get-Date) -lt $until)
     return $false
 }
+function Actionable($e) {
+    $p = $null
+    if ($e.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern, [ref]$p)) { return $p }
+    if ($e.TryGetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern, [ref]$p)) { return $p }   # nav rows
+    return $null
+}
 function Press([string]$name, [int]$Sec = 30, [switch]$Prefix) {
-    $e = Find $name -Sec $Sec -Invokable -Prefix:$Prefix
-    if (-not $e) { throw "no invokable element named '$name'" }
+    $until = (Get-Date).AddSeconds($Sec); $e = $null; $pat = $null
+    do {
+        $e = Find $name -Sec 0 -Prefix:$Prefix
+        if ($e) { $pat = Actionable $e; if ($pat) { break } }
+        Start-Sleep -Milliseconds 250
+    } while ((Get-Date) -lt $until)
+    if (-not $pat) { throw "no invokable/selectable element named '$name'" }
     if (-not $e.Current.IsEnabled) { throw "'$name' is disabled" }
-    $e.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+    if ($pat -is [System.Windows.Automation.InvokePattern]) { $pat.Invoke() } else { $pat.Select() }
     Start-Sleep -Milliseconds 300
 }
 function Launch {
@@ -89,9 +100,11 @@ function Launch {
     $script:hwnd = $script:proc.MainWindowHandle
     [void][W32]::ShowWindow($script:hwnd, 3); [void][W32]::SetForegroundWindow($script:hwnd)
     $script:root = $AE::FromHandle($script:hwnd)
-    Press 'Settings' 60
-    Press 'Packages & resources' 30
-    if (-not (Find 'Package folder or manifest' -Sec 30)) { throw 'Packages screen did not open' }
+    Press 'Packages' 60   # sidebar entry of SET-02 Packages & resources
+    if (-not (Find 'Package folder or manifest' -Sec 20)) {
+        Press 'Settings' 30; Press 'Packages & resources' 30
+        if (-not (Find 'Package folder or manifest' -Sec 30)) { throw 'Packages screen did not open' }
+    }
 }
 function NameSet {
     $h = New-Object 'System.Collections.Generic.HashSet[string]'

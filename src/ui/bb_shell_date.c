@@ -135,8 +135,17 @@ int bb_date_field(bb_shell *sh, const char *id, const char *label, char *iso, si
                   int *bad, const char *error) {
     cui_ctx *ui = sh->ui;
     int cal = bb_date_field_calendar(sh), changed = 0, rc;
-    char before[16], hint[96], ph[48], pid[80], bid[80], lbl[200], nm[304];
+    /* CUI keeps the label / placeholder / hint pointers until the frame is painted (cui_end_frame): they live in a
+     * per-call ring that outlives the frame, never on this stack */
+    static struct { char ph[48], lbl[200]; } ring[256];
+    static unsigned ring_i;
+    char before[16], pid[80], bid[80], nm[304];
+    char *ph, *lbl;
+    const char *hint;
     cui_id fid;
+    ring_i = (ring_i + 1) & 255u;
+    ph = ring[ring_i].ph;
+    lbl = ring[ring_i].lbl;
     bbf_strlcpy(before, iso, sizeof before);
     cui_push_id(ui, id);
     fid = cui_make_id(ui, "date-text");
@@ -146,9 +155,9 @@ int bb_date_field(bb_shell *sh, const char *id, const char *label, char *iso, si
         bb_date_input_format(iso, cal, sh->st->locale, sh->st->digits, want, sizeof want);
         if (strcmp(want, text)) bbf_strlcpy(text, want, text_cap);
     }
-    snprintf(hint, sizeof hint, "%s", bb_t(sh, cal == BB_DIN_JALALI ? "date.hint.jalali" : "date.hint.gregorian"));
-    bb_date_input_format("2028-02-21", cal,   /* example: 1406/12/02 or 2028/02/21 */ sh->st->locale, sh->st->digits, ph, sizeof ph);
-    snprintf(lbl, sizeof lbl, "%s", label);
+    hint = bb_t(sh, cal == BB_DIN_JALALI ? "date.hint.jalali" : "date.hint.gregorian");
+    bb_date_input_format("2028-02-21", cal,   /* example: 1406/12/02 or 2028/02/21 */ sh->st->locale, sh->st->digits, ph, sizeof ring[0].ph);
+    snprintf(lbl, sizeof ring[0].lbl, "%s", label ? label : "");
     snprintf(pid, sizeof pid, "%s-picker", id);
     snprintf(bid, sizeof bid, "%s-pick", id);
     cui_row(ui, .gap = 4, .width = CUI_FILL, .align = CUI_ALIGN_START) {

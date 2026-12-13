@@ -394,3 +394,136 @@ int bb_content_media(const bb_content_service *s, bb_media_row **out, int *n, bb
     *n = k;
     return BBF_OK;
 }
+
+/* ---------------------------------------------------------------- PRV-R06 content operations */
+static int head_doc(const bb_content_service *s, const bbf_scope *sc, const char *id, long long base_rev, const char *base_sha,
+                    cJSON **out, bbf_error *err) {
+    char *j;
+    cJSON *o;
+    *out = NULL;
+    if (!bb_uuid_valid(id)) return bbf_err(err, BBF_E_ARG, "ui", "not a canonical content id");
+    if (base_rev < 1 || !base_sha || strlen(base_sha) != 64) return bbf_err(err, BBF_E_ARG, "ui", "no base revision");
+    if (!(j = bbf_entity_get_json((bbf_store *)s->store, sc, "content_item", id, err))) return err && err->code ? err->code : BBF_E_IO;
+    o = cJSON_Parse(j);
+    bbf_free(j);
+    if (!cJSON_IsObject(o)) { cJSON_Delete(o); return bbf_err(err, BBF_E_FORMAT, "ui", "content envelope"); }
+    if (cJSON_IsString(cJSON_GetObjectItemCaseSensitive(o, "deleted_at"))) {
+        cJSON_Delete(o);
+        return bbf_err(err, BBF_E_STATE, "ui", "tombstoned: the content item is deleted");
+    }
+    if (jll(o, "rev") != base_rev || strcmp(jstr(o, "sha256"), base_sha)) {
+        long long hr = jll(o, "rev");
+        cJSON_Delete(o);
+        return bbf_err(err, BBF_E_CONFLICT, "ui", "stale_revision: base rev %lld, head rev %lld", base_rev, hr);
+    }
+    *out = o;
+    return BBF_OK;
+}
+
+int bb_content_rename(const bb_content_service *s, const char *id, long long base_rev, const char *base_sha, const char *title,
+                      long long *new_rev, char new_sha[65], int *unchanged, bbf_error *err) {
+    bbf_scope sc;
+    bbf_rev_ref out;
+    cJSON *o = NULL, *d, *t;
+    char *txt, op[37];
+    int rc;
+    if (new_rev) *new_rev = 0;
+    if (new_sha) new_sha[0] = 0;
+    if (unchanged) *unchanged = 0;
+    if ((rc = scope(s, &sc, err))) return rc;
+    switch (bb_text_check(title ? title : "", 1, BB_TITLE_MAX_CP, 0, NULL)) {
+    case BB_TEXT_OK: break;
+    case BB_TEXT_INVALID: return bbf_err(err, BBF_E_FORMAT, "ui", "title is not valid UTF-8 text");
+    default: return bbf_err(err, BBF_E_ARG, "ui", "title must be 1..500 characters");
+    }
+    if ((rc = head_doc(s, &sc, id, base_rev, base_sha, &o, err))) return rc;
+    d = cJSON_GetObjectItemCaseSensitive(o, "data");
+    if (!cJSON_IsObject(d)) { cJSON_Delete(o); return bbf_err(err, BBF_E_FORMAT, "ui", "content data"); }
+    t = cJSON_GetObjectItemCaseSensitive(d, "title");
+    if (cJSON_IsString(t) && !strcmp(t->valuestring, title)) {   /* a no-op is not a revision */
+        if (new_rev) *new_rev = base_rev;
+        if (new_sha) cpy(new_sha, 65, base_sha);
+        if (unchanged) *unchanged = 1;
+        cJSON_Delete(o);
+        return BBF_OK;
+    }
+    if (t) cJSON_ReplaceItemInObjectCaseSensitive(d, "title", cJSON_CreateString(title));
+    else cJSON_AddStringToObject(d, "title", title);
+    txt = cJSON_PrintUnformatted(d);
+    cJSON_Delete(o);
+    if (!txt) return bbf_err(err, BBF_E_INTERNAL, "ui", "content serialisation");
+    ref(&out, 0, "");
+    rc = bbf_entity_update((bbf_store *)s->store, &sc, "content_item", id, (int64_t)base_rev, base_sha, txt, &out, op, err);
+    cJSON_free(txt);
+    if (rc == BBF_OK) ref_out(&out, new_rev, new_sha);
+    return rc;
+}
+
+/* live entities of kind whose data.content_id is id */
+static int count_children(const bb_content_service *s, const bbf_scope *sc, const char *kind, const char *id, int *n, bbf_error *err) {
+    char *j;
+    cJSON *a, *e;
+    *n = 0;
+    if (!(j = bbf_entity_list_json((bbf_store *)s->store, sc, kind, 0, err))) return err && err->code ? err->code : BBF_E_IO;
+    a = cJSON_Parse(j);
+    bbf_free(j);
+    if (!cJSON_IsArray(a)) { cJSON_Delete(a); return bbf_err(err, BBF_E_FORMAT, "ui", "%s list", kind); }
+    cJSON_ArrayForEach(e, a) {
+        const cJSON *d = cJSON_GetObjectItemCaseSensitive(e, "data");
+        if (!strcmp(jstr(d, "content_id"), id)) (*n)++;
+    }
+    cJSON_Delete(a);
+    return BBF_OK;
+}
+/* live plans with a PlanItem for id (PlanData.items[].content_id) */
+static int count_plans(const bb_content_service *s, const bbf_scope *sc, const char *id, int *n, bbf_error *err) {
+    char *j;
+    cJSON *a, *e, *it;
+    *n = 0;
+    if (!(j = bbf_entity_list_json((bbf_store *)s->store, sc, "plan", 0, err))) return err && err->code ? err->code : BBF_E_IO;
+    a = cJSON_Parse(j);
+    bbf_free(j);
+    if (!cJSON_IsArray(a)) { cJSON_Delete(a); return bbf_err(err, BBF_E_FORMAT, "ui", "plan list"); }
+    cJSON_ArrayForEach(e, a) {
+        const cJSON *items = cJSON_GetObjectItemCaseSensitive(cJSON_GetObjectItemCaseSensitive(e, "data"), "items");
+        int hit = 0;
+        cJSON_ArrayForEach(it, items) if (!strcmp(jstr(it, "content_id"), id)) hit = 1;
+        *n += hit;
+    }
+    cJSON_Delete(a);
+    return BBF_OK;
+}
+
+int bb_content_dependents(const bb_content_service *s, const char *id, bb_content_deps *d, bbf_error *err) {
+    bbf_scope sc;
+    int rc;
+    memset(d, 0, sizeof *d);
+    if ((rc = scope(s, &sc, err))) return d->rc = rc;
+    if (!bb_uuid_valid(id)) return d->rc = bbf_err(err, BBF_E_ARG, "ui", "not a canonical content id");
+    if ((rc = count_children(s, &sc, "brief", id, &d->briefs, err)) ||
+        (rc = count_children(s, &sc, "document", id, &d->documents, err)) ||
+        (rc = count_children(s, &sc, "asset", id, &d->assets, err)) ||
+        (rc = count_children(s, &sc, "calendar_entry", id, &d->calendar, err)) ||
+        (rc = count_plans(s, &sc, id, &d->plans, err)))
+        return d->rc = rc;
+    return d->rc = BBF_OK;
+}
+int bb_content_deps_blocking(const bb_content_deps *d) {
+    return d->rc != BBF_OK ? 1 : d->documents + d->assets + d->calendar + d->plans;
+}
+
+int bb_content_delete(const bb_content_service *s, const char *id, long long base_rev, const char *base_sha, bbf_error *err) {
+    bbf_scope sc;
+    bb_content_deps d;
+    cJSON *o = NULL;
+    char op[37];
+    int rc;
+    if ((rc = scope(s, &sc, err))) return rc;
+    if ((rc = head_doc(s, &sc, id, base_rev, base_sha, &o, err))) return rc;
+    cJSON_Delete(o);
+    if ((rc = bb_content_dependents(s, id, &d, err))) return rc;
+    if (bb_content_deps_blocking(&d))
+        return bbf_err(err, BBF_E_STATE, "ui", "has_dependents: %d documents, %d assets, %d calendar entries, %d plans",
+                       d.documents, d.assets, d.calendar, d.plans);
+    return bbf_entity_delete((bbf_store *)s->store, &sc, "content_item", id, (int64_t)base_rev, base_sha, op, err);
+}

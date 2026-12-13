@@ -107,6 +107,10 @@ typedef struct bb_hist_row {
     long long rev;
     char sha256[65], op[16], origin[16], created_at[32], changed[160];
     int on_head, deleted, purged;
+    /* PRV-R06 (PRV-013): the parent this revision was written on (0 / "" for a create) and, filled by the detail page
+     * from the exact revisions, the stage before and after a stage change ("" when not read or unchanged) */
+    long long parent_rev;
+    char parent_sha[65], stage_from[24], stage_to[24];
 } bb_hist_row;
 /* the NEWEST cap entries of the history, oldest of them first (the head is the last); rows (>= 0) or < 0.
  * *total (may be NULL) receives the number of entries in the history. */

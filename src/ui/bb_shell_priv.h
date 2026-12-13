@@ -300,6 +300,16 @@ int bb_content_restore_rev(bb_shell *sh, long long rev, int confirm);   /* resto
 int bb_content_undo_now(bb_shell *sh);
 int bb_content_undo_available(void);
 void bb_content_board_attention(int on);
+/* PRV-R06 (Issue #136) tests: title edit, delete confirmation, board wrap */
+int bb_content_title_editing(void);
+void bb_content_title_set(const char *t);
+int bb_content_title_save(bb_shell *sh);
+int bb_content_title_confirm(bb_shell *sh);
+void bb_content_title_cancel(void);
+int bb_content_delete_confirm(bb_shell *sh);
+int bb_content_board_wrapped(void);
+unsigned bb_content_renames(void);
+unsigned bb_content_deletes(void);
 const char *bb_content_board_message(void);     /* the board's last create message as shown */
 /* D-1 / D-5: page header of PLAN-01 (subtitle: counts + sync) and PLAN-04 (breadcrumb title); 1 = title/sub set */
 int bb_content_header(bb_shell *sh, int screen, char *title, size_t tcap, char *sub, size_t scap);

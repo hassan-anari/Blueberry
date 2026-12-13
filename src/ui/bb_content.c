@@ -257,6 +257,8 @@ int bb_hist_rows_total(const char *json, bb_hist_row *out, int cap, int *total) 
         h->on_head = cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(e, "on_head"));
         h->deleted = cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(e, "deleted"));
         h->purged = cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(e, "payload_purged"));
+        h->parent_rev = jll(e, "parent_rev");
+        cpy(h->parent_sha, sizeof h->parent_sha, jstr(e, "parent_sha256"));
         if (cJSON_IsArray(ch))
             cJSON_ArrayForEach(c, ch) {
                 if (!cJSON_IsString(c)) continue;

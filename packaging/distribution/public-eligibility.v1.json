@@ -1,0 +1,18 @@
+{
+ "schema": "blueberry.public_eligibility.v1",
+ "task": "PRV-R03",
+ "authority": "Owner decision issue #136 comment 7674350545 (public distribution of ELIGIBLE reviewed project packages; third-party rights not inferred from owner consent)",
+ "note": "Only identities listed with status 'eligible' may be published by .github/workflows/prv-r03-public-packages.yml. 'hold' needs the named owner/legal decision first. Model weights are never published (R09: lawful upstream + local preparation).",
+ "packages": [
+  {"id": "runtime.ffmpeg-min", "version": "8.1.4-bb.4", "essential": true, "license": "LGPL-2.1-or-later (FFmpeg n8.1.4 b591b1fc, --disable-gpl/nonfree default; libdav1d BSD-2, libass ISC, harfbuzz MIT, freetype FTL, fribidi LGPL-2.1, zlib, libvpl MIT, AMF MIT, nv-codec-headers MIT)",
+   "status": "hold", "conditions": ["LGPL corresponding source published beside the binary (upstream source archives of FFmpeg + LGPL deps at the deps.lock pins, plus engines/media/ffmpeg/build_ffmpeg.sh); the publisher attaches them automatically", "OWNER DECISION D-R03-1: acknowledge codec patent posture of the enabled software decoders h264, hevc, aac/aac_latm (and hwaccel paths) for public binary distribution, or approve a reduced decoder set"]},
+  {"id": "module.media", "version": "1.1.1", "essential": true, "license": "first-party (LicenseRef-Blueberry-pending) + GCC runtime exception notices", "status": "eligible", "conditions": []},
+  {"id": "font.base", "version": "1.0.0", "essential": false, "license": "OFL-1.1 (Inter, Vazirmatn, Noto Emoji; licence texts inside the package)", "status": "eligible", "conditions": []},
+  {"id": "bb.tpl.core", "version": "1.0.0", "essential": false, "license": "first-party templates (community.sticker-tilt is a first-party catalogue entry)", "status": "eligible", "conditions": []},
+  {"id": "bb.subtitle", "version": "1.1.0", "essential": false, "license": "first-party + statically linked FriBidi (LGPL-2.1), freetype, harfbuzz, libass, cJSON, zlib", "status": "hold", "conditions": ["OWNER/LEGAL DECISION D-R03-2: LGPL-2.1 section 6 for the statically linked FriBidi - the complete source at the producing revision is public (SOURCES.txt) and relinking is possible from source; confirm this satisfies the relink requirement or reissue with FriBidi as a separate DLL"]},
+  {"id": "module.asr", "version": "1.1.0", "essential": false, "license": "GPL-3.0-or-later (static MSVC CRT)", "status": "hold", "conditions": ["OWNER/LEGAL DECISION D-R03-3: GPL-3.0 corresponding source (public repository at 3ed2ee57 + whisper.cpp pins) and the MSVC CRT system-library position (Core boundary decision G11/L-01)"]},
+  {"id": "bb.director", "version": "0.8.2", "essential": false, "license": "MIT (first-party) + notices inside the package", "status": "eligible", "conditions": []},
+  {"id": "bb.materials.core", "version": "1.0.1", "essential": false, "license": "CC0-1.0 (reproducible from 0f17e0b3)", "status": "eligible", "conditions": []},
+  {"id": "bb.assets.interior", "version": "1.0.1", "essential": false, "license": "CC0-1.0 (reproducible from 0f17e0b3)", "status": "eligible", "conditions": []}
+ ]
+}

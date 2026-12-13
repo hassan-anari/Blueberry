@@ -26,6 +26,9 @@
 #include "bb_director.h"
 #endif
 #include "bbf/bbf_net.h"
+#ifdef BB_HAVE_PROVISION
+#include "bb_shell_provision.h"   /* PRV-R03 acquisition card (owner R03); this screen stays R02's */
+#endif
 #include <cJSON.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -177,6 +180,9 @@ int bb_ops_quiesce(int timeout_ms) {
         o->out = NULL;
         memset(&o->p, 0, sizeof o->p);   /* idle: the view starts again on the new handles */
     }
+#ifdef BB_HAVE_PROVISION
+    {   int left = (int)((until - bbf_now()) * 1000.0); if (bb_prov_ui_quiesce(left > 0 ? left : 0) != BBF_OK) busy = 1; }
+#endif
 #ifdef BB_ENG_SUBTITLE_STUDIO
     {   /* PH06-SS-I01: no Studio engine job runs while handles are replaced */
         int left = (int)((until - bbf_now()) * 1000.0);
@@ -194,6 +200,9 @@ int bb_ops_quiesce(int timeout_ms) {
     g_pins.dirty = 1;
     return busy ? BBF_E_BUSY : BBF_OK;
 }
+
+/* PRV-R03: re-read the installed rows after an acquisition job changed the registry (agreed hook for R02) */
+void bb_ops_refresh_list(void) { if (!g_ops[OP_LIST].job) memset(&g_ops[OP_LIST].p, 0, sizeof g_ops[OP_LIST].p); }
 
 int bb_op_state(int kind) { return kind >= 0 && kind < OP_COUNT ? g_ops[kind].p.state : -1; }
 
@@ -487,6 +496,9 @@ void bb_view_packages(bb_shell *sh) {
     if (svc->quarantined)
         cui_alert(ui, bb_t(sh, "pkg.quarantined"), .description = bb_t(sh, "pkg.quarantined_body"), .tone = CUI_TONE_WARNING,
                   .icon = CUI_ICON_TRIANGLE_ALERT);
+#ifdef BB_HAVE_PROVISION
+    bb_prov_card(sh);   /* PRV-R03: essential media + optional acquisition (one shared provisioning service) */
+#endif
     bb_panel_begin(sh, bb_t(sh, "pkg.installed"), "package");
     pkg_rows(sh, svc);
     bb_panel_end(sh);

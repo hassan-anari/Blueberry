@@ -155,9 +155,9 @@ static int has_token(const char *list, const char *tok) {
 }
 
 /* the folder (out) holding <id>-<ver>.manifest.json among the supported layouts: flat, <layout>, engineering/<layout>,
- * <id>, packages/<id>, packages. Deterministic, no recursion, no link following beyond the OS's own path resolution. */
+ * <id>, packages/<id>, packages, <id>-<version> (download staging). Deterministic, no recursion, no link following beyond the OS's own path resolution. */
 static int locate(const char *src, const bb_prov_item *it, char *out, size_t cap) {
-    char cand[6][PMAX], name[300], p[PMAX];
+    char cand[7][PMAX], name[300], p[PMAX], idv[300];
     int k;
     snprintf(name, sizeof name, "%s-%s.manifest.json", it->id, it->version);
     snprintf(cand[0], PMAX, "%s", src);
@@ -165,7 +165,9 @@ static int locate(const char *src, const bb_prov_item *it, char *out, size_t cap
     { char e[PMAX]; pj(e, sizeof e, src, "engineering"); pj(cand[2], PMAX, e, it->layout ? it->layout : ""); }
     pj(cand[3], PMAX, src, it->id);
     { char e[PMAX]; pj(e, sizeof e, src, "packages"); pj(cand[4], PMAX, e, it->id); snprintf(cand[5], PMAX, "%s", e); }
-    for (k = 0; k < 6; k++) {
+    snprintf(idv, sizeof idv, "%s-%s", it->id, it->version);
+    pj(cand[6], PMAX, src, idv);   /* the download staging layout (bb_prov_fetch) */
+    for (k = 0; k < 7; k++) {
         if (!cand[k][0]) continue;
         pj(p, sizeof p, cand[k], name);
         if (is_file(p)) { snprintf(out, cap, "%s", cand[k]); return 1; }
@@ -560,7 +562,12 @@ int bb_prov_trust_keys(bbf_pkgmgr *pm, char *err, size_t cap) {
 
 static int url_of(const char *base, const char *ref, char *out, size_t cap) {
     if (!ref || !*ref) return BBF_E_FORMAT;
-    if (!strncmp(ref, "https://", 8)) { if (strlen(ref) >= cap) return BBF_E_ARG; snprintf(out, cap, "%s", ref); return BBF_OK; }
+    /* absolute: https, or the loopback fixture origin A's URL policy already confines to 127.0.0.1 */
+    if (!strncmp(ref, "https://", 8) || !strncmp(ref, "http://127.0.0.1:", 17) || !strncmp(ref, "http://127.0.0.1/", 17)) {
+        if (strlen(ref) >= cap) return BBF_E_ARG;
+        snprintf(out, cap, "%s", ref);
+        return BBF_OK;
+    }
     if (strstr(ref, "://") || ref[0] == '/' || ref[0] == '\\' || strstr(ref, "..") || strchr(ref, '\\') || strchr(ref, '?') || strchr(ref, '#'))
         return BBF_E_UNSAFE;
     if (!base || strncmp(base, "https://", 8)) return BBF_E_UNSAFE;

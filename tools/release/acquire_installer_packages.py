@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""PH09-REL-INT02: owner-side acquisition of the optional engineering packages for an INSTALLED unified engineering
+"""DEVELOPER TOOLING (PRV-R03): the product installs packages itself (Settings > Packages, or blueberry --provision);
+this script is only the engineering route. Bootstrap: tools/release/requirements-engineering.txt (eng_preflight.py).
+
+PH09-REL-INT02: owner-side acquisition of the optional engineering packages for an INSTALLED unified engineering
 build (per-user installer, test trust). Not part of any bundle; the installer stays lightweight and core-only.
 
   GH_TOKEN=$(gh auth token) python tools/release/acquire_installer_packages.py --dest <folder>
@@ -23,6 +26,8 @@ Media and ASR are imported in Packages from <dest>\\engineering\\media\\packages
 import argparse, json, os, subprocess, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import eng_preflight  # noqa: E402  (PRV-003: pinned dependencies, one friendly message instead of a traceback)
 ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
 ACQ = os.path.join(ROOT, "packaging", "distribution", "recovery", "acquire_integrated_engineering.py")
 DOMAIN = b"blueberry.package-manifest.v1\n"
@@ -80,6 +85,7 @@ def main():
     ap.add_argument("--dest", required=True, help="a folder of your choice outside the installation and the user data root")
     ap.add_argument("--install-prefix", default="", help="the installation folder (default: the per-user default)")
     a = ap.parse_args()
+    eng_preflight.require(need=("yaml",), want=("cryptography",), tool="acquire_installer_packages.py")
     dest = os.path.abspath(a.dest)
     fences = per_user_roots() + ([a.install_prefix] if a.install_prefix else [])
     for f in fences:

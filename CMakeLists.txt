@@ -141,6 +141,14 @@ endif()
 # HTTPS index) through the existing package manager; blueberry --provision ... and the Packages "Essential media" card.
 if(TARGET bb_dep_cjson)
   add_subdirectory(src/provision)
+  if(BB_UI_NATIVE)   # the Packages card (src/ui/bb_shell_provision.c) is drawn by R02's SET-02 screen
+    target_sources(bb_ui PRIVATE ${CMAKE_SOURCE_DIR}/src/ui/bb_shell_provision.c)
+    target_compile_definitions(bb_ui PRIVATE BB_HAVE_PROVISION=1)
+    target_link_libraries(bb_ui PUBLIC bb_provision)
+    if(WIN32)
+      target_link_libraries(bb_ui PRIVATE shell32 ole32)
+    endif()
+  endif()
 endif()
 
 add_executable(blueberry src/app/main.c)
@@ -190,6 +198,9 @@ if(BB_BUILD_TESTS)
   add_subdirectory(tests/storage)           # C
   add_subdirectory(tests/packages)          # D
   add_subdirectory(tests/release)           # PH09-REL-I01 (test-trust tool; not a CTest case)
+  if(TARGET bb_provision AND TARGET bb_packages_testtrust)
+    add_subdirectory(tests/provision)       # PRV-R03 provisioning service (fixture packages, test trust)
+  endif()
   if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/tests/acceptance/CMakeLists.txt)
     add_subdirectory(tests/acceptance)      # E (added by E on phase02/qa)
   endif()

@@ -127,9 +127,10 @@ jobs:
           python - "$F" <<'PY'
           import sys
           p = sys.argv[1]; s = open(p, encoding="utf-8").read()
-          anchor = "  FriBidiLevel base_level, max_level = 0;\n"
+          marker = '__attribute__((used)) const char bb_relink_marker[] = "BB-RELINK-MARKER-FRIBIDI-MODIFIED";\n'
+          anchor = "FRIBIDI_ENTRY FriBidiLevel\nfribidi_get_par_embedding_levels_ex ("
           assert anchor in s
-          s = s.replace(anchor, anchor + '  { static const char bb_relink_marker[] = "BB-RELINK-MARKER-FRIBIDI-MODIFIED"; volatile const char *bb_m = bb_relink_marker; (void)bb_m; }\n', 1)
+          s = s.replace(anchor, marker + anchor, 1)
           open(p, "w", encoding="utf-8").write(s)
           PY
           bash $K/relink.sh /d/rl-b > ev/relink-modified.log 2>&1 || { tail -60 ev/relink-modified.log; exit 1; }
@@ -140,8 +141,13 @@ jobs:
             if grep "DLL Name" /tmp/p.txt | grep -v -i -E "DLL Name: (KERNEL32|api-ms-win-crt-[a-z0-9-]+|ucrtbase|ADVAPI32|bcrypt)\.dll"; then echo "::error::$d imports"; exit 1; fi
             sha256sum $d/build/bb_subtitle.dll | tee -a ev/relinked.sha256
           done
-          grep -c "BB-RELINK-MARKER-FRIBIDI-MODIFIED" /d/rl-b/build/bb_subtitle.dll > /dev/null && echo "modified FriBidi is inside the relinked module" | tee ev/marker.txt
-          ! grep -q "BB-RELINK-MARKER-FRIBIDI-MODIFIED" /d/rl-a/build/bb_subtitle.dll
+          python - <<'PY' | tee ev/marker.txt
+          m = b"BB-RELINK-MARKER-FRIBIDI-MODIFIED"
+          a = open("D:/rl-a/build/bb_subtitle.dll", "rb").read(); b = open("D:/rl-b/build/bb_subtitle.dll", "rb").read()
+          assert m not in a, "marker in the unmodified relink"
+          assert m in b, "marker missing from the modified relink"
+          print("modified FriBidi is inside the relinked module; unmodified relink has no marker")
+          PY
           cp /d/rl-a/textdeps/share/blueberry/SOURCES.txt ev/textdeps-sources.txt
       - name: The relinked modules load and expose the module entry (LoadLibrary + GetProcAddress)
         shell: pwsh

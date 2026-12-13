@@ -519,7 +519,6 @@ static void plan_row(bb_shell *sh, const bb_pkgi_item *it, int idx, int pos, int
         }
         cui_text(ui, sz, .size = 12.5f, .color = bb_c(sh, BB_ROLE_TEXT_MUTED), .tabular = true);
         cui_badge(ui, badge, .tone = tone);
-        bb_a11y(sh, 0, CUI_A11Y_TEXT, nm, bb_pkgi_status_name(st), 0u);
     }
     cui_pop_id(ui);
 }
@@ -588,7 +587,6 @@ static void import_panel(bb_shell *sh, const bb_pkg_service *svc) {
             char st[200];
             snprintf(st, sizeof st, "%.80s %.64s (%d / %d)", bb_t(sh, "pkgi.importing"), imp->b, imp->cur + 1, g_plan.norder);
             cui_progress(ui, (float)imp->frac, .label = st, .show_value = true, .width = CUI_FILL);
-            bb_a11y(sh, 0, CUI_A11Y_TEXT, bb_t(sh, "pkgi.importing"), st, 0u);
             if (cui_button(ui, bb_t(sh, "common.cancel"), .variant = CUI_BUTTON_GHOST)) op_cancel(imp);
         } else {
             int can_import = g_plan.nready > 0 && svc->import_dir && !svc->quarantined && !lifecycle_busy();

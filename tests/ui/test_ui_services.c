@@ -192,7 +192,7 @@ int main(void) {
     CHECK(tk_find(sh, nm, NULL) < 0);
     CHECK_EQ_INT(g_release_calls, 0);                         /* nothing released without the user */
     snprintf(nm, sizeof nm, "%s: bb.pack.old 0.1.0", bb_t(sh, "pins.release"));
-    CHECK(tk_click(sh, nm));
+    CHECK(tk_click_scrolled(sh, nm, 1000.0f));   /* PRV-INT01: below the fold in the integrated SET-02 composition */
     CHECK_EQ_INT(g_release_calls, 1);
     CHECK(!strcmp(g_release_id, "p1"));
     snprintf(path, sizeof path, "%s/SET-02_en-dark_1600x1000_fixture.png", BB_UI_EVIDENCE);

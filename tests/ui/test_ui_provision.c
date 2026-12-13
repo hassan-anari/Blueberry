@@ -5,9 +5,9 @@
  *   P01 Overview offers essential media at first use (nothing installed, nothing started by itself)
  *   P02 "Install essential media" from the Overview runs the public download job: the public index has no such fixture
  *       identity (or no network in this run) -> a truthful error, nothing installed, the offer stays
- *   P03 "Install from a folder" opens Packages with the folder field
- *   P04 folder typed + "Install essential media" -> job -> registry has the exact identity, card says Ready
- *   P05 "Install everything in the folder" -> dependency closure installed (fx.tpl requires fx.font)
+ *   P03 "Install from a folder" opens Packages at R02's native import section (PRV-INT01: the one local folder path)
+ *   P04 folder chosen there + Check + Import -> pinned identities through THIS service -> exact identity, card says Ready
+ *   P05 the dependency closure is installed in order (fx.tpl requires fx.font)
  *   P06 "Verify" -> deep verification of every installed file
  *   P07 the Overview no longer offers essential media
  *   P08 a tampered folder is refused with the reason shown; nothing changes
@@ -81,6 +81,24 @@ static void dump(const char *tag) {   /* evidence on failure: the visible texts 
     for (i = 0; t && i < t->count; i++) if (t->nodes[i].name && t->nodes[i].rect.w > 0 && (strstr(t->nodes[i].name, "refused") || strstr(t->nodes[i].name, "/") || strstr(t->nodes[i].name, "BBF_") || strstr(t->nodes[i].name, "not")))
         printf("  [%s] %s | %s\n", tag, t->nodes[i].name, t->nodes[i].value ? t->nodes[i].value : "");
 }
+
+enum { K_IMPORT = 4, K_SCAN = 5 };   /* R02 central operations (bb_shell_packages.c OP_IMPORT / OP_SCAN) */
+static void wait_op(int kind, int max_ms) {
+    double t0 = bbf_now();
+    tk_frames(g_sh, 2);
+    while (bb_op_state(kind) == BB_PEND_PENDING && (bbf_now() - t0) * 1000.0 < max_ms) { bbf_sleep_ms(20); tk_frames(g_sh, 1); }
+    tk_frames(g_sh, 4);
+}
+/* R02's native import on SET-02: the folder, Check (plan), Import (one job; pinned ids through bb_prov) */
+static void native_import(const char *dir) {
+    bb_pkg_import_set_path(dir);
+    tk_frames(g_sh, 2);
+    tk_click_scrolled(g_sh, bb_t(g_sh, "pkgi.check"), 1000.0f);
+    wait_op(K_SCAN, 30000);
+    tk_click_scrolled(g_sh, bb_t(g_sh, "pkgi.import"), 1000.0f);
+    wait_op(K_IMPORT, 60000);
+    tk_frames(g_sh, 10);
+}
 static void go(const char *id) { bbf_error e; memset(&e, 0, sizeof e); bb_router_navigate_id(&g_sh->st->router, id, NULL, 0, &e); tk_frames(g_sh, 6); }
 static void snap(const char *name) {
 #ifdef BB_UI_EVIDENCE
@@ -89,26 +107,6 @@ static void snap(const char *name) {
     (void)name;
 #endif
 }
-/* the edit control (role EDIT) named label: a label text run with the same words comes first in the tree */
-static int find_edit(const char *label, cui_rect *r) {
-    const cui_a11y_tree *t = cui_a11y_tree_get(tk_ui(g_sh)); int i;
-    for (i = 0; t && i < t->count; i++)
-        if (t->nodes[i].role == CUI_A11Y_EDIT && t->nodes[i].name && !strcmp(t->nodes[i].name, label) && t->nodes[i].rect.w > 0) { *r = t->nodes[i].rect; return i; }
-    return -1;
-}
-static void type_into(const char *label, const char *text) {
-    cui_rect r = { 0, 0, 0, 0 };
-    int i = find_edit(label, &r);
-    if (i < 0) { fprintf(stderr, "field not found: %s\n", label); return; }
-    tk_click_at(g_sh, r.x + r.w / 2, r.y + r.h / 2);
-    cui_input_text(tk_ui(g_sh), text);
-    tk_frames(g_sh, 3);
-    tk_key(g_sh, CUI_KEY_TAB, 0);   /* leave the field the way a user does before pressing a button */
-    {   const cui_a11y_tree *t = cui_a11y_tree_get(tk_ui(g_sh));
-        i = find_edit(label, &r);
-        printf("  field %s = \"%s\"\n", label, i >= 0 && t->nodes[i].value ? t->nodes[i].value : "?"); }
-}
-
 int main(int argc, char **argv) {
     char root[900], src[1000], bad[1000], pk[1000], tp[1000];
     bbf_error e; bbf_paths p; bbf_store_config sc; bbf_pkg_config pc; bbf_jobs_config jc; bbf_trust_gate gate; bbf_host_config hc;
@@ -155,40 +153,33 @@ int main(int argc, char **argv) {
     snap("P02_home_public_unavailable");
     rep("P02.public_download_truthful_failure", !active(pm, "fx.font") && (has_prefix("Essential media is not available for download yet") || has("Installation did not finish")) &&
         has("Set up essential media"), "fixture identity is not in the public index (or no network here): reported, nothing installed");
+    /* PRV-INT01 (Issue #136 B): ONE native local import path. The card's and the offer's "Install from a folder" open
+     * SET-02 at R02's "Add packages from a folder"; the accepted pinned identities found there are imported by THIS
+     * service (bb_pkg_service.import_pinned = bb_prov_plan + bb_prov_run: exact pins, signer, rollback). P03-P05/P08 now
+     * drive that one path; the checks on pins, refusal, closure and the card's state are unchanged. */
     tk_click(g_sh, "Install from a folder");
-    tk_frames(g_sh, 8);
-    rep("P03.folder_route_opens_packages", has("Folder with Blueberry packages") && has("Essential media (video and audio)"), "SET-02 with the folder field");
+    tk_frames(g_sh, 30);
+    rep("P03.folder_route_opens_native_import", has(bb_t(g_sh, "pkgi.path")) && has("Essential media (video and audio)") && !has("Folder with Blueberry packages"),
+        "SET-02 at the native import section; no second folder form");
     {   /* P08: a tampered copy is refused before anything is written, with the reason shown */
         char zp[1200];
         snprintf(bad, sizeof bad, "%s/tampered", root);
         build(bad);                                   /* pins = these bytes ... */
         snprintf(zp, sizeof zp, "%s/fx.font-1.0.0.zip", bad);
         fx_write_str(zp, "tampered bytes");           /* ... then the archive changes after pinning */
-        type_into("Folder with Blueberry packages", bad);
-        tk_click(g_sh, "Install essential media");
-        wait_job(60000);
+        native_import(bad);
         snap("P08_tampered_refused");
-        rep("P08.tampered_refused_with_reason", has("Installation did not finish") && has_sub("substitute refused") && !active(pm, "fx.font"), "refusal with its reason shown; nothing installed");
+        if (active(pm, "fx.font")) dump("P08");
+        rep("P08.tampered_refused_with_reason", !active(pm, "fx.font") && !active(pm, "fx.tpl") && bb_op_state(K_IMPORT) != BB_PEND_DONE
+            && (has_sub("substitute refused") || has_prefix(bb_t(g_sh, "pkgi.failed"))), "refusal with its reason shown; nothing installed (state %d)", bb_op_state(K_IMPORT));
         build(src);                                   /* back to the good folder's pins */
-        {   /* clear the field the way a user does: caret to the end, Backspace over the text */
-            cui_rect r = { 0, 0, 0, 0 }; size_t k, n = strlen(bad) + 4;
-            find_edit("Folder with Blueberry packages", &r);
-            tk_click_at(g_sh, r.x + r.w / 2, r.y + r.h / 2);
-            tk_key(g_sh, CUI_KEY_END, 0);
-            for (k = 0; k < n; k++) { cui_input_key(tk_ui(g_sh), CUI_KEY_BACKSPACE, true, 0); cui_input_key(tk_ui(g_sh), CUI_KEY_BACKSPACE, false, 0); bb_shell_frame(g_sh, 1.0 / 60); }
-            tk_frames(g_sh, 2);
-        }
     }
-    type_into("Folder with Blueberry packages", src);
-    tk_click(g_sh, "Install essential media");
-    wait_job(60000);
+    native_import(src);
     snap("P04_packages_ready");
     if (!active(pm, "fx.font")) dump("P04");
-    rep("P04.local_folder_install", active(pm, "fx.font") && !active(pm, "fx.tpl") && has("Installed and verified") && !strcmp(value_of("Essential media (video and audio)"), "ready"),
-        "fx.font active %d, tpl %d, message %d, state \"%s\"", active(pm, "fx.font"), active(pm, "fx.tpl"), has("Installed and verified"), value_of("Essential media (video and audio)"));
-    tk_click(g_sh, "Install everything in the folder");
-    wait_job(60000);
-    rep("P05.dependency_closure_install", active(pm, "fx.font") && active(pm, "fx.tpl"), "fx.tpl (requires fx.font) installed");
+    rep("P04.local_folder_install", active(pm, "fx.font") && bb_op_state(K_IMPORT) == BB_PEND_DONE && !strcmp(value_of("Essential media (video and audio)"), "ready"),
+        "fx.font active %d, import state %d, card state \"%s\"", active(pm, "fx.font"), bb_op_state(K_IMPORT), value_of("Essential media (video and audio)"));
+    rep("P05.dependency_closure_install", active(pm, "fx.font") && active(pm, "fx.tpl"), "fx.tpl (requires fx.font) installed in dependency order");
     tk_click(g_sh, "Verify");
     wait_job(60000);
     rep("P06.deep_verify", has("All essential files verified"), "every installed file re-checked");

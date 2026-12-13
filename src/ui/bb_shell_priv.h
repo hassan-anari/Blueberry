@@ -202,6 +202,16 @@ const char *bb_home_t_recent_id(int i);         /* exact content id of "Continue
 const char *bb_home_t_scope(void);              /* brand id the model belongs to */
 void bb_view_packages(bb_shell *sh);
 void bb_ops_refresh_list(void);          /* PRV-R03 hook: installed rows re-read */        /* SET-02 */
+#ifdef BB_HAVE_PREP
+/* PRV-R09 Models section of SET-02 (src/ui/bb_shell_models.c), PRV-INT01 composition hooks */
+void bb_models_panel(bb_shell *sh);
+int bb_models_quiesce(int timeout_ms);              /* cancel + join a preparation, close the handle (BBF_E_BUSY: still running) */
+void bb_models_request_focus(void);                 /* next SET-02 visit scrolls the Models section into view */
+void bb_models_content_after(bb_shell *sh);         /* shell, after the "content" scroll is closed */
+#endif
+/* PRV-INT01: the next SET-02 visit scrolls R02's "Add packages from a folder" section into view (R03 card / first use) */
+void bb_pkg_request_import_focus(void);
+void bb_pkg_content_after(bb_shell *sh);
 void bb_view_updates(bb_shell *sh);         /* SET-05 */
 void bb_ov05_open(bb_shell *sh, const char *package_id);
 void bb_ov05(bb_shell *sh);                 /* OV-05 dialog (overlay pass) */

@@ -25,9 +25,39 @@ target_include_directories(test_prep_bin PRIVATE ${CMAKE_SOURCE_DIR}/tests/contr
 if(WIN32)
   target_link_libraries(test_prep_bin PRIVATE ws2_32)
 endif()
-find_package(Python3 COMPONENTS Interpreter)
-if(Python3_Interpreter_FOUND)
-  add_test(NAME test_prep_fixture COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run_prep_tests.py
+# PRV-INT01 (Issue #136 F, generic phase03-build run 49157480227): the fixture "issued" ASR identity is minted by the
+# fixture interpreter, and gen_prep_recipes.py refuses (exact digest, unchanged) any interpreter whose deflate does not
+# reproduce the pinned zlib-1.x bytes. FindPython on Windows consults the registry FIRST and so picked the runner's hosted
+# CPython 3.15.x (zlib-ng) over the locked MSYS2 UCRT64 interpreter whenever no Python3_EXECUTABLE was passed (only the
+# dedicated R09 workflow passed it). The fixture interpreter is now chosen deterministically, in this order:
+#   1. BB_PREP_FIXTURE_PYTHON (explicit override);
+#   2. on Windows, the interpreter of the locked toolchain prefix beside the C compiler (<prefix>/bin/python.exe: the
+#      SHA-256-locked MSYS2 UCRT64 python + zlib of tools/ci/msys2-ucrt64.lock, the path proven by run 49157475254);
+#   3. Python3_EXECUTABLE as found WITHOUT the Windows registry (PATH/location order only).
+# Nothing is excluded or relaxed: an interpreter that cannot reproduce the pinned identity still fails the test.
+set(BB_PREP_FIXTURE_PYTHON "" CACHE FILEPATH "Interpreter that mints the prep fixture identities (empty: deterministic choice)")
+set(_bb_prep_py "${BB_PREP_FIXTURE_PYTHON}")
+if(NOT _bb_prep_py AND WIN32)
+  get_filename_component(_bb_cc_dir "${CMAKE_C_COMPILER}" DIRECTORY)
+  foreach(_c python.exe python3.exe)
+    if(NOT _bb_prep_py AND EXISTS "${_bb_cc_dir}/${_c}")
+      set(_bb_prep_py "${_bb_cc_dir}/${_c}")
+    endif()
+  endforeach()
+endif()
+if(NOT _bb_prep_py)
+  set(Python3_FIND_REGISTRY NEVER)
+  set(Python3_FIND_STRATEGY LOCATION)
+  find_package(Python3 COMPONENTS Interpreter)
+  if(Python3_Interpreter_FOUND)
+    set(_bb_prep_py "${Python3_EXECUTABLE}")
+  endif()
+endif()
+if(_bb_prep_py)
+  execute_process(COMMAND "${_bb_prep_py}" -c "import sys, zlib; print(sys.version.split()[0], zlib.ZLIB_VERSION, getattr(zlib, 'ZLIB_RUNTIME_VERSION', '?'), 'zlib-ng=' + getattr(zlib, 'ZLIBNG_VERSION', 'no'))"
+                  OUTPUT_VARIABLE _bb_prep_py_id OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+  message(STATUS "PRV-R09 prep fixture interpreter: ${_bb_prep_py} (${_bb_prep_py_id})")
+  add_test(NAME test_prep_fixture COMMAND "${_bb_prep_py}" ${CMAKE_CURRENT_SOURCE_DIR}/run_prep_tests.py
            $<TARGET_FILE:test_prep_bin> ${CMAKE_CURRENT_BINARY_DIR}/fixture-world)
   set_tests_properties(test_prep_fixture PROPERTIES LABELS "prep" TIMEOUT 300)
 endif()

@@ -32,6 +32,7 @@
 typedef struct mv {
     char ws[37], brand[37]; uint64_t gen; int recovered, recover_n;
     bb_ma_dep dep[BB_MA_DEP_COUNT]; int deps_bad, deps_import_bad; double deps_at;   /* PRV-R04: import needs runtime + media only */
+    uint64_t deps_rev;   /* PRV-INT01: registry revision the dependency rows were read at (R02 bb_pkg_registry_revision) */
     bb_ma_model model[BB_MA_MAX_MODELS]; int nmodels;
     bb_ma_asset asset[BB_MA_MAX_ASSETS]; int nassets;
     bb_ma_job job[BB_MA_MAX_JOBS]; int njobs;
@@ -148,7 +149,9 @@ static void refresh(bb_shell *sh, const bb_ma_rt *rt, int force) {
     bbf_error e;
     char *l;
     memset(&e, 0, sizeof e);
+    if (bb_pkg_registry_revision() != g.deps_rev) force = 1;   /* PRV-INT01: a package mutation ended this session */
     if (force || now - g.deps_at > 5.0) {
+        g.deps_rev = bb_pkg_registry_revision();
         bb_ma_engineering_trust(rt->pm);
         g.deps_bad = bb_ma_deps_check(rt->pm, 0, g.dep);
         g.deps_import_bad = bb_ma_deps_bad_for(g.dep, BB_MA_NEED_IMPORT);
@@ -1041,11 +1044,22 @@ static void tx_dialog(bb_shell *sh, const bb_ma_rt *rt) {
                 cui_spacer(ui);
                 if (i == rec) cui_badge(ui, bb_t(sh, "ma.tx.recommended"), .size = CUI_SIZE_SM, .tone = CUI_TONE_ACCENT);
                 if (m->state == BB_MA_DEP_OK) cui_badge(ui, bb_t(sh, bb_ma_dep_state_key(m->state)), .size = CUI_SIZE_SM, .tone = CUI_TONE_SUCCESS);
+#ifdef BB_HAVE_PREP
+                /* PRV-INT01 (Issue #136 D): an issued ASR model is prepared on this device (R09); the picker opens the one
+                 * preparation workflow (Packages, Models prepared on this device) and never starts a preparation itself */
+                else if (cui_button(ui, bb_t(sh, "ma.tx.prepare"), .variant = CUI_BUTTON_SECONDARY, .size = CUI_SIZE_SM, .tooltip = bb_t(sh, "ma.tx.prepare_why"))) {
+                    bbf_error e;
+                    g.tx_open = false;
+                    bb_models_request_focus();
+                    bb_router_navigate_id(&sh->st->router, "SET-02", NULL, 0, &e);
+                }
+#else
                 else if (cui_button(ui, bb_t(sh, "ma.tx.install"), .variant = CUI_BUTTON_SECONDARY, .size = CUI_SIZE_SM, .tooltip = bb_t(sh, "ma.tx.install_why"))) {
                     bbf_error e;
                     g.tx_open = false;
                     bb_router_navigate_id(&sh->st->router, "SET-02", NULL, 0, &e);   /* OV-05 path: the exact version, user-confirmed */
                 }
+#endif
             }
             if (m->state == BB_MA_DEP_OK) { fmt_mb(sh, m->disk_bytes, sz, sizeof sz); snprintf(line, sizeof line, "%s %s \xc2\xb7 %s \xc2\xb7 %s %s", m->pin.package_id, m->pin.version, bb_t(sh, "ma.tx.local"), bb_t(sh, "ma.tx.on_disk"), sz); }
             else if (m->download_bytes >= 0) { fmt_mb(sh, m->download_bytes, sz, sizeof sz); snprintf(line, sizeof line, "%s %s \xc2\xb7 %s %s", m->pin.package_id, m->pin.version, bb_t(sh, "ma.tx.download"), sz); }
@@ -1568,7 +1582,9 @@ static void deps_only(bb_shell *sh, int force) {   /* the dependency half of ref
     double now = bbf_now();
     bbf_error e;
     char *l;
+    if (bb_pkg_registry_revision() != g.deps_rev) force = 1;   /* PRV-INT01: R04 caps follow actual registry changes */
     if (!force && g.deps_at > 0 && now - g.deps_at <= 5.0) return;
+    g.deps_rev = bb_pkg_registry_revision();
     rt_get(sh, &rt);
     memset(&e, 0, sizeof e);
     g.deps_bad = bb_ma_deps_check(rt.pm, 0, g.dep);   /* registry read only (trust is set up by the Media runtime's own poll) */

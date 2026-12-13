@@ -3060,5 +3060,13 @@
  "prep.stage.verify": "Verifying",
  "prep.stage.install": "Installing",
  "prep.stage.cleanup": "Cleaning up",
- "prep.stage.done": "Done"
+ "prep.stage.done": "Done",
+ "ma.tx.prepare": "Prepare",
+ "ma.tx.prepare_why": "Opens Packages at Models prepared on this device, where this exact model is prepared after you confirm.",
+ "sem.prepare_model": "Prepare the model on this device",
+ "sem.prepare_model_note": "The FP32 model is not redistributed. Packages, Models prepared on this device, prepares the exact accepted model after you confirm; the engine and runtime are then installed here from your folder.",
+ "prep.dep_get": "Get %s",
+ "prep.dep_get_why": "Downloads this exact accepted package through Get packages when it is published; otherwise says it is not available.",
+ "prep.dep_folder": "Add from a folder",
+ "prep.dep_folder_why": "Opens Add packages from a folder, where the verified files you already have are imported."
 }

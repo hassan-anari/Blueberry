@@ -45,6 +45,20 @@ static inline int tk_click_ex(bb_shell *sh, const char *name, int prefix) {
     return 1;
 }
 static inline int tk_click(bb_shell *sh, const char *name) { return tk_click_ex(sh, name, 0); }
+/* PRV-INT01: the integrated SET-02 composition is taller than the fixed test windows; scroll the page (wheel over the
+ * content, as a user would) until the named control lies inside a window of height `h`, then click it */
+static inline int tk_click_scrolled(bb_shell *sh, const char *name, float h) {
+    cui_rect r = { 0, 0, 0, 0 };
+    int i;
+    for (i = 0; i < 80; i++) {
+        if (tk_find_ex(sh, name, 0, 0, &r) < 0) break;
+        if (r.y >= 0 && r.y + r.h <= h) return tk_click(sh, name);
+        cui_input_mouse_move(tk_ui(sh), 800.0f, h * 0.5f);
+        cui_input_scroll(tk_ui(sh), 0, r.y + r.h > h ? -3.0f : 3.0f);   /* +dy scrolls up */
+        tk_frames(sh, 4);
+    }
+    return tk_click(sh, name);
+}
 static inline void tk_key(bb_shell *sh, int k, int mods) {
     cui_input_key(tk_ui(sh), (cui_key)k, true, mods);
     tk_frames(sh, 1);

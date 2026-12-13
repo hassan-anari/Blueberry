@@ -43,7 +43,7 @@ static struct {
     bbf_job *j; prov_job *a;
     int last_rc, last_kind; char last_msg[700], last_sel[200];
     char folder[1024];
-    bool show_folder, open_opt;
+    bool open_opt;
     double next_poll; int ready; int damaged;
 } P;
 
@@ -146,22 +146,6 @@ int bb_prov_ui_essentials_state(void) {
     return ps && ps->pm ? bb_prov_essentials_ready((bbf_pkgmgr *)ps->pm) : 0;
 }
 
-#if defined(BB_UI_WIN32) && defined(_WIN32)
-static int pick_folder(char *out, size_t cap) {
-    BROWSEINFOW bi; wchar_t path[MAX_PATH]; PIDLIST_ABSOLUTE id; int ok = 0;
-    HRESULT hr = CoInitializeEx(NULL, COINIT_APARTMENTTHREADED);
-    memset(&bi, 0, sizeof bi);
-    bi.ulFlags = BIF_RETURNONLYFSDIRS | BIF_NEWDIALOGSTYLE;
-    bi.lpszTitle = L"Blueberry packages folder";
-    id = SHBrowseForFolderW(&bi);
-    if (id) {
-        if (SHGetPathFromIDListW(id, path) && WideCharToMultiByte(CP_UTF8, 0, path, -1, out, (int)cap, NULL, NULL) > 0) ok = 1;
-        CoTaskMemFree(id);
-    }
-    if (SUCCEEDED(hr)) CoUninitialize();
-    return ok;
-}
-#endif
 
 static void group_row(bb_shell *sh, const char *gid, const char *title_key, const char *body_key, int all_ready, int busy) {
     char sel[64], line[300], b1[32], b2[32];
@@ -233,8 +217,10 @@ void bb_prov_card(bb_shell *sh) {
                 start(sh, PJ_DOWNLOAD, "essential", NULL);
             bb_a11y(sh, 0, CUI_A11Y_BUTTON, bb_t(sh, "prov.download_essential"), "", busy ? CUI_A11Y_DISABLED : 0u);
         }
+        /* PRV-INT01: one native local import path. The folder is chosen in R02's "Add packages from a folder" section on
+         * this screen; the accepted pinned identities it finds run through this same verified service (import_pinned) */
         if (cui_button(sh->ui, bb_t(sh, "prov.from_folder"), .variant = CUI_BUTTON_OUTLINE, .icon = CUI_ICON_FOLDER, .disabled = busy))
-            P.show_folder = !P.show_folder;
+            bb_pkg_request_import_focus();
         bb_a11y(sh, 0, CUI_A11Y_BUTTON, bb_t(sh, "prov.from_folder"), "", busy ? CUI_A11Y_DISABLED : 0u);
         if (P.ready && cui_button(sh->ui, bb_t(sh, "prov.verify"), .variant = CUI_BUTTON_GHOST, .icon = CUI_ICON_REFRESH_CW, .disabled = busy))
             start(sh, PJ_VERIFY, "essential", NULL);
@@ -242,20 +228,6 @@ void bb_prov_card(bb_shell *sh) {
             if (cui_button(sh->ui, bb_t(sh, "common.cancel"), .variant = CUI_BUTTON_GHOST)) bbf_job_cancel(P.j);
             bb_a11y(sh, 0, CUI_A11Y_BUTTON, bb_t(sh, "common.cancel"), "", 0);
         }
-    }
-    if (P.show_folder && !busy) {
-        cui_input(sh->ui, "prov-folder", P.folder, sizeof P.folder, .label = bb_t(sh, "prov.folder"), .placeholder = "D:\\blueberry-packages", .width = CUI_FILL);
-        bb_a11y(sh, 0, CUI_A11Y_EDIT, bb_t(sh, "prov.folder"), P.folder, 0);
-        cui_row(sh->ui, .gap = 8, .wrap = true) {
-#if defined(BB_UI_WIN32) && defined(_WIN32)
-            if (cui_button(sh->ui, bb_t(sh, "prov.browse"), .variant = CUI_BUTTON_OUTLINE, .size = CUI_SIZE_SM)) pick_folder(P.folder, sizeof P.folder);
-#endif
-            if (cui_button(sh->ui, bb_t(sh, "prov.install_essential"), .size = CUI_SIZE_SM, .disabled = !P.folder[0]))
-                start(sh, PJ_LOCAL, "essential", P.folder);
-            if (cui_button(sh->ui, bb_t(sh, "prov.install_all"), .variant = CUI_BUTTON_OUTLINE, .size = CUI_SIZE_SM, .disabled = !P.folder[0]))
-                start(sh, PJ_LOCAL, "all", P.folder);
-        }
-        small(sh, bb_t(sh, "prov.folder_note"));
     }
     if (busy) {
         char pct[48];
@@ -270,8 +242,8 @@ void bb_prov_card(bb_shell *sh) {
                         P.last_rc == BBF_E_NETWORK || P.last_rc == BBF_E_OFFLINE || P.last_rc == BBF_E_INTERRUPTED ? "prov.err.network" :
                         P.last_rc == BBF_E_FORBIDDEN ? "prov.err.trust" : "prov.err.failed";
         cui_alert(sh->ui, bb_t(sh, k), .description = P.last_msg[0] ? P.last_msg : bbf_status_name(P.last_rc), .tone = CUI_TONE_DANGER, .icon = CUI_ICON_CIRCLE_ALERT);
-        if (P.last_kind != PJ_VERIFY && cui_button(sh->ui, bb_t(sh, "path.retry"), .variant = CUI_BUTTON_OUTLINE, .size = CUI_SIZE_SM, .icon = CUI_ICON_REFRESH_CW))
-            start(sh, P.last_kind, P.last_sel, P.last_kind == PJ_LOCAL ? P.folder : NULL);
+        if (P.last_kind == PJ_DOWNLOAD && cui_button(sh->ui, bb_t(sh, "path.retry"), .variant = CUI_BUTTON_OUTLINE, .size = CUI_SIZE_SM, .icon = CUI_ICON_REFRESH_CW))
+            start(sh, P.last_kind, P.last_sel, NULL);
     } else if (P.last_kind && P.last_rc == BBF_OK) {
         bb_status_line(sh, "circle-check", BB_ROLE_SUCCESS, bb_t(sh, P.last_kind == PJ_VERIFY ? (P.damaged ? "prov.verify_damaged" : "prov.verify_ok") : "prov.installed_ok"));
     }
@@ -287,8 +259,9 @@ void bb_prov_card(bb_shell *sh) {
 }
 
 /* PRV-R03-D01 first use: the Overview offers essential media once, until it is installed or the user chooses Later.
- * The same job and the same messages as the Packages card; "Install from a folder" opens that card with the folder
- * field shown (packages the owner already acquired). Never starts anything by itself. */
+ * The same job and the same messages as the Packages card; "Install from a folder" opens Packages at R02's native import
+ * section (PRV-INT01: the one local folder path; accepted pinned identities run through this service). Never starts
+ * anything by itself. */
 static bool g_later;
 void bb_prov_first_use(bb_shell *sh) {
     const bb_pkg_service *ps = bb_services_pkg();
@@ -326,7 +299,7 @@ void bb_prov_first_use(bb_shell *sh) {
                 start(sh, PJ_DOWNLOAD, "essential", NULL);
             if (!busy && cui_button(sh->ui, bb_t(sh, "prov.from_folder"), .variant = CUI_BUTTON_OUTLINE, .icon = CUI_ICON_FOLDER)) {
                 bbf_error e;
-                P.show_folder = true;
+                bb_pkg_request_import_focus();   /* PRV-INT01: R02's native import section (pinned ids -> this service) */
                 memset(&e, 0, sizeof e);
                 bb_router_navigate_id(&sh->st->router, "SET-02", NULL, 0, &e);
             }

@@ -22,7 +22,7 @@ permissions:
 
 env:
   PYTHONIOENCODING: utf-8
-  REL_N: "0.2.0"
+  REL_N: "0.3.0"
   MEDIA_SUMS: "589837560a54d20443ad09f4d2d4350a8ed37907cafd35949ea2bb628e0ccd18 packages/module.media/module.media-1.1.1.manifest.json;62d72ce3e2ceb62ad12048a89d562c81decb7136abe471d3d71b1070b613d603 packages/module.media/module.media-1.1.1.manifest.json.sig;3da78ea4d0b25781c249e17da4a8cb03fd9a2bca0fe835fb807753dfff3c5ff4 packages/module.media/module.media-1.1.1.zip;9d9eb3eef6bc64d22f837c86892b0b533f24563734ba0908f5badf251eac816f packages/runtime.ffmpeg-min/runtime.ffmpeg-min-8.1.4-bb.4.manifest.json;522bc7ed0d7c77d9ee03214bc9a155cd5d3274ddfd86ab715aa0ab8576799839 packages/runtime.ffmpeg-min/runtime.ffmpeg-min-8.1.4-bb.4.manifest.json.sig;6921126d7b7661fc7f3e318ce9a6fd3ff2e453e59c6bd03303cd5e8316893b50 packages/runtime.ffmpeg-min/runtime.ffmpeg-min-8.1.4-bb.4.zip"
   ASR_SUMS: "6459b72e6aa3d62d704e4f63a85821885382115bc96b131fd6f9931559a7020e module.asr/module.asr-1.1.0.manifest.json;92e9cc244e16c39988c702596887aa421ef9de55cdeb76581e185c5a988f6c7d module.asr/module.asr-1.1.0.manifest.json.sig;a06bbf07dedc8f18f552d22edfd145a6b94d4f546e88efbee9d236129f5e21af module.asr/module.asr-1.1.0.zip"
 

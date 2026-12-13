@@ -17,6 +17,10 @@
 #include "bbf/bbf_net.h"
 #include "bbf/bbf_platform.h"
 #include "bb_prep.h"
+#ifdef BB_HAVE_PROVISION
+#include "bb_shell_provision.h"
+#include "bb_provision.h"
+#endif
 #include <cJSON.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -179,11 +183,89 @@ static void poll_job(bb_shell *sh) {
     M.job = NULL;
     free(M.ja);
     M.ja = NULL;
-    /* INTEGRATION (final integrator, R02 PRV-008): the preparation attempt has ended (installed, failed or cancelled) and
-     * may have mutated the registry through bbf_pkg_import: call bb_pkg_notify_changed("model-preparation") here. Not
-     * called on this branch: the function exists only on R02's branch (PR #138, src/ui/bb_services.h). */
+    /* PRV-INT01 (R02 PRV-008 + R09 D02 sec. 2): the preparation attempt has ended (installed, refused, failed, cancelled or
+     * partially completed) and may have mutated the registry through bbf_pkg_import: one notification per ended attempt */
+    bb_pkg_notify_changed("model-preparation");
     refresh_list(1);
 }
+
+/* PRV-INT01: package-manager quiescence for model preparation. The preparation handle is opened on the live context's
+ * package manager, so before the composition root replaces handles (workspace switch, recovery, update) or the shell is
+ * destroyed, a running preparation is cancelled and joined (bounded), its ended attempt is notified like any other
+ * (bb_pkg_notify_changed), and the handle is closed; it is reopened lazily on the next draw of the Models section.
+ * BBF_E_BUSY when the job did not end within timeout_ms (the caller refuses to replace handles, nothing is changed). */
+int bb_models_quiesce(int timeout_ms) {
+    if (M.job) {
+        bbf_job_cancel(M.job);
+        if (!bbf_job_done(M.job)) bbf_job_wait(M.job, timeout_ms > 0 ? timeout_ms : 0);
+        if (!bbf_job_done(M.job)) return BBF_E_BUSY;
+        bbf_job_release(M.job);
+        M.job = NULL;
+        if (M.ja && M.ja->grant) bbf_net_grant_release(M.ja->grant);
+        free(M.ja);
+        M.ja = NULL;
+        bb_pkg_notify_changed("model-preparation");   /* the cancelled attempt may have imported part of its closure */
+    }
+    if (M.prep) { bbf_prep_close(M.prep); M.prep = NULL; }
+    M.pm = NULL;
+    bbf_free(M.list);
+    M.list = NULL;
+    M.confirm_open = false;
+    return BBF_OK;
+}
+
+/* PRV-INT01 (Issue #136 D): the ASR model picker and Subtitle's Optional card open Packages & resources at this section.
+ * The request is consumed by bb_models_content_after once the section has been laid out (or dropped after a few frames). */
+static int g_focus_frames;
+static cui_id g_panel_id;
+void bb_models_request_focus(void) { g_focus_frames = 12; }
+void bb_models_content_after(bb_shell *sh) {
+    cui_rect r;
+    const bb_location *loc;
+    if (!g_focus_frames || !sh || !sh->ui) return;
+    loc = bb_router_current(&sh->st->router);
+    g_focus_frames--;
+    if (!loc || loc->index != bb_router_find_id("SET-02")) { if (g_focus_frames) cui_request_redraw(sh->ui); return; }
+    r = g_panel_id ? cui_get_rect(sh->ui, g_panel_id) : (cui_rect){ 0, 0, 0, 0 };
+    if (r.w <= 0 || r.h <= 0) { if (g_focus_frames) cui_request_redraw(sh->ui); return; }
+    cui_scroll_reveal(sh->ui, "content", g_panel_id);   /* the least movement that shows the section; its top first when taller */
+    cui_request_redraw(sh->ui);
+    g_focus_frames = 0;
+}
+
+#ifdef BB_HAVE_PROVISION
+/* PRV-INT01 (R09 INTEGRATION_HANDOFF sec. 4): a requirement preparation cannot install itself (an engine/runtime of the
+ * accepted set, e.g. module.asr) is offered through the ONE shared R03 catalogue and acquisition service: its download
+ * (truthfully refused while unpublished) or R02's native import of the owner's verified files. No second downloader. */
+static void dep_actions(bb_shell *sh, const cJSON *req) {
+    const bb_prov_set *set = bb_prov_current();
+    const cJSON *q;
+    int busy = bb_prov_ui_busy() || M.job != NULL, n = 0;
+    cJSON_ArrayForEach(q, req) {
+        const cJSON *qi = cJSON_GetObjectItemCaseSensitive(q, "id");
+        int k;
+        if (!cJSON_IsString(qi) || !set) continue;
+        for (k = 0; k < set->n; k++) {
+            char label[200];
+            const char *a[1];
+            if (strcmp(set->items[k].id, qi->valuestring)) continue;
+            a[0] = set->items[k].id;
+            fill(label, sizeof label, bb_t(sh, "prep.dep_get"), a, 1);
+            cui_push_id_int(sh->ui, 1000 + n++);
+            cui_row(sh->ui, .gap = 8, .wrap = true) {
+                if (cui_button(sh->ui, label, .variant = CUI_BUTTON_OUTLINE, .size = CUI_SIZE_SM, .icon = CUI_ICON_DOWNLOAD, .disabled = busy,
+                               .tooltip = bb_t(sh, "prep.dep_get_why")))
+                    bb_prov_ui_request(sh, set->items[k].id);   /* exact id of the accepted set; closure planned by R03 */
+                if (cui_button(sh->ui, bb_t(sh, "prep.dep_folder"), .variant = CUI_BUTTON_GHOST, .size = CUI_SIZE_SM, .icon = CUI_ICON_FOLDER,
+                               .tooltip = bb_t(sh, "prep.dep_folder_why")))
+                    bb_pkg_request_import_focus();
+            }
+            cui_pop_id(sh->ui);
+            break;
+        }
+    }
+}
+#endif
 
 static void item_row(bb_shell *sh, const cJSON *it, int idx, int platform_ok) {
     cui_ctx *ui = sh->ui;
@@ -214,6 +296,9 @@ static void item_row(bb_shell *sh, const cJSON *it, int idx, int platform_ok) {
             if (nfu[0]) { args[0] = nfu; fill(line, sizeof line, bb_t(sh, "prep.needs_for_use"), args, 1); cui_text(ui, line, .size = 12, .color = bb_c(sh, BB_ROLE_TEXT_MUTED), .width = CUI_FILL); }
             if (!strcmp(st, "blocked") || !strcmp(st, "other_version"))
                 if (cJSON_IsString(det) && det->valuestring[0]) cui_text(ui, det->valuestring, .size = 12, .color = bb_c(sh, BB_ROLE_WARNING), .width = CUI_FILL, .direction = CUI_DIRECTION_LTR);
+#ifdef BB_HAVE_PROVISION
+            if (!strcmp(st, "blocked")) dep_actions(sh, cJSON_GetObjectItemCaseSensitive(it, "requires_missing"));
+#endif
         }
         cui_badge(ui, bb_t(sh, state_key(st)), .tone = !strcmp(st, "installed") ? CUI_TONE_SUCCESS : !strcmp(st, "partial") ? CUI_TONE_WARNING : CUI_TONE_NEUTRAL);
         if (running_this) {
@@ -251,7 +336,7 @@ void bb_models_panel(bb_shell *sh) {
     if (!svc || !svc->pm || svc->quarantined) return;   /* the Packages view already says why */
     ensure_open(sh, svc->pm);
     poll_job(sh);
-    bb_panel_begin(sh, bb_t(sh, "prep.title"), "download");
+    g_panel_id = bb_panel_begin_id(sh, "pkg-models", bb_t(sh, "prep.title"), "download");   /* PRV-INT01: focus target */
     cui_text(ui, bb_t(sh, "prep.intro"), .size = 13, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY), .width = CUI_FILL);
     if (!M.prep) {
         bb_status_line(sh, "circle-alert", BB_ROLE_ERROR, bb_t(sh, "prep.unavailable"));

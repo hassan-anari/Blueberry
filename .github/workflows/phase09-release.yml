@@ -5,7 +5,7 @@ name: phase09-release
 # and package integrity, and runs install / launch / upgrade N->N+1 with user data / interruption at every stage /
 # failed-trial rollback / explicit rollback / recovery / uninstall on a clean runner profile with the real native UI.
 # Unsigned engineering artifacts only: NO signing, NO release publication, NO secrets, NO deployment. The N+1 build
-# (same source, release version 0.2.1) and the GitHub-Releases-shaped metadata are CONTROLLED FIXTURES.
+# (same source, release version 0.3.1) and the GitHub-Releases-shaped metadata are CONTROLLED FIXTURES.
 on:
   push:
     branches: [phase09/release-foundation]
@@ -32,8 +32,8 @@ permissions:
 
 env:
   PYTHONIOENCODING: utf-8
-  REL_N: "0.2.0"
-  REL_N1: "0.2.1"
+  REL_N: "0.3.0"
+  REL_N1: "0.3.1"
 
 jobs:
   windows-x64-release-foundation:
@@ -151,7 +151,7 @@ jobs:
           if grep -v -i -E "DLL Name: (KERNEL32|api-ms-win-crt-[a-z0-9-]+|ucrtbase|ADVAPI32|USER32|bcrypt|PSAPI|WS2_32|GDI32|IMM32|OPENGL32|dwmapi|ole32|oleaut32|comdlg32|SHELL32|UxTheme|WINHTTP)\.dll" evidence/imports.txt; then
             echo "::error::non-system DLL import in the core distribution"; exit 1; fi
           python tools/release/bbrel.py licenses --payload dist/Blueberry-$REL_N-windows-x64/payload --out evidence/license-inventory.json --md evidence/LICENSE_INVENTORY.md
-      - name: Fixture N+1 build (same source, release version 0.2.1) + tamper variants + GitHub-shaped release fixture
+      - name: Fixture N+1 build (same source, release version 0.3.1) + tamper variants + GitHub-shaped release fixture
         run: |
           cmake -S . -B build -DBB_RELEASE_VERSION=$REL_N1 > evidence/configure-n1.log 2>&1
           cmake --build build -j4 --target blueberry blueberry-launcher blueberry-setup > evidence/build-n1.log 2>&1

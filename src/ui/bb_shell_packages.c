@@ -22,6 +22,7 @@
 #include "bb_pkg_import.h"
 #ifdef BB_ENG_SUBTITLE_STUDIO
 #include "bb_subtitle.h"
+#include "bb_semantic_opt.h"   /* PRV-INT01: its install job joins the package-manager quiescence */
 #endif
 #ifdef BB_ENG_DIRECTOR_STUDIO
 #include "bb_director.h"
@@ -32,9 +33,6 @@
 #endif
 #ifdef BB_HAVE_PROVISION
 #include "bb_shell_provision.h"   /* PRV-R03 acquisition card: the one catalogue + download path of the accepted set */
-#endif
-#ifdef BB_HAVE_PREP
-void bb_models_panel(bb_shell *sh);   /* PRV-R09: models prepared on this device (src/ui/bb_shell_models.c) */
 #endif
 #include <cJSON.h>
 #include <stdio.h>
@@ -264,6 +262,12 @@ void bb_ops_poll(bb_shell *sh) {
 
 void bb_ops_cancel_all(void) {
     int k;
+#ifdef BB_HAVE_PROVISION
+    bb_prov_ui_quiesce(10000);   /* PRV-INT01: no acquisition/import job outlives the shell */
+#endif
+#ifdef BB_HAVE_PREP
+    bb_models_quiesce(10000);    /* PRV-INT01: no preparation job outlives the shell; its handle is closed */
+#endif
     bbf_free(g_pins.report);
     memset(&g_pins, 0, sizeof g_pins);
     for (k = 0; k < OP_COUNT; k++) {
@@ -296,10 +300,20 @@ int bb_ops_quiesce(int timeout_ms) {
 #ifdef BB_HAVE_PROVISION
     {   int left = (int)((until - bbf_now()) * 1000.0); if (bb_prov_ui_quiesce(left > 0 ? left : 0) != BBF_OK) busy = 1; }
 #endif
+#ifdef BB_HAVE_PREP
+    {   /* PRV-INT01: model preparation imports into the same registry: joined before handles are replaced */
+        int left = (int)((until - bbf_now()) * 1000.0);
+        if (bb_models_quiesce(left > 0 ? left : 0) != BBF_OK) busy = 1;
+    }
+#endif
 #ifdef BB_ENG_SUBTITLE_STUDIO
     {   /* PH06-SS-I01: no Studio engine job runs while handles are replaced */
         int left = (int)((until - bbf_now()) * 1000.0);
         if (bb_ss_quiesce(left > 0 ? left : 0) != BBF_OK) busy = 1;
+        /* PRV-INT01: the optional Semantic install job imports through the same package manager; the controller is
+         * recreated lazily on the new handles by its card */
+        left = (int)((until - bbf_now()) * 1000.0);
+        if (bb_semopt_quiesce(left > 0 ? left : 0) != BBF_OK) busy = 1;
     }
 #endif
 #ifdef BB_ENG_DIRECTOR_STUDIO
@@ -557,12 +571,31 @@ static void plan_row(bb_shell *sh, const bb_pkgi_item *it, int idx, int pos, int
     cui_pop_id(ui);
 }
 
+/* PRV-INT01: one native local import path. R03's card and its first-use offer no longer carry a folder form of their own;
+ * "Install from a folder" opens this screen at R02's import section, whose accepted pinned identities run through R03's
+ * verified pinned service (bb_pkg_service.import_pinned = bb_prov_plan + bb_prov_run). */
+static cui_id g_import_panel_id;
+static int g_import_focus;
+void bb_pkg_request_import_focus(void) { g_import_focus = 12; }
+void bb_pkg_content_after(bb_shell *sh) {
+    const bb_location *loc;
+    cui_rect r;
+    if (!g_import_focus || !sh || !sh->ui) return;
+    loc = bb_router_current(&sh->st->router);
+    g_import_focus--;
+    r = g_import_panel_id ? cui_get_rect(sh->ui, g_import_panel_id) : (cui_rect){ 0, 0, 0, 0 };
+    if (!loc || loc->index != bb_router_find_id("SET-02") || r.w <= 0 || r.h <= 0) { if (g_import_focus) cui_request_redraw(sh->ui); return; }
+    cui_scroll_reveal(sh->ui, "content", g_import_panel_id);
+    cui_request_redraw(sh->ui);
+    g_import_focus = 0;
+}
+
 static void import_panel(bb_shell *sh, const bb_pkg_service *svc) {
     cui_ctx *ui = sh->ui;
     bb_op *scan = &g_ops[OP_SCAN], *imp = &g_ops[OP_IMPORT];
     int scanning = scan->p.state == BB_PEND_PENDING, importing = imp->p.state == BB_PEND_PENDING, i;
     int can_check = svc->import_dir && !scanning && !importing && !svc->quarantined;
-    bb_panel_begin_id(sh, "pkg-import", bb_t(sh, "pkgi.title"), "upload");
+    g_import_panel_id = bb_panel_begin_id(sh, "pkg-import", bb_t(sh, "pkgi.title"), "upload");   /* PRV-INT01: focus target */
     cui_text(ui, bb_t(sh, "pkgi.body"), .size = 13, .color = bb_c(sh, BB_ROLE_TEXT_SECONDARY), .width = CUI_FILL);
     for (i = 0; ui && i < cui_dropped_file_count(ui); i++)   /* a folder or manifest dropped on the page */
         if (!importing && !scanning) snprintf(g_import_path, sizeof g_import_path, "%s", cui_dropped_file(ui, i));
@@ -844,8 +877,6 @@ static void recovery_panel(bb_shell *sh) {
     bb_panel_end(sh);
 }
 
-#ifdef BB_HAVE_PREP
-#endif
 void bb_view_packages(bb_shell *sh) {
     cui_ctx *ui = sh->ui;
     const bb_pkg_service *svc = bb_services_pkg();

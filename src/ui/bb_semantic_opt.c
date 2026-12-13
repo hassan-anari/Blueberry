@@ -271,6 +271,18 @@ void bb_semopt_card(bb_shell *sh) {
         cui_alert(sh->ui, bb_t(sh, bbsem_act_state_key(st)), .description = !strncmp(detail, "sem.", 4) ? bb_t(sh, detail) : detail,
                   .tone = st == BBSEM_ACT_ERROR ? CUI_TONE_DANGER : CUI_TONE_WARNING, .icon = CUI_ICON_CIRCLE_ALERT);
     if (!installed) {
+#ifdef BB_HAVE_PREP
+        /* PRV-INT01 (Issue #136 D): the FP32 model is prepared by the one preparation workflow (R09, Packages > Models
+         * prepared on this device); this card never prepares or downloads. The digest-pinned engine/runtime folder install
+         * below stays: R02's planner does not carry the Semantic engineering keys, and it is the accepted INT06 path. */
+        small(sh, bb_t(sh, "sem.prepare_model_note"));
+        if (cui_button(sh->ui, bb_t(sh, "sem.prepare_model"), .variant = CUI_BUTTON_OUTLINE, .icon = CUI_ICON_DOWNLOAD, .disabled = busy)) {
+            bbf_error pe; memset(&pe, 0, sizeof pe);
+            bb_models_request_focus();
+            bb_router_navigate_id(&sh->st->router, "SET-02", NULL, 0, &pe);
+        }
+        bb_a11y(sh, 0, CUI_A11Y_BUTTON, bb_t(sh, "sem.prepare_model"), "", busy ? CUI_A11Y_DISABLED : 0u);
+#endif
         cui_input(sh->ui, "sem-folder", S.folder, sizeof S.folder, .label = bb_t(sh, "sem.folder"), .placeholder = "D:\\blueberry-semantic", .width = CUI_FILL);
         bb_a11y(sh, 0, CUI_A11Y_EDIT, bb_t(sh, "sem.folder"), S.folder, CUI_A11Y_FOCUSABLE);
         cui_row(sh->ui, .gap = 8, .wrap = true) {

@@ -2,7 +2,7 @@
 # G0-BOOTSTRAP skeleton: compiles with no third-party code (PH02-DEC-003). Windows x64 MinGW-w64 UCRT is the product
 # target; other hosts build the same sources only for cheap local contract checks (never a Windows PASS).
 cmake_minimum_required(VERSION 3.24)
-project(blueberry VERSION 0.2.0 LANGUAGES C)
+project(blueberry VERSION 0.3.0 LANGUAGES C)
 
 option(BB_BUILD_TESTS "Build CTest suites" ON)
 option(BB_WERROR "Treat warnings as errors" ON)

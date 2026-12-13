@@ -757,6 +757,10 @@ static void content(bb_shell *sh) {
 #ifdef BB_ENG_MEDIA_WORKFLOW
     bb_media_content_after(sh);   /* PH06-MA-I05 Q2-B1: MEDIA-02 keyboard focus scrolled into the content viewport */
 #endif
+    bb_pkg_content_after(sh);     /* PRV-INT01: SET-02 opened at "Add packages from a folder" (R03 card, first use) */
+#ifdef BB_HAVE_PREP
+    bb_models_content_after(sh);  /* PRV-INT01: SET-02 opened at "Models prepared on this device" (ASR picker, Subtitle) */
+#endif
 }
 
 static void shortcuts(bb_shell *sh) {

@@ -19,6 +19,7 @@ public static class W32 {
   [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int c);
   [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowW(string cls, string title);
+  [DllImport("user32.dll")] public static extern IntPtr SendMessageW(IntPtr h, uint m, IntPtr w, IntPtr l);
   [StructLayout(LayoutKind.Sequential)] public struct RECT { public int L, T, R, B; }
 }
 '@
@@ -143,6 +144,16 @@ function TopDialog([string[]]$titles, [int]$Sec = 20) {   # a Win32 dialog (#327
     } while ((Get-Date) -lt $until)
     return $null
 }
+function DlgButton($d, [string]$aid, [string]$name) {   # press a dialog button: Invoke by id/name, else BM_CLICK on its HWND
+    $c = New-Object System.Windows.Automation.AndCondition (New-Object System.Windows.Automation.PropertyCondition ($AE::ControlTypeProperty), ([System.Windows.Automation.ControlType]::Button)), (New-Object System.Windows.Automation.OrCondition (New-Object System.Windows.Automation.PropertyCondition ($AE::AutomationIdProperty), $aid), (New-Object System.Windows.Automation.PropertyCondition ($AE::NameProperty), $name))
+    $b = $d.FindFirst($TS::Descendants, $c)
+    if (-not $b) { return $false }
+    $p = $null
+    if ($b.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern, [ref]$p)) { $p.Invoke(); return $true }
+    $h = [IntPtr]$b.Current.NativeWindowHandle
+    if ($h -ne [IntPtr]::Zero) { [void][W32]::SendMessageW($h, 0x00F5, [IntPtr]::Zero, [IntPtr]::Zero); return $true }   # BM_CLICK
+    return $false
+}
 function ById($parent, [string]$aid) {
     $c = New-Object System.Windows.Automation.PropertyCondition ($AE::AutomationIdProperty), $aid
     return $parent.FindFirst($TS::Descendants, $c)
@@ -158,7 +169,7 @@ try {
     Press "Choose folder$([char]0x2026)"
     $d = TopDialog @('Browse For Folder', 'Add packages from a folder')
     $ok = [bool]$d
-    if ($d) { Dump 'native-folder-picker'; $b = ById $d '2'; if ($b) { $b.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke() } else { [System.Windows.Forms.SendKeys]::SendWait('{ESC}') } }
+    if ($d) { Dump 'native-folder-picker'; if (-not (DlgButton $d '2' 'Cancel')) { [void][W32]::SetForegroundWindow([IntPtr]$d.Current.NativeWindowHandle); [System.Windows.Forms.SendKeys]::SendWait('{ESC}') } }
     Start-Sleep -Milliseconds 800
     Case 'U03.native_folder_picker_opens_and_cancels' ($ok -and -not (TopDialog @('Browse For Folder', 'Add packages from a folder') 2) -and [bool](Find 'Package folder or manifest' -Sec 5)) 'SHBrowseForFolder dialog, cancelled'
 
@@ -175,7 +186,7 @@ try {
             $vp = $null
             if ($fn -and $fn.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern, [ref]$vp)) { $vp.SetValue($PickManifest); $set = $true }
         } catch {}
-        if ($set) { $open = ById $d '1'; if ($open) { $open.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke() } }
+        if ($set) { if (-not (DlgButton $d '1' 'Open')) { [void][W32]::SetForegroundWindow([IntPtr]$d.Current.NativeWindowHandle); [System.Windows.Forms.SendKeys]::SendWait('{ENTER}') } }
         else { [void][W32]::SetForegroundWindow([IntPtr]$d.Current.NativeWindowHandle); Start-Sleep -Milliseconds 500; [System.Windows.Forms.SendKeys]::SendWait(($PickManifest -replace '([+^%~(){}\[\]])', '{$1}') + '{ENTER}') }
         Start-Sleep -Milliseconds 1000
         $ed = Find 'Package folder or manifest' -Sec 10; $vp = $null

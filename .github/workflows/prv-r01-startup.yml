@@ -149,7 +149,7 @@ jobs:
             gate=$(grep -m1 "  gate " "$E/stdout.txt" || echo "(no gate line)")
             entry=$(grep -m1 -o "workspace entry: [^\"]*" "$E/app_log.txt" | head -1 || true)
             opened=$(grep -m1 -o "workspace entry: opened [^\"]*" "$E/app_log.txt" | head -1 || true)
-            same=$(cmp -s "$E/registry_before.txt" "$E/registry_after.txt" && echo unchanged || echo CHANGED)
+            same=$([ "$(cat "$E/registry_before.txt")" = "$(cat "$E/registry_after.txt")" ] && echo unchanged || echo CHANGED)   # no cmp in the locked toolchain
             echo "$k | exit=$rc | $gate | ${entry:-no entry decision} | ${opened:-not opened} | registry $same" | tee -a evidence/exe_summary.txt
             case $k in
               foreign|corrupt|newer|busy) echo "$gate" | grep -q "BLOCKED" || { echo "::error::$k: expected the recovery gate"; fail=1; }

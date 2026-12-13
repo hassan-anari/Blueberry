@@ -77,14 +77,20 @@ jobs:
         run: |
           mkdir -p evidence
           bash cand/tools/ci/msys2_install_locked.sh cand/tools/ci/msys2-ucrt64.lock msys2-pkg-cache 2>&1 | tail -2
-          { echo "candidate=$(git -C cand rev-parse HEAD) base=$(git -C base rev-parse HEAD) run=${{ github.run_id }} attempt=${{ github.run_attempt }}";
+          { echo "run=${{ github.run_id }} attempt=${{ github.run_attempt }}";
             echo "runner=windows-2025 msystem=$MSYSTEM"; gcc --version | head -1; cmake --version | head -1;
             powershell -NoProfile -Command "Get-CimInstance Win32_Processor | Select-Object -First 1 Name,NumberOfLogicalProcessors | Format-List; Get-CimInstance Win32_ComputerSystem | Select-Object TotalPhysicalMemory | Format-List; Get-CimInstance Win32_VideoController | Select-Object Name,DriverVersion | Format-List"; } | tee evidence/toolchain.txt
-      - name: Base tree gets the candidate's R08 test file only (BEFORE measurement of the base product code)
+      - name: Base tree gets the candidate's R08 test file only (BEFORE measurement of the base product code); SHAs
+        shell: pwsh
         run: |
-          cp cand/engines/director/studio/tests/ds_studio_ui.c base/engines/director/studio/tests/ds_studio_ui.c
-          git -C base status --short | tee evidence/base_tree_delta.txt
-          test "$(git -C base status --short | wc -l)" = "1"
+          New-Item -ItemType Directory -Force evidence | Out-Null
+          Copy-Item cand/engines/director/studio/tests/ds_studio_ui.c base/engines/director/studio/tests/ds_studio_ui.c -Force
+          $delta = @(git -C base status --short); $delta | Tee-Object -FilePath evidence/base_tree_delta.txt
+          if ($delta.Count -ne 1) { throw "base tree delta is not exactly the test file: $delta" }
+          $c = (git -C cand rev-parse HEAD).Trim(); $b = (git -C base rev-parse HEAD).Trim()
+          if ($b -ne $env:BASE_SHA) { throw "base checkout $b is not $env:BASE_SHA" }
+          "CAND_SHA=$c" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "candidate=$c base=$b" | Tee-Object -FilePath evidence/shas.txt
       - name: Build (engine local identity + kit, Studio test configuration) - base and candidate
         run: |
           set -eo pipefail
@@ -101,12 +107,13 @@ jobs:
               if p["id"] == "director_view@1": p["table_min_size"] = 64; p["features"] = []
           json.dump(b, open("em081.json", "w", encoding="utf-8"), indent=1)
           PYEOF
+              if [ $t = base ]; then SRC=$BASE_SHA; else SRC=$CAND_SHA; fi
               python tools/director/package.py --engine-dll bd/bb_director.dll --engine-manifest em.json --packs engines/director/packs --version $LOCAL_VERSION --out kit \
-                --source-sha "$(git rev-parse HEAD)" --packs-source-sha $PACK_SOURCE_SHA --task PRV-R08-LOCAL > ../evidence/${t}_kit.txt
+                --source-sha "$SRC" --packs-source-sha $PACK_SOURCE_SHA --task PRV-R08-LOCAL > ../evidence/${t}_kit.txt
               python tools/director/package.py --engine-dll bd/bb_director.dll --engine-manifest em081.json --packs engines/director/packs --version 0.8.1-shape-local.1 --out kit081 \
-                --source-sha "$(git rev-parse HEAD)" --packs-source-sha $PACK_SOURCE_SHA --task PRV-R08-LOCAL >> ../evidence/${t}_kit.txt
+                --source-sha "$SRC" --packs-source-sha $PACK_SOURCE_SHA --task PRV-R08-LOCAL >> ../evidence/${t}_kit.txt
               cp kit081/bb.director-0.8.1-shape-local.1.* kit/
-              C="-G Ninja -DCMAKE_BUILD_TYPE=Release -DBB_FETCH_DEPS=ON -DBB_BUILD_TESTS=ON -DBB_WERROR=OFF -DBB_ENG_DIRECTOR_STUDIO=ON -DBB_FAULT_INJECTION=ON -DBB_DEPS_DIR=$GITHUB_WORKSPACE/deps-cache -DBB_SOURCE_SHA=$(git rev-parse HEAD) -DCMAKE_EXE_LINKER_FLAGS=-static -DCMAKE_PROJECT_INCLUDE=$PWD/engines/director/studio/tests/ds_inject.cmake"
+              C="-G Ninja -DCMAKE_BUILD_TYPE=Release -DBB_FETCH_DEPS=ON -DBB_BUILD_TESTS=ON -DBB_WERROR=OFF -DBB_ENG_DIRECTOR_STUDIO=ON -DBB_FAULT_INJECTION=ON -DBB_DEPS_DIR=$GITHUB_WORKSPACE/deps-cache -DBB_SOURCE_SHA=$SRC -DCMAKE_EXE_LINKER_FLAGS=-static -DCMAKE_PROJECT_INCLUDE=$PWD/engines/director/studio/tests/ds_inject.cmake"
               cmake -S . -B bt $C > ../evidence/${t}_configure.txt 2>&1 || { tail -40 ../evidence/${t}_configure.txt; exit 1; }
               cmake --build bt --target ds_studio_ui ds_lifecycle blueberry -j4 > ../evidence/${t}_build.log 2>&1 || { grep -E "error|Error" ../evidence/${t}_build.log | head -40; exit 1; } )
           done
@@ -150,7 +157,7 @@ jobs:
         if: always()
         run: |
           { echo "## before (base $BASE_SHA)"; grep -E "^(CASE R08|RES )|ds_studio_ui:" evidence/before_ds_studio_ui.txt;
-            echo "## after (candidate $(git -C cand rev-parse HEAD))"; grep -E "^(CASE R08|RES )|ds_studio_ui:" evidence/after_ds_studio_ui.txt;
+            echo "## after (candidate $CAND_SHA)"; grep -E "^(CASE R08|RES )|ds_studio_ui:" evidence/after_ds_studio_ui.txt;
             echo "## startup idle probe"; cat evidence/base_startup_probe/ui-idle.txt evidence/cand_startup_probe/ui-idle.txt 2>/dev/null; } > evidence/r08_summary.txt
           rm -rf base/kit cand/kit base/kit081 cand/kit081
           (cd evidence && find . -type f -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS.txt)

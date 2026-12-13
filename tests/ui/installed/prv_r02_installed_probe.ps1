@@ -168,9 +168,15 @@ try {
     $picked = ''
     if ($d) {
         Dump 'native-file-picker'
-        $fn = ById $d '1148'
-        if ($fn) { $fn.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue($PickManifest) }
-        $open = ById $d '1'; if ($open) { $open.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke() }
+        $set = $false
+        try {
+            $c = New-Object System.Windows.Automation.AndCondition (New-Object System.Windows.Automation.PropertyCondition ($AE::AutomationIdProperty), '1148'), (New-Object System.Windows.Automation.PropertyCondition ($AE::ControlTypeProperty), ([System.Windows.Automation.ControlType]::Edit))
+            $fn = $d.FindFirst($TS::Descendants, $c); if (-not $fn) { $fn = ById $d '1148' }
+            $vp = $null
+            if ($fn -and $fn.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern, [ref]$vp)) { $vp.SetValue($PickManifest); $set = $true }
+        } catch {}
+        if ($set) { $open = ById $d '1'; if ($open) { $open.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke() } }
+        else { [void][W32]::SetForegroundWindow([IntPtr]$d.Current.NativeWindowHandle); Start-Sleep -Milliseconds 500; [System.Windows.Forms.SendKeys]::SendWait(($PickManifest -replace '([+^%~(){}\[\]])', '{$1}') + '{ENTER}') }
         Start-Sleep -Milliseconds 1000
         $ed = Find 'Package folder or manifest' -Sec 10; $vp = $null
         if ($ed.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern, [ref]$vp)) { $picked = $vp.Current.Value }

@@ -99,7 +99,7 @@ static int picker(bb_shell *sh, const char *pid, char *iso, size_t iso_cap, char
             cui_row(ui, .gap = 2, .id = rid) {
                 for (col = 0; col < 7; col++) {
                     int dd = i + col, days = first + dd;
-                    char lb[48], dl[16], an[64];
+                    char lb[48], dl[16], an[128];
                     if (dd < 0 || dd >= len) { cui_box(ui, .width = CUI_PX(34), .height = CUI_PX(30)) {} continue; }
                     snprintf(num, sizeof num, "%d", dd + 1);
                     loc_digits(sh, num, dl, sizeof dl);
@@ -135,7 +135,7 @@ int bb_date_field(bb_shell *sh, const char *id, const char *label, char *iso, si
                   int *bad, const char *error) {
     cui_ctx *ui = sh->ui;
     int cal = bb_date_field_calendar(sh), changed = 0, rc;
-    char before[16], hint[96], ph[48], pid[80], bid[80], lbl[200], nm[220];
+    char before[16], hint[96], ph[48], pid[80], bid[80], lbl[200], nm[304];
     cui_id fid;
     bbf_strlcpy(before, iso, sizeof before);
     cui_push_id(ui, id);

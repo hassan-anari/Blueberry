@@ -103,7 +103,7 @@ int main(void) {
     hi = bb_days_from_civil(2999, 12, 31);
     for (days = lo; days <= hi; days++) {
         bb_date g = bb_civil_from_days(days);
-        char want[11], txt[64];
+        char want[16], txt[64];
         int cal, loc;
         snprintf(want, sizeof want, "%04d-%02d-%02d", g.y, g.m, g.d);
         for (cal = 0; cal < 2; cal++) for (loc = 0; loc < 2; loc++) {

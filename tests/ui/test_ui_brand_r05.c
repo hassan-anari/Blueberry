@@ -330,7 +330,7 @@ int main(void) {
         BBF_STRUCT_INIT_HEADER(ref, bbf_rev_ref, 1);
         wa2 = bbf_store_open(&sc, wsa, &e);
         CHECK(wa2 != NULL);
-        snprintf(nd, sizeof nd, "%s", data2);
+        bbf_strlcpy(nd, data2, sizeof nd);
         { char *q = strstr(nd, "Calm nature trips"); if (q) memcpy(q, "Calm nature tour!", 17); }
         memset(&e, 0, sizeof e);
         CHECK_EQ_INT(bbf_entity_update(wa2, &s_a1, "brand_profile", a1, rev2, sha2, nd, &ref, op, &e), BBF_OK);

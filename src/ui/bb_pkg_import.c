@@ -55,7 +55,15 @@ const char *bb_pkgi_status_name(int s) {
     return s >= 0 && s <= BB_PKGI_UNSELECTED ? N[s] : "UNKNOWN";
 }
 
-static void cpy(char *d, size_t cap, const char *s) { if (cap) { snprintf(d, cap, "%s", s ? s : ""); } }
+static void cpy(char *d, size_t cap, const char *s) {   /* bounded copy that always terminates (truncation intended) */
+    size_t n;
+    if (!cap) return;
+    if (!s) s = "";
+    n = strlen(s);
+    if (n >= cap) n = cap - 1;
+    memcpy(d, s, n);
+    d[n] = 0;
+}
 /* item detail through a local buffer (arguments may be other fields of the same plan) */
 #if defined(__GNUC__)
 __attribute__((format(printf, 3, 4)))

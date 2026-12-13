@@ -20,6 +20,7 @@ if(BB_UI_NATIVE)
   if(EXISTS ${CMAKE_SOURCE_DIR}/evidence)
     set(BB_UI_EVIDENCE ${CMAKE_SOURCE_DIR}/evidence/ui)
   endif()
+  file(MAKE_DIRECTORY ${BB_UI_EVIDENCE})   # PRV-R02-D01: a suite run alone (ctest -R) must not depend on another having created it
   bb_add_test(test_ui_shell ui test_ui_shell.c)
   target_compile_definitions(test_ui_shell PRIVATE BB_UI_EVIDENCE="${BB_UI_EVIDENCE}")
   target_link_libraries(test_ui_shell PRIVATE cui::cui)

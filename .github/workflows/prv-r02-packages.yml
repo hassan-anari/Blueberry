@@ -98,7 +98,7 @@ jobs:
           cmake -S . -B bi $C -DBB_BUILD_TESTS=ON -DBB_WERROR=OFF -DBB_ENG_DIRECTOR_STUDIO=ON -DBB_ENG_MEDIA_WORKFLOW=ON -DBB_ENG_SUBTITLE_STUDIO=ON > ev/configure.txt 2>&1 || { tail -40 ev/configure.txt; exit 1; }
           cmake --build bi -j4 > ev/build.txt 2>&1 || { grep -E "error" ev/build.txt | head -40; exit 1; }
           # R02 sources warning-free in this configuration (the Director sources carry pre-existing warnings: WERROR off)
-          ! grep -E "(bb_shell_packages|bb_pkg_import|bb_services|test_pkg_import_plan|test_ui_pkg_import)\.[ch]:[0-9]+:[0-9]+: warning" ev/build.txt
+          if grep -E "(bb_shell_packages|bb_pkg_import|bb_services|test_pkg_import_plan|test_ui_pkg_import)\.[ch]:[0-9]+:[0-9]+: warning" ev/build.txt; then echo "::error::R02 source warning"; exit 1; fi
           grep -c "BB_UI_WIN32=1" bi/build.ninja | sed 's/^/BB_UI_WIN32 compile lines: /' | tee ev/native-pickers.txt
           nm -C bi/src/ui/libbb_ui.a 2>/dev/null | grep -E " U (SHBrowseForFolderW|GetOpenFileNameW)$" | sort -u | tee -a ev/native-pickers.txt || true
           ./bi/stage/Blueberry/blueberry.exe --build-info | tr -d '\r' | tee ev/build-info.json

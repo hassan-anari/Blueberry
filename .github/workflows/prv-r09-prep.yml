@@ -88,7 +88,7 @@ jobs:
           set -o pipefail
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBB_WERROR=ON -DBB_FETCH_DEPS=ON -DBB_ASSERTS=ON \
             -DBB_DEPS_DIR="$PWD/deps-cache" -DBB_SOURCE_SHA=$(git rev-parse HEAD) 2>&1 | tee evidence/configure.log
-          cmake --build build -j4 --target test_prep_production test_prep_bin test_pkg_production bb_packages 2>&1 | tee evidence/build.log
+          cmake --build build -j4 --target test_prep_production test_prep_bin test_pkg_production bb_packages bb_packages_testtrust blueberry 2>&1 | tee evidence/build.log
       - name: Fixture ASR archive identity (digest-only diagnostic, host interpreter)
         run: python3 tools/prep/zip_identity_diag.py 2>&1 | tee evidence/zip_identity_host.txt
       - name: CTest label prep

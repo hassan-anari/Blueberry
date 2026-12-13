@@ -35,7 +35,7 @@ typedef struct prep_job {
     char id[160], version[64];
     uint64_t grant;
     int rc;
-    char msg[400];
+    char msg[sizeof(((bbf_error *)0)->message) + 1];
 } prep_job;
 
 static struct {
@@ -46,7 +46,7 @@ static struct {
     double list_at;
     bbf_job *job;
     prep_job *ja;
-    char note[480];
+    char note[sizeof(((bbf_error *)0)->message) + 96];
     int note_role;
     bool confirm_open;
     char confirm_id[160], confirm_version[64], confirm_body[700];

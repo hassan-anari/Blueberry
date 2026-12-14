@@ -27,8 +27,11 @@ The six accepted public releases (`bb.director` 0.8.2, `bb.materials.core` 1.0.1
 **not** close the public-acquisition requirement.
 
 ## 1. Install or upgrade (ordinary installer)
-1. Download the installer artifact named in `HANDOFF.md` §4 from the Actions run page (signed in to GitHub in the browser:
-   *Artifacts* → `blueberry-prv-int01-ENGINEERING-TEST-TRUST-win64-<sha>`). Optional: compare the SHA-256 shown there.
+1. In the browser (signed in to GitHub), open https://github.com/hassan-anari/Blueberry/actions/runs/49190667752 →
+   *Artifacts* → `blueberry-prv-int01-ENGINEERING-TEST-TRUST-win64-4ccc43b8ed23f5454efa18e7f926a1daf25a8391` (artifact
+   16708774232, 3.8 MB, available until **2027-01-13 05:16 +0330**). Optional check: the installer inside has SHA-256
+   `3cfb19e45e9adc239b1a425b194af31957e62b539dcd1d49ed1ba42f41921105`; after expiry, re-run the `prv-int01-installed`
+   workflow on the promoted head.
 2. Extract `Blueberry-0.3.0-windows-x64-eng-testtrust-setup.zip`, open the folder, double-click **blueberry-setup.exe**.
    - **Already have INT06 0.2.0:** the same double-click upgrades in place. Your workspaces, brands, content and the
      packages you installed under 0.2.0 are kept; 0.2.0 stays retained as the rollback version.

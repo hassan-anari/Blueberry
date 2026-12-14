@@ -1,0 +1,19 @@
+PASS I01  bbf_pkg_open + bbf_pkg_bind_storage on a clean root
+PASS I02a import before any key is trusted is refused :: signer "test-bb-subtitle-ci" is not in the trust store (production trust store is empty: fail-closed, PH02-DEC-009)
+PASS I03a fixture key added with allow=data only
+PASS I03b native module signed by a data-only key is refused :: key "test-bb-subtitle-ci" is not allowed to sign this class (separate native/data trust)
+PASS I02b unsigned offline import refused (BBF_E_UNTRUSTED) :: offline import of an unsigned package refused
+PASS I02c manifest altered after signing is refused :: signature by "test-bb-subtitle-ci" does not verify (tampered or wrong document type)
+PASS I02d nothing installed by the refused imports
+PASS I04a fixture key added with allow=native,data
+PASS I04b import font.base@1.0.0 (signature, archive SHA-256/size, inventory, file hashes)
+PASS I04c import bb.tpl.core@1.0.0 (signature, archive SHA-256/size, inventory, file hashes)
+PASS I04d import bb.subtitle@1.0.1 (signature, archive SHA-256/size, inventory, file hashes)
+PASS I05a bbf_pkg_verify font.base
+PASS I05b bbf_pkg_verify bb.tpl.core
+PASS I05c bbf_pkg_verify bb.subtitle
+PASS I06a font.base@1.0.0 active
+PASS I06b bbf_pkg_native_entry resolves the installed bb_subtitle.dll
+RESULT pass=16 fail=0
+entry=D:/a/Blueberry/Blueberry/pmroot/clean/packages\store\bb.subtitle\1.0.1\payload\bb_subtitle.dll root=D:/a/Blueberry/Blueberry/pmroot/clean/packages
+installed_vs_staged_frames identical=True n=18

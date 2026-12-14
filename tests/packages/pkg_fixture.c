@@ -253,3 +253,10 @@ int fx_bind(bbf_pkgmgr *pm, const char *root, bbf_error *e) {
     sc.abi = 1; sc.size = (uint32_t)sizeof sc; sc.user_root = u; sc.backups_root = b; sc.temp_root = t;
     return bbf_pkg_bind_storage(pm, &sc, e);
 }
+
+char *fx_engine_manifest(char *out, size_t cap, const char *id, const char *ver, const char *provides_json, const char *requires_json) {
+    snprintf(out, cap, "{\"schema\":\"blueberry.engine_manifest.v1\",\"module_id\":\"%s\",\"version\":\"%s\",\"module_abi\":1,"
+             "\"core_api\":{\"min\":1,\"max\":1},\"provides\":%s,\"requires\":%s,\"optional_packages\":[],"
+             "\"threading\":{\"max_concurrent_jobs\":1,\"uses_gpu\":false},\"license\":\"MIT\"}", id, ver, provides_json, requires_json ? requires_json : "[]");
+    return out;
+}

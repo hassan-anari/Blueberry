@@ -1,0 +1,161 @@
+QA PASS P-01 product AGENT-01 reports not connected / no scope
+QA PASS P-02 product shows the honest unavailable text
+QA PASS P-03 product model refuses a send (nothing can reach a network)
+QA PASS P-04 product composer field exposed DISABLED to UIA
+QA PASS P-05 product shows no fixture badge
+QA PASS P-06 product OV-01 dock (Ctrl+J) shows the same not-connected state
+QA INFO RS-10 product (not connected) at 1280x720: dock Close found [1352..1382], dock composer found [1084..1372]
+QA FINDING RS-10 product (not connected): OV-01 dock at 1280x720 keeps its Close button and composer inside the window
+QA INFO RS-11 product (not connected) at 1366x768: dock Close found [1352..1382], dock composer found [1084..1372]
+QA FINDING RS-11 product (not connected): OV-01 dock at 1366x768 keeps its Close button and composer inside the window
+QA PASS F-00 fixture bound: READY and labelled 'Test fixture'
+QA PASS C-01 rail lists the 3 non-archived conversations of the fixture brand only
+QA PASS C-02a rail search field is named 'Search chats'
+QA INFO C-02f focus after clicking the search field: 'Search chats'
+QA INFO C-02i search field after typing 'Caption': model q='Caption' convs=1
+QA PASS C-02 search 'Caption' narrows to 1
+QA INFO C-03i after Persian term: q='برنامه' convs=1
+QA PASS C-03 Persian search term narrows to the Persian conversation
+QA PASS C-04 no-match search shows 'No conversation matches the search.'
+QA PASS C-04b a no-match search claims the brand has no conversations
+QA INFO C-05i search after clearing: '' (convs 3)
+QA PASS C-05 clearing the search restores the list
+QA PASS C-06 archived view lists only the archived conversation
+QA PASS C-07a conversation menu offers Archive
+QA PASS C-07 archived conversation leaves the recent list
+QA PASS C-08 it appears in the archived view
+QA PASS C-09 restore from archive returns it to the recent list
+QA PASS C-10 New chat: no selection, empty state
+QA INFO C-11i after first send: sends=1 draft='' msgs=2 convs=4 sel='f1000001-001f-401f-80d9-000028b7bc6f' avail=3 notice=0
+QA PASS C-11 first send creates and selects the conversation
+QA PASS C-12 mixed Persian/English text typed as committed text reaches the transcript byte-exact
+QA PASS C-13 selecting another conversation loads its own history
+QA PASS C-14 re-selecting restores the created conversation
+QA PASS D-01 another conversation does not show A's draft
+QA PASS D-02 A's draft (with ZWNJ Persian) is preserved across selection
+QA PASS D-03 draft survives a route change
+QA PASS D-04 new-chat draft is separate
+QA PASS D-05 B's draft preserved
+QA PASS K-01 Shift+Enter inserts a newline without sending
+QA PASS B-01 edit of the first user message is submitted
+QA INFO B-02i after edit: versions(0)=2 shown=1 first='QA edited question'
+QA PASS B-02 edit forks a new version and shows it
+QA PASS B-03 version label 'Version 2 / 2' appears once a sibling exists
+QA FINDING B-03b no control switches between versions: the label is display-only (prev/next strings unused, bb_agent_switch_branch never called by the UI)
+QA PASS B-04 model: switching to the original branch shows the original history (kept)
+QA INFO B-04i after switch: conversation active_branch=f1000002-0020-4020-80e0-0000c6ef3620
+QA PASS B-05 regenerate of the answer is submitted
+QA INFO B-06i after regenerate: versions(1)=3 shown=2
+QA PASS B-06 regenerate creates an assistant sibling
+QA FINDING B-07 the IR-L-04 limitation 'versions known on this device' is only a hover tooltip (not shown, not in the accessibility tree)
+QA PASS S-01 Ctrl+J dock shows the same conversation and draft
+QA PASS S-02 dock composer exposes the shared draft as its UIA value
+QA PASS S-03 a send from the dock lands in the same conversation
+QA INFO S-04i after Escape in dock: dock_open=1 focused='(none)'
+QA PASS S-05 dock offers Expand
+QA PASS S-06 Expand opens AGENT-01 on the same conversation
+QA PASS A-01 duplicate file ignored (L-O2): png, pdf, exe = 3 chips
+QA PASS A-02 classes: PNG sendable, PDF reference-only, EXE not sendable
+QA PASS A-03 a missing file is refused or marked unreadable
+QA PASS A-04 OV-06 opens; nothing uploaded or sent before consent
+QA PASS A-05 OV-06 lists the PNG and marks the PDF as staying on the device
+QA PASS A-06 OV-06 offers Cancel
+QA PASS A-07 Cancel: nothing uploaded/sent, chips kept
+QA INFO A-08i after consent Cancel the draft is 'QA use these files'
+QA PASS A-08 typed text is kept in the composer after the consent dialog is cancelled
+QA PASS A-09 after consent the attachments are ready
+QA PASS A-10 changing the file after consent invalidates the consent
+QA PASS A-11 chip remove button (named 'Remove: <file>') removes it
+QA PASS A-12 after explicit consent exactly one upload (the changed PNG), the PDF stays local
+QA PASS R-00 clean reference run completes
+QA PASS R-01 fault gap: run completed and the final transcript equals the clean run
+QA PASS R-02 fault duplicate: run completed and the final transcript equals the clean run
+QA PASS R-03 fault malformed: run completed and the final transcript equals the clean run
+QA PASS R-04 fault reset: run completed and the final transcript equals the clean run
+QA PASS R-05 fault bad-offset: run completed and the final transcript equals the clean run
+QA PASS R-06 fault split-persian-offset: run completed and the final transcript equals the clean run
+QA PASS R-07 fault bad-hash: run completed and the final transcript equals the clean run
+QA PASS R-08 fault close-early: run completed and the final transcript equals the clean run
+QA PASS R-09 fault snapshot-required: run completed and the final transcript equals the clean run
+QA PASS R-10 fault reset+dup+gap: run completed and the final transcript equals the clean run
+QA INFO R-20i must_understand: phase=7
+QA PASS R-20 must_understand -> degraded with 'Live updates paused' and a named Reconnect
+QA PASS R-21 after Reconnect the run reaches a terminal state
+QA INFO O-01i offline: notice=6 avail=3 msgs 2->2 draft='QA offline message'
+QA PASS O-01 offline: honest offline / unknown-outcome notice, transcript not cleared
+QA PASS O-02 offline text shown
+QA PASS O-03 the unsent text is neither in the composer nor visibly kept in the transcript after the offline failure
+QA PASS U-01 fixture run ends unknown
+QA PASS U-02 unknown: no Retry control and the model refuses retry
+QA PASS U-03 unknown-outcome text shown
+QA PASS U-04 no automatic retry or resend over a long idle period
+QA INFO U-05i tool_status blocks still 'started' in the unknown run: 1; visible 'running' label: 1
+QA FINDING U-05 L-O7: a tool step still reads 'running' after the run ended unknown (product renderer, any transport)
+QA PASS X-01 Stop is offered while streaming
+QA INFO X-02i after Stop: run state cancel_requested
+QA PASS X-02 while the cancel is pending the UI says Stopping (not Stopped)
+QA PASS X-03 stopped: partial answer kept
+QA INFO V-01i run row visible after scrolling up: 0; after more stream: 1; 'Jump to latest' present: 0
+QA FINDING V-01 transcript re-pins to the bottom on new stream output while the reader scrolled up; no 'Jump to latest' (AGENT_CHAT_UX / CHAT_VISUAL_SPEC: follow only near bottom)
+QA PASS L-01 429 rate_limited: notice with Retry-After
+QA FINDING L-02 L-O6: Send is exposed enabled (visually and to UIA) during Retry-After
+QA PASS L-03 Enter during Retry-After sends nothing
+QA INFO L-04i draft after Enter during Retry-After: 'QA rateQA typed during Retry-After'
+QA PASS L-04 the refused send during Retry-After discards the typed draft
+QA PASS L-05 quota_exceeded: truthful text, no export promise (L-O4)
+QA PASS L-06 capability_unavailable: no paid fallback stated
+QA PASS L-07 capabilities 'blocked': honest state, composer disabled, send refused
+QA PASS L-08 capabilities 'disabled': honest state, composer disabled, send refused
+QA PASS L-09 capabilities 'not_implemented': honest state, composer disabled, send refused
+QA PASS AP-01 approval is refused when the proposal digest differs from the digest the block showed; no request
+QA PASS AP-02 Review change opens OV-04
+QA PASS AP-03 OV-04 shows the exact 64-hex digest, locally verified
+QA PASS AP-04 OV-04 states approval does not resume the run / no undo
+QA PASS AP-05 Reject offered
+QA PASS AP-06 reject quotes the exact digest; shown Rejected
+QA PASS AP-07 a decided proposal cannot be decided again (no request)
+QA INFO AP-08i Approve state after reject: 0
+QA PASS AP-08 Approve is absent, disabled or non-focusable for a decided proposal
+QA INFO AP-08j Reject state after reject: 0 (DISABLED flag set by CUI for disabled buttons: 0)
+QA PASS AP-08k Escape closes OV-04
+QA PASS AP-09 410 on decision: shown Expired, nothing changed
+QA INFO AP-10i Approve state after expiry: 0
+QA PASS AP-10 Approve disabled (non-focusable) after expiry
+QA PASS AP-11 approve -> Applied; the run is not resumed
+QA PASS AP-12 applied proposal refuses another decision
+QA INFO AP-13i focus after closing OV-04 with Escape: '(none)'
+QA PASS AP-20 contract example proposal parses and its JCS digest verifies locally
+QA PASS AP-21 all contract proposal states (incl. failed) and an unknown future state are classified
+QA INFO AP-22 contract example has no base_revision to tamper; NOT RUN
+QA PASS DL-01 OV-09 states the impact (incl. a running answer is cancelled)
+QA INFO DL-01i focus when OV-09 opened: '(none)'
+QA INFO DL-02i after Escape on OV-09: dialog shown=0 convs 1->1
+QA PASS DL-02 Escape closes OV-09 without deleting
+QA INFO DL-03i focus after Escape on OV-09: '(none)'
+QA PASS DL-03 Cancel keeps the conversation
+QA INFO DL-04i after confirm: convs 1->0 caption_idx=-1 sel='' notice=0
+QA PASS DL-04 confirm deletes it
+QA PASS DL-05 a deleted conversation no longer appears in search
+QA PASS DW-01 artifact_ref 'Open in its module' is disabled with its reason (IR-L-08)
+QA PASS DW-02 download intent dialog states staging + verification before saving
+QA PASS DW-03 tampered bytes: refused, destination never written
+QA PASS RS-01 rail full at 1600, icon rail with 'Chat history' toggle below 1360
+QA PASS RS-02 1280x720: composer fully inside the window
+QA PASS RS-03 1280x720: no focusable control horizontally outside the window
+QA INFO RT-01i FA rail search at x=1073 w=236
+QA PASS RT-01 FA: conversation rail mirrors to the right side
+QA PASS RT-02 EN: conversation rail on the left side
+QA INFO RT-03i FA dock composer at x=26
+QA PASS RT-03 FA: OV-01 dock on the left (trailing edge mirrored)
+QA PASS RT-04 EN: OV-01 dock on the right
+QA INFO RS-12 fixture conversation at 1280x720: dock Close found [1352..1382], dock composer found [1084..1372]
+QA FINDING RS-12 fixture conversation: OV-01 dock at 1280x720 keeps its Close button and composer inside the window
+QA INFO RS-13 fixture conversation at 1440x900: dock Close found [1394..1424], dock composer found [1126..1414]
+QA PASS RS-13 fixture conversation: OV-01 dock at 1440x900 keeps its Close button and composer inside the window
+qa: tab order: Attach files|Send|Collapse sidebar|Overview|AI Agent|Brand|Discovery|Content Board|Calendar|Director Studio|Media Library|Subtitle Studio|Publishing|Automation|Inbox|Analytics|Templates|Packages|Settings|Switch workspace: Workspace 6f1c2a4e · Brand 1a2b3c4d|Back|New chat|Search|Job center|Notifications|Account|Search chats|Recent|Archived|QA artifacts|Conversation actions|QA proposal one|New conversation|QA long transcript|QA long Persian stream متن|QA publish now|QA reference stream|
+QA PASS KB-01 Tab traversal (60 presses): every focused element has an accessible name
+QA PASS KB-02 Tab reaches the rail, header and composer controls (no focus trap)
+QA INFO T-00 committed-text fallbacks (draft set programmatically after CUI did not take typed text): 2
+qa: screenshots 15 in /workspace/work/build/qa-agent-ui-evidence
+QA-SUMMARY pass=117 fail=0 finding=8 info=32
+rc=0

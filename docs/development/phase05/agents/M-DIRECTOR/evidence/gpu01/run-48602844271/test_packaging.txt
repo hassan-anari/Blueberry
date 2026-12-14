@@ -1,0 +1,21 @@
+CASE producer.builds_canonical_packages                         PASS bb.director@0.5.0 native zip 300 B installed 1801 B files 2 sha256 6830facb7e18cc908f66f92ceac245513e93e5ff27e871d6085d645646d81cad
+CASE producer.deterministic_metadata_same_inputs                PASS zip, manifest, signature and packages.json byte-identical
+CASE gpu.publishes_only_backend                                 PASS SHA256SUMS.txt bb.director.gpu.r3d-0.5.0.manifest.json bb.director.gpu.r3d-0.5.0.manifest.json.sig bb.director.gpu.r3d-0.5.0.zip packages.json
+CASE gpu.depends_on_canonical_director                          PASS 
+CASE gpu.refuses_to_repackage_director                          PASS 
+CASE gpu.refuses_without_canonical                              PASS 
+CASE gpu.refuses_missing_canonical_version                      PASS 
+CASE gpu.refuses_canonical_identity_mismatch                    PASS 
+CASE install.cpu_plus_gpu_canonical                             PASS SUMMARY check_packages pass=7 fail=0
+CASE install.cpu_only_canonical                                 PASS SUMMARY check_packages pass=6 fail=0
+CASE install.same_bytes_in_both_layouts                         PASS 
+CASE install.idempotent_identical_reinstall                     PASS SUMMARY check_packages pass=4 fail=0
+CASE immutable.competing_package_same_version_rejected          PASS 
+CASE immutable.installed_version_never_overwritten              PASS 
+CASE deps.unresolved_dependency_rejected                        PASS 
+CASE deps.other_version_does_not_satisfy_exact_pin              PASS 
+CASE identity.non_canonical_director_detected                   PASS 
+CASE tamper.archive_hash_rejected_nothing_installed             PASS 
+CASE schema1.no_undeclared_top_level_keys                       PASS {}
+CASE schema1.asset_identity_in_provenance                       PASS 
+SUMMARY test_packaging pass=20 fail=0

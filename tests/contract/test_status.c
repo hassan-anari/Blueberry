@@ -50,7 +50,7 @@ int main(void) {
         CHECK(strlen(e.domain) == sizeof e.domain - 1 && strlen(e.message) == sizeof e.message - 1);
     }
     /* contract identity */
-    CHECK(strcmp(BBF_CONTRACT_VERSION, "1.3.0") == 0);
+    CHECK(strcmp(BBF_CONTRACT_VERSION, "1.7.0") == 0 && BBF_CONTRACT_VERSION_MINOR == 7);   /* 1.7.0 (1.6.0 + N-14..N-16/board + research API, BB-PRODUCT-INT05) */
     CHECK_EQ_INT(BBF_CORE_API_VERSION, 1);
     CHECK(strcmp(bbf_build()->contract_version, BBF_CONTRACT_VERSION) == 0);
     CHECK(strcmp(bbf_build()->channel, "engineering") == 0);

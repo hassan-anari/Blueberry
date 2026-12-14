@@ -1,0 +1,8 @@
+2828509 build-sub/bb_subtitle.dll
+4415293 build-sub/bbsub_harness.exe
+1174237 pkg/import/bb.subtitle-1.0.2.zip
+19449 pkg/import/bb.tpl.core-1.0.0.zip
+2313891 pkg/import/font.base-1.0.0.zip
+2871148	stage/store/bb.subtitle
+44721	stage/store/bb.tpl.core
+4156173	stage/store/font.base

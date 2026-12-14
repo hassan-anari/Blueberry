@@ -1,0 +1,18 @@
+{
+ "test_key_id": "test-director-ci",
+ "test_public_key": "93f18842e485e68041a5f1bde914f98daf8396b5f305f7a9d8ce17109a037e00",
+ "packages": [
+  {
+   "id": "bb.director.gpu.r3d",
+   "version": "0.7.0",
+   "kind": "runtime",
+   "class": "native",
+   "archive": "bb.director.gpu.r3d-0.7.0.zip",
+   "archive_sha256": "12d4c0a49ff901261af81dd147184a7d7acba899aedb1c57682bf24b51a6e10b",
+   "compressed_bytes": 1821125,
+   "installed_bytes": 4091398,
+   "files": 5,
+   "manifest_sha256": "f6de234c45c902b5e53f589a6cb65fdbafe2d39c38b3c6069f10503671af82db"
+  }
+ ]
+}

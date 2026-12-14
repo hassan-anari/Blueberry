@@ -1,0 +1,15 @@
+NEGCTL N1-no-write-ahead                  DETECTED rc=1 failed_checks=76 test_agent_recovery.c:317: CHECK failed: p.stats.records == 1
+NEGCTL N2-import-ignores-account          DETECTED rc=1 failed_checks=2 test_agent_recovery.c:912: CHECK failed: p.import_rc == BBF_E_FORBIDDEN
+NEGCTL N3-store-ignores-outside-change    DETECTED rc=1 failed_checks=21 test_agent_recovery.c:750: CHECK failed: p_save(&p) == BBF_E_CONFLICT
+NEGCTL N4-records-restored-as-drafts      DETECTED rc=1 failed_checks=17 test_agent_recovery.c:318: CHECK failed: bb_agent_unsent_count(p.a) == 1
+NEGCTL N5-export-all-accounts             DETECTED rc=1 failed_checks=3 test_agent_recovery.c:286: CHECK failed: !strcmp(bb_agent_draft(p.a), "B draft in X")
+NEGCTL N6-create-identity-not-restored    DETECTED rc=1 failed_checks=5 test_agent_recovery.c:352: CHECK failed: p.stats.create_keys == 1
+NEGCTL N7-corrupt-file-deleted            DETECTED rc=1 failed_checks=1 test_agent_recovery.c:861: CHECK failed: count_set_aside() == asides0 + 1
+NEGCTL P1P3-no-ownership-lock             DETECTED rc=1 failed_checks=38 test_agent_recovery.c:552: CHECK failed: bb_agrs_reason_now(p2.rs) == BB_AGRS_BUSY
+NEGCTL P1P3-merge-on-reactivation         DETECTED rc=1 failed_checks=3 test_agent_recovery.c:804: CHECK failed: bb_agent_unsent_count(p.a) == 0
+NEGCTL P-many-accounts-evicted            DETECTED rc=1 failed_checks=3 test_agent_recovery.c:642: CHECK failed: bb_agrec_owns(bb_agrs_store(p1.rs), ACC_A) && bb_agrec_owns(bb_agrs_store(p1.rs), "acc-00")
+NEGCTL P4P5-hook-status-ignored           DETECTED rc=1 failed_checks=73 test_agent_recovery.c:681: CHECK failed: bb_agent_send(p->a, "WA send must persist", NULL) == BBF_E_UNAVAILABLE
+NEGCTL P4P5-edit-not-gated                DETECTED rc=1 failed_checks=22 test_agent_recovery.c:688: CHECK failed: bb_agent_edit(p->a, edit_id, "WA edit must persist") == BBF_E_UNAVAILABLE
+NEGCTL P4P5-create-not-gated              DETECTED rc=1 failed_checks=26 test_agent_recovery.c:693: CHECK failed: bb_agent_send(p->a, "WA create must persist", NULL) == BBF_E_UNAVAILABLE
+NEGCTL P4P5-session-silent-success        DETECTED rc=1 failed_checks=64 test_agent_recovery.c:559: CHECK failed: p_save(&p2) == BBF_E_UNAVAILABLE
+NEGCTL restored                           PASS test_agent_recovery: 481 checks, 0 failed

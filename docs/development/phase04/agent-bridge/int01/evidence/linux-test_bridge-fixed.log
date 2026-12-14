@@ -1,0 +1,4 @@
+ledger_unreadable_row=checked
+number_domain=checked vectors=66 admitted=45 refused=21
+ledger_numeric_fields=checked
+test_bridge: 671 checks, 0 failed

@@ -1,0 +1,158 @@
+{
+  "schema": "blueberry.template/1",
+  "id": "bb.outline",
+  "version": "1.0.0",
+  "name": {
+    "fa": "تایپوگرافی دورخط",
+    "en": "Outline Typography"
+  },
+  "category": "outline",
+  "description": {
+    "fa": "فقط دورخط سفید واژه‌ها دیده می‌شود؛ واژه‌ی فعال توپر و رنگی می‌شود.",
+    "en": "Only the white outline of each word is drawn; the active word fills in with colour."
+  },
+  "languages": [
+    "fa",
+    "en"
+  ],
+  "directions": [
+    "rtl",
+    "ltr"
+  ],
+  "renderer": {
+    "min": "0.1.0",
+    "max": "0.999.0"
+  },
+  "requires": [
+    "text.shaping.arabic",
+    "text.bidi",
+    "text.digits",
+    "text.font_fallback",
+    "layout.safe_area",
+    "style.fill",
+    "layout.phrase",
+    "style.stroke",
+    "anim.fade",
+    "anim.color",
+    "anim.stroke"
+  ],
+  "provenance": {
+    "author": "Blueberry Phase 01R-D implementation agent (hand-written JSON)",
+    "method": "manual",
+    "license": "CC0-1.0 (template JSON); fonts OFL-1.1",
+    "created": "2026-12-06",
+    "inspired_by": "outline/hollow display type"
+  },
+  "fonts": [
+    {
+      "file": "Vazirmatn-Black.ttf",
+      "family": "Vazirmatn",
+      "license": "OFL-1.1",
+      "source": "package"
+    }
+  ],
+  "typography": {
+    "size": 0.062,
+    "line_height": 1.2,
+    "word_gap": 0.24,
+    "digits": "persian"
+  },
+  "layout": {
+    "mode": "phrase",
+    "align": "center",
+    "x": 0.5,
+    "y": 0.6,
+    "max_width": 0.88,
+    "max_lines": 2,
+    "max_chars": 18
+  },
+  "style": {
+    "fill": "#FFFFFF00",
+    "stroke": "#FFFFFF",
+    "stroke_width": 0.035
+  },
+  "states": {
+    "active": {
+      "fill": "#FF4D6D",
+      "stroke": "#FF4D6D"
+    },
+    "past": {
+      "fill": "#FFFFFFFF"
+    }
+  },
+  "semantic": {
+    "highlight_threshold": 1.01
+  },
+  "animation": [
+    {
+      "target": "phrase",
+      "trigger": "in",
+      "primitive": "fade",
+      "duration_ms": 150
+    },
+    {
+      "target": "active",
+      "trigger": "active",
+      "primitive": "stroke",
+      "from": 1.8,
+      "duration_ms": 120,
+      "release_ms": 200
+    }
+  ],
+  "params": [
+    {
+      "id": "accent",
+      "type": "color",
+      "default": "#FF4D6D",
+      "label": {
+        "fa": "رنگ تأکید",
+        "en": "Accent colour"
+      },
+      "bind": [
+        {
+          "path": "states.active.fill"
+        },
+        {
+          "path": "states.active.stroke"
+        }
+      ]
+    },
+    {
+      "id": "size",
+      "type": "number",
+      "default": 1,
+      "label": {
+        "fa": "اندازه",
+        "en": "Size"
+      },
+      "bind": [
+        {
+          "path": "typography.size",
+          "op": "mul"
+        }
+      ],
+      "min": 0.6,
+      "max": 1.6
+    },
+    {
+      "id": "y",
+      "type": "number",
+      "default": 0.6,
+      "label": {
+        "fa": "جای عمودی",
+        "en": "Vertical position"
+      },
+      "bind": [
+        {
+          "path": "layout.y"
+        }
+      ],
+      "min": 0.12,
+      "max": 0.88
+    }
+  ],
+  "previews": {
+    "image": "preview.png",
+    "video": "preview.mp4"
+  }
+}

@@ -53,10 +53,15 @@ int main(void) {
               offsetof(bbf_module_desc, provides) == 32 && offsetof(bbf_module_desc, requires_caps) == 40 &&
               offsetof(bbf_module_desc, create) == 48 && offsetof(bbf_module_desc, resources) == 88,
               "bbf_module_desc layout equals PR #9 e078bf7 (96 B)");
-    qa_expect("ABI-06", sizeof(bbf_host_api) == 56 && offsetof(bbf_host_api, core_api) == 8 &&
-              offsetof(bbf_host_api, log) == 16 && offsetof(bbf_host_api, require) == 24 &&
-              offsetof(bbf_host_api, path) == 32 && offsetof(bbf_host_api, locale) == 40 &&
-              offsetof(bbf_host_api, network_available) == 48, "bbf_host_api layout equals PR #9 (56 B)");
+    /* QA-ABI-06 (PR #9 criterion, unchanged intent; split per QA01 GUARD_AMENDMENTS G-1, applied with the coordinated
+     * 1.5.0 transition): the frozen v1 host API is the first 56 bytes */
+    qa_expect("ABI-06", BBF_HOST_API_V1_SIZE == 56 && offsetof(bbf_host_api, core_api) == 8 && offsetof(bbf_host_api, log) == 16 &&
+              offsetof(bbf_host_api, require) == 24 && offsetof(bbf_host_api, path) == 32 && offsetof(bbf_host_api, locale) == 40 &&
+              offsetof(bbf_host_api, network_available) == 48, "bbf_host_api v1 prefix equals PR #9 (56 B)");
+    /* QA-ABI-06b (native contract 1.5.0, CR-002 OD-1): appended, size-gated members; tied to minor >= 5 so it cannot pass
+     * under 1.4.0 */
+    qa_expect("ABI-06b", sizeof(bbf_host_api) == 72 && offsetof(bbf_host_api, module_ctx) == 56 && offsetof(bbf_host_api, services) == 64 &&
+              BBF_HOST_API_V1_1_SIZE == 72 && BBF_CONTRACT_VERSION_MINOR >= 5, "bbf_host_api 1.5.0 layout (72 B)");
     qa_expect("ABI-07", sizeof(bbf_mod_resources) == 32 && offsetof(bbf_mod_resources, bytes_reserved) == 16 &&
               offsetof(bbf_mod_resources, rendering) == 24 && sizeof(bbf_progress) == 24 &&
               offsetof(bbf_progress, cancel) == 16, "bbf_mod_resources (32 B) and bbf_progress (24 B) layout");

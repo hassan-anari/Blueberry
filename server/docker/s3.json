@@ -1,0 +1,2 @@
+{"identities": [{"name": "blueberry", "credentials": [{"accessKey": "bbdevaccess", "secretKey": "bbdevsecret-not-a-real-secret"}],
+  "actions": ["Admin", "Read", "Write", "List", "Tagging"]}]}

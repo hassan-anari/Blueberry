@@ -1,0 +1,12 @@
+bb.director@0.7.0 native zip 348230 B installed 763344 B files 4 sha256 1b692848b38e60b5adb229b1b5d6b1e90147e41c8fcb8b9d77dc820a49c3634f
+bb.materials.core@1.0.1 asset  zip 1075071 B installed 1099880 B files 35 sha256 8f97d808b2f63b9c68c9900f95ec55cd9fa855cc238b8889badfa7a9a5543e4f
+bb.assets.interior@1.0.1 asset  zip 1783487 B installed 2617414 B files 34 sha256 37ef1d9c0dfdf04ff25a0de96f523f3b9dba14e864dc00550f2cc40a7473f12c
+bb.director@0.7.0-gpueng.1 native zip 348449 B installed 764172 B files 4 sha256 bf8cd0d33ebeeffbad51dfd51d296562a956179cdf42fe7cee3d446fbe2ee57f
+bb.materials.core@1.0.1 asset  zip 1075071 B installed 1099880 B files 35 sha256 8f97d808b2f63b9c68c9900f95ec55cd9fa855cc238b8889badfa7a9a5543e4f
+bb.assets.interior@1.0.1 asset  zip 1783487 B installed 2617414 B files 34 sha256 37ef1d9c0dfdf04ff25a0de96f523f3b9dba14e864dc00550f2cc40a7473f12c
+bb.director.gpu.r3d@0.7.0 runtime zip 1821125 B installed 4091398 B files 5 sha256 12d4c0a49ff901261af81dd147184a7d7acba899aedb1c57682bf24b51a6e10b
+system_imports gdi32.dll kernel32.dll opengl32.dll shell32.dll user32.dll winmm.dll
+bb.director.gpu.r3d@0.7.1-test.1 runtime zip 1821129 B installed 4091405 B files 5 sha256 6d22755298db83c8caed79a3eb20a08457b1ec6bb6ad56f8c31539c1a8a63b84
+system_imports gdi32.dll kernel32.dll opengl32.dll shell32.dll user32.dll winmm.dll
+bb.director.gpu.r3d@0.7.0 runtime zip 289091 B installed 640147 B files 2 sha256 d1afecf7690d61d0083810bed1cf1ecc3733543a7453a903c6043769d770b210
+system_imports kernel32.dll

@@ -1,0 +1,6 @@
+{
+ "key_id": "test-bb-subtitle-ci",
+ "public_key": "e22288d87e20a53cbba0c98db69193a2cd17aa6835a5fb95c374dbc131705751",
+ "allow": "native,data",
+ "note": "fixed public seed; test-* key; accepted only by bb_packages_testtrust"
+}

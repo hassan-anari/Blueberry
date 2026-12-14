@@ -1,0 +1,2 @@
+run=1 rc=0 crash=False pass=True r6_failures=0
+agent_ui run=1 rc=0 pass=True shots=24

@@ -1,6 +1,8 @@
 # Reconciled feature inventory — 0.2.0-freeze
 
-267 requirements: 251 V1, 9 V2, 7 Future. All 248 original IDs retained, 19 new IDs (14 Director + 5 cross-cutting). All production statuses NOT_IMPLEMENTED. Native feasibility evidence is separate. Original Phase 00 register remains unchanged. V1 includes gated targets, not a shipping guarantee. BB-SUB-019 moved to Future per prior addendum, subject to owner reconfirmation; no other existing version changes. New priority assignments are proposed. Four Agent C proposals below are excluded from count pending review.
+277 requirements: 251 V1, 19 V2, 7 Future. All 248 original IDs retained, 29 new IDs (14 Director + 5 cross-cutting + 10 AI Production Studio V2 requirements). All production statuses NOT_IMPLEMENTED. Native feasibility evidence is separate. Original Phase 00 register remains unchanged. V1 includes gated targets, not a shipping guarantee. BB-SUB-019 moved to Future per prior addendum, subject to owner reconfirmation; no other existing version changes. New priority assignments are proposed. Four Agent C proposals below are excluded from count pending review.
+
+Owner-approved future direction (2026-12-13): BB-FUT-013–022 define optional AI Production Studio alongside Video Editor in V2. All ten are disabled and NOT_IMPLEMENTED; no V1 or current corrective-wave scope change. Separate feasibility and approved V2 specification required. See `docs/phase00/PRODUCT_SPEC.md` and `docs/phase00/ROADMAP.md`.
 
 | ID | Title | Target | Priority | Phase | Gate | Acceptance |
 |---|---|---|---|---|---|---|
@@ -249,6 +251,16 @@
 | BB-FUT-007 | Long video clipping and audio-to-video | V2 | P2 | V2 | disabled | Future specification only; disabled in V1. |
 | BB-FUT-008 | Music, sound effects and advanced audio mix | V2 | P2 | V2 | disabled | Future specification only; license and audio processing gates. |
 | BB-FUT-009 | Agent-driven video editing | V2 | P2 | V2 | disabled | Future specification only; typed tools and reversible edits required. |
+| BB-FUT-013 | AI Production Studio | V2 | P2 | V2 | disabled | Optional production module; separate approved V2 specification and explicit capability availability. |
+| BB-FUT-014 | Agent-controlled Blender MCP integration | V2 | P2 | V2 | disabled | Authorized scene creation, modification, animation and rendering through validated tools; Blender is optional, not mandatory. |
+| BB-FUT-015 | Script-to-storyboard and scene generation | V2 | P2 | V2 | disabled | Transform approved scripts into editable production scenes and shot sequences. |
+| BB-FUT-016 | Generative image and video production | V2 | P2 | V2 | disabled | Generate original visual assets through authorized provider adapters with reusable reference assets. |
+| BB-FUT-017 | AI animation and character production | V2 | P2 | V2 | disabled | Generate controlled animated content with reusable character and scene references; assess continuity without promising perfect consistency. |
+| BB-FUT-018 | AI voice and audio production | V2 | P2 | V2 | disabled | Generate authorized narration, dialogue, music and sound effects; require applicable voice and asset rights. |
+| BB-FUT-019 | Human, AI and hybrid production workflows | V2 | P2 | V2 | disabled | Share the same Content Item lifecycle without duplicating project data; retain the independent human production path. |
+| BB-FUT-020 | Agent-orchestrated production pipeline | V2 | P2 | V2 | disabled | Coordinate generation tools, revisions, jobs, approvals, cancellation and verified results through authorized product operations. |
+| BB-FUT-021 | Generated asset post-production integration | V2 | P2 | V2 | disabled | Transfer generated assets into the Media Library, V2 Video Editor and Subtitle Studio, preserving provenance and content identity. |
+| BB-FUT-022 | Generation cost, permissions and provenance | V2 | P2 | V2 | disabled | Enforce user-authorized budgets, provider permissions, asset rights and generation history; refuse unsupported operations and unauthorized data transfer. |
 | BB-FUT-010 | YouTube publishing and analytics | Future | P2 | Future | disabled | Disabled adapter and UI; no operational integration. |
 | BB-FUT-011 | TikTok publishing and analytics | Future | P2 | Future | disabled | Disabled adapter and UI; no operational integration. |
 | BB-FUT-012 | Other social networks | Future | P2 | Future | disabled | No V1 adapter implementation; requires separate owner approval. |

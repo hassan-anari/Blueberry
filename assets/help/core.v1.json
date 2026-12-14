@@ -1,0 +1,578 @@
+{
+ "schema": "blueberry.help.v1",
+ "source": "core",
+ "index_version": "core-1.0.0+help.1",
+ "records": [
+  {
+   "help_id": "overview.product",
+   "kind": "overview",
+   "title": {
+    "en": "What Blueberry does",
+    "fa": "بلوبری چه می‌کند"
+   },
+   "summary": {
+    "en": "Blueberry is an offline-first desktop studio for planning brand content and, as modules arrive, scripting, directing scenes, subtitling and exporting videos. This build includes workspaces, brands, packages, the Job Center and the AI Agent; content, Director, Subtitle and publishing screens are not in this version yet.",
+    "fa": "بلوبری یک استودیوی دسکتاپ آفلاین‌محور برای برنامه‌ریزی محتوای برند است و با افزوده شدن ماژول‌ها، نوشتن فیلم‌نامه، کارگردانی صحنه، زیرنویس و خروجی ویدئو را هم پوشش می‌دهد. این نسخه شامل فضای کار، برند، بسته‌ها، مرکز کارها و دستیار هوشمند است؛ صفحه‌های محتوا، کارگردانی، زیرنویس و انتشار هنوز در این نسخه نیستند."
+   },
+   "keywords": {
+    "en": "what is blueberry about overview modules help start",
+    "fa": "بلوبری چیست درباره معرفی ماژول راهنما شروع"
+   },
+   "routes": [
+    "HOME-01",
+    "AGENT-01",
+    "SET-02",
+    "OV-03"
+   ],
+   "anchors": [
+    "sidebar",
+    "agent-dock"
+   ]
+  },
+  {
+   "help_id": "onboarding.start",
+   "kind": "onboarding",
+   "title": {
+    "en": "Getting started",
+    "fa": "شروع کار"
+   },
+   "summary": {
+    "en": "Create or open a workspace, check your brand, then optionally sign in to sync. Everything works offline and signed out.",
+    "fa": "یک فضای کار بسازید یا باز کنید، برند خود را بررسی کنید و در صورت تمایل برای همگام‌سازی وارد شوید. همه‌چیز آفلاین و بدون ورود هم کار می‌کند."
+   },
+   "keywords": {
+    "en": "start setup first run onboarding begin how",
+    "fa": "شروع راه‌اندازی اولین بار آغاز چگونه"
+   },
+   "routes": [
+    "AUTH-03",
+    "HOME-01",
+    "AUTH-01"
+   ],
+   "anchors": [
+    "ws-switcher-card",
+    "home-continue-card"
+   ],
+   "steps": [
+    {
+     "fact": "workspace_open",
+     "route_id": "AUTH-03",
+     "text": {
+      "en": "Create or open a workspace",
+      "fa": "فضای کار بسازید یا باز کنید"
+     }
+    },
+    {
+     "fact": "brand_present",
+     "route_id": "HOME-01",
+     "text": {
+      "en": "Check the brand of the workspace",
+      "fa": "برند فضای کار را بررسی کنید"
+     }
+    },
+    {
+     "fact": "signed_in",
+     "route_id": "AUTH-01",
+     "text": {
+      "en": "Optional: sign in to sync and use the online Agent",
+      "fa": "اختیاری: برای همگام‌سازی و دستیار آنلاین وارد شوید"
+     }
+    }
+   ]
+  },
+  {
+   "help_id": "screen.home-01",
+   "kind": "screen",
+   "screen": "HOME-01",
+   "title": {
+    "en": "Home",
+    "fa": "خانه"
+   },
+   "summary": {
+    "en": "Your workspace at a glance: continue where you left off and switch workspace or brand.",
+    "fa": "نمای کلی فضای کار: ادامه از جایی که بودید و تغییر فضای کار یا برند."
+   },
+   "keywords": {
+    "en": "home screen page",
+    "fa": "خانه صفحه"
+   },
+   "routes": [
+    "HOME-01"
+   ],
+   "anchors": [
+    "home-continue-card",
+    "ws-switcher-card"
+   ]
+  },
+  {
+   "help_id": "screen.agent-01",
+   "kind": "screen",
+   "screen": "AGENT-01",
+   "title": {
+    "en": "AI Agent",
+    "fa": "دستیار هوشمند"
+   },
+   "summary": {
+    "en": "Ask the Agent about your brand and content. It answers, plans, proposes changes you approve, and can ask this computer to open screens after you confirm.",
+    "fa": "از دستیار درباره برند و محتوا بپرسید. پاسخ می‌دهد، برنامه می‌ریزد، تغییرات را برای تأیید شما پیشنهاد می‌کند و پس از تأیید شما می‌تواند صفحه‌ها را در همین رایانه باز کند."
+   },
+   "keywords": {
+    "en": "ai agent screen page",
+    "fa": "دستیار هوشمند صفحه"
+   },
+   "routes": [
+    "AGENT-01"
+   ],
+   "anchors": [
+    "ag-page",
+    "ag-rail",
+    "ag-center",
+    "ag-context"
+   ]
+  },
+  {
+   "help_id": "screen.set-01",
+   "kind": "screen",
+   "screen": "SET-01",
+   "title": {
+    "en": "General settings",
+    "fa": "تنظیمات عمومی"
+   },
+   "summary": {
+    "en": "Language, appearance and general preferences.",
+    "fa": "زبان، ظاهر و ترجیحات عمومی."
+   },
+   "keywords": {
+    "en": "general settings screen page",
+    "fa": "تنظیمات عمومی صفحه"
+   },
+   "routes": [
+    "SET-01"
+   ],
+   "anchors": [
+    "content"
+   ]
+  },
+  {
+   "help_id": "screen.set-02",
+   "kind": "screen",
+   "screen": "SET-02",
+   "title": {
+    "en": "Packages",
+    "fa": "بسته‌ها"
+   },
+   "summary": {
+    "en": "Optional modules and engines: install, update or remove them yourself. Nothing is installed without your confirmation.",
+    "fa": "ماژول‌ها و موتورهای اختیاری: خودتان نصب، به‌روزرسانی یا حذف کنید. هیچ چیزی بدون تأیید شما نصب نمی‌شود."
+   },
+   "keywords": {
+    "en": "packages screen page",
+    "fa": "بسته‌ها صفحه"
+   },
+   "routes": [
+    "SET-02"
+   ],
+   "anchors": [
+    "content"
+   ]
+  },
+  {
+   "help_id": "screen.set-05",
+   "kind": "screen",
+   "screen": "SET-05",
+   "title": {
+    "en": "Diagnostics",
+    "fa": "عیب‌یابی"
+   },
+   "summary": {
+    "en": "Health of storage, packages and the app, with recovery actions.",
+    "fa": "سلامت ذخیره‌سازی، بسته‌ها و برنامه به همراه اقدام‌های بازیابی."
+   },
+   "keywords": {
+    "en": "diagnostics screen page",
+    "fa": "عیب‌یابی صفحه"
+   },
+   "routes": [
+    "SET-05"
+   ],
+   "anchors": [
+    "content"
+   ]
+  },
+  {
+   "help_id": "screen.ov-02",
+   "kind": "screen",
+   "screen": "OV-02",
+   "title": {
+    "en": "Search",
+    "fa": "جستجو"
+   },
+   "summary": {
+    "en": "Find screens and items quickly (Ctrl+K).",
+    "fa": "پیدا کردن سریع صفحه‌ها و موارد (Ctrl+K)."
+   },
+   "keywords": {
+    "en": "search screen page",
+    "fa": "جستجو صفحه"
+   },
+   "routes": [
+    "OV-02"
+   ],
+   "anchors": [
+    "topbar"
+   ]
+  },
+  {
+   "help_id": "screen.ov-03",
+   "kind": "screen",
+   "screen": "OV-03",
+   "title": {
+    "en": "Job Center",
+    "fa": "مرکز کارها"
+   },
+   "summary": {
+    "en": "Every long-running job with its real progress; cancel from here.",
+    "fa": "همه کارهای طولانی با پیشرفت واقعی؛ لغو از همین‌جا."
+   },
+   "keywords": {
+    "en": "job center screen page",
+    "fa": "مرکز کارها صفحه"
+   },
+   "routes": [
+    "OV-03"
+   ],
+   "anchors": [
+    "job-center",
+    "job-center-live"
+   ]
+  },
+  {
+   "help_id": "screen.ov-05",
+   "kind": "screen",
+   "screen": "OV-05",
+   "title": {
+    "en": "Missing package",
+    "fa": "بسته ناموجود"
+   },
+   "summary": {
+    "en": "Explains which optional package a feature needs and lets you install it after confirming size.",
+    "fa": "توضیح می‌دهد کدام بسته اختیاری لازم است و پس از تأیید حجم، امکان نصب را می‌دهد."
+   },
+   "keywords": {
+    "en": "missing package screen page",
+    "fa": "بسته ناموجود صفحه"
+   },
+   "routes": [
+    "OV-05"
+   ],
+   "anchors": [
+    "content"
+   ]
+  },
+  {
+   "help_id": "screen.auth-01",
+   "kind": "screen",
+   "screen": "AUTH-01",
+   "title": {
+    "en": "Sign in",
+    "fa": "ورود"
+   },
+   "summary": {
+    "en": "Sign in to a Blueberry server to sync and use the online Agent. Optional: local work never needs it.",
+    "fa": "برای همگام‌سازی و دستیار آنلاین به سرور بلوبری وارد شوید. اختیاری است: کار محلی به آن نیاز ندارد."
+   },
+   "keywords": {
+    "en": "sign in screen page",
+    "fa": "ورود صفحه"
+   },
+   "routes": [
+    "AUTH-01"
+   ],
+   "anchors": [
+    "content"
+   ]
+  },
+  {
+   "help_id": "screen.auth-02",
+   "kind": "screen",
+   "screen": "AUTH-02",
+   "title": {
+    "en": "Account recovery",
+    "fa": "بازیابی حساب"
+   },
+   "summary": {
+    "en": "Recover access to your account.",
+    "fa": "بازیابی دسترسی به حساب."
+   },
+   "keywords": {
+    "en": "account recovery screen page",
+    "fa": "بازیابی حساب صفحه"
+   },
+   "routes": [
+    "AUTH-02"
+   ],
+   "anchors": [
+    "content"
+   ]
+  },
+  {
+   "help_id": "screen.auth-03",
+   "kind": "screen",
+   "screen": "AUTH-03",
+   "title": {
+    "en": "Workspaces",
+    "fa": "فضاهای کار"
+   },
+   "summary": {
+    "en": "Create, open or switch workspaces.",
+    "fa": "ساخت، باز کردن یا تغییر فضای کار."
+   },
+   "keywords": {
+    "en": "workspaces screen page",
+    "fa": "فضاهای کار صفحه"
+   },
+   "routes": [
+    "AUTH-03"
+   ],
+   "anchors": [
+    "ws-switcher-card"
+   ]
+  },
+  {
+   "help_id": "ts.not_in_this_version",
+   "kind": "troubleshoot",
+   "reason_code": "not_in_this_version",
+   "title": {
+    "en": "Not in this version",
+    "fa": "در این نسخه نیست"
+   },
+   "summary": {
+    "en": "This screen or feature is planned but not part of this build. Nothing to install.",
+    "fa": "این صفحه یا قابلیت برنامه‌ریزی شده ولی در این نسخه نیست. چیزی برای نصب وجود ندارد."
+   },
+   "keywords": {
+    "en": "not in this version why unavailable cannot",
+    "fa": "در این نسخه نیست چرا در دسترس نیست نمی‌توانم"
+   },
+   "routes": [],
+   "anchors": []
+  },
+  {
+   "help_id": "ts.module_not_installed",
+   "kind": "troubleshoot",
+   "reason_code": "module_not_installed",
+   "title": {
+    "en": "Module not installed",
+    "fa": "ماژول نصب نشده"
+   },
+   "summary": {
+    "en": "The feature needs an optional package. Open Packages to see its size and install it if you want.",
+    "fa": "این قابلیت به یک بسته اختیاری نیاز دارد. برای دیدن حجم و نصب، بسته‌ها را باز کنید."
+   },
+   "keywords": {
+    "en": "module not installed why unavailable cannot",
+    "fa": "ماژول نصب نشده چرا در دسترس نیست نمی‌توانم"
+   },
+   "routes": [
+    "SET-02"
+   ],
+   "anchors": []
+  },
+  {
+   "help_id": "ts.module_incompatible",
+   "kind": "troubleshoot",
+   "reason_code": "module_incompatible",
+   "title": {
+    "en": "Module needs an update",
+    "fa": "ماژول نیاز به به‌روزرسانی دارد"
+   },
+   "summary": {
+    "en": "The installed package does not match this app version. Update it from Packages.",
+    "fa": "بسته نصب‌شده با این نسخه برنامه سازگار نیست. از بسته‌ها به‌روزرسانی کنید."
+   },
+   "keywords": {
+    "en": "module needs an update why unavailable cannot",
+    "fa": "ماژول نیاز به به‌روزرسانی دارد چرا در دسترس نیست نمی‌توانم"
+   },
+   "routes": [
+    "SET-02"
+   ],
+   "anchors": []
+  },
+  {
+   "help_id": "ts.module_failed",
+   "kind": "troubleshoot",
+   "reason_code": "module_failed",
+   "title": {
+    "en": "Module failed to start",
+    "fa": "ماژول راه‌اندازی نشد"
+   },
+   "summary": {
+    "en": "See Diagnostics for details and retry.",
+    "fa": "برای جزئیات و تلاش دوباره عیب‌یابی را ببینید."
+   },
+   "keywords": {
+    "en": "module failed to start why unavailable cannot",
+    "fa": "ماژول راه‌اندازی نشد چرا در دسترس نیست نمی‌توانم"
+   },
+   "routes": [
+    "SET-05"
+   ],
+   "anchors": []
+  },
+  {
+   "help_id": "ts.engine_activation_gate",
+   "kind": "troubleshoot",
+   "reason_code": "engine_activation_gate",
+   "title": {
+    "en": "Engines are not enabled yet",
+    "fa": "موتورها هنوز فعال نیستند"
+   },
+   "summary": {
+    "en": "Video, speech and scene engines are not enabled in this version until their shared safety review is accepted. The Agent cannot run them.",
+    "fa": "موتورهای ویدئو، گفتار و صحنه تا پذیرش بازبینی ایمنی مشترک در این نسخه فعال نیستند. دستیار نمی‌تواند آن‌ها را اجرا کند."
+   },
+   "keywords": {
+    "en": "engines are not enabled yet why unavailable cannot",
+    "fa": "موتورها هنوز فعال نیستند چرا در دسترس نیست نمی‌توانم"
+   },
+   "routes": [],
+   "anchors": []
+  },
+  {
+   "help_id": "ts.offline",
+   "kind": "troubleshoot",
+   "reason_code": "offline",
+   "title": {
+    "en": "You are offline",
+    "fa": "آفلاین هستید"
+   },
+   "summary": {
+    "en": "Local help and local work keep working. The online Agent needs a connection to your Blueberry server.",
+    "fa": "راهنمای محلی و کار محلی ادامه دارد. دستیار آنلاین به اتصال با سرور بلوبری نیاز دارد."
+   },
+   "keywords": {
+    "en": "you are offline why unavailable cannot",
+    "fa": "آفلاین هستید چرا در دسترس نیست نمی‌توانم"
+   },
+   "routes": [],
+   "anchors": []
+  },
+  {
+   "help_id": "ts.not_signed_in",
+   "kind": "troubleshoot",
+   "reason_code": "not_signed_in",
+   "title": {
+    "en": "Not signed in",
+    "fa": "وارد نشده‌اید"
+   },
+   "summary": {
+    "en": "Sign in to use the online Agent and sync. Help works without signing in.",
+    "fa": "برای دستیار آنلاین و همگام‌سازی وارد شوید. راهنما بدون ورود هم کار می‌کند."
+   },
+   "keywords": {
+    "en": "not signed in why unavailable cannot",
+    "fa": "وارد نشده‌اید چرا در دسترس نیست نمی‌توانم"
+   },
+   "routes": [
+    "AUTH-01"
+   ],
+   "anchors": []
+  },
+  {
+   "help_id": "ts.route_not_available",
+   "kind": "troubleshoot",
+   "reason_code": "route_not_available",
+   "title": {
+    "en": "Screen not available",
+    "fa": "صفحه در دسترس نیست"
+   },
+   "summary": {
+    "en": "The Agent asked to open a screen that is not available in this build; nothing was opened.",
+    "fa": "دستیار خواست صفحه‌ای را باز کند که در این نسخه در دسترس نیست؛ چیزی باز نشد."
+   },
+   "keywords": {
+    "en": "screen not available why unavailable cannot",
+    "fa": "صفحه در دسترس نیست چرا در دسترس نیست نمی‌توانم"
+   },
+   "routes": [],
+   "anchors": []
+  },
+  {
+   "help_id": "ts.expired",
+   "kind": "troubleshoot",
+   "reason_code": "expired",
+   "title": {
+    "en": "Request expired",
+    "fa": "درخواست منقضی شد"
+   },
+   "summary": {
+    "en": "The Agent's request to this computer expired before it ran. Ask again if you still want it.",
+    "fa": "درخواست دستیار پیش از اجرا منقضی شد. اگر هنوز می‌خواهید دوباره بپرسید."
+   },
+   "keywords": {
+    "en": "request expired why unavailable cannot",
+    "fa": "درخواست منقضی شد چرا در دسترس نیست نمی‌توانم"
+   },
+   "routes": [],
+   "anchors": []
+  },
+  {
+   "help_id": "ts.device_mismatch",
+   "kind": "troubleshoot",
+   "reason_code": "device_mismatch",
+   "title": {
+    "en": "Prepared for another computer",
+    "fa": "برای رایانه دیگری آماده شده"
+   },
+   "summary": {
+    "en": "Only the computer that sent the message can run this request.",
+    "fa": "فقط رایانه‌ای که پیام را فرستاده می‌تواند این درخواست را اجرا کند."
+   },
+   "keywords": {
+    "en": "prepared for another computer why unavailable cannot",
+    "fa": "برای رایانه دیگری آماده شده چرا در دسترس نیست نمی‌توانم"
+   },
+   "routes": [],
+   "anchors": []
+  },
+  {
+   "help_id": "ts.scope_changed",
+   "kind": "troubleshoot",
+   "reason_code": "scope_changed",
+   "title": {
+    "en": "Belongs to another workspace",
+    "fa": "متعلق به فضای کار دیگری است"
+   },
+   "summary": {
+    "en": "You switched workspace or brand; the request was not run here.",
+    "fa": "فضای کار یا برند را تغییر داده‌اید؛ درخواست اینجا اجرا نشد."
+   },
+   "keywords": {
+    "en": "belongs to another workspace why unavailable cannot",
+    "fa": "متعلق به فضای کار دیگری است چرا در دسترس نیست نمی‌توانم"
+   },
+   "routes": [],
+   "anchors": []
+  },
+  {
+   "help_id": "ts.effect_unknown",
+   "kind": "troubleshoot",
+   "reason_code": "effect_unknown",
+   "title": {
+    "en": "Result unknown",
+    "fa": "نتیجه نامشخص"
+   },
+   "summary": {
+    "en": "The app closed while this request was running, so its effect is not known. It is never repeated automatically.",
+    "fa": "برنامه هنگام اجرای این درخواست بسته شد و اثر آن معلوم نیست. هرگز خودکار تکرار نمی‌شود."
+   },
+   "keywords": {
+    "en": "result unknown why unavailable cannot",
+    "fa": "نتیجه نامشخص چرا در دسترس نیست نمی‌توانم"
+   },
+   "routes": [],
+   "anchors": []
+  }
+ ]
+}

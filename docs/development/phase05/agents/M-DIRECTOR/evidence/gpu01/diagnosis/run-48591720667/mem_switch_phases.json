@@ -1,0 +1,9 @@
+{
+ "experiment": "switch_phases", "iterations_requested": 150, "iterations_recorded": 150, "ok_iterations": 150, "operation_failures": 0,
+ "software": 1, "opengl32_ever_mapped": 1, "exit_code": 0, "path": "host runtime lease (dir_host_gpu)", "gpu_used": 1,
+ "setup": "ran",
+ "renderer": "Mesa | llvmpipe (LLVM 23.1.5, 256 bits) | GL 4.6",
+ "gl_dll": "C:\\Windows\\SYSTEM32\\OPENGL32.dll",
+ "gl_icd": "C:\\Windows\\SYSTEM32\\mesadrv.dll",
+ "first_failure": ""
+}

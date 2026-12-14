@@ -1,0 +1,7 @@
+CASE gpu.session_open                                 PASS 
+CASE gpu.cpu_before                                   PASS 
+CASE gpu.open                                         PASS 
+CASE gpu.render_failure_detected                      PASS 
+CASE gpu.failure_cleanup                              PASS 
+CASE gpu.cpu_after_failure                            PASS 
+SUMMARY dir_gpu_harness pass=6 fail=0

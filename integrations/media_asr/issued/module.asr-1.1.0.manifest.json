@@ -1,0 +1,62 @@
+{
+ "schema": 1,
+ "id": "module.asr",
+ "version": "1.1.0",
+ "kind": "native_module",
+ "title": "Blueberry Persian ASR engine (tinyasr)",
+ "license": "GPL-3.0-or-later",
+ "signing_class": "native",
+ "platforms": [
+  "windows-x64"
+ ],
+ "core_api": {
+  "min": 1,
+  "max": 1
+ },
+ "description": "asr@1 (bbf_asr_v1): describe, list_models, transcribe over host PCM. Optional; inactive until N-12/CR-002.",
+ "module_abi": 1,
+ "entry": "bb_asr.dll",
+ "capabilities": [
+  "asr@1"
+ ],
+ "locales": [
+  "any"
+ ],
+ "source": {
+  "repository": "https://github.com/hassan-anari/Blueberry",
+  "revision": "3ed2ee578afb430edf7382e5d774ff523a6a0c23"
+ },
+ "provenance": {
+  "builder": "GitHub Actions windows-2025 (Rust MSVC, static CRT)",
+  "run": "https://github.com/hassan-anari/Blueberry/actions/runs/48585386164",
+  "signing": "test fixture keys (engineering only)"
+ },
+ "archive": {
+  "url": "module.asr-1.1.0.zip",
+  "sha256": "a06bbf07dedc8f18f552d22edfd145a6b94d4f546e88efbee9d236129f5e21af",
+  "bytes": 849195,
+  "unpacked_bytes": 1921986
+ },
+ "files": [
+  {
+   "path": "bb_asr.dll",
+   "sha256": "cf5a769887f1b7e5ac2117860ba5c8279c52836cbb4c0b03e421179a9cba7d8b",
+   "bytes": 1884672
+  },
+  {
+   "path": "engine.manifest.json",
+   "sha256": "e26e20704f69ee0976d44cb6219b9a2b126f61fa5f1625d5ee2e6c5cb1cba2fd",
+   "bytes": 814
+  },
+  {
+   "path": "licenses/LICENSE-GPL-3.0.txt",
+   "sha256": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986",
+   "bytes": 35149
+  },
+  {
+   "path": "licenses/NOTICE.txt",
+   "sha256": "07769546ad5c76a8c8070a7439737b43f1de310f3103242717b343a46da89ac6",
+   "bytes": 1351
+  }
+ ]
+}

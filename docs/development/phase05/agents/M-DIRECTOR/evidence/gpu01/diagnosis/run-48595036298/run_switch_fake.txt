@@ -1,0 +1,7 @@
+RENDERER Blueberry test | fake backend (CPU raster) | GL 3.3
+dir_host_gpu mem switch_fake: 150 iterations, 150 fully successful, 0 operation failures
+GL_DLL (none)
+GL_ICD (none)
+OPENGL32_EVER_MAPPED 0
+
+exit=0 seconds=108

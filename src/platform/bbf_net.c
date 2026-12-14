@@ -7,36 +7,62 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-/* Authorization state (F-27): 0 = denied; otherwise the token of the current grant. A request captures the token
- * when it starts and stays valid only while the same grant is in force: revocation (or a new grant after one) makes
- * every in-flight request fail with BBF_E_FORBIDDEN before its next hop, at its next body chunk, and - through the
- * backend watchdog / poll loop - while it is blocked inside the backend. */
+/* Authorization state (F-27, PH03 N-11). The network is authorised while at least one grant is held. Grants are
+ * reference-counted and identified by never-reused 64-bit ids (bbf_net_grant_acquire/release). The process-wide token
+ * g_auth is the epoch of the current authorised period: it is set when the grant count goes 0 -> 1 and cleared when it
+ * returns to 0 or on bbf_net_revoke_all. A bbf_net request captures the epoch at start and stays valid only while the
+ * same period lasts (any grant held without interruption); a bbf_api request additionally stays valid only while its own
+ * grant is held (bbf__net_grant_valid). bbf_net_authorize(1/0) acquires/releases ONE implicit legacy grant, so a legacy
+ * caller releasing never cuts off another caller's grant (the N-11 race: concurrent Check + Install), and revocation
+ * is still prompt: releasing the last grant or revoke_all aborts every in-flight request (F-27 watchdog/poll path).
+ * Lock: a tiny spin lock (no allocation, no init order); every critical section is a bounded scan of GRANT_MAX slots. */
+#define GRANT_MAX 256
+static uint64_t g_grants[GRANT_MAX];      /* 0 = free slot */
+static uint64_t g_grant_next;             /* last id issued */
+static uint64_t g_legacy;                 /* the implicit bbf_net_authorize grant, 0 = not held */
+static int g_grant_count;
 #if defined(_WIN32)
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
 #include <windows.h>
-static volatile LONG g_auth, g_auth_gen;
+static volatile LONG g_auth, g_auth_gen, g_glock;
+static void glock(void) { while (InterlockedCompareExchange(&g_glock, 1, 0) != 0) SwitchToThread(); }
+static void gunlock(void) { InterlockedExchange(&g_glock, 0); }
 static uint32_t auth_load_tok(void) { return (uint32_t)InterlockedCompareExchange(&g_auth, 0, 0); }
-static void auth_grant(void) {
+static void auth_set_new_epoch(void) {
     LONG g = InterlockedIncrement(&g_auth_gen);
     if (g == 0) g = InterlockedIncrement(&g_auth_gen);
-    InterlockedCompareExchange(&g_auth, g, 0);          /* an existing grant is kept (no spurious abort) */
+    InterlockedExchange(&g_auth, g);
 }
 static void auth_revoke(void) { InterlockedExchange(&g_auth, 0); }
 #else
-static volatile uint32_t g_auth, g_auth_gen;
+#include <sched.h>
+static volatile uint32_t g_auth, g_auth_gen, g_glock;
+static void glock(void) { uint32_t z; for (;;) { z = 0; if (__atomic_compare_exchange_n(&g_glock, &z, 1, 0, __ATOMIC_ACQUIRE, __ATOMIC_RELAXED)) return; sched_yield(); } }
+static void gunlock(void) { __atomic_store_n(&g_glock, 0, __ATOMIC_RELEASE); }
 static uint32_t auth_load_tok(void) { return __atomic_load_n(&g_auth, __ATOMIC_SEQ_CST); }
-static void auth_grant(void) {
-    uint32_t g = __atomic_add_fetch(&g_auth_gen, 1, __ATOMIC_SEQ_CST), z = 0;
+static void auth_set_new_epoch(void) {
+    uint32_t g = __atomic_add_fetch(&g_auth_gen, 1, __ATOMIC_SEQ_CST);
     if (g == 0) g = __atomic_add_fetch(&g_auth_gen, 1, __ATOMIC_SEQ_CST);
-    __atomic_compare_exchange_n(&g_auth, &z, g, 0, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST);
+    __atomic_store_n(&g_auth, g, __ATOMIC_SEQ_CST);
 }
 static void auth_revoke(void) { __atomic_store_n(&g_auth, 0, __ATOMIC_SEQ_CST); }
 #endif
 static int auth_load(void) { return auth_load_tok() != 0; }
 uint32_t bbf__net_auth_token(void) { return auth_load_tok(); }
 int bbf__net_auth_valid(uint32_t tok) { return tok != 0 && auth_load_tok() == tok; }
+int bbf__net_grant_valid(uint64_t grant) {
+    int i, ok = 0;
+    if (!grant) return 0;
+    glock();
+    for (i = 0; i < GRANT_MAX && !ok; i++) ok = g_grants[i] == grant;
+    gunlock();
+    return ok;
+}
+int bbf__net_hop_valid(uint32_t tok, uint64_t grant) {
+    return bbf__net_auth_valid(tok) && (grant == 0 || bbf__net_grant_valid(grant));
+}
 
 /* F-24: caller-controlled header values. Printable ASCII and HTAB only (no CR, LF, NUL, other C0 controls or DEL),
  * no leading/trailing whitespace, bounded length. A refused value never reaches a backend (BBF_E_ARG). */
@@ -68,16 +94,88 @@ const bbf_transport *bbf_net_transport(void) { return &g_adapter; }
 int bbf_net_backend_available(void) { return bbf__net_backend_production(); }
 int bbf_net_authorized(void) { return auth_load(); }
 
-int bbf_net_authorize(int allowed, const char *reason) {
+/* both called with the grant lock held: the adapter is registered for exactly the authorised periods */
+static void period_begin(void) {
     const bbf_transport *cur = bbf__net_registered_transport();
-    if (allowed) {
-        auth_grant();
-        if (!cur && bbf__net_backend_production()) bbf_net_set_transport(&g_adapter);
-    } else {
-        auth_revoke();                                   /* in-flight requests abort (F-27) */
-        if (cur == &g_adapter) bbf_net_set_transport(NULL);
+    auth_set_new_epoch();
+    if (!cur && bbf__net_backend_production()) bbf_net_set_transport(&g_adapter);
+}
+static void period_end(void) {
+    auth_revoke();                                   /* in-flight requests abort (F-27) */
+    if (bbf__net_registered_transport() == &g_adapter) bbf_net_set_transport(NULL);
+}
+
+int bbf_net_grant_acquire(const char *reason, uint64_t *out_grant) {
+    int i, slot = -1;
+    uint64_t id;
+    if (!out_grant) return BBF_E_ARG;
+    *out_grant = 0;
+    glock();
+    for (i = 0; i < GRANT_MAX; i++) if (!g_grants[i]) { slot = i; break; }
+    if (slot < 0) { gunlock(); return BBF_E_BUSY; }
+    id = ++g_grant_next;
+    g_grants[slot] = id;
+    if (++g_grant_count == 1) period_begin();
+    gunlock();
+    *out_grant = id;
+    bbf_log(BBF_LOG_INFO, "net", "network grant %llu acquired (%s)", (unsigned long long)id, reason ? reason : "no reason given");
+    return BBF_OK;
+}
+
+static int grant_release_locked(uint64_t grant) {
+    int i;
+    if (!grant) return BBF_E_ARG;
+    for (i = 0; i < GRANT_MAX; i++) {
+        if (g_grants[i] == grant) {
+            g_grants[i] = 0;
+            if (--g_grant_count == 0) period_end();
+            return BBF_OK;
+        }
     }
-    bbf_log(BBF_LOG_INFO, "net", "network access %s (%s)", allowed ? "AUTHORIZED" : "revoked", reason ? reason : "no reason given");
+    return BBF_E_ARG;                                /* unknown, already released or revoked: never double-counted */
+}
+
+int bbf_net_grant_release(uint64_t grant) {
+    int rc;
+    glock();
+    rc = grant_release_locked(grant);
+    if (rc == BBF_OK && grant == g_legacy) g_legacy = 0;
+    gunlock();
+    if (rc == BBF_OK) bbf_log(BBF_LOG_INFO, "net", "network grant %llu released", (unsigned long long)grant);
+    return rc;
+}
+
+int bbf_net_revoke_all(const char *reason) {
+    int i, had;
+    glock();
+    had = g_grant_count;
+    for (i = 0; i < GRANT_MAX; i++) g_grants[i] = 0;
+    g_grant_count = 0;
+    g_legacy = 0;
+    period_end();
+    gunlock();
+    bbf_log(BBF_LOG_INFO, "net", "network access REVOKED for all grants (%d held) (%s)", had, reason ? reason : "no reason given");
+    return BBF_OK;
+}
+
+int bbf_net_authorize(int allowed, const char *reason) {
+    /* compatibility: one implicit legacy grant (PH03-CR-001, N-11) */
+    if (allowed) {
+        int i, slot = -1;
+        glock();
+        if (!g_legacy) {
+            for (i = 0; i < GRANT_MAX; i++) if (!g_grants[i]) { slot = i; break; }
+            if (slot < 0) { gunlock(); return BBF_E_BUSY; }
+            g_legacy = g_grants[slot] = ++g_grant_next;
+            if (++g_grant_count == 1) period_begin();
+        }
+        gunlock();
+    } else {
+        glock();
+        if (g_legacy) { grant_release_locked(g_legacy); g_legacy = 0; }
+        gunlock();
+    }
+    bbf_log(BBF_LOG_INFO, "net", "network access %s (%s)", allowed ? "AUTHORIZED" : "legacy grant released", reason ? reason : "no reason given");
     return BBF_OK;
 }
 
@@ -85,6 +183,13 @@ int bbf_net_authorize(int allowed, const char *reason) {
 void bbf__net_head_init(bbf__net_head *h) {
     memset(h, 0, sizeof *h);
     h->content_length = h->range_start = h->retry_after = h->rl_remaining = h->rl_reset = -1;
+    h->event_seq = h->sync_seq = -1;
+}
+int bbf__net_method_ok(const char *m) {
+    size_t i;
+    if (!m || !*m) return 0;
+    for (i = 0; m[i]; i++) if (m[i] < 'A' || m[i] > 'Z' || i >= 16) return 0;
+    return 1;
 }
 static int ieq(const char *a, size_t an, const char *b) {
     size_t i, bn = strlen(b);
@@ -127,6 +232,8 @@ void bbf__net_head_field(bbf__net_head *h, const char *name, size_t nl, const ch
     else if (ieq(name, nl, "retry-after")) h->retry_after = parse_i64(val, vl);
     else if (ieq(name, nl, "x-ratelimit-remaining")) h->rl_remaining = parse_i64(val, vl);
     else if (ieq(name, nl, "x-ratelimit-reset")) h->rl_reset = parse_i64(val, vl);
+    else if (ieq(name, nl, "blueberry-event-seq")) h->event_seq = parse_i64(val, vl);
+    else if (ieq(name, nl, "blueberry-sync-seq")) h->sync_seq = parse_i64(val, vl);
     else if (ieq(name, nl, "content-range")) {            /* "bytes START-END/TOTAL" */
         size_t i = 0, s;
         while (i < vl && val[i] == ' ') i++;

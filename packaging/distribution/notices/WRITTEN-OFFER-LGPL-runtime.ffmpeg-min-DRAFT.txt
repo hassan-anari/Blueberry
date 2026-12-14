@@ -1,0 +1,20 @@
+DRAFT - NOT APPROVED - PH09-PKG-I01. Placeholders in <> are owner decisions. Legal review required before use.
+
+WRITTEN OFFER FOR SOURCE CODE (GNU Lesser General Public License v2.1, section 6(c))
+
+The optional component "runtime.ffmpeg-min" version 8.1.4-bb.4 (package archive SHA-256
+6921126d7b7661fc7f3e318ce9a6fd3ff2e453e59c6bd03303cd5e8316893b50) contains libraries licensed under the GNU Lesser
+General Public License version 2.1 or later: FFmpeg n8.1.4 (commit b591b1fc0f69af869a2462963b96ef8aeeb456b6) and
+GNU FriBidi 1.0.16 (commit 68162babff4f39c4e2dc164a5e825af93bda9983), together with libraries under permissive
+licences listed in licenses/SOURCES.txt.
+
+For at least three (3) years from the date you received this component, <OWNER LEGAL ENTITY> will give any third party,
+for a charge no more than the cost of physically performing source distribution, a complete machine-readable copy of
+the corresponding source code of these libraries, including the scripts and configuration used to build them
+(licenses/CONFIGURE_FLAGS.txt and the Blueberry build scripts at the revisions named in licenses/NOTICE.txt).
+
+The source is also available at: <SOURCE LOCATION>
+Requests: <CONTACT / POSTAL ADDRESS>
+
+The FFmpeg libraries are shipped as separate, replaceable DLLs. You may replace them with a modified version that is
+interface-compatible; Blueberry modules load them dynamically.

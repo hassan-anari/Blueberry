@@ -1,0 +1,11 @@
+0cf73832cd450ad47ac689fb34253b8bab32041cdc460ff6745e36ce13a038a7 *build-sub/bb_subtitle.dll
+cf4b99747778468c79dc95aa0bcacec420391fff8cd6e1ad49ff7953104f7a98 *build-sub/bbsub_harness.exe
+abc859fcef8dc4641563d451ce53c0bcee829a2f0a08bd97fda05049ddece1f1 *pkg/import/bb.subtitle-1.0.2.manifest.json
+5362cd2583c27961f85fba7d7304de777dc9732e08f4724346ec5272b76d5de4 *pkg/import/bb.subtitle-1.0.2.manifest.json.sig
+175e10b2fcaa4d262973608a6e19f2f7a582c8a56de76350e93b9ae85f7b0e2a *pkg/import/bb.subtitle-1.0.2.zip
+e3a06a25001244317918fef3344483004ac248ba2c92d48fdd878f2cf204fcc3 *pkg/import/bb.tpl.core-1.0.0.manifest.json
+4ce404d2a90ba6fd82495b00d3b532964308670243113497c403c011f04a4a94 *pkg/import/bb.tpl.core-1.0.0.manifest.json.sig
+e34e7d08c07fb177e8ade83a1ed1ca55b8c1879d64eb1016a4407e39c3995fc4 *pkg/import/bb.tpl.core-1.0.0.zip
+0993ecd5567fa1cab7ec78bba1690c9bad04d50473466776f3652acd547c9ff3 *pkg/import/font.base-1.0.0.manifest.json
+d5e4db92eb58676e02d0f97cb1544cd79acfdada59411b0d7b384b7ebf9a747a *pkg/import/font.base-1.0.0.manifest.json.sig
+6a8db242ca1a9163263ace6a044e36a44bef5c949b41e825391012696b2faa61 *pkg/import/font.base-1.0.0.zip

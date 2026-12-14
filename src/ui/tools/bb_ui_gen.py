@@ -41,9 +41,11 @@ SIDEBAR_KEYS = {  # NAVIGATION_ROUTING.json "active_sidebar" label -> stable nav
     "Analytics": "analytics", "Templates": "templates", "Packages": "packages", "Settings": "settings",
 }
 NAV_ICONS = {  # semantic icon ids (the prototype's Lucide names) -> Hugeicons glyphs via assets/ui/icons/hugeicons-map.tsv
-    "home": "house", "agent": "sparkles", "brand": "tag", "discovery": "compass", "board": "columns-2",
+    # UI-POLISH-08 (Phase 03 audit): discovery compass -> discovery (DiscoverCircle), board columns-2 -> board (Kanban),
+    # inbox mail -> inbox (Inbox), templates layers -> templates (LayoutTemplate); see ICON_AUDIT.md
+    "home": "house", "agent": "sparkles", "brand": "tag", "discovery": "discovery", "board": "board",
     "calendar": "calendar", "director": "clapperboard", "media": "image", "subtitles": "captions", "editor": "film",
-    "publish": "send", "automation": "workflow", "inbox": "mail", "analytics": "chart-column", "templates": "layers",
+    "publish": "send", "automation": "workflow", "inbox": "inbox", "analytics": "chart-column", "templates": "templates",
     "packages": "package", "settings": "settings",
 }
 HEX = re.compile(r"^#[0-9A-Fa-f]{6}$")

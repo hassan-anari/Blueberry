@@ -1,0 +1,48 @@
+# PH04-L02 — dispositions of the independent Agent UI findings (PR #70) and F-M1-07
+
+Binding input: `qa/phase04/agent-ui/REVIEW.md` at PR #70 `1aa4b1b66fceb2b3a925ad8c88fabfc1db86f1a5`.
+Baseline: `1affa09466d23af56c16e9f78b85c805f3c37fe0` (executable source identical to `4c78929`, docs-only on top).
+No finding is waived. Every finding was reproduced on the baseline before any change (HANDOFF.md, Step 1).
+
+Evidence classes used below (kept separate, as in the review):
+**P** product executable (`blueberry.exe`, no transport bound) · **V** engineering preview (`blueberry-agent-preview.exe`,
+real Win32 shell + LABELLED fixture) · **F** fixture-driven headless shell (`bb_agent_fixture`, synthetic MockProvider
+data, real CUI input) · **QA** the reviewer's own probes re-run unchanged (`qa_agent_ui.c`, `qa_dock_control.c` from
+`1aa4b1b`, read-only copy outside the tree). Headless runs are not Windows GUI, IME, Narrator or per-monitor DPI results.
+
+| Id | Original severity | Disposition | Change (where) | Proof |
+|---|---|---|---|---|
+| QA-L-01 | Medium | **FIXED** | Previous / Next version icon buttons on the existing version label, named "Previous version" / "Next version" (value "Version x / n"), disabled at either end, while a send/run is active and when the Agent is not ready. They switch with the model's existing `bb_agent_switch_branch` (the contract's `PATCH /conversations/{id}` `active_branch_id`) over the branches this device learned (`bb_agent_version_branch`, a read accessor only); the switch is applied at the next tick (never while the transcript is being drawn). No server-side branch history API is invented. `src/ui/bb_shell_agent.c` `versions_row`; `src/ui/agent/bb_agent.{h,c}` | F: `test_ui_agent_l02` QA-L-01 (prev → original history and `active_branch` = version 1; next → edited); QA: B-03b PASS (was FINDING) |
+| QA-L-02 | Low | **FIXED** | The IR-L-04 limitation "versions known on this device" is visible text under the selector (EN/FA), in the accessibility tree; no hover needed (the tooltip-only note is removed) | F: `has_text` in `test_ui_agent_l02`; QA: B-07 PASS (was FINDING); captures `QA-L-01_versions-*` |
+| QA-L-03 | Medium | **FIXED** | The transcript follows new output only while the reader is near the bottom (≤ 48 px), measured per view from the previous layout (viewport, content top and end markers). A smaller content offset outside a content / size change = the reader went up: following stops, the reading position stays. "Jump to latest" (specified string `jump_latest`, previously unused) appears over the bottom of the transcript while not following, and resumes following. The message being read is the anchor: a resize or reflow keeps it at the top, and the OV-01 dock ↔ AGENT-01 transition opens the other view on it (or at the latest output when following). Sending from the composer resumes following. `src/ui/bb_shell_agent.c` `follow_pre`, `transcript` | F: `test_ui_agent_l02` QA-L-03: incoming text, tool / citation / artifact / proposal cards (a run not started from this composer), completed run, resize 1600→1280→1600, dock ↔ full page, Jump to latest, following in the page and in the dock; QA: V-01 PASS (was FINDING: run row now stays out of view while reading, Jump to latest present) |
+| QA-L-04 / L-O6 | Low | **FIXED** | During Retry-After the draft stays editable and kept, Send is drawn disabled, neither the button nor Enter sends, and the Send element is exposed disabled (IsEnabled false) with the reason as its value. Needs one CUI composer option: vendored patch **BB-CUI-007** `0007-composer-send-disabled.patch` (`cui_composer_opts.send_disabled`, appended field, zero = upstream behaviour; SHA-256 pinned in `src/ui/CMakeLists.txt`, PROVENANCE.md). Availability returns at expiry (the model clears `retry_at`; the existing wake redraws). | F: `test_ui_agent_l02` QA-L-04 (UIA disabled, Enter + click send nothing, draft kept, FA, available after expiry and the kept draft is the one sent); QA: L-02 PASS (was FINDING), L-03 PASS |
+| QA-L-05 | Medium | **FIXED** (B-UI shell frame, minimal) | Below 1440 px (where the pushed dock left the page narrower than its content minimum, so the row overflowed) the open dock now OVERLAYS the page with the frozen OV-01 overlay geometry (below the 74 px top bar, 12 px trailing/bottom insets, radius 12, floating elevation, trailing edge mirrored in RTL), as SCREEN_SPECIFICATIONS OV-01 specifies ("overlays content instead of pushing it"); 1440 px and wider keep the accepted push layout. The overlay takes the pointer (an unpainted, non-focusable canvas under its content) so a click on it never reaches the page. Shell not redesigned: same dock width (340, within the specified 320–480), same content, same Ctrl+J / Close / focus return; the Overview's contextual "Ask Agent" stays exactly where it was. The root is a two-layer stack (page row + overlay layer). `src/ui/bb_shell.c` `agent_dock`, `frame` | F + P (headless): `test_ui_agent_l02` QA-L-05 matrix 1280×720, 1366×768, 1440×900, 1600×1000 × EN/FA × light/dark, product (not connected) and fixture: Close, composer and Send inside the window, "Ask Agent" unmoved, click on the overlay surface reaches nothing; QA: RS-10/RS-11/RS-12 PASS (were FINDING), `qa_dock_control` 1280/1366/1440 inside (was OUTSIDE at 1280/1366); P (Win32): product selftest shots `HOME-01_*_OV-01` at the four sizes; V (Win32): preview `OV-01-dock` at the four sizes × EN/FA × light/dark |
+| QA-L-06 | Low | **FIXED** | Closing OV-04 (Escape, Close) returns keyboard focus to the "Review change" button that opened it; dismissing OV-09 (Escape, Cancel) returns it to the conversation's "Conversation actions" menu button that opened it. When the opener is not on screen any more (OV-09 confirmed: the conversation is deleted; the conversation changed while OV-04 was open) the fallback is the AGENT-01 composer's message field (or the rail search when the composer is unavailable). | F: `test_ui_agent_l02` QA-L-06 (all five paths); QA: AP-13i "Review change", DL-03i "Conversation actions" (were "(none)") |
+| L-O7 | Low (owner decision) | **FIXED** | A tool step the provider left `started` is drawn running (spinner, "running") only while its message streams and its run is not terminal; once the run ended it reads "outcome unknown" (`b.tool_unknown`) with no spinner. The run keeps its own truthful outcome ("Outcome unknown … nothing is retried automatically"); the step's data is not changed and nothing is shown as failed, cancelled or done. `src/ui/bb_shell_agent.c` `block_render` | F: `test_ui_agent_l02` L-O7 (running while live; after `unknown`: no "running", "outcome unknown", no Retry, block data still `started`); QA: U-05i "visible 'running' label: 0" (the QA's U-05 line counts the model DATA left `started`, which stays truthful by design, so that probe line still prints its FINDING label — the rendered state it describes is fixed) |
+| L-O8 | Cosmetic (preview evidence) | **FIXED** (harness only) | Every preview state and each of its locale/theme variants starts on its own fresh fixture server (seeded history only) and in a new conversation: no duplicated "Publish the reel now" turns, no earlier turn under failed-partial, no repeated rail rows. No product code involved. `tests/ui/agent/agent_preview_main.c` `fresh_fixture` | V: preview selftest captures (CI); before: `evidence/before-4c78929/win32-agent-preview__AGENT-01_OV-07-run-unknown_*`, `..._failed-partial_*` |
+
+## F-M1-07 — local-action card presentation
+
+| State | How it is reached (real controller, ledger and binding; labelled fixture only answers ack / outcome) | Captured |
+|---|---|---|
+| waiting | signed in, no workspace handle open: seen, not recorded, nothing sent | F, V |
+| awaiting confirmation | workspace open: recorded (B0), acknowledged, Open / Don't open; nothing ran | F (1600 + 1280), V |
+| cancelled | Don't open → cancelled, reported | F, V |
+| unavailable | PLAN-04 not available in this build → refused `route_not_available`, reported | F, V |
+| expired | expired before it ran → timed out, reported | F, V |
+| refused | bound to another account → never recorded, never acknowledged | F, V |
+| effect_unknown | Open confirmed, dispatch interrupted (the DISPATCHING ledger row a crash leaves, written through the bridge API as in `test_bridge_ctl`), shell restarted: recovered as "may have run", reported, never re-run | F |
+| succeeded | Open → the shell's REAL router navigates to HOME-01; acceptance by the labelled fixture (fixture class, not a backend/live result) | F |
+| executing / failed | not producible without simulating (synchronous inside Confirm / needs a router failure): **NOT CAPTURED**, covered at controller level by `test_bridge_ctl` | — |
+
+Accessibility: every focusable control on each captured card state is named (no unnamed focusable element), Open / Don't
+open carry the route as value, the state is a live region. Controller, ledger, network binding and approval rule unchanged.
+
+## Not claimed
+Narrator / screen-reader session, physical IME, per-monitor DPI / scale factors / multi-monitor and manual pointer hover
+were **NOT RUN**. Windows evidence is CI (hosted runner: headless suites on Windows, Win32 selftest captures and the
+in-process UIA walks); see HANDOFF.md for run ids and artifact SHA-256.
+
+
+## Final verification
+All dispositions verified on final executable SHA `d7591436ff95b2a276573be5cadb0ade8649c028`; CI run ids, artifacts and SHA-256 in `HANDOFF.md` (Final state). L02-N1 (device-local versions carried across re-bind / new conversation): FIXED in `d7591436`, regression in test_ui_agent_l02.

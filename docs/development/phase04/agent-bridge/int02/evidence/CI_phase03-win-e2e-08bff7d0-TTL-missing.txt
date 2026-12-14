@@ -1,0 +1,6 @@
+  before the desktop took it: requested
+FAIL D:/a/Blueberry/Blueberry/tests/e2e/test_e2e_backend.c:832 !strcmp(st, "delivery_uncertain")
+FAIL D:/a/Blueberry/Blueberry/tests/e2e/test_e2e_backend.c:833 r7_until(x, id, BB_BRC_EXPIRED, 0, 1, 30, &cd)
+FAIL D:/a/Blueberry/Blueberry/tests/e2e/test_e2e_backend.c:834 r7_server(x, id, st, NULL, 0) && !strcmp(st, "timed_out") && x->navigations == 1
+FAIL D:/a/Blueberry/Blueberry/tests/e2e/test_e2e_backend.c:835 bb_brc_confirm(x->c, x->m, id, &e) != BBF_OK && x->navigations == 1
+FAIL test_e2e_backend: 168 passed, 4 failed

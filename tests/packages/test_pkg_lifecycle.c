@@ -49,13 +49,16 @@ static void build_repo(void) {
     fx_entry f1[] = { { "fonts/vazir.ttf", A1, strlen(A1) }, { "LICENSE.txt", "OFL", 3 } };
     fx_entry f2[] = { { "fonts/vazir.ttf", A2, strlen(A2) }, { "LICENSE.txt", "OFL", 3 } };
     fx_entry ft[] = { { "templates/t.json", B1, strlen(B1) } };
-    fx_entry fm[] = { { "bin/mod.dll", DLL, sizeof DLL - 1 } };
+    static char em[1024];
+    fx_entry fm[] = { { "bin/mod.dll", DLL, sizeof DLL - 1 }, { "engine.manifest.json", em, 0 } };   /* N-12: signed engine manifest */
+    fx_engine_manifest(em, sizeof em, "bb.mod", "1.0.0", FX_ECHO_PROVIDES, "[]");
+    fm[1].len = strlen(em);
     fx_package(g_repo, &g_data, "bb.font", "1.0.0", "font", "\"capabilities\":[\"font.fa@1\"],", f1, 2, sha);
     fx_package(g_repo, &g_data, "bb.font", "1.1.0", "font", "\"capabilities\":[\"font.fa@1\"],", f2, 2, sha);
     fx_package(g_repo, &g_data, "bb.tpl", "1.0.0", "template-pack", "\"dependencies\":[{\"id\":\"bb.font\",\"version\":\"^1.0.0\"}],", ft, 1, sha);
     { fx_entry ft2[] = { { "templates/t2.json", "second template\n", 16 } };
       fx_package(g_repo, &g_data, "bb.tpl2", "1.0.0", "template-pack", "\"dependencies\":[{\"id\":\"bb.font\",\"version\":\"^1.0.0\"}],", ft2, 1, sha); }
-    fx_package(g_repo, &g_native, "bb.mod", "1.0.0", "native_module", "\"module_abi\":1,\"entry\":\"bin/mod.dll\",\"capabilities\":[\"mod.test@1\"],", fm, 1, sha);
+    fx_package(g_repo, &g_native, "bb.mod", "1.0.0", "native_module", "\"module_abi\":1,\"entry\":\"bin/mod.dll\",\"capabilities\":[\"echo@1\"],", fm, 2, sha);
     fx_package(g_repo, &g_data, "bb.cyc.a", "1.0.0", "font", "\"dependencies\":[{\"id\":\"bb.cyc.b\",\"version\":\"^1.0.0\"}],", f1, 1, sha);
     fx_package(g_repo, &g_data, "bb.cyc.b", "1.0.0", "font", "\"dependencies\":[{\"id\":\"bb.cyc.a\",\"version\":\"^1.0.0\"}],", f1, 1, sha);
     fx_package(g_repo, &g_data, "bb.miss", "1.0.0", "font", "\"dependencies\":[{\"id\":\"bb.nowhere\",\"version\":\"^1.0.0\"}],", f1, 1, sha);
@@ -219,12 +222,25 @@ int main(void) {
     CHECK(rc == BBF_OK);
     {
         char dll[1024];
-        CHECK(bbf_pkg_native_entry(pm, "bb.mod", dll, sizeof dll, &e) == BBF_OK && strstr(dll, "mod.dll"));
+        /* PH03 A03 R3 (spec change for 1.4.0): the legacy entry point refuses signed engine packages; the v1.4 path
+         * returns the verified entry (and its signed hash after the path) */
+        CHECK(bbf_pkg_native_entry(pm, "bb.mod", dll, sizeof dll, &e) == BBF_E_INCOMPATIBLE && !dll[0]);
+        {
+            uint32_t fl0 = 0;
+            CHECK(bbf_pkg_native_entry_ex(pm, "bb.mod", dll, sizeof dll, &fl0, &e) == BBF_OK && strstr(dll, "mod.dll") && (fl0 & BBF_PKG_ENTRY_ENGINE));
+            CHECK(!strncmp(dll + strlen(dll) + 1, "sha256=", 7));
+        }
         CHECK(bbf_pkg_native_entry(pm, "bb.font", dll, sizeof dll, &e) == BBF_E_UNTRUSTED);   /* data-only: never code */
         CHECK(bbf_pkg_native_entry(pm, "bb.absent", dll, sizeof dll, &e) == BBF_E_UNAVAILABLE);
         {   /* public trust gate (v1.2.0 D-05, A's adapter src/app/bbf_pkg_gate.c) over D's entry verification */
             bbf_trust_gate g;
-            CHECK(bbf_pkg_trust_gate(pm, &g, &e) == BBF_OK && g.verify_native_entry(g.user, "bb.mod", dll, sizeof dll, &e) == BBF_OK);
+            /* PH03 CR-D2 (A): the v1.2 member never hands a signed engine package to a host that cannot verify it;
+             * the v1.4 member returns it flagged as an engine package */
+            CHECK(bbf_pkg_trust_gate(pm, &g, &e) == BBF_OK && g.verify_native_entry(g.user, "bb.mod", dll, sizeof dll, &e) == BBF_E_INCOMPATIBLE && !dll[0]);
+            {
+                uint32_t fl = 0;
+                CHECK(g.verify_native_entry_ex(g.user, "bb.mod", dll, sizeof dll, &fl, &e) == BBF_OK && (fl & BBF_TRUST_ENTRY_ENGINE) && strstr(dll, "mod.dll"));
+            }
             CHECK(g.verify_native_entry(g.user, "bb.font", dll, sizeof dll, &e) == BBF_E_UNTRUSTED);   /* data class: never loads */
             CHECK(g.package_state(g.user, "bb.mod", v, sizeof v) == BBF_CAP_INSTALLED && g.package_state(g.user, "x.y", v, sizeof v) == BBF_CAP_NOT_INSTALLED);
             CHECK(bbf_pkg_trust_gate(NULL, &g, &e) == BBF_E_ARG && g.verify_native_entry == NULL);  /* fail closed */

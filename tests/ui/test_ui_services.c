@@ -192,7 +192,7 @@ int main(void) {
     CHECK(tk_find(sh, nm, NULL) < 0);
     CHECK_EQ_INT(g_release_calls, 0);                         /* nothing released without the user */
     snprintf(nm, sizeof nm, "%s: bb.pack.old 0.1.0", bb_t(sh, "pins.release"));
-    CHECK(tk_click(sh, nm));
+    CHECK(tk_click_scrolled(sh, nm, 1000.0f));   /* PRV-INT01: below the fold in the integrated SET-02 composition */
     CHECK_EQ_INT(g_release_calls, 1);
     CHECK(!strcmp(g_release_id, "p1"));
     snprintf(path, sizeof path, "%s/SET-02_en-dark_1600x1000_fixture.png", BB_UI_EVIDENCE);
@@ -260,6 +260,23 @@ int main(void) {
     tk_frames(sh, 5);
     CHECK_EQ_INT(bbf_net_authorized(), 0);
     CHECK(tk_find_ex(sh, bb_t(sh, "state.thinking"), 0, 1, NULL) < 0);
+    /* PH03-CR-001 N-11: the UI action holds its own reference-counted grant. Ending it never withdraws the network from
+     * another holder: neither a grant of another subsystem nor the legacy implicit grant (the UI no longer uses it). */
+    {
+        uint64_t other = 0;
+        CHECK_EQ_INT(bbf_net_grant_acquire("test: another subsystem", &other), BBF_OK);
+        CHECK_EQ_INT(bbf_net_authorize(1, "test: legacy holder"), BBF_OK);
+        CHECK(tk_click(sh, bb_t(sh, "upd.check")));
+        CHECK(wait_op(sh, 1, BB_PEND_PENDING, 5000));
+        CHECK_EQ_INT(bb_op_state(1), BB_PEND_DONE);
+        tk_frames(sh, 5);
+        CHECK_EQ_INT(bbf_net_authorized(), 1);                    /* both other holders still hold it */
+        CHECK_EQ_INT(bbf_net_authorize(0, "test: legacy holder done"), BBF_OK);
+        CHECK_EQ_INT(bbf_net_authorized(), 1);                    /* the other grant */
+        CHECK_EQ_INT(bbf_net_grant_release(other), BBF_OK);
+        CHECK_EQ_INT(bbf_net_authorized(), 0);
+        CHECK_EQ_INT(bbf_net_grant_release(other), BBF_E_ARG);    /* never double-counted */
+    }
     snprintf(path, sizeof path, "%s/SET-05_en-dark_1600x1000_fixture-available.png", BB_UI_EVIDENCE);
     CHECK_EQ_INT(bb_shell_write_png(sh, path), BBF_OK);
     /* failure is shown as a failure */

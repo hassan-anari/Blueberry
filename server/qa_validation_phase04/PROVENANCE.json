@@ -1,0 +1,46 @@
+{
+ "source_ref": "refs/pull/45/head",
+ "source_commit": "cf2881f27d2ae35780341e1f3e2e54220991f96f",
+ "source_dir": "qa/phase04/agent-backend/tests",
+ "files": {
+  "conftest.py": "a05e71a4ae0a1da05ff6620f0fd90e974ad4c8d232c867546cca40f2a24226f6",
+  "qa_common.py": "18e1a7632a67e8451bca34ab6d79db5e41f9aaaa9da2dad6a1e5f9505920d76d",
+  "test_qa_k1_k2.py": "8d6d861ddb7cd069c502aef3d2351b654a019f43ab6e936870efe8fd2e6bf36a",
+  "test_qa_k3.py": "b20f399dd9d9479ea9a97cc6cbe9374a7f7425e8ca2f79be52b477fc7a6798e3",
+  "test_qa_k4.py": "c2100f2270ff7a4b1f61d33fde151d6a5790cc943f1fe27bb1dda5e4ca4069d5",
+  "test_qa_k5.py": "5c67f56930524902c6dadbd362c60847af3d817ad3a175b0d633523f238a2c22",
+  "test_qa_k6_privacy.py": "a796d3cc469e2a4901597674b3fc5827a42dd53d619f48c1882cf100d8bf8391"
+ },
+ "changes": [
+  [
+   "conftest.py",
+   "REPO = pathlib.Path(__file__).resolve().parents[3]   # VALIDATION COPY: one directory shallower (was parents[4])\n",
+   "REPO = pathlib.Path(__file__).resolve().parents[4]\n"
+  ],
+  [
+   "conftest.py",
+   "\n\n# VALIDATION COPY (hygiene, no assertion involved): test_qa_k4.py::test_k4_budget_drops_old_history_before_approved_facts\n# reads context_refs through an unclosed `owner_engine.connect()`. While that case was a strict xfail the failing frame\n# was discarded at once; now that it passes, the pooled owner connection can stay idle in transaction (holding a lock\n# on agent_runs) until garbage collection, and the next test's TRUNCATE in `clean` waits on it. Collect after every\n# test so the leaked connection is finalised (rolled back) before the next setup.\nimport gc as _gc\n\nimport pytest as _pytest\n\n\n@_pytest.fixture(autouse=True)\ndef _release_leaked_connections():\n    yield\n    _gc.collect()\n",
+   ""
+  ],
+  [
+   "test_qa_k1_k2.py",
+   "# VALIDATION COPY: removed @pytest.mark.xfail(strict=True, ... (QA-K-F1 / RK-1 fixed; assertion unchanged)\n",
+   "@pytest.mark.xfail(strict=True, reason=\"QA-K-F1: the restarted dispatch re-uses attempt_no 1 -> UNIQUE (run_id, \"\n                                       \"attempt_no) IntegrityError -> run failed internal_error, provider not retried\")\n"
+  ],
+  [
+   "test_qa_k1_k2.py",
+   "# VALIDATION COPY: removed @pytest.mark.xfail(ALIGNED, strict=True, ... (QA-K-F2 / RK-2 fixed; assertion unchanged)\n",
+   "@pytest.mark.xfail(ALIGNED, strict=True, reason=\"QA-K-F2: with 0006 bounded takeovers the exhausted agent.run job is \"\n                                                 \"reaped `failed` while the run stays `running` (branch blocked)\")\n"
+  ],
+  [
+   "test_qa_k1_k2.py",
+   "# VALIDATION COPY: removed @pytest.mark.xfail(strict=True, ... (QA-K-F4 / RK-3 fixed; assertion unchanged)\n",
+   "@pytest.mark.xfail(strict=True, reason=\"QA-K-F4: cancelling the agent.run job through the Phase 03 job API strands the \"\n                                       \"run (queued: job cancelled, run stays queued; running: worker exits on the job \"\n                                       \"Cancelled signal, job recorded succeeded, run stays running)\")\n"
+  ],
+  [
+   "test_qa_k4.py",
+   "# VALIDATION COPY: removed @pytest.mark.xfail(strict=True, ... (QA-K-F3 / RK-4 fixed; assertion unchanged)\n",
+   "@pytest.mark.xfail(strict=True, reason=\"QA-K-F3: budget fitting counts all history first, so priority-1/2 parts \"\n                                       \"(brand profile, approved facts) are dropped before priority-3 history\")\n"
+  ]
+ ]
+}

@@ -1,0 +1,15 @@
+[PASS] schemas: 616 assertions passed, 0 failed
+[PASS] openapi: 715 assertions passed, 0 failed
+[PASS] catalogue: 236 assertions passed, 0 failed
+[PASS] local-compat: 11 assertions passed, 0 failed
+[PASS] examples: 78 assertions passed, 0 failed
+[PASS] compat: 964 assertions passed, 0 failed
+[PASS] states: 184 assertions passed, 0 failed
+[PASS] isolation: 33 assertions passed, 0 failed
+[PASS] sync: 338 assertions passed, 0 failed
+[PASS] sse: 451 assertions passed, 0 failed
+[PASS] ci: 14 assertions passed, 0 failed
+[PASS] native: 162 assertions passed, 0 failed
+[PASS] qa-regression: 47 assertions passed, 0 failed
+
+contract v1: 3849 assertions passed, 0 failed, 13 checks

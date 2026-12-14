@@ -1,0 +1,44 @@
+e2e_ui origin=https://localhost:8443
+STEP 1: offline startup: no server configured, no network grant, product shell bound to the live context
+STEP 2: AUTH-01 Server: an invalid address is refused; the real origin is saved; saving connects nothing
+STEP 3: TLS negative control: an untrusted server certificate is refused by the real transport
+  untrusted: {"server":{"origin":"https://localhost:8444","source":"setting","configured":true},"account":{"state":"error","last_error":"offline","request":"none","verify":"none","network":false},"workspace":{"open":false,"linked":false,"other_account":false,"linking":false,"sync":null},"live":{"mode":"disconnected","on":false,"last_seq":-1,"resets":0,"snapshots":0,"applied":0,"reason":""},"export":{"state":"idle","job_id":"","path":"","sha256":"","size":0,"error":""}}
+STEP 4: create account through the UI (operator invitation), then the verification code from the mail
+The filename, directory name, or volume label syntax is incorrect.
+The filename, directory name, or volume label syntax is incorrect.
+FAIL D:/a/Blueberry/Blueberry/tests/e2e/test_e2e_ui.c:253 inv[0] != 0
+FAIL D:/a/Blueberry/Blueberry/tests/e2e/test_e2e_ui.c:264 wait_status("\"request\":\"accepted\"", 30000)
+FAIL D:/a/Blueberry/Blueberry/tests/e2e/test_e2e_ui.c:266 code[0] != 0
+FAIL D:/a/Blueberry/Blueberry/tests/e2e/test_e2e_ui.c:269 wait_status("\"verify\":\"accepted\"", 30000)
+FAIL D:/a/Blueberry/Blueberry/tests/e2e/test_e2e_ui.c:271 visible(bb_t(g_sh, "acct.verify_done"))
+STEP 5: sign in through the UI
+FAIL D:/a/Blueberry/Blueberry/tests/e2e/test_e2e_ui.c:279 wait_acct(BBF_ACCT_SIGNED_IN, 30000)
+STEP 6: AUTH-03: create and open a workspace, turn on sync (link) through the UI
+  (switch confirmation shown: confirmed)
+FAIL D:/a/Blueberry/Blueberry/tests/e2e/test_e2e_ui.c:292 wait_status("\"linked\":true", 30000)
+STEP 7: a local edit, then Sync now through the UI: exact ACK, nothing pending
+control not found: Sync now
+FAIL D:/a/Blueberry/Blueberry/tests/e2e/test_e2e_ui.c:302 op[0] != 0
+FAIL D:/a/Blueberry/Blueberry/tests/e2e/test_e2e_ui.c:305 click("sync.now")
+FAIL D:/a/Blueberry/Blueberry/tests/e2e/test_e2e_ui.c:315 outbox_count("succeeded") >= 1
+STEP 8: live updates on through the UI switch: the stream reaches live
+control not found: Live updates
+control not found: Live updates
+FAIL D:/a/Blueberry/Blueberry/tests/e2e/test_e2e_ui.c:318 click("sync.live")
+FAIL D:/a/Blueberry/Blueberry/tests/e2e/test_e2e_ui.c:319 wait_status("\"mode\":\"live\"", 30000)
+FAIL D:/a/Blueberry/Blueberry/tests/e2e/test_e2e_ui.c:320 click("sync.live")
+STEP 9: account export through the UI: verified download
+control not found: Export my account data
+FAIL D:/a/Blueberry/Blueberry/tests/e2e/test_e2e_ui.c:325 click("acct.export")
+FAIL D:/a/Blueberry/Blueberry/tests/e2e/test_e2e_ui.c:326 wait_status("\"state\":\"verified\"", 120000)
+FAIL D:/a/Blueberry/Blueberry/tests/e2e/test_e2e_ui.c:328 visible(bb_t(g_sh, "acct.export_saved_to"))
+STEP 10: close the workspace through the UI; an explicit close forgets the selection; open it again from the list
+  (switch confirmation shown: confirmed)
+STEP 11: sign out through the UI: grant released, local data kept
+control not found: Sign out
+FAIL D:/a/Blueberry/Blueberry/tests/e2e/test_e2e_ui.c:346 click("acct.sign_out")
+FAIL D:/a/Blueberry/Blueberry/tests/e2e/test_e2e_ui.c:352 wait_acct(BBF_ACCT_SIGNED_OUT, 15000)
+STEP 12: last-selection restoration: a local workspace open at shutdown is OFFERED after restart (never opened implicitly)
+  (switch confirmation shown: confirmed)
+e2e_ui=checked steps=12 failures=18
+FAIL test_e2e_ui: 63 passed, 18 failed

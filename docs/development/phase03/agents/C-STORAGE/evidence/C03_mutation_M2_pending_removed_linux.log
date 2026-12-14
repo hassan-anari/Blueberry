@@ -1,0 +1,29 @@
+EVIDENCE m0008 F1: unknown/uncertain op: unknown->failed refused (P-04), no no_effect derived (P-04b), detours refused, identity byte-equal
+FAIL tests/storage/test_storage_m0008.c:168 bb_sync_reconcile_result(s, &s1, op, body, st, &e) == BBF_OK && !strcmp(st, "pending")
+  got (null) want pending/no_effect/not_applied
+FAIL tests/storage/test_storage_m0008.c:169 qs(s, "SELECT state||'/'||effect||'/'||reconcile_state FROM pending_operation WHERE op_id=?1", op, "pending/no_effect/not_applied")
+EVIDENCE m0008 C: reconcile applied/not_applied/indeterminate/in_progress/malformed/same_effect and exact ACK unchanged on schema 8
+FAIL tests/storage/test_storage_m0008.c:246 bbf_outbox_reconcile(s, &sa, op2, 0, NULL, &e) == BBF_OK
+  got unknown want pending
+FAIL tests/storage/test_storage_m0008.c:247 qs(s, "SELECT state FROM pending_operation WHERE op_id=?1", op2, "pending")
+FAIL tests/storage/test_storage_m0008.c:249 bbf_outbox_claim(s, &sa, 0, &o, &e) == BBF_OK && !strcmp(o.op_id, op2)
+FAIL tests/storage/test_storage_m0008.c:250 bbf_outbox_fail(s, &sa, op2, BBF_OUTBOX_FAILED, "rejected", 0, &e) == BBF_OK
+  got unknown/uncertain want failed/no_effect
+FAIL tests/storage/test_storage_m0008.c:251 qs(s, "SELECT state||'/'||effect FROM pending_operation WHERE op_id=?1", op2, "failed/no_effect")
+FAIL tests/storage/test_storage_m0008.c:253 bbf_outbox_claim(s, &sa, 0, &o, &e) == BBF_OK && !strcmp(o.op_id, op3)
+EVIDENCE m0008 legacy: unknown->failed refused for legacy ops; reconcile applied/not applied, conflict, rejected unchanged
+EVIDENCE m0008 obsolete: obsoleted_by_resolution and conflict -> failed unchanged on schema 8
+  got ad1e23fbdb078e2c548f02f3311f8642919a576eed66f217b0f6d0eecc614549|0008_unknown_exit|0 want c23fa21bc26322697e853f7685995bc32ae6b07ee5055729365f79e5c0952bca|0008_unknown_exit|0
+FAIL tests/storage/test_storage_m0008.c:391 qs(s, "SELECT checksum||'|'||name||'|'||reversible FROM schema_migration WHERE version=8 AND ?1=?1", "x", M0008_SUM "|0008_unknown_exit|0")
+EVIDENCE m0008 upgrade 7 -> 8: backup v7 sound, steps 1..7 checksums = released, step 8 = c23fa21bc26322697e853f7685995bc32ae6b07ee5055729365f79e5c0952bca, identity/evidence kept
+  got ad1e23fbdb078e2c548f02f3311f8642919a576eed66f217b0f6d0eecc614549|0008_unknown_exit|0 want c23fa21bc26322697e853f7685995bc32ae6b07ee5055729365f79e5c0952bca|0008_unknown_exit|0
+FAIL tests/storage/test_storage_m0008.c:391 qs(s, "SELECT checksum||'|'||name||'|'||reversible FROM schema_migration WHERE version=8 AND ?1=?1", "x", M0008_SUM "|0008_unknown_exit|0")
+EVIDENCE m0008 upgrade 6 -> 8: backup v6 sound, steps 1..7 checksums = released, step 8 = c23fa21bc26322697e853f7685995bc32ae6b07ee5055729365f79e5c0952bca, identity/evidence kept
+  got ad1e23fbdb078e2c548f02f3311f8642919a576eed66f217b0f6d0eecc614549|0008_unknown_exit|0 want c23fa21bc26322697e853f7685995bc32ae6b07ee5055729365f79e5c0952bca|0008_unknown_exit|0
+FAIL tests/storage/test_storage_m0008.c:391 qs(s, "SELECT checksum||'|'||name||'|'||reversible FROM schema_migration WHERE version=8 AND ?1=?1", "x", M0008_SUM "|0008_unknown_exit|0")
+EVIDENCE m0008 upgrade 5 -> 8: backup v5 sound, steps 1..7 checksums = released, step 8 = c23fa21bc26322697e853f7685995bc32ae6b07ee5055729365f79e5c0952bca, identity/evidence kept
+EVIDENCE m0008 rollback: failing step left schema 7, no registry row, rows unchanged; retry completed
+EVIDENCE m0008 interrupted at storage.migrate.v8.mid: schema stayed 7, reopen completed
+EVIDENCE m0008 interrupted at storage.migrate.v8.before_commit: schema stayed 7, reopen completed
+EVIDENCE m0008 downgrade refused (irreversible); verified pre-migration backup restored to schema 7 with identical rows
+FAIL test_storage_m0008: 268 passed, 11 failed

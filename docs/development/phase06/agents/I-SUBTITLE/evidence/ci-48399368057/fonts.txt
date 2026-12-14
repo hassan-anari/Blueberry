@@ -1,0 +1,9 @@
+Inter-Bold.ttf: OK
+Inter-Medium.ttf: OK
+Inter-Regular.ttf: OK
+Inter-SemiBold.ttf: OK
+Vazirmatn-Bold.ttf: OK
+Vazirmatn-Medium.ttf: OK
+Vazirmatn-Regular.ttf: OK
+Vazirmatn-SemiBold.ttf: OK
+NotoEmoji[wght].ttf: OK

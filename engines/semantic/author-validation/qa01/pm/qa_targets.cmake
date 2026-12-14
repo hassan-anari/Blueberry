@@ -1,0 +1,5 @@
+if(NOT TARGET bb_packages)
+  message(FATAL_ERROR "qa_sem_prodtrust needs the real package manager (bb_packages)")
+endif()
+add_executable(qa_sem_prodtrust EXCLUDE_FROM_ALL "${CMAKE_CURRENT_LIST_DIR}/qa_prodtrust.c")
+target_link_libraries(qa_sem_prodtrust PRIVATE bb_packages)

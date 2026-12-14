@@ -1,0 +1,6 @@
+source_sha=66bb562e5a1748dd6a782c2cd98c5c24988a25bd
+lock_sha256=bf0b0b5e8f7e6beade521266f228c7477f1bc11d31dcff10f158ef89168ff5f2
+gcc.exe (Rev7, Built by MSYS2 project) 16.2.0
+cmake version 4.5.1
+ninja 1.13.2
+Python 3.14.10

@@ -1,0 +1,14 @@
+unapproved contract change: contracts/v1/fixtures/state/sequences.json
+unapproved contract change: contracts/v1/policy/state-machines.v1.json
+OK  855bd610511d0f8d8cd966418437c636145fdf975b2c9777cdc791cb26065983  contracts/v1/SPEC.md
+OK  5776fe279da0a36724c8836985ac4fca670ed0708f7c48ef4809b2687e90f37d  contracts/v1/examples/index.json
+OK  a3291fd4f115e55ea43b6347d7bdcad30c19dabecd3dc0679218188045871fbe  contracts/v1/examples/invalid/account-export-download-http.json
+OK  0c6cc2b4c1447829826971105fedd15080dfac8707eb999a1a0aabb13bee4874  contracts/v1/examples/invalid/job-workspace-scope-with-brand.json
+OK  70f4d19cb31b4309e2f2c030a7d3ffdbb3c6e5eb0f5dbf4025272088ff3b16a6  contracts/v1/examples/valid/account-export-download-intent.json
+OK  43ef3c9ab79a18449182f62e53f84adc25d8732ec139b035a5addbc3f43265ae  contracts/v1/examples/valid/job-workspace-scope.json
+BAD 332bdc695da8e968831726803d3f0ba862137dbf55259752eb3a77a0d4524891  contracts/v1/fixtures/state/sequences.json
+OK  f32051427098217292d9504050df5d1235d1563736a5425c503723176e3881a4  contracts/v1/openapi/blueberry-api.v1.yaml
+OK  bf209fa256399a93a40c9dd937bb762b7a616923383f3aa217989c9d9fd4846c  contracts/v1/policy/compat.v1.json
+OK  5ff8806747f5dcb4ba34590f7979f93227d5170f50b79124dbd66ef72fa9aada  contracts/v1/policy/limits.v1.json
+BAD a1fa5d3eabad69180c79bb6526802f4cf47c1058523e80a3f40f8ca9a4c8a2db  contracts/v1/policy/state-machines.v1.json
+OK  8a6eba5ca4be9aa78957590202d67ad64911918fc8a8e215fc3d6fb2f827b2a7  contracts/v1/schemas/domain.v1.json

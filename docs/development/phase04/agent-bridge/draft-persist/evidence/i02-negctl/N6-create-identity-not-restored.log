@@ -1,0 +1,12 @@
+mutant N6-create-identity-not-restored: src/ui/agent/bb_agent.c
+--- removed ---
+        if (have) { st->kept++; continue; }   /* one identity per origin: the one this process holds stays */
+--- added ---
+        if (have || 1) { st->kept++; continue; }   /* NEGCTL N6: create identities are not restored */
+--- run (rc=1) ---
+test_agent_recovery: 481 checks, 5 failed
+/workspace/work/Blueberry/tests/ui/agent/test_agent_recovery.c:352: CHECK failed: p.stats.create_keys == 1
+/workspace/work/Blueberry/tests/ui/agent/test_agent_recovery.c:362: CHECK failed: fx_get_stats(s)->convs_created == created1
+/workspace/work/Blueberry/tests/ui/agent/test_agent_recovery.c:488: CHECK failed: p.stats.create_keys == 1
+/workspace/work/Blueberry/tests/ui/agent/test_agent_recovery.c:951: CHECK failed: st.drafts == 1 && st.records == 1 && st.create_keys == 1
+/workspace/work/Blueberry/tests/ui/agent/test_agent_recovery.c:1025: CHECK failed: p.stats.create_keys == 1

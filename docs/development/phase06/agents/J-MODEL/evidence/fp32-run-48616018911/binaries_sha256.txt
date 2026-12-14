@@ -1,0 +1,3 @@
+c1c97bcf9da8155d53ef3b97f94d469c23f905cbeaeef0d3c9cad569b99a7163 *bbsem.exe
+e9cb84dfb9b87b8e5b4b65e82f381f7c85a5450914c2e466de014ee0e5f2b3ca *bbss_ort.dll
+8cdaaa1faed70f562c5974a6b543a5658f05d93837c42a0abb991bd1ee83b90c *bbsem_tests.exe

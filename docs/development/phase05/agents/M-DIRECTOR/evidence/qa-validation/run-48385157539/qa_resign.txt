@@ -1,0 +1,6 @@
+bb.materials.core 1.0.1 canonical signature verifies: True
+  bb.materials.core 1.0.1: no top-level pack_identity_sha256 (identity in provenance: 7ff54f913f56d9114df5e8c01f8ac4b6a35022da6580807365e0ab93c04c100c); no re-signed variant needed
+bb.assets.interior 1.0.1 canonical signature verifies: True
+  bb.assets.interior 1.0.1: no top-level pack_identity_sha256 (identity in provenance: 1728aa42f84d2b2eedf4d6de9092da47d7c246ad869b4a4b6d0f9fe2be3a4159); no re-signed variant needed
+bb.director-0.5.2 canonical signature verifies: True
+  HIST variant bb.director-0.5.2: archive 166cae111f69ab4a8a40c28f304e61ef4006e6471ff0eaf5aa4c9fce7f382411 (canonical 8b0d47e229f5d58499714e290f7a215b32defd2e3ecddb990133bcc35a409ce6); payload entries identical

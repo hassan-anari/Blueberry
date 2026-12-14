@@ -1,0 +1,75 @@
+name: prv-r03-public-packages
+# PRV-R03 publisher (owner decision #136 comment 7674350545). Publishes ONLY identities the eligibility register marks
+# "eligible" and that are compiled pins of the app, as PUBLIC prerelease GitHub Release assets (one release per identity,
+# tag public-pkg/<id>/v<version>) plus the versioned index bb-packages-index-v1/package-index.v1.json, then verifies every
+# URL ANONYMOUSLY. The scoped workflow token is used in the publish step only and never reaches a client or an artifact.
+# Triggered by a change of the reviewed request file on the R03 branch, or by dispatch (dry-run by default).
+on:
+  push:
+    branches: [remediation/prv-r03-functional-core]
+    paths:
+      - packaging/distribution/public-publish-request.v1.json
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "true = verify only, publish nothing"
+        required: false
+        default: "true"
+
+concurrency:
+  group: prv-r03-public-packages
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    name: Publish eligible packages + index, anonymous verification
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write   # create public releases and upload assets (publisher side only)
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Pins + eligibility consistency
+        run: python3 tools/release/check_provisioning_set.py
+      - name: Publish (scoped token in this step only)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eo pipefail
+          mkdir -p pub-ev
+          DRY=""
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.dry_run }}" != "false" ]; then DRY="--dry-run"; fi
+          python3 tools/release/publish_public_packages.py --request packaging/distribution/public-publish-request.v1.json --evidence pub-ev $DRY 2>&1 | tee pub-ev/../publish.log
+      - name: Anonymous re-check from a step without any token
+        if: github.event_name == 'push' || inputs.dry_run == 'false'
+        run: |
+          set -eo pipefail
+          env -u GH_TOKEN -u GITHUB_TOKEN python3 - <<'PY'
+          import hashlib, json, urllib.request
+          u = "https://github.com/hassan-anari/Blueberry/releases/download/bb-packages-index-v1/package-index.v1.json"
+          idx = json.loads(urllib.request.urlopen(urllib.request.Request(u, headers={"User-Agent": "anon"}), timeout=60).read())
+          out = []
+          for p in idx["packages"]:
+              for role, f in (("manifest", "manifest_sha256"), ("signature", "signature_sha256"), ("archive", "archive_sha256")):
+                  b = urllib.request.urlopen(urllib.request.Request(p[role], headers={"User-Agent": "anon"}), timeout=120).read()
+                  ok = hashlib.sha256(b).hexdigest() == p[f]
+                  out.append({"url": p[role], "bytes": len(b), "ok": ok})
+                  assert ok, p[role]
+          json.dump({"index_serial": idx["serial"], "checks": out}, open("pub-ev/anonymous-recheck.json", "w"), indent=1)
+          print(f"ANONYMOUS RECHECK PASS: {len(out)} assets of {len(idx['packages'])} identities")
+          PY
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: prv-r03-public-publish-evidence-${{ github.run_attempt }}
+          path: |
+            pub-ev/publish-evidence.json
+            pub-ev/anonymous-recheck.json
+            publish.log
+          if-no-files-found: warn
+          retention-days: 90

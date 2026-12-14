@@ -318,9 +318,27 @@ int bb_stg_tmp_orphan(const char *dir, const char *name, const char *only_target
 }
 
 int bb_stg_random(void *buf, size_t n) { return bbf_random_bytes(buf, n); }
+#if defined(BB_STG_TEST_HOOKS)
+/* tests only: the next generated ids are taken from this queue (contract fixtures use fixed ids) */
+static char g_forced_ids[16][37];
+static int g_forced_n;
+void bb_stg_test_force_uuid(const char *id) {
+    if (!id) { g_forced_n = 0; return; }
+    if (g_forced_n < 16 && bbf_uuid_is_canonical(id)) bbf_strlcpy(g_forced_ids[g_forced_n++], id, 37);
+}
+#endif
 int bb_stg_uuid(char out[37]) {
     int rc;
     if (!out) return BBF_E_ARG;
+#if defined(BB_STG_TEST_HOOKS)
+    if (g_forced_n > 0) {
+        int i;
+        bbf_strlcpy(out, g_forced_ids[0], 37);
+        for (i = 1; i < g_forced_n; i++) memcpy(g_forced_ids[i - 1], g_forced_ids[i], 37);
+        g_forced_n--;
+        return BBF_OK;
+    }
+#endif
     rc = bbf_uuid_v4(out);
     return (rc == BBF_OK && bbf_uuid_is_canonical(out)) ? BBF_OK : (rc ? rc : BBF_E_INTERNAL);
 }

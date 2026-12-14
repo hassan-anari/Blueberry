@@ -48,7 +48,7 @@ static void check_alignment(bb_shell *sh, bb_ui_state *st, const char *tag) {
     r = rect_of(sh, sh->home_right_card);
     fprintf(stdout, "align %s: left card y=%.1f right card y=%.1f (heading %.1f)\n", tag, (double)l.y, (double)r.y, (double)sh->home_head_h);
     CHECK(l.w > 0 && r.w > 0);
-    CHECK(sh->home_head_h > 0);
+    CHECK(sh->home_head_h == 0.0f);   /* UI-POLISH-07: no "Continue working" heading above the cards */
     CHECK(r.y - l.y < 0.5f && l.y - r.y < 0.5f);
     if (bb_rtl(sh)) CHECK(r.x + r.w <= l.x + 1);   /* RTL: the right-hand column of LTR is on the left */
     else CHECK(r.x >= l.x + l.w - 1);

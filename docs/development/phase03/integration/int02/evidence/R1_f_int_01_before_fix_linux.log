@@ -1,0 +1,18 @@
+EVIDENCE m0006 interrupted at storage.migrate.v6.mid: schema stayed 5, reopen completed
+EVIDENCE m0006 interrupted at storage.migrate.v6.before_commit: schema stayed 5, reopen completed
+  F-INT-01 quarantine retry (statement fault): rc=-14 applied=1 msg=quarantine retry: constraint: not an error
+FAIL tests/storage/test_storage_m0006.c:757 n == 0
+FAIL tests/storage/test_storage_m0006.c:758 strstr(e.message, "not an error") == NULL && strstr(e.message, "f01 fault") != NULL
+  F-INT-01 quarantine retry (COMMIT fault): rc=-15 applied=2 msg=commit: reference outside scope or to a missing row
+FAIL tests/storage/test_storage_m0006.c:766 rc != BBF_OK && n == 0
+FAIL tests/storage/test_storage_m0006.c:769 bb_sync_quarantine_retry(s, &n, &e) != BBF_OK && n == 0
+  F-INT-01 push_result (COMMIT fault): rc=-15 state='unknown' msg=commit: reference outside scope or to a missing row
+FAIL tests/storage/test_storage_m0006.c:783 rc != BBF_OK && st[0] == 0
+FAIL tests/storage/test_storage_m0006.c:786 bb_sync_push_result(s, &s1, op, "{}", bbf_unix_ms(), 0, st, &e) != BBF_OK && st[0] == 0
+  F-INT-01 reconcile_result (COMMIT fault): rc=-15 state='unknown' msg=commit: reference outside scope or to a missing row
+FAIL tests/storage/test_storage_m0006.c:795 rc != BBF_OK && st[0] == 0
+FAIL tests/storage/test_storage_m0006.c:798 bb_sync_reconcile_result(s, &s1, op, "{}", st, &e) != BBF_OK && st[0] == 0
+  F-INT-01 purge (COMMIT fault): rc=-15 purged=3 msg=commit: reference outside scope or to a missing row
+FAIL tests/storage/test_storage_m0006.c:815 rc != BBF_OK && n == 0
+FAIL tests/storage/test_storage_m0006.c:818 bb_purge_tombstoned_payloads(s, bbf_unix_ms() + 60000, &n, &e) != BBF_OK && n == 0
+FAIL test_storage_m0006: 233 passed, 10 failed

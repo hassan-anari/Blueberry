@@ -1,0 +1,61 @@
+{
+ "schema": 1,
+ "id": "bb.director.gpu.r3d",
+ "version": "0.5.2",
+ "kind": "runtime",
+ "signing_class": "native",
+ "license": "Zlib AND MIT",
+ "source": "https://github.com/hassan-anari/Blueberry",
+ "provenance": {
+  "repository": "hassan-anari/Blueberry",
+  "source_sha": "757e2da0a37efa19cf375346f1fcf5704809a813",
+  "task": "PH05-M01/M02",
+  "signing": "TEST ONLY (test-director-ci)"
+ },
+ "platforms": [
+  "windows-x64"
+ ],
+ "core_api": {
+  "min": 1,
+  "max": 1
+ },
+ "module_abi": 1,
+ "entry": "bb3d_gpu_r3d.dll",
+ "dependencies": [
+  {
+   "id": "bb.director",
+   "version": "0.5.2"
+  }
+ ],
+ "title": {
+  "en": "Director optional GPU renderer (R3D v0.11.0 + raylib)"
+ },
+ "archive": {
+  "url": "bb.director.gpu.r3d-0.5.2.zip",
+  "sha256": "2d3528291d0a35048d52b4487ce1f94d4059766272dfdca5d727bdccb74fc8f3",
+  "bytes": 1790025,
+  "unpacked_bytes": 4010437
+ },
+ "files": [
+  {
+   "path": "bb3d_gpu_r3d.dll",
+   "sha256": "b4e80240a81852f2edb1d4cb9e1951074329ae54ccf351a773e4d27170b856c5",
+   "bytes": 4006339
+  },
+  {
+   "path": "licenses/R3D-LICENSE.txt",
+   "sha256": "5e7b8bc4563db8237a62a6682c26ec822878e94da4f7a20110dd6882cc2f1c86",
+   "bytes": 863
+  },
+  {
+   "path": "licenses/THIRD_PARTY_NOTICES.txt",
+   "sha256": "c474670527e8088e603b7b9c2f52314ee80cdf58c26e0256b8697fe5b2bb25ce",
+   "bytes": 2358
+  },
+  {
+   "path": "licenses/raylib-LICENSE.txt",
+   "sha256": "355bdd50936805f62f091da289f7ba467ea0711586a464ad755dcc73dcfb52a8",
+   "bytes": 877
+  }
+ ]
+}

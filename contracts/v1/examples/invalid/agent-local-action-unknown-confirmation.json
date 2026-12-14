@@ -1,0 +1,26 @@
+{
+ "action_id": "44444444-4444-4444-8444-444444444444",
+ "run_id": "55555555-5555-4555-8555-555555555555",
+ "conversation_id": "66666666-6666-4666-8666-666666666666",
+ "scope": {
+  "workspace_id": "22222222-2222-4222-8222-222222222222",
+  "brand_id": "33333333-3333-4333-8333-333333333333"
+ },
+ "account_id": "77777777-7777-4777-8777-777777777777",
+ "device_id": "88888888-8888-4888-8888-888888888888",
+ "op": "ui.navigate",
+ "op_version": 1,
+ "args": {
+  "route_id": "PLAN-04",
+  "params": {
+   "id": "9c8b7a6d-5e4f-4d3c-8b2a-1f0e9d8c7b6a"
+  },
+  "focus_anchor": null
+ },
+ "inputs": [],
+ "catalogue_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+ "policy_version": "m1.1",
+ "requires_confirmation": "silent",
+ "expires_at": "2026-12-10T10:05:00Z",
+ "digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+}

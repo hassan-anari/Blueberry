@@ -1,0 +1,67 @@
+stored: Approve Nowruz 20-21 Mar|2026-03-20|2026-03-21 ; Edit Azar-Dey 21-23 Dec|2026-12-21|2026-12-23 ; Film 10 Dec|2026-12-10|2026-12-10
+CAL06-R01 done
+CAL06-R02 calendar en(ltr): left=gregorian right=jalali
+CAL06-R02 calendar fa(rtl): left=jalali right=gregorian
+CAL06-R02 settings en(ltr): left=gregorian right=jalali
+CAL06-R02 settings fa(rtl): left=jalali right=gregorian
+CAL06-R02 done
+CAL06-R03 en-dark_calendar-click-gregorian_month           PASS
+CAL06-R03 en-dark_calendar-click-gregorian_week            PASS
+CAL06-R03 en-dark_calendar-click-gregorian_list            PASS
+CAL06-R03 en-dark_calendar-click-jalali_month              PASS
+CAL06-R03 en-dark_calendar-click-jalali_week               PASS
+CAL06-R03 en-dark_calendar-click-jalali_list               PASS
+CAL06-R03 en-dark_settings-click-gregorian_month           PASS
+CAL06-R03 en-dark_settings-click-gregorian_week            PASS
+CAL06-R03 en-dark_settings-click-gregorian_list            PASS
+CAL06-R03 en-dark_settings-click-jalali_month              PASS
+CAL06-R03 en-dark_settings-click-jalali_week               PASS
+CAL06-R03 en-dark_settings-click-jalali_list               PASS
+CAL06-R03 en-light_calendar-click-gregorian_month          PASS
+CAL06-R03 en-light_calendar-click-gregorian_week           PASS
+CAL06-R03 en-light_calendar-click-gregorian_list           PASS
+CAL06-R03 en-light_calendar-click-jalali_month             PASS
+CAL06-R03 en-light_calendar-click-jalali_week              PASS
+CAL06-R03 en-light_calendar-click-jalali_list              PASS
+CAL06-R03 en-light_settings-click-gregorian_month          PASS
+CAL06-R03 en-light_settings-click-gregorian_week           PASS
+CAL06-R03 en-light_settings-click-gregorian_list           PASS
+CAL06-R03 en-light_settings-click-jalali_month             PASS
+CAL06-R03 en-light_settings-click-jalali_week              PASS
+CAL06-R03 en-light_settings-click-jalali_list              PASS
+CAL06-R03 fa-dark_calendar-click-gregorian_month           PASS
+CAL06-R03 fa-dark_calendar-click-gregorian_week            PASS
+CAL06-R03 fa-dark_calendar-click-gregorian_list            PASS
+CAL06-R03 fa-dark_calendar-click-jalali_month              PASS
+CAL06-R03 fa-dark_calendar-click-jalali_week               PASS
+CAL06-R03 fa-dark_calendar-click-jalali_list               PASS
+CAL06-R03 fa-dark_settings-click-gregorian_month           PASS
+CAL06-R03 fa-dark_settings-click-gregorian_week            PASS
+CAL06-R03 fa-dark_settings-click-gregorian_list            PASS
+CAL06-R03 fa-dark_settings-click-jalali_month              PASS
+CAL06-R03 fa-dark_settings-click-jalali_week               PASS
+CAL06-R03 fa-dark_settings-click-jalali_list               PASS
+CAL06-R03 fa-light_calendar-click-gregorian_month          PASS
+CAL06-R03 fa-light_calendar-click-gregorian_week           PASS
+CAL06-R03 fa-light_calendar-click-gregorian_list           PASS
+CAL06-R03 fa-light_calendar-click-jalali_month             PASS
+CAL06-R03 fa-light_calendar-click-jalali_week              PASS
+CAL06-R03 fa-light_calendar-click-jalali_list              PASS
+CAL06-R03 fa-light_settings-click-gregorian_month          PASS
+CAL06-R03 fa-light_settings-click-gregorian_week           PASS
+CAL06-R03 fa-light_settings-click-gregorian_list           PASS
+CAL06-R03 fa-light_settings-click-jalali_month             PASS
+CAL06-R03 fa-light_settings-click-jalali_week              PASS
+CAL06-R03 fa-light_settings-click-jalali_list              PASS
+CAL06-R03 done: 48/48 rendered
+CAL06-R04 start EN chose Gregorian, 6 language switches: PASS
+CAL06-R04 start EN chose Jalali, 6 language switches: PASS
+CAL06-R04 start FA chose Gregorian, 6 language switches: PASS
+CAL06-R04 start FA chose Jalali, 6 language switches: PASS
+CAL06-R04 done
+CAL06-R05 start EN chose Gregorian -> FA -> restart: locale FA jalali=0 PASS
+CAL06-R05 start EN chose Jalali -> FA -> restart: locale FA jalali=1 PASS
+CAL06-R05 start FA chose Gregorian -> EN -> restart: locale EN jalali=0 PASS
+CAL06-R05 start FA chose Jalali -> EN -> restart: locale EN jalali=1 PASS
+CAL06-R05 done
+PASS test_ui_calendar_pref: 208 passed, 0 failed

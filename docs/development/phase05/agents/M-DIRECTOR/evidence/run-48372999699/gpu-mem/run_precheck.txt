@@ -1,0 +1,6 @@
+dir_gpu_mem precheck: 500 iterations, 500 fully successful, 0 operation failures (series: D:\a\Blueberry\Blueberry/ev/mem_precheck.csv)
+RENDERER Mesa | llvmpipe (LLVM 23.1.5, 256 bits) | GL 4.6
+GL_DLL D:\a\Blueberry\Blueberry\backend\OPENGL32.dll
+OPENGL32_EVER_MAPPED 1
+
+exit=0 seconds=10.6406256

@@ -1,0 +1,57 @@
+{
+ "schema": 1,
+ "id": "bb.director",
+ "version": "0.5.2",
+ "kind": "director-engine",
+ "signing_class": "native",
+ "license": "MIT",
+ "source": "https://github.com/hassan-anari/Blueberry",
+ "provenance": {
+  "repository": "hassan-anari/Blueberry",
+  "source_sha": "757e2da0a37efa19cf375346f1fcf5704809a813",
+  "task": "PH05-M01/M02",
+  "signing": "TEST ONLY (test-director-ci)"
+ },
+ "platforms": [
+  "windows-x64"
+ ],
+ "core_api": {
+  "min": 1,
+  "max": 1
+ },
+ "module_abi": 1,
+ "entry": "bb_director.dll",
+ "capabilities": [
+  "director@1"
+ ],
+ "locales": [
+  "any"
+ ],
+ "title": {
+  "en": "Director 3D engine (CPU)",
+  "fa": "موتور کارگردان سه‌بعدی"
+ },
+ "archive": {
+  "url": "bb.director-0.5.2.zip",
+  "sha256": "8b0d47e229f5d58499714e290f7a215b32defd2e3ecddb990133bcc35a409ce6",
+  "bytes": 303040,
+  "unpacked_bytes": 649655
+ },
+ "files": [
+  {
+   "path": "bb_director.dll",
+   "sha256": "3bb1853fafc9bb81300d478c01698812496afa9914163e0c3392f7c25d82f96d",
+   "bytes": 644440
+  },
+  {
+   "path": "licenses/DEPENDENCY_LICENSE_INVENTORY.md",
+   "sha256": "30fa9a0e133cac7573939ab00e19d3d064fc137ce7e28c89b56e36fac557e36a",
+   "bytes": 2857
+  },
+  {
+   "path": "licenses/THIRD_PARTY_NOTICES.txt",
+   "sha256": "c474670527e8088e603b7b9c2f52314ee80cdf58c26e0256b8697fe5b2bb25ce",
+   "bytes": 2358
+  }
+ ]
+}

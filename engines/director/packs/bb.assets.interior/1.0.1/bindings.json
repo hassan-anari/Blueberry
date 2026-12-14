@@ -1,0 +1,13 @@
+{
+ "schema": "blueberry.director.material-bindings/1",
+ "models": {
+  "plant": {
+   "file": "models/plant_potted_succulent.glb",
+   "id": "plant_potted_succulent"
+  },
+  "plant_large": {
+   "file": "models/plant_potted_succulent.glb",
+   "id": "plant_potted_succulent"
+  }
+ }
+}

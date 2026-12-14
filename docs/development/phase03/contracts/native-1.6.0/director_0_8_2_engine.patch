@@ -1,0 +1,63 @@
+diff --git a/engines/director/src/engine/dir_engine.c b/engines/director/src/engine/dir_engine.c
+index 60be08c..8b8c276 100644
+--- a/engines/director/src/engine/dir_engine.c
++++ b/engines/director/src/engine/dir_engine.c
+@@ -57,9 +57,13 @@ struct bbf_module_inst {
+ 
+ /* ------------------------------------------------------------------ manifest
+  * PH05-DS-I01: with DIR_ADVERTISE_VIEW the signed manifest and the descriptor also declare director_view@1 (struct table:
+- * no operations, no features; table_min_size = 8 + 7 pointers). Without it both are byte-identical to 0.6.0. */
++ * no operations; since 0.8.2 feature frame_info and table_min_size = 8 + 8 pointers, A1). Without it both are
++ * byte-identical to 0.6.0. */
+ #ifdef DIR_ADVERTISE_VIEW
+-#define DIR_VIEW_PROVIDES ",{\"id\":\"director_view@1\",\"table_abi\":1,\"table_min_size\":" DIR_VIEW_MIN_SIZE_STR ",\"features\":[],\"operations\":[]}"
++/* bb.director 0.8.2 (native 1.6.0 admission, amendment A1, ABI-06): the 72-byte table is signed as such - table_min_size
++ * = 8 + 8 pointers together with feature frame_info. 0.8.1 (64, no feature, 72-byte table) is non-conformant under
++ * ABI-06 and stays an engineering identity; it is never re-emitted. */
++#define DIR_VIEW_PROVIDES ",{\"id\":\"director_view@1\",\"table_abi\":1,\"table_min_size\":" DIR_VIEW_INFO_SIZE_STR ",\"features\":[\"frame_info\"],\"operations\":[]}"
+ #define DIR_PROVIDES_LIST "director@1,director_view@1"
+ #else
+ #define DIR_VIEW_PROVIDES ""
+diff --git a/engines/director/src/engine/dir_view.c b/engines/director/src/engine/dir_view.c
+index 027d357..6f7ab83 100644
+--- a/engines/director/src/engine/dir_view.c
++++ b/engines/director/src/engine/dir_view.c
+@@ -24,6 +24,7 @@ struct bbf_director_session {
+     char gpu_why[240];            /* why the GPU path is not used (refusal / fallback), engineering text */
+     /* PH05-DS-I02 (C2): what the LAST successful render really used (frame_info) */
+     int last_gpu, last_req_gpu, last_status, last_budget, gpu_budget;
++    int rendered;                 /* A1 (0.8.2): 1 after the first successful render() of the session */
+     char last_why[240];
+     struct bbf_director_session *next;
+ };
+@@ -232,6 +233,7 @@ static int v_render(bbf_director_session *s, const char *view_json, int32_t w, i
+     out->retain = frame_retain; out->release = frame_release; out->producer = vf;
+     vf->f = *out;
+     /* C2: the backend this frame was really rendered with, and why the GPU was not used when it was asked for */
++    s->rendered = 1;
+     s->last_req_gpu = want_gpu; s->last_gpu = want_gpu && gr == 0;
+     s->last_status = s->last_gpu || !want_gpu ? BBF_OK : (s->gpu_status != BBF_OK ? s->gpu_status : BBF_E_UNSUPPORTED);
+     s->last_budget = s->gpu ? s->gpu_budget : 0;
+@@ -297,6 +299,7 @@ static int v_frame_info(bbf_director_session *s, char **out_json) {
+     dir_buf b;
+     if (out_json) *out_json = NULL;
+     if (!session_ok(s) || !out_json) return BBF_E_ARG;
++    if (!s->rendered) return BBF_E_STATE;   /* A1 / QA02-F2: no successful render() yet in this session, *out_json NULL */
+     dir_buf_init(&b);
+     dir_buf_printf(&b, "{\"backend\":\"%s\",\"requested\":\"%s\",\"status\":%d,\"budget_ms\":%d,\"reason\":", s->last_gpu ? "gpu" : "cpu",
+                    s->last_req_gpu ? "gpu" : "cpu", s->last_status, s->last_budget);
+diff --git a/engines/director/src/engine/dir_view.h b/engines/director/src/engine/dir_view.h
+index e84347e..76ef291 100644
+--- a/engines/director/src/engine/dir_view.h
++++ b/engines/director/src/engine/dir_view.h
+@@ -54,8 +54,10 @@ typedef struct bbf_director_view_v1 {
+ #include <stdint.h>
+ #if UINTPTR_MAX > 0xFFFFFFFFu
+ #define DIR_VIEW_MIN_SIZE_STR "64"
++#define DIR_VIEW_INFO_SIZE_STR "72"   /* native 1.6.0 interop minor A1: abi,size + 8 function pointers (frame_info) */
+ #else
+ #define DIR_VIEW_MIN_SIZE_STR "36"
++#define DIR_VIEW_INFO_SIZE_STR "40"
+ #endif
+ 
+ /* the engine's table (static, valid for the process); NOT returned by query() until the owner adopts §9 */

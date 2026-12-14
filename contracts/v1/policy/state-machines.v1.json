@@ -250,7 +250,7 @@
    "terminal": [
     "succeeded"
    ],
-   "notes": "Phase 02 transitions are implemented in src/storage/bb_stg_outbox.c. since_phase 3 transitions are the scoped Phase 03 storage change (m0005): a resolved conflict/failed/blocked op must stop blocking later ops of its entity.",
+   "notes": "Phase 02 transitions are implemented in src/storage/bb_stg_outbox.c. since_phase 3 transitions are the scoped Phase 03 storage change (m0005): a resolved conflict/failed/blocked op must stop blocking later ops of its entity. obsoleted_by_resolution (owner decision P03-D-15, O-OD2): a later local op whose revision a conflict resolution replaced ends failed, only when its effect is proven (never sent, or without effect); an op that may have reached the server is reconciled first and never obsoleted by guess.",
    "transitions": [
     {
      "from": "pending",
@@ -323,6 +323,20 @@
      "to": "failed",
      "on": "resolved_by_new_revision",
      "since_phase": 3
+    },
+    {
+     "from": "pending",
+     "to": "failed",
+     "on": "obsoleted_by_resolution",
+     "since_phase": 3,
+     "guard": "op proven never sent (no claim) or without effect (conflict/rejected/blocked result, or reconcile not_applied with revision_history evidence); identity and evidence kept"
+    },
+    {
+     "from": "blocked",
+     "to": "failed",
+     "on": "obsoleted_by_resolution",
+     "since_phase": 3,
+     "guard": "same as pending->failed"
     }
    ]
   },

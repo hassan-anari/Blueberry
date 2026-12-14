@@ -1,0 +1,160 @@
+{
+  "schema": "blueberry.template/1",
+  "id": "bb.word-pop",
+  "version": "1.0.0",
+  "name": {
+    "fa": "پاپ تک‌واژه",
+    "en": "Word-by-Word Pop"
+  },
+  "category": "word-pop",
+  "description": {
+    "fa": "هر بار فقط یک واژه، بزرگ در وسط تصویر، با جهش کوتاه هنگام ادا شدن.",
+    "en": "One large word at a time in the centre of the frame, popping in as it is spoken."
+  },
+  "languages": [
+    "fa",
+    "en"
+  ],
+  "directions": [
+    "rtl",
+    "ltr"
+  ],
+  "renderer": {
+    "min": "0.1.0",
+    "max": "0.999.0"
+  },
+  "requires": [
+    "text.shaping.arabic",
+    "text.bidi",
+    "text.digits",
+    "text.font_fallback",
+    "layout.safe_area",
+    "style.fill",
+    "layout.word",
+    "style.stroke",
+    "style.shadow",
+    "anim.pop",
+    "anim.fade",
+    "semantic.highlight"
+  ],
+  "provenance": {
+    "author": "Blueberry Phase 01R-D implementation agent (hand-written JSON)",
+    "method": "manual",
+    "license": "CC0-1.0 (template JSON); fonts OFL-1.1",
+    "created": "2026-12-06",
+    "inspired_by": "single-word centre caption common in fast talking-head reels"
+  },
+  "fonts": [
+    {
+      "file": "Vazirmatn-Black.ttf",
+      "family": "Vazirmatn",
+      "license": "OFL-1.1",
+      "source": "package"
+    }
+  ],
+  "typography": {
+    "size": 0.09,
+    "line_height": 1.1,
+    "word_gap": 0.2,
+    "digits": "persian"
+  },
+  "layout": {
+    "mode": "word",
+    "align": "center",
+    "x": 0.5,
+    "y": 0.5,
+    "max_width": 0.9,
+    "max_lines": 1,
+    "max_chars": 30,
+    "lead_in_ms": 0,
+    "hold_ms": 120
+  },
+  "style": {
+    "fill": "#FFFFFF",
+    "stroke": "#111111",
+    "stroke_width": 0.07,
+    "shadow": "#000000B0",
+    "shadow_dy": 0.05,
+    "shadow_blur": 0.08
+  },
+  "states": {
+    "highlight": {
+      "fill": "#7CF5FF",
+      "scale": 1.12
+    }
+  },
+  "semantic": {
+    "highlight_threshold": 0.66,
+    "max_highlight_ratio": 1.0
+  },
+  "animation": [
+    {
+      "target": "word",
+      "trigger": "in",
+      "primitive": "pop",
+      "from": 0.35,
+      "duration_ms": 200,
+      "easing": "out_back"
+    },
+    {
+      "target": "word",
+      "trigger": "in",
+      "primitive": "fade",
+      "duration_ms": 90,
+      "easing": "linear"
+    }
+  ],
+  "params": [
+    {
+      "id": "accent",
+      "type": "color",
+      "default": "#7CF5FF",
+      "label": {
+        "fa": "رنگ تأکید",
+        "en": "Accent colour"
+      },
+      "bind": [
+        {
+          "path": "states.highlight.fill"
+        }
+      ]
+    },
+    {
+      "id": "size",
+      "type": "number",
+      "default": 1,
+      "label": {
+        "fa": "اندازه",
+        "en": "Size"
+      },
+      "bind": [
+        {
+          "path": "typography.size",
+          "op": "mul"
+        }
+      ],
+      "min": 0.6,
+      "max": 1.6
+    },
+    {
+      "id": "y",
+      "type": "number",
+      "default": 0.5,
+      "label": {
+        "fa": "جای عمودی",
+        "en": "Vertical position"
+      },
+      "bind": [
+        {
+          "path": "layout.y"
+        }
+      ],
+      "min": 0.12,
+      "max": 0.88
+    }
+  ],
+  "previews": {
+    "image": "preview.png",
+    "video": "preview.mp4"
+  }
+}

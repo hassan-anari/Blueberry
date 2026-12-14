@@ -1,0 +1,4 @@
+FAIL tests/storage/test_storage_m0007.c:65 (stg_sql_exec(s, sql) & 0xff) == SQLITE_CONSTRAINT
+FAIL tests/storage/test_storage_m0007.c:65 (stg_sql_exec(s, sql) & 0xff) == SQLITE_CONSTRAINT
+FAIL tests/storage/test_storage_m0007.c:143 qs(s, "SELECT state||'/'||effect||'/'||COALESCE(resolution,'-') FROM pending_operation WHERE op_id=?1", opB, "pending/unsent/-")
+FAIL test_storage_m0007: 115 passed, 3 failed

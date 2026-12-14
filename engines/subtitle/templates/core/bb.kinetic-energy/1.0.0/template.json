@@ -1,0 +1,204 @@
+{
+  "schema": "blueberry.template/1",
+  "id": "bb.kinetic-energy",
+  "version": "1.0.0",
+  "name": {
+    "fa": "تایپوگرافی پرانرژی",
+    "en": "High-Energy Kinetic"
+  },
+  "category": "kinetic",
+  "description": {
+    "fa": "واژه‌ها با چرخش و لغزش وارد می‌شوند، واژه‌ی فعال می‌جهد و واژه‌های مهم دنباله‌ی حرکت دارند.",
+    "en": "Words spin and slide in, the active word hops and important words leave motion trails."
+  },
+  "languages": [
+    "fa",
+    "en"
+  ],
+  "directions": [
+    "rtl",
+    "ltr"
+  ],
+  "renderer": {
+    "min": "0.1.0",
+    "max": "0.999.0"
+  },
+  "requires": [
+    "text.shaping.arabic",
+    "text.bidi",
+    "text.digits",
+    "text.font_fallback",
+    "layout.safe_area",
+    "style.fill",
+    "layout.phrase",
+    "style.stroke",
+    "anim.rotate",
+    "anim.slide",
+    "anim.bounce",
+    "anim.trail",
+    "anim.scale",
+    "semantic.highlight"
+  ],
+  "provenance": {
+    "author": "Blueberry Phase 01R-D implementation agent (hand-written JSON)",
+    "method": "manual",
+    "license": "CC0-1.0 (template JSON); fonts OFL-1.1",
+    "created": "2026-12-06",
+    "inspired_by": "kinetic typography motion (rotation/slide/trails)"
+  },
+  "fonts": [
+    {
+      "file": "Lalezar-Regular.ttf",
+      "family": "Lalezar",
+      "license": "OFL-1.1",
+      "source": "package"
+    }
+  ],
+  "typography": {
+    "size": 0.066,
+    "line_height": 1.18,
+    "word_gap": 0.22,
+    "digits": "persian"
+  },
+  "layout": {
+    "mode": "phrase",
+    "align": "center",
+    "x": 0.5,
+    "y": 0.55,
+    "max_width": 0.9,
+    "max_lines": 2,
+    "max_chars": 16,
+    "lead_in_ms": 60,
+    "hold_ms": 120
+  },
+  "style": {
+    "fill": "#FFFFFF",
+    "stroke": "#FF2D55",
+    "stroke_width": 0.09
+  },
+  "states": {
+    "active": {
+      "fill": "#FFF03B"
+    },
+    "highlight": {
+      "fill": "#FFF03B",
+      "stroke": "#7A00FF"
+    }
+  },
+  "semantic": {
+    "highlight_threshold": 0.72,
+    "max_highlight_ratio": 0.3
+  },
+  "animation": [
+    {
+      "target": "word",
+      "trigger": "in",
+      "primitive": "rotate",
+      "from": -18,
+      "duration_ms": 220,
+      "easing": "out_back"
+    },
+    {
+      "target": "word",
+      "trigger": "in",
+      "primitive": "slide",
+      "direction": "start",
+      "amplitude": 0.8,
+      "duration_ms": 220,
+      "easing": "out_cubic"
+    },
+    {
+      "target": "active",
+      "trigger": "active",
+      "primitive": "bounce",
+      "amplitude": 0.18,
+      "duration_ms": 240
+    },
+    {
+      "target": "highlight",
+      "trigger": "highlight",
+      "primitive": "scale",
+      "from": 1.22,
+      "duration_ms": 150,
+      "easing": "out_back"
+    },
+    {
+      "target": "highlight",
+      "trigger": "in",
+      "primitive": "trail",
+      "count": 3,
+      "step_ms": 45,
+      "duration_ms": 260
+    }
+  ],
+  "params": [
+    {
+      "id": "accent",
+      "type": "color",
+      "default": "#FFF03B",
+      "label": {
+        "fa": "رنگ تأکید",
+        "en": "Accent colour"
+      },
+      "bind": [
+        {
+          "path": "states.active.fill"
+        },
+        {
+          "path": "states.highlight.fill"
+        }
+      ]
+    },
+    {
+      "id": "edge",
+      "type": "color",
+      "default": "#FF2D55",
+      "label": {
+        "fa": "رنگ دورخط",
+        "en": "Outline colour"
+      },
+      "bind": [
+        {
+          "path": "style.stroke"
+        }
+      ]
+    },
+    {
+      "id": "size",
+      "type": "number",
+      "default": 1,
+      "label": {
+        "fa": "اندازه",
+        "en": "Size"
+      },
+      "bind": [
+        {
+          "path": "typography.size",
+          "op": "mul"
+        }
+      ],
+      "min": 0.6,
+      "max": 1.6
+    },
+    {
+      "id": "y",
+      "type": "number",
+      "default": 0.55,
+      "label": {
+        "fa": "جای عمودی",
+        "en": "Vertical position"
+      },
+      "bind": [
+        {
+          "path": "layout.y"
+        }
+      ],
+      "min": 0.12,
+      "max": 0.88
+    }
+  ],
+  "previews": {
+    "image": "preview.png",
+    "video": "preview.mp4"
+  }
+}

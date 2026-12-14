@@ -4741,6 +4741,216 @@
       "status": "NOT_IMPLEMENTED"
     },
     {
+      "id": "BB-FUT-013",
+      "module": "FUT",
+      "title": "AI Production Studio",
+      "origin": [
+        "U",
+        "B"
+      ],
+      "version": "V2",
+      "priority": "P2",
+      "gate": "disabled",
+      "phase": "V2",
+      "dependencies": [
+        "CORE",
+        "AGT",
+        "WORK",
+        "MEDIA"
+      ],
+      "acceptance": "Optional production module; separate approved V2 specification and explicit capability availability.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-FUT-014",
+      "module": "FUT",
+      "title": "Agent-controlled Blender MCP integration",
+      "origin": [
+        "U",
+        "B"
+      ],
+      "version": "V2",
+      "priority": "P2",
+      "gate": "disabled",
+      "phase": "V2",
+      "dependencies": [
+        "CORE",
+        "AGT",
+        "DIR",
+        "3D",
+        "WORK"
+      ],
+      "acceptance": "Authorized scene creation, modification, animation and rendering through validated tools; Blender is optional, not mandatory.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-FUT-015",
+      "module": "FUT",
+      "title": "Script-to-storyboard and scene generation",
+      "origin": [
+        "U",
+        "B"
+      ],
+      "version": "V2",
+      "priority": "P2",
+      "gate": "disabled",
+      "phase": "V2",
+      "dependencies": [
+        "AGT",
+        "WORK",
+        "DIR",
+        "3D"
+      ],
+      "acceptance": "Transform approved scripts into editable production scenes and shot sequences.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-FUT-016",
+      "module": "FUT",
+      "title": "Generative image and video production",
+      "origin": [
+        "U",
+        "B"
+      ],
+      "version": "V2",
+      "priority": "P2",
+      "gate": "disabled",
+      "phase": "V2",
+      "dependencies": [
+        "AGT",
+        "MEDIA",
+        "BRAND",
+        "WORK"
+      ],
+      "acceptance": "Generate original visual assets through authorized provider adapters with reusable reference assets.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-FUT-017",
+      "module": "FUT",
+      "title": "AI animation and character production",
+      "origin": [
+        "U",
+        "B"
+      ],
+      "version": "V2",
+      "priority": "P2",
+      "gate": "disabled",
+      "phase": "V2",
+      "dependencies": [
+        "AGT",
+        "DIR",
+        "3D",
+        "MEDIA"
+      ],
+      "acceptance": "Generate controlled animated content with reusable character and scene references; assess continuity without promising perfect consistency.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-FUT-018",
+      "module": "FUT",
+      "title": "AI voice and audio production",
+      "origin": [
+        "U",
+        "B"
+      ],
+      "version": "V2",
+      "priority": "P2",
+      "gate": "disabled",
+      "phase": "V2",
+      "dependencies": [
+        "AGT",
+        "MEDIA",
+        "WORK"
+      ],
+      "acceptance": "Generate authorized narration, dialogue, music and sound effects; require applicable voice and asset rights.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-FUT-019",
+      "module": "FUT",
+      "title": "Human, AI and hybrid production workflows",
+      "origin": [
+        "U",
+        "B"
+      ],
+      "version": "V2",
+      "priority": "P2",
+      "gate": "disabled",
+      "phase": "V2",
+      "dependencies": [
+        "WORK",
+        "DIR",
+        "MEDIA",
+        "AGT"
+      ],
+      "acceptance": "Share the same Content Item lifecycle without duplicating project data; retain the independent human production path.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-FUT-020",
+      "module": "FUT",
+      "title": "Agent-orchestrated production pipeline",
+      "origin": [
+        "U",
+        "B"
+      ],
+      "version": "V2",
+      "priority": "P2",
+      "gate": "disabled",
+      "phase": "V2",
+      "dependencies": [
+        "CORE",
+        "AGT",
+        "WORK",
+        "MEDIA"
+      ],
+      "acceptance": "Coordinate generation tools, revisions, jobs, approvals, cancellation and verified results through authorized product operations.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-FUT-021",
+      "module": "FUT",
+      "title": "Generated asset post-production integration",
+      "origin": [
+        "U",
+        "B"
+      ],
+      "version": "V2",
+      "priority": "P2",
+      "gate": "disabled",
+      "phase": "V2",
+      "dependencies": [
+        "WORK",
+        "MEDIA",
+        "SUB",
+        "SOC"
+      ],
+      "acceptance": "Transfer generated assets into the Media Library, V2 Video Editor and Subtitle Studio, preserving provenance and content identity.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "BB-FUT-022",
+      "module": "FUT",
+      "title": "Generation cost, permissions and provenance",
+      "origin": [
+        "U",
+        "B"
+      ],
+      "version": "V2",
+      "priority": "P2",
+      "gate": "disabled",
+      "phase": "V2",
+      "dependencies": [
+        "CORE",
+        "AGT",
+        "ACC",
+        "MEDIA"
+      ],
+      "acceptance": "Enforce user-authorized budgets, provider permissions, asset rights and generation history; refuse unsupported operations and unauthorized data transfer.",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
       "id": "BB-FUT-010",
       "module": "FUT",
       "title": "YouTube publishing and analytics",
@@ -5181,7 +5391,8 @@
   "scope_notes": [
     "Preserve all original IDs. New 3D targets from owner addendum; P1 priorities assigned provisionally; shared package/ABI/language/semantic/factory IDs operationalize owner decisions; proposed priorities subject to owner review.",
     "All V1 operational content is Persian; FA/EN UI; mixed-script support. Provider-dependent features gated; no mocks treated as implemented.",
-    "Four PR #3 proposed IDs remain pending separate scope review; source transparency and user-only sensitive mutation are already architecture invariants."
+    "Four PR #3 proposed IDs remain pending separate scope review; source transparency and user-only sensitive mutation are already architecture invariants.",
+    "2026-12-13 owner-approved future direction: add BB-FUT-013–022 for AI Production Studio as a separate V2 workstream alongside the Video Editor. All ten requirements are V2/P2, disabled, NOT_IMPLEMENTED. Original Phase 00 inventory and all prior feature IDs, targets and statuses remain unchanged. No V1 or current corrective-wave expansion; separate feasibility/specification and owner admission of implementation required."
   ],
   "pending_proposals": [
     {
@@ -5211,7 +5422,7 @@
   ],
   "counts": {
     "V1": 251,
-    "V2": 9,
+    "V2": 19,
     "Future": 7
   }
 }

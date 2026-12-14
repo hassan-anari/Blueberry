@@ -1,0 +1,16 @@
+e2e_ui origin=https://localhost:8443
+STEP 1: offline startup: no server configured, no network grant, product shell bound to the live context
+STEP 2: AUTH-01 Server: an invalid address is refused; the real origin is saved; saving connects nothing
+STEP 3: TLS negative control: an untrusted server certificate is refused by the real transport
+  untrusted: {"server":{"origin":"https://localhost:8444","source":"setting","configured":true},"account":{"state":"error","last_error":"offline","request":"none","verify":"none","network":false},"workspace":{"open":false,"linked":false,"other_account":false,"linking":false,"sync":null},"live":{"mode":"disconnected","on":false,"last_seq":-1,"resets":0,"snapshots":0,"applied":0,"reason":""},"export":{"state":"idle","job_id":"","path":"","sha256":"","size":0,"error":""}}
+STEP 4: create account through the UI (operator invitation), then the verification code from the mail
+STEP 5: sign in through the UI
+STEP 6: AUTH-03: create and open a workspace, turn on sync (link) through the UI
+STEP 7: a local edit, then Sync now through the UI: exact ACK, nothing pending
+STEP 8: live updates on through the UI switch: the stream reaches live
+STEP 9: account export through the UI: verified download
+STEP 10: close the workspace through the UI; an explicit close forgets the selection; open it again from the list
+STEP 11: sign out through the UI: grant released, local data kept
+STEP 12: last-selection restoration: a local workspace open at shutdown is OFFERED after restart (never opened implicitly)
+e2e_ui=checked steps=12 failures=0
+PASS test_e2e_ui: 81 passed, 0 failed

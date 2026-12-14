@@ -1,0 +1,74 @@
+DRAFT - NOT APPROVED - PH09-PKG-I01. Distribution-level notice supplement for immutable engineering packages whose
+bytes cannot change. Ships beside the packages (e.g. in the installer's licenses/ folder) only after owner approval.
+
+The following packages statically contain the mingw-w64 winpthreads library, whose licence requires that its notice
+be reproduced in the distribution; the package archives themselves name it without the text:
+  - bb.director 0.8.2           (bb_director.dll SHA-256 c02bce256eda91f71098e70fde8a1ed2ca179cce1719db1b36b7162b69403ce6)
+  - bb.director.gpu.r3d 0.7.0   (bb3d_gpu_r3d.dll SHA-256 5547f840f310a82b72272bda95eb252e0390e7de27078f27e88bab1745e21722)
+  - bb.subtitle 1.1.0           (bb_subtitle.dll SHA-256 05a79857dc848f5dd7af2358e50ebe8d98da14d1cec2ede52e772692ebc3afc3)
+Evidence: a string scan finds winpthreads symbols in bb_director.dll and bb3d_gpu_r3d.dll; for bb_subtitle.dll the scan
+is inconclusive and the I-SUBTITLE inventory (section 1) records static winpthreads. Confirm all three with a link
+map before release (OWNER_DECISIONS.md, E-3); drop a package from this list if its link map shows no winpthreads.
+
+The GCC runtime (libgcc, libstdc++) in these packages is used under the GCC Runtime Library Exception 3.1; texts:
+licenses/toolchain/LICENSE-GPL-3.0.txt and LICENSE-GCC-RUNTIME-EXCEPTION-3.1.txt of runtime.ffmpeg-min.
+
+---- mingw-w64 winpthreads (verbatim; source engines/media/packaging/licenses/LICENSE-mingw-w64-winpthreads.txt,
+     SHA-256 63263614cdd29f2f93cba85e992f041b31f9fc7b4033692f31269489a8a1b177) ----
+Copyright (c) 2011 mingw-w64 project
+
+Permission is hereby granted, free of charge, to any person obtaining a
+copy of this software and associated documentation files (the "Software"),
+to deal in the Software without restriction, including without limitation
+the rights to use, copy, modify, merge, publish, distribute, sublicense,
+and/or sell copies of the Software, and to permit persons to whom the
+Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+
+
+/*
+ * Parts of this library are derived by:
+ *
+ * Posix Threads library for Microsoft Windows
+ *
+ * Use at own risk, there is no implied warranty to this code.
+ * It uses undocumented features of Microsoft Windows that can change
+ * at any time in the future.
+ *
+ * (C) 2010 Lockless Inc.
+ * All rights reserved.
+ *
+ * Redistribution and use in source and binary forms, with or without modification,
+ * are permitted provided that the following conditions are met:
+ *
+ *
+ *  * Redistributions of source code must retain the above copyright notice,
+ *    this list of conditions and the following disclaimer.
+ *  * Redistributions in binary form must reproduce the above copyright notice,
+ *    this list of conditions and the following disclaimer in the documentation
+ *    and/or other materials provided with the distribution.
+ *  * Neither the name of Lockless Inc. nor the names of its contributors may be
+ *    used to endorse or promote products derived from this software without
+ *    specific prior written permission.
+ *
+ * THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AN
+ * ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+ * WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED.
+ * IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT,
+ * INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING,
+ * BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+ * DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF
+ * LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE
+ * OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED
+ * OF THE POSSIBILITY OF SUCH DAMAGE.
+ */

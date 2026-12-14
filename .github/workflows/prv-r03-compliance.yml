@@ -1,0 +1,191 @@
+name: prv-r03-compliance
+# PRV-R03-D01 distribution compliance (issue #136; PR #142). Builds the corresponding-source kits of
+# packaging/distribution/source-kits.v1.json from exact pins, verifies the copyright configuration of the ISSUED
+# runtime.ffmpeg-min bytes (restricted bytes stay in this job's temp; only the JSON report leaves), and demonstrates the
+# LGPL-2.1 s6 relink path of bb.subtitle 1.1.0 and 1.2.0-eng.1 on Windows FROM THE KIT ALONE, unmodified and with a
+# marked FriBidi change. Kits hold public upstream + public repository source only.
+on:
+  push:
+    branches: [remediation/prv-r03-functional-core]
+    paths:
+      - packaging/distribution/source-kits.v1.json
+      - tools/release/make_source_kits.py
+      - tools/release/verify_ffmpeg_lgpl.py
+      - .github/workflows/prv-r03-compliance.yml
+  workflow_dispatch:
+
+concurrency:
+  group: prv-r03-compliance-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  PYTHONIOENCODING: utf-8
+  MEDIA_SUMS: "589837560a54d20443ad09f4d2d4350a8ed37907cafd35949ea2bb628e0ccd18 packages/module.media/module.media-1.1.1.manifest.json;62d72ce3e2ceb62ad12048a89d562c81decb7136abe471d3d71b1070b613d603 packages/module.media/module.media-1.1.1.manifest.json.sig;3da78ea4d0b25781c249e17da4a8cb03fd9a2bca0fe835fb807753dfff3c5ff4 packages/module.media/module.media-1.1.1.zip;9d9eb3eef6bc64d22f837c86892b0b533f24563734ba0908f5badf251eac816f packages/runtime.ffmpeg-min/runtime.ffmpeg-min-8.1.4-bb.4.manifest.json;522bc7ed0d7c77d9ee03214bc9a155cd5d3274ddfd86ab715aa0ab8576799839 packages/runtime.ffmpeg-min/runtime.ffmpeg-min-8.1.4-bb.4.manifest.json.sig;6921126d7b7661fc7f3e318ce9a6fd3ff2e453e59c6bd03303cd5e8316893b50 packages/runtime.ffmpeg-min/runtime.ffmpeg-min-8.1.4-bb.4.zip"
+  ASR_SUMS: "6459b72e6aa3d62d704e4f63a85821885382115bc96b131fd6f9931559a7020e module.asr/module.asr-1.1.0.manifest.json;92e9cc244e16c39988c702596887aa421ef9de55cdeb76581e185c5a988f6c7d module.asr/module.asr-1.1.0.manifest.json.sig;a06bbf07dedc8f18f552d22edfd145a6b94d4f546e88efbee9d236129f5e21af module.asr/module.asr-1.1.0.zip"
+
+jobs:
+  kits:
+    name: Source kits (5) from exact pins + FFmpeg LGPL configuration check on the issued bytes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: write   # Draft Release assets are served only to push access; ONE GET-only recovery step
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Build the corresponding-source kits (deterministic; pins verified)
+        run: |
+          set -eo pipefail
+          cargo --version
+          python3 tools/release/make_source_kits.py --out kits 2>&1 | tee kits.log
+          python3 tools/release/make_source_kits.py --out kits-again --kit runtime.semantic-ort@1.32.0-bb.2 > /dev/null
+          cmp kits/runtime.semantic-ort-1.32.0-bb.2.corresponding-source.tar.gz kits-again/runtime.semantic-ort-1.32.0-bb.2.corresponding-source.tar.gz && echo "kit build is deterministic"
+          mkdir -p ev && cp kits/*.json ev/ && cp kits.log ev/
+      - name: "Recover runtime.ffmpeg-min into this job's temp only (GET-only; token in this step only)"
+        if: github.repository == 'hassan-anari/Blueberry'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 packaging/distribution/recovery/director/stage_from_release.py --root "$RUNNER_TEMP/bb-media" --parts media
+      - name: "D-R03-1 copyright side: configure line, build script, LGPL strings, source pins, notices; codec inventory (INFO)"
+        run: |
+          set -eo pipefail
+          python3 tools/release/verify_ffmpeg_lgpl.py --package "$RUNNER_TEMP/bb-media/media/packages/runtime.ffmpeg-min/runtime.ffmpeg-min-8.1.4-bb.4.zip" \
+            --kit kits/runtime.ffmpeg-min-8.1.4-bb.4.corresponding-source.json --out ev/ffmpeg-lgpl-check.json
+          rm -rf "$RUNNER_TEMP/bb-media"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        with:
+          name: prv-r03-compliance-evidence-${{ github.run_attempt }}
+          path: ev/
+          retention-days: 90
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        with:
+          name: prv-r03-subtitle-source-kits
+          path: |
+            kits/bb.subtitle-1.1.0.corresponding-source.tar.gz
+            kits/bb.subtitle-1.2.0-eng.1.corresponding-source.tar.gz
+          retention-days: 14
+
+  relink:
+    name: "FriBidi relink from the kit alone - ${{ matrix.kit }}"
+    needs: kits
+    runs-on: windows-2025
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        kit: ["bb.subtitle-1.1.0", "bb.subtitle-1.2.0-eng.1"]
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - name: Git line endings
+        shell: pwsh
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+          sparse-checkout: |
+            tools/ci
+          sparse-checkout-cone-mode: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
+        with:
+          name: prv-r03-subtitle-source-kits
+          path: kits
+      - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c   # v2.34.0
+        with:
+          msystem: UCRT64
+          release: true
+          update: false
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: msys2-pkg-cache
+          key: msys2-ucrt64-${{ hashFiles('tools/ci/msys2-ucrt64.lock') }}
+      - name: Locked toolchain + build-only tools (git, make, meson 1.9.1 sdist pinned)
+        run: |
+          set -eo pipefail
+          bash tools/ci/msys2_install_locked.sh tools/ci/msys2-ucrt64.lock msys2-pkg-cache 2>&1 | tail -2
+          pacman -S --noconfirm --needed git make 2>&1 | tail -1
+          curl -fsSL --retry 3 -o /tmp/meson.tar.gz https://files.pythonhosted.org/packages/source/m/meson/meson-1.9.1.tar.gz
+          echo "4e076606f2afff7881d195574bddcd8d89286f35a17b4977a216f535dc0c74ac  /tmp/meson.tar.gz" | sha256sum -c -
+          tar -xzf /tmp/meson.tar.gz -C /tmp && mkdir -p /tmp/mesonbin
+          printf '#!/bin/sh\nexec python /tmp/meson-1.9.1/meson.py "$@"\n' > /tmp/mesonbin/meson; chmod +x /tmp/mesonbin/meson
+      - name: Relink (1) unmodified, (2) with a marked FriBidi change - kit only, network not used by the build
+        run: |
+          set -eo pipefail
+          export PATH="/tmp/mesonbin:$PATH" JOBS=4
+          mkdir -p ev k && tar -xzf kits/${{ matrix.kit }}.corresponding-source.tar.gz -C k
+          K=$(echo k/*-source)
+          sha256sum kits/${{ matrix.kit }}.corresponding-source.tar.gz | tee ev/kit.sha256
+          bash $K/relink.sh /d/rl-a > ev/relink-unmodified.log 2>&1 || { tail -60 ev/relink-unmodified.log; exit 1; }
+          F=$K/upstream/fribidi/lib/fribidi-bidi.c
+          python - "$F" <<'PY'
+          import sys
+          p = sys.argv[1]; s = open(p, encoding="utf-8").read()
+          marker = '__attribute__((used)) const char bb_relink_marker[] = "BB-RELINK-MARKER-FRIBIDI-MODIFIED";\n'
+          anchor = "FRIBIDI_ENTRY FriBidiLevel\nfribidi_get_par_embedding_levels_ex ("
+          assert anchor in s
+          s = s.replace(anchor, marker + anchor, 1)
+          open(p, "w", encoding="utf-8").write(s)
+          PY
+          bash $K/relink.sh /d/rl-b > ev/relink-modified.log 2>&1 || { tail -60 ev/relink-modified.log; exit 1; }
+          for d in /d/rl-a /d/rl-b; do
+            objdump -p $d/build/bb_subtitle.dll > /tmp/p.txt
+            n=$(sed -n '/\[Ordinal\/Name Pointer\] Table/,/^$/p' /tmp/p.txt | grep -cE '^\s+\[ *[0-9]+\] ' || true)
+            grep -q bbf_module_entry /tmp/p.txt && [ "$n" = "1" ] || { echo "::error::$d exports"; exit 1; }
+            if grep "DLL Name" /tmp/p.txt | grep -v -i -E "DLL Name: (KERNEL32|api-ms-win-crt-[a-z0-9-]+|ucrtbase|ADVAPI32|bcrypt)\.dll"; then echo "::error::$d imports"; exit 1; fi
+            sha256sum $d/build/bb_subtitle.dll | tee -a ev/relinked.sha256
+          done
+          python - <<'PY' | tee ev/marker.txt
+          m = b"BB-RELINK-MARKER-FRIBIDI-MODIFIED"
+          a = open("D:/rl-a/build/bb_subtitle.dll", "rb").read(); b = open("D:/rl-b/build/bb_subtitle.dll", "rb").read()
+          assert m not in a, "marker in the unmodified relink"
+          assert m in b, "marker missing from the modified relink"
+          print("modified FriBidi is inside the relinked module; unmodified relink has no marker")
+          PY
+          cp /d/rl-a/textdeps/share/blueberry/SOURCES.txt ev/textdeps-sources.txt
+      - name: The relinked modules load and expose the module entry (LoadLibrary + GetProcAddress)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Add-Type -TypeDefinition @'
+          using System; using System.Runtime.InteropServices;
+          public static class K32 { [DllImport("kernel32", SetLastError=true, CharSet=CharSet.Unicode)] public static extern IntPtr LoadLibraryW(string p);
+            [DllImport("kernel32", CharSet=CharSet.Ansi)] public static extern IntPtr GetProcAddress(IntPtr h, string n); }
+          '@
+          foreach ($d in @("D:\rl-a\build\bb_subtitle.dll", "D:\rl-b\build\bb_subtitle.dll")) {
+            $h = [K32]::LoadLibraryW($d); if ($h -eq [IntPtr]::Zero) { throw "LoadLibrary $d failed $([Runtime.InteropServices.Marshal]::GetLastWin32Error())" }
+            $p = [K32]::GetProcAddress($h, "bbf_module_entry"); if ($p -eq [IntPtr]::Zero) { throw "no bbf_module_entry in $d" }
+            "LOAD OK $d" | Tee-Object -Append ev/load.txt
+          }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: prv-r03-relink-evidence-${{ matrix.kit }}-${{ github.run_attempt }}
+          path: ev/
+          retention-days: 90
+
+  restricted-boundary:
+    name: Restricted boundary - no Draft Release package bytes in this run's artifacts
+    needs: [kits, relink]
+    if: always()
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
+        with:
+          path: arts
+      - name: Scan
+        run: |
+          python3 packaging/distribution/check_restricted_boundary.py artifacts arts
+          python3 packaging/distribution/check_restricted_boundary.py workflows .

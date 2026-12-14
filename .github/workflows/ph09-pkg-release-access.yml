@@ -1,0 +1,194 @@
+# PH09-PKG-I02: access-control check for same-repository Draft Release package storage.
+# Proves, from a GitHub-hosted runner, that (1) an anonymous caller and (2) a read-only token (GITHUB_TOKEN with
+# contents: read, which has no push access) can neither list the draft releases named in
+# packaging/distribution/releases.v1.json nor download their assets, and (3) a token with push access can.
+# Prints only HTTP status codes and digests, never a signed download URL (no -L output, no Location header echo).
+name: ph09-pkg-release-access
+on:
+  push:
+    branches: [ci/ph09-pkg-i02-harness]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  anonymous-and-read-only:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Draft releases and assets are invisible without push access
+        env:
+          RO_TOKEN: ${{ github.token }}
+        run: |
+          set -eo pipefail
+          python3 packaging/distribution/release_store.py access-check --expect hidden --as anonymous --light | tee access_anonymous.txt
+          GH_TOKEN="$RO_TOKEN" python3 packaging/distribution/release_store.py access-check --expect hidden --as read-only-token | tee access_read_only.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        with:
+          name: ph09-evidence-release-access-denied
+          path: access_*.txt
+          retention-days: 90
+  custody-audit:
+    # PH09-PKG-I04 (D-CLEAN / C-1): repository-wide custody audit against the committed ledger
+    # packaging/distribution/artifact_custody.v1.json - artifacts recorded deleted are gone, every artifact created
+    # after the cutoff carries no restricted package bytes or model weights, every Actions cache key is a
+    # toolchain/dependency key, and the C-1 cache entries are gone. Read-only token; status codes and digests only.
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Custody audit (artifacts + caches)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eo pipefail
+          python3 packaging/distribution/check_restricted_boundary.py audit --ledger packaging/distribution/artifact_custody.v1.json | tee custody_audit.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: ph09-evidence-custody-audit
+          path: custody_audit.txt
+          retention-days: 90
+  push-access:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write   # required by GitHub to read draft releases; this job only performs GET requests
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          persist-credentials: false
+      - name: With push access every draft asset is listed and its re-download matches the recorded digest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eo pipefail
+          python3 packaging/distribution/release_store.py access-check --expect visible --as push-token | tee access_push.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        with:
+          name: ph09-evidence-release-access-push
+          path: access_push.txt
+          retention-days: 90
+  release-recovery-drill:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write   # draft assets are readable only with push access; this job only performs GET requests
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Every draft is still a plain draft and every asset re-downloads to its recorded digest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eo pipefail
+          mkdir -p ev
+          python3 packaging/distribution/release_store.py verify-all | tee ev/verify_all.txt
+          python3 packaging/distribution/check_restricted_boundary.py workflows . | tee ev/workflow_boundary.txt
+      - name: "Media drill from Draft Releases only (no Actions artifact): recover issued packages, check_issued, refusals"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eo pipefail
+          for p in runtime.ffmpeg-min@8.1.4-bb.4 runtime.ffmpeg-min@8.1.4-bb.3 module.media@1.1.1 module.asr@1.1.0; do
+            python3 packaging/distribution/release_store.py recover --package "$p" --dest "rel/${p%@*}-${p#*@}" --files-only | tee -a ev/media_release_recovery.txt
+          done
+          python3 integrations/media_asr/packaging/check_issued.py --pins integrations/media_asr/tests/pins.json --dist rel --out ev/check_issued.json | tee ev/check_issued.txt
+          grep -q " 0 refused" ev/check_issued.txt
+          # tampered package bytes must be refused by the issuance guard
+          cp -r rel tam && python3 -c "p='tam/module.media-1.1.1/module.media-1.1.1.zip';b=bytearray(open(p,'rb').read());b[-30]^=1;open(p,'wb').write(b)"
+          if python3 integrations/media_asr/packaging/check_issued.py --pins integrations/media_asr/tests/pins.json --dist tam > ev/tampered.txt 2>&1; then echo "tampered copy ACCEPTED"; exit 1; fi
+          echo "tampered module.media 1.1.1 copy REFUSED" | tee -a ev/media_release_recovery.txt
+          # a wrong digest in the release record must stop recovery before anything is written
+          python3 -c "import json;s=json.load(open('packaging/distribution/releases.v1.json'));a=s['releases']['module.media@1.1.1']['assets']['module.media-1.1.1.zip'];a['sha256']='0'*64;json.dump(s,open('wrong_store.json','w'))"
+          if BB_RELEASE_STORE=wrong_store.json python3 packaging/distribution/release_store.py recover --package module.media@1.1.1 --dest wrong > ev/wrong_pin.txt 2>&1; then echo "wrong pin ACCEPTED"; exit 1; fi
+          echo "wrong release-record digest REFUSED" | tee -a ev/media_release_recovery.txt
+          echo "MEDIA RELEASE RECOVERY DRILL PASS" | tee -a ev/media_release_recovery.txt
+      - name: "Director drill from Draft Releases only: 0.8.2 + packs + combined index, GPU 0.7.0, test doubles, 0.8.1 control"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eo pipefail
+          R="python3 packaging/distribution/release_store.py recover --files-only"
+          for p in bb.director@0.8.2 bb.materials.core@1.0.1 bb.assets.interior@1.0.1; do $R --package $p --dest canon; done
+          $R --package fixture/director-combined-index/v0.8.2 --dest canon --unflatten
+          mv canon/index/packages.json canon/index/SHA256SUMS.txt canon/ && (cd canon && sha256sum -c SHA256SUMS.txt) | tee ev/director_release_recovery.txt
+          $R --package bb.director.gpu.r3d@0.7.0 --dest rt/gpu
+          $R --package fixture/bb.director.gpu.r3d-test-doubles/r1 --dest rt --unflatten
+          (cd rt/gpu && sha256sum -c SHA256SUMS.txt) | tee -a ev/director_release_recovery.txt
+          (cd rt/fake && sha256sum -c SHA256SUMS.txt) | tee -a ev/director_release_recovery.txt
+          python3 - <<'PY' | tee -a ev/director_release_recovery.txt
+          import re, hashlib, os
+          wf = open(".github/workflows/phase05-director-studio.yml", encoding="utf-8").read()
+          def sums(key):
+              m = re.search(r"^\s+" + key + r":\s*\"?([^\"\n]+)", wf, re.M); return [e.split(" ") for e in m.group(1).split(";") if e.strip()]
+          n = 0
+          for key, d in (("RT_SUMS", "rt/gpu"), ("FAKE_SUMS", "rt/fake"), ("CANON_SUMS", "canon"), ("PACK_CANONICAL_SUMS", "canon")):
+              for h, f in sums(key):
+                  got = hashlib.sha256(open(os.path.join(d, f), "rb").read()).hexdigest()
+                  assert got == h, (key, f, got, h); n += 1
+              print(f"{key}: all entries match the release-recovered bytes")
+          print(f"DIRECTOR RELEASE RECOVERY OK ({n} workflow-pinned digests; no Actions artifact read)")
+          PY
+          $R --package bb.director@0.8.1 --dest control | tee -a ev/director_release_recovery.txt
+      - name: "FP32 measurement evidence from its Draft Release"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eo pipefail
+          python3 packaging/distribution/release_store.py recover --package evidence/semantic-fp32-measurement/run48616018911 --dest fp32 | tee ev/fp32_release_recovery.txt
+          sha256sum fp32/semantic-model-fp32.artifact-16437793813.zip | tee -a ev/fp32_release_recovery.txt
+          python3 - <<'PY' | tee -a ev/fp32_release_recovery.txt
+          import zipfile, hashlib
+          p = "fp32/semantic-model-fp32.artifact-16437793813.zip"
+          assert hashlib.sha256(open(p, "rb").read()).hexdigest() == "a18d7f4c19fc1491d46ac3807051b582570107984e2d9b84d2646aca8c794a12"
+          z = zipfile.ZipFile(p); names = [n for n in z.namelist() if not n.endswith("/")]
+          def text(b):
+              try: b.decode("utf-8"); return b"\x00" not in b
+              except UnicodeDecodeError: return False
+          assert all(text(z.read(n)) for n in names), "non-text member"
+          print(f"FP32 EVIDENCE: {len(names)} members, all UTF-8 text/JSON (no binaries, no weights); artifact zip a18d7f4c... unchanged")
+          PY
+      - name: "Semantic runtime.semantic-ort 1.32.0-bb.1 from its canonical Draft Release (PR #131 C-1 adoption; no weights)"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eo pipefail
+          python3 packaging/distribution/release_store.py recover --package runtime.semantic-ort@1.32.0-bb.1 --dest sem --files-only | tee ev/semantic_release_recovery.txt
+          pip install --quiet cryptography==44.0.0
+          python3 - <<'PY' | tee -a ev/semantic_release_recovery.txt
+          import hashlib, io, json, zipfile
+          from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+          inv = [p for p in json.load(open("packaging/distribution/package-inventory.v1.json"))["packages"] if p["id"] == "runtime.semantic-ort" and p["version"] == "1.32.0-bb.1"][0]
+          h = lambda b: hashlib.sha256(b).hexdigest()
+          f = {x["name"]: open("sem/" + x["name"], "rb").read() for x in inv["files"]}
+          for x in inv["files"]:
+              assert h(f[x["name"]]) == x["sha256"], x["name"]
+          m = f["runtime.semantic-ort-1.32.0-bb.1.manifest.json"]; mj = json.loads(m)
+          z = zipfile.ZipFile(io.BytesIO(f["runtime.semantic-ort-1.32.0-bb.1.zip"]))
+          mem = {i.filename: h(z.read(i)) for i in z.infolist() if not i.filename.endswith("/")}
+          assert mem == {x["path"]: x["sha256"] for x in mj["files"]} and mj["archive"]["sha256"] == h(f["runtime.semantic-ort-1.32.0-bb.1.zip"])
+          for k, v in inv["members"].items():
+              assert mem[k] == v, k
+          assert not any(n.lower().endswith((".onnx", ".ort", ".safetensors", ".pt")) for n in mem), "weights in package"
+          sig = json.loads(f["runtime.semantic-ort-1.32.0-bb.1.manifest.json.sig"])
+          pk = Ed25519PublicKey.from_public_bytes(bytes.fromhex("7b9eb51f1a40781728ccb5e606bec1b11b4af0dba7acaf25e13ac2a70142a5c2"))
+          pk.verify(bytes.fromhex(sig["sig"]), b"blueberry.package-manifest.v1\n" + m)
+          try:
+              pk.verify(bytes.fromhex(sig["sig"]), b"blueberry.package-manifest.v1\n" + m.replace(b"1.32.0-bb.1", b"1.32.0-bb.2", 1)); raise SystemExit("tampered manifest ACCEPTED")
+          except Exception as e:
+              if isinstance(e, SystemExit): raise
+          print("SEMANTIC RUNTIME OK: archive 0e40d40b / manifest da8b6079 / sig 0559c35e; runtime 67beeb1e, plugin 2b90e559ed365f42; TEST signature valid (test-j-semantic-runtime), tampered manifest REFUSED; no weights")
+          PY
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: ph09-evidence-release-recovery-drill
+          path: ev/
+          retention-days: 90

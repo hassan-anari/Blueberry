@@ -10,6 +10,7 @@
  *  - quiesce: no operation runs afterwards; a generation change re-reads the list. */
 #include "bb_ui_testkit.h"
 #include "bb_services.h"
+#include "bb_workspace.h"
 #include "bbf_check.h"
 #include "bbf/bbf_net.h"
 #include "bbf/bbf_pkg.h"
@@ -39,6 +40,62 @@ static int wait_op(bb_shell *sh, int kind, int not_state, int ms) {
     }
     return 0;
 }
+
+
+/* ---- 1.4.0 OD-9 recovery ops double: records what the UI asked, answers what the test scripts */
+static int rd_calls, rs_calls, rr_calls, rr_action, r_next_rc, r_kind;
+static char r_last_token[160];
+static char *rd_diag(void *u, bbf_error *err) {
+    char b[400];
+    (void)u; (void)err;
+    rd_calls++;
+    if (r_kind == 2)
+        snprintf(b, sizeof b, "{\"schema\":\"blueberry.pkg_diagnosis.v1\",\"classification\":\"interrupted_recovery\",\"set_aside_allowed\":false,"
+                              "\"recovery\":{\"resume_allowed\":true,\"confirmation\":\"interrupted_recovery:%d\"}}", rd_calls);
+    else
+        snprintf(b, sizeof b, "{\"schema\":\"blueberry.pkg_diagnosis.v1\",\"classification\":\"corrupt\",\"set_aside_allowed\":true,"
+                              "\"confirmation\":\"corrupt:%d\"}", rd_calls);
+    return bbf_strdup(b);
+}
+static int rd_set_aside(void *u, const char *conf, char **report, bbf_error *err) {
+    (void)u; (void)err;
+    rs_calls++;
+    snprintf(r_last_token, sizeof r_last_token, "%s", conf ? conf : "");
+    if (report) *report = NULL;
+    return r_next_rc;
+}
+static int rd_resume(void *u, const char *conf, int action, char **report, bbf_error *err) {
+    (void)u; (void)err;
+    rr_calls++;
+    rr_action = action;
+    snprintf(r_last_token, sizeof r_last_token, "%s", conf ? conf : "");
+    if (report) *report = NULL;
+    return r_next_rc;
+}
+/* ---- OD-6/OD-8 ops doubles (binding only: the composition E2E drives the real ones) */
+static int ac_state_calls;
+static int ac_state(void *u) { (void)u; ac_state_calls++; return BBF_ACCT_SIGNED_OUT; }
+static char *ac_none(void *u, bbf_error *err) { (void)u; bbf_err(err, BBF_E_STATE, "t", "signed out"); return NULL; }
+/* OD-10 members (1.5.0): never called by the binding test; any call is counted and fails the test */
+static int od10_calls;
+static int o10_verify(void *u, const char *c, bbf_error *e) { (void)u; (void)c; (void)e; od10_calls++; return BBF_E_STATE; }
+static int o10_live(void *u, int on, bbf_error *e) { (void)u; (void)on; (void)e; od10_calls++; return BBF_E_STATE; }
+static int o10_link(void *u, bbf_error *e) { (void)u; (void)e; od10_calls++; return BBF_E_STATE; }
+static int o10_sync(void *u, bbf_error *e) { (void)u; (void)e; od10_calls++; return BBF_E_STATE; }
+static int o10_export(void *u, bbf_error *e) { (void)u; (void)e; od10_calls++; return BBF_E_STATE; }
+static char *o10_status(void *u, bbf_error *e) { (void)u; (void)e; od10_calls++; return NULL; }
+/* 0: member k unbound; 2: bound to the root's own function; 1: anything else */
+static int od10_bound(const bb_account_service *a, int k) {
+    switch (k) {
+        case 0: return !a->verify_email ? 0 : a->verify_email == o10_verify ? 2 : 1;
+        case 1: return !a->link_workspace ? 0 : a->link_workspace == o10_link ? 2 : 1;
+        case 2: return !a->sync_now ? 0 : a->sync_now == o10_sync ? 2 : 1;
+        case 3: return !a->set_live ? 0 : a->set_live == o10_live ? 2 : 1;
+        case 4: return !a->export_start ? 0 : a->export_start == o10_export ? 2 : 1;
+        default: return !a->status_json ? 0 : a->status_json == o10_status ? 2 : 1;
+    }
+}
+static char *ws_list(void *u, bbf_error *err) { (void)u; (void)err; return bbf_strdup("[]"); }
 
 int main(void) {
     bbf_error e;
@@ -175,6 +232,125 @@ int main(void) {
     CHECK_EQ_INT(bb_op_state(2), BB_PEND_IDLE);
     CHECK(tk_click(sh, bb_t(sh, "ov05.install")));                  /* disabled: nothing starts */
     CHECK_EQ_INT(bb_op_state(3), BB_PEND_IDLE);
+
+    /* ---------------- 1.4.0 OD-6/OD-8: the live bindings read the root's ops only when the context's size covers them */
+    {
+        bbf_ui_workspace_ops wo;
+        bbf_ui_account_ops ao;
+        uint32_t full = ctx.size;
+        BBF_STRUCT_INIT_HEADER(wo, bbf_ui_workspace_ops, 1);
+        BBF_STRUCT_INIT_HEADER(ao, bbf_ui_account_ops, 1);
+        wo.user = &wo; wo.list_json = ws_list;
+        ao.user = &ao; ao.state = ac_state; ao.current_json = ac_none; ao.sync_json = ac_none;
+        ctx.workspace_ops = &wo;
+        ctx.account_ops = &ao;
+        CHECK(bb_services_ws()->list_json == ws_list && bb_services_ws()->user == &wo && bb_services_ws()->why_key == NULL);
+        CHECK(bb_services_account()->state == ac_state && bb_services_account()->sync_json == ac_none);
+        ctx.size = BBF_UI_CONTEXT_V1_SIZE;   /* an older root: nothing beyond its size is read */
+        CHECK(bb_services_ws()->list_json == NULL && bb_services_account()->state == NULL);
+        ctx.size = full;
+        /* OD-10 (native contract 1.5.0, PH03-INT03 / RECONCILIATION R-3): a 1.4.0 root (BBF_UI_ACCOUNT_OPS_V1_SIZE 72) is
+         * accepted with the OD-10 actions unavailable; per-member size negotiation truth table (end-1 absent, end present);
+         * nothing is called by binding */
+        {
+            static const struct { size_t off; int k; } M[] = {
+                { offsetof(bbf_ui_account_ops, verify_email), 0 }, { offsetof(bbf_ui_account_ops, link_workspace), 1 },
+                { offsetof(bbf_ui_account_ops, sync_now), 2 }, { offsetof(bbf_ui_account_ops, set_live), 3 },
+                { offsetof(bbf_ui_account_ops, export_start), 4 }, { offsetof(bbf_ui_account_ops, status_json), 5 } };
+            size_t i;
+            int rows = 0;
+            const bb_account_service *a;
+            ao.verify_email = o10_verify; ao.link_workspace = o10_link; ao.sync_now = o10_sync; ao.set_live = o10_live;
+            ao.export_start = o10_export; ao.status_json = o10_status;
+            CHECK_EQ_INT(BBF_UI_ACCOUNT_OPS_V1_SIZE, 72);
+            CHECK_EQ_INT(sizeof(bbf_ui_account_ops), 120);
+            CHECK_EQ_INT(sizeof(bbf_ui_context), 248);
+            ao.size = BBF_UI_ACCOUNT_OPS_V1_SIZE;   /* 1.4.0 root: accepted, OD-8 bound, OD-10 unavailable */
+            a = bb_services_account();
+            CHECK(a->state == ac_state && a->sync_json == ac_none && a->why_key == NULL);
+            CHECK(!a->verify_email && !a->link_workspace && !a->sync_now && !a->set_live && !a->export_start && !a->status_json);
+            for (i = 0; i < sizeof M / sizeof M[0]; i++) {
+                ao.size = (uint32_t)(M[i].off + sizeof(void (*)(void)) - 1);   /* end - 1: absent */
+                a = bb_services_account();
+                CHECK_EQ_INT(od10_bound(a, M[i].k), 0);
+                CHECK(a->state == ac_state);                                  /* the 1.4.0 prefix stays bound */
+                ao.size = (uint32_t)(M[i].off + sizeof(void (*)(void)));       /* end: present */
+                a = bb_services_account();
+                CHECK_EQ_INT(od10_bound(a, M[i].k), 2);
+                rows++;
+            }
+            ao.size = (uint32_t)sizeof ao;
+            a = bb_services_account();
+            CHECK(a->verify_email == o10_verify && a->status_json == o10_status);
+            CHECK_EQ_INT(rows, 6);
+            CHECK_EQ_INT(od10_calls, 0);
+            printf("int03_od10_negotiation=checked rows=%d\n", rows);
+            ao.verify_email = NULL; ao.link_workspace = NULL; ao.sync_now = NULL; ao.set_live = NULL; ao.export_start = NULL; ao.status_json = NULL;
+        }
+        ctx.workspace_ops = NULL;
+        ctx.account_ops = NULL;
+    }
+
+    /* ---------------- OD-9 / R-9: explicit registry recovery from the packages page (pm unavailable) */
+    {
+        bbf_ui_recovery_ops ro;
+        BBF_STRUCT_INIT_HEADER(ro, bbf_ui_recovery_ops, 1);
+        ro.user = &ro; ro.diagnose_json = rd_diag; ro.set_aside = rd_set_aside; ro.resume = rd_resume;
+        ctx.recovery_ops = &ro;
+        ctx.generation++;
+        tk_key(sh, CUI_KEY_ESCAPE, 0);   /* close OV-05 from the quarantine check */
+        bb_router_navigate_id(&st.router, "SET-02", NULL, 0, &e);
+        tk_frames(sh, 5);
+        CHECK(tk_find_ex(sh, bb_t(sh, "rec.title"), 0, 1, NULL) >= 0);
+        CHECK_EQ_INT(rd_calls, 0);                                    /* nothing runs on its own */
+        CHECK(tk_click(sh, bb_t(sh, "rec.diagnose")));
+        tk_frames(sh, 3);
+        CHECK_EQ_INT(rd_calls, 1);
+        CHECK(tk_find_ex(sh, "corrupt", 0, 1, NULL) >= 0);
+        CHECK(tk_click(sh, bb_t(sh, "rec.set_aside")));                /* disabled until confirmed */
+        tk_frames(sh, 2);
+        CHECK_EQ_INT(rs_calls, 0);
+        CHECK(tk_click(sh, bb_t(sh, "rec.confirm")));
+        tk_frames(sh, 2);
+        r_next_rc = BBF_E_BUSY;                                      /* another process holds the registry */
+        CHECK(tk_click(sh, bb_t(sh, "rec.set_aside")));
+        tk_frames(sh, 3);
+        CHECK_EQ_INT(rs_calls, 1);
+        CHECK(!strcmp(r_last_token, "corrupt:1"));                    /* exactly the token shown */
+        CHECK(tk_find_ex(sh, bb_t(sh, "rec.busy"), 0, 1, NULL) >= 0);
+        CHECK(tk_find_ex(sh, bb_t(sh, "rec.set_aside"), 0, 1, NULL) < 0);   /* no action without a new diagnosis */
+        CHECK(tk_click(sh, bb_t(sh, "rec.retry")));                    /* retry = diagnose again */
+        tk_frames(sh, 3);
+        CHECK_EQ_INT(rd_calls, 2);
+        CHECK(tk_click(sh, bb_t(sh, "rec.confirm")));
+        tk_frames(sh, 2);
+        r_next_rc = BBF_E_CONFLICT;                                  /* changed since shown: re-diagnosed, nothing done */
+        CHECK(tk_click(sh, bb_t(sh, "rec.set_aside")));
+        tk_frames(sh, 3);
+        CHECK_EQ_INT(rs_calls, 2);
+        CHECK(!strcmp(r_last_token, "corrupt:2"));
+        CHECK_EQ_INT(rd_calls, 3);
+        CHECK(tk_find_ex(sh, bb_t(sh, "rec.changed"), 0, 1, NULL) >= 0);
+        CHECK(tk_click(sh, bb_t(sh, "rec.set_aside")));                /* the new offer needs its own confirmation */
+        tk_frames(sh, 2);
+        CHECK_EQ_INT(rs_calls, 2);
+        /* interrupted recovery: only Complete or Roll back, each confirmed */
+        r_kind = 2;
+        CHECK(tk_click(sh, bb_t(sh, "rec.diagnose")));
+        tk_frames(sh, 3);
+        CHECK(tk_find_ex(sh, bb_t(sh, "rec.set_aside"), 0, 1, NULL) < 0);
+        CHECK(tk_find_ex(sh, bb_t(sh, "rec.complete"), 0, 1, NULL) >= 0 && tk_find_ex(sh, bb_t(sh, "rec.rollback"), 0, 1, NULL) >= 0);
+        CHECK(tk_click(sh, bb_t(sh, "rec.confirm")));
+        tk_frames(sh, 2);
+        r_next_rc = BBF_OK;
+        CHECK(tk_click(sh, bb_t(sh, "rec.rollback")));
+        tk_frames(sh, 3);
+        CHECK_EQ_INT(rr_calls, 1);
+        CHECK_EQ_INT(rr_action, BBF_PKG_RESUME_ROLLBACK);
+        CHECK(!strncmp(r_last_token, "interrupted_recovery:", 21));
+        CHECK(tk_find_ex(sh, bb_t(sh, "rec.done"), 0, 1, NULL) >= 0);
+        ctx.recovery_ops = NULL;
+    }
 
     /* ---------------- teardown in the root's order: UI, jobs, update, pm, workspace */
     bb_shell_destroy(sh);

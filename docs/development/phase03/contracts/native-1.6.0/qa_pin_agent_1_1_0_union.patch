@@ -1,0 +1,68 @@
+diff --git a/server/qa_validation/tests/test_qa_contract_compat.py b/server/qa_validation/tests/test_qa_contract_compat.py
+index 561c967..137f333 100644
+--- a/server/qa_validation/tests/test_qa_contract_compat.py
++++ b/server/qa_validation/tests/test_qa_contract_compat.py
+@@ -2,8 +2,9 @@
+ 
+ * The delta against the accepted baseline is exactly the 10 pinned files plus the two O-OD2 amendment files (exact
+   SHA-256, PH03-INT-QA02) plus the 10 CR-002 native interop files (exact SHA-256, PH03-INT03 / R-4) plus the native
+-  1.6.0 delta (11 files) and the shared transcript contract files (5 files), each by exact SHA-256 (owner decision on
+-  Issue #79, comment 7616874958, item 4), and nothing else under contracts/.
++  1.6.0 delta (11 files), the shared transcript contract files (5 files) and the Agent 1.1.0 delta (10 files), each by
++  exact SHA-256 (owner decision on Issue #79, comment 7616874958, item 4), and nothing else under contracts/.
++* The 1.0 OpenAPI has no P-1 or Agent 1.1.0 operation; exactly those five operations are added.
+ * Responses the CANDIDATE server emits for 1.1 shapes (account/workspace/brand jobs, the export intent's sibling
+   getJob/listJobs, job.updated envelopes) are accepted by the BASELINE 1.0 reader profile, built from the baseline
+   commit's own contract files in a separate process (BLUEBERRY_CONTRACT_DIR), so 1.0 readers keep working.
+@@ -103,6 +104,26 @@ TRANSCRIPT_1_0 = {
+     "contracts/v1/fixtures/transcript/store.json": "7ca14c1651e7a4c9e4f6bd1adabb44a4dfff764b0935bbb0d6fe049eacf71b3c",
+     "contracts/v1/schemas/native/subtitle_project.v1.json": "1f6ad809d2afdc3728d0156ea3085f204900560ec0030ca1d1b7a69e61ef19b9",
+ }
++# Agent 1.1.0 (owner decision on Issue #79, comment 7616874958, item 4; accepted Agent delta of PR #67 / #116, pin file
++# docs/development/phase04/agent-bridge/contract/CONTRACT_DELTA_AGENT_1_1_0.sha256 at 2cf695e0, re-computed from the
++# tree). Four entries AMEND name-pinned P-1/P-2 files (SPEC.md, examples/index.json, openapi, compat.v1.json): they are
++# now exact. Applied when #116 lands on top of #115 (AGENT_PIN_TRANSITION.md); never with one delta dropped.
++AGENT_1_1_0 = {
++    "contracts/v1/SPEC.md": "13496031f0165c17b715ccad6336c4c57928b2bda58b83b5561569cf7e257c2e",
++    "contracts/v1/examples/index.json": "7876b1f6be33cce6ec19a6dffe803e9c668ae04fbf9fbbc87fce95a29c0e836f",
++    "contracts/v1/examples/invalid/agent-local-action-outcome-no-digest.json":
++        "c2f8858b93bba12dc297fa16900aa6e840ddb739f5896c89248b6b59aa4d6dc1",
++    "contracts/v1/examples/invalid/agent-local-action-unknown-confirmation.json":
++        "af71fa5cc04c6f93224db709ef96a536dc5110fb29f14ef403724794e3209787",
++    "contracts/v1/examples/valid/agent-local-action-outcome.json": "61618d3764d14e34cfde29d9d45cbf150580110edaa89a569b6c393d44839640",
++    "contracts/v1/examples/valid/agent-local-action.json": "16b098962fe790d0e9fde342526ba9bbd645e114bc4df71f2f8c6d2affd98bf9",
++    "contracts/v1/examples/valid/agent-send-message-context.json": "277ab4c85d92a2c43790f783b34b1aab564665becceb0f338ceab088ce4796c8",
++    "contracts/v1/openapi/blueberry-api.v1.yaml": "2580c6eed16d59ce3a7b4cc9948e521a4f5c23eace3605efd3fc361b48ed7c39",
++    "contracts/v1/policy/compat.v1.json": "78c64d6d6d848edb177ab515377cf7ec58fe855f69d300f47a7c4c70d6966a99",
++    "contracts/v1/schemas/agent.v1.json": "57303c8c935dbe4fb1a11a19b86ee62d1238e255296c781194596fd78b0a8ba3",
++}
++# HTTP operations added after the accepted baseline: P-1 plus exactly the four Agent 1.1.0 operations
++NEW_OPERATIONS = {"createAccountExportDownloadIntent", "ackLocalAction", "getLocalAction", "reportLocalActionOutcome", "revertProposal"}
+ # native engine operation table after 1.6.0: exactly one table added (director_view@1, struct table, no operations)
+ NATIVE_OPERATIONS_1_6_0 = {
+     "media@1": ["probe"], "asr@1": ["list_models", "transcribe"],
+@@ -150,9 +171,9 @@ print(json.dumps(out))
+ 
+ def test_delta_is_exactly_the_pinned_files():
+     changed = set(_git("diff", "--name-only", BASELINE, "HEAD", "--", "contracts/").split())
+-    assert changed == PINNED | set(O_OD2_AMENDMENT) | set(CR002_NATIVE) | set(NATIVE_1_6_0) | set(TRANSCRIPT_1_0)
++    assert changed == PINNED | set(O_OD2_AMENDMENT) | set(CR002_NATIVE) | set(NATIVE_1_6_0) | set(TRANSCRIPT_1_0) | set(AGENT_1_1_0)
+     # exact content, independent of the F-owned pin file; later dicts supersede the amended entries of earlier ones
+-    for path, digest in {**O_OD2_AMENDMENT, **CR002_NATIVE, **NATIVE_1_6_0, **TRANSCRIPT_1_0}.items():
++    for path, digest in {**O_OD2_AMENDMENT, **CR002_NATIVE, **NATIVE_1_6_0, **TRANSCRIPT_1_0, **AGENT_1_1_0}.items():
+         assert hashlib.sha256((REPO_ROOT / path).read_bytes()).hexdigest() == digest, path
+     # the delta guard itself passes on this tree
+     subprocess.run([sys.executable, str(REPO_ROOT / "server" / "scripts" / "contract_delta.py"), BASELINE], check=True,
+@@ -220,10 +241,10 @@ def test_new_operation_is_additive(baseline_dir):
+     ops = lambda d: {op["operationId"]: (p, m) for p, it in d["paths"].items() for m, op in it.items()
+                      if isinstance(op, dict) and "operationId" in op}
+     o, n = ops(old), ops(new)
+-    assert set(n) - set(o) == {"createAccountExportDownloadIntent"} and set(o) <= set(n)
++    assert set(n) - set(o) == NEW_OPERATIONS and set(o) <= set(n)
+     assert all(n[k] == o[k] for k in o)                                 # no path/method of a 1.0 op moved
+     assert old["info"]["version"] == new["info"]["version"] == "1.0.0"
+-    assert len(n) == 60
++    assert len(n) == 60 + 4
+ 
+ 
+ def test_native_1_6_0_operation_table_is_additive():

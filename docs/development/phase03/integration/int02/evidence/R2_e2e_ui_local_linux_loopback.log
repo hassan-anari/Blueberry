@@ -1,0 +1,14 @@
+e2e_ui origin=http://127.0.0.1:8000
+STEP 1: offline startup: no server configured, no network grant, product shell bound to the live context
+STEP 2: AUTH-01 Server: an invalid address is refused; the real origin is saved; saving connects nothing
+STEP 3: create account through the UI (operator invitation), then the verification code from the mail
+STEP 4: sign in through the UI
+STEP 5: AUTH-03: create and open a workspace, turn on sync (link) through the UI
+STEP 6: a local edit, then Sync now through the UI: exact ACK, nothing pending
+STEP 7: live updates on through the UI switch: the stream reaches live
+STEP 8: account export through the UI: verified download
+STEP 9: close the workspace through the UI; an explicit close forgets the selection; open it again from the list
+STEP 10: sign out through the UI: grant released, local data kept
+STEP 11: last-selection restoration: a local workspace open at shutdown is OFFERED after restart (never opened implicitly)
+e2e_ui=checked steps=11 failures=0
+PASS test_e2e_ui: 74 passed, 0 failed

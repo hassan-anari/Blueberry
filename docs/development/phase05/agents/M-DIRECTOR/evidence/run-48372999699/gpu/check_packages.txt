@@ -1,0 +1,8 @@
+PASS bb.assets.interior@1.0.1 (asset) 
+PASS bb.director@0.5.2 (native) 
+PASS bb.materials.core@1.0.1 (asset) 
+PASS bb.director.gpu.r3d@0.5.2 (native) 
+PASS identity bb.director@0.5.2 manifest a7ef6cf1471c archive 8b0d47e229f5
+PASS identity bb.materials.core@1.0.1 manifest 796add12ca0a archive 8f97d808b2f6
+PASS identity bb.assets.interior@1.0.1 manifest 10c10a91168b archive 37ef1d9c0dfd
+SUMMARY check_packages pass=7 fail=0

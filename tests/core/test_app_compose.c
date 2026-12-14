@@ -9,6 +9,8 @@
  *               update manager, host without gate, every package pin refused (unbound storage: BBF_E_UNAVAILABLE)
  * Configuration-aware: in the stub configuration (no real C/D) the services report NOT_IMPLEMENTED and the
  * compose-only operations fail truthfully; nothing reports success. */
+#include "../../src/core/bbf_admission.h"
+#include "../../src/core/bbf_host_internal.h"   /* g_host: the composition's one host */
 #include "bbf/bbf_app.h"
 #include "bbf/bbf_jobs.h"
 #include "bbf/bbf_net.h"
@@ -130,6 +132,22 @@ static int mode_compose(void) {
     CHECK_EQ_INT(bbf_store_create_workspace(&g_sc, "two", ws2, &e), BBF_OK);
     CHECK_EQ_INT(bbf_app_workspace_open(a, ws1, NULL, &e), BBF_OK);
     CHECK(bbf_app_pin_report(a) != NULL && strstr(bbf_app_pin_report(a), "\"stale\":[]") != NULL);
+    {   /* BB-CORE-RA01 (#105 A-row / PR #31): composing the app and opening (restoring) a workspace takes no resource
+         * reservation, queries no OS memory, keeps no retained session and loads no module */
+        bbf_adm_stats as;
+        bbf_mod_info mi;
+        int k, n, loaded = 0;
+        memset(&as, 0, sizeof as);
+        as.abi = 1; as.size = (uint32_t)sizeof as;
+        CHECK(g_host != NULL && bbf_adm_stats_get(g_host, 0, &as) == BBF_OK);
+        CHECK(as.probes == 0 && as.inflight_tickets == 0 && as.heavy_tickets == 0 && as.retained_sessions == 0 && as.admitted == 0);
+        n = g_host ? bbf_host_count(g_host) : 0;
+        for (k = 0; k < n; k++) {
+            BBF_STRUCT_INIT_HEADER(mi, bbf_mod_info, 1);
+            if (bbf_host_info(g_host, k, &mi) == BBF_OK && (mi.state == BBF_MOD_READY || mi.state == BBF_MOD_BUSY || mi.state == BBF_MOD_LOADING)) loaded++;
+        }
+        CHECK_EQ_INT(loaded, 0);
+    }
     /* the pin context is the workspace's: a version that is not installed is refused by the bound registry */
     {
         bbf_store *s = bbf_store_open(&g_sc, ws1, &e);

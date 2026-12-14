@@ -1,0 +1,7 @@
+RENDERER Mesa | llvmpipe (LLVM 23.1.5, 256 bits) | GL 4.6
+dir_host_gpu mem switch_phases: 150 iterations, 150 fully successful, 0 operation failures
+GL_DLL C:\Windows\SYSTEM32\OPENGL32.dll
+GL_ICD C:\Windows\SYSTEM32\mesadrv.dll
+OPENGL32_EVER_MAPPED 1
+
+exit=0 seconds=389

@@ -1,0 +1,120 @@
+name: server-ci
+# Phase 03 backend CI (F-owned, coordinated with A). Real services, no mocks for persistence or isolation:
+#   * PostgreSQL 17 and Redis 7.4 service containers (pinned by digest);
+#   * SeaweedFS 4.57 S3-compatible store over TLS (release binary pinned by SHA-256, self-signed dev certificate);
+#   * the API served by uvicorn on loopback; workers as real processes (restart tests kill -9 a worker).
+# Also asserts that contracts/v1 equals the accepted Phase 02.5 baseline plus only the owner-approved P-1/P-2 delta (pinned by
+# SHA-256), and builds the Compose images.
+# No deployment, no secrets, no provider calls, no paid resources.
+on:
+  workflow_dispatch:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  push:
+    # Branch work is covered by its pull request run; pushes run only on integration lines.
+    branches: ["phase03/integration", "phase03/integration-candidate", "phase03/content-domain-int01", "integration/**", "main"]
+
+concurrency:
+  group: server-ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CONTRACT_BASELINE: 001b5419ecad1b202c7d56b09a9263e18f31ed44
+  WEED_VERSION: "4.57"
+  WEED_SHA256: e20d33496bb982551add00186127794731c61933f49d50e3c37ffbc80853cee9
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:17-bookworm@sha256:1eff563f6c868b9b433566e9f3cf6e5c79fbd3b95bf70ec7277d376cdbfc50d7
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 2s --health-timeout 5s --health-retries 30
+      redis:
+        image: redis:7.4-bookworm@sha256:6b645a37f49b0546582468706b32e71a8b7fbb5ba4583d0f9e27a8004716b738
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 2s --health-timeout 5s --health-retries 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          fetch-depth: 0
+      - name: contracts/v1 = accepted baseline + pinned owner-approved P-1/P-2 delta only
+        run: python3 server/scripts/contract_delta.py "$CONTRACT_BASELINE"
+      - name: Python toolchain (hash-pinned lock)
+        run: |
+          python3 --version
+          python3 -m venv .venv
+          .venv/bin/pip install --disable-pip-version-check --require-hashes --only-binary=:all: -r server/requirements.lock
+      - name: S3-compatible store (SeaweedFS over TLS)
+        run: |
+          curl -fsSL -o /tmp/weed.tgz "https://github.com/seaweedfs/seaweedfs/releases/download/${WEED_VERSION}/linux_amd64.tar.gz"
+          echo "${WEED_SHA256}  /tmp/weed.tgz" | sha256sum -c -
+          mkdir -p /tmp/weed/data /tmp/weed/tls && tar -xzf /tmp/weed.tgz -C /tmp/weed weed
+          openssl req -x509 -newkey rsa:2048 -nodes -keyout /tmp/weed/tls/key.pem -out /tmp/weed/tls/cert.pem -days 2 \
+            -subj "/CN=localhost" -addext "subjectAltName=DNS:localhost,IP:127.0.0.1" 2>/dev/null
+          nohup /tmp/weed/weed server -dir=/tmp/weed/data -ip=127.0.0.1 -ip.bind=127.0.0.1 -master.port=19333 \
+            -volume.port=18080 -filer.port=18888 -s3 -s3.port=18333 -s3.config=server/docker/s3.json \
+            -s3.cert.file=/tmp/weed/tls/cert.pem -s3.key.file=/tmp/weed/tls/key.pem -volume.max=50 -master.volumeSizeLimitMB=64 -master.telemetry=false \
+            > /tmp/weed/weed.log 2>&1 &
+          for i in $(seq 1 60); do curl -sk -o /dev/null https://127.0.0.1:18333/ && break; sleep 1; done
+          curl -sk -o /dev/null -w "s3 %{http_code}\n" https://127.0.0.1:18333/
+      - name: Integration tests (PostgreSQL + RLS, Redis, workers, SSE, S3)
+        env:
+          BB_TEST_PG_HOST: 127.0.0.1
+          BB_TEST_PG_PORT: "5432"
+          BB_TEST_PG_ADMIN_URL: postgresql+psycopg://postgres:postgres@127.0.0.1:5432/postgres
+          BB_TEST_REQUIRE_S3: "1"
+          BLUEBERRY_S3_ENDPOINT: https://127.0.0.1:18333
+          BLUEBERRY_S3_PUBLIC_ORIGIN: https://127.0.0.1:18333
+          BLUEBERRY_S3_CA_BUNDLE: /tmp/weed/tls/cert.pem
+          BLUEBERRY_REDIS_URL: redis://127.0.0.1:6379/0
+          BLUEBERRY_LOG_TRACEBACKS: "1"
+        working-directory: server
+        run: |
+          mkdir -p ../out
+          ../.venv/bin/python -m pytest -q --junitxml=../out/server-junit.xml -p no:cacheprovider
+      - name: Route coverage matrix (implemented vs future operations)
+        working-directory: server
+        run: ../.venv/bin/python scripts/coverage_matrix.py --check --out ../out/route-coverage.md
+      - name: Upload test evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        with:
+          name: server-ci-evidence
+          path: |
+            out/
+            /tmp/weed/weed.log
+          retention-days: 14
+
+  compose:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+      - name: Compose configuration
+        run: docker compose -f server/docker-compose.yml config -q
+      - name: Build and start the development stack, smoke test
+        run: |
+          docker compose -f server/docker-compose.yml up -d --build --wait api worker scheduler
+          curl -fsS http://127.0.0.1:8000/healthz
+          curl -fsS http://127.0.0.1:8000/api/v1/capabilities | python3 -m json.tool | head -20
+          docker compose -f server/docker-compose.yml ps
+      - name: Logs
+        if: always()
+        run: docker compose -f server/docker-compose.yml logs --no-color --tail=200 > compose.log 2>&1 || true
+      - name: Upload compose log
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        with:
+          name: server-compose-log
+          path: compose.log
+          retention-days: 14

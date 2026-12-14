@@ -1,0 +1,14 @@
+CASE gpu.session_open                                 PASS 
+CASE gpu.cpu_before                                   PASS 
+GL_DLL (none)
+RENDERER Blueberry test | fake backend (CPU raster) | GL 3.3
+CASE gpu.switch_cpu_gpu_cpu_repeated                  PASS 6/6 cycles; renderer Blueberry test | fake backend (CPU raster) | GL 3.3
+CASE gpu.preview_dims_vertical_landscape              PASS 
+CASE gpu.resources_released_each_cycle                PASS 
+CASE gpu.memory_series_recorded_not_gated             PASS private bytes floor 38.0 peak 38.0 MB; max 38.0 -> 38.0, min 38.0 -> 38.0 (1st -> 2nd half, 4 cycles); working set 29.4 -> 29.1 MB (acceptance: windows-gpu-mem)
+CASE gpu.reopen_for_noinput                           PASS 
+CASE gpu.noinput_rendering_advances                   PASS 235 frames in 5.0 s = 46.8 fps, worst 37 ms (30 fps target reported, not gated)
+CASE gpu.render_target_reuse                          PASS viewport target created 1 times over the continuous run
+CASE gpu.close_during_active_render_bounded           PASS close 260 ms, in-flight frame rc 0
+CASE gpu.cpu_after_all                                PASS 
+SUMMARY dir_gpu_harness pass=11 fail=0

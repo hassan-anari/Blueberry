@@ -1,0 +1,80 @@
+Test project build-asan
+      Start  77: test_ui_analytics
+      Start 105: test_storage_sync
+ 1/34 Test #105: test_storage_sync .......................   Passed    7.47 sec
+      Start  94: test_storage_outbox
+ 2/34 Test  #94: test_storage_outbox .....................   Passed    4.25 sec
+      Start 112: test_storage_stage
+ 3/34 Test #112: test_storage_stage ......................   Passed    6.33 sec
+      Start  49: test_ui_router
+ 4/34 Test  #49: test_ui_router ..........................   Passed    0.40 sec
+      Start  50: test_ui_i18n
+ 5/34 Test  #50: test_ui_i18n ............................   Passed    0.63 sec
+      Start  69: test_ui_content
+ 6/34 Test  #69: test_ui_content .........................   Passed   77.29 sec
+      Start  70: test_ui_brand
+ 7/34 Test  #77: test_ui_analytics .......................   Passed  105.21 sec
+      Start  72: test_ui_plan_w04
+ 8/34 Test  #72: test_ui_plan_w04 ........................   Passed   64.47 sec
+      Start  78: test_anl_metrics
+ 9/34 Test  #78: test_anl_metrics ........................   Passed    1.96 sec
+      Start  83: test_bridge
+10/34 Test  #70: test_ui_brand ...........................   Passed   79.38 sec
+      Start  88: test_ui_local_action
+11/34 Test  #83: test_bridge .............................   Passed    7.33 sec
+      Start  91: test_storage_authority_writer_private
+12/34 Test  #91: test_storage_authority_writer_private ...   Passed    9.07 sec
+      Start  92: test_storage_core
+13/34 Test  #92: test_storage_core .......................   Passed    3.54 sec
+      Start  93: test_storage_migrate
+14/34 Test  #93: test_storage_migrate ....................   Passed    6.73 sec
+      Start  95: test_storage_assets_pins
+15/34 Test  #95: test_storage_assets_pins ................   Passed    3.21 sec
+      Start  96: test_storage_settings
+16/34 Test  #96: test_storage_settings ...................   Passed    3.41 sec
+      Start  98: test_storage_ext
+17/34 Test  #98: test_storage_ext ........................   Passed    3.04 sec
+      Start  99: test_storage_pkgreg
+18/34 Test  #99: test_storage_pkgreg .....................   Passed    9.94 sec
+      Start 100: test_storage_membership
+19/34 Test #100: test_storage_membership .................   Passed   10.39 sec
+      Start 101: test_storage_winpaths
+20/34 Test #101: test_storage_winpaths ...................   Passed    3.75 sec
+      Start 103: test_storage_m0005
+21/34 Test #103: test_storage_m0005 ......................   Passed    5.44 sec
+      Start 104: test_storage_contract
+22/34 Test #104: test_storage_contract ...................   Passed   40.86 sec
+      Start 106: test_storage_m0006
+23/34 Test #106: test_storage_m0006 ......................   Passed    8.93 sec
+      Start 107: test_storage_m0007
+24/34 Test #107: test_storage_m0007 ......................   Passed    6.02 sec
+      Start 108: test_storage_m0008
+25/34 Test #108: test_storage_m0008 ......................   Passed   10.70 sec
+      Start 109: qa_int02_storage_boundary_copy
+26/34 Test #109: qa_int02_storage_boundary_copy ..........   Passed    2.74 sec
+      Start 110: test_storage_revision
+27/34 Test #110: test_storage_revision ...................   Passed    5.48 sec
+      Start 111: test_storage_anl
+28/34 Test #111: test_storage_anl ........................   Passed    2.52 sec
+      Start 113: test_storage_i02r01
+29/34 Test #113: test_storage_i02r01 .....................   Passed    5.70 sec
+      Start 114: test_storage_policy_api
+30/34 Test  #88: test_ui_local_action ....................   Passed  145.87 sec
+      Start 115: test_storage_d1
+31/34 Test #114: test_storage_policy_api .................   Passed    3.24 sec
+      Start 162: qa_storage
+32/34 Test #162: qa_storage ..............................   Passed    1.74 sec
+      Start 167: qa_storage_mp
+33/34 Test #115: test_storage_d1 .........................   Passed    3.71 sec
+34/34 Test #167: qa_storage_mp ...........................   Passed    1.29 sec
+
+100% tests passed out of 34
+
+Label Time Summary:
+acceptance    =   3.03 sec*proc (2 tests)
+contract      =   9.07 sec*proc (1 test)
+storage       = 166.46 sec*proc (23 tests)
+ui            = 482.54 sec*proc (9 tests)
+
+Total Test time (real) = 329.04 sec
+EXIT 0

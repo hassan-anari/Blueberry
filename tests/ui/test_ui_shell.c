@@ -80,12 +80,12 @@ int main(void) {
     /* ---- keyboard focus traversal (Tab) visits named shell controls, Enter activates a sidebar row */
     {
         int named = 0, saw_overview = 0;
-        const char *last = "";
+        char last[BB_FOCUS_NAME_MAX] = "";   /* BB-UX03-I02: the name is shell-owned storage, so keep a copy to compare */
         for (i = 0; i < 12; i++) {
             key(sh, CUI_KEY_TAB, 0);
             if (*bb_shell_focus_name(sh) && strcmp(bb_shell_focus_name(sh), last) != 0) named++;
             if (!strcmp(bb_shell_focus_name(sh), "Overview")) saw_overview = 1;
-            last = bb_shell_focus_name(sh);
+            snprintf(last, sizeof last, "%s", bb_shell_focus_name(sh));
             if (!strcmp(last, "AI Agent")) break;
         }
         CHECK(named >= 2);

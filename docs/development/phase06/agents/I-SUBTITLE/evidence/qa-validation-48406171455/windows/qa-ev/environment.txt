@@ -1,0 +1,8 @@
+qa_source_sha=7c244a305daa3c67d0b23dd6c49daaea43c83ea9
+runner=win25-vs2026 20261129.326.1
+python=Python 3.12.10
+os=Microsoft Windows NT 10.0.26100.0
+cpu=INTEL(R) XEON(R) PLATINUM 8573C
+logical_cpus=4
+ram_gb=16
+Microsoft (R) C/C++ Optimizing Compiler Version 19.52.37029 for x64

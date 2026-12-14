@@ -1,0 +1,213 @@
+director engine bb.director 0.7.0 build=ph05-gpu 66bb562e5a17 windows-x64 mingw-ucrt
+CASE abi.min_size_x64                                 PASS BBF_ENGINE_V1_MIN_SIZE=32
+CASE abi.entry_refuses_other_abi                      PASS 
+CASE abi.desc                                         PASS id=bb.director version=0.7.0
+CASE abi.table_header                                 PASS size=32
+CASE abi.query_unknown_cap                            PASS 
+CASE abi.describe                                     PASS 
+CASE abi.manifest_matches_desc                        PASS 
+CASE abi.resources_idle                               PASS 
+CASE abi.null_safety                                  PASS 
+CASE fixture_validate-scene_valid                     PASS status=BBF_OK
+CASE fixture.validate_scene_valid_true                PASS 
+CASE fixture_validate-scene_invalid                   PASS validate_scene reports, never throws
+CASE fixture_render-preview_valid                     PASS status=BBF_OK
+CASE fixture.render_preview_png                       PASS 0x0
+CASE fixture.render_preview_sha_matches_file          PASS 
+CASE fixture_render-preview_invalid                   PASS status -4
+CASE fixture_export-shot-list_valid                   PASS status=BBF_OK
+CASE fixture.shot_list_matches_contract               PASS 
+CASE fixture_export-shot-list_invalid                 PASS status -4
+CASE scene.cafe_valid                                 PASS  valid
+CASE scene.reject_absolute_asset_path                 PASS /objects/0/asset pattern
+CASE scene.reject_y_up                                PASS /up_axis const
+CASE scene.reject_duplicate_id_object_shot            PASS /shots/0/id duplicate_id
+CASE scene.reject_free_text_content_id                PASS /content_id pattern
+CASE scene.reject_unknown_member                      PASS /lights unknown_member
+CASE scene.reject_wrong_type                          PASS /revision type
+CASE scene.reject_nil_uuid                            PASS /scene_id nil_uuid
+CASE scene.reject_uppercase_uuid                      PASS /scene_id pattern
+CASE scene.reject_revision_chain                      PASS /parent_revision revision_chain
+CASE scene.reject_extra_in_shot                       PASS /shots/0/x unknown_member
+CASE scene.reject_script_ref_mismatch                 PASS /shots/0/script_ref script_ref_mismatch
+CASE scene.reject_degenerate_camera                   PASS /shots/0/camera degenerate_camera
+CASE scene.reject_fov_bound                           PASS /shots/0/camera/fov_deg range
+CASE scene.reject_zero_scale                          PASS /objects/0/scale invalid_scale
+CASE scene.reject_room_zero_width                     PASS /room/width range
+CASE scene.reject_certainty_enum                      PASS /room/certainty enum
+CASE scene.reject_color_range                         PASS /objects/1/color/0 range
+CASE scene.reject_duplicate_package_pin               PASS /asset_packages/1/package_id duplicate_package
+CASE scene.reject_unapproved_ai_provenance            PASS /provenance enum
+CASE scene.reject_traversal_asset                     PASS /objects/0/asset pattern
+CASE scene.reject_url_asset                           PASS /objects/0/asset pattern
+CASE scene.reject_title_language                      PASS /title/de unknown_member
+CASE scene.reject_room_type                           PASS /room type
+CASE scene.reject_501_objects                         PASS /objects max_items
+CASE request.malformed_json_no_result                 PASS 
+CASE request.bad_request_id_no_result                 PASS 
+CASE request.invalid_utf8_rejected                    PASS 
+CASE request.nesting_bounded                          PASS 
+CASE request.unsupported_capability                   PASS 
+CASE request.unsupported_operation                    PASS 
+CASE request.envelope_extra_member                    PASS 
+CASE request.deadline_bound                           PASS 
+CASE roundtrip.parse                                  PASS 0 issues
+CASE roundtrip.reparse                                PASS 
+CASE roundtrip.byte_identical                         PASS 1434 bytes
+CASE roundtrip.utf8_title_preserved                   PASS 
+CASE roundtrip.identities_preserved                   PASS 
+CASE roundtrip.number_exact                           PASS 
+CASE preview.landscape_1920x1080_wide                 PASS 1920x1080 in 865.6 ms
+CASE preview.vertical_1080x1920_wide                  PASS 1080x1920 in 1059.6 ms
+CASE preview.vertical_720x1280_close                  PASS 720x1280 in 582.8 ms
+CASE preview.square_min_16                            PASS 16x16 in 18.5 ms
+CASE preview.deterministic                            PASS 1bf0ecc269e1d354e215877e91ebd7c2fecb0a860eb2f3f2eee8f5e142116112
+CASE preview.unknown_shot_not_found                   PASS 
+CASE preview.missing_local_path_arg                   PASS 
+CASE preview.reject_path_display_name                 PASS 
+CASE preview.reject_device_name                       PASS 
+CASE preview.reject_width_bound                       PASS 
+CASE shot_list.deterministic                          PASS 
+CASE shot_list.order_then_id                          PASS 
+CASE shot_list.preserves_scene_revision               PASS 
+CASE shot_list.invalid_scene_format                   PASS 
+CASE catalog.unknown_asset_reported                   PASS /objects/1/asset unknown_asset
+CASE catalog.missing_asset_placeholder_render         PASS message":"1 missing asset drawn as placeholder"}
+CASE catalog.fixture_pin_not_installed_valid          PASS  valid
+CASE catalog.index_packs                              PASS 2 packs, 12 assets
+CASE catalog.pinned_pack_asset_valid                  PASS  valid
+CASE catalog.resolves_pack_glb_exact_version          PASS dirs=2 ref=pack:sofa_two_seat@1.0.1
+CASE catalog.render_with_pinned_packs                 PASS 
+CASE catalog.pin_hash_mismatch_reported               PASS /asset_packages/1/sha256 package_hash_mismatch
+CASE catalog.hash_mismatch_never_substitutes          PASS 
+CASE catalog.other_version_not_substituted            PASS version_missing
+CASE catalog.dependency_closure                       PASS 
+CASE catalog.resolve_500_objects                      PASS 0.09 ms
+CASE m6.reject_unknown_member_proposal_id             PASS /proposal_id unknown_member; render refused (status -4), output untouched
+CASE m6.reject_missing_provenance                     PASS /provenance required; render refused (status -4), output untouched
+CASE m6.reject_other_schema_version                   PASS /schema const; render refused (status -4), output untouched
+CASE m6.reject_duplicate_json_key                     PASS  request is not valid JSON: line 1: duplicate key "id"; render refused (status -4), output untouched
+CASE m6.reject_deep_nesting                           PASS  request is not valid JSON: line 1: nesting deeper than 32; render refused (status -4), output untouched
+CASE m6.reject_oversized_string                       PASS  request is not valid JSON: line 1: string longer than 16384 bytes; render refused (status -4), output untouched
+CASE m6.reject_asset_windows_path                     PASS /objects/0/asset pattern; render refused (status -4), output untouched
+CASE m6.reject_asset_file_name                        PASS /objects/0/asset pattern; render refused (status -4), output untouched
+CASE m6.reject_asset_uppercase                        PASS /objects/0/asset pattern; render refused (status -4), output untouched
+CASE m6.reject_asset_empty                            PASS /objects/0/asset pattern; render refused (status -4), output untouched
+CASE m6.reject_asset_type                             PASS /objects/0/asset type; render refused (status -4), output untouched
+CASE m6.pack_asset_without_pin_reported               PASS /objects/1/asset unknown_asset
+CASE m6.pack_asset_without_pin_not_loaded             PASS render draws a placeholder; the installed pack is not used implicitly
+CASE m6.reject_room_width_over_100                    PASS /room/width range; render refused (status -4), output untouched
+CASE m6.reject_room_negative_depth                    PASS /room/depth range; render refused (status -4), output untouched
+CASE m6.reject_room_height_over_50                    PASS /room/height range; render refused (status -4), output untouched
+CASE m6.reject_scale_over_100                         PASS /objects/0/scale invalid_scale; render refused (status -4), output untouched
+CASE m6.reject_mirrored_scale                         PASS /objects/0/scale invalid_scale; render refused (status -4), output untouched
+CASE m6.reject_position_out_of_bounds                 PASS /objects/0/pos/1 out_of_bounds; render refused (status -4), output untouched
+CASE m6.reject_position_huge_finite                   PASS /objects/0/pos/0 out_of_bounds; render refused (status -4), output untouched
+CASE m6.reject_rotation_out_of_bounds                 PASS /objects/1/rot/2 out_of_bounds; render refused (status -4), output untouched
+CASE m6.reject_camera_target_out_of_bounds            PASS /shots/0/camera/target/2 out_of_bounds; render refused (status -4), output untouched
+CASE m6.reject_fov_exclusive_min                      PASS /shots/1/camera/fov_deg range; render refused (status -4), output untouched
+CASE m6.reject_vec2_position                          PASS /objects/0/pos min_items; render refused (status -4), output untouched
+CASE m6.reject_string_coordinate                      PASS /objects/0/pos/1 type; render refused (status -4), output untouched
+CASE m6.reject_preview_height_15                      PASS 
+CASE m6.reject_nan_token                              PASS  request is not valid JSON: line 1: unexpected character 'N'; render refused (status -4), output untouched
+CASE m6.reject_infinity_token                         PASS  request is not valid JSON: line 1: unexpected character 'I'; render refused (status -4), output untouched
+CASE m6.reject_negative_infinity_token                PASS  request is not valid JSON: line 1: bad number; render refused (status -4), output untouched
+CASE m6.reject_overflow_literal                       PASS  request is not valid JSON: line 1: number out of range; render refused (status -4), output untouched
+CASE m6.reject_negative_overflow_literal              PASS  request is not valid JSON: line 1: number out of range; render refused (status -4), output untouched
+CASE m6.reject_id_uppercase                           PASS /objects/0/id pattern; render refused (status -4), output untouched
+CASE m6.reject_id_leading_digit                       PASS /objects/0/id pattern; render refused (status -4), output untouched
+CASE m6.reject_id_49_chars                            PASS /objects/0/id pattern; render refused (status -4), output untouched
+CASE m6.reject_id_cyrillic_homoglyph                  PASS /objects/0/id pattern; render refused (status -4), output untouched
+CASE m6.reject_id_space                               PASS /objects/0/id pattern; render refused (status -4), output untouched
+CASE m6.reject_id_embedded_nul                        PASS  request is not valid JSON: line 1: NUL in string; render refused (status -4), output untouched
+CASE m6.reject_duplicate_object_id                    PASS /objects/2/id duplicate_id; render refused (status -4), output untouched
+CASE m6.reject_duplicate_shot_id                      PASS /shots/1/id duplicate_id; render refused (status -4), output untouched
+CASE m6.reject_truncated_uuid                         PASS /scene_id pattern; render refused (status -4), output untouched
+CASE m6.reject_pin_version_0                          PASS /asset_packages/0/version version_not_exact; render refused (status -4), output untouched
+CASE m6.reject_pin_version_1                          PASS /asset_packages/0/version version_not_exact; render refused (status -4), output untouched
+CASE m6.reject_pin_version_2                          PASS /asset_packages/0/version version_not_exact; render refused (status -4), output untouched
+CASE m6.reject_pin_version_3                          PASS /asset_packages/0/version version_not_exact; render refused (status -4), output untouched
+CASE m6.reject_pin_version_4                          PASS /asset_packages/0/version version_not_exact; render refused (status -4), output untouched
+CASE m6.reject_pin_version_5                          PASS /asset_packages/0/version version_not_exact; render refused (status -4), output untouched
+CASE m6.reject_pin_version_6                          PASS /asset_packages/0/version version_not_exact; render refused (status -4), output untouched
+CASE m6.reject_pin_version_7                          PASS /asset_packages/0/version version_not_exact; render refused (status -4), output untouched
+CASE m6.reject_pin_version_8                          PASS /asset_packages/0/version version_not_exact; render refused (status -4), output untouched
+CASE m6.reject_pin_version_9                          PASS /asset_packages/0/version version_not_exact; render refused (status -4), output untouched
+CASE m6.accept_exact_prerelease_pin_syntax            PASS "issues":[]},"message":""}
+CASE m6.reject_pin_missing_version                    PASS /asset_packages/0/version required; render refused (status -4), output untouched
+CASE m6.reject_pin_sha_uppercase                      PASS /asset_packages/0/sha256 pattern; render refused (status -4), output untouched
+CASE m6.incompatible_pin_never_substituted            PASS installed 1.0.1, pinned 2.0.0 -> placeholder, "message":"1 missing asset drawn as placeholder"}
+CASE m6.certainty_measured_preserved                  PASS canonical round trip byte-identical
+CASE m6.certainty_estimated_preserved                 PASS canonical round trip byte-identical
+CASE m6.certainty_unknown_preserved                   PASS canonical round trip byte-identical
+CASE m6.reject_missing_certainty                      PASS /room/certainty required; render refused (status -4), output untouched
+CASE m6.reject_null_certainty                         PASS /room/certainty type; render refused (status -4), output untouched
+CASE m6.accepted_proposal_derived_scene_valid         PASS "issues":[]},"message":""}
+CASE m6.reject_next_revision_proposal                 PASS /objects/0/pos/2 out_of_bounds; render refused (status -4), output untouched
+CASE m6.rejected_proposal_leaves_accepted_preview     PASS accepted preview c7f3d5d13815 unchanged
+CASE m6.accepted_scene_unchanged_after_rejection      PASS validation, shot list and preview (c7f3d5d13815) identical before/after
+CASE m6.deterministic_across_serialisations           PASS reordered members + whitespace: same shot list and preview bytes
+CASE m6.validation_is_not_approval                    PASS validation output carries only schema/valid/issues; no approval claim
+CASE m6.no_state_retained                             PASS 
+  m6: 52 rejection cases
+CASE cancel.before_start                              PASS 
+CASE cancel.during_render_bounded                     PASS latency 12.9 ms (contract <= 250)
+CASE cancel.cancel_all_bounded                        PASS latency 19.0 ms
+CASE cancel.cancel_all_not_sticky                     PASS next run status BBF_OK
+CASE deadline.timeout_reported                        PASS 
+CASE concurrency.two_jobs                             PASS peak active_work 2
+CASE memory.300_validate_cycles                       PASS RSS 8.2 -> 8.2 MB
+CASE memory.40_render_cycles                          PASS RSS 9.4 -> 8.3 MB
+CASE progress.monotonic                               PASS 6 reports
+CASE m02.reference_dev_layout_render                  PASS st 0 placeholder 0
+CASE adopt.f3_store_scan_removed_legacy_host          PASS st 0 placeholder 1 (store layout not indexed)
+CASE adopt.f3_store_scan_removed_trailing_separator   PASS st 0 placeholder 1
+CASE adopt.v15_host_without_services_pinned_unavailable PASS host size 72 services NULL: st -24
+CASE m02.f3_store_version_without_committed_manifest_ignored PASS st 0 placeholder 1
+CASE m02.f3_store_manifest_identity_mismatch_ignored  PASS st 0 placeholder 1
+CASE m02.f3_store_other_version_not_substituted       PASS pin 1.0.0, store has 1.0.1: st 0 placeholder 1
+CASE m02.f3_no_store_shape_no_inference               PASS st 0 placeholder 1
+CASE m02.f1_u001_ascii_control                        PASS st 0 placeholder 0, output byte-identical to reference (evidence/dir_tests/u001 ascii/out.png)
+CASE m02.f1_u002_persian_dir_and_file                 PASS st 0 placeholder 0, output byte-identical to reference (evidence/dir_tests/u002 پوشه/خروجی.png)
+CASE m02.f1_u003_mixed_unicode_dir_and_file           PASS st 0 placeholder 0, output byte-identical to reference (evidence/dir_tests/u003 پوشه‌ها mixed üñï ✓ 文/صحنه-ü-✓.png)
+CASE m02.f1_invalid_utf8_path_refused                 PASS st -2
+CASE m02.f5_d010_active_work_counts_retained_buffers  PASS idle 0, +manifest 1, +result 2, +cancelled result 3, after free_mem 0
+CASE m02.f5_resources_open_handles_include_buffers    PASS open_handles 1
+CASE m02.f5_concurrent_results_retained               PASS held 2, after one free 1
+CASE m02.f5_module_wide_buffer_accounting             PASS instance A 1, instance B 1
+CASE m02.f6_d037_nil_request_id_refused_no_result     PASS st BBF_E_FORMAT, result none
+CASE m02.f6_nil_output_handle_refused                 PASS 
+CASE m02.f6_valid_uuid_still_accepted                 PASS 
+CASE m02.f7_c020_deadline_1_ms                        PASS status BBF_E_TIMEOUT after 104 ms (deadline 1 ms, bound deadline + 250 ms)
+CASE m02.f7_c021_deadline_100_ms                      PASS status BBF_E_TIMEOUT after 103 ms (deadline 100 ms, bound deadline + 250 ms)
+CASE m02.f7_c022_deadline_400_ms                      PASS status BBF_E_TIMEOUT after 411 ms (deadline 400 ms, bound deadline + 250 ms)
+CASE m02.f7_no_retained_work_after_timeouts           PASS 
+CASE m02.f7_generous_deadline_completes               PASS 
+CASE m02.f11_host_abi2_refused                        PASS host table abi 2 size 72 not supported (module ABI 1)
+CASE m02.f11_host_short_table_refused                 PASS host table abi 1 size 8 not supported (module ABI 1)
+CASE m02.f11_host_abi1_accepted                       PASS 
+CASE m02.f11_null_host_accepted_no_services           PASS 
+INFO attribution.mutex_init_free_without_destroy: handles +300 over 300 (pre-fix pattern); with destroy +0 over 300
+CASE gpu.mutex_ownership_corrected_pattern_releases_handles PASS destroy before free: +0 handles over 300
+CASE gpu.refused_open_releases_resources.none_installed PASS 300 refused opens (GPU backend not installed (CPU renderer)): handles 424 -> 424 (+0), private 3.94 -> 3.94 MB, gpu threads 0
+CASE gpu.refused_open_releases_resources.missing_file PASS 300 refused opens (GPU backend not installed (CPU renderer)): handles 424 -> 424 (+0), private 3.94 -> 3.94 MB, gpu threads 0
+CASE gpu.refused_open_releases_resources.dll_without_backend_symbol PASS 300 refused opens (GPU backend has no bb3d_gpu_get_backend symbol): handles 426 -> 426 (+0), private 3.94 -> 3.94 MB, gpu threads 0
+CASE gpu_rt.not_installed_unavailable                 PASS st -24 released 0: GPU runtime bb.director.gpu.r3d refused (-24: scripted refusal): CPU renderer
+CASE gpu_rt.not_declared_forbidden                    PASS st -15 released 0: GPU runtime bb.director.gpu.r3d refused (-15: scripted refusal): CPU renderer
+CASE gpu_rt.wrong_bound_version_dependency            PASS st -8 released 0: GPU runtime bb.director.gpu.r3d refused (-8: scripted refusal): CPU renderer
+CASE gpu_rt.tampered_verify                           PASS st -5 released 0: GPU runtime bb.director.gpu.r3d refused (-5: scripted refusal): CPU renderer
+CASE gpu_rt.closure_unsafe                            PASS st -9 released 0: GPU runtime bb.director.gpu.r3d refused (-9: scripted refusal): CPU renderer
+CASE gpu_rt.generation_ended_state                    PASS st -11 released 0: GPU runtime bb.director.gpu.r3d refused (-11: scripted refusal): CPU renderer
+CASE gpu_rt.leased_other_version_refused              PASS st -7 released 1: GPU runtime bb.director.gpu.r3d@0.7.1 interface bb3d_gpu@2 is not bb.director.gpu.r3d@0.7.0 bb3d_gpu@2: CPU renderer
+CASE gpu_rt.interface_abi_v1_refused                  PASS st -7 released 1: GPU runtime bb.director.gpu.r3d@0.7.0 interface bb3d_gpu@1 is not bb.director.gpu.r3d@0.7.0 bb3d_gpu@2: CPU renderer
+CASE gpu_rt.no_interface_refused                      PASS st -7 released 1: GPU runtime bb.director.gpu.r3d@0.7.0 interface (none) is not bb.director.gpu.r3d@0.7.0 bb3d_gpu@2: CPU renderer
+CASE gpu_rt.symbol_missing_refused                    PASS st -7 released 1: GPU runtime exposes no bb3d_gpu_r3d.dll!bb3d_gpu_get_backend: CPU renderer
+CASE gpu_rt.backend_api_v1_refused                    PASS st -7 released 1: GPU backend api_version 1 is not 2: CPU renderer
+CASE gpu_rt.no_services_unavailable                   PASS host offers no runtime services (native contract 1.5.0 host required): CPU renderer
+CASE gpu_rt.manifest_binds_exact_runtime_version      PASS 
+CASE gpu_rt.product_build_does_not_expose_director_view PASS 
+CASE lifecycle.dll_load_create_run_destroy_unload     PASS 25 cycles ; RSS cycle5 9.4 MB -> cycle25 9.4 MB
+CASE lifecycle.dll_rss_bounded                        PASS growth 0.00 MB over 20 cycles
+CASE lifecycle.active_work_zero_before_destroy        PASS 
+SUMMARY dir_tests pass=208 fail=0
+exit=0

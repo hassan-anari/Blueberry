@@ -25,6 +25,7 @@ struct bbf__net_conn {
     double deadline;
     volatile int *cancel;
     uint32_t tok;
+    uint64_t grant;
     char buf[8192];
     size_t have, off;
     int64_t remaining;                 /* body bytes left (Content-Length), -1 = until close */
@@ -39,7 +40,7 @@ static int wait_fd(bbf__net_conn *c, short ev, double until, bbf_error *err) {
         struct pollfd p;
         int r;
         if (c->cancel && *c->cancel) return bbf_err(err, BBF_CANCELLED, "net", "cancelled");
-        if (!bbf__net_auth_valid(c->tok)) return bbf_err(err, BBF_E_FORBIDDEN, "net", "network authorization was revoked");
+        if (!bbf__net_hop_valid(c->tok, c->grant)) return bbf_err(err, BBF_E_FORBIDDEN, "net", "network authorization was revoked");
         if (bbf_now() > until) return bbf_err(err, BBF_E_TIMEOUT, "net", "timed out");
         p.fd = c->fd;
         p.events = ev;
@@ -63,7 +64,8 @@ static int raw_read(bbf__net_conn *c, bbf_error *err) {
 
 int bbf__net_backend_open(const bbf__net_hop *hop, bbf__net_head *head, bbf__net_conn **out, bbf_error *err) {
     const char *u = hop->url, *hs, *path;
-    char host[64], req[4096], hdr[16384];
+    char host[64], *req = NULL, hdr[16384];
+    size_t reqcap;
     unsigned port = 80;
     size_t hn, hl = 0;
     int rc, n;
@@ -90,6 +92,7 @@ int bbf__net_backend_open(const bbf__net_hop *hop, bbf__net_head *head, bbf__net
     c->deadline = hop->deadline;
     c->cancel = hop->cancel;
     c->tok = hop->auth_token;
+    c->grant = hop->grant;
     c->remaining = -1;
     c->fd = socket(AF_INET, SOCK_STREAM, 0);
     if (c->fd < 0) { free(c); return bbf_err(err, BBF_E_NETWORK, "net", "socket failed"); }
@@ -109,21 +112,47 @@ int bbf__net_backend_open(const bbf__net_hop *hop, bbf__net_head *head, bbf__net
         if ((rc = wait_fd(c, POLLOUT, cu < c->deadline ? cu : c->deadline, err)) != BBF_OK) { bbf__net_backend_close(c); return rc; }
         if (getsockopt(c->fd, SOL_SOCKET, SO_ERROR, &soerr, &sl) != 0 || soerr) { bbf__net_backend_close(c); return bbf_err(err, BBF_E_NETWORK, "net", "connect failed"); }
     }
-    n = snprintf(req, sizeof req, "GET %s HTTP/1.1\r\nHost: %.*s\r\nUser-Agent: Blueberry\r\nConnection: close\r\n", *path ? path : "/",
-                 (int)hn, hs);
-    if (hop->accept) n += snprintf(req + n, sizeof req - (size_t)n, "Accept: %s\r\n", hop->accept);
-    if (hop->if_none_match) n += snprintf(req + n, sizeof req - (size_t)n, "If-None-Match: %s\r\n", hop->if_none_match);
-    if (hop->use_range) n += snprintf(req + n, sizeof req - (size_t)n, "Range: bytes=%llu-\r\n", (unsigned long long)hop->range_from);
-    n += snprintf(req + n, sizeof req - (size_t)n, "\r\n");
-    if (n <= 0 || (size_t)n >= sizeof req) { bbf__net_backend_close(c); return bbf_err(err, BBF_E_ARG, "net", "request too long"); }
+    if (hop->method && !bbf__net_method_ok(hop->method)) { bbf__net_backend_close(c); return bbf_err(err, BBF_E_ARG, "net", "method refused"); }
+    reqcap = 4096 + (hop->headers ? strlen(hop->headers) : 0);
+    if ((req = (char *)malloc(reqcap)) == NULL) { bbf__net_backend_close(c); return bbf_err(err, BBF_E_INTERNAL, "net", "out of memory"); }
+    n = snprintf(req, reqcap, "%s %s HTTP/1.1\r\nHost: %.*s\r\nUser-Agent: Blueberry\r\nConnection: close\r\n",
+                 hop->method ? hop->method : "GET", *path ? path : "/", (int)hn, hs);
+    if (hop->accept) n += snprintf(req + n, reqcap - (size_t)n, "Accept: %s\r\n", hop->accept);
+    if (hop->if_none_match) n += snprintf(req + n, reqcap - (size_t)n, "If-None-Match: %s\r\n", hop->if_none_match);
+    if (hop->use_range) n += snprintf(req + n, reqcap - (size_t)n, "Range: bytes=%llu-\r\n", (unsigned long long)hop->range_from);
+    if (hop->headers) n += snprintf(req + n, reqcap - (size_t)n, "%s", hop->headers);
+    if (hop->body_len || (hop->method && strcmp(hop->method, "GET") && strcmp(hop->method, "HEAD") && strcmp(hop->method, "DELETE")))
+        n += snprintf(req + n, reqcap - (size_t)n, "Content-Length: %llu\r\n", (unsigned long long)hop->body_len);
+    n += snprintf(req + n, reqcap - (size_t)n, "\r\n");
+    if (n <= 0 || (size_t)n >= reqcap) { free(req); bbf__net_backend_close(c); return bbf_err(err, BBF_E_ARG, "net", "request too long"); }
     {
         size_t sent = 0;
         while (sent < (size_t)n) {
             ssize_t w;
-            if ((rc = wait_fd(c, POLLOUT, c->deadline, err)) != BBF_OK) { bbf__net_backend_close(c); return rc; }
-            w = send(c->fd, req + sent, (size_t)n - sent, 0);
-            if (w <= 0) { bbf__net_backend_close(c); return bbf_err(err, BBF_E_NETWORK, "net", "send failed"); }
+            if ((rc = wait_fd(c, POLLOUT, c->deadline, err)) != BBF_OK) { free(req); bbf__net_backend_close(c); return rc; }
+            w = send(c->fd, req + sent, (size_t)n - sent, MSG_NOSIGNAL);
+            if (w <= 0) { free(req); bbf__net_backend_close(c); return bbf_err(err, BBF_E_NETWORK, "net", "send failed"); }
             sent += (size_t)w;
+            head->request_sent = 1;
+        }
+    }
+    free(req);
+    if (hop->body_len) {
+        uint64_t left = hop->body_len;
+        char chunk[16384];
+        if (!hop->body_read) { bbf__net_backend_close(c); return bbf_err(err, BBF_E_ARG, "net", "body without reader"); }
+        while (left > 0) {
+            size_t got = 0, off = 0;
+            if ((rc = hop->body_read(hop->body_user, chunk, left < sizeof chunk ? (size_t)left : sizeof chunk, &got, err)) != BBF_OK) { bbf__net_backend_close(c); return rc; }
+            if (got == 0 || got > left) { bbf__net_backend_close(c); return bbf_err(err, BBF_E_VERIFY, "net", "request body length changed while sending"); }
+            while (off < got) {
+                ssize_t w;
+                if ((rc = wait_fd(c, POLLOUT, c->deadline, err)) != BBF_OK) { bbf__net_backend_close(c); return rc; }
+                w = send(c->fd, chunk + off, got - off, MSG_NOSIGNAL);
+                if (w <= 0) { bbf__net_backend_close(c); return bbf_err(err, BBF_E_NETWORK, "net", "send failed"); }
+                off += (size_t)w;
+            }
+            left -= got;
         }
     }
     /* read the head (bounded to 16 KiB) */
@@ -156,7 +185,7 @@ int bbf__net_backend_open(const bbf__net_hop *hop, bbf__net_head *head, bbf__net
             line = f;
         }
     }
-    c->remaining = (head->status == 304 || head->status == 204) ? 0 : head->content_length;
+    c->remaining = (head->status == 304 || head->status == 204 || (hop->method && !strcmp(hop->method, "HEAD"))) ? 0 : head->content_length;
     *out = c;
     return BBF_OK;
 }
@@ -182,6 +211,8 @@ int bbf__net_backend_read(bbf__net_conn *c, void *buf, size_t cap, size_t *got, 
     *got = n;
     return BBF_OK;
 }
+
+void bbf__net_backend_set_deadline(bbf__net_conn *c, double deadline) { if (c) c->deadline = deadline; }
 
 void bbf__net_backend_close(bbf__net_conn *c) {
     if (!c) return;

@@ -1,0 +1,47 @@
+{
+  "schema": "blueberry.w01.agent_anchors.v0",
+  "status": "data-only preparation for a future Agent binding; NOT consumed by the Agent controller, server tool registry or capability bridge (unchanged). No capability is advertised by this file.",
+  "routes": [
+    {
+      "screen": "PLAN-01",
+      "route": "work/board",
+      "context": "active workspace + brand scope (bbf_ui_context.scope)",
+      "anchors": [
+        { "id": "plan01.filter", "a11y_name_key": "cnt.filter_placeholder", "kind": "edit", "available": true },
+        { "id": "plan01.stage_filter", "a11y_name_key": "cnt.filter_stage", "kind": "combobox", "available": true },
+        { "id": "plan01.format_filter", "a11y_name_key": "cnt.filter_format", "kind": "combobox", "available": true },
+        { "id": "plan01.archived", "a11y_name_key": "cnt.archived", "kind": "toggle", "available": true },
+        { "id": "plan01.new_content", "a11y_name_key": "home.new_content", "kind": "button", "available": true },
+        { "id": "plan01.quick_add", "a11y_name_key": "cnt.quick_add", "kind": "edit", "available": true },
+        { "id": "plan01.card", "a11y_name": "<cnt.open> <title>", "a11y_value": "<canonical content uuid>", "kind": "button", "available": true },
+        { "id": "plan01.stage_settings", "a11y_name_key": "cnt.stage_settings", "kind": "button", "available": false, "reason_key": "cnt.stage_settings_why", "requires": "REQ-W01-02" },
+        { "id": "plan01.more_filters", "a11y_name_key": "cnt.filter_more", "kind": "button", "available": false, "reason_key": "cnt.filter_more_why" },
+        { "id": "plan01.move_stage", "kind": "drag", "available": false, "reason_key": "cnt.transitions_why", "requires": "REQ-W01-01" }
+      ],
+      "help": "cnt.transitions_why"
+    },
+    {
+      "screen": "PLAN-04",
+      "route": "work/content/:id",
+      "context": "cnt (canonical lowercase UUID) + content revision (rev + sha256 of the head displayed)",
+      "resolve": "bb_content_request(id, rev) -> router work/content/<id>; storage answers BBF_E_NOT_FOUND (missing / other workspace), BBF_E_FORBIDDEN (other brand); a rev that is not the head is reported (cnt.rev_requested), never substituted",
+      "anchors": [
+        { "id": "plan04.identity", "a11y_name_key": "cnt.identity", "a11y_value": "<uuid> · r<rev> · <sha256 prefix>", "kind": "text", "available": true },
+        { "id": "plan04.brief.edit", "a11y_name_key": "cnt.edit_brief", "kind": "button", "available": true },
+        { "id": "plan04.brief.add", "a11y_name_key": "cnt.add_brief", "kind": "button", "available": true },
+        { "id": "plan04.brief.save", "a11y_name_key": "cnt.save_revision", "kind": "button", "available": true, "binds": "base_rev + base_sha256 of the head the edit began from" },
+        { "id": "plan04.brief.discard_reload", "a11y_name_key": "cnt.discard_reload", "kind": "button", "available": true, "when": "after BBF_E_CONFLICT" },
+        { "id": "plan04.history", "kind": "list", "available": true, "source": "bbf_entity_history_json(content_item | brief)" },
+        { "id": "plan04.compare", "a11y_name_key": "cnt.compare", "kind": "button", "available": false, "reason_key": "cnt.compare_why", "requires": "REQ-W01-04" },
+        { "id": "plan04.open_director", "a11y_name_key": "cnt.open_director", "kind": "button", "available": false, "reason_key": "cnt.module_unavailable" },
+        { "id": "plan04.open_subtitles", "a11y_name_key": "cnt.open_subtitles", "kind": "button", "available": false, "reason_key": "cnt.module_unavailable" },
+        { "id": "plan04.publish", "a11y_name_key": "cnt.open_publish", "kind": "button", "available": false, "reason_key": "cnt.module_unavailable" },
+        { "id": "plan04.share_review", "a11y_name_key": "cnt.share_review", "kind": "button", "available": false, "reason_key": "cnt.approval_deferred", "decision": "P03-D-26" },
+        { "id": "plan04.change_stage", "a11y_name_key": "cnt.change_stage", "kind": "button", "available": false, "reason_key": "cnt.transitions_why", "requires": "REQ-W01-01" },
+        { "id": "plan04.video_editor", "a11y_name_key": "cnt.video_editor", "kind": "button", "available": false, "reason_key": "cnt.v2" },
+        { "id": "plan04.register_external", "a11y_name_key": "cnt.register_external", "kind": "button", "available": false, "reason_key": "cnt.files_why" },
+        { "id": "plan04.export_bundle", "a11y_name_key": "cnt.export_bundle", "kind": "button", "available": false, "reason_key": "cnt.export_why" }
+      ]
+    }
+  ]
+}

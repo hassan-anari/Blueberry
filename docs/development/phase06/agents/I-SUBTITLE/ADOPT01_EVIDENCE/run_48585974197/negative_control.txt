@@ -1,0 +1,8 @@
+control DLL sha256=0cf73832cd450ad47ac689fb34253b8bab32041cdc460ff6745e36ce13a038a7 (accepted 1.0.2: 0cf73832cd450ad47ac689fb34253b8bab32041cdc460ff6745e36ce13a038a7)
+CONTROL Q1c: FAIL (expected FAIL on 1.0.2)
+CONTROL Q7b: FAIL (expected FAIL on 1.0.2)
+CONTROL SEM1: FAIL (expected FAIL on 1.0.2)
+CONTROL SEM2: FAIL (expected FAIL on 1.0.2)
+CONTROL SEM3: FAIL (expected FAIL on 1.0.2)
+CONTROL SEM4: FAIL (expected FAIL on 1.0.2)
+NEGATIVE_CONTROL PASS: the new tests detect the 1.0.2 defects

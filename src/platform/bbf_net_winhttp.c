@@ -66,8 +66,10 @@ struct bbf__net_conn {
     int aborted;                    /* 1 cancel, 2 deadline, 3 authorization revoked */
     int in_call;                    /* worker is inside a WinHTTP call on `request` (under lock) */
     uint32_t tok;
+    uint64_t grant;                 /* PH03 N-11: also abort when this grant ends (0 = none) */
+    int incremental;                /* PH03: SSE reads return available bytes */
     volatile int *cancel;
-    double deadline;
+    double deadline;                /* read/written under lock (PH03: SSE inactivity moves it) */
 };
 
 int bbf__net_backend_production(void) { return 1; }
@@ -86,9 +88,13 @@ static DWORD WINAPI watchdog_main(void *arg) {
     bbf__net_conn *c = (bbf__net_conn *)arg;
     while (!InterlockedCompareExchange(&c->done, 0, 0)) {
         int why = 0;
+        double dl;
+        EnterCriticalSection(&c->lock);
+        dl = c->deadline;
+        LeaveCriticalSection(&c->lock);
         if (c->cancel && *c->cancel) why = 1;
-        else if (bbf_now() > c->deadline) why = 2;
-        else if (!bbf__net_auth_valid(c->tok)) why = 3;
+        else if (bbf_now() > dl) why = 2;
+        else if (!bbf__net_hop_valid(c->tok, c->grant)) why = 3;
         if (why) {
             EnterCriticalSection(&c->lock);
             if (!c->aborted) {
@@ -210,6 +216,10 @@ int bbf__net_backend_open(const bbf__net_hop *hop, bbf__net_head *head, bbf__net
     c->cancel = hop->cancel;
     c->deadline = hop->deadline;
     c->tok = hop->auth_token;
+    c->grant = hop->grant;
+    c->incremental = hop->incremental;
+    if (hop->method && !bbf__net_method_ok(hop->method)) { bbf__net_backend_close(c); return bbf_err(err, BBF_E_ARG, "net", "method refused"); }
+    if (hop->body_len > 0xFFFFFFFEull) { bbf__net_backend_close(c); return bbf_err(err, BBF_E_UNSAFE, "net", "request body too large for one request"); }
     c->session = WinHttpOpen(L"Blueberry/0.2", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
     if (!c->session)
         c->session = WinHttpOpen(L"Blueberry/0.2", WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
@@ -228,8 +238,15 @@ int bbf__net_backend_open(const bbf__net_hop *hop, bbf__net_head *head, bbf__net
     }
     c->connect = WinHttpConnect(c->session, host, uc.nPort, 0);
     if (!c->connect) { int r = fail(c, "WinHttpConnect", err); bbf__net_backend_close(c); return r; }
-    c->request = WinHttpOpenRequest(c->connect, L"GET", path, NULL, WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES,
+    {
+        wchar_t wm[20];
+        const char *m = hop->method ? hop->method : "GET";
+        size_t i;
+        for (i = 0; m[i] && i < 19; i++) wm[i] = (wchar_t)m[i];
+        wm[i] = 0;
+        c->request = WinHttpOpenRequest(c->connect, wm, path, NULL, WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES,
                                     secure ? WINHTTP_FLAG_SECURE : 0);
+    }
     if (!c->request) { int r = fail(c, "WinHttpOpenRequest", err); bbf__net_backend_close(c); return r; }
     v = WINHTTP_DISABLE_REDIRECTS | WINHTTP_DISABLE_COOKIES | WINHTTP_DISABLE_AUTHENTICATION;
     if (!WinHttpSetOption(c->request, WINHTTP_OPTION_DISABLE_FEATURE, &v, sizeof v))
@@ -240,23 +257,29 @@ int bbf__net_backend_open(const bbf__net_hop *hop, bbf__net_head *head, bbf__net
         v = WINHTTP_ENABLE_SSL_REVOCATION;
         if (!WinHttpSetOption(c->request, WINHTTP_OPTION_ENABLE_FEATURE, &v, sizeof v)) return policy_fail(c, "certificate revocation checking", err);
     }
-    {   /* request headers: exact length, values validated (F-24); no silent truncation */
-        char h8[3 * (BBF__NET_HV_MAX + 32)];
+    {   /* request headers: exact length, values validated (F-24; PH03 extra headers validated by bbf_api); no silent
+         * truncation */
+        size_t cap = 3 * (BBF__NET_HV_MAX + 32) + (hop->headers ? strlen(hop->headers) : 0) + 64;
+        char *h8 = (char *)malloc(cap);
         size_t n = 0;
         wchar_t *wh;
+        if (!h8) { bbf__net_backend_close(c); return bbf_err(err, BBF_E_INTERNAL, "net", "out of memory"); }
         h8[0] = 0;
-        if (hop->accept) n += (size_t)snprintf(h8 + n, sizeof h8 - n, "Accept: %s\r\n", hop->accept);
-        if (hop->if_none_match) n += (size_t)snprintf(h8 + n, sizeof h8 - n, "If-None-Match: %s\r\n", hop->if_none_match);
-        if (hop->use_range) n += (size_t)snprintf(h8 + n, sizeof h8 - n, "Range: bytes=%llu-\r\n", (unsigned long long)hop->range_from);
-        if (n >= sizeof h8) { bbf__net_backend_close(c); return bbf_err(err, BBF_E_ARG, "net", "request headers too long"); }
+        if (hop->accept) n += (size_t)snprintf(h8 + n, cap - n, "Accept: %s\r\n", hop->accept);
+        if (hop->if_none_match) n += (size_t)snprintf(h8 + n, cap - n, "If-None-Match: %s\r\n", hop->if_none_match);
+        if (hop->use_range) n += (size_t)snprintf(h8 + n, cap - n, "Range: bytes=%llu-\r\n", (unsigned long long)hop->range_from);
+        if (hop->headers && n < cap) n += (size_t)snprintf(h8 + n, cap - n, "%s", hop->headers);
+        if (n >= cap) { free(h8); bbf__net_backend_close(c); return bbf_err(err, BBF_E_ARG, "net", "request headers too long"); }
         if (n > 0) {
-            if ((wh = w8(h8)) == NULL) { bbf__net_backend_close(c); return bbf_err(err, BBF_E_ARG, "net", "header encoding"); }
+            if ((wh = w8(h8)) == NULL) { free(h8); bbf__net_backend_close(c); return bbf_err(err, BBF_E_ARG, "net", "header encoding"); }
             if (!WinHttpAddRequestHeaders(c->request, wh, (DWORD)-1L, WINHTTP_ADDREQ_FLAG_ADD | WINHTTP_ADDREQ_FLAG_REPLACE)) {
                 free(wh);
+                free(h8);
                 return policy_fail(c, "request headers", err);
             }
             free(wh);
         }
+        free(h8);
     }
     c->watchdog = CreateThread(NULL, 64 * 1024, watchdog_main, c, 0, NULL);
     if (!c->watchdog) { bbf__net_backend_close(c); return bbf_err(err, BBF_E_INTERNAL, "net", "watchdog thread"); }
@@ -264,9 +287,28 @@ int bbf__net_backend_open(const bbf__net_hop *hop, bbf__net_head *head, bbf__net
         HINTERNET r;
         BOOL ok;
         if (!(r = call_begin(c))) { int rc = fail(c, "aborted", err); bbf__net_backend_close(c); return rc; }
-        ok = WinHttpSendRequest(r, WINHTTP_NO_ADDITIONAL_HEADERS, 0, WINHTTP_NO_REQUEST_DATA, 0, 0, 0);
+        ok = WinHttpSendRequest(r, WINHTTP_NO_ADDITIONAL_HEADERS, 0, WINHTTP_NO_REQUEST_DATA, 0, (DWORD)hop->body_len, 0);
         if (call_end(c)) ok = FALSE;
         if (!ok) { int rc = fail(c, "WinHttpSendRequest", err); bbf__net_backend_close(c); return rc; }
+        head->request_sent = 1;          /* PH03: the head may have reached the server from here on */
+        if (hop->body_len) {             /* PH03: streamed request body, bounded chunks, every write abortable */
+            uint64_t left = hop->body_len;
+            char *chunk = (char *)malloc(65536);
+            if (!chunk || !hop->body_read) { free(chunk); bbf__net_backend_close(c); return bbf_err(err, BBF_E_ARG, "net", "request body"); }
+            while (left > 0) {
+                size_t got = 0;
+                DWORD wrote = 0;
+                int rrc = hop->body_read(hop->body_user, chunk, left < 65536 ? (size_t)left : 65536, &got, err);
+                if (rrc != BBF_OK) { free(chunk); bbf__net_backend_close(c); return rrc; }
+                if (got == 0 || got > left) { free(chunk); bbf__net_backend_close(c); return bbf_err(err, BBF_E_VERIFY, "net", "request body length changed while sending"); }
+                if (!(r = call_begin(c))) { int rc = fail(c, "aborted", err); free(chunk); bbf__net_backend_close(c); return rc; }
+                ok = WinHttpWriteData(r, chunk, (DWORD)got, &wrote);
+                if (call_end(c)) ok = FALSE;
+                if (!ok || wrote != (DWORD)got) { int rc = fail(c, "WinHttpWriteData", err); free(chunk); bbf__net_backend_close(c); return rc; }
+                left -= got;
+            }
+            free(chunk);
+        }
         if (!(r = call_begin(c))) { int rc = fail(c, "aborted", err); bbf__net_backend_close(c); return rc; }
         ok = WinHttpReceiveResponse(r, NULL);
         if (call_end(c)) ok = FALSE;
@@ -295,16 +337,32 @@ int bbf__net_backend_open(const bbf__net_hop *hop, bbf__net_head *head, bbf__net
 }
 
 int bbf__net_backend_read(bbf__net_conn *c, void *buf, size_t cap, size_t *got, bbf_error *err) {
-    DWORD n = 0;
+    DWORD n = 0, avail = 0, want = cap > 0x100000 ? 0x100000 : (DWORD)cap;
     BOOL ok;
-    HINTERNET r = call_begin(c);
+    HINTERNET r;
     *got = 0;
+    if (c->incremental) {            /* PH03 SSE: block until some bytes are available, then read only those */
+        if (!(r = call_begin(c))) return fail(c, "aborted", err);
+        ok = WinHttpQueryDataAvailable(r, &avail);
+        if (call_end(c)) ok = FALSE;
+        if (!ok) return fail(c, "WinHttpQueryDataAvailable", err);
+        if (avail == 0) return BBF_OK;                 /* end of body */
+        if (avail < want) want = avail;
+    }
+    r = call_begin(c);
     if (!r) return fail(c, "aborted", err);
-    ok = WinHttpReadData(r, buf, cap > 0x100000 ? 0x100000 : (DWORD)cap, &n);
+    ok = WinHttpReadData(r, buf, want, &n);
     if (call_end(c)) { ok = FALSE; n = 0; }   /* F-36: bytes read through an aborted handle are never delivered */
     if (!ok) return fail(c, "WinHttpReadData", err);
     *got = n;
     return BBF_OK;
+}
+
+void bbf__net_backend_set_deadline(bbf__net_conn *c, double deadline) {
+    if (!c) return;
+    EnterCriticalSection(&c->lock);
+    c->deadline = deadline;
+    LeaveCriticalSection(&c->lock);
 }
 
 void bbf__net_backend_close(bbf__net_conn *c) {

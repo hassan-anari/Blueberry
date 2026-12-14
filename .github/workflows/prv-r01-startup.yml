@@ -1,0 +1,188 @@
+name: prv-r01-startup
+# PRV-R01 (Issue #136: PRV-001 startup recovery, PRV-011 mandatory workspace / initial Brand / last-used restore).
+# Targeted gate for the changed mechanism only (owner scope decision 7674142840: no broad QA matrix).
+#   linux    ubuntu-24.04, default product configuration, BB_WERROR=ON: test_ui_startup (real composition + real product
+#            shell, every registry / workspace case) and the directly affected suites: workspace UI, i18n, router, app
+#            composition (bbf_app_workspace_open public contract), G3 acceptance, N-13 registry diagnosis / set-aside.
+#   windows  windows-2025, locked MSYS2 UCRT64 toolchain, the product executable: the same targeted suites on Windows
+#            (the busy case holds packages.lock from a second process with Windows file locking), then the REAL
+#            blueberry.exe started per case with LOCALAPPDATA pointing at a seeded data root (the installed default data
+#            location %LOCALAPPDATA%\Blueberry) in a real hidden Win32 window (BB_UI_SELFTEST=1, BB_SU_ENFORCE=1 so the
+#            entry rules run): clean, one, multiple, invalid last context, legacy brandless, Phase 02 registry, owner
+#            foreign prototype, corrupt, newer schema, busy. Each case records the startup report gate line, the log's
+#            workspace-entry decision, the window's PNG captures and the registry digests before/after (never changed
+#            without a confirmation, which the window run does not give).
+#            Deliverable (engineering exe folder) and evidence are SEPARATE artifacts. Engineering/TEST build, unsigned.
+# No issuance, signing, secrets, providers, server or deployment.
+on:
+  workflow_dispatch:
+  push:
+    branches: [remediation/prv-r01-startup-workspace]
+
+concurrency:
+  group: prv-r01-startup-${{ github.sha }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  PYTHONIOENCODING: utf-8
+  SUITES: "^(test_ui_startup|test_ui_workspace|test_ui_i18n|test_ui_router|test_app_compose|qa_g3|test_pkg_n13)$"
+
+jobs:
+  linux:
+    name: Linux - test_ui_startup + affected suites (default configuration)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: deps-cache
+          key: bb-deps-linux-${{ hashFiles('cmake/BBDepsLock.cmake') }}
+      - name: Build (default product configuration, warnings are errors)
+        run: |
+          set -eo pipefail
+          sudo apt-get install -y -q ninja-build >/dev/null
+          mkdir -p ev
+          echo "source_sha=$(git rev-parse HEAD) run=${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" | tee ev/run.txt
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBB_FETCH_DEPS=ON -DBB_BUILD_TESTS=ON -DBB_WERROR=ON -DBB_DEPS_DIR=$PWD/deps-cache > ev/configure.txt
+          cmake --build build -j4 > ev/build.txt 2>&1 || { tail -50 ev/build.txt; exit 1; }
+      - name: Targeted suites
+        run: |
+          set -eo pipefail
+          ctest --test-dir build --output-on-failure --timeout 900 -R "$SUITES" 2>&1 | tee ev/ctest.txt
+          mkdir -p ev/png && cp build/ui-evidence/PRV_R01_*.png ev/png/ 2>/dev/null || true
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: prv-r01-evidence-linux-${{ github.run_attempt }}
+          path: ev/
+          retention-days: 30
+
+  windows-x64:
+    name: Windows x64 - suites + real blueberry.exe startup per registry / workspace case
+    runs-on: windows-2025
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - name: Git line endings
+        shell: pwsh
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Source SHA
+        shell: pwsh
+        run: |
+          $sha = (git rev-parse HEAD).Trim()
+          if ($sha.Length -ne 40) { throw "bad SHA $sha" }
+          "BB_SHA=$sha" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c   # v2.34.0
+        with:
+          msystem: UCRT64
+          release: true
+          update: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065   # v5.6.0
+        with:
+          python-version: "3.12"
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: msys2-pkg-cache
+          key: msys2-ucrt64-${{ hashFiles('tools/ci/msys2-ucrt64.lock') }}
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: deps-cache
+          key: bb-deps-${{ hashFiles('cmake/BBDepsLock.cmake') }}
+      - name: Locked toolchain
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          bash tools/ci/msys2_install_locked.sh tools/ci/msys2-ucrt64.lock msys2-pkg-cache 2>&1 | tail -3 | tee evidence/toolchain_install.txt
+          { echo "source_sha=$BB_SHA"; echo "run=${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"; gcc --version | head -1; cmake --version | head -1; } | tee evidence/toolchain.txt
+      - name: Configure + build (product configuration)
+        run: |
+          set -euo pipefail
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBB_WERROR=ON -DBB_FETCH_DEPS=ON -DBB_BUILD_TESTS=ON \
+            -DBB_ASSERTS=OFF -DBB_FAULT_INJECTION=OFF -DBB_DEPS_DIR="$PWD/deps-cache" -DBB_SOURCE_SHA=$BB_SHA \
+            -DCMAKE_EXE_LINKER_FLAGS="-static" 2>&1 | tee evidence/configure.log
+          cmake --build build -j4 --target blueberry test_ui_startup test_ui_workspace test_ui_i18n test_ui_router test_app_compose qa_g3 test_pkg_n13 \
+            2>&1 | tee evidence/build.log || { grep -E "error|Error" evidence/build.log | head -10 | sed "s/^/::error::/"; exit 1; }
+          cp build/stage/Blueberry/BUILD_CONFIG.txt evidence/build_config.txt
+      - name: Targeted suites (Windows x64)
+        id: suite
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          ctest --test-dir build --output-on-failure --timeout 900 -R "$SUITES" 2>&1 | tee evidence/ctest.txt
+          mkdir -p evidence/png && cp build/ui-evidence/PRV_R01_*.png evidence/png/ 2>/dev/null || true
+      - name: Real blueberry.exe startup per case (LOCALAPPDATA data root, hidden Win32 window)
+        id: exe
+        continue-on-error: true
+        run: |
+          set +e -uo pipefail   # the window self-test asserts the NORMAL shell (UX03); behind the gate it exits non-zero by design
+          S=$PWD/build/stage/Blueberry
+          T=$PWD/build/tests/ui/test_ui_startup.exe
+          fail=0
+          : > evidence/exe_summary.txt
+          for k in clean one multiple invalid_last legacy_brandless phase02 foreign corrupt newer busy; do
+            D=$PWD/su-$k; rm -rf "$D"; mkdir -p "$D"
+            ROOT_W="$(cygpath -w "$D")\\Blueberry"
+            E=evidence/exe/$k; mkdir -p "$E"
+            seedk=$k; [ $k = busy ] && seedk=clean
+            "$T" --seed $seedk "$ROOT_W" > "$E/seed.txt" 2>&1 || { echo "::error::seed $k failed"; cat "$E/seed.txt"; fail=1; continue; }
+            if [ $k = busy ]; then
+              "$T" --hold "$ROOT_W" > "$E/holder.txt" 2>&1 &
+              for i in $(seq 1 100); do [ -f "$D/Blueberry/held" ] && break; sleep 0.2; done
+            fi
+            (cd "$D" && find Blueberry/packages -maxdepth 1 -type f -name "packages.db*" -exec sha256sum {} \; 2>/dev/null) > "$E/registry_before.txt"
+            LOCALAPPDATA="$(cygpath -w "$D")" BB_UI_SELFTEST=1 BB_SU_ENFORCE=1 BB_UI_SELFTEST_DIR="$(cygpath -w "$PWD/$E/window")" \
+              timeout 300 "$S/blueberry.exe" > "$E/stdout.txt" 2>&1
+            rc=$?
+            [ $k = busy ] && { touch "$D/Blueberry/release"; wait; }
+            (cd "$D" && find Blueberry/packages -maxdepth 1 -type f -name "packages.db*" -exec sha256sum {} \; 2>/dev/null) > "$E/registry_after.txt"
+            cat "$D"/Blueberry/logs/* > "$E/app_log.txt" 2>/dev/null || true
+            gate=$(grep -m1 "  gate " "$E/stdout.txt" || echo "(no gate line)")
+            entry=$(grep -m1 -o "workspace entry: [^\"]*" "$E/app_log.txt" | head -1 || true)
+            opened=$(grep -m1 -o "workspace entry: opened [^\"]*" "$E/app_log.txt" | head -1 || true)
+            same=$([ "$(cat "$E/registry_before.txt")" = "$(cat "$E/registry_after.txt")" ] && echo unchanged || echo CHANGED)   # no cmp in the locked toolchain
+            echo "$k | exit=$rc | $gate | ${entry:-no entry decision} | ${opened:-not opened} | registry $same" | tee -a evidence/exe_summary.txt
+            case $k in
+              foreign|corrupt|newer|busy) echo "$gate" | grep -q "BLOCKED" || { echo "::error::$k: expected the recovery gate"; fail=1; }
+                                          [ "$same" = unchanged ] || { echo "::error::$k: registry changed without confirmation"; fail=1; } ;;
+              clean|phase02)    echo "$entry" | grep -q -- "-> setup" || { echo "::error::$k: expected workspace setup"; fail=1; } ;;
+              one)              echo "$entry" | grep -q -- "-> open the only workspace" && [ -n "$opened" ] || { echo "::error::one: expected automatic open"; fail=1; } ;;
+              multiple)         echo "$entry" | grep -q -- "-> restore last" && [ -n "$opened" ] || { echo "::error::multiple: expected the last context restored"; fail=1; } ;;
+              invalid_last)     echo "$entry" | grep -q -- "-> restore last" && [ -z "$opened" ] || { echo "::error::invalid_last: expected the chooser"; fail=1; } ;;
+              legacy_brandless) echo "$entry" | grep -q -- "-> open the only workspace" && [ -z "$opened" ] || { echo "::error::legacy_brandless: expected initial Brand setup"; fail=1; } ;;
+            esac
+          done
+          test $fail = 0
+      - name: Separate artifacts layout
+        if: always()
+        run: |
+          set -uo pipefail
+          mkdir -p deliverable
+          cp -r build/stage/Blueberry deliverable/ 2>/dev/null || true
+          (cd deliverable && find . -type f -exec sha256sum {} \; | sort -k2 > SHA256SUMS.txt) || true
+          cp deliverable/SHA256SUMS.txt evidence/deliverable_SHA256SUMS.txt 2>/dev/null || true
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: prv-r01-windows-x64-engineering-${{ github.run_attempt }}
+          path: deliverable/
+          retention-days: 30
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: prv-r01-evidence-windows-${{ github.run_attempt }}
+          path: evidence/
+          retention-days: 30
+      - name: Verdict
+        run: |
+          echo "suite=${{ steps.suite.outcome }} exe=${{ steps.exe.outcome }}"
+          test "${{ steps.suite.outcome }}" = success && test "${{ steps.exe.outcome }}" = success

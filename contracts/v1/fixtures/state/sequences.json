@@ -355,6 +355,60 @@
    ],
    "valid": true,
    "phase": 3
+  },
+  {
+   "name": "outbox obsoleted by resolution from pending (phase 3)",
+   "machine": "outbox_op",
+   "states": [
+    "pending",
+    "failed"
+   ],
+   "valid": true,
+   "phase": 3
+  },
+  {
+   "name": "outbox obsoleted by resolution from blocked (phase 3)",
+   "machine": "outbox_op",
+   "states": [
+    "pending",
+    "blocked",
+    "failed"
+   ],
+   "valid": true,
+   "phase": 3
+  },
+  {
+   "name": "outbox obsolete not in phase 2",
+   "machine": "outbox_op",
+   "states": [
+    "pending",
+    "failed"
+   ],
+   "valid": false,
+   "phase": 2
+  },
+  {
+   "name": "outbox uncertain op never obsoleted",
+   "machine": "outbox_op",
+   "states": [
+    "pending",
+    "in_flight",
+    "unknown",
+    "failed"
+   ],
+   "valid": false,
+   "phase": 3
+  },
+  {
+   "name": "outbox obsolete is final",
+   "machine": "outbox_op",
+   "states": [
+    "pending",
+    "failed",
+    "pending"
+   ],
+   "valid": false,
+   "phase": 3
   }
  ]
 }

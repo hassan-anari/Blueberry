@@ -83,6 +83,13 @@ static void make_v1(stg_env *v, char ws[37], char brand[37], char cid[37]) {
     bb_stg_test_set_target_schema(0);
 }
 
+/* "pre-migration-v1-to-v<latest>-" (the latest schema grows with every release; Phase 03 m0005 made it 5) */
+static const char *pre_v1_latest(void) {
+    static char p[48];
+    snprintf(p, sizeof p, "pre-migration-v1-to-v%d-", bb_stg_latest_schema());
+    return p;
+}
+
 static void test_upgrade_and_idempotent(stg_env *v) {
     bbf_error e;
     char ws[37], brand[37], cid[37], db[BB_STG_PATH_MAX];
@@ -98,10 +105,10 @@ static void test_upgrade_and_idempotent(stg_env *v) {
     CHECK(stg_sql_int(s, "SELECT count(*) FROM schema_migration") == bb_stg_latest_schema());
     CHECK(stg_sql_int(s, "SELECT count(*) FROM content_item WHERE title='kept across migration'") == 1);
     bbf_store_close(s);
-    CHECK_EQ_INT(count_backups(v, ws, "pre-migration-v1-to-v4-"), 1);
+    CHECK_EQ_INT(count_backups(v, ws, pre_v1_latest()), 1);
     {   /* the backup is a sound v1 snapshot with the data */
         char bp[BB_STG_PATH_MAX];
-        CHECK(find_backup(v, ws, "pre-migration-v1-to-v4-", bp, sizeof bp));
+        CHECK(find_backup(v, ws, pre_v1_latest(), bp, sizeof bp));
         CHECK_EQ_INT(raw_int(bp, "PRAGMA user_version"), 1);
         CHECK_EQ_INT(raw_int(bp, "SELECT count(*) FROM content_item WHERE title='kept across migration'"), 1);
         CHECK_EQ_INT(raw_int(bp, "SELECT count(*) FROM sqlite_schema WHERE name='pending_operation'"), 0);
@@ -189,16 +196,19 @@ static void test_refusals(stg_env *v) {
     }
 }
 
+/* Phase 02 rollback semantics over the reversible Phase 02 steps 2..4, exactly as accepted: run with this build's
+ * migrations limited to schema 4 (test hook). Step 5 (m0005, irreversible) is covered by test_storage_m0005. */
 static void test_rollback(stg_env *v) {
     bbf_error e;
     char ws[37], brand[37], cid[37], db[BB_STG_PATH_MAX], op[37], *plan;
     bbf_store *s;
     bbf_scope sc;
     make_v1(v, ws, brand, cid);
+    bb_stg_test_set_target_schema(4);
     dbpath_of(v, ws, db, sizeof db);
     s = bbf_store_open(&v->cfg, ws, &e);                  /* -> v2, writes pre-migration backup */
     CHECK(s != NULL);
-    if (!s) return;
+    if (!s) { bb_stg_test_set_target_schema(0); return; }
     bbf_store_close(s);
     plan = bbf_store_rollback_plan_json(&v->cfg, ws, 1, &e);
     CHECK(stg_contains(plan, "\"current\":4") && stg_contains(plan, "\"reversible\":true") && stg_contains(plan, "pre-migration-v1-to-v4-"));
@@ -213,8 +223,8 @@ static void test_rollback(stg_env *v) {
     CHECK_EQ_INT(count_backups(v, ws, "pre-downgrade-"), 1);
     /* upgrade again, queue data in a v2-only table: downgrade becomes lossy -> refused, restore is the path */
     s = bbf_store_open(&v->cfg, ws, &e);
-    CHECK(s && bbf_store_schema_version(s) == bb_stg_latest_schema());
-    if (!s) return;
+    CHECK(s && bbf_store_schema_version(s) == 4);
+    if (!s) { bb_stg_test_set_target_schema(0); return; }
     stg_scope(s, brand, &sc);
     CHECK(bbf_outbox_enqueue(s, &sc, "content_item", cid, 1, "metadata.update", "{}", op, &e) == BBF_OK);
     bbf_store_close(s);
@@ -222,8 +232,9 @@ static void test_rollback(stg_env *v) {
     CHECK(stg_contains(plan, "\"reversible\":false") && stg_contains(plan, "pending_operation") && stg_contains(plan, "pre-migration-v1-to-v4-"));
     bbf_free(plan);
     CHECK(bbf_store_downgrade(&v->cfg, ws, 1, &e) == BBF_E_UNSUPPORTED);
-    CHECK_EQ_INT(raw_int(db, "PRAGMA user_version"), bb_stg_latest_schema());
+    CHECK_EQ_INT(raw_int(db, "PRAGMA user_version"), 4);
     CHECK_EQ_INT(raw_int(db, "SELECT count(*) FROM pending_operation"), 1);
+    bb_stg_test_set_target_schema(0);
 }
 
 static void test_backup_restore(stg_env *v) {

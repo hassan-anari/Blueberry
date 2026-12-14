@@ -12,6 +12,8 @@ typedef struct bb_ui_state {
     int locale;                 /* bbf_locale */
     int digits;                 /* BB_DIGITS_* */
     int calendar_jalali;        /* primary calendar (1 Jalali, 0 Gregorian) */
+    int calendar_explicit;      /* CAL-06: ui.calendar was chosen by the user (control click or a valid persisted
+                                 * value); a language change never alters an explicit choice */
     int reduce_motion;
     int reduce_motion_follow_os;   /* ui.reduce_motion absent: the shell follows the OS setting */
     int sidebar_collapsed;
@@ -34,6 +36,15 @@ int bb_ui_state_set_locale(bb_ui_state *s, int locale);   /* keeps route, params
 /* persist one ui.* key from the current state (ui.digits, ui.calendar, ui.reduce_motion, ui.sidebar_collapsed,
  * ui.route); ui.route is written only when it changed. Returns the store status (UNAVAILABLE without a store). */
 int bb_ui_state_save_ui(bb_ui_state *s, const char *key);
+/* CAL-06: the single semantic order of the calendar-system choice, shared by Settings > Calendar and the Calendar
+ * toolbar. Index 0 = Gregorian, 1 = Jalali in logical (reading) order; the segmented control mirrors it visually in
+ * RTL, so the value mapping never depends on language, locale or text direction. */
+enum { BB_CALSEG_GREGORIAN = 0, BB_CALSEG_JALALI = 1, BB_CALSEG_COUNT = 2 };
+extern const char *const bb_calseg_label_key[BB_CALSEG_COUNT];   /* i18n keys: set.gregorian, set.jalali */
+int bb_ui_state_calseg_index(const bb_ui_state *s);
+/* explicit user choice from either control: sets calendar_jalali, marks it explicit and persists ui.calendar.
+ * Returns the store status (UNAVAILABLE without a store; the choice still holds for the session). */
+int bb_ui_state_set_calendar(bb_ui_state *s, int jalali);
 /* 1 only for corrupt-file recovery (fell_back == 2) that the user has not dismissed */
 int bb_ui_state_recovery_notice(const bb_ui_state *s);
 

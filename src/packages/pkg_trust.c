@@ -188,7 +188,7 @@ out:
 }
 
 /* ------------------------------------------------------------------ public trust API */
-int bbf_pkg_trust_add(bbf_pkgmgr *pm, const char *key_id, const char *pub_hex, const char *allow, bbf_error *err) {
+int pkg_u_trust_add(bbf_pkgmgr *pm, const char *key_id, const char *pub_hex, const char *allow, bbf_error *err) {
     if (!pkg_handle_live(pm)) return bbf_err(err, BBF_E_ARG, "pkg", "NULL handle");
 #ifdef BBF_PKG_TEST_TRUST
     return bbf_pkg__test_trust_add_ex(pm, key_id, pub_hex, allow, 0, 0, err);   /* retries INDETERMINATE versions */
@@ -199,7 +199,7 @@ int bbf_pkg_trust_add(bbf_pkgmgr *pm, const char *key_id, const char *pub_hex, c
 #endif
 }
 
-int bbf_pkg_trust_count(bbf_pkgmgr *pm) {
+int pkg_u_trust_count(bbf_pkgmgr *pm) {
     if (!pkg_handle_live(pm)) return BBF_E_ARG;
     return pm->trust.nkeys;
 }

@@ -1,0 +1,8 @@
+{
+ "_comment": "PH06-IJ-ADOPT01 (E1): checker FAILs that are owner-dispositioned residuals. The report keeps them as FAIL; the gate accepts a FAIL only when its exact (case, check) is listed here with the disposition reference. Anything else fails the job.",
+ "_comment_c3": "PH06-IJ-INT01 (C3, AUTHOR-VALIDATION ADAPTATION V13): each disposition is bound to its exact expected difference ('expect', evaluated by tools/qa_disposition_gate.py); a FAIL on a listed case|check whose detail does not match the binding fails the job. Unbound (string-only) entries are rejected.",
+ "D2R1_rt_literal|roundtrip_exact": {
+  "reference": "Issue #68 L1 (owner disposition OWNER_DISPOSITION_IQA02.md L1, documented limitation): import_srt strips SRT markup (<b>x</b> -> x); REMEDIATION_ADOPT01.md section 4",
+  "expect": "srt_markup_only_loss"
+ }
+}

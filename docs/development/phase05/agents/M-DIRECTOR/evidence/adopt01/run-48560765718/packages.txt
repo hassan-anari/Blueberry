@@ -1,0 +1,3 @@
+bb.director@0.6.0 native zip 342545 B installed 751503 B files 4 sha256 1dde7de82d338cf3ed073a1b1af94b2f2047c06702a234027a5005b58ce30d9a
+bb.materials.core@1.0.1 asset  zip 1075071 B installed 1099880 B files 35 sha256 8f97d808b2f63b9c68c9900f95ec55cd9fa855cc238b8889badfa7a9a5543e4f
+bb.assets.interior@1.0.1 asset  zip 1783487 B installed 2617414 B files 34 sha256 37ef1d9c0dfdf04ff25a0de96f523f3b9dba14e864dc00550f2cc40a7473f12c

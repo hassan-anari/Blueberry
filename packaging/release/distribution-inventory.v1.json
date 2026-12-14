@@ -1,0 +1,239 @@
+{
+  "schema": "blueberry.distribution-inventory.v1",
+  "owner": "PH09 release engineering (PH09-REL-I01, PH09-REL-I02)",
+  "normative": "docs/design/DISTRIBUTION_AND_UPDATES.md D01/D02; packaging/manifests/*; docs/development/phase09/release-foundation/DISTRIBUTION_INVENTORY.md",
+  "status": "engineering inventory; NOT a release approval. Module versions are the in-repo engineering versions; publication, signing and redistribution rights stay open (G11/G13). PH09-REL-I02: optional package identities are the ACCEPTED engineering identities, reused, never re-issued; none is in the core bundle.",
+  "core": {
+    "product": "blueberry-core",
+    "platform": "windows-x64",
+    "install": "per-user, %LOCALAPPDATA%\\Programs\\Blueberry, no elevation",
+    "bundle_top_level": [
+      "blueberry-setup.exe",
+      "release-manifest.json",
+      "INSTALL.txt",
+      "payload/"
+    ],
+    "payload_allowed": [
+      {
+        "path": "blueberry.exe",
+        "role": "native host + CUI shell (FA/EN, embedded Vazirmatn/Inter/Hugeicons), storage, package registry, update client, Job Center"
+      },
+      {
+        "path": "blueberry-launcher.exe",
+        "role": "Core versioned-activation launcher (CR-002 D-08)"
+      },
+      {
+        "path": "BUILD_CONFIG.txt",
+        "role": "build configuration + identity record"
+      },
+      {
+        "path": "licenses/*",
+        "role": "third-party licence texts (THIRD_PARTY_NOTICES.md)"
+      }
+    ],
+    "statically_linked": [
+      "Monocypher 4.0.2",
+      "SQLite 3.54.1",
+      "cJSON 1.7.18",
+      "miniz 3.0.2",
+      "CUI 0b8113f (+BB-CUI-001/002)",
+      "MinGW-w64 GCC 16.2.0 runtime (static)"
+    ],
+    "system_dlls_only": true
+  },
+  "optional_modules": [
+    {
+      "id": "module.media",
+      "group": "Media runtime",
+      "source": "engines/media",
+      "engine_version": "1.1.1",
+      "contains": "minimal shared FFmpeg (avcodec/avformat/avutil/swresample/swscale) + media@1 engine",
+      "trigger": "user opens a media feature needing decode/waveform/export",
+      "uses_gpu": "optional hw decode",
+      "bundled_in_core": false
+    },
+    {
+      "id": "module.asr",
+      "group": "Persian transcription",
+      "source": "engines/asr",
+      "engine_version": "1.1.0",
+      "contains": "tinyasr runtime (GPL-3.0-or-later)",
+      "models": [
+        "bb.asr.fa.shenava-rizeh-v1.5",
+        "bb.asr.fa.tinyasr-en-fa",
+        "bb.asr.fa.shenava-rizeh-v1.6"
+      ],
+      "trigger": "explicit install when transcribing",
+      "bundled_in_core": false
+    },
+    {
+      "id": "bb.subtitle",
+      "group": "Subtitle renderer",
+      "source": "engines/subtitle",
+      "engine_version": "1.1.0",
+      "contains": "native subtitle compositor; minimal styles",
+      "optional_packages": [
+        "font.base",
+        "bb.tpl.core"
+      ],
+      "trigger": "user opens Studio",
+      "bundled_in_core": false
+    },
+    {
+      "id": "bb.semantic.runtime.tract",
+      "group": "Semantic enhancement (ShenavaSanj)",
+      "source": "engines/semantic",
+      "contains": "Tract INT8 runtime + separate semantic model package",
+      "trigger": "user opts in; Rules is the default and needs no download",
+      "bundled_in_core": false
+    },
+    {
+      "id": "director (CPU) + bb.materials.core + bb.assets.interior",
+      "group": "Director",
+      "source": "engines/director",
+      "contains": "CPU renderer, minimal geometry/material base, interior asset pack",
+      "trigger": "user chooses 3D scene editing",
+      "bundled_in_core": false,
+      "engine_versions": {
+        "bb.director": "0.8.2 (current, reuse only) / 0.8.1 (immutable history)"
+      },
+      "accepted_package_identities": {
+        "bb.director 0.8.2": {
+          "zip_sha256": "e2aec9903598e11a9b5a60f22cd11fb32e9c0b4bf63c73b4d54184d4fc4a9485",
+          "manifest_sha256": "53c2c2ddf5b15fec7ce1221537f952c61fe244904bcc84fd301e4af4ca9c30db",
+          "sig_sha256": "60ae59979b3285fda9e2a3de25bf93865344402c0fc0307e3fab36d5763fe670",
+          "producing_run": "48769611455",
+          "source": "66431dfd",
+          "issuance": "REUSE ONLY - never produced again (Issue #79 comment 7621563447)"
+        },
+        "bb.materials.core / bb.assets.interior": "1.0.1 canonical bytes (PACK_CANONICAL_SUMS, phase05-director-studio.yml), reused"
+      },
+      "native_form": "director_view@1 admitted by the native 1.6.0 APPROVED row"
+    },
+    {
+      "id": "director R3D GPU backend",
+      "group": "Director GPU (optional)",
+      "source": "engines/director/gpu",
+      "contains": "raylib/R3D OpenGL backend",
+      "trigger": "explicit opt-in; CPU fallback stays default",
+      "uses_gpu": true,
+      "bundled_in_core": false,
+      "engine_versions": {
+        "GPU runtime": "0.7.0"
+      },
+      "accepted_package_identities": {
+        "GPU runtime 0.7.0": {
+          "sha256": "12d4c0a49ff901261af81dd147184a7d7acba899aedb1c57682bf24b51a6e10b",
+          "run": "48598081727",
+          "issuance": "reuse only"
+        }
+      },
+      "activation": "NOT authorized; CPU fallback stays default"
+    },
+    {
+      "id": "language/resource packs, extra templates/fonts",
+      "group": "Language/resource packs",
+      "source": "package catalogue",
+      "trigger": "user installs a needed capability",
+      "bundled_in_core": false
+    }
+  ],
+  "core_exclusion_gate": {
+    "description": "tools/release/check_core_only.py fails the build when any of these appear in the core bundle (file or directory names, case-insensitive) or when an executable imports a non-system DLL.",
+    "forbidden_name_patterns": [
+      "*ffmpeg*",
+      "avcodec*",
+      "avformat*",
+      "avutil*",
+      "avfilter*",
+      "avdevice*",
+      "swscale*",
+      "swresample*",
+      "postproc*",
+      "*tinyasr*",
+      "*shenava*",
+      "*whisper*",
+      "*silero*",
+      "*zipformer*",
+      "*sherpa*",
+      "*kaldi*",
+      "*semantic*",
+      "*tract*",
+      "*onnxruntime*",
+      "*onnx*",
+      "*ggml*",
+      "*llama*",
+      "*director*",
+      "*r3d*",
+      "*raylib*",
+      "*bb_render*",
+      "*vulkan*",
+      "*cuda*",
+      "*cudnn*",
+      "*opencl*",
+      "*d3d1*",
+      "*d3dcompiler*",
+      "*dxil*",
+      "*subtitle*",
+      "bb.tpl.*",
+      "templates",
+      "*.tpl.json",
+      "*.onnx",
+      "*.tzf",
+      "*.gguf",
+      "*.ggml",
+      "*.safetensors",
+      "*.pt",
+      "*.pth",
+      "*.tflite",
+      "*.mnn",
+      "*.ncnn*",
+      "*.tract",
+      "*.nnef*",
+      "*.glb",
+      "*.gltf",
+      "*.fbx",
+      "*.obj",
+      "*.hdr",
+      "*.ktx*",
+      "*.dds",
+      "*.dll",
+      "*.pyd",
+      "*.py",
+      "*.ps1",
+      "*.bat",
+      "*.cmd",
+      "*.vbs",
+      "*.js",
+      "*.msi",
+      "models",
+      "packs",
+      "engines",
+      "evidence",
+      "qa",
+      "bench*",
+      "*.log",
+      "screenshots"
+    ],
+    "max_payload_files": 64,
+    "budget_goals_not_gates": {
+      "core_zip_bytes": 5242880,
+      "installed_bytes": 20971520
+    }
+  },
+  "integrated_baseline": {
+    "phase03_integration": "3c5b00eab3b6940042c1a04f34f2ec0f534a8bbb",
+    "record": "docs/development/phase05/agents/M-DIRECTOR-STUDIO/ds-int03/PROMOTION_INT03.md",
+    "native_contract": "1.6.0"
+  },
+  "trust": {
+    "channel": "engineering (the only channel any Phase 09 build produces or accepts; update-manifest.v1 channel field)",
+    "modes": {
+      "engineering-unsigned": "core bundle: product links the PRODUCTION package/update trust store (compiled-in roots EMPTY, PH02-DEC-009); bundle unsigned, integrity-verified only; NOT production, NOT a stable release",
+      "engineering-test-trust": "engineering-unified build with a test-trust library compiled into the product (BB_ENG_DIRECTOR_STUDIO): bundle named *-eng-testtrust-setup.zip, manifest label ENGINEERING-UNIFIED TEST-TRUST BUILD; never production, never stable"
+    },
+    "update_manager": "production library accepts only channel stable signed by a production root (none exist); the test-trust library additionally accepts channel engineering signed by fixed-seed test-* keys",
+    "setup": "engineering setup accepts only channel engineering; a stable setup would refuse every bundle until production signing exists (fail-closed)",
+    "production_signing": "NOT available (owner gate PH02-DEC-009 / G11 / G13)"
+  }
+}

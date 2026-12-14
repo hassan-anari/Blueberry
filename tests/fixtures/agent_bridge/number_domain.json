@@ -1,0 +1,401 @@
+{
+ "description": "PH04-AB-M1-R01 R3 (QA-M1-F04): the Agent action/proposal number domain. Each vector is a JSON text; 'admitted' is the server's agent.numbers decision (integers only within |v| <= 2^53-1; fractions/exponents keep RFC 8785); 'digest' is SHA-256 of the server canonical form (contract.canonical) for admitted vectors. The desktop (bb_ag_jcs_sha256_agent) must produce the same digest for every admitted vector and refuse (-2) every other one.",
+ "vectors": [
+  {
+   "name": "args:0",
+   "json": "{\"route_id\":\"HOME-01\",\"params\":{\"n\":0}}",
+   "admitted": true,
+   "digest": "bb34e099012631d18a8abd5756441bea928de6021a91ea3065a0ed140d444da2"
+  },
+  {
+   "name": "inputs_rev:0",
+   "json": "[{\"kind\":\"content_item\",\"id\":\"11111111-1111-4111-8111-111111111111\",\"rev\":0,\"sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}]",
+   "admitted": true,
+   "digest": "73d57cb50fcfa80b16b22dd685aa75e430d12c45e281e753430c571eb4d7a1e7"
+  },
+  {
+   "name": "nested:0",
+   "json": "{\"ops\":[{\"data\":{\"tags\":[],\"x\":[0,{\"y\":0}]}}],\"expires_at\":\"2099-01-01T00:00:00Z\"}",
+   "admitted": true,
+   "digest": "a90f887ec90fd353a6c530c432e5107ed16e2eefbf4bceadb39a627f7bc5cac6"
+  },
+  {
+   "name": "args:1",
+   "json": "{\"route_id\":\"HOME-01\",\"params\":{\"n\":1}}",
+   "admitted": true,
+   "digest": "7ad837ada1b18b42a0b4e67b23f59bdfdb7b37b2713172ddf291728c59b1535e"
+  },
+  {
+   "name": "inputs_rev:1",
+   "json": "[{\"kind\":\"content_item\",\"id\":\"11111111-1111-4111-8111-111111111111\",\"rev\":1,\"sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}]",
+   "admitted": true,
+   "digest": "f1afe11b1c19bacd58dec6fa14cbe1d998c580f72e3077a68cf3eeb13004d0f1"
+  },
+  {
+   "name": "nested:1",
+   "json": "{\"ops\":[{\"data\":{\"tags\":[],\"x\":[1,{\"y\":1}]}}],\"expires_at\":\"2099-01-01T00:00:00Z\"}",
+   "admitted": true,
+   "digest": "19d25cbfcdd22f27f5063326e238bac1d86fbe87c028af433bcd9097d7d4365f"
+  },
+  {
+   "name": "args:-1",
+   "json": "{\"route_id\":\"HOME-01\",\"params\":{\"n\":-1}}",
+   "admitted": true,
+   "digest": "1c4ba242250a5230be93c0c71e02482e47646510065831fadb45bbf52579be77"
+  },
+  {
+   "name": "inputs_rev:-1",
+   "json": "[{\"kind\":\"content_item\",\"id\":\"11111111-1111-4111-8111-111111111111\",\"rev\":-1,\"sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}]",
+   "admitted": true,
+   "digest": "e96351c6d5657aabebf042655a840119460094f4ce62b5463bd89891e05767d6"
+  },
+  {
+   "name": "nested:-1",
+   "json": "{\"ops\":[{\"data\":{\"tags\":[],\"x\":[-1,{\"y\":-1}]}}],\"expires_at\":\"2099-01-01T00:00:00Z\"}",
+   "admitted": true,
+   "digest": "2fd03858725dc1a5f24175370587b230807bd2b2c3d316ac30656dd7bdaa7f61"
+  },
+  {
+   "name": "args:42",
+   "json": "{\"route_id\":\"HOME-01\",\"params\":{\"n\":42}}",
+   "admitted": true,
+   "digest": "db6bf0a1a947a3e6faa814e84de5e2202a2a3fa1e8a3fbec48005f73a62eaf83"
+  },
+  {
+   "name": "inputs_rev:42",
+   "json": "[{\"kind\":\"content_item\",\"id\":\"11111111-1111-4111-8111-111111111111\",\"rev\":42,\"sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}]",
+   "admitted": true,
+   "digest": "28ae4b8002f9adbb53d2d7773c839da04242d7e21dd7f2330b3061d6a60d73c8"
+  },
+  {
+   "name": "nested:42",
+   "json": "{\"ops\":[{\"data\":{\"tags\":[],\"x\":[42,{\"y\":42}]}}],\"expires_at\":\"2099-01-01T00:00:00Z\"}",
+   "admitted": true,
+   "digest": "f4e5283748de9162f998b8a0cf882e4d3a56d883a53933e683f439e58571dc48"
+  },
+  {
+   "name": "args:9007199254740991",
+   "json": "{\"route_id\":\"HOME-01\",\"params\":{\"n\":9007199254740991}}",
+   "admitted": true,
+   "digest": "3ee7077fe6b6fd003687d47fb3067f5b67d8a8cb9cde760274154f127aa2166f"
+  },
+  {
+   "name": "inputs_rev:9007199254740991",
+   "json": "[{\"kind\":\"content_item\",\"id\":\"11111111-1111-4111-8111-111111111111\",\"rev\":9007199254740991,\"sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}]",
+   "admitted": true,
+   "digest": "9212b96659e45e2e213b70c6030e3f6a338b66efe880a24a43d20feeb69779cd"
+  },
+  {
+   "name": "nested:9007199254740991",
+   "json": "{\"ops\":[{\"data\":{\"tags\":[],\"x\":[9007199254740991,{\"y\":9007199254740991}]}}],\"expires_at\":\"2099-01-01T00:00:00Z\"}",
+   "admitted": true,
+   "digest": "8170b1fc57c6e5c60562af856748fba48f2031d67c36e27d36389108d2b63cc1"
+  },
+  {
+   "name": "args:-9007199254740991",
+   "json": "{\"route_id\":\"HOME-01\",\"params\":{\"n\":-9007199254740991}}",
+   "admitted": true,
+   "digest": "2064e09c94edf105bcb72eb02f086037aacdb399fdb24937297e0386e00161ec"
+  },
+  {
+   "name": "inputs_rev:-9007199254740991",
+   "json": "[{\"kind\":\"content_item\",\"id\":\"11111111-1111-4111-8111-111111111111\",\"rev\":-9007199254740991,\"sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}]",
+   "admitted": true,
+   "digest": "b0b5c84fe9c196c79e630cb14fd95940c69b146c7845c454b58c70d7e0d8d2ae"
+  },
+  {
+   "name": "nested:-9007199254740991",
+   "json": "{\"ops\":[{\"data\":{\"tags\":[],\"x\":[-9007199254740991,{\"y\":-9007199254740991}]}}],\"expires_at\":\"2099-01-01T00:00:00Z\"}",
+   "admitted": true,
+   "digest": "7189e0a01cb66d4e5ebe497df8ca71843425d067ee0352a3225dbf035a262621"
+  },
+  {
+   "name": "args:999999999999999",
+   "json": "{\"route_id\":\"HOME-01\",\"params\":{\"n\":999999999999999}}",
+   "admitted": true,
+   "digest": "08108725bd26858f0b42183844a06b40fe683dfff0acf065e3932ab2439c4ab1"
+  },
+  {
+   "name": "inputs_rev:999999999999999",
+   "json": "[{\"kind\":\"content_item\",\"id\":\"11111111-1111-4111-8111-111111111111\",\"rev\":999999999999999,\"sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}]",
+   "admitted": true,
+   "digest": "c331be034dd2f8ff0370b52af320643f78db3e384f3c918d5ea5154f73b2f95c"
+  },
+  {
+   "name": "nested:999999999999999",
+   "json": "{\"ops\":[{\"data\":{\"tags\":[],\"x\":[999999999999999,{\"y\":999999999999999}]}}],\"expires_at\":\"2099-01-01T00:00:00Z\"}",
+   "admitted": true,
+   "digest": "862229a0a1aeb430bccbc1c4f972b47d97a529ae8f3ffdd30de0553704857c96"
+  },
+  {
+   "name": "args:1000000000000000",
+   "json": "{\"route_id\":\"HOME-01\",\"params\":{\"n\":1000000000000000}}",
+   "admitted": true,
+   "digest": "f7777886903331205e3fd92f1063e0a27f6c0f8fafd69defd8fb404038254c0e"
+  },
+  {
+   "name": "inputs_rev:1000000000000000",
+   "json": "[{\"kind\":\"content_item\",\"id\":\"11111111-1111-4111-8111-111111111111\",\"rev\":1000000000000000,\"sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}]",
+   "admitted": true,
+   "digest": "62cd8da45ea93ded061a1534b5b75c0e014f4144d83d109a6d84e7a3cb3abfe4"
+  },
+  {
+   "name": "nested:1000000000000000",
+   "json": "{\"ops\":[{\"data\":{\"tags\":[],\"x\":[1000000000000000,{\"y\":1000000000000000}]}}],\"expires_at\":\"2099-01-01T00:00:00Z\"}",
+   "admitted": true,
+   "digest": "b550d13ad3ff55c7d18a57149766933110c225c6af4a09dbbdcad6f7d8dfdea5"
+  },
+  {
+   "name": "args:9007199254740992",
+   "json": "{\"route_id\":\"HOME-01\",\"params\":{\"n\":9007199254740992}}",
+   "admitted": false,
+   "digest": null
+  },
+  {
+   "name": "inputs_rev:9007199254740992",
+   "json": "[{\"kind\":\"content_item\",\"id\":\"11111111-1111-4111-8111-111111111111\",\"rev\":9007199254740992,\"sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}]",
+   "admitted": false,
+   "digest": null
+  },
+  {
+   "name": "nested:9007199254740992",
+   "json": "{\"ops\":[{\"data\":{\"tags\":[],\"x\":[9007199254740992,{\"y\":9007199254740992}]}}],\"expires_at\":\"2099-01-01T00:00:00Z\"}",
+   "admitted": false,
+   "digest": null
+  },
+  {
+   "name": "args:-9007199254740992",
+   "json": "{\"route_id\":\"HOME-01\",\"params\":{\"n\":-9007199254740992}}",
+   "admitted": false,
+   "digest": null
+  },
+  {
+   "name": "inputs_rev:-9007199254740992",
+   "json": "[{\"kind\":\"content_item\",\"id\":\"11111111-1111-4111-8111-111111111111\",\"rev\":-9007199254740992,\"sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}]",
+   "admitted": false,
+   "digest": null
+  },
+  {
+   "name": "nested:-9007199254740992",
+   "json": "{\"ops\":[{\"data\":{\"tags\":[],\"x\":[-9007199254740992,{\"y\":-9007199254740992}]}}],\"expires_at\":\"2099-01-01T00:00:00Z\"}",
+   "admitted": false,
+   "digest": null
+  },
+  {
+   "name": "args:9007199254740993",
+   "json": "{\"route_id\":\"HOME-01\",\"params\":{\"n\":9007199254740993}}",
+   "admitted": false,
+   "digest": null
+  },
+  {
+   "name": "inputs_rev:9007199254740993",
+   "json": "[{\"kind\":\"content_item\",\"id\":\"11111111-1111-4111-8111-111111111111\",\"rev\":9007199254740993,\"sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}]",
+   "admitted": false,
+   "digest": null
+  },
+  {
+   "name": "nested:9007199254740993",
+   "json": "{\"ops\":[{\"data\":{\"tags\":[],\"x\":[9007199254740993,{\"y\":9007199254740993}]}}],\"expires_at\":\"2099-01-01T00:00:00Z\"}",
+   "admitted": false,
+   "digest": null
+  },
+  {
+   "name": "args:10000000000000000",
+   "json": "{\"route_id\":\"HOME-01\",\"params\":{\"n\":10000000000000000}}",
+   "admitted": false,
+   "digest": null
+  },
+  {
+   "name": "inputs_rev:10000000000000000",
+   "json": "[{\"kind\":\"content_item\",\"id\":\"11111111-1111-4111-8111-111111111111\",\"rev\":10000000000000000,\"sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}]",
+   "admitted": false,
+   "digest": null
+  },
+  {
+   "name": "nested:10000000000000000",
+   "json": "{\"ops\":[{\"data\":{\"tags\":[],\"x\":[10000000000000000,{\"y\":10000000000000000}]}}],\"expires_at\":\"2099-01-01T00:00:00Z\"}",
+   "admitted": false,
+   "digest": null
+  },
+  {
+   "name": "args:1000000000000000000000",
+   "json": "{\"route_id\":\"HOME-01\",\"params\":{\"n\":1000000000000000000000}}",
+   "admitted": false,
+   "digest": null
+  },
+  {
+   "name": "inputs_rev:1000000000000000000000",
+   "json": "[{\"kind\":\"content_item\",\"id\":\"11111111-1111-4111-8111-111111111111\",\"rev\":1000000000000000000000,\"sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}]",
+   "admitted": false,
+   "digest": null
+  },
+  {
+   "name": "nested:1000000000000000000000",
+   "json": "{\"ops\":[{\"data\":{\"tags\":[],\"x\":[1000000000000000000000,{\"y\":1000000000000000000000}]}}],\"expires_at\":\"2099-01-01T00:00:00Z\"}",
+   "admitted": false,
+   "digest": null
+  },
+  {
+   "name": "args:-100000000000000000000",
+   "json": "{\"route_id\":\"HOME-01\",\"params\":{\"n\":-100000000000000000000}}",
+   "admitted": false,
+   "digest": null
+  },
+  {
+   "name": "inputs_rev:-100000000000000000000",
+   "json": "[{\"kind\":\"content_item\",\"id\":\"11111111-1111-4111-8111-111111111111\",\"rev\":-100000000000000000000,\"sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}]",
+   "admitted": false,
+   "digest": null
+  },
+  {
+   "name": "nested:-100000000000000000000",
+   "json": "{\"ops\":[{\"data\":{\"tags\":[],\"x\":[-100000000000000000000,{\"y\":-100000000000000000000}]}}],\"expires_at\":\"2099-01-01T00:00:00Z\"}",
+   "admitted": false,
+   "digest": null
+  },
+  {
+   "name": "args:18446744073709551616",
+   "json": "{\"route_id\":\"HOME-01\",\"params\":{\"n\":18446744073709551616}}",
+   "admitted": false,
+   "digest": null
+  },
+  {
+   "name": "inputs_rev:18446744073709551616",
+   "json": "[{\"kind\":\"content_item\",\"id\":\"11111111-1111-4111-8111-111111111111\",\"rev\":18446744073709551616,\"sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}]",
+   "admitted": false,
+   "digest": null
+  },
+  {
+   "name": "nested:18446744073709551616",
+   "json": "{\"ops\":[{\"data\":{\"tags\":[],\"x\":[18446744073709551616,{\"y\":18446744073709551616}]}}],\"expires_at\":\"2099-01-01T00:00:00Z\"}",
+   "admitted": false,
+   "digest": null
+  },
+  {
+   "name": "args:1.5",
+   "json": "{\"route_id\":\"HOME-01\",\"params\":{\"n\":1.5}}",
+   "admitted": true,
+   "digest": "c79695deb760f2e03e57041b44ae0d84e5d3d257603444a5bbf01500c38f5f43"
+  },
+  {
+   "name": "inputs_rev:1.5",
+   "json": "[{\"kind\":\"content_item\",\"id\":\"11111111-1111-4111-8111-111111111111\",\"rev\":1.5,\"sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}]",
+   "admitted": true,
+   "digest": "277f79ee31f96b11bf1ee40fcec90cff7e7cdef335e9ba48c9a91b1ab8773a18"
+  },
+  {
+   "name": "nested:1.5",
+   "json": "{\"ops\":[{\"data\":{\"tags\":[],\"x\":[1.5,{\"y\":1.5}]}}],\"expires_at\":\"2099-01-01T00:00:00Z\"}",
+   "admitted": true,
+   "digest": "54157292d7c7ee777fe19b3b4b9b24121bd0e0dceff4be6891b1ea6d484a5551"
+  },
+  {
+   "name": "args:-0.25",
+   "json": "{\"route_id\":\"HOME-01\",\"params\":{\"n\":-0.25}}",
+   "admitted": true,
+   "digest": "eee2c04e182a48a24388a3f412a290d7229aabeda37de863aa14be1c028993e6"
+  },
+  {
+   "name": "inputs_rev:-0.25",
+   "json": "[{\"kind\":\"content_item\",\"id\":\"11111111-1111-4111-8111-111111111111\",\"rev\":-0.25,\"sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}]",
+   "admitted": true,
+   "digest": "59144adcad1f7c02badc79b2e63e032981deb8b4e3446be82984c17b04b296c6"
+  },
+  {
+   "name": "nested:-0.25",
+   "json": "{\"ops\":[{\"data\":{\"tags\":[],\"x\":[-0.25,{\"y\":-0.25}]}}],\"expires_at\":\"2099-01-01T00:00:00Z\"}",
+   "admitted": true,
+   "digest": "05e11f3fa6f4c1f298d296012a248cf67eb76988a8a05848473cb07b946d4476"
+  },
+  {
+   "name": "args:1e21",
+   "json": "{\"route_id\":\"HOME-01\",\"params\":{\"n\":1e21}}",
+   "admitted": true,
+   "digest": "0c91527742ded678349c0f6ff268e7142883799089d8d9e12061099ccf39f9aa"
+  },
+  {
+   "name": "inputs_rev:1e21",
+   "json": "[{\"kind\":\"content_item\",\"id\":\"11111111-1111-4111-8111-111111111111\",\"rev\":1e21,\"sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}]",
+   "admitted": true,
+   "digest": "519283667b368b27c6a8d274298f6f092544ba805bd2fa15a726fa05c217112e"
+  },
+  {
+   "name": "nested:1e21",
+   "json": "{\"ops\":[{\"data\":{\"tags\":[],\"x\":[1e21,{\"y\":1e21}]}}],\"expires_at\":\"2099-01-01T00:00:00Z\"}",
+   "admitted": true,
+   "digest": "8a3b7ce7da7fa2f40484a83d1457327f20fdc06c5422714296810402076d3a37"
+  },
+  {
+   "name": "args:1E-7",
+   "json": "{\"route_id\":\"HOME-01\",\"params\":{\"n\":1E-7}}",
+   "admitted": true,
+   "digest": "8029f28640e47e40a2d7b5b53e76fee22f6eba1d75a719546e6a4a148e421da2"
+  },
+  {
+   "name": "inputs_rev:1E-7",
+   "json": "[{\"kind\":\"content_item\",\"id\":\"11111111-1111-4111-8111-111111111111\",\"rev\":1E-7,\"sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}]",
+   "admitted": true,
+   "digest": "8f6ede5450191b4093a4085d6021d5bc59a1c5f83975dab386077b92051a630b"
+  },
+  {
+   "name": "nested:1E-7",
+   "json": "{\"ops\":[{\"data\":{\"tags\":[],\"x\":[1E-7,{\"y\":1E-7}]}}],\"expires_at\":\"2099-01-01T00:00:00Z\"}",
+   "admitted": true,
+   "digest": "a0b90b3b48f7c3442628749f5f9621a98f4833467cedbe74f370c919185c9d8c"
+  },
+  {
+   "name": "args:9007199254740993.0",
+   "json": "{\"route_id\":\"HOME-01\",\"params\":{\"n\":9007199254740993.0}}",
+   "admitted": true,
+   "digest": "a452ef10a1896894d42870ac352120542e437620291c5a3d3f3322d37a4a4311"
+  },
+  {
+   "name": "inputs_rev:9007199254740993.0",
+   "json": "[{\"kind\":\"content_item\",\"id\":\"11111111-1111-4111-8111-111111111111\",\"rev\":9007199254740993.0,\"sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}]",
+   "admitted": true,
+   "digest": "b994ba9006e19c51c84316ae9d2570c4dbe2f5d9b30eff903d725392bb1422f8"
+  },
+  {
+   "name": "nested:9007199254740993.0",
+   "json": "{\"ops\":[{\"data\":{\"tags\":[],\"x\":[9007199254740993.0,{\"y\":9007199254740993.0}]}}],\"expires_at\":\"2099-01-01T00:00:00Z\"}",
+   "admitted": true,
+   "digest": "33d79b1c256bd5e1792f90c788791e21dea2fd7e2a1c1f7c547595dd192ae55d"
+  },
+  {
+   "name": "args:1.0e16",
+   "json": "{\"route_id\":\"HOME-01\",\"params\":{\"n\":1.0e16}}",
+   "admitted": true,
+   "digest": "1ad4460207e5f3152e5d22e5df6ea9cb54ec678054087238dbc66f27b14ee2e7"
+  },
+  {
+   "name": "inputs_rev:1.0e16",
+   "json": "[{\"kind\":\"content_item\",\"id\":\"11111111-1111-4111-8111-111111111111\",\"rev\":1.0e16,\"sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}]",
+   "admitted": true,
+   "digest": "197ca5684bd5a08dbd3af18a19b54751eed4bd4aecb80d981a9bca247aac1cf1"
+  },
+  {
+   "name": "nested:1.0e16",
+   "json": "{\"ops\":[{\"data\":{\"tags\":[],\"x\":[1.0e16,{\"y\":1.0e16}]}}],\"expires_at\":\"2099-01-01T00:00:00Z\"}",
+   "admitted": true,
+   "digest": "ce97281997d438fdbb155adfd338154e5f278e7466f152d51f726903044c1086"
+  },
+  {
+   "name": "args:123456789012345678.5",
+   "json": "{\"route_id\":\"HOME-01\",\"params\":{\"n\":123456789012345678.5}}",
+   "admitted": true,
+   "digest": "d743d10a7cf3e8ddb11e4d60df0fb0317701d992266381fff44401b1d4b3a231"
+  },
+  {
+   "name": "inputs_rev:123456789012345678.5",
+   "json": "[{\"kind\":\"content_item\",\"id\":\"11111111-1111-4111-8111-111111111111\",\"rev\":123456789012345678.5,\"sha256\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}]",
+   "admitted": true,
+   "digest": "1e42b092a84ffcc09a89141fbdecca458ad8059121c502a3d05b618dce8765b6"
+  },
+  {
+   "name": "nested:123456789012345678.5",
+   "json": "{\"ops\":[{\"data\":{\"tags\":[],\"x\":[123456789012345678.5,{\"y\":123456789012345678.5}]}}],\"expires_at\":\"2099-01-01T00:00:00Z\"}",
+   "admitted": true,
+   "digest": "482024d2a529ff74277de13bb8af6a9830e92a002514b180da010402db7001cf"
+  }
+ ]
+}

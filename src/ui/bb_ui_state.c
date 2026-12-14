@@ -6,7 +6,9 @@
  * UI settings persistence (schema reviewed by A, INTEGRATION_ENABLEMENT.md "B REQ-5"; C stores, B validates):
  *   bbf_appearance        mode, locale, independent Dark/Light palettes (bbf_settings_get/set_appearance)
  *   ui.digits             follow | latin | persian                       default follow
- *   ui.calendar           jalali | gregorian                             default jalali for fa, gregorian for en
+ *   ui.calendar           jalali | gregorian                             unset: jalali for fa, gregorian for en
+ *                                                                        (initial default only; once chosen, the
+ *                                                                        choice is independent of the language, CAL-06)
  *   ui.reduce_motion      0 | 1                                          absent -> follow the OS
  *   ui.sidebar_collapsed  0 | 1                                          default 0
  *   ui.route              bb-route/1|<locale>|<path>                     restored only when the route exists and is
@@ -67,9 +69,9 @@ static void load_ui_keys(bb_ui_state *s) {
         if (i < 3) s->digits = i; else s->ui_keys_repaired++;
     }
     if (read_key(s, "ui.calendar", v, sizeof v)) {
-        if (!strcmp(v, "jalali")) s->calendar_jalali = 1;
-        else if (!strcmp(v, "gregorian")) s->calendar_jalali = 0;
-        else s->ui_keys_repaired++;
+        if (!strcmp(v, "jalali")) { s->calendar_jalali = 1; s->calendar_explicit = 1; }
+        else if (!strcmp(v, "gregorian")) { s->calendar_jalali = 0; s->calendar_explicit = 1; }
+        else s->ui_keys_repaired++;   /* invalid: not a choice, the language default applies */
     }
     if (read_key(s, "ui.reduce_motion", v, sizeof v)) {
         if (!strcmp(v, "0") || !strcmp(v, "1")) { s->reduce_motion = v[0] == '1'; s->reduce_motion_follow_os = 0; }
@@ -90,7 +92,10 @@ static void load_ui_keys(bb_ui_state *s) {
 int bb_ui_state_save_ui(bb_ui_state *s, const char *key) {
     char v[16];
     if (!strcmp(key, "ui.digits")) return write_key(s, key, digits_v[s->digits >= 0 && s->digits < 3 ? s->digits : 0]);
-    if (!strcmp(key, "ui.calendar")) return write_key(s, key, s->calendar_jalali ? "jalali" : "gregorian");
+    if (!strcmp(key, "ui.calendar")) {
+        s->calendar_explicit = 1;   /* a saved value is an explicit preference from now on */
+        return write_key(s, key, s->calendar_jalali ? "jalali" : "gregorian");
+    }
     if (!strcmp(key, "ui.reduce_motion")) {
         s->reduce_motion_follow_os = 0;
         return write_key(s, key, s->reduce_motion ? "1" : "0");
@@ -109,6 +114,16 @@ int bb_ui_state_save_ui(bb_ui_state *s, const char *key) {
         return rc;
     }
     return BBF_E_ARG;
+}
+
+/* ------------------------------------------------------------------ calendar system (CAL-06) */
+const char *const bb_calseg_label_key[BB_CALSEG_COUNT] = { "set.gregorian", "set.jalali" };
+
+int bb_ui_state_calseg_index(const bb_ui_state *s) { return s->calendar_jalali ? BB_CALSEG_JALALI : BB_CALSEG_GREGORIAN; }
+
+int bb_ui_state_set_calendar(bb_ui_state *s, int jalali) {
+    s->calendar_jalali = jalali ? 1 : 0;
+    return bb_ui_state_save_ui(s, "ui.calendar");   /* marks it explicit even when the store is unavailable */
 }
 
 /* ------------------------------------------------------------------ init / theme / locale */
@@ -175,7 +190,9 @@ int bb_ui_state_set_locale(bb_ui_state *s, int locale) {
     had_default_calendar = s->calendar_jalali == (s->locale == BBF_LOCALE_FA);
     s->locale = locale;
     s->router.locale = locale;   /* route, parameters, history and workspace context are kept */
-    if (had_default_calendar) s->calendar_jalali = locale == BBF_LOCALE_FA;
+    /* CAL-06-B1: only an unset preference follows the language default; an explicit ui.calendar choice is never
+     * replaced, and nothing here writes ui.calendar */
+    if (!s->calendar_explicit && had_default_calendar) s->calendar_jalali = locale == BBF_LOCALE_FA;
     s->theme.generation++;
     if (s->svc.settings && s->settings_status == BBF_OK) {
         bbf_appearance a;

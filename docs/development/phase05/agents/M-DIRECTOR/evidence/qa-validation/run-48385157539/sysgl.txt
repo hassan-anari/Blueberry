@@ -1,0 +1,3 @@
+PASS F020  exact backend with the runner's system OpenGL only: refused in 373 ms ("GPU precheck refused: OpenGL 1.1 < 3.3 (GDI Generic)") -> CPU frame OK, no thread left
+qa_dir_gpu sysgl: 1 PASS, 0 FAIL
+sysgl_exit=0

@@ -1,0 +1,5 @@
+evidence_host/ascii/host_wide.png: 640x360 sha256 fdb66729d0911ad3 magenta 0 mean RGB (121.1, 115.7, 109.6) 
+evidence_host/ascii/host_unpinned_placeholder.png: 640x360 sha256 71b7c47eb3991eff magenta 2048 mean RGB (121.7, 114.7, 109.9) 
+evidence_host/ascii/host_wide.png: 640x360 sha256 fdb66729d0911ad3 magenta 0 mean RGB (121.1, 115.7, 109.6) PASS no placeholder pixels
+evidence_host/ascii/host_vertical_9x16.png: 1080x1920 sha256 5a1a1909d6d382d2 magenta 0 mean RGB (68.2, 65.3, 58.5) PASS no placeholder pixels
+evidence_host/ascii/host_unpinned_placeholder.png: 640x360 sha256 71b7c47eb3991eff magenta 2048 mean RGB (121.7, 114.7, 109.9) PASS placeholder visible

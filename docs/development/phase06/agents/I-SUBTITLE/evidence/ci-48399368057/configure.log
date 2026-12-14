@@ -1,0 +1,17 @@
+-- The C compiler identification is GNU 16.2.0
+-- Detecting C compiler ABI info
+-- Detecting C compiler ABI info - done
+-- Check for working C compiler: D:/a/_temp/msys64/ucrt64/bin/cc.exe - skipped
+-- Detecting C compile features
+-- Detecting C compile features - done
+-- Found PkgConfig: D:/a/_temp/msys64/ucrt64/bin/pkg-config.exe (found version "3.0.11")
+-- Checking for modules 'harfbuzz;freetype2;fribidi;zlib'
+--   Found harfbuzz, version 11.5.1
+--   Found freetype2, version 26.6.20
+--   Found fribidi, version 1.0.16
+--   Found zlib, version 1.3.1
+-- Checking for module 'libass'
+--   Found libass, version 0.17.4
+-- Configuring done (1.6s)
+-- Generating done (0.0s)
+-- Build files have been written to: D:/a/Blueberry/Blueberry/build-sub

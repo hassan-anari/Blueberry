@@ -1,0 +1,11 @@
+{
+  "note": "PH09-PKG-I02 (T-3): interim Director preservation bundle, recovered with integrations/media_asr/recovery/recover_from_bundle.py --pin packaging/distribution/recovery/director/bundle.json. Preserved now: only the source inside the 30-day renewal window (16429669848, original RT_RUN_ID artifact, expires 2027-01-09). Sources with ~89 days left (16514246940, 16514311812, 16456518930) were deliberately NOT renewed; preserve them with ph09-pkg-preserve.yml (all=true) by 2027-02-25 and replace bundle_id/bundle_sha256/expires/inner in one change. Inner identities never change. Interim Actions retention only; not permanent durability (#98).",
+  "bundle_id": 16608567293,
+  "bundle_name": "ph09-director-preservation-bundle",
+  "bundle_sha256": "31248ed2f3a1f290bb5414424704fb907a2c4e9ce752a39ee348173d65102934",
+  "expires": "Fri 2027-03-12 12:26 PM (UTC+03:30)",
+  "produced_by": "ph09-pkg-preserve run 48954964663 (ci/ph09-pkg-i02-harness @ 1959da17, tree = PR head 1742bb7a)",
+  "inner": {
+    "16429669848": {"name": "director-gpu-packages", "sha256": "b10bb81f0bb342d167515fe0c89d4755023d1f414aaca0824a899f14da660456", "origin": "run 48598081727 (RT_RUN_ID), expires 2027-01-09", "role": "historical GPU runtime artifact: bb.director.gpu.r3d 0.7.0 (12d4c0a4) + 0.7.1-test.1 refusal identity + fake test doubles (FAKE_SUMS) + packs 1.0.1 copy"}
+  }
+}

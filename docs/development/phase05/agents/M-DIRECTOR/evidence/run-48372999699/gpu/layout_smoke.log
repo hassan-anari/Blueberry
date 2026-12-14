@@ -1,0 +1,7 @@
+CASE pkg.load_entry                                   PASS C:/bb gpu clean/packages/bb.director/0.5.2\bb_director.dll
+CASE pkg.create_with_package_dir                      PASS 
+CASE pkg.render_preview_from_installed_layout         PASS "message":""}
+CASE pkg.asset_packs_resolved                         PASS 
+CASE pkg.active_work_zero                             PASS 
+SUMMARY dir_pkg_smoke pass=5 fail=0
+exit=0

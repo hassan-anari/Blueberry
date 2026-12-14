@@ -1,0 +1,19 @@
+# Direct dependencies of the Blueberry server (Phase 03). Compile with:
+#   pip-compile --generate-hashes --allow-unsafe -o requirements.lock requirements.in
+fastapi==0.166.0
+starlette==1.10.0
+uvicorn==0.56.0
+pydantic==2.14.4
+pydantic-settings==2.16.4
+SQLAlchemy==2.1.10
+psycopg[binary]==3.3.10
+alembic==1.20.1
+redis==8.2.0
+celery==5.7.0
+boto3==1.44.21
+argon2-cffi==25.1.0
+jsonschema==4.26.0
+referencing==0.37.0
+PyYAML==6.0.4
+httpx==0.29.0
+pytest==9.2.0

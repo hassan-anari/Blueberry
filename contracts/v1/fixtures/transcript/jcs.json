@@ -1,0 +1,54 @@
+{
+ "_note": "RFC 8785 vectors: input -> jcs (exact UTF-8 text) -> sha256. noncanonical_sha256 is the digest of a compact insertion-order serialisation (cJSON_PrintUnformatted-like) and must never verify.",
+ "vectors": [
+  {
+   "name": "edge-00",
+   "input": "{\"b\":1,\"a\":2}",
+   "jcs": "{\"a\":2,\"b\":1}",
+   "sha256": "d3626ac30a87e6f7a6428233b3c68299976865fa5508e4267c5415c76af7a772",
+   "noncanonical_sha256": "a1d46c3cdb4e5795c8d637f80daeb578ebb1a9a65dc1ed5f11f51794c3c89f3a"
+  },
+  {
+   "name": "edge-01",
+   "input": "{\"\\u00e9\":1,\"e\":2,\"E\":3,\"\\ue000\":4,\"\\ud83d\\ude00\":5}",
+   "jcs": "{\"E\":3,\"e\":2,\"é\":1,\"😀\":5,\"\":4}",
+   "sha256": "65c4d19c38ce1765867eaa9db8ced68292d965428f80702af800c02e32a25f8a",
+   "noncanonical_sha256": "187e18265b4569dbfc9287cf603b7a0f2a76d79ec82d2ae29c3ff1d45b3d5775"
+  },
+  {
+   "name": "edge-02",
+   "input": "[1.0, 0.875, 1e-7, 1e21, 0.1, -0, 100]",
+   "jcs": "[1,0.875,1e-7,1e+21,0.1,0,100]",
+   "sha256": "39900479530f4135d75093e3d3dbdd0bba719fbbfaf86c9e23c66abc061c0d89",
+   "noncanonical_sha256": "6c9e7b57c5d4a73136783bef60a8b091f29c0d754ed431a61e5ccb49e9427f50"
+  },
+  {
+   "name": "edge-03",
+   "input": "{\"text\":\"\\u0645\\u06cc\\u200c\\u0632\\u0646\\u06cc\\u0645\",\"dir\":\"rtl\"}",
+   "jcs": "{\"dir\":\"rtl\",\"text\":\"می‌زنیم\"}",
+   "sha256": "ac27b8c56bab99b81b9e080e9aece65d877ff25da142ed34d305f81bb99c05ff",
+   "noncanonical_sha256": "19117e4a785b02117167b77bc06f2c58102f64b25b9b65797bb25752571b0f62"
+  },
+  {
+   "name": "edge-04",
+   "input": "\"\\u0001\\b\\t\\n\\f\\r\\\"\\\\/\\u007f\\u2028\"",
+   "jcs": "\"\\u0001\\b\\t\\n\\f\\r\\\"\\\\/ \"",
+   "sha256": "e2c134726fef74776fc6bbdb497072aea6ae4d7f88850bc60a949fd8da482874",
+   "noncanonical_sha256": null
+  },
+  {
+   "name": "edge-05",
+   "input": "{\"confidence\":null,\"start_us\":9007199254740991,\"end_us\":0}",
+   "jcs": "{\"confidence\":null,\"end_us\":0,\"start_us\":9007199254740991}",
+   "sha256": "dc20a4f662b6b99f103cc4e418bf705f535e192649c82fe8c5588e2bf244a1b1",
+   "noncanonical_sha256": "878e2b922c0039199cdb4bb53ae65cf4c4c5e23ccf8562a41d5f794b6488076e"
+  },
+  {
+   "name": "edge-06",
+   "input": "{\"z\":{\"b\":[],\"a\":{}},\"y\":[{},[],null,true,false]}",
+   "jcs": "{\"y\":[{},[],null,true,false],\"z\":{\"a\":{},\"b\":[]}}",
+   "sha256": "b9495973549381a51de874ade143d4f5105cd6df830d423b7639f32c298dcced",
+   "noncanonical_sha256": "13ab137586e92c36fddc3404af71fcb80d1f243468d707141014cede5a6756e1"
+  }
+ ]
+}

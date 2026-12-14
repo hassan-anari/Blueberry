@@ -1,0 +1,36 @@
+diff --git a/src/ui/bb_content_policy.h b/src/ui/bb_content_policy.h
+index d7744394..8a84033d 100644
+--- a/src/ui/bb_content_policy.h
++++ b/src/ui/bb_content_policy.h
+@@ -1,7 +1,7 @@
+ /* PH03-W04-I01 Content Domain product services (owner: B-UI, internal). PLAN-01 stage / approval controls and PLAN-04
+- * revision history, exact comparison, restore and undo call ONLY the engineering-candidate public forms
+- * (include/bbf/bbf_content_policy.h N-7..N-13, include/bbf/bbf_storage_revision.h N-1..N-6). They are compiled into
+- * engineering builds and stay engineering-only until the coordinated native admission (ADMISSION_PROPOSAL.md).
++ * revision history, exact comparison, restore and undo call ONLY the native 1.6.0 public forms
++ * (include/bbf/bbf_content_policy.h N-7..N-13, include/bbf/bbf_storage_revision.h N-1..N-6), admitted with PR #115
++ * (CONTRACT_DELTA_1_6_0.md). The N-12 authority writer is storage-private and never called here.
+  *
+  * Rules carried from PRODUCT_HANDOFF.md: a control is enabled only when the store authority view lists its action;
+  * never-linked workspaces are the local owner (every local control, no sign-in, no expiry); linked approval, restore and
+diff --git a/tests/ui/test_ui_plan_w04.c b/tests/ui/test_ui_plan_w04.c
+index 25ad9033..fb52b9b9 100644
+--- a/tests/ui/test_ui_plan_w04.c
++++ b/tests/ui/test_ui_plan_w04.c
+@@ -22,6 +22,7 @@
+ #include "bbf/bbf_storage_ext.h"
+ #include "bbf/bbf_storage_sync.h"
+ #include "bbf/bbf_content_policy.h"
++#include "../../src/storage/bb_stg_policy.h"   /* native 1.6.0: N-12 writer is storage-private (composition root only) */
+ #include "w04_fixture.h"
+ #include <cJSON.h>
+ #include <stdio.h>
+@@ -552,7 +553,7 @@ int main(void) {
+         CHECK(state_of(sh, bb_t(sh, "home.new_content")) & CUI_A11Y_DISABLED);
+         CHECK(bb_content_board_act(sh, "move", lid, "planned") != BBF_OK);    /* storage refuses: unknown authority */
+         snap(sh, "PLAN-01_linked-awaiting_en-dark_1600x1000");
+-        CHECK_EQ_INT(bbf_store_set_authority(wl, "admin", 1, ACC, 0, &e), BBF_OK);   /* the composition root's verified /me */
++        CHECK_EQ_INT(bb_store_set_authority(wl, "admin", 1, ACC, 0, &e), BBF_OK);   /* the composition root's verified /me (storage-private writer, native 1.6.0 O-1) */
+         go(sh, &st, "home");
+         go(sh, &st, "work/board");
+         CHECK(!tree_has(sh, bb_t(sh, "cnt.auth.awaiting_membership")));

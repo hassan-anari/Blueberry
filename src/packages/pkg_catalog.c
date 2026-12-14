@@ -123,7 +123,7 @@ int pkg_catalog_accept(bbf_pkgmgr *pm, const char *data, size_t n, const char *s
     return pkg_reg_save(pm, err);
 }
 
-int bbf_pkg_catalog_fetch(bbf_pkgmgr *pm, const char *url, bbf_error *err) {
+int pkg_u_catalog_fetch(bbf_pkgmgr *pm, const char *url, bbf_error *err) {
     char sigurl[PKG_PATH_MAX + 8], *data = NULL, *sig = NULL, p[PKG_PATH_MAX];
     size_t n = 0, sn = 0;
     int rc;
@@ -150,7 +150,7 @@ done:
     return rc;
 }
 
-int bbf_pkg_catalog_load_cached(bbf_pkgmgr *pm, bbf_error *err) {
+int pkg_u_catalog_load_cached(bbf_pkgmgr *pm, bbf_error *err) {
     char p[PKG_PATH_MAX], *data = NULL, *sig = NULL, *base = NULL;
     size_t n = 0, sn = 0, bn = 0;
     int rc;
@@ -170,7 +170,7 @@ int bbf_pkg_catalog_load_cached(bbf_pkgmgr *pm, bbf_error *err) {
     return rc;
 }
 
-char *bbf_pkg_catalog_json(bbf_pkgmgr *pm, bbf_error *err) {
+char *pkg_u_catalog_json(bbf_pkgmgr *pm, bbf_error *err) {
     cJSON *o, *arr;
     const cJSON *e;
     char *s, *r;

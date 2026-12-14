@@ -1,0 +1,52 @@
+name: phase03-n13-script
+# PH03 (A-CORE): the owner-side N-13 diagnostic script under Windows PowerShell 5.1 (powershell.exe) and PowerShell 7
+# on a synthetic profile. Checks the report is valid JSON, read-only (profile bytes unchanged) and that matching_lines
+# holds plain strings (no PSPath/PSProvider metadata). No secrets, no network beyond checkout, no artifacts.
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [phase03/packages]
+    paths:
+      - "docs/development/phase03/agents/D-PACKAGES/n13_profile_diagnose.ps1"
+      - ".github/workflows/phase03-n13-script.yml"
+permissions:
+  contents: read
+concurrency:
+  group: phase03-n13-script-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  ps:
+    name: n13 script (${{ matrix.shell }})
+    runs-on: windows-2022
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        shell: [powershell, pwsh]
+    defaults:
+      run:
+        shell: ${{ matrix.shell }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+      - name: Synthetic profile and run
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Write-Host ("PSVersion {0} {1}" -f $PSVersionTable.PSVersion, $PSVersionTable.PSEdition)
+          $p = Join-Path $env:RUNNER_TEMP 'n13profile'
+          New-Item -ItemType Directory -Force (Join-Path $p 'packages'), (Join-Path $p 'logs') | Out-Null
+          [IO.File]::WriteAllBytes((Join-Path $p 'packages\packages.db'), [Text.Encoding]::ASCII.GetBytes('not a database: synthetic'))
+          Set-Content -LiteralPath (Join-Path $p 'logs\blueberry.log') -Encoding UTF8 -Value @(
+            'INFO [app] start', 'ERROR [pkg] packages.db is not a Blueberry package registry BBF_E_FORMAT', 'WARN registry quarantined')
+          $before = (Get-FileHash -Algorithm SHA256 (Join-Path $p 'packages\packages.db')).Hash
+          $out = Join-Path $env:RUNNER_TEMP 'report.json'
+          & docs/development/phase03/agents/D-PACKAGES/n13_profile_diagnose.ps1 -ProfileRoot $p -Out $out
+          $after = (Get-FileHash -Algorithm SHA256 (Join-Path $p 'packages\packages.db')).Hash
+          if ($before -ne $after) { throw 'profile modified' }
+          $raw = Get-Content -LiteralPath $out -Raw
+          if ($raw -match 'PSPath|PSProvider|PSParentPath|ReadCount') { throw 'matching_lines carries PowerShell metadata' }
+          $j = $raw | ConvertFrom-Json
+          if ($j.classification -ne 'corrupt') { throw "classification $($j.classification)" }
+          $ml = @($j.log_excerpts[0].matching_lines)
+          if ($ml.Count -ne 2) { throw "matching_lines count $($ml.Count)" }
+          foreach ($l in $ml) { if (-not ($l -is [string])) { throw "non-string line: $($l.GetType().FullName)" } }
+          Write-Host "n13_script=checked shell=${{ matrix.shell }} matching_lines=plain_strings"

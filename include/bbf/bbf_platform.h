@@ -35,14 +35,36 @@ BBF_API void bbf_sleep_ms(int ms);
 /* ------------------------------------------------------------------ dynamic loading (thread: main) */
 BBF_API void *bbf_dl_open(const char *path, bbf_error *err);  /* LoadLibraryExW with a restricted search path */
 BBF_API void *bbf_dl_sym(void *lib, const char *name);
+/* v1.4 additive (PH03 A03 R1): the file the loader actually mapped for lib (GetModuleFileNameW / dladdr of a symbol) */
+BBF_API int bbf_dl_path(void *lib, const char *symbol, char *out, size_t cap);
 BBF_API int bbf_dl_close(void *lib);
 BBF_API int bbf_dl_is_loaded(const char *basename);   /* 1 if a module with this file name is mapped */
+/* ---- native contract 1.5.0 (PH03-CR-002 I01) - constrained loading and mapping audit (RUNTIME_TRUST §3).
+ * BBF_DL_MODULE:  Windows LoadLibraryExW(LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32) - no application
+ *                 directory, no AddDllDirectory entries, no PATH/CWD; Linux dlopen(RTLD_NOW|RTLD_LOCAL).
+ * BBF_DL_RUNTIME: Windows LoadLibraryExW(LOAD_LIBRARY_SEARCH_SYSTEM32) - imports bind to images already mapped by base
+ *                 name (the closure is preloaded in order) or to System32; Linux dlopen(RTLD_NOW|RTLD_LOCAL), DT_NEEDED
+ *                 bound by soname to the preloaded objects. */
+#define BBF_DL_MODULE  1
+#define BBF_DL_RUNTIME 2
+BBF_API void *bbf_dl_open_ex(const char *path, int mode, bbf_error *err);
+/* every image mapped in the process: fn(user, utf8_path) for each (Windows EnumProcessModules; Linux dl_iterate_phdr,
+ * entries without a name skipped); returns the count or a negative status. Thread: any. */
+BBF_API int bbf_dl_enum(void (*fn)(void *user, const char *path), void *user);
+/* 1 when path is a platform system image a runtime may import without being in its closure (Windows: System32 or
+ * WinSxS of the running Windows; Linux: /lib, /lib64, /usr/lib, /usr/lib64 and the dynamic loader). Pure. */
+BBF_API int bbf_dl_is_system_path(const char *path);
+/* 1 when a system library with this base name exists (Windows: <System32>\name; Linux: /lib, /lib64, /usr/lib,
+ * /usr/lib64 and their x86_64-linux-gnu subfolders). Used for the "no shadowing" rule. */
+BBF_API int bbf_dl_system_has(const char *base_name);
 
 /* ------------------------------------------------------------------ filesystem (thread: any) */
 BBF_API int bbf_mkdirs(const char *path);
 BBF_API int bbf_rmtree(const char *path);
 BBF_API int bbf_exists(const char *path);
 BBF_API int bbf_rename(const char *src, const char *dst);              /* replaces an existing file */
+/* v1.4 additive (PH03 A03): never replaces; BBF_E_CONFLICT when dst exists */
+BBF_API int bbf_rename_noreplace(const char *src, const char *dst);
 BBF_API int bbf_remove(const char *path);
 BBF_API int bbf_read_file(const char *path, char **data, size_t *len); /* owned, NUL-terminated; bbf_free */
 /* writes a NEW uniquely named temporary file in the same directory, flushes + fsyncs it and renames it over path
@@ -73,6 +95,8 @@ typedef struct bbf_paths { char root[BBF_ROOT_COUNT][1024]; int portable; } bbf_
 /* base NULL: portable if "<exe>/portable.flag" exists (data in <exe>/BlueberryData), else per-user
  * (%LOCALAPPDATA%\Blueberry on Windows). Product display name never changes these paths (THEME_AND_BRANDING). */
 BBF_API int bbf_paths_init(bbf_paths *p, const char *base, bbf_error *err);
+/* v1.4 additive (PH03 CR-D1): the same resolution as bbf_paths_init, creating nothing (read-only diagnostics) */
+BBF_API int bbf_paths_resolve(bbf_paths *p, const char *base, bbf_error *err);
 BBF_API const char *bbf_root(const bbf_paths *p, bbf_root_kind k);
 BBF_API const char *bbf_exe_dir(void);
 

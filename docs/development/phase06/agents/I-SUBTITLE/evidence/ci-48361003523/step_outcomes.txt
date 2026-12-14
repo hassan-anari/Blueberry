@@ -1,0 +1,5 @@
+selftest=success
+bench=success
+pkg_import=success
+dll_closure=success
+clean_extraction=success

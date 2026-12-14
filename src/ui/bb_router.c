@@ -8,7 +8,36 @@
 #include <stdio.h>
 #include <string.h>
 
-static const char *const k_available[] = { "HOME-01", "SET-01", "SET-02", "SET-05", "OV-02", "OV-03", "OV-05" };
+/* Phase 03: AUTH-01 (account), AUTH-02 (recovery / session) and AUTH-03 (workspace chooser) are real pages that state
+ * honestly which services this build has (bb_shell_workspace.c), like Packages and Updates */
+static const char *const k_available[] = { "HOME-01", "SET-01", "SET-02", "SET-05", "OV-02", "OV-03", "OV-05",
+                                           "AUTH-01", "AUTH-02", "AUTH-03",
+                                           /* PH03-W01: Content Board and Content Detail on the canonical content model
+                                            * (bb_shell_content.c); unavailable services are stated on the page */
+                                           "PLAN-01", "PLAN-04",
+                                           /* PH03-W03-A: Calendar on the canonical calendar_entry model (bb_shell_calendar.c) */
+                                           "PLAN-02",
+                                           /* PH03-W05-I01: Brand profile & strategy and the manual onboarding on the
+                                            * admitted brand / brand_profile entities (bb_shell_brand.c) */
+                                           "BRAND-01", "AUTH-04",
+                                           /* PH04-DISC-I01: local Discovery research workspace (bb_shell_discovery.c); live sources
+                                            * are stated unavailable on the page (gate G01) */
+                                           "DISC-01", "DISC-02", "DISC-03",
+                                           "AGENT-01", /* Phase 04 (L-AGENT-UI): states its own availability (OV-07) */
+                                           /* PH08-ANL-I01: local Analytics workspace on manual, user-verified performance
+                                            * records (bb_shell_analytics.c); live Insights / AI review stated as gated */
+                                           "ANL-01", "ANL-02", "ANL-03",
+                                           /* PH07-PUB-I01: local Publishing workspace (local drafts) and Post Composer on
+                                            * the canonical content model (bb_shell_publish.c); live provider actions are
+                                            * stated as gated on the pages */
+                                           "SOC-02", "SOC-03",
+                                           /* PH03-W06-I01: Plan Builder on the canonical plan + content_item model (bb_shell_plan.c) */
+                                           "PLAN-03" };
+
+int bb_router_route_needs_param(int index) {
+    const char *p = bb_router_pattern(index);
+    return p && strchr(p, ':') != NULL;
+}
 
 const char *bb_router_id(int i) {
     if (i >= 0 && i < BB_SCREEN_COUNT) return bb_gen_screens[i].id;
@@ -39,6 +68,20 @@ void bb_router_init(bb_router *r, int locale) {
     for (i = 0; i < BB_ROUTE_TOTAL; i++) r->state[i] = BBF_ROUTE_NOT_IMPLEMENTED;
     for (k = 0; k < sizeof k_available / sizeof k_available[0]; k++) r->state[bb_router_find_id(k_available[k])] = BBF_ROUTE_AVAILABLE;
     r->state[BB_ROUTE_LIB_INDEX] = BBF_ROUTE_AVAILABLE;
+#ifdef BB_ENG_MEDIA_WORKFLOW
+    /* PH06-MA-I01 engineering configuration only: MEDIA-01 library, MEDIA-02 asset detail (same page) */
+    r->state[bb_router_find_id("MEDIA-01")] = BBF_ROUTE_AVAILABLE;
+    r->state[bb_router_find_id("MEDIA-02")] = BBF_ROUTE_AVAILABLE;
+#endif
+#ifdef BB_ENG_SUBTITLE_STUDIO
+    /* PH06-SS-I01 engineering configuration only: SUB-01 projects, SUB-02 studio, SUB-04 export */
+    r->state[bb_router_find_id("SUB-01")] = BBF_ROUTE_AVAILABLE;
+    r->state[bb_router_find_id("SUB-02")] = BBF_ROUTE_AVAILABLE;
+    r->state[bb_router_find_id("SUB-04")] = BBF_ROUTE_AVAILABLE;
+#endif
+#ifdef BB_ENG_DIRECTOR_STUDIO
+    r->state[bb_router_find_id("DIR-03")] = BBF_ROUTE_AVAILABLE;   /* PH05-DS-I01 engineering configuration only */
+#endif
     /* start at Overview: local-first, no sign-in gate (no live auth provider in Phase 02) */
     bb_router_match("home", &r->hist[0]);
     r->count = 1;
@@ -59,6 +102,16 @@ static int split(char *buf, char **seg, int cap) {
     return p ? -1 : n;
 }
 
+int bb_router_uuid_ok(const char *s) {
+    int i;
+    if (!s || strlen(s) != 36) return 0;
+    for (i = 0; i < 36; i++) {
+        if (i == 8 || i == 13 || i == 18 || i == 23) { if (s[i] != '-') return 0; }
+        else if (!((s[i] >= '0' && s[i] <= '9') || (s[i] >= 'a' && s[i] <= 'f'))) return 0;
+    }
+    return 1;
+}
+
 static int valid_param(const char *v) {
     size_t n = strlen(v);
     if (!n || n >= 64) return 0;
@@ -68,12 +121,19 @@ static int valid_param(const char *v) {
 }
 
 int bb_router_match(const char *path, bb_location *out) {
-    char pb[160], qb[96];
-    char *ps[12], *qs[12];
+    char pb[160], qb[96], cnt[37] = "";
+    char *ps[12], *qs[12], *q;
     int i, np, best = -1, best_lit = -1;
     bb_location best_loc;
     if (!path || strlen(path) >= sizeof pb) return BBF_E_NOT_FOUND;
     bbf_strlcpy(pb, path, sizeof pb);
+    /* BB-PRODUCT-I01: the only query this router knows is the originating content item, ?cnt=<canonical uuid>; any
+     * other or malformed query matches nothing (never silently dropped) */
+    if ((q = strchr(pb, '?')) != NULL) {
+        *q++ = 0;
+        if (strncmp(q, "cnt=", 4) != 0 || !bb_router_uuid_ok(q + 4)) return BBF_E_NOT_FOUND;
+        bbf_strlcpy(cnt, q + 4, sizeof cnt);
+    }
     np = split(pb, ps, 12);
     if (np <= 0) return BBF_E_NOT_FOUND;
     for (i = 0; i < BB_ROUTE_TOTAL; i++) {
@@ -107,6 +167,7 @@ int bb_router_match(const char *path, bb_location *out) {
         if (!ok || lit <= best_lit) continue;   /* most literal segments wins: automation/responses over automation/:rule */
         loc.index = i;
         bbf_strlcpy(loc.path, path, sizeof loc.path);
+        bbf_strlcpy(loc.cnt, cnt, sizeof loc.cnt);
         best = i;
         best_lit = lit;
         best_loc = loc;
@@ -160,11 +221,55 @@ int bb_router_navigate_id(bb_router *r, const char *id, const char *const *param
     return bb_router_navigate_path(r, path, err);
 }
 
+int bb_router_navigate_ctx(bb_router *r, const char *id, const char *const *params, int nparams, const char *cnt, bbf_error *err) {
+    char path[160];
+    char qb[96];
+    char *qs[12];
+    int idx, nq, k, used = 0;
+    size_t n = 0;
+    if (!cnt || !cnt[0]) return bb_router_navigate_id(r, id, params, nparams, err);
+    if (!r || !id) return bbf_err(err, BBF_E_ARG, "ui", "NULL router/id");
+    if (!bb_router_uuid_ok(cnt)) return bbf_err(err, BBF_E_ARG, "ui", "originating content id is not a canonical UUID");
+    idx = bb_router_find_id(id);
+    if (idx < 0 || idx >= BB_SCREEN_COUNT) return bbf_err(err, BBF_E_NOT_FOUND, "ui", "no screen route '%s'", id);
+    bbf_strlcpy(qb, bb_router_pattern(idx), sizeof qb);
+    nq = split(qb, qs, 12);
+    path[0] = 0;
+    for (k = 0; k < nq; k++) {
+        const char *s = qs[k];
+        if (s[0] == ':' && used < nparams && params && params[used]) s = params[used++];
+        else if (s[0] == ':') used++;
+        n += (size_t)snprintf(path + n, sizeof path - n, "%s%s", k ? "/" : "", s);
+        if (n >= sizeof path) return bbf_err(err, BBF_E_ARG, "ui", "route too long");
+    }
+    n += (size_t)snprintf(path + n, sizeof path - n, "?cnt=%s", cnt);
+    if (n >= sizeof path) return bbf_err(err, BBF_E_ARG, "ui", "route too long");
+    return bb_router_navigate_path(r, path, err);
+}
+
 int bb_router_back(bb_router *r) {
     if (!r || r->pos == 0) return 0;
     r->pos--;
     r->open_overlays = 0;
     return 1;
+}
+
+/* Phase 03 workspace / brand switch: history entries that carry entity parameters belong to the previous workspace or
+ * brand, so Back/Forward can never reach them (no cross-brand leakage through history). Entries without parameters
+ * (module roots, settings) stay. The current entry is kept or replaced by keep (already matched by the caller). */
+int bb_router_drop_scoped(bb_router *r, const bb_location *keep) {
+    int i, n = 0, pos = 0, removed = 0;
+    if (!r || !keep) return 0;
+    for (i = 0; i < r->count; i++) {
+        if (i == r->pos) { r->hist[n] = *keep; pos = n++; continue; }
+        if (r->hist[i].nparams > 0 || r->hist[i].cnt[0]) { removed++; continue; }   /* I01: a cnt context is scoped too */
+        if (n != i) r->hist[n] = r->hist[i];
+        n++;
+    }
+    r->count = n;
+    r->pos = pos;
+    r->open_overlays = 0;
+    return removed;
 }
 
 int bb_router_forward(bb_router *r) {
@@ -228,6 +333,13 @@ size_t bb_router_save(const bb_router *r, char *buf, size_t cap) {
     return n < 0 ? 0 : (size_t)n;
 }
 
+/* BB-PRODUCT-I01: Director Studio entered from an exact content item before a scene is chosen is
+ * director/<content uuid>/scene/:scene. The content key is present and exact; only the scene is open, and the page
+ * lists that item's scenes. That one partial location is restorable; every other unresolved parameter is not. */
+static int restorable_partial(const bb_location *l) {
+    return !strcmp(bb_router_id(l->index), "DIR-03") && l->nparams == 2 && bb_router_uuid_ok(l->val[0]) && !l->val[1][0];
+}
+
 int bb_router_restore(bb_router *r, const char *saved, bbf_error *err) {
     const char *p;
     int loc;
@@ -240,7 +352,8 @@ int bb_router_restore(bb_router *r, const char *saved, bbf_error *err) {
     else goto bad;
     p += 3;
     if (*p == '/') p++;   /* written with a leading '/' since the final UI pass; earlier values had none */
-    if (bb_router_match(p, &l) != BBF_OK || l.missing_context || l.index == BB_ROUTE_LIB_INDEX) goto bad;
+    if (bb_router_match(p, &l) != BBF_OK || l.index == BB_ROUTE_LIB_INDEX) goto bad;
+    if (l.missing_context && !restorable_partial(&l)) goto bad;
     bb_router_init(r, loc);
     if (r->state[l.index] != BBF_ROUTE_AVAILABLE) goto bad;   /* only an AVAILABLE screen is restored (REQ-5 review) */
     push(r, &l);

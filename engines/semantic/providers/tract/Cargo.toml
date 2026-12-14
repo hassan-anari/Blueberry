@@ -1,0 +1,23 @@
+[package]
+name = "bb_sem_shenavasanj"
+version = "0.2.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Blueberry PH06-J01 optional semantic provider plugin: ShenavaSanj-v1.0 ONNX on sonos/tract (provisional runtime, F07). Adapted from PR #8 engines/shenavasanj_tract @62cd866."
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+tract-onnx = "=0.23.11"
+tract-linalg = { version = "=0.23.11", features = ["multithread-mm"] }
+
+[profile.release]
+opt-level = 3
+lto = "off"
+codegen-units = 1
+panic = "abort"
+
+[profile.release.package."*"]
+codegen-units = 16

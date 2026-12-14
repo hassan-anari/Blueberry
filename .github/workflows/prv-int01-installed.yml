@@ -1,0 +1,322 @@
+name: prv-int01-installed
+# PRV-INT01 (Issue #136, PM allocation 7682453887): the final corrective integration's combined installed-product gate and
+# its engineering installer. Windows x64, the locked MSYS2 UCRT64 toolchain and dependency lock of phase03-build.
+#   linux-integrated     integrated engineering configuration (Media + Subtitle Studio, TEST trust), every CTest
+#                        integration-affected suite (ui, prep incl. the fixture interpreter fix, provision, media_workflow)
+#   windows-installed    the integrated unified configuration (Director + Media + Subtitle, TEST trust) at REL_N:
+#                        CTest of the integrated tree (ui/prep/provision/packages), the deliverable installer (core only,
+#                        lightweight), identity + SHA-256, then on clean per-user profiles: the accepted unified matrix
+#                        (U1-U10: clean install, 9 packages, integrity, launch + 4 modules, in-app update, repair, rollback,
+#                        workspaces, uninstall, optional Semantic) and the PRV-INT01 boundaries (tools/release/
+#                        prv_int01_scenarios.py: upgrade from the ISSUED INT06 0.2.0 build with user data + packages,
+#                        repair, rollback to INT06 and update again, R03 pinned native import of the nine identities,
+#                        dependency / tamper refusal, retry, idempotent rerun, anonymous public route + held refusal)
+#   restricted-boundary  every artifact of this run scanned for restricted Draft Release bytes / weights; workflow check
+# Unsigned engineering artifacts only: NO signing, NO publication, NO secrets in the client. Owner package bytes exist only
+# in RUNNER_TEMP of the job that acquired them (GET-only, token in that step only) and are deleted there. No weights.
+on:
+  push:
+    branches: [integration/prv-int01-final]
+    paths-ignore:
+      - "docs/**"
+      - "**.md"
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "exact branch or full SHA"
+        required: false
+        default: ""
+
+concurrency:
+  group: prv-int01-installed-${{ inputs.ref || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  PYTHONIOENCODING: utf-8
+  REL_N: "0.3.0"
+  REL_N1: "0.3.1"
+  INT06_ARTIFACT_ID: "16651401583"
+  INT06_ARTIFACT_SHA256: "e272bdc63d02a8f1b63b274e4a0adc1c6976304c783a24418cc7948b53d6ff28"
+  INT06_SETUP_SHA256: "dfb87f56a54eb2129b4d48d691e4375f997eb528bff422b3864804a3ec21ada2"
+
+jobs:
+  linux-integrated:
+    name: Linux - integrated engineering configuration, integration-affected suites
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Toolchain
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ninja-build > /dev/null
+          mkdir -p evidence
+          { echo "source_sha=$(git rev-parse HEAD)"; gcc --version | head -1; cmake --version | head -1; python3 --version; } | tee evidence/toolchain.txt
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: deps-cache
+          key: bb-deps-linux-${{ hashFiles('cmake/BBDepsLock.cmake') }}
+      - name: Pins and catalogue consistency (provisioning set, recipes, EN/FA catalogue parity)
+        run: |
+          set -o pipefail
+          python3 tools/release/check_provisioning_set.py 2>&1 | tee evidence/provisioning-set.txt
+          python3 tools/prep/gen_prep_recipes.py --check 2>&1 | tee evidence/prep-recipes.txt
+          python3 - <<'EOF' 2>&1 | tee evidence/i18n-parity.txt
+          import json
+          en = json.load(open("assets/i18n/en.json", encoding="utf-8")); fa = json.load(open("assets/i18n/fa.json", encoding="utf-8"))
+          a, b = set(en) - set(fa), set(fa) - set(en)
+          print(f"en={len(en)} fa={len(fa)} only_en={sorted(a)[:20]} only_fa={sorted(b)[:20]}")
+          assert not a and not b, "EN/FA catalogues differ"
+          EOF
+          # PRV-017: permanent deletion stays disabled (header default 0, no build or workflow defines it)
+          grep -q "^#define BB_CONTENT_DELETE_ADMITTED 0" src/ui/bb_content_policy.h
+          ! grep -rln "BB_CONTENT_DELETE_ADMITTED" CMakeLists.txt cmake src/*/CMakeLists.txt .github/workflows/*.yml | grep -v prv-int01-installed.yml || { echo "::error::permanent deletion admitted somewhere"; exit 1; }
+      - name: Configure + build (integrated engineering configuration; Studio Linux convention BB_WERROR=OFF as phase06-subtitle-studio, -Werror in phase03-build / phase06-ma-i01)
+        run: |
+          set -o pipefail
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBB_WERROR=OFF -DBB_FETCH_DEPS=ON -DBB_ASSERTS=ON \
+            -DBB_ENG_MEDIA_WORKFLOW=ON -DBB_ENG_SUBTITLE_STUDIO=ON -DBB_DEPS_DIR="$PWD/deps-cache" -DBB_SOURCE_SHA=$(git rev-parse HEAD) \
+            2>&1 | tee evidence/configure.log
+          cmake --build build -j4 2>&1 | tee evidence/build.log
+      - name: CTest (integration-affected suites; the production-trust suites run in phase03-build's common configurations)
+        run: |
+          set +e
+          ctest --test-dir build --output-on-failure -L "ui|prep|provision|media_workflow" -LE heavy -j2 --output-junit "$PWD/evidence/ctest-junit.xml" 2>&1 | tee evidence/ctest.log
+          rc=${PIPESTATUS[0]}
+          grep -E "tests passed|\*\*\*Failed|\*\*\*Exception|\*\*\*Timeout|Not Run" evidence/ctest.log | tee evidence/ctest-summary.txt
+          exit $rc
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: prv-int01-linux-evidence-${{ github.run_attempt }}
+          path: evidence/
+          if-no-files-found: warn
+          retention-days: 30
+
+  windows-installed:
+    name: Windows x64 - integrated suites, engineering installer, combined installed-product boundaries
+    runs-on: windows-2025
+    timeout-minutes: 180
+    permissions:
+      contents: write   # Draft Release assets are served only to push access; used by ONE GET-only acquisition step
+      actions: read     # the issued INT06 installer artifact (GET-only, same step)
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - name: Git line endings
+        shell: pwsh
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Trusted release tooling (the workflow's own commit, never the code under test)
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          ref: ${{ github.sha }}
+          path: _trusted
+          fetch-depth: 1
+          persist-credentials: false
+          sparse-checkout: |
+            packaging/distribution
+            tools/release/acquire_installer_packages.py
+            tools/release/eng_preflight.py
+            tools/release/requirements-engineering.txt
+            .github/workflows/product-i01-integrated.yml
+            tools/release/acquire_semantic_optional.py
+            src/ui/bb_semantic_opt.c
+            engines/semantic/packaging
+            engines/semantic/tests/fixtures/fake_model
+          sparse-checkout-cone-mode: false
+      - name: Source SHA
+        shell: pwsh
+        run: |
+          $sha = (git rev-parse HEAD).Trim()
+          if ($sha.Length -ne 40) { throw "bad SHA $sha" }
+          "BB_SHA=$sha" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c   # v2.34.0
+        with:
+          msystem: UCRT64
+          release: true
+          update: false
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: msys2-pkg-cache
+          key: msys2-ucrt64-${{ hashFiles('tools/ci/msys2-ucrt64.lock') }}
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: deps-cache
+          key: bb-deps-${{ hashFiles('cmake/BBDepsLock.cmake') }}
+      - name: Locked toolchain
+        run: |
+          mkdir -p evidence evidence-u
+          bash tools/ci/msys2_install_locked.sh tools/ci/msys2-ucrt64.lock msys2-pkg-cache 2>&1 | tail -3
+          { echo "source_sha=$BB_SHA"; gcc --version | head -1; cmake --version | head -1; python --version; } | tee evidence/toolchain.txt
+      - name: Integrated tree with tests - build + CTest (ui, prep, provision, packages, media_workflow)
+        run: |
+          I="-DBB_ENG_DIRECTOR_STUDIO=ON -DBB_ENG_MEDIA_WORKFLOW=ON -DBB_ENG_SUBTITLE_STUDIO=ON"
+          cmake -S . -B build-ut -G Ninja -DCMAKE_BUILD_TYPE=Release -DBB_WERROR=OFF -DBB_FETCH_DEPS=ON -DBB_ASSERTS=OFF -DBB_BUILD_TESTS=ON $I \
+            -DBB_DEPS_DIR="$PWD/deps-cache" -DBB_SOURCE_SHA=$BB_SHA -DCMAKE_EXE_LINKER_FLAGS="-static" 2>&1 | tee evidence/configure-ut.log
+          grep -E "prep fixture interpreter" evidence/configure-ut.log | tee evidence/prep-fixture-interpreter.txt
+          cmake --build build-ut -j4 2>&1 | tee evidence/build-ut.log | grep -E "error|warning: " | head -40 || true
+          test -f build-ut/tests/release/test_rel_unified_pkg.exe || { echo "::error::build failed"; tail -60 evidence/build-ut.log; exit 1; }
+          set +e
+          ctest --test-dir build-ut --output-on-failure -L "ui|prep|provision|media_workflow" -LE heavy --output-junit "$PWD/evidence/ctest-integrated-junit.xml" 2>&1 | tee evidence/ctest-integrated.log
+          rc=${PIPESTATUS[0]}
+          grep -E "tests passed|\*\*\*Failed|\*\*\*Exception|\*\*\*Timeout|Not Run" evidence/ctest-integrated.log | tee evidence/ctest-integrated-summary.txt
+          exit $rc
+      - name: Build + bundle the PRV-INT01 engineering installer (N) and the controlled N+1 fixture
+        run: |
+          U="-G Ninja -DCMAKE_BUILD_TYPE=Release -DBB_FETCH_DEPS=ON -DBB_ASSERTS=OFF -DBB_FAULT_INJECTION=OFF -DBB_BUILD_TESTS=OFF -DBB_DEPS_DIR=$PWD/deps-cache -DBB_SOURCE_SHA=$BB_SHA -DCMAKE_EXE_LINKER_FLAGS=-static"
+          I="-DBB_WERROR=OFF -DBB_ENG_DIRECTOR_STUDIO=ON -DBB_ENG_MEDIA_WORKFLOW=ON -DBB_ENG_SUBTITLE_STUDIO=ON"
+          cmake -S . -B build-u $U $I -DBB_RELEASE_VERSION=$REL_N > evidence-u/configure-u.log 2>&1 || { tail -40 evidence-u/configure-u.log; exit 1; }
+          cmake --build build-u -j4 --target blueberry blueberry-launcher blueberry-setup > evidence-u/build-u.log 2>&1 || { grep -E "error" evidence-u/build-u.log | head -40; exit 1; }
+          cp build-u/stage/Blueberry/BUILD_CONFIG.txt evidence-u/BUILD_CONFIG-n.txt
+          ./build-u/stage/Blueberry/blueberry.exe --build-info | tr -d '\r' > evidence-u/build-info-u-n.json
+          ./build-u/stage/Blueberry/blueberry.exe --version | tr -d '\r' | tee evidence-u/version-n.txt
+          cmake -S . -B build-c $U -DBB_WERROR=ON -DBB_RELEASE_VERSION=$REL_N > evidence-u/configure-c.log 2>&1
+          cmake --build build-c -j4 --target blueberry blueberry-launcher blueberry-setup > evidence-u/build-c.log 2>&1 || { grep -E "error" evidence-u/build-c.log | head -40; exit 1; }
+          ./build-c/stage/Blueberry/blueberry.exe --build-info | tr -d '\r' > evidence-u/build-info-c-n.json
+          mkdir -p distu distc distu1
+          python tools/release/bbrel.py bundle --stage build-u/stage/Blueberry --setup build-u/setup/blueberry-setup.exe --version $REL_N --build-info evidence-u/build-info-u-n.json --source-sha $BB_SHA --out distu > evidence-u/bundle-u-n.json
+          python tools/release/bbrel.py bundle --stage build-c/stage/Blueberry --setup build-c/setup/blueberry-setup.exe --version $REL_N --build-info evidence-u/build-info-c-n.json --source-sha $BB_SHA --out distc > evidence-u/bundle-c-n.json
+          python tools/release/bbrel.py check-core distu/Blueberry-$REL_N-windows-x64 --report evidence-u/core-only-gate.json
+          python tools/release/bbrel.py sha256 distu/Blueberry-$REL_N-windows-x64-eng-testtrust-setup.zip | tee evidence-u/SHA256SUMS-installer.txt
+          python tools/release/bbrel.py sha256 distu/Blueberry-$REL_N-windows-x64 > evidence-u/bundle-files.txt
+          cmake -S . -B build-u -DBB_RELEASE_VERSION=$REL_N1 > evidence-u/configure-u-n1.log 2>&1
+          cmake --build build-u -j4 --target blueberry blueberry-launcher blueberry-setup > evidence-u/build-u-n1.log 2>&1
+          ./build-u/stage/Blueberry/blueberry.exe --build-info | tr -d '\r' > evidence-u/build-info-u-n1.json
+          python tools/release/bbrel.py bundle --stage build-u/stage/Blueberry --setup build-u/setup/blueberry-setup.exe --version $REL_N1 --build-info evidence-u/build-info-u-n1.json --source-sha $BB_SHA --out distu1 > evidence-u/bundle-u-n1.json
+          python tools/release/bbrel.py fixture --bundle distu/Blueberry-$REL_N-windows-x64 --payload-zip distu/Blueberry-core-windows-x64-$REL_N.zip \
+            --bundle distu1/Blueberry-$REL_N1-windows-x64 --payload-zip distu1/Blueberry-core-windows-x64-$REL_N1.zip --out release-fixture-u > evidence-u/release-fixture-u.json
+          python - <<'EOF'
+          import hashlib, json, os, zipfile
+          n = os.environ["REL_N"]; z = f"distu/Blueberry-{n}-windows-x64-eng-testtrust-setup.zip"
+          h = lambda p: hashlib.sha256(open(p, "rb").read()).hexdigest()
+          m = json.load(open(f"distu/Blueberry-{n}-windows-x64/release-manifest.json"))
+          bi = json.load(open("evidence-u/build-info-u-n.json"))
+          names = zipfile.ZipFile(z).namelist()
+          r = {"installer_zip": os.path.basename(z), "installer_zip_sha256": h(z), "installer_zip_bytes": os.path.getsize(z),
+               "payload_blueberry_exe_sha256": h(f"distu/Blueberry-{n}-windows-x64/payload/blueberry.exe"),
+               "payload_launcher_sha256": h(f"distu/Blueberry-{n}-windows-x64/payload/blueberry-launcher.exe"),
+               "setup_exe_sha256": h(f"distu/Blueberry-{n}-windows-x64/blueberry-setup.exe"),
+               "release_version": bi.get("release_version"), "build_id": bi.get("build_id"), "source_sha": bi.get("source_sha"),
+               "trust": m["trust"], "channel": m["channel"], "production": m["production"], "release": m["release"], "label": m["label"],
+               "members": names}
+          json.dump(r, open("evidence-u/installer-identity.json", "w"), indent=2); print(json.dumps({k: v for k, v in r.items() if k != "members"}, indent=2))
+          assert r["release_version"] == n and n != "0.2.0", "a new, distinct engineering version (INT06 0.2.0 is never overwritten)"
+          assert r["source_sha"] == os.environ["BB_SHA"]
+          assert r["trust"] == "engineering-test-trust" and r["channel"] == "engineering" and r["production"] is False and r["release"] is False
+          assert not any(x.endswith(".manifest.json.sig") or "/engineering/" in x for x in names), "core-only installer"
+          assert r["installer_zip_bytes"] < 8 * 1024 * 1024, "the base installer must stay lightweight"
+          EOF
+      - name: "Owner acquisition + issued INT06 installer (GET-only; token in this step only)"
+        if: github.repository == 'hassan-anari/Blueberry'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          python -m pip install --quiet --require-hashes -r _trusted/tools/release/requirements-engineering.txt   # PRV-003: the pinned set eng_preflight checks
+          python _trusted/tools/release/acquire_installer_packages.py --dest (Join-Path $env:RUNNER_TEMP "bb-eng-acquired") 2>&1 | Tee-Object evidence-u/acquisition.txt
+          if ($LASTEXITCODE -ne 0) { throw "acquisition failed" }
+          $sem = Join-Path $env:RUNNER_TEMP "bb-sem-acquired"
+          python _trusted/tools/release/acquire_semantic_optional.py --dest $sem 2>&1 | Tee-Object evidence-u/acquisition-semantic.txt
+          if ($LASTEXITCODE -ne 0) { throw "semantic acquisition failed" }
+          python _trusted/engines/semantic/packaging/make_packages.py fixture --out (Join-Path $env:RUNNER_TEMP "bb-sem-fixture") | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw "fixture model failed" }
+          Copy-Item (Join-Path $env:RUNNER_TEMP "bb-sem-fixture\packages\bb.semantic.test-fixture\*") $sem
+          $eng = python -c "import json;print(json.load(open('_trusted/packaging/distribution/releases.v1.json'))['releases']['bb.subtitle@1.2.0-eng.1']['assets']['bb.subtitle-1.2.0-eng.1.manifest.json']['sha256'])"
+          "SEM_ENGINE=$eng" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          # the ISSUED INT06 engineering installer (artifact 16651401583, run 49054636995): exact digests, never rebuilt
+          $i6 = Join-Path $env:RUNNER_TEMP "int06"; New-Item -ItemType Directory -Force $i6 | Out-Null
+          $zip = Join-Path $i6 "artifact.zip"
+          Invoke-WebRequest -Uri "https://api.github.com/repos/${{ github.repository }}/actions/artifacts/$env:INT06_ARTIFACT_ID/zip" `
+            -Headers @{ Authorization = "Bearer $env:GH_TOKEN"; Accept = "application/vnd.github+json" } -OutFile $zip
+          $h = (Get-FileHash -Algorithm SHA256 $zip).Hash.ToLower()
+          "int06_artifact_sha256=$h" | Tee-Object -Append evidence-u/int06-identity.txt
+          if ($h -ne $env:INT06_ARTIFACT_SHA256) { throw "INT06 artifact digest mismatch" }
+          Expand-Archive $zip -DestinationPath $i6 -Force
+          $setup = Join-Path $i6 "Blueberry-0.2.0-windows-x64-eng-testtrust-setup.zip"
+          $h2 = (Get-FileHash -Algorithm SHA256 $setup).Hash.ToLower()
+          "int06_setup_zip_sha256=$h2" | Tee-Object -Append evidence-u/int06-identity.txt
+          if ($h2 -ne $env:INT06_SETUP_SHA256) { throw "INT06 setup digest mismatch" }
+          Expand-Archive $setup -DestinationPath $i6 -Force
+      - name: Accepted unified installation matrix on the new build (U1-U10)
+        shell: pwsh
+        run: |
+          Remove-Item Env:GH_TOKEN -ErrorAction SilentlyContinue; Remove-Item Env:GITHUB_TOKEN -ErrorAction SilentlyContinue
+          python tools/release/unified_scenarios.py --bundle-n "distu/Blueberry-$env:REL_N-windows-x64" --bundle-n1 "distu1/Blueberry-$env:REL_N1-windows-x64" `
+            --eng (Join-Path $env:RUNNER_TEMP "bb-eng-acquired\engineering") --pkg-test build-ut/tests/release/test_rel_unified_pkg.exe `
+            --inapp-test build-ut/tests/release/test_rel_inapp_update.exe --fixture release-fixture-u --core-bundle "distc/Blueberry-$env:REL_N-windows-x64" `
+            --work "$env:RUNNER_TEMP\prv-int01-unified" --report evidence-u/unified-scenarios.json --gui `
+            --sem (Join-Path $env:RUNNER_TEMP "bb-sem-acquired") --sem-engine $env:SEM_ENGINE 2>&1 | Tee-Object -FilePath evidence-u/unified-scenarios.log
+          exit $LASTEXITCODE
+      - name: PRV-INT01 boundaries - upgrade from the issued INT06, repair, rollback, R03 pinned import, refusals, public route
+        if: always()
+        shell: pwsh
+        run: |
+          Remove-Item Env:GH_TOKEN -ErrorAction SilentlyContinue; Remove-Item Env:GITHUB_TOKEN -ErrorAction SilentlyContinue
+          python tools/release/prv_int01_scenarios.py --bundle-n "distu/Blueberry-$env:REL_N-windows-x64" `
+            --int06-bundle (Join-Path $env:RUNNER_TEMP "int06\Blueberry-0.2.0-windows-x64") `
+            --eng (Join-Path $env:RUNNER_TEMP "bb-eng-acquired\engineering") --pkg-test build-ut/tests/release/test_rel_unified_pkg.exe `
+            --source-sha $env:BB_SHA --work "$env:RUNNER_TEMP\prv-int01" --report evidence-u/prv-int01-scenarios.json --gui 2>&1 | Tee-Object -FilePath evidence-u/prv-int01-scenarios.log
+          $rc = $LASTEXITCODE
+          Get-ChildItem -Recurse -Filter commands.log "$env:RUNNER_TEMP\prv-int01", "$env:RUNNER_TEMP\prv-int01-unified" -ErrorAction SilentlyContinue | ForEach-Object {
+            Copy-Item $_.FullName (Join-Path evidence-u ("scenario-" + $_.Directory.Name + ".log")) }
+          Copy-Item "$env:RUNNER_TEMP\prv-int01\int06-upgrade-status.json" evidence-u -ErrorAction SilentlyContinue
+          exit $rc
+      - name: Delete every owner package byte from this job (never kept beyond the scenarios)
+        if: always()
+        shell: pwsh
+        run: |
+          Remove-Item -Recurse -Force (Join-Path $env:RUNNER_TEMP "bb-eng-acquired"), (Join-Path $env:RUNNER_TEMP "bb-sem-acquired"), (Join-Path $env:RUNNER_TEMP "bb-sem-fixture"), `
+            (Join-Path $env:RUNNER_TEMP "prv-int01"), (Join-Path $env:RUNNER_TEMP "prv-int01-unified") -ErrorAction SilentlyContinue
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: prv-int01-windows-evidence-${{ github.run_attempt }}
+          path: |
+            evidence/
+            evidence-u/
+          if-no-files-found: warn
+          retention-days: 30
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: success()
+        with:
+          name: blueberry-prv-int01-ENGINEERING-TEST-TRUST-win64-${{ env.BB_SHA }}
+          path: distu/Blueberry-${{ env.REL_N }}-windows-x64-eng-testtrust-setup.zip
+          if-no-files-found: error
+          retention-days: 30
+
+  restricted-boundary:
+    name: Restricted boundary - no Draft Release package bytes or weights in this run's artifacts
+    needs: [linux-integrated, windows-installed]
+    if: always()
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
+        with:
+          path: run-artifacts
+      - name: Scan this run's artifacts and the workflow trust boundary
+        run: |
+          set -eo pipefail
+          pip install --quiet pyyaml
+          ls run-artifacts
+          python3 packaging/distribution/check_restricted_boundary.py artifacts run-artifacts
+          python3 packaging/distribution/check_restricted_boundary.py workflows .

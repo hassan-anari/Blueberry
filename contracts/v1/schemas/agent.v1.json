@@ -3,7 +3,7 @@
  "title": "Blueberry agent and conversation contract",
  "x-contract": {
   "name": "blueberry.agent",
-  "version": "1.0.0"
+  "version": "1.1.0"
  },
  "description": "Provider-independent conversations, branches, runs, typed blocks, proposals, memory, artifacts, quota and provider-error envelopes. Feature logic is Phase 04. SPEC.md §6.",
  "$defs": {
@@ -17,7 +17,8 @@
     "tool_status",
     "artifact_ref",
     "proposal_ref",
-    "error"
+    "error",
+    "local_action"
    ]
   },
   "BlockState": {
@@ -426,6 +427,38 @@
        }
       }
      }
+    },
+    {
+     "if": {
+      "properties": {
+       "kind": {
+        "const": "local_action"
+       }
+      },
+      "required": [
+       "kind"
+      ]
+     },
+     "then": {
+      "properties": {
+       "payload": {
+        "type": "object",
+        "properties": {
+         "request": {
+          "$ref": "#/$defs/LocalActionRequest"
+         },
+         "display_name": {
+          "$ref": "common.v1.json#/$defs/LocalizedText"
+         }
+        },
+        "additionalProperties": false,
+        "required": [
+         "request",
+         "display_name"
+        ]
+       }
+      }
+     }
     }
    ]
   },
@@ -712,6 +745,39 @@
           "next_week",
           "next_30_days"
          ]
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "surface": {
+       "x-since": "1.1.0",
+       "oneOf": [
+        {
+         "$ref": "#/$defs/SurfaceContext"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "capabilities": {
+       "x-since": "1.1.0",
+       "oneOf": [
+        {
+         "$ref": "#/$defs/CapabilitySnapshot"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "device": {
+       "x-since": "1.1.0",
+       "oneOf": [
+        {
+         "$ref": "#/$defs/DeviceBinding"
         },
         {
          "type": "null"
@@ -1662,6 +1728,16 @@
     },
     "paid_fallback": {
      "const": false
+    },
+    "local_ops": {
+     "x-since": "1.1.0",
+     "type": "array",
+     "items": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{0,31}(\\.[a-z][a-z0-9_]{0,31}){1,2}$"
+     },
+     "maxItems": 64,
+     "description": "Operations the server may request on a desktop (still filtered per run by the sent CapabilitySnapshot). Absent: no local actions."
     }
    },
    "additionalProperties": false,
@@ -1673,6 +1749,376 @@
     "attachment_mimes",
     "quotas",
     "paid_fallback"
+   ]
+  },
+  "RouteId": {
+   "x-since": "1.1.0",
+   "type": "string",
+   "pattern": "^(?:[A-Z]{2,6}-[0-9]{2}|OV-[0-9]{2})$",
+   "description": "Desktop route id from NAVIGATION_ROUTING.json (screen or overlay). Advisory context only."
+  },
+  "CapabilityState": {
+   "x-since": "1.1.0",
+   "type": "string",
+   "enum": [
+    "ready",
+    "busy",
+    "not_installed",
+    "incompatible",
+    "disabled",
+    "blocked",
+    "unavailable",
+    "not_implemented",
+    "failed"
+   ],
+   "description": "Live state of one locally executable operation, derived by the desktop from bbf_caps + package version + policy + route state. Only ready/busy may be dispatched."
+  },
+  "CapabilityOp": {
+   "x-since": "1.1.0",
+   "type": "object",
+   "properties": {
+    "op": {
+     "type": "string",
+     "pattern": "^[a-z][a-z0-9_]{0,31}(\\.[a-z][a-z0-9_]{0,31}){1,2}$"
+    },
+    "op_version": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 999
+    },
+    "state": {
+     "$ref": "#/$defs/CapabilityState"
+    },
+    "reason": {
+     "oneOf": [
+      {
+       "type": "string",
+       "pattern": "^[a-z][a-z0-9_:.-]{0,63}$"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "op",
+    "op_version",
+    "state",
+    "reason"
+   ]
+  },
+  "CapabilitySnapshot": {
+   "x-since": "1.1.0",
+   "type": "object",
+   "properties": {
+    "catalogue_version": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 64
+    },
+    "policy_version": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 64
+    },
+    "ops": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/CapabilityOp"
+     },
+     "maxItems": 64
+    },
+    "digest": {
+     "$ref": "common.v1.json#/$defs/Sha256Hex"
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "catalogue_version",
+    "policy_version",
+    "ops",
+    "digest"
+   ],
+   "description": "digest = SHA-256 of RFC 8785 canonical {catalogue_version, policy_version, ops}. Never contains paths, file names or hardware ids."
+  },
+  "SurfaceContext": {
+   "x-since": "1.1.0",
+   "type": "object",
+   "properties": {
+    "route_id": {
+     "$ref": "#/$defs/RouteId"
+    },
+    "selection": {
+     "type": "array",
+     "items": {
+      "$ref": "common.v1.json#/$defs/RevisionRef"
+     },
+     "maxItems": 20
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "route_id",
+    "selection"
+   ],
+   "description": "What the user is looking at. Refs must be in the conversation's brand scope; others are ignored."
+  },
+  "DeviceBinding": {
+   "x-since": "1.1.0",
+   "type": "object",
+   "properties": {
+    "device_id": {
+     "$ref": "common.v1.json#/$defs/Uuid"
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "device_id"
+   ],
+   "description": "The sending desktop's sync device id. Local actions of this run are bound to it and to the authenticated session."
+  },
+  "LocalActionState": {
+   "x-since": "1.1.0",
+   "type": "string",
+   "enum": [
+    "requested",
+    "acknowledged",
+    "delivery_uncertain",
+    "effect_unknown",
+    "succeeded",
+    "failed",
+    "cancelled",
+    "timed_out",
+    "refused",
+    "expired_unexecuted"
+   ],
+   "description": "Server-side action state (EXECUTION_PROTOCOL §12). Silence never implies non-delivery or non-execution: an unacknowledged action past expires_at is delivery_uncertain; an acknowledged one without outcome past grace is effect_unknown. Terminal: succeeded, failed, cancelled, timed_out, refused, expired_unexecuted."
+  },
+  "LocalActionRequest": {
+   "x-since": "1.1.0",
+   "type": "object",
+   "properties": {
+    "action_id": {
+     "$ref": "common.v1.json#/$defs/Uuid"
+    },
+    "run_id": {
+     "$ref": "common.v1.json#/$defs/Uuid"
+    },
+    "conversation_id": {
+     "$ref": "common.v1.json#/$defs/Uuid"
+    },
+    "scope": {
+     "$ref": "common.v1.json#/$defs/Scope"
+    },
+    "account_id": {
+     "$ref": "common.v1.json#/$defs/Uuid"
+    },
+    "device_id": {
+     "$ref": "common.v1.json#/$defs/Uuid"
+    },
+    "op": {
+     "type": "string",
+     "pattern": "^[a-z][a-z0-9_]{0,31}(\\.[a-z][a-z0-9_]{0,31}){1,2}$"
+    },
+    "op_version": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 999
+    },
+    "args": {
+     "type": "object",
+     "maxProperties": 16
+    },
+    "inputs": {
+     "type": "array",
+     "items": {
+      "$ref": "common.v1.json#/$defs/RevisionRef"
+     },
+     "maxItems": 20
+    },
+    "catalogue_digest": {
+     "$ref": "common.v1.json#/$defs/Sha256Hex"
+    },
+    "policy_version": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 64
+    },
+    "requires_confirmation": {
+     "type": "string",
+     "enum": [
+      "none",
+      "confirm",
+      "approval"
+     ]
+    },
+    "expires_at": {
+     "$ref": "common.v1.json#/$defs/UtcTimestamp"
+    },
+    "digest": {
+     "$ref": "common.v1.json#/$defs/Sha256Hex"
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "action_id",
+    "run_id",
+    "conversation_id",
+    "scope",
+    "account_id",
+    "device_id",
+    "op",
+    "op_version",
+    "args",
+    "inputs",
+    "catalogue_digest",
+    "policy_version",
+    "requires_confirmation",
+    "expires_at",
+    "digest"
+   ],
+   "description": "Typed request for the bound desktop. digest = SHA-256 of RFC 8785 canonical {action_id, run_id, scope, account_id, device_id, op, op_version, args, inputs, catalogue_digest, policy_version, expires_at} (scope = workspace_id + brand_id; the tenant is derived server-side). args never carry paths."
+  },
+  "LocalActionOutcomeState": {
+   "x-since": "1.1.0",
+   "type": "string",
+   "enum": [
+    "succeeded",
+    "failed",
+    "cancelled",
+    "timed_out",
+    "refused",
+    "effect_unknown"
+   ],
+   "description": "States a desktop may report. effect_unknown reports an interruption whose effect reconciliation could not decide."
+  },
+  "LocalActionOutcome": {
+   "x-since": "1.1.0",
+   "type": "object",
+   "properties": {
+    "digest": {
+     "$ref": "common.v1.json#/$defs/Sha256Hex"
+    },
+    "device_id": {
+     "$ref": "common.v1.json#/$defs/Uuid"
+    },
+    "attempt_no": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 99
+    },
+    "state": {
+     "$ref": "#/$defs/LocalActionOutcomeState"
+    },
+    "outputs": {
+     "type": "array",
+     "items": {
+      "$ref": "common.v1.json#/$defs/RevisionRef"
+     },
+     "maxItems": 20
+    },
+    "summary": {
+     "type": "object",
+     "maxProperties": 16,
+     "additionalProperties": {
+      "oneOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "string",
+        "maxLength": 128
+       }
+      ]
+     }
+    },
+    "error_code": {
+     "oneOf": [
+      {
+       "type": "string",
+       "pattern": "^[a-z][a-z0-9_:.-]{0,63}$"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "digest",
+    "device_id",
+    "attempt_no",
+    "state",
+    "outputs",
+    "summary",
+    "error_code"
+   ],
+   "description": "Desktop report. Accepted only from the bound account and device; idempotent per (action, attempt_no, state). summary keys are restricted per op by the server; never media, transcript text, paths or file names."
+  },
+  "LocalActionAck": {
+   "x-since": "1.1.0",
+   "type": "object",
+   "properties": {
+    "digest": {
+     "$ref": "common.v1.json#/$defs/Sha256Hex"
+    },
+    "device_id": {
+     "$ref": "common.v1.json#/$defs/Uuid"
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "digest",
+    "device_id"
+   ]
+  },
+  "LocalAction": {
+   "x-since": "1.1.0",
+   "type": "object",
+   "properties": {
+    "request": {
+     "$ref": "#/$defs/LocalActionRequest"
+    },
+    "state": {
+     "$ref": "#/$defs/LocalActionState"
+    },
+    "acknowledged_at": {
+     "oneOf": [
+      {
+       "$ref": "common.v1.json#/$defs/UtcTimestamp"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "outcome": {
+     "oneOf": [
+      {
+       "$ref": "#/$defs/LocalActionOutcome"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "updated_at": {
+     "$ref": "common.v1.json#/$defs/UtcTimestamp"
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "request",
+    "state",
+    "acknowledged_at",
+    "outcome",
+    "updated_at"
    ]
   }
  }

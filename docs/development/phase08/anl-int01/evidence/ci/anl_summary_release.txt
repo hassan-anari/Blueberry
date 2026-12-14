@@ -1,0 +1,85 @@
+PASS test_ui_router: 392 passed, 0 failed
+PASS test_ui_i18n: 4975 passed, 0 failed
+PASS test_ui_content: 154 passed, 0 failed
+PASS test_ui_content_bounds: 1280 passed, 0 failed
+      Start  81: test_ui_analytics
+Test command: D:\a\Blueberry\Blueberry\build\tests\ui\test_ui_analytics.exe
+ANL-T02 done
+ANL-T01 done
+ANL-T04 done
+ANL-T05 done
+ANL-T07 done
+ANL-T09 done
+ANL-T10 done
+ANL-T06 done
+ANL-T03 done
+ANL-T08 done
+ANL-T11 done
+ui_analytics real_storage=1 synthetic_metrics=1 provider=none network=none
+PASS test_ui_analytics: 278 passed, 0 failed
+ 5/12 Test  #81: test_ui_analytics ................   Passed    6.73 sec
+AM-01 done
+AM-02 done
+AM-03 done
+AM-04 done
+AM-05 done
+AM-06 done
+AM-07 done
+AM-08 done
+PASS test_anl_metrics: 162 passed, 0 failed
+      Start  85: test_ui_analytics_window
+Test command: D:\a\Blueberry\Blueberry\build\tests\ui\test_ui_analytics_window.exe
+ui selftest uia: ANL-01_overview en-dark elements=77 cui=71 focusable=41 named=41 buttons=29 invoke=30 edits=0 text_pattern=0 PASS
+ui selftest uia: ANL-01_overview fa-dark elements=77 cui=71 focusable=41 named=41 buttons=29 invoke=30 edits=0 text_pattern=0 PASS
+ui selftest uia: ANL-02_content-insights en-dark elements=100 cui=94 focusable=44 named=44 buttons=18 invoke=19 edits=14 text_pattern=14 PASS
+ui selftest uia: ANL-02_content-insights fa-dark elements=100 cui=94 focusable=44 named=44 buttons=18 invoke=19 edits=14 text_pattern=14 PASS
+ui selftest uia: ANL-02_missing-reach en-dark elements=99 cui=93 focusable=43 named=43 buttons=17 invoke=18 edits=14 text_pattern=14 PASS
+ui selftest uia: ANL-03_findings en-dark elements=63 cui=57 focusable=36 named=36 buttons=24 invoke=25 edits=0 text_pattern=0 PASS
+ui selftest uia: ANL-02_linked-readonly en-dark elements=100 cui=94 focusable=40 named=40 buttons=17 invoke=18 edits=13 text_pattern=13 PASS
+ui selftest: 945 frames, fonts ok, backend win32, screenshots 19/19 in D:/a/Blueberry/Blueberry/evidence/ui-window-anl, uia walks 7/7
+ui_analytics_window rc=BBF_OK  dir=D:/a/Blueberry/Blueberry/evidence/ui-window-anl real_storage=1 synthetic_metrics=1 provider=none network=none
+anl f08 uia uia_ANL-02_linked-readonly_en-dark.tsv: new_observation_enabled=0 save_enabled=0 edits=13 read_only_status=1 local_only_text=0
+anl f08 uia uia_ANL-02_content-insights_en-dark.tsv: new_observation_enabled=1 save_enabled=0 edits=14 read_only_status=0 local_only_text=1
+PASS test_ui_analytics_window: 39 passed, 0 failed
+ 7/12 Test  #85: test_ui_analytics_window .........   Passed   17.21 sec
+PASS test_storage_outbox: 130 passed, 0 failed
+PASS test_storage_sync: 151 passed, 0 failed
+AS-05 done
+AS-07 done
+AS-06 done
+AS-08 done
+EVIDENCE AS-01 structural dependant refuses the link: local_dependency: document 1270c819-6fed-4e03-aae3-2e8383101ff4 references document ef3453dd-1ec4-4deb-9d48-9ff29749bd91 (local_dependency, class performance_record); the workspace stays local and nothing was queued
+EVIDENCE AS-01 linked with live records: 7 ops sent, 0 of a record or findings document; dependant held
+AS-01 done
+AS-03 done
+AS-02 done
+EVIDENCE AS-04 held: [{"op_id":"8d3c196e-e451-4f46-9f15-2fa12a0d7147","seq":10,"entity":"document","entity_id":"769d476e-d366-4096-a7cb-d9b109b4cf2c","rev":1,"op":"create","reason":"dependency","blocker":"ef3453dd-1ec4-4deb-9d48-9ff29749bd91"},{"op_id":"7a1e0000-0000-4000-8000-0000000000a4","seq":13,"entity":"document","entity_id":"ef3453dd-1ec4-4deb-9d48-9ff29749bd91","rev":2,"op":"create","reason":"local_only","blocker":"performance_record"}]
+AS-04 done
+AS-09 done
+PASS test_storage_anl: 182 passed, 0 failed
+PASS test_storage_stage: 178 passed, 0 failed
+EVIDENCE EM-01 downgrade 1.2.0->1.1.0: pushed 3 ordinary ops (content x2, free-text plan); held: plan rev1+rev2 (members: version_gated), plan rev3 without members (same-entity order: dependency), derived plan (dependency), derived-again plan (transitive dependency); all still pending
+EVIDENCE EM-10 summary: {"format":"bb.emit.v1","held":5,"local_only":0,"version_gated":2,"dependency":3,"local_only_entities":0,"capability":{"format":"bb.emit.v1","gates":[{"name":"plan.s_w06_1","since":"1.2.0","state":"incompatible","reason":"version_older"}],"state":"incompatible","reason":"","record":"bound","record_reason":"","origin":"https://a.blueberry.test","domain_version":"1.1.0","account_id":"1e2f3a4b-5c6d-4e1f-9a2b-3c4d5e6f7a8b","tenant_id":"2f3a4b5c-6d7e-4f2a-8b3c-4d5e6f7a8b9c","read_ms":1797074401856,"session":true}}
+EVIDENCE EM-03 Phase 02 claim with only held ops left: nothing to send
+EVIDENCE EM-01 upgrade back to 1.2.0: 5 held ops sent in dependency order
+EVIDENCE EM-04 after re-open: {"format":"bb.emit.v1","gates":[{"name":"plan.s_w06_1","since":"1.2.0","state":"unknown","reason":"not_read_in_this_session"}],"state":"unknown","reason":"not_read_in_this_session","record":"bound","record_reason":"","origin":"https://a.blueberry.test","domain_version":"1.2.0","account_id":"1e2f3a4b-5c6d-4e1f-9a2b-3c4d5e6f7a8b","tenant_id":"2f3a4b5c-6d7e-4f2a-8b3c-4d5e6f7a8b9c","read_ms":1797074401933,"session":false}
+EVIDENCE EM-04 restart: ordinary op sent, plan op held until a real capabilities read
+EVIDENCE EM-08 failed negotiation: {"format":"bb.emit.v1","gates":[{"name":"plan.s_w06_1","since":"1.2.0","state":"unknown","reason":"invalidated"}],"state":"unknown","reason":"invalidated","record":"invalidated","record_reason":"capabilities_failed","origin":"https://a.blueberry.test","domain_version":"1.2.0","account_id":"1e2f3a4b-5c6d-4e1f-9a2b-3c4d5e6f7a8b","tenant_id":"2f3a4b5c-6d7e-4f2a-8b3c-4d5e6f7a8b9c","read_ms":1797074401953,"session":false}
+EVIDENCE EM-08 a good read after the failure releases the plan op
+EVIDENCE EM-05 workspace A (1.2.0 server) sent its plan; workspace B (1.1.0 server) holds its plan
+EVIDENCE EM-06 1.2.0 evidence of another tenant, then of another account: held
+EVIDENCE EM-07 another handle recorded 1.1.0: this handle's session is superseded
+EVIDENCE EM-09 link refused (structural reference to a local-only entity): test_local_dependency: plan 07f60395-c872-472c-8e5f-629e9cd2b718 references document ae13f9cb-f6fb-4e56-b1bf-998ed8ffabc7 (local_dependency, class test_local_note); the workspace stays local and nothing was queued
+EVIDENCE EM-09 link: local-only note never queued; content and the free-text plan queued
+EVIDENCE EM-09 linked write of the local-only note: local_only: document ae13f9cb-f6fb-4e56-b1bf-998ed8ffabc7 is local-only (test_local_note, BB-SYNC-I01-TEST) and never enters the outbox (nothing written)
+EVIDENCE EM-09 pre-classification op held (local_only), its dependant held (dependency); content sent
+EVIDENCE EM-11 no evidence, no gated members, no class: every op sent (ordinary admitted synchronisation)
+PASS test_storage_emit: 65 passed, 0 failed
+The following tests passed:
+	test_ui_analytics
+	test_ui_analytics_window
+100% tests passed out of 12
+anl_testcases=12
+ui_window_anl_png=19
+ui_window_anl_uia=7
+ui_headless_anl_png=25

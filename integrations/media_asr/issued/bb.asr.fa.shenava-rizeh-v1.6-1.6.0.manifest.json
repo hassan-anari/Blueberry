@@ -1,0 +1,84 @@
+{
+ "schema": 1,
+ "id": "bb.asr.fa.shenava-rizeh-v1.6",
+ "version": "1.6.0",
+ "kind": "asr-model",
+ "title": "Shenava Rizeh v1.6 (tinyasr fine-tune, int4, no LM)",
+ "license": "LicenseRef-model-weights-unapproved",
+ "signing_class": "model",
+ "platforms": [
+  "any"
+ ],
+ "core_api": {
+  "min": 1,
+  "max": 1
+ },
+ "description": "asr@1 model pack (optional) for engine tinyasr 70dc7786290e6481693242ab9f296b6e446576e1",
+ "locales": [
+  "fa"
+ ],
+ "dependencies": [
+  {
+   "id": "module.asr",
+   "version": ">=1.0.0"
+  }
+ ],
+ "source": {
+  "upstream": {
+   "repo": "https://huggingface.co/Reza2kn/Shenava-Rizeh-v1.6",
+   "revision": "ba40e475ebb59484ef5ffbfdd7cb030848525e34",
+   "base": "fine-tune of tinyasr en-fa, 50/50 weight average",
+   "training_data": "~149 h teacher-labelled Persian (Telegram audiobooks, Tarjoman, NasleMana) per model card; + Ganjoor recitations"
+  },
+  "blueberry": {
+   "repository": "https://github.com/hassan-anari/Blueberry",
+   "revision": "3ed2ee578afb430edf7382e5d774ff523a6a0c23"
+  }
+ },
+ "provenance": {
+  "files": [
+   {
+    "name": "shenava-rizeh-v1.6.tzf",
+    "url": "https://huggingface.co/Reza2kn/Shenava-Rizeh-v1.6/resolve/ba40e475ebb59484ef5ffbfdd7cb030848525e34/shenava-rizeh-v1.6.tzf",
+    "sha256": "df181fd7664592c013d0b8346f41331be16c50ddc7ddea8c38bbc3abe9965fc1",
+    "bytes": 34619127
+   },
+   {
+    "name": "silero_vad.onnx",
+    "url": "https://huggingface.co/Reza2kn/Shenava-Rizeh-v1.6/resolve/ba40e475ebb59484ef5ffbfdd7cb030848525e34/silero_vad.onnx",
+    "sha256": "f6f4407b41e05e277e7f5cfd9b9ae957b1dfe763c6076a934734c0b448e09b31",
+    "bytes": 2204103
+   }
+  ],
+  "license_declared": "GPL-3.0-or-later (model card; training-data rights unverified, PR #7 L-01)",
+  "redistribution": "not authorised; engineering test acquisition only"
+ },
+ "archive": {
+  "url": "bb.asr.fa.shenava-rizeh-v1.6-1.6.0.zip",
+  "sha256": "410e79429c46456dd8a17b702e0580969e7509d930ab4433434bdaa40118d641",
+  "bytes": 31988140,
+  "unpacked_bytes": 36824736
+ },
+ "files": [
+  {
+   "path": "PROVENANCE.json",
+   "sha256": "0da8f36563bbc21da232fc3c2f8452c37991a0e022cd08ba6d66ef3ff5e42adb",
+   "bytes": 1133
+  },
+  {
+   "path": "bb-asr-model.json",
+   "sha256": "a02ea2ec4ca6c78736ab2987c4afa333857ee5cb3eb139f91ff06f8a32c14dab",
+   "bytes": 373
+  },
+  {
+   "path": "shenava-rizeh-v1.6.tzf",
+   "sha256": "df181fd7664592c013d0b8346f41331be16c50ddc7ddea8c38bbc3abe9965fc1",
+   "bytes": 34619127
+  },
+  {
+   "path": "silero_vad.onnx",
+   "sha256": "f6f4407b41e05e277e7f5cfd9b9ae957b1dfe763c6076a934734c0b448e09b31",
+   "bytes": 2204103
+  }
+ ]
+}

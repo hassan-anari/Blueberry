@@ -1,0 +1,12 @@
+source_sha=a1f4062c9507b143c577b4a2fbde51d6ef020fa4
+runner=windows-2025 msystem=UCRT64 setup-msys2=v2.34.0
+lock_sha256=bf0b0b5e8f7e6beade521266f228c7477f1bc11d31dcff10f158ef89168ff5f2
+gcc.exe (Rev7, Built by MSYS2 project) 16.2.0
+x86_64-w64-mingw32
+cmake version 4.5.1
+ninja 1.13.2
+Python 3.14.10
+meson 1.9.1
+pkgconf 3.0.11
+git 2.56.1-1
+make 4.4.1-3

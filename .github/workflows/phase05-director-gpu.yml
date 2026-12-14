@@ -1,0 +1,527 @@
+name: phase05-director-gpu
+# PH05-M-GPU01 (owner: M-DIRECTOR): the optional Director GPU backend adopted through the native contract 1.5.0 runtime
+# library mechanism (CR-002 RUNTIME_TRUST, F8 / IR-11) on a branch of its own (phase05/director-gpu, Draft PR); the CPU
+# adoption candidate (PR #49, tested SHA 9ee3102) is not modified.
+#   windows-build   bb.director 0.7.0 (product) + 0.7.0-gpueng.1 (ENGINEERING build: query() exposes director_view@1),
+#                   R3D v0.11.0 backend bb3d_gpu_r3d.dll, accepted engine / interaction / fallback suites, packages:
+#                   bb.director.gpu.r3d 0.7.0 = kind runtime, entry runtime.manifest.json, interface bb3d_gpu@2, NO Mesa
+#   windows-host    REAL package manager + trust gate + native host: CPU regression of the adopted renderer (dir_host,
+#                   ASCII + Unicode), GPU route on the runner's system OpenGL (precheck refusal -> CPU), then Mesa llvmpipe
+#                   registered as the machine's OpenGL ICD (ENGINEERING TEST CONTROL: System32 mesadrv.dll + MSOGL
+#                   registry, never in a package, OD-7) for GPU frames, refusals, generation authority, teardown, hang
+#   windows-gpu-mem frozen criterion GPU_MEMORY_ACCEPTANCE_M02.md, dispatch only (never on push), input mem:
+#                   diagnose (attribution series only) | acceptance (the prescribed matrix, run once per correction -
+#                   never to pick a result)
+# TEST signatures only (test-director-ci); no production signing, no activation, no deployment. TB-012 is not run here.
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "exact branch or full SHA to build"
+        required: false
+        default: ""
+      mem:
+        description: "GPU memory experiments: none | diagnose | acceptance"
+        required: false
+        default: "none"
+  push:
+    branches: [phase05/director-gpu]
+    paths:
+      - "engines/director/**"
+      - "tools/director/**"
+      - ".github/workflows/phase05-director-gpu.yml"
+
+concurrency:
+  group: phase05-director-gpu-${{ github.event_name }}-${{ inputs.ref || github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  PYTHONIOENCODING: utf-8
+  LINK_FLAGS: "-static-libgcc -Wl,-Bstatic -lwinpthread -Wl,-Bdynamic"
+  DIR_VERSION: "0.7.0"              # product engine: binds the optional runtime exactly (=0.7.0)
+  ENG_VERSION: "0.7.0-gpueng.1"     # engineering test identity of the same sources (DIR_ENGINEERING_VIEW=ON), never a product package
+  RT_VERSION: "0.7.0"               # bb.director.gpu.r3d runtime library package (0.5.2 stays as produced; not importable on 1.5)
+  PACK_VERSION: "1.0.1"
+  PACK_SOURCE_SHA: 0f17e0b3abd540a715f055a57aecc098a82a8bdd
+  PACK_CANONICAL_SUMS: "37ef1d9c0dfdf04ff25a0de96f523f3b9dba14e864dc00550f2cc40a7473f12c bb.assets.interior-1.0.1.zip;10c10a91168b69f717a17d77482f922af2b1b1112e116c1f791005ad4fb7640a bb.assets.interior-1.0.1.manifest.json;ba0cf722554c133dcc1599e20568243800423091a439c1a0f724aef1b9025693 bb.assets.interior-1.0.1.manifest.json.sig;8f97d808b2f63b9c68c9900f95ec55cd9fa855cc238b8889badfa7a9a5543e4f bb.materials.core-1.0.1.zip;796add12ca0a6136a53bc60af8a36d5a20a8df3bc172151f3c135ba33b5ba0fa bb.materials.core-1.0.1.manifest.json;fb9d6d55229390251f374c9dcd086104114b9049f1039e962e183bf1da1d0ca7 bb.materials.core-1.0.1.manifest.json.sig"
+  CPU_HOST_WIDE_SHA256: fdb66729d0911ad3b88f24a1e1ff7c5cdd76f72636a8d92d9dc87e3302756941   # accepted CPU render (PH05-M-ADOPT01 run 48560765718)
+  R3D_REPO: https://github.com/Bigfoot71/r3d.git
+  R3D_SHA: 86303391c92e32418181a8133848a15ba02f060d
+  RAYLIB_SHA: c1ab645ca298a2801097931d1079b10ff7eb9df8
+  MESA_URL: https://github.com/pal1000/mesa-dist-win/releases/download/26.3.1/mesa3d-26.3.1-release-mingw.7z
+  MESA_SHA256: c7d8c39f43a248a06debb5523d39facb58d0e029e0334ed49bfd23273e4809cf
+
+jobs:
+  windows-build:
+    name: Windows x64 - engine 0.7.0 + engineering 0.7.0-gpueng.1 + R3D runtime package, accepted suites
+    runs-on: windows-2025
+    timeout-minutes: 75
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - name: Git line endings
+        shell: pwsh
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          fetch-depth: 1
+      - name: Source SHA
+        shell: pwsh
+        run: |
+          $sha = (git rev-parse HEAD).Trim(); if ($sha.Length -ne 40) { throw "bad SHA $sha" }
+          "BB_SHA=$sha" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c   # v2.34.0
+        with:
+          msystem: UCRT64
+          release: true
+          update: false
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: msys2-pkg-cache
+          key: msys2-ucrt64-${{ hashFiles('tools/ci/msys2-ucrt64.lock') }}
+      - name: Locked toolchain
+        run: |
+          mkdir -p evidence
+          bash tools/ci/msys2_install_locked.sh tools/ci/msys2-ucrt64.lock msys2-pkg-cache 2>&1 | tail -3
+          { echo "source_sha=$BB_SHA"; echo "lock_sha256=$(sha256sum tools/ci/msys2-ucrt64.lock | cut -d' ' -f1)"; gcc --version | head -1; cmake --version | head -1; echo "ninja $(ninja --version)"; python --version; } | tee evidence/toolchain.txt
+      - name: Fetch R3D v0.11.0 + raylib (pinned SHAs) + reviewed no-Assimp patch
+        shell: bash   # Git for Windows (the locked MSYS2 toolchain carries no git)
+        run: |
+          set -e
+          git init -q r3d && cd r3d && git remote add origin "$R3D_REPO" && git fetch -q --depth 1 origin "$R3D_SHA" && git checkout -q FETCH_HEAD
+          git submodule update --init --depth 1 external/raylib
+          test "$(git rev-parse HEAD)" = "$R3D_SHA"; test "$(git -C external/raylib rev-parse HEAD)" = "$RAYLIB_SHA"
+          git apply ../engines/director/gpu/r3d/patches/r3d_v0.11.0_no_assimp.patch
+          { echo "r3d=$(git rev-parse HEAD)"; echo "raylib=$(git -C external/raylib rev-parse HEAD)"; } | tee ../evidence/revisions.txt
+      - name: Build product engine + suites + R3D backend (Release, static libgcc/winpthread)
+        run: |
+          set -eo pipefail
+          cmake -S engines/director -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DDIR_BUILD_R3D=ON -DD3_R3D_DIR="$PWD/r3d" -DDIR_ENGINE_VERSION=$DIR_VERSION \
+            -DDIR_GPU_RUNTIME_VERSION=$RT_VERSION -DDIR_BUILD_INFO="ph05-gpu ${BB_SHA::12} windows-x64 mingw-ucrt" \
+            -DCMAKE_EXE_LINKER_FLAGS="$LINK_FLAGS" -DCMAKE_SHARED_LINKER_FLAGS="$LINK_FLAGS" > evidence/configure.log 2>&1 || { tail -30 evidence/configure.log; exit 1; }
+          cmake --build build -j4 2>&1 | tee evidence/build.log | tail -3
+          cmake --build build --target bb3d_gpu_r3d -j4 2>&1 | tail -2
+          cmake -S engines/director -B build_eng -G Ninja -DCMAKE_BUILD_TYPE=Release -DDIR_ENGINEERING_VIEW=ON -DDIR_ENGINE_VERSION=$ENG_VERSION \
+            -DDIR_GPU_RUNTIME_VERSION=$RT_VERSION -DDIR_BUILD_INFO="ph05-gpu ENGINEERING ${BB_SHA::12} windows-x64" \
+            -DCMAKE_EXE_LINKER_FLAGS="$LINK_FLAGS" -DCMAKE_SHARED_LINKER_FLAGS="$LINK_FLAGS" > evidence/configure_eng.log 2>&1 || { tail -30 evidence/configure_eng.log; exit 1; }
+          cmake --build build_eng --target bb_director dir_describe -j4 2>&1 | tail -2
+          ls -la build/*.dll build/*.exe build/gpu_stage/*.dll build_eng/*.dll | tee evidence/build_listing.txt
+      - name: Test - export surface, closure, and no code mapping in the engine (no LoadLibrary import)
+        id: t_closure
+        continue-on-error: true
+        run: |
+          set -e
+          for d in build/bb_director.dll build_eng/bb_director.dll; do
+            objdump -p $d | awk '/\[Ordinal\/Name Pointer\] Table/{f=1;next} f&&/\[ *[0-9]+\]/{print $NF} f&&/^$/{if(f)exit}' > exports.txt
+            echo "$d exports: $(cat exports.txt)" | tee -a evidence/exports.txt; test "$(cat exports.txt)" = "bbf_module_entry"
+            if objdump -p $d | grep -E "LoadLibrary"; then echo "$d imports LoadLibrary*"; exit 1; fi
+          done
+          echo "engine imports no LoadLibrary*: the GPU backend can only arrive through runtime_symbol" | tee -a evidence/exports.txt
+          for f in build/bb_director.dll build_eng/bb_director.dll build/gpu_stage/bb3d_gpu_r3d.dll build/bb3d_gpu_fake.dll; do echo "== $f"; ldd "$f"; done > evidence/dll_dependencies.txt
+          if grep -vi "/c/windows" evidence/dll_dependencies.txt | grep -E "=> /" ; then echo "non-system dependency"; exit 1; fi
+          if strings build/bb_director.dll | grep -q "ENGINEERING"; then echo "product DLL carries the engineering build marker"; exit 1; fi
+          strings build_eng/bb_director.dll | grep -q "ENGINEERING"
+          echo "closure=system-only product=no-engineering-marker" | tee -a evidence/dll_dependencies.txt
+      - name: Test - dir_tests (accepted suite + gpu_rt.* route cases)
+        id: t_unit
+        continue-on-error: true
+        run: |
+          set +e
+          ./build/dir_tests.exe "$PWD" build/bb_director.dll evidence/dir_tests > evidence/dir_tests.log 2>&1; rc=$?
+          grep -E "FAIL|SUMMARY|gpu_rt\.|gpu\.refused" evidence/dir_tests.log; echo "exit=$rc" | tee -a evidence/dir_tests.log
+          test $rc -eq 0 && grep -qE "SUMMARY dir_tests pass=[0-9]+ fail=0" evidence/dir_tests.log
+      - name: Test - interaction harness
+        id: t_interact
+        continue-on-error: true
+        run: |
+          set +e
+          ./build/dir_interact.exe "$PWD" evidence/interact 90 > evidence/interact.log 2>&1; rc=$?
+          tail -3 evidence/interact.log; echo "exit=$rc" | tee -a evidence/interact.log
+          test $rc -eq 0
+      - name: Test - GPU backend absent / incompatible / failing / stalling -> bounded CPU fallback (test doubles)
+        id: t_gpu_fallback
+        continue-on-error: true
+        run: |
+          set +e; rc=0; E=evidence/gpu_fallback; mkdir -p $E
+          ./build/dir_gpu_harness.exe "$PWD" $E - missing > $E/missing.log 2>&1 || rc=1
+          ./build/dir_gpu_harness.exe "$PWD" $E build/bb3d_gpu_incompatible.dll incompatible > $E/incompatible.log 2>&1 || rc=1
+          for m in precheck_fail create_fail render_fail ok; do BB3D_FAKE_MODE=$m ./build/dir_gpu_harness.exe "$PWD" $E build/bb3d_gpu_fake.dll $m 6 2000 > $E/$m.log 2>&1 || rc=1; done
+          BB3D_FAKE_MODE=hang BB3D_FAKE_HANG_AT=3 BB3D_FAKE_HANG_MS=6000 ./build/dir_gpu_harness.exe "$PWD" $E build/bb3d_gpu_fake.dll hang 1 1500 > $E/hang.log 2>&1 || rc=1
+          grep -hE "FAIL|SUMMARY" $E/*.log
+          test $rc -eq 0
+      - name: Package (TEST signatures) - product 0.7.0 + canonical packs, engineering 0.7.0-gpueng.1, runtime 0.7.0, test identities
+        id: t_package
+        continue-on-error: true
+        run: |
+          set -eo pipefail
+          ./build/dir_describe.exe evidence/engine.manifest.json; ./build_eng/dir_describe.exe evidence/engine_eng.manifest.json; cat evidence/engine.manifest.json; echo
+          grep -q '"package_id":"bb.director.gpu.r3d","purpose":"runtime","version":"0.7.0"' evidence/engine.manifest.json
+          L="engines/director/licenses/THIRD_PARTY_NOTICES.txt docs/development/phase05/agents/M-DIRECTOR/DEPENDENCY_LICENSE_INVENTORY.md"
+          python tools/director/package.py --engine-dll build/bb_director.dll --engine-manifest evidence/engine.manifest.json --packs engines/director/packs --version $DIR_VERSION --out dist/cpu \
+            --source-sha $BB_SHA --packs-source-sha $PACK_SOURCE_SHA --licenses $L | tee evidence/packages.txt
+          echo "$PACK_CANONICAL_SUMS" | tr ';' '\n' | sed 's/ /  /' > evidence/pack_canonical_sums.txt
+          (cd dist/cpu && sha256sum -c ../../evidence/pack_canonical_sums.txt) | tee evidence/pack_identity_check.txt
+          python tools/director/package.py --engine-dll build_eng/bb_director.dll --engine-manifest evidence/engine_eng.manifest.json --packs engines/director/packs --version $ENG_VERSION --out dist/eng \
+            --source-sha $BB_SHA --packs-source-sha $PACK_SOURCE_SHA --licenses $L | tee -a evidence/packages.txt
+          (cd dist/eng && sha256sum -c ../../evidence/pack_canonical_sums.txt) > /dev/null
+          mkdir -p lic; cp r3d/LICENSE lic/R3D-LICENSE.txt; cp r3d/external/raylib/LICENSE lic/raylib-LICENSE.txt
+          G="--gpu-licenses lic/R3D-LICENSE.txt lic/raylib-LICENSE.txt engines/director/licenses/THIRD_PARTY_NOTICES.txt"
+          python tools/director/package.py --gpu-runtime-dll build/gpu_stage/bb3d_gpu_r3d.dll $G --version $RT_VERSION --out dist/gpu --source-sha $BB_SHA | tee -a evidence/packages.txt
+          python tools/director/package.py --gpu-runtime-dll build/gpu_stage/bb3d_gpu_r3d.dll $G --version 0.7.1-test.1 --out dist/gputest --source-sha $BB_SHA | tee -a evidence/packages.txt
+          python tools/director/package.py --gpu-runtime-dll build/bb3d_gpu_fake.dll --version $RT_VERSION --out dist/fake --source-sha $BB_SHA | tee -a evidence/packages.txt
+          cp dist/gputest/bb.director.gpu.r3d-0.7.1-test.1.* dist/gpu/; cp dist/gputest/bb.director.gpu.r3d-0.7.1-test.1.* dist/fake/
+          python - <<'EOF'
+          import zipfile, json, sys
+          z = zipfile.ZipFile("dist/gpu/bb.director.gpu.r3d-0.7.0.zip"); names = z.namelist()
+          rt = json.loads(z.read("runtime.manifest.json"))
+          m = json.load(open("dist/gpu/bb.director.gpu.r3d-0.7.0.manifest.json"))
+          bad = [n for n in names if n.lower().endswith(".dll") and n != "bb3d_gpu_r3d.dll"]
+          print("files", names); print("runtime.manifest", json.dumps(rt)); print("entry", m["entry"], "deps", m.get("dependencies"))
+          assert not bad, bad
+          assert m["kind"] == "runtime" and m["entry"] == "runtime.manifest.json" and rt["interface"] == {"library": "bb3d_gpu_r3d.dll", "symbol": "bb3d_gpu_get_backend", "abi": "bb3d_gpu@2"}
+          assert rt["shadows_system"] == [] and rt["unload_policy"] == "lease" and "opengl32.dll" in rt["system_imports"]
+          print("runtime package: one library, interface bb3d_gpu@2, no Mesa, no shadowing")
+          EOF
+          cp dist/*/packages.json evidence/ 2>/dev/null || true; for d in cpu eng gpu fake; do cp dist/$d/SHA256SUMS.txt evidence/SHA256SUMS_$d.txt; cp dist/$d/packages.json evidence/packages_$d.json; done
+      - name: Test - packaging rules (accepted suite)
+        id: t_pkgrules
+        continue-on-error: true
+        run: |
+          set -eo pipefail
+          python tools/director/test_packaging.py "$PWD" | tee evidence/test_packaging.txt
+      - name: Stage harnesses
+        if: always()
+        run: |
+          mkdir -p harness; cp build/dir_gpu_mem.exe build/dir_gpu_harness.exe harness/ 2>/dev/null || true
+          sha256sum harness/* build/gpu_stage/bb3d_gpu_r3d.dll build/bb_director.dll build_eng/bb_director.dll | tee evidence/binaries_sha256.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: steps.t_package.outcome == 'success'
+        with:
+          name: director-gpu-packages
+          path: dist/
+          retention-days: 30
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: director-gpu-harnesses
+          path: harness/
+          retention-days: 30
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: director-gpu-evidence-build
+          path: evidence/
+          retention-days: 30
+      - name: Gate
+        if: always()
+        run: |
+          echo "closure=${{ steps.t_closure.outcome }} unit=${{ steps.t_unit.outcome }} interact=${{ steps.t_interact.outcome }} fallback=${{ steps.t_gpu_fallback.outcome }} package=${{ steps.t_package.outcome }} pkgrules=${{ steps.t_pkgrules.outcome }}"
+          for o in "${{ steps.t_closure.outcome }}" "${{ steps.t_unit.outcome }}" "${{ steps.t_interact.outcome }}" "${{ steps.t_gpu_fallback.outcome }}" "${{ steps.t_package.outcome }}" "${{ steps.t_pkgrules.outcome }}"; do
+            test "$o" = success || { echo "GATE FAIL"; exit 1; }
+          done
+          echo "GATE PASS"
+
+  windows-host:
+    name: Windows x64 - product host - CPU regression, GPU runtime route (system GL, Mesa ICD test control), refusals, hang
+    needs: windows-build
+    runs-on: windows-2025
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - name: Git line endings
+        shell: pwsh
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          fetch-depth: 1
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
+        with:
+          name: director-gpu-packages
+          path: dist
+      - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c   # v2.34.0
+        with:
+          msystem: UCRT64
+          release: true
+          update: false
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: msys2-pkg-cache
+          key: msys2-ucrt64-${{ hashFiles('tools/ci/msys2-ucrt64.lock') }}
+      - name: Toolchain + build dir_host / dir_host_gpu against the unmodified foundation
+        run: |
+          set -eo pipefail
+          mkdir -p ev
+          bash tools/ci/msys2_install_locked.sh tools/ci/msys2-ucrt64.lock msys2-pkg-cache 2>&1 | tail -2
+          for d in cpu eng gpu fake; do (cd dist/$d && sha256sum -c SHA256SUMS.txt > /dev/null) || { echo "dist/$d sums"; exit 1; }; done
+          cmake -S . -B corebuild -G Ninja -DCMAKE_BUILD_TYPE=Release -DBB_FETCH_DEPS=ON -DBB_BUILD_TESTS=ON -DBB_WERROR=OFF \
+            -DBB_DEPS_DIR="$PWD/deps-cache" -DCMAKE_EXE_LINKER_FLAGS="-static" \
+            -DCMAKE_PROJECT_INCLUDE="$PWD/engines/director/tests/host/dir_host_inject.cmake" > ev/configure.txt 2>&1 || { tail -40 ev/configure.txt; exit 1; }
+          cmake --build corebuild --target dir_host dir_host_gpu -j4 2>&1 | tail -2
+          sha256sum corebuild/dir_host.exe corebuild/dir_host_gpu.exe | tee ev/host_binaries.txt
+      - name: Test - CPU regression - accepted product-host suite on bb.director 0.7.0 (ASCII + Unicode) + accepted render identity
+        id: t_cpu
+        continue-on-error: true
+        run: |
+          set +e; rc=0
+          A="/c/bb gpu ascii"; U="/c/bb gpu پوشه‌ها ü ✓"; rm -rf "$A" "$U"
+          ./corebuild/dir_host.exe "$(cygpath -m "$A")/root" "$(cygpath -m "$PWD/dist/cpu")" "$(cygpath -m "$PWD/engines/director/packs")" "$(cygpath -m "$A")/out" "$DIR_VERSION" "$PACK_VERSION" > ev/dir_host_ascii.txt 2>&1 || rc=1
+          ./corebuild/dir_host.exe "$(cygpath -m "$U")/root" "$(cygpath -m "$PWD/dist/cpu")" "$(cygpath -m "$PWD/engines/director/packs")" "$(cygpath -m "$U")/out" "$DIR_VERSION" "$PACK_VERSION" > ev/dir_host_unicode.txt 2>&1 || rc=1
+          grep -hE "FAIL|SUMMARY" ev/dir_host_ascii.txt ev/dir_host_unicode.txt
+          mkdir -p ev/cpu_ascii ev/cpu_unicode; cp "$A/out/"*.png ev/cpu_ascii/ 2>/dev/null; cp "$U/out/"*.png ev/cpu_unicode/ 2>/dev/null
+          for f in host_wide.png host_vertical_9x16.png studio_orbit.png studio_shot_wide.png; do
+            a=$(sha256sum ev/cpu_ascii/$f | cut -d' ' -f1); b=$(sha256sum ev/cpu_unicode/$f | cut -d' ' -f1); echo "$f $a $b" | tee -a ev/cpu_compare.txt; [ -n "$a" ] && [ "$a" = "$b" ] || rc=1
+          done
+          w=$(sha256sum ev/cpu_ascii/host_wide.png | cut -d' ' -f1)
+          echo "host_wide 0.7.0=$w accepted 0.6.0=$CPU_HOST_WIDE_SHA256 $([ "$w" = "$CPU_HOST_WIDE_SHA256" ] && echo IDENTICAL || echo DIFFER)" | tee -a ev/cpu_compare.txt
+          [ "$w" = "$CPU_HOST_WIDE_SHA256" ] || rc=1
+          grep -qE "SUMMARY dir_host pass=[0-9]+ fail=0" ev/dir_host_ascii.txt && grep -qE "SUMMARY dir_host pass=[0-9]+ fail=0" ev/dir_host_unicode.txt || rc=1
+          test $rc -eq 0
+      - name: "Test - GPU route on the runner's system OpenGL (no driver >= 3.3, precheck refusal -> CPU, nothing held)"
+        id: t_sysgl
+        continue-on-error: true
+        run: |
+          set +e
+          R="/c/bb gpu sysgl"; rm -rf "$R"
+          ./corebuild/dir_host_gpu.exe suite "$(cygpath -m "$R")/root" "$(cygpath -m "$PWD/dist/eng")" "$(cygpath -m "$PWD/dist/gpu")" "$(cygpath -m "$R")/out" sysgl > ev/gpu_sysgl.txt 2>&1; rc=$?
+          grep -E "CASE|SUMMARY" ev/gpu_sysgl.txt; echo "exit=$rc" | tee -a ev/gpu_sysgl.txt
+          test $rc -eq 0 && grep -qE "SUMMARY dir_host_gpu pass=[0-9]+ fail=0" ev/gpu_sysgl.txt
+      - name: ENGINEERING TEST CONTROL - pinned Mesa llvmpipe 26.3.1 registered as the machine's OpenGL ICD (never packaged, OD-7)
+        id: mesa
+        shell: pwsh
+        run: |
+          Invoke-WebRequest -Uri $env:MESA_URL -OutFile mesa.7z
+          $h = (Get-FileHash mesa.7z -Algorithm SHA256).Hash.ToLower(); if ($h -ne $env:MESA_SHA256) { throw "mesa hash $h" }
+          & "C:\Program Files\7-Zip\7z.exe" x -y -omesa mesa.7z | Out-Null
+          Copy-Item mesa\x64\libgallium_wgl.dll C:\Windows\System32\mesadrv.dll -Force
+          $k = "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\OpenGLDrivers\MSOGL"
+          New-Item -Path $k -Force | Out-Null
+          New-ItemProperty -Path $k -Name DLL -Value "mesadrv.dll" -PropertyType String -Force | Out-Null
+          New-ItemProperty -Path $k -Name DriverVersion -Value 1 -PropertyType DWord -Force | Out-Null
+          New-ItemProperty -Path $k -Name Flags -Value 1 -PropertyType DWord -Force | Out-Null
+          New-ItemProperty -Path $k -Name Version -Value 2 -PropertyType DWord -Force | Out-Null
+          $w = (Get-FileHash mesa\x64\libgallium_wgl.dll -Algorithm SHA256).Hash.ToLower()
+          $s = (Get-FileHash C:\Windows\System32\mesadrv.dll -Algorithm SHA256).Hash.ToLower()
+          "mesa_archive_sha256=$h libgallium_wgl_sha256=$w system32_mesadrv_sha256=$s registry=$k" | Tee-Object ev/mesa_icd.txt
+      - name: Test - GPU route with Mesa ICD (ASCII root) - frames, switch, refusals, generations, teardown
+        id: t_mesa
+        continue-on-error: true
+        run: |
+          set +e
+          R="/c/bb gpu mesa"; rm -rf "$R"
+          GALLIUM_DRIVER=llvmpipe ./corebuild/dir_host_gpu.exe suite "$(cygpath -m "$R")/root" "$(cygpath -m "$PWD/dist/eng")" "$(cygpath -m "$PWD/dist/gpu")" "$(cygpath -m "$R")/out" mesa > ev/gpu_mesa_ascii.txt 2>&1; rc=$?
+          grep -E "CASE|SUMMARY" ev/gpu_mesa_ascii.txt; echo "exit=$rc" | tee -a ev/gpu_mesa_ascii.txt
+          mkdir -p ev/gpu_ascii; cp "$R/out/"*.png ev/gpu_ascii/ 2>/dev/null
+          test $rc -eq 0 && grep -qE "SUMMARY dir_host_gpu pass=[0-9]+ fail=0" ev/gpu_mesa_ascii.txt
+      - name: Test - GPU route with Mesa ICD under a Persian / mixed-Unicode root
+        id: t_mesa_u
+        continue-on-error: true
+        run: |
+          set +e
+          U="/c/bb gpu پوشه‌ها ü ✓ mesa"; rm -rf "$U"
+          GALLIUM_DRIVER=llvmpipe ./corebuild/dir_host_gpu.exe suite "$(cygpath -m "$U")/root" "$(cygpath -m "$PWD/dist/eng")" "$(cygpath -m "$PWD/dist/gpu")" "$(cygpath -m "$U")/خروجی" mesa > ev/gpu_mesa_unicode.txt 2>&1; rc=$?
+          grep -E "CASE|SUMMARY" ev/gpu_mesa_unicode.txt; echo "exit=$rc" | tee -a ev/gpu_mesa_unicode.txt
+          mkdir -p ev/gpu_unicode; cp "$U/خروجی/"*.png ev/gpu_unicode/ 2>/dev/null
+          for f in gpu_orbit.png gpu_shot_wide_16x9.png gpu_shot_close_9x16.png gpu_cpu_orbit.png; do
+            a=$(sha256sum ev/gpu_ascii/$f 2>/dev/null | cut -d' ' -f1); b=$(sha256sum ev/gpu_unicode/$f 2>/dev/null | cut -d' ' -f1); echo "$f ascii=$a unicode=$b" | tee -a ev/gpu_compare.txt
+          done
+          test $rc -eq 0 && grep -qE "SUMMARY dir_host_gpu pass=[0-9]+ fail=0" ev/gpu_mesa_unicode.txt
+      - name: Test - GPU route with the test-double runtime (no OpenGL) - host route handle/lease accounting without a GL driver
+        id: t_fake
+        continue-on-error: true
+        run: |
+          set +e
+          R="/c/bb gpu fake"; rm -rf "$R"
+          BB3D_FAKE_MODE=ok ./corebuild/dir_host_gpu.exe suite "$(cygpath -m "$R")/root" "$(cygpath -m "$PWD/dist/eng")" "$(cygpath -m "$PWD/dist/fake")" "$(cygpath -m "$R")/out" fake > ev/gpu_fake.txt 2>&1; rc=$?
+          grep -E "CASE|SUMMARY" ev/gpu_fake.txt; echo "exit=$rc" | tee -a ev/gpu_fake.txt
+          test $rc -eq 0 && grep -qE "SUMMARY dir_host_gpu pass=[0-9]+ fail=0" ev/gpu_fake.txt
+      - name: Test - hung backend through the runtime lease (test-double runtime) - bounded CPU fallback, lease held, teardown
+        id: t_hang
+        continue-on-error: true
+        run: |
+          set +e
+          R="/c/bb gpu hang"; rm -rf "$R"
+          BB3D_FAKE_MODE=hang BB3D_FAKE_HANG_AT=1 BB3D_FAKE_HANG_MS=6000 ./corebuild/dir_host_gpu.exe hang "$(cygpath -m "$R")/root" "$(cygpath -m "$PWD/dist/eng")" "$(cygpath -m "$PWD/dist/fake")" "$(cygpath -m "$R")/out" > ev/gpu_hang.txt 2>&1; rc=$?
+          grep -E "CASE|SUMMARY" ev/gpu_hang.txt; echo "exit=$rc" | tee -a ev/gpu_hang.txt
+          test $rc -eq 0 && grep -qE "SUMMARY dir_host_gpu pass=[0-9]+ fail=0" ev/gpu_hang.txt
+      - name: Runnable engineering kit (dir_host_gpu.exe + packages + run script)
+        if: always()
+        run: |
+          K=kit/director-gpu-kit; mkdir -p $K
+          cp corebuild/dir_host_gpu.exe corebuild/dir_host.exe $K/ 2>/dev/null; cp -r dist/cpu dist/eng dist/gpu $K/
+          printf '@echo off\r\nREM PH05-M-GPU01 engineering kit (TEST signatures; engineering engine build; never production).\r\nREM GPU frames need an OpenGL 3.3+ driver (a real GPU driver, or Mesa registered as the system ICD as in CI).\r\nset ROOT=%%~1\r\nif "%%ROOT%%"=="" set ROOT=%%TEMP%%\\bb-director-gpu\r\n"%%~dp0dir_host_gpu.exe" suite "%%ROOT%%\\root" "%%~dp0eng" "%%~dp0gpu" "%%ROOT%%\\out" mesa\r\necho Renders: %%ROOT%%\\out\r\n' > $K/run_gpu_route.cmd
+          (cd $K && find . -type f ! -name SHA256SUMS.txt -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: director-gpu-engineering-kit-win64
+          path: kit/
+          retention-days: 30
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: director-gpu-evidence-host
+          path: ev/
+          retention-days: 30
+      - name: Gate
+        if: always()
+        run: |
+          echo "cpu=${{ steps.t_cpu.outcome }} sysgl=${{ steps.t_sysgl.outcome }} mesa=${{ steps.t_mesa.outcome }} mesa_unicode=${{ steps.t_mesa_u.outcome }} fake=${{ steps.t_fake.outcome }} hang=${{ steps.t_hang.outcome }}"
+          for o in "${{ steps.t_cpu.outcome }}" "${{ steps.t_sysgl.outcome }}" "${{ steps.t_mesa.outcome }}" "${{ steps.t_mesa_u.outcome }}" "${{ steps.t_fake.outcome }}" "${{ steps.t_hang.outcome }}"; do test "$o" = success || { echo "GATE FAIL"; exit 1; }; done
+          echo "GATE PASS"
+
+  windows-gpu-mem:
+    name: GPU memory - ${{ matrix.exp }} (${{ inputs.mem || 'diagnose' }})
+    needs: windows-build
+    if: (inputs.mem == 'diagnose') || (inputs.mem == 'acceptance')   # never on push: every memory run is an explicit, recorded dispatch
+    runs-on: windows-2025
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        exp: ${{ fromJSON((inputs.mem == 'acceptance') && '["switch","raw","precheck","cpu","switch_pinned","raw_threads"]' || '["switch_pinned","switch_fake","cpu"]') }}
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - name: Git line endings
+        shell: pwsh
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          fetch-depth: 1
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
+        with:
+          name: director-gpu-packages
+          path: dist
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
+        with:
+          name: director-gpu-harnesses
+          path: harness
+      - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c   # v2.34.0
+        with:
+          msystem: UCRT64
+          release: true
+          update: false
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684   # v4.2.3
+        with:
+          path: msys2-pkg-cache
+          key: msys2-ucrt64-${{ hashFiles('tools/ci/msys2-ucrt64.lock') }}
+      - name: Build dir_host_gpu (product switch path through the real host)
+        run: |
+          set -eo pipefail
+          bash tools/ci/msys2_install_locked.sh tools/ci/msys2-ucrt64.lock msys2-pkg-cache 2>&1 | tail -1
+          cmake -S . -B corebuild -G Ninja -DCMAKE_BUILD_TYPE=Release -DBB_FETCH_DEPS=ON -DBB_BUILD_TESTS=ON -DBB_WERROR=OFF -DBB_DEPS_DIR="$PWD/deps-cache" \
+            -DCMAKE_EXE_LINKER_FLAGS="-static" -DCMAKE_PROJECT_INCLUDE="$PWD/engines/director/tests/host/dir_host_inject.cmake" > configure.txt 2>&1 || { tail -30 configure.txt; exit 1; }
+          cmake --build corebuild --target dir_host_gpu -j4 2>&1 | tail -1
+      - name: Mesa llvmpipe 26.3.1 as the machine's OpenGL ICD (engineering test control) + exact packaged backend
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force ev, backend | Out-Null
+          $m = Get-Content "dist/gpu/bb.director.gpu.r3d-$env:RT_VERSION.manifest.json" -Raw | ConvertFrom-Json
+          $z = (Get-FileHash "dist/gpu/bb.director.gpu.r3d-$env:RT_VERSION.zip" -Algorithm SHA256).Hash.ToLower()
+          if ($z -ne $m.archive.sha256) { throw "archive hash" }
+          Expand-Archive "dist/gpu/bb.director.gpu.r3d-$env:RT_VERSION.zip" backend
+          $d = (Get-FileHash backend/bb3d_gpu_r3d.dll -Algorithm SHA256).Hash.ToLower()
+          if ($d -ne ($m.files | Where-Object { $_.path -eq "bb3d_gpu_r3d.dll" }).sha256) { throw "backend hash" }
+          Invoke-WebRequest -Uri $env:MESA_URL -OutFile mesa.7z
+          $h = (Get-FileHash mesa.7z -Algorithm SHA256).Hash.ToLower(); if ($h -ne $env:MESA_SHA256) { throw "mesa hash $h" }
+          & "C:\Program Files\7-Zip\7z.exe" x -y -omesa mesa.7z | Out-Null
+          if ("${{ matrix.exp }}" -ne "cpu") {
+            Copy-Item mesa\x64\libgallium_wgl.dll C:\Windows\System32\mesadrv.dll -Force
+            $k = "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\OpenGLDrivers\MSOGL"; New-Item -Path $k -Force | Out-Null
+            New-ItemProperty -Path $k -Name DLL -Value "mesadrv.dll" -PropertyType String -Force | Out-Null
+            foreach ($n in @(@("DriverVersion",1),@("Flags",1),@("Version",2))) { New-ItemProperty -Path $k -Name $n[0] -Value $n[1] -PropertyType DWord -Force | Out-Null }
+          }
+          $w = (Get-FileHash mesa\x64\libgallium_wgl.dll -Algorithm SHA256).Hash.ToLower()
+          "source_sha=$(git rev-parse HEAD) archive_sha256=$z bb3d_gpu_r3d.dll=$d mesa=$env:MESA_SHA256 mesa_icd_libgallium_wgl_sha256=$w" | Tee-Object ev/provenance_${{ matrix.exp }}.txt
+      - name: Experiment (fresh process)
+        run: |
+          set +e
+          E=${{ matrix.exp }}; N=500
+          case $E in switch_pinned|raw_threads) N=300;; switch_phases|switch_noprecheck|switch_fake) N=150;; esac
+          [ "${{ inputs.mem }}" = "acceptance" ] || N=150   # diagnosis: 150 iterations each (attribution only)
+          R="/c/bb gpu mem"; rm -rf "$R"; t0=$(date +%s)
+          case $E in
+            raw|raw_threads|precheck) GALLIUM_DRIVER=llvmpipe ./harness/dir_gpu_mem.exe "$PWD" "$PWD/ev" "$(cygpath -w "$PWD/backend/bb3d_gpu_r3d.dll")" $E $N > ev/run_$E.txt 2>&1; rc=$? ;;
+            switch_fake) BB3D_FAKE_MODE=ok ./corebuild/dir_host_gpu.exe mem "$(cygpath -m "$R")/root" "$(cygpath -m "$PWD/dist/eng")" "$(cygpath -m "$PWD/dist/fake")" "$(cygpath -m "$PWD/ev")" $E $N > ev/run_$E.txt 2>&1; rc=$? ;;
+            *) GALLIUM_DRIVER=llvmpipe ./corebuild/dir_host_gpu.exe mem "$(cygpath -m "$R")/root" "$(cygpath -m "$PWD/dist/eng")" "$(cygpath -m "$PWD/dist/gpu")" "$(cygpath -m "$PWD/ev")" $E $N > ev/run_$E.txt 2>&1; rc=$? ;;
+          esac
+          cat ev/run_$E.txt; echo "exit=$rc seconds=$(( $(date +%s) - t0 ))" | tee -a ev/run_$E.txt
+          ICD="$(sed -n 's/^GL_ICD //p' ev/run_$E.txt | head -1 | tr -d '\r')"; GL="$(sed -n 's/^GL_DLL //p' ev/run_$E.txt | head -1 | tr -d '\r')"
+          W="$(sed -n 's/.*mesa_icd_libgallium_wgl_sha256=//p' ev/provenance_$E.txt | tr -d '\r')"
+          if [ -n "$ICD" ] && [ "$ICD" != "(none)" ]; then M=$(sha256sum "$(cygpath -u "$ICD")" | cut -d' ' -f1); else M=none; fi
+          # validity (rule script unchanged): the pinned Mesa build proven mapped = the ICD the system opengl32.dll loaded
+          echo "gl_dll=${GL// /%20} gl_icd=${ICD// /%20} gl_icd_sha256=$M gl_dll_matches_mesa=$([ "$M" = "$W" ] && echo 1 || echo 0)" | tee -a ev/provenance_$E.txt
+          test -f ev/mem_$E.csv && test -f ev/mem_$E.json && test $rc -eq 0
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: director-gpu-mem-${{ matrix.exp }}
+          path: ev
+          retention-days: 30
+
+  gpu-mem-verdict:
+    name: GPU memory verdict (frozen rule tools/director/gpu_mem_rule.py) - acceptance only
+    needs: windows-gpu-mem
+    if: always() && inputs.mem == 'acceptance' && needs.windows-gpu-mem.result != 'skipped'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          fetch-depth: 1
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
+        with:
+          pattern: director-gpu-mem-*
+          path: mem
+      - name: Apply the frozen rule (GO and NO-GO are both outcomes; invalid evidence fails this job)
+        run: |
+          set +e
+          python3 tools/director/gpu_mem_rule.py mem --report gpu_mem_verdict.json --min-switch 500 --expect-renderer llvmpipe | tee gpu_mem_verdict.txt
+          rc=${PIPESTATUS[0]}; echo "rule_exit=$rc" | tee -a gpu_mem_verdict.txt
+          for e in switch raw precheck cpu switch_pinned raw_threads; do ls mem/*/mem_$e.csv > /dev/null 2>&1 || { echo "missing series $e"; exit 1; }; done
+          grep -qE "INVALID EVIDENCE" gpu_mem_verdict.txt && exit 1
+          exit 0
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: director-gpu-mem-verdict
+          path: |
+            gpu_mem_verdict.json
+            gpu_mem_verdict.txt
+          retention-days: 30
+
+  diagnose-report:
+    name: F4 diagnosis summary (attribution series; never a verdict)
+    needs: windows-gpu-mem
+    if: always() && inputs.mem != 'acceptance' && needs.windows-gpu-mem.result != 'skipped'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683   # v4.2.2
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          fetch-depth: 1
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093   # v4.3.0
+        with:
+          pattern: director-gpu-mem-*
+          path: mem
+      - name: Summaries (rule 4 numbers per series, phase deltas)
+        run: |
+          python3 tools/director/gpu_mem_diag.py mem | tee gpu_mem_diagnosis.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        if: always()
+        with:
+          name: director-gpu-mem-diagnosis
+          path: gpu_mem_diagnosis.txt
+          retention-days: 30

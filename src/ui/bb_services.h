@@ -31,6 +31,16 @@ typedef struct bb_pkg_service {
     char *(*pin_list_json)(void *store, bbf_error *err);
     int (*reconcile)(void *pm, const char *pin_list_json, char **report_json, bbf_error *err);   /* bbf_pkg_reconcile_pins */
     int (*pin_release)(void *store, const char *pin_id, bbf_error *err);
+    /* PRV-R02 lifecycle (existing accepted bbf_pkg.h operations; long ones run on a job, serialised like the rest).
+     * NULL in a fixture that does not offer them: the control is then not shown as available. */
+    int (*remove)(void *pm, const char *id, const char *version, char *impact, size_t icap, bbf_error *err);   /* force 0 */
+    int (*verify)(void *pm, const char *id, bbf_error *err);                                                 /* bbf_pkg_verify */
+    int (*rollback)(void *pm, const char *id, bbf_error *err);                                               /* bbf_pkg_rollback */
+    int (*trust_add)(void *pm, const char *key_id, const char *pub_hex, const char *allow, bbf_error *err);  /* pinned eng keys */
+    /* PRV-R02-D01: accepted pinned identities (R03's provisioning set) are imported only through R03's pinned service
+     * (bb_prov_plan + bb_prov_run on the item's folder). NULL when the build has no provisioning service. */
+    int (*is_pinned)(const char *id, const char *version);
+    int (*import_pinned)(void *pm, const char *dir, const char *id, const char *version, const bbf_progress *pr, bbf_error *err);
 } bb_pkg_service;
 
 typedef struct bb_update_service {
@@ -51,12 +61,30 @@ void bb_services_set(const bb_pkg_service *pkg, const bb_update_service *upd);  
 void bb_services_bind(const bbf_ui_context *ctx);
 /* the context's generation (0 without one): changes whenever the root replaced a handle or the workspace */
 uint64_t bb_services_generation(void);
+/* the bound live context (NULL: none); read on the UI thread only (bb_workspace.c reads the open workspace from it) */
+const bbf_ui_context *bb_services_context(void);
 /* cancel every UI service operation and wait (bounded) until none runs (bbf_ui_quiesce); BBF_E_BUSY when one still
  * runs after timeout_ms (it is kept). bb_shell_packages.c (native) / bb_shell_stub.c. */
 int bb_ops_quiesce(int timeout_ms);
 
+/* PRV-R02 / PRV-008: narrow registry-change notification shared by every package mutation path (central Package
+ * Manager, Director / Subtitle kit installs, Semantic optional install/remove, and R01/R03/R04 paths). Call
+ * bb_pkg_notify_changed after a registry mutation ATTEMPT ends (success, failure or cancel: a failed or cancelled
+ * operation may still have changed state, and a re-read is cheap). Any thread; never blocks; no scan. Consumers compare
+ * bb_pkg_registry_revision() with the value they last projected (once per frame is a 64-bit load) and re-read their
+ * projection (registry list, feature availability) only when it changed. `origin` is a short static tag for
+ * diagnostics ("central-import", "director-kit", ...). */
+void bb_pkg_notify_changed(const char *origin);
+uint64_t bb_pkg_registry_revision(void);
+const char *bb_pkg_last_change_origin(void);   /* diagnostics/tests: the origin of the latest notification ("" none) */
+void bb_ops_refresh_list(void);                 /* PRV-R03's name for the same notification (origin "provision") */
+
 /* small JSON readers over the services' owned documents (cJSON; unknown keys ignored, missing values reported) */
-typedef struct bb_pkg_row { char id[96], version[48], state[32], kind[32]; int active, pins; double disk_bytes; } bb_pkg_row;
+typedef struct bb_pkg_row {
+    char id[96], version[48], state[32], kind[32], deps[192];   /* deps: "id range, id range" as the registry records them */
+    int active, pins, loaded, versions;   /* loaded: the host reports it loaded (installed != active != loaded); versions: of this id */
+    double disk_bytes;
+} bb_pkg_row;
 int bb_pkg_rows(const char *list_json, bb_pkg_row *out, int cap, int *verification_pending);   /* rows or < 0 */
 typedef struct bb_pin_row { char pin_id[64], package_id[96], version[48], reason[32]; } bb_pin_row;
 /* reconcile report: stale pins (offered for release) and verification_pending (never offered) kept apart */

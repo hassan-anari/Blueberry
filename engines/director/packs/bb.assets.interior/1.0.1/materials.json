@@ -1,0 +1,383 @@
+{
+ "schema": "blueberry.director.materials/1",
+ "materials": [
+  {
+   "id": "plant_potted_succulent_m0",
+   "version": 1,
+   "label": "plant_potted_succulent material 0 (potted_plant_04)",
+   "base_color": null,
+   "texture_mode": "albedo",
+   "tile_m": [
+    1,
+    1
+   ],
+   "roughness": 0.7,
+   "metallic": 0,
+   "ao": 1.0,
+   "emissive": [
+    0,
+    0,
+    0
+   ],
+   "opacity": 1.0,
+   "base_color_texture": "textures/plant_potted_succulent_m0_albedo.jpg"
+  },
+  {
+   "id": "chair_lounge_midcentury_m0",
+   "version": 1,
+   "label": "chair_lounge_midcentury material 0 (mid_century_lounge_chair)",
+   "base_color": null,
+   "texture_mode": "albedo",
+   "tile_m": [
+    1,
+    1
+   ],
+   "roughness": 0.7,
+   "metallic": 0.0,
+   "ao": 1.0,
+   "emissive": [
+    0,
+    0,
+    0
+   ],
+   "opacity": 1.0,
+   "base_color_texture": "textures/chair_lounge_midcentury_m0_albedo.jpg"
+  },
+  {
+   "id": "chair_arm_modern_m0",
+   "version": 1,
+   "label": "chair_arm_modern material 0 (modern_arm_chair_01_legs)",
+   "base_color": null,
+   "texture_mode": "albedo",
+   "tile_m": [
+    1,
+    1
+   ],
+   "roughness": 0.7,
+   "metallic": 0.0,
+   "ao": 1.0,
+   "emissive": [
+    0,
+    0,
+    0
+   ],
+   "opacity": 1.0,
+   "base_color_texture": "textures/chair_arm_modern_m0_albedo.jpg"
+  },
+  {
+   "id": "chair_arm_modern_m1",
+   "version": 1,
+   "label": "chair_arm_modern material 1 (modern_arm_chair_01_pillow)",
+   "base_color": null,
+   "texture_mode": "albedo",
+   "tile_m": [
+    1,
+    1
+   ],
+   "roughness": 0.7,
+   "metallic": 0.0,
+   "ao": 1.0,
+   "emissive": [
+    0,
+    0,
+    0
+   ],
+   "opacity": 1.0,
+   "base_color_texture": "textures/chair_arm_modern_m1_albedo.jpg"
+  },
+  {
+   "id": "ottoman_leather_m0",
+   "version": 1,
+   "label": "ottoman_leather material 0 (Ottoman_01)",
+   "base_color": null,
+   "texture_mode": "albedo",
+   "tile_m": [
+    1,
+    1
+   ],
+   "roughness": 0.7,
+   "metallic": 0.0,
+   "ao": 1.0,
+   "emissive": [
+    0,
+    0,
+    0
+   ],
+   "opacity": 1.0,
+   "base_color_texture": "textures/ottoman_leather_m0_albedo.jpg"
+  },
+  {
+   "id": "sofa_two_seat_m0",
+   "version": 1,
+   "label": "sofa_two_seat material 0 (sofa_02)",
+   "base_color": null,
+   "texture_mode": "albedo",
+   "tile_m": [
+    1,
+    1
+   ],
+   "roughness": 0.7,
+   "metallic": 0.0,
+   "ao": 1.0,
+   "emissive": [
+    0,
+    0,
+    0
+   ],
+   "opacity": 1.0,
+   "base_color_texture": "textures/sofa_two_seat_m0_albedo.jpg"
+  },
+  {
+   "id": "table_side_oak_m0",
+   "version": 1,
+   "label": "table_side_oak material 0 (side_table_01)",
+   "base_color": null,
+   "texture_mode": "albedo",
+   "tile_m": [
+    1,
+    1
+   ],
+   "roughness": 0.7,
+   "metallic": 0.0,
+   "ao": 1.0,
+   "emissive": [
+    0,
+    0,
+    0
+   ],
+   "opacity": 1.0,
+   "base_color_texture": "textures/table_side_oak_m0_albedo.jpg"
+  },
+  {
+   "id": "table_coffee_round_m0",
+   "version": 1,
+   "label": "table_coffee_round material 0 (coffee_table_round_01)",
+   "base_color": null,
+   "texture_mode": "albedo",
+   "tile_m": [
+    1,
+    1
+   ],
+   "roughness": 0.7,
+   "metallic": 0.0,
+   "ao": 1.0,
+   "emissive": [
+    0,
+    0,
+    0
+   ],
+   "opacity": 1.0,
+   "base_color_texture": "textures/table_coffee_round_m0_albedo.jpg"
+  },
+  {
+   "id": "shelves_display_oak_m0",
+   "version": 1,
+   "label": "shelves_display_oak material 0 (wooden_display_shelves_01)",
+   "base_color": null,
+   "texture_mode": "albedo",
+   "tile_m": [
+    1,
+    1
+   ],
+   "roughness": 0.7,
+   "metallic": 0.0,
+   "ao": 1.0,
+   "emissive": [
+    0,
+    0,
+    0
+   ],
+   "opacity": 1.0,
+   "base_color_texture": "textures/shelves_display_oak_m0_albedo.jpg"
+  },
+  {
+   "id": "shelves_steel_frame_m0",
+   "version": 1,
+   "label": "shelves_steel_frame material 0 (steel_frame_shelves_03)",
+   "base_color": null,
+   "texture_mode": "albedo",
+   "tile_m": [
+    1,
+    1
+   ],
+   "roughness": 0.7,
+   "metallic": 0.0,
+   "ao": 1.0,
+   "emissive": [
+    0,
+    0,
+    0
+   ],
+   "opacity": 1.0,
+   "base_color_texture": "textures/shelves_steel_frame_m0_albedo.jpg"
+  },
+  {
+   "id": "shelves_steel_frame_m1",
+   "version": 1,
+   "label": "shelves_steel_frame material 1 (steel_frame_shelves_03_drawers)",
+   "base_color": null,
+   "texture_mode": "albedo",
+   "tile_m": [
+    1,
+    1
+   ],
+   "roughness": 0.7,
+   "metallic": 0,
+   "ao": 1.0,
+   "emissive": [
+    0,
+    0,
+    0
+   ],
+   "opacity": 1.0,
+   "base_color_texture": "textures/shelves_steel_frame_m1_albedo.jpg"
+  },
+  {
+   "id": "lamp_ceiling_dome_m0",
+   "version": 1,
+   "label": "lamp_ceiling_dome material 0 (modern_ceiling_lamp_01_glass)",
+   "base_color": null,
+   "texture_mode": "albedo",
+   "tile_m": [
+    1,
+    1
+   ],
+   "roughness": 0.7,
+   "metallic": 0.0,
+   "ao": 1.0,
+   "emissive": [
+    0,
+    0,
+    0
+   ],
+   "opacity": 1.0,
+   "base_color_texture": "textures/lamp_ceiling_dome_m0_albedo.jpg"
+  },
+  {
+   "id": "lamp_ceiling_dome_m1",
+   "version": 1,
+   "label": "lamp_ceiling_dome material 1 (modern_ceiling_lamp_01)",
+   "base_color": null,
+   "texture_mode": "albedo",
+   "tile_m": [
+    1,
+    1
+   ],
+   "roughness": 0.7,
+   "metallic": 0.0,
+   "ao": 1.0,
+   "emissive": [
+    0,
+    0,
+    0
+   ],
+   "opacity": 1.0,
+   "base_color_texture": "textures/lamp_ceiling_dome_m1_albedo.jpg"
+  },
+  {
+   "id": "lamp_ceiling_dome_m2",
+   "version": 1,
+   "label": "lamp_ceiling_dome material 2 (modern_ceiling_globe)",
+   "base_color": null,
+   "texture_mode": "albedo",
+   "tile_m": [
+    1,
+    1
+   ],
+   "roughness": 0.7,
+   "metallic": 0.0,
+   "ao": 1.0,
+   "emissive": [
+    0,
+    0,
+    0
+   ],
+   "opacity": 1.0,
+   "base_color_texture": "textures/lamp_ceiling_dome_m2_albedo.jpg"
+  },
+  {
+   "id": "vase_ceramic_white_m0",
+   "version": 1,
+   "label": "vase_ceramic_white material 0 (ceramic_vase_01)",
+   "base_color": null,
+   "texture_mode": "albedo",
+   "tile_m": [
+    1,
+    1
+   ],
+   "roughness": 0.7,
+   "metallic": 0.0,
+   "ao": 1.0,
+   "emissive": [
+    0,
+    0,
+    0
+   ],
+   "opacity": 1.0,
+   "base_color_texture": "textures/vase_ceramic_white_m0_albedo.jpg"
+  },
+  {
+   "id": "frame_hanging_print_m0",
+   "version": 1,
+   "label": "frame_hanging_print material 0 (hanging_picture_frame_01_glass)",
+   "base_color": null,
+   "texture_mode": "albedo",
+   "tile_m": [
+    1,
+    1
+   ],
+   "roughness": 0.7,
+   "metallic": 0.0,
+   "ao": 1.0,
+   "emissive": [
+    0,
+    0,
+    0
+   ],
+   "opacity": 1.0,
+   "base_color_texture": "textures/frame_hanging_print_m0_albedo.jpg"
+  },
+  {
+   "id": "frame_hanging_print_m1",
+   "version": 1,
+   "label": "frame_hanging_print material 1 (hanging_picture_frame_01_artwork)",
+   "base_color": null,
+   "texture_mode": "albedo",
+   "tile_m": [
+    1,
+    1
+   ],
+   "roughness": 0.7,
+   "metallic": 0,
+   "ao": 1.0,
+   "emissive": [
+    0,
+    0,
+    0
+   ],
+   "opacity": 1.0,
+   "base_color_texture": "textures/frame_hanging_print_m1_albedo.jpg"
+  },
+  {
+   "id": "frame_hanging_print_m2",
+   "version": 1,
+   "label": "frame_hanging_print material 2 (hanging_picture_frame_01)",
+   "base_color": null,
+   "texture_mode": "albedo",
+   "tile_m": [
+    1,
+    1
+   ],
+   "roughness": 0.7,
+   "metallic": 0.0,
+   "ao": 1.0,
+   "emissive": [
+    0,
+    0,
+    0
+   ],
+   "opacity": 1.0,
+   "base_color_texture": "textures/frame_hanging_print_m2_albedo.jpg"
+  }
+ ]
+}

@@ -19,6 +19,7 @@
 #include "bbf_module.h"
 #include "bbf_host.h"   /* bbf_trust_gate (v1.2.0, D-05) */
 #include "bbf_storage.h"   /* bbf_store_config (v1.3.0, REQ D-09); declarations only, no SQLite */
+struct bbf_file;
 BBF_EXTERN_C_BEGIN
 
 typedef enum bbf_pkg_class {    /* privilege class, derived from manifest "kind" */
@@ -77,6 +78,55 @@ BBF_API int bbf_pkg_pin(bbf_pkgmgr *pm, const char *project_id, const char *id, 
 /* host integration: loaded-binary protection + native entry verification (implements bbf_trust_gate) */
 BBF_API void bbf_pkg_set_loaded_query(bbf_pkgmgr *pm, int (*is_loaded)(void *user, const char *id), void *user);
 BBF_API int bbf_pkg_native_entry(bbf_pkgmgr *pm, const char *id, char *dll_path, size_t cap, bbf_error *err);
+
+/* ---- v1.4 additive (PH03 CR-D1/CR-D2/CR-D3; declared ahead of the coordinated BBF_CONTRACT_VERSION 1.4.0 bump) ---- */
+
+/* CR-D3: like bbf_pkg_active, with the busy state made explicit: 1 installed + active, 0 not, BBF_E_BUSY when the
+ * manager's single owner is held by another thread (the main thread never waits). Thread: any. */
+BBF_API int bbf_pkg_active_ex(bbf_pkgmgr *pm, const char *id, char *version, size_t vcap, char *dir, size_t dcap, bbf_error *err);
+
+/* CR-D2: verify_native_entry with the package's kind: *flags = BBF_PKG_ENTRY_ENGINE for a signed native engine package
+ * (engine.manifest.json; every loadable native package at v1.4). A host that loads the binary MUST verify the module
+ * descriptor and every capability table with the two checks below (bbf_pkg_trust_gate wires all three). Thread: any. */
+#define BBF_PKG_ENTRY_ENGINE 1u
+BBF_API int bbf_pkg_native_entry_ex(bbf_pkgmgr *pm, const char *id, char *dll_path, size_t cap, uint32_t *flags, bbf_error *err);
+/* descriptor of the loaded module vs the signed binding: id == engine module_id == package id, version identical to the
+ * installed version, core API range == signed range, provides / requires_caps == the signed sets (BBF_E_UNTRUSTED /
+ * BBF_E_INCOMPATIBLE on mismatch). Re-derived from the signed package on every call, never cached. */
+BBF_API int bbf_pkg_check_module_desc(bbf_pkgmgr *pm, const char *id, const bbf_module_desc *desc, bbf_error *err);
+/* table of a declared capability: abi == signed table_abi, size >= signed table_min_size (== approved minimum);
+ * undeclared capability -> BBF_E_UNTRUSTED. */
+BBF_API int bbf_pkg_check_cap_table(bbf_pkgmgr *pm, const char *id, const char *cap_id, const void *table, bbf_error *err);
+/* read-only: the verified binding as JSON (owned, bbf_free) for diagnostics */
+BBF_API char *bbf_pkg_native_binding_json(bbf_pkgmgr *pm, const char *id, bbf_error *err);
+
+/* CR-D1 (N-13): read-only diagnosis of a package root (and the updater state under app_root, may be NULL). Owned JSON,
+ * schema "blueberry.pkg_diagnosis.v1": classification (fresh|current|older_supported|newer_unsupported|
+ * foreign_prototype|corrupt|incomplete|stale_binding|unknown), blocks_open, action, set_aside_allowed, confirmation
+ * (only when set_aside_allowed: "<class>:<sha256>" bound to the presence, size and SHA-256 of every file a set-aside
+ * would move), registry_backend, findings[{artifact,class,blocks_open,detail,bytes,sha256}]. Never opens SQLite, never
+ * writes or locks. Thread: any; no manager needed. */
+BBF_API char *bbf_pkg_diagnose_json(const char *packages_root, const char *app_root, bbf_error *err);
+/* CR-D1: explicit, user-confirmed recovery for foreign_prototype / corrupt / unknown registries. `confirmation` must be
+ * the diagnosis' confirmation string the user was shown. Takes <packages_root>/packages.lock EXCLUSIVELY without
+ * waiting (every open package manager and storage registry handle, in any process, holds it shared): no exclusivity ->
+ * BBF_E_BUSY, nothing changed. Under the lock it re-diagnoses; another class or any change of the files ->
+ * BBF_E_CONFLICT (stale confirmation), nothing changed; supported/newer registries -> BBF_E_STATE. The blocking files
+ * are RENAMED (never deleted) into <packages_root>/recovered/<ms>-<class>/ beside RECOVERY.json (names, sizes,
+ * SHA-256, diagnosis); a partial move is rolled back; store/ payloads and every other file stay. Nothing installed in
+ * the set-aside registry is trusted or activated afterwards: the next open starts an empty registry and re-derives
+ * trust from signed packages only. *report_json (owned) on success. Thread: owner of the root, no manager open. */
+BBF_API int bbf_pkg_set_aside_registry(const char *packages_root, const char *confirmation, char **report_json, bbf_error *err);
+/* PH03 A03 R4: the set-aside is a durable transaction (journal in the recovery folder, root marker
+ * set-aside.pending.json, companions moved first and packages.db last, no-replace renames). While the marker exists every
+ * open refuses the root (BBF_E_STATE) and the diagnosis reports classification "interrupted_recovery" with
+ * recovery{dir, classification, moved, pending, resume_allowed, confirmation|reason}. This completes
+ * (BBF_PKG_RESUME_COMPLETE) or rolls back (BBF_PKG_RESUME_ROLLBACK) such a recovery: confirmation must be
+ * recovery.confirmation, bound to the marker and every file's location, size and SHA-256 (else BBF_E_CONFLICT); an
+ * ambiguous/altered/damaged state is refused (BBF_E_STATE). Same exclusive lock as above. Nothing is deleted. */
+#define BBF_PKG_RESUME_COMPLETE 1
+#define BBF_PKG_RESUME_ROLLBACK 2
+BBF_API int bbf_pkg_set_aside_resume(const char *packages_root, const char *confirmation, int action, char **report_json, bbf_error *err);
 /* v1.2.0 (PH02-CR-002 D-05): fills *gate with the host trust gate bound to pm, for bbf_host_config.trust.
  * Implementation owner: A-CORE (src/app/bbf_pkg_gate.c), an adapter over the two functions above that D already
  * implements: verify_native_entry -> bbf_pkg_native_entry (re-verifies the entry binary against the signed inventory
@@ -85,6 +135,41 @@ BBF_API int bbf_pkg_native_entry(bbf_pkgmgr *pm, const char *id, char *dll_path,
  * BBF_CAP_NOT_INSTALLED). Fail-closed: NULL pm or gate -> BBF_E_ARG and *gate zeroed; the composition root then
  * passes trust = NULL (no native module can load). The gate borrows pm: valid until bbf_pkg_close. Thread: main. */
 BBF_API int bbf_pkg_trust_gate(bbf_pkgmgr *pm, bbf_trust_gate *gate, bbf_error *err);
+
+/* ---- native contract 1.5.0 (PH03-CR-002 I01): runtime and asset leases (cr002-design RUNTIME_TRUST, ASSET_RESOLUTION)
+ * Implementation owner: D-PACKAGES (src/packages/pkg_lease.c). One trust authority: every lease is decided here, under the
+ * N-12 owner, from the signed package (signature re-verified under the CURRENT trust store, signed inventory, signed
+ * runtime/engine manifests, exact dependency binding); nothing is cached between leases. A lease holds every file it
+ * verified open (Windows: FILE_SHARE_READ only - no write, delete or rename; Linux: O_RDONLY + identity) until
+ * bbf_pkg_lease_release. While any lease (or an activation lease) names a package id, bbf_pkg_remove / rollback /
+ * install / import of that id return BBF_E_BUSY and change nothing. Leases live in memory only (never persisted): after
+ * a crash nothing is leased. Not a sandbox (Amendment C).
+ * Kind "runtime" / "hw-accel" packages are runtime library packages: their `entry` must be "runtime.manifest.json"
+ * (schema blueberry.runtime_manifest.v1); bbf_pkg_native_entry / _ex refuse them (BBF_E_INCOMPATIBLE) and they are never
+ * loaded as modules. Install/import validate the runtime manifest and the dependency closure (PE imports incl. delay
+ * imports / ELF DT_NEEDED) before the version enters the store.
+ * Thread: any (owner rules of N-12: the main thread never waits, BBF_E_BUSY). */
+typedef struct bbf_pkg_lease bbf_pkg_lease;
+#define BBF_PKG_LEASE_LOADTIME 1u   /* every exact-bound runtime dependency of the consumer's active version */
+#define BBF_PKG_LEASE_ONDEMAND 2u   /* one optional runtime listed in the consumer's signed engine manifest */
+/* *manifest_json (owned, bbf_free): see bbf_trust_gate.lease_runtime. Statuses: CONTRACT_DELTA §11. */
+BBF_API int bbf_pkg_lease_runtime(bbf_pkgmgr *pm, const char *consumer_id, const char *runtime_id, uint32_t flags,
+                                  bbf_pkg_lease **out, char **manifest_json, bbf_error *err);
+/* version NULL = active version; manifest_sha256 optional exact package identity. *info_json owned. */
+BBF_API int bbf_pkg_lease_asset(bbf_pkgmgr *pm, const char *consumer_id, const char *package_id, const char *version,
+                                const char *manifest_sha256, bbf_pkg_lease **out, char **info_json, bbf_error *err);
+/* one inventory file of a lease through a NEW held handle (caller closes it); BBF_E_NOT_FOUND when not in the
+ * inventory, BBF_E_VERIFY (version marked broken) on a size/SHA-256 mismatch */
+BBF_API int bbf_pkg_lease_file(bbf_pkgmgr *pm, bbf_pkg_lease *lease, const char *rel_path, struct bbf_file **held,
+                               char sha256[65], uint64_t *bytes, bbf_error *err);
+/* owned JSON {"files":[{"path","bytes","sha256"}]} of the leased version's signed inventory */
+BBF_API char *bbf_pkg_lease_inventory_json(bbf_pkgmgr *pm, bbf_pkg_lease *lease, bbf_error *err);
+/* active verified packages whose kind is in `kinds` (comma list) - for asset_list; owned JSON */
+BBF_API char *bbf_pkg_lease_list_json(bbf_pkgmgr *pm, const char *consumer_id, const char *kind_filter, bbf_error *err);
+/* releases the lease and closes its handles; never waits (any thread; safe after bbf_pkg_close: then only frees) */
+BBF_API void bbf_pkg_lease_release(bbf_pkgmgr *pm, bbf_pkg_lease *lease);
+/* number of live leases naming id (diagnostics/tests) */
+BBF_API int bbf_pkg_lease_count(bbf_pkgmgr *pm, const char *id);
 
 /* ---------------------------------------------------------------- v1.3.0 (PH02-CR-003): REQ D-09 / D-10
  * Implementation owner: D-PACKAGES (src/packages/). Interface only in the core tree until D adopts. D never opens

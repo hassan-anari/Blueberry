@@ -1,0 +1,11 @@
+mutant P-many-accounts-evicted: src/ui/agent/bb_agent_recovery.c
+--- removed ---
+    if (own_find(s, h)) return BBF_OK;
+--- added ---
+    if (own_find(s, h)) return BBF_OK;
+    if (s->nown == 16) { bbf_file_unlock(s->own[0].lock); memmove(&s->own[0], &s->own[1], 15 * sizeof s->own[0]); s->nown--; }   /* NEGCTL: 16-entry cache */
+--- run (rc=1) ---
+test_agent_recovery: 481 checks, 3 failed
+/workspace/work/Blueberry/tests/ui/agent/test_agent_recovery.c:642: CHECK failed: bb_agrec_owns(bb_agrs_store(p1.rs), ACC_A) && bb_agrec_owns(bb_agrs_store(p1.rs), "acc-00")
+/workspace/work/Blueberry/tests/ui/agent/test_agent_recovery.c:126: CHECK failed: bb_agrs_available(p->rs)
+/workspace/work/Blueberry/tests/ui/agent/test_agent_recovery.c:654: CHECK failed: read_records(ACC_A) == 0

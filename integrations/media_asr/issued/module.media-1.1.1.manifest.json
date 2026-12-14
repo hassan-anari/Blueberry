@@ -1,0 +1,72 @@
+{
+ "schema": 1,
+ "id": "module.media",
+ "version": "1.1.1",
+ "kind": "native_module",
+ "title": "Blueberry Media Engine",
+ "license": "LicenseRef-Blueberry-pending",
+ "signing_class": "native",
+ "platforms": [
+  "windows-x64"
+ ],
+ "core_api": {
+  "min": 1,
+  "max": 1
+ },
+ "module_abi": 1,
+ "entry": "bb_media.dll",
+ "description": "media@1 (minor 1): probe, open, seek, read_audio, read_video, close, cancel (bbf_media_v1).",
+ "capabilities": [
+  "media@1"
+ ],
+ "dependencies": [
+  {
+   "id": "runtime.ffmpeg-min",
+   "version": "=8.1.4-bb.4"
+  }
+ ],
+ "source": {
+  "repository": "https://github.com/hassan-anari/Blueberry",
+  "revision": "3ed2ee578afb430edf7382e5d774ff523a6a0c23",
+  "reissue_script": "integrations/media_asr/packaging/reissue_media.py",
+  "ffmpeg": "n8.1.4 b591b1fc0f69af869a2462963b96ef8aeeb456b6"
+ },
+ "provenance": {
+  "builder": "GitHub Actions windows-2025 (re-issue; FFmpeg bytes from run 48328783730)",
+  "run": "https://github.com/hassan-anari/Blueberry/actions/runs/48585386164",
+  "signing": "test fixture key (engineering only)"
+ },
+ "archive": {
+  "url": "module.media-1.1.1.zip",
+  "sha256": "3da78ea4d0b25781c249e17da4a8cb03fd9a2bca0fe835fb807753dfff3c5ff4",
+  "bytes": 48395,
+  "unpacked_bytes": 136858
+ },
+ "files": [
+  {
+   "path": "bb_media.dll",
+   "sha256": "70ae9d21727ee9885c6d40f1d3656391cb81b93e28d8a64e650024f3e5efb4e3",
+   "bytes": 97496
+  },
+  {
+   "path": "engine.manifest.json",
+   "sha256": "163672d2b8fec84ebf15e47f7c12f53fac8b369fa9807a674e15cf1422dea55f",
+   "bytes": 551
+  },
+  {
+   "path": "licenses/NOTICE.txt",
+   "sha256": "ecb80dcb44f175a77fd8e7436c7086590184edf665db1b1418eadaffb74e2bbb",
+   "bytes": 340
+  },
+  {
+   "path": "licenses/toolchain/LICENSE-GCC-RUNTIME-EXCEPTION-3.1.txt",
+   "sha256": "9d6b43ce4d8de0c878bf16b54d8e7a10d9bd42b75178153e3af6a815bdc90f74",
+   "bytes": 3324
+  },
+  {
+   "path": "licenses/toolchain/LICENSE-GPL-3.0.txt",
+   "sha256": "8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903",
+   "bytes": 35147
+  }
+ ]
+}

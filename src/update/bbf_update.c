@@ -12,6 +12,7 @@
  * streaming extraction and inventory check. */
 #include "bbf_update_internal.h"
 #include "bbf/bbf_activation.h"
+#include "bbf/bbf_file.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -83,6 +84,31 @@ static void mark_bad(bbf_update *u, const char *ver) {
 }
 static void vdir(bbf_update *u, const char *ver, char *out, size_t cap) { if (bbf_path_join(out, cap, u->versions, ver) != BBF_OK) out[0] = 0; }
 
+/* PH09-REL-I02 (N1): <app_root>/install.lock is the installation's coordination lock, shared with blueberry-setup
+ * (exclusive for every installer mutation) and the launcher (shared while it selects and starts a version). The update
+ * manager holds it exclusively while it creates, discards or prunes a version directory and while it changes the
+ * activation record, so setup never sweeps a live staging and no launcher starts a half-applied update. Never waits:
+ * a busy installation is BBF_E_BUSY ("try again"), nothing changed. */
+static int inst_lock(bbf_update *u, bbf_file_lock **lk, bbf_error *err) {
+    char p[PKG_PATH_MAX];
+    int rc;
+    *lk = NULL;
+    if (bbf_path_join(p, sizeof p, u->root, "install.lock") != BBF_OK) return bbf_err(err, BBF_E_ARG, "update", "path too long");
+    if (bbf_path_is_link(p) == 1) return bbf_err(err, BBF_E_FORBIDDEN, "update", "install.lock is a link: refused");
+    rc = bbf_file_lock_acquire(p, 0, lk, NULL);
+    if (rc == BBF_E_BUSY) return bbf_err(err, BBF_E_BUSY, "update", "the installation is being changed by setup or a starting launcher; try again");
+    if (rc != BBF_OK) return bbf_err(err, rc, "update", "installation lock unavailable (%s)", bbf_status_name(rc));
+    return BBF_OK;
+}
+/* N5: the persisted metadata is exactly the verified bytes, proven by reading it back */
+static int write_exact(const char *path, const char *data, size_t n, bbf_error *err) {
+    char *back = NULL;
+    size_t bn = 0;
+    int ok = bbf_write_file_atomic(path, data, n) == BBF_OK && bbf_read_file(path, &back, &bn) == BBF_OK && bn == n && !memcmp(back, data, n);
+    bbf_free(back);
+    return ok ? BBF_OK : bbf_err(err, BBF_E_IO, "update", "cannot persist the verified update manifest exactly");
+}
+
 bbf_update *bbf_update_open(const bbf_update_config *cfg, const bbf_update_hooks *hooks, bbf_pkgmgr *pm, bbf_error *err) {
     bbf_update *u;
     char *d = NULL;
@@ -136,7 +162,13 @@ bbf_update *bbf_update_open(const bbf_update_config *cfg, const bbf_update_hooks
             char vd[PKG_PATH_MAX], t[PKG_PATH_MAX + 16];
             vdir(u, ver->valuestring, vd, sizeof vd);
             snprintf(t, sizeof t, "%s.staging", vd);
-            if (vd[0] && bbf_exists(t)) { bbf_rmtree(t); sset(u, "last_error", "interrupted staging discarded at start"); save(u, NULL); }
+            if (vd[0] && bbf_exists(t)) {
+                bbf_file_lock *lk = NULL;
+                if (inst_lock(u, &lk, NULL) == BBF_OK) {   /* busy: setup owns the folder now; retried at the next start */
+                    bbf_rmtree(t); sset(u, "last_error", "interrupted staging discarded at start"); save(u, NULL);
+                    bbf_file_unlock(lk);
+                }
+            }
         }
     }
     sync_activation(u);              /* trial detection / launcher rollback -> restore plan */
@@ -204,7 +236,20 @@ static int parse_update_manifest(bbf_update *u, const char *d, size_t n, const c
         }
         bbf_strlcpy(m->version, ver, sizeof m->version);
         if (strcmp(plat, u->platform)) { rc = bbf_err(err, BBF_E_INCOMPATIBLE, "update", "update is for %s, this is %s", plat[0] ? plat : "?", u->platform); goto out; }
-        if (strcmp(chan, "stable")) { rc = bbf_err(err, BBF_E_UNSUPPORTED, "update", "only the stable channel is accepted"); goto out; }
+        /* PH09-REL-I02 (N6): production accepts only "stable" (signed by a production root, none exist yet); the
+         * test-trust library additionally accepts "engineering" manifests (engineering bundles signed with a fixture
+         * key), so a test-trust update is never presented as a stable release and production never takes one */
+        if (strcmp(chan, "stable") && !(pkg_trust_is_test_build() && !strcmp(chan, "engineering"))) {
+            rc = bbf_err(err, BBF_E_UNSUPPORTED, "update", "channel \"%s\" is not accepted by this %s build", chan, pkg_trust_is_test_build() ? "test-trust" : "production"); goto out;
+        }
+        {   /* PH09-REL-INT01 (R4): engineering channel separation. An "engineering" manifest must declare its engineering
+             * trust; a manifest that declares an engineering trust is never accepted as "stable", in any build. */
+            const char *tr = jstr(j, "trust");
+            int eng_trust = !strcmp(tr, "engineering-unsigned") || !strcmp(tr, "engineering-test-trust");
+            if (tr[0] && !eng_trust) { rc = bbf_err(err, BBF_E_FORMAT, "update", "unknown trust \"%s\"", tr); goto out; }
+            if (!strcmp(chan, "engineering") && !eng_trust) { rc = bbf_err(err, BBF_E_UNSUPPORTED, "update", "engineering manifest without an engineering trust declaration"); goto out; }
+            if (!strcmp(chan, "stable") && eng_trust) { rc = bbf_err(err, BBF_E_UNSUPPORTED, "update", "a %s build is never a stable update", tr); goto out; }
+        }
         if (!entry[0] || !bbf_path_component_safe(entry)) { rc = bbf_err(err, BBF_E_FORMAT, "update", "entry missing/unsafe"); goto out; }
         /* the launcher starts exactly versions/<v>/BBF_ACTIVATION_ENTRY (bbf_activation.h) */
         if (strcmp(entry, BBF_ACTIVATION_ENTRY)) { rc = bbf_err(err, BBF_E_FORMAT, "update", "entry must be %s for this platform's launcher", BBF_ACTIVATION_ENTRY); goto out; }
@@ -273,7 +318,7 @@ static void backoff(bbf_update *u, int code) {
     nset(u, "next_check_ms", bbf_unix_ms() + b);
 }
 
-int bbf_update_check(bbf_update *u, int force, int *found, bbf_error *err) {
+static int upd_u_check(bbf_update *u, int force, int *found, bbf_error *err) {
     char *d = NULL;
     size_t n = 0;
     cJSON *rels = NULL;
@@ -375,12 +420,13 @@ static int load_available(bbf_update *u, umf *m, bbf_error *err) {
     return parse_update_manifest(u, mf->valuestring, strlen(mf->valuestring), cJSON_GetObjectItemCaseSensitive(a, "version")->valuestring, m, err);
 }
 
-int bbf_update_download_and_stage(bbf_update *u, const bbf_progress *pr, bbf_error *err) {
+static int upd_u_download_and_stage(bbf_update *u, const bbf_progress *pr, bbf_error *err) {
     umf m;
     char part[PKG_PATH_MAX + 8], dl[PKG_PATH_MAX], dst[PKG_PATH_MAX], tmpd[PKG_PATH_MAX + 16], h[65];
     uint64_t freeb = 0, nb = 0;
     uint32_t nf = 0;
     int rc;
+    bbf_file_lock *ilk = NULL;
     bbf_extract_limits lim;
     if (!u) return bbf_err(err, BBF_E_ARG, "update", "NULL handle");
     if (state(u) != BBF_UPD_AVAILABLE) return bbf_err(err, BBF_E_STATE, "update", "nothing to download (state %s)", bbf_update_state_name(state(u)));
@@ -416,6 +462,7 @@ int bbf_update_download_and_stage(bbf_update *u, const bbf_progress *pr, bbf_err
         return fail(u, err);
     }
     pkg_progress(pr, 0.5, "extract");
+    if ((rc = inst_lock(u, &ilk, err)) != BBF_OK) { pkg_manifest_free(&m.inv); return rc; }
     snprintf(tmpd, sizeof tmpd, "%s.staging", dst);
     bbf_rmtree(tmpd);
     lim.max_total_bytes = m.unpacked ? m.unpacked : 1;
@@ -429,16 +476,20 @@ int bbf_update_download_and_stage(bbf_update *u, const bbf_progress *pr, bbf_err
     if (rc == BBF_OK) {
         char mp[PKG_PATH_MAX];
         const cJSON *a = cJSON_GetObjectItemCaseSensitive(u->st, "available");
+        const char *mtxt = cJSON_GetObjectItemCaseSensitive(a, "manifest")->valuestring, *stxt = cJSON_GetObjectItemCaseSensitive(a, "manifest_sig")->valuestring;
+        /* N5: the bytes written are the bytes load_available just re-verified (signature + parse), re-read to prove it */
         bbf_path_join(mp, sizeof mp, tmpd, "update-manifest.json");
-        bbf_write_file_atomic(mp, cJSON_GetObjectItemCaseSensitive(a, "manifest")->valuestring, strlen(cJSON_GetObjectItemCaseSensitive(a, "manifest")->valuestring));
-        bbf_path_join(mp, sizeof mp, tmpd, "update-manifest.json.sig");
-        bbf_write_file_atomic(mp, cJSON_GetObjectItemCaseSensitive(a, "manifest_sig")->valuestring, strlen(cJSON_GetObjectItemCaseSensitive(a, "manifest_sig")->valuestring));
-        bbf_crash_point("upd.stage.extracted");
-        if (bbf_exists(dst)) bbf_rmtree(dst);         /* never the running/current/previous version (checked above) */
-        rc = bbf_rename(tmpd, dst);
-        if (rc != BBF_OK) rc = bbf_err(err, rc, "update", "staging rename failed");
+        rc = write_exact(mp, mtxt, strlen(mtxt), err);
+        if (rc == BBF_OK) { bbf_path_join(mp, sizeof mp, tmpd, "update-manifest.json.sig"); rc = write_exact(mp, stxt, strlen(stxt), err); }
+        if (rc == BBF_OK) {
+            bbf_crash_point("upd.stage.extracted");
+            if (bbf_exists(dst)) bbf_rmtree(dst);         /* never the running/current/previous version (checked above) */
+            rc = bbf_rename(tmpd, dst);
+            if (rc != BBF_OK) rc = bbf_err(err, rc, "update", "staging rename failed");
+        }
     }
-    if (rc != BBF_OK) { bbf_rmtree(tmpd); pkg_manifest_free(&m.inv); if (rc == BBF_CANCELLED) return rc; return fail(u, err); }
+    if (rc != BBF_OK) { bbf_rmtree(tmpd); bbf_file_unlock(ilk); pkg_manifest_free(&m.inv); if (rc == BBF_CANCELLED) return rc; return fail(u, err); }
+    bbf_file_unlock(ilk);
     sset(u, "staged", m.version);
     {   /* every version directory D created is recorded, so retention never needs to enumerate or guess */
         cJSON *vl = cJSON_GetObjectItemCaseSensitive(u->st, "version_dirs"), *x;
@@ -509,13 +560,15 @@ static int run_restore_plan(bbf_update *u, int pm_less, int *done, bbf_error *er
             const char *bk = jstr(x, "backup"), *root = jstr(x, "packages_root");
             if (!pm_less) rc = bbf_err(err, BBF_E_BUSY, "update", "packages.db restore pending: it runs only through bbf_update_resume_restore before bbf_pkg_open (registry quarantined until then)");
             else if (!bk[0]) rc = bbf_err(err, BBF_E_NOT_FOUND, "update", "no compatible pre-update packages.db backup: the registry stays quarantined (never shared with an older build)");
-            else if (!root[0]) rc = bbf_err(err, BBF_E_FORMAT, "update", "restore step without packages_root");
+            else if (!root[0]) rc = bbf_err(err, BBF_E_FORMAT, "update", "packages.db restore step without packages_root (written by a pre-v1.3.0 build): "
+                                            "registry stays quarantined, plan kept unchanged (N-13: see the owner diagnostic procedure)");
             else rc = pkg_registry_restore_root(root, bk, err);
         } else if (cJSON_IsString(k) && !strcmp(k->valuestring, "workspace")) {
             const cJSON *id = cJSON_GetObjectItemCaseSensitive(x, "backup_id");
             rc = u->hooks.restore_data ? u->hooks.restore_data(u->hooks.user, cJSON_IsString(id) ? id->valuestring : "", err)
                                        : bbf_err(err, BBF_E_UNAVAILABLE, "update", "no data restore hook");
-        } else rc = bbf_err(err, BBF_E_FORMAT, "update", "unknown restore step");
+        } else rc = bbf_err(err, BBF_E_FORMAT, "update", "unknown restore step kind \"%s\": registry stays quarantined, plan kept unchanged (N-13)",
+                            cJSON_IsString(k) ? k->valuestring : "?");
         if (rc != BBF_OK) {
             sset(u, "last_error", err->message[0] ? err->message : "restore step pending");
             save(u, NULL);
@@ -572,7 +625,7 @@ static int sync_activation(bbf_update *u) {
     return save(u, NULL);
 }
 
-int bbf_update_apply(bbf_update *u, bbf_error *err) {
+static int upd_u_apply(bbf_update *u, bbf_error *err) {
     char backup[256] = "", rbk[PKG_PATH_MAX] = "";
     int rc, jobs;
     umf m;
@@ -616,7 +669,13 @@ int bbf_update_apply(bbf_update *u, bbf_error *err) {
     }
     pkg_manifest_free(&m.inv);
     if ((rc = save(u, err)) != BBF_OK) return rc;          /* backups recorded BEFORE the version becomes pending */
-    if ((rc = bbf_activation_set_pending(u->root, sget(u, "staged"), u->max_attempts, err)) != BBF_OK) return fail(u, err);
+    {
+        bbf_file_lock *ilk = NULL;
+        if ((rc = inst_lock(u, &ilk, err)) != BBF_OK) return rc;   /* busy: stays staged, nothing pending */
+        rc = bbf_activation_set_pending(u->root, sget(u, "staged"), u->max_attempts, err);
+        bbf_file_unlock(ilk);
+        if (rc != BBF_OK) return fail(u, err);
+    }
     sset(u, "pending", sget(u, "staged"));
     set_state(u, BBF_UPD_PENDING_RESTART);
     return save(u, err);   /* the caller offers the restart (bbf_restart_via_launcher); the launcher starts the trial */
@@ -633,7 +692,7 @@ static void retention(bbf_update *u) {
     if (u->hooks.version_in_use) bbf_update__gc(u, &removed, NULL);   /* without the in-use query nothing is deleted */
 }
 
-int bbf_update_health_ok(bbf_update *u, bbf_error *err) {
+static int upd_u_health_ok(bbf_update *u, bbf_error *err) {
     int rc;
     if (!u) return bbf_err(err, BBF_E_ARG, "update", "NULL handle");
     if (state(u) != BBF_UPD_TRIAL) return BBF_OK;                       /* normal start: nothing to confirm */
@@ -649,7 +708,7 @@ int bbf_update_health_ok(bbf_update *u, bbf_error *err) {
     return BBF_OK;
 }
 
-int bbf_update_health_failed(bbf_update *u, const char *reason, bbf_error *err) {
+static int upd_u_health_failed(bbf_update *u, const char *reason, bbf_error *err) {
     int rc;
     char failed[PKG_VER_MAX];
     if (!u) return bbf_err(err, BBF_E_ARG, "update", "NULL handle");
@@ -665,7 +724,7 @@ int bbf_update_health_failed(bbf_update *u, const char *reason, bbf_error *err) 
     return bbf_err(err, BBF_E_STATE, "update", "update %s rolled back to %s: %s (restart required)", failed, bbf_update_current(u), reason ? reason : "health check failed");
 }
 
-int bbf_update_recover_last_known_good(bbf_update *u, bbf_error *err) {
+static int upd_u_recover_last_known_good(bbf_update *u, bbf_error *err) {
     char prev[PKG_VER_MAX], d[PKG_PATH_MAX], cur[PKG_VER_MAX];
     int rc, prev_fmt = 1;
     bbf_activation a;
@@ -711,7 +770,13 @@ int bbf_update_recover_last_known_good(bbf_update *u, bbf_error *err) {
         }
     }
     if ((rc = save(u, err)) != BBF_OK) return rc;   /* plan durable before the activation changes */
-    if ((rc = bbf_activation_recover_previous(u->root, err)) != BBF_OK) return fail(u, err);
+    {
+        bbf_file_lock *ilk = NULL;
+        if ((rc = inst_lock(u, &ilk, err)) != BBF_OK) return rc;
+        rc = bbf_activation_recover_previous(u->root, err);
+        bbf_file_unlock(ilk);
+        if (rc != BBF_OK) return fail(u, err);
+    }
     set_state(u, BBF_UPD_ROLLED_BACK);
     sset(u, "last_error", "explicit last-known-good recovery (restart required)");
     sync_activation(u);
@@ -721,10 +786,12 @@ int bbf_update_recover_last_known_good(bbf_update *u, bbf_error *err) {
 
 int bbf_update__gc(bbf_update *u, int *removed, bbf_error *err) {
     cJSON *vl, *keep;
+    bbf_file_lock *ilk = NULL;
     int i, n, rm = 0;
     if (removed) *removed = 0;
     if (!u) return bbf_err(err, BBF_E_ARG, "update", "NULL handle");
     if (!u->hooks.version_in_use) return bbf_err(err, BBF_E_UNAVAILABLE, "update", "no in-use query: old versions are kept (fail-closed, D-08)");
+    if (inst_lock(u, &ilk, err) != BBF_OK) return err ? err->code : BBF_E_BUSY;   /* pruning waits for a later run */
     vl = cJSON_GetObjectItemCaseSensitive(u->st, "version_dirs");
     keep = cJSON_CreateArray();
     n = cJSON_GetArraySize(vl);
@@ -738,6 +805,7 @@ int bbf_update__gc(bbf_update *u, int *removed, bbf_error *err) {
         if (!k && d[0] && pkg_path_local(d, "old version", NULL) == BBF_OK && bbf_rmtree(d) == BBF_OK) { rm++; continue; }
         cJSON_AddItemToArray(keep, cJSON_CreateString(v));
     }
+    bbf_file_unlock(ilk);
     cJSON_ReplaceItemInObjectCaseSensitive(u->st, "version_dirs", keep);
     if (!vl) cJSON_AddItemToObject(u->st, "version_dirs", keep);
     if (removed) *removed = rm;
@@ -831,4 +899,58 @@ int bbf_update_resume_restore(const bbf_update_config *cfg, const bbf_update_hoo
     cJSON_Delete(u->st);
     bbf_free(u);
     return rc;
+}
+
+int bbf_update_check(bbf_update *u, int force, int *found, bbf_error *err) {   /* N-12: under the package manager's single owner */
+    int r;
+    if (!u || !u->pm || !pkg_handle_live(u->pm)) return upd_u_check(u, force, found, err);
+    if (pkg_owner_enter(u->pm, err) != BBF_OK) return BBF_E_BUSY;
+    r = upd_u_check(u, force, found, err);
+    pkg_owner_leave(u->pm);
+    return r;
+}
+
+int bbf_update_download_and_stage(bbf_update *u, const bbf_progress *pr, bbf_error *err) {   /* N-12: under the package manager's single owner */
+    int r;
+    if (!u || !u->pm || !pkg_handle_live(u->pm)) return upd_u_download_and_stage(u, pr, err);
+    if (pkg_owner_enter(u->pm, err) != BBF_OK) return BBF_E_BUSY;
+    r = upd_u_download_and_stage(u, pr, err);
+    pkg_owner_leave(u->pm);
+    return r;
+}
+
+int bbf_update_apply(bbf_update *u, bbf_error *err) {   /* N-12: under the package manager's single owner */
+    int r;
+    if (!u || !u->pm || !pkg_handle_live(u->pm)) return upd_u_apply(u, err);
+    if (pkg_owner_enter(u->pm, err) != BBF_OK) return BBF_E_BUSY;
+    r = upd_u_apply(u, err);
+    pkg_owner_leave(u->pm);
+    return r;
+}
+
+int bbf_update_health_ok(bbf_update *u, bbf_error *err) {   /* N-12: under the package manager's single owner */
+    int r;
+    if (!u || !u->pm || !pkg_handle_live(u->pm)) return upd_u_health_ok(u, err);
+    if (pkg_owner_enter(u->pm, err) != BBF_OK) return BBF_E_BUSY;
+    r = upd_u_health_ok(u, err);
+    pkg_owner_leave(u->pm);
+    return r;
+}
+
+int bbf_update_health_failed(bbf_update *u, const char *reason, bbf_error *err) {   /* N-12: under the package manager's single owner */
+    int r;
+    if (!u || !u->pm || !pkg_handle_live(u->pm)) return upd_u_health_failed(u, reason, err);
+    if (pkg_owner_enter(u->pm, err) != BBF_OK) return BBF_E_BUSY;
+    r = upd_u_health_failed(u, reason, err);
+    pkg_owner_leave(u->pm);
+    return r;
+}
+
+int bbf_update_recover_last_known_good(bbf_update *u, bbf_error *err) {   /* N-12: under the package manager's single owner */
+    int r;
+    if (!u || !u->pm || !pkg_handle_live(u->pm)) return upd_u_recover_last_known_good(u, err);
+    if (pkg_owner_enter(u->pm, err) != BBF_OK) return BBF_E_BUSY;
+    r = upd_u_recover_last_known_good(u, err);
+    pkg_owner_leave(u->pm);
+    return r;
 }

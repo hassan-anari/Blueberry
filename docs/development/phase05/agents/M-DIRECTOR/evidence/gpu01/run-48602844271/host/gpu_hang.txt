@@ -1,0 +1,10 @@
+INFO mode=hang root=C:/bb gpu hang/root platform=windows-x64 contract=1.5.0
+CASE K001.setup_fake_runtime                          PASS ok
+CASE K002.hung_backend_bounded_cpu_fallback           PASS st 0 2213 ms, frame == CPU 1
+CASE K003.abandoned_thread_keeps_lease_and_module     PASS lease 1 (code stays mapped while the hung call may return)
+CASE K004.unload_refused_while_backend_held           PASS -> -10 bb.director busy: jobs 0, module work 2, dependents 0
+CASE K005.gpu_disabled_after_hang_engine_quarantine   PASS st 0, no new acquisition (leases 1)
+CASE K006.hung_call_returns_lease_released            PASS lease 0, module work 1 (open session only; the session dropped its reference at the failure, the abandoned renderer at its return)
+CASE K007.teardown_after_hang                         PASS 
+SUMMARY dir_host_gpu pass=7 fail=0
+exit=0

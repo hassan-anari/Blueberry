@@ -624,6 +624,69 @@
    "role": "result",
    "cross": "engine_op",
    "why": "shot order bound"
+  },
+  {
+   "file": "runtime-manifest-ffmpeg.json",
+   "schema": "native/runtime.v1.json#/$defs/RuntimeManifest",
+   "valid": true
+  },
+  {
+   "file": "runtime-manifest-interface.json",
+   "schema": "native/runtime.v1.json#/$defs/RuntimeManifest",
+   "valid": true
+  },
+  {
+   "file": "runtime-manifest-vcrt-system-invalid.json",
+   "schema": "native/runtime.v1.json#/$defs/RuntimeManifest",
+   "valid": false
+  },
+  {
+   "file": "runtime-manifest-shadow-invalid.json",
+   "schema": "native/runtime.v1.json#/$defs/RuntimeManifest",
+   "valid": false
+  },
+  {
+   "file": "op-asr-transcribe-request-pinned.json",
+   "schema": "native/engine.v1.json#/$defs/EngineRequest",
+   "valid": true
+  },
+  {
+   "file": "op-asr-transcribe-request-pinned-invalid.json",
+   "schema": "native/engine.v1.json#/$defs/EngineRequest",
+   "valid": false
+  },
+  {
+   "file": "manifest-director-view-a1.json",
+   "schema": "native/engine.v1.json#/$defs/EngineManifest",
+   "valid": true,
+   "semantic": "EngineManifest"
+  },
+  {
+   "file": "manifest-director-view-base.json",
+   "schema": "native/engine.v1.json#/$defs/EngineManifest",
+   "valid": true,
+   "semantic": "EngineManifest"
+  },
+  {
+   "file": "manifest-director-view-a1-no-feature-invalid.json",
+   "schema": "native/engine.v1.json#/$defs/EngineManifest",
+   "valid": false,
+   "semantic": "EngineManifest",
+   "why": "A1: table_min_size 72 requires feature frame_info (ABI-06)"
+  },
+  {
+   "file": "manifest-director-view-feature-base-size-invalid.json",
+   "schema": "native/engine.v1.json#/$defs/EngineManifest",
+   "valid": false,
+   "semantic": "EngineManifest",
+   "why": "A1: frame_info requires table_min_size 72 (ABI-06)"
+  },
+  {
+   "file": "manifest-director-view-without-director-invalid.json",
+   "schema": "native/engine.v1.json#/$defs/EngineManifest",
+   "valid": false,
+   "semantic": "EngineManifest",
+   "why": "director_view@1 only together with director@1"
   }
  ]
 }

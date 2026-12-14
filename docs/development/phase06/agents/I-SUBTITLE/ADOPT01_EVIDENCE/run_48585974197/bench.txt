@@ -1,0 +1,23 @@
+{
+	"source_sha":	"5a83c716fcfbb142a3f01d8df75b3754bb35872c",
+	"module_load_create_ms":	0.55809999997791238,
+	"compose_cold_ms":	1.0881000000040331,
+	"compose_warm_ms":	1.1948999999731313,
+	"compose_6000_words_ms":	176.01709999996729,
+	"compose_6000_words_cues":	838,
+	"preview_1080x1920_cold_ms":	63.24640000002546,
+	"preview_1080x1920_cold_status":	0,
+	"preview_1080x1920_warm_iterations":	50,
+	"preview_1080x1920_warm_mean_ms":	53.732769999999164,
+	"preview_1080x1920_warm_p50_ms":	50.763800000027,
+	"preview_1080x1920_warm_p95_ms":	68.047899999953643,
+	"preview_1080x1920_warm_max_ms":	72.057099999995,
+	"preview_1920x1080_warm_mean_ms":	43.917809999999236,
+	"private_mib_process_start":	0.87890625,
+	"private_mib_before_warm":	8.5,
+	"private_mib_after_warm":	8.4765625,
+	"working_set_peak_mib":	13.06640625,
+	"failures":	0,
+	"active_work_at_unload":	0,
+	"private_mib_after_unload":	2.97265625
+}

@@ -25,3 +25,26 @@ Owner: D-PACKAGES. Parser: `src/packages/pkg_manifest.c` (authoritative). Signed
 
 Placeholder packages carry no `archive`/`files`. Installation requires: signature by a key allowed for the class,
 compatibility, archive SHA-256 + size, extraction count and bytes exactly equal to the inventory, every file hash.
+
+## Native packages — engine manifest (Phase 03, N-12)
+
+A native-class package must carry `engine.manifest.json` at the payload root, listed in `files` (so it is covered by
+the manifest signature). It follows `contracts/v1/schemas/native/engine.v1.json` `EngineManifest` exactly (unknown keys
+rejected) and is validated at install (before the version enters the store) and again at every activation
+(`src/packages/pkg_engine.c`):
+
+| Rule | Status on violation |
+|---|---|
+| present, listed, hash equal to the inventory | `BBF_E_UNTRUSTED` (missing) / `BBF_E_VERIFY` (changed; version marked broken) |
+| `schema` `blueberry.engine_manifest.v1`; all keys of the schema present, no others | `BBF_E_FORMAT` |
+| `module_id` == package `id`; `version` identical to package `version` | `BBF_E_UNTRUSTED` |
+| `module_abi` == `BBF_MODULE_ABI` == package `module_abi`; `core_api` equal to the package's range | `BBF_E_INCOMPATIBLE` |
+| `provides[].id` an approved capability (`media@1 asr@1 subtitle@1 render@1 director@1`); `table_abi` 1; `table_min_size` equal to the target minimum (x64: 64 / 40 / 32) | `BBF_E_UNTRUSTED` / `BBF_E_INCOMPATIBLE` |
+| `features` from the capability vocabulary; `operations` a non-empty subset of the contract's operations (empty for `media@1`) | `BBF_E_UNTRUSTED` |
+| package `capabilities` == set of `provides[].id` | `BBF_E_UNTRUSTED` |
+| `requires[]` approved, not self-provided; at activation provided by an active, verified declared dependency | `BBF_E_UNTRUSTED` / `BBF_E_DEPENDENCY` |
+| every dependency active, installed, verified, satisfying its constraint and identical to the version recorded at install (`"bound"`, immutable binding) | `BBF_E_DEPENDENCY` (version stays installed) |
+
+The test-trust library additionally accepts the A-owned test module's capabilities (`echo@1`, `bb.test.work@1`); the
+production library does not (`test_pkg_production`, `test_pkg_f04_artifacts`).
+

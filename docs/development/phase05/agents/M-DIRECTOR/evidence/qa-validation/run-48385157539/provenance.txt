@@ -1,0 +1,3 @@
+validation_head=445a31fba9b97cacff3c123f3e8cfe7585d6f2e4 run=https://github.com/hassan-anari/Blueberry/actions/runs/48385157539 attempt=1
+files changed 757e2da0a37efa19cf375346f1fcf5704809a813..HEAD: .github/workflows/phase05-director-qa-validation.yml, docs/development/phase05/agents/M-DIRECTOR/CORRECTIONS.md, tests/qa-validation/phase05/director/host/qa_dir_host.c, tests/qa-validation/phase05/director/pm/qa_dir_pm.c, tests/qa-validation/phase05/director/tools/fetch_artifacts.ps1, tests/qa-validation/phase05/director/tools/qa_pkg_static.py, tests/qa-validation/phase05/director/tools/qa_resign.py, tests/qa-validation/phase05/director/tools/qa_validate.py
+PASS only docs + QA validation copy + this workflow changed after 757e2da0a37efa19cf375346f1fcf5704809a813

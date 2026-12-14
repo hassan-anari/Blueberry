@@ -1,0 +1,26 @@
+DRAFT - NOT APPROVED - PH09-PKG-I01. Placeholders in <> are owner decisions. Legal review required before use.
+The GPL boundary (non-GPL Core loading a GPL module) and the static MSVC runtime question are open owner/counsel
+decisions; this text does not resolve them.
+
+WRITTEN OFFER FOR CORRESPONDING SOURCE (GNU General Public License v3, section 6(b))
+
+The optional component "module.asr" version 1.1.0 (package archive SHA-256
+a06bbf07dedc8f18f552d22edfd145a6b94d4f546e88efbee9d236129f5e21af; bb_asr.dll SHA-256
+cf5a769887f1b7e5ac2117860ba5c8279c52836cbb4c0b03e421179a9cba7d8b) is licensed as a whole under the GNU General Public
+License version 3 or (at your option) any later version, because it statically links tinyasr
+(https://github.com/dkaraush/tinyasr, commit 70dc7786290e6481693242ab9f296b6e446576e1, GPL-3.0-or-later).
+
+For as long as <OWNER LEGAL ENTITY> offers spare parts or customer support for this component, and in any case for at
+least three (3) years, <OWNER LEGAL ENTITY> offers to any person who possesses the object code a copy of the
+Corresponding Source for all the software in this component that is covered by the GPL, on a durable physical medium
+customarily used for software interchange, for a price no more than the reasonable cost of physically performing this
+conveying, or access to copy the Corresponding Source from a network server at no charge.
+
+The Corresponding Source comprises: the Blueberry source of engines/asr at revision
+3ed2ee578afb430edf7382e5d774ff523a6a0c23 (including Cargo.lock and the build scripts), tinyasr at the revision above,
+and the source of every Rust crate statically linked at the versions recorded in Cargo.lock.
+
+Source location: <SOURCE LOCATION>
+Requests: <CONTACT / POSTAL ADDRESS>
+
+This component contains no model weights. Model packages are separate and are not covered by this offer.

@@ -1,0 +1,310 @@
+diff --git a/src/cui_markdown.c b/src/cui_markdown.c
+index e3d448e..1a547c3 100644
+--- a/src/cui_markdown.c
++++ b/src/cui_markdown.c
+@@ -6,6 +6,9 @@
+  * each paragraph is wrapped by hand, since one line mixes fonts, into a single
+  * painted node with an invisible hit box per link. Code blocks and tables are
+  * drawn by cui_code_block and cui_table. Memory comes from the frame arena. */
++#ifdef CUI_TEXT_SHAPING
++#include "cui_bidi.h"
++#endif
+ #include "cui_internal.h"
+ 
+ 
+@@ -432,7 +435,7 @@ typedef struct {
+     float pad;                   /* inline code: padding inside its tint */
+ } md_font;
+ 
+-typedef struct { const char *p; int len; float x, w; int line, run, link; uint8_t style, lead; } md_seg;
++typedef struct { const char *p; int len; float x, w; int line, run, link; uint8_t style, lead, level; } md_seg;
+ typedef struct { md_seg *seg; int n, cap; int lines; float widest; } md_lay;
+ 
+ static cui_font md_font_of(const md_font *f, int style) { return (style & MS_CODE) ? f->mono : (style & MS_STRONG) ? f->bold : f->reg; }
+@@ -470,7 +473,7 @@ static void md_seg_add(cui_ctx *ui, md_lay *L, const md_inline *in, int run, con
+     }
+     md_seg *s = &L->seg[L->n++];
+     s->p = p; s->len = len; s->x = x; s->w = w; s->line = L->lines; s->run = run; s->link = R->link;
+-    s->style = R->style; s->lead = (R->style & MS_CODE) && p == R->p;
++    s->style = R->style; s->lead = (R->style & MS_CODE) && p == R->p; s->level = 0;
+ }
+ 
+ static void md_finish_line(md_lay *L, int *first, float x, float W, int align) {
+@@ -513,7 +516,7 @@ static void md_layout(cui_ctx *ui, const md_inline *in, const md_font *f, float
+             sw = cui__text_width(ui, md_font_of(f, S->style), md_size_of(f, S->style), " ", 1, false);
+         }
+         if (x > 0 && x + sw + ww > W) { md_finish_line(L, &first, x, W, align); x = 0; sw = 0; }
+-        if (sw > 0) { md_seg_add(ui, L, in, sp_run, *sp_p == ' ' ? sp_p : " ", 1, x, sw); x += sw; }
++        if (sw > 0) { md_seg_add(ui, L, in, sp_run, sp_p, 1, x, sw); x += sw; }   /* BB-CUI-008: the source byte (bidi) */
+         sp_run = -1;
+         bool split = ww > W - x;
+         while (ri < in->nruns) {
+@@ -556,6 +559,158 @@ static void md_layout(cui_ctx *ui, const md_inline *in, const md_font *f, float
+     if (L->n > first) md_finish_line(L, &first, x, W, align);
+ }
+ 
++
++#ifdef CUI_TEXT_SHAPING
++/* BB-CUI-008: UAX #9 for a laid out inline block. The block is one bidi paragraph (hard breaks are paragraph
++ * separators of it), its direction the first strong character outside code and autolinks (dir=auto), else the
++ * UI direction. Code spans and autolinks are LTR units (strong L to their surroundings, never reordered inside).
++ * Wrapping stays logical (md_layout); then per line: L1 (trailing whitespace takes the paragraph level), pieces of
++ * one level within one run, L2 reordering of the pieces, and alignment at the paragraph's start edge. Each piece is
++ * measured and drawn in its own direction and one mode, so widths and glyph order agree (no overlap). The source text and
++ * byte order are untouched: copy and selection stay logical. */
++static bool md_ltr_unit(const md_inline *in, const md_run *R) {
++    return (R->style & MS_CODE) || (R->link >= 0 && in->links[R->link].autolink);
++}
++
++static const char *md_probe_drawn;   /* BB-CUI-008 test hook (cui__md_probe_glyphs) */
++
++/* BB-CUI-008 (R02, QA04-F01): a piece is measured and drawn in one mode. An odd-level (RTL) piece always goes through
++ * the shaper as its own right-to-left paragraph, whatever it contains: a piece of neutrals only (a dash, a times sign,
++ * an ellipsis, brackets, spaces) would otherwise take the unshaped left-to-right path. The shaper reverses it by
++ * code point, keeps marks and joiners with their base, mirrors by level (L4) and falls back across fonts, so no
++ * byte of UTF-8 is ever reordered and no replacement glyph can appear. Even-level pieces keep the plain path. */
++static void md_piece_mode(cui_ctx *ui, const char *p, int len, int level) {
++    ui->text_direction = (level & 1) ? CUI_DIRECTION_RTL : CUI_DIRECTION_LTR;
++    ui->text_paragraph = (level & 1) ? p : NULL;
++    ui->text_paragraph_len = (level & 1) ? len : 0;
++}
++
++static float md_piece_w_dir(cui_ctx *ui, const md_font *f, const md_run *R, int b, int e, int level) {
++    cui_direction keep = ui->text_direction;
++    const char *kp = ui->text_paragraph;
++    int kl = ui->text_paragraph_len;
++    md_piece_mode(ui, R->p + b, e - b, level);
++    float w = md_piece_w(ui, f, R, b, e);
++    ui->text_direction = keep;
++    ui->text_paragraph = kp;
++    ui->text_paragraph_len = kl;
++    return w;
++}
++
++typedef struct { int seg, b, e; uint8_t level, ws; } md_atom;
++typedef struct { int seg, b, e; uint8_t level; float w; } md_piece;
++
++static int md_bidi_lines(cui_ctx *ui, const md_inline *in, const md_font *f, float W, int align, md_lay *L) {
++    int n = 0, k, i;
++    for (k = 0; k < in->nruns; k++) {
++        const md_run *R = &in->runs[k];
++        if (R->style & MS_BREAK) { n++; continue; }
++        for (i = 0; i < R->len; i = cui__utf8_next(R->p, R->len, i) > i ? cui__utf8_next(R->p, R->len, i) : i + 1) n++;
++    }
++    if (n == 0 || L->n == 0) return 0;
++    cui_bidi_char *ch = cui__frame_alloc(ui, sizeof *ch * (size_t)n);
++    int *c0 = cui__frame_alloc(ui, sizeof(int) * (size_t)(in->nruns + 1));
++    int base = -1, c = 0;
++    for (k = 0; k < in->nruns; k++) {
++        const md_run *R = &in->runs[k];
++        c0[k] = c;
++        if (R->style & MS_BREAK) { memset(&ch[c], 0, sizeof ch[c]); ch[c++].cp = 0x2029; continue; }
++        bool unit = md_ltr_unit(in, R);
++        for (i = 0; i < R->len;) {
++            uint32_t cp = 0;
++            int nb = cui__utf8_decode(R->p + i, R->len - i, &cp);
++            if (nb < 1) nb = 1;
++            memset(&ch[c], 0, sizeof ch[c]);
++            ch[c++].cp = unit ? 'a' : cp;
++            if (base < 0 && !unit) { int d = cui__bidi_strong_direction(cp); if (d >= 0) base = d; }
++            i += nb;
++        }
++    }
++    c0[in->nruns] = c;
++    if (base < 0) base = ui->direction == CUI_DIRECTION_RTL;
++    cui__bidi_paragraph(ch, n, base);
++    /* char index of a byte inside run k */
++    md_seg *out = cui__frame_alloc(ui, sizeof(md_seg) * (size_t)(n + L->n + 1));
++    md_atom *at = cui__frame_alloc(ui, sizeof(md_atom) * (size_t)(n + L->n + 1));
++    md_piece *pc = cui__frame_alloc(ui, sizeof(md_piece) * (size_t)(n + L->n + 1));
++    int no = 0, si = 0;
++    float widest = 0;
++    for (int line = 0; line < L->lines; line++) {
++        int na = 0, np = 0;
++        for (; si < L->n && L->seg[si].line == line; si++) {
++            const md_seg *s = &L->seg[si];
++            const md_run *R = &in->runs[s->run];
++            int b0 = (int)(s->p - R->p);
++            if (b0 < 0 || b0 + s->len > R->len) continue;   /* not from this run's text: nothing to place */
++            int ci = c0[s->run];
++            for (i = 0; i < b0;) { int nb = cui__utf8_next(R->p, R->len, i); i = nb > i ? nb : i + 1; ci++; }
++            for (i = b0; i < b0 + s->len;) {
++                int nb = cui__utf8_next(R->p, R->len, i);
++                if (nb <= i) nb = i + 1;
++                at[na].seg = si; at[na].b = i; at[na].e = nb;
++                at[na].level = ch[ci].level;
++                at[na].ws = !md_ltr_unit(in, R) && md_space_char(R->p[i]);
++                na++; ci++; i = nb;
++            }
++        }
++        if (na == 0) continue;
++        for (i = na - 1; i >= 0 && at[i].ws; i--) at[i].level = (uint8_t)base;   /* L1 */
++        for (i = 0; i < na; i++) {
++            if (np > 0 && pc[np - 1].seg == at[i].seg && pc[np - 1].level == at[i].level && pc[np - 1].e == at[i].b) { pc[np - 1].e = at[i].e; continue; }
++            pc[np].seg = at[i].seg; pc[np].b = at[i].b; pc[np].e = at[i].e; pc[np].level = at[i].level; np++;
++        }
++        int maxl = base;
++        for (i = 0; i < np; i++) if (pc[i].level > maxl) maxl = pc[i].level;
++        for (int lv = maxl; lv >= 1; lv--) {   /* L2 on pieces of one level */
++            for (i = 0; i < np; i++) {
++                if (pc[i].level < lv) continue;
++                int j = i;
++                while (j + 1 < np && pc[j + 1].level >= lv) j++;
++                for (int a = i, z = j; a < z; a++, z--) { md_piece t = pc[a]; pc[a] = pc[z]; pc[z] = t; }
++                i = j;
++            }
++        }
++        float total = 0;
++        for (i = 0; i < np; i++) {
++            const md_seg *s = &L->seg[pc[i].seg];
++            pc[i].w = md_piece_w_dir(ui, f, &in->runs[s->run], pc[i].b, pc[i].e, pc[i].level);
++            total += pc[i].w;
++        }
++        float x = 0;
++        int al = align == CUI_TEXT_LEFT ? (base ? CUI_TEXT_RIGHT : CUI_TEXT_LEFT) : align;   /* LEFT = the start edge */
++        if (al == CUI_TEXT_CENTER && W > total) x = (W - total) * 0.5f;
++        else if (al == CUI_TEXT_RIGHT && W > total) x = W - total;
++        for (i = 0; i < np; i++) {
++            const md_seg *s = &L->seg[pc[i].seg];
++            const md_run *R = &in->runs[s->run];
++            md_seg *o = &out[no++];
++            *o = *s;
++            o->p = R->p + pc[i].b; o->len = pc[i].e - pc[i].b;
++            o->x = x; o->w = pc[i].w; o->level = pc[i].level;
++            o->lead = (R->style & MS_CODE) && pc[i].b == 0;
++            x += pc[i].w;
++        }
++        widest = CUI_MAX(widest, total);
++    }
++    L->seg = out; L->n = no; L->cap = no; L->widest = widest;
++    return 1;
++}
++
++/* Draws a piece in its resolved direction, in the mode it was measured in (md_piece_mode): an RTL piece is shaped
++ * as a right-to-left paragraph of its own, so its glyph order, mirroring and advance equal its measured width. */
++static void md_draw_piece(cui_ctx *ui, cui_font font, float size, float x, float y, cui_color col, const md_seg *s) {
++    cui_direction keep = ui->text_direction;
++    const char *kp = ui->text_paragraph;
++    int kl = ui->text_paragraph_len;
++    md_piece_mode(ui, s->p, s->len, s->level);
++    md_probe_drawn = s->p;   /* test hook: the bytes the glyphs index (always the source slice) */
++    cui__draw_text_line(ui, font, size, x, y, col, s->p, s->len, false);
++    ui->text_direction = keep;
++    ui->text_paragraph = kp;
++    ui->text_paragraph_len = kl;
++}
++#endif
++
+ /* ------------------------------------------------------------------------ */
+ /* Painting                                                                 */
+ /* ------------------------------------------------------------------------ */
+@@ -595,7 +750,11 @@ static void md_paint_inline(cui_ctx *ui, cui_node *n, void *data) {
+         }
+         float tx = x + (s->lead ? f->pad : 0);
+         int v0 = ui->dl.vtx_count;
++#ifdef CUI_TEXT_SHAPING
++        md_draw_piece(ui, font, size, tx, base - cui__font_ascent(ui, font, size), col, s);
++#else
+         cui__draw_text_line(ui, font, size, tx, base - cui__font_ascent(ui, font, size), col, s->p, s->len, false);
++#endif
+         if (s->style & MS_EM) md_shear(ui, v0, base);
+         if (s->style & MS_STRIKE) cui_draw_rect(ui, (cui_rect){ x, base - f->size * 0.3f, s->w, th }, CUI_CORNERS(0), col);
+         if (s->link >= 0) {
+@@ -698,7 +857,12 @@ static cui_id md_link_id(md_ctx *c, int seq) { return cui__hash(&seq, sizeof seq
+ static float md_inline_emit(md_ctx *c, const md_inline *in, const md_font *f, cui_color fg, int align, float W) {
+     cui_ctx *ui = c->ui;
+     md_lay L;
++#ifdef CUI_TEXT_SHAPING
++    md_layout(ui, in, f, CUI_MAX(W, 24.0f), CUI_TEXT_LEFT, &L);
++    if (!md_bidi_lines(ui, in, f, CUI_MAX(W, 24.0f), align, &L)) md_layout(ui, in, f, CUI_MAX(W, 24.0f), align, &L);
++#else
+     md_layout(ui, in, f, CUI_MAX(W, 24.0f), align, &L);
++#endif
+     int base = c->link_seq;
+     c->link_seq += in->nlinks;
+     float *hover = cui__frame_alloc(ui, sizeof(float) * (size_t)(in->nlinks * 2 + 1)), *focus = hover + in->nlinks;
+@@ -1391,3 +1555,84 @@ bool cui_markdown_apply_task(char *text, const cui_markdown_result *r) {
+     text[off] = r->task_checked ? 'x' : ' ';
+     return true;
+ }
++
++/* BB-CUI-008 test hook (internal, not API): lays out text as one Markdown paragraph at width (points) and reports
++ * the visual pieces in paint order: byte offset into text (-1 when the piece is not a slice of it), length, line,
++ * bidi level, x and width. Call between cui_begin_frame and cui_end_frame. Returns the piece count. */
++typedef struct { int off, len, line, level; float x, w; } cui__md_probe_piece;
++int cui__md_probe(cui_ctx *ui, const char *text, float size, float width, cui__md_probe_piece *out, int cap) {
++    md_ctx c;
++    memset(&c, 0, sizeof c);
++    c.ui = ui;
++    c.body = size > 0 ? size : ui->theme.text_body;
++    md_font f = md_make_font(&c, c.body, CUI_FONT_BODY, CUI_FONT_MEDIUM, 1.6f);
++    int n = (int)strlen(text);
++    md_inline in = md_parse_inline(ui, text, n, false);
++    md_lay L;
++#ifdef CUI_TEXT_SHAPING
++    md_layout(ui, &in, &f, width, CUI_TEXT_LEFT, &L);
++    if (!md_bidi_lines(ui, &in, &f, width, CUI_TEXT_LEFT, &L)) md_layout(ui, &in, &f, width, CUI_TEXT_LEFT, &L);
++#else
++    md_layout(ui, &in, &f, width, CUI_TEXT_LEFT, &L);
++#endif
++    int k;
++    for (k = 0; k < L.n && k < cap; k++) {
++        const md_seg *s = &L.seg[k];
++        out[k].off = s->p >= text && s->p + s->len <= text + n ? (int)(s->p - text) : -1;
++        out[k].len = s->len; out[k].line = s->line; out[k].level = s->level;
++        out[k].x = s->x; out[k].w = s->w;
++    }
++    return k;
++}
++
++/* BB-CUI-008 R02 test hook (internal, not API): lays out text as cui__md_probe does, then draws every piece with
++ * md_draw_piece and records each glyph drawn: its piece, the code point at the glyph's byte in the text the piece was
++ * drawn from, and its pen x. A U+FFFD here
++ * means the drawn bytes were not valid UTF-8. Call between cui_begin_frame and cui_end_frame. Returns the count. */
++typedef struct { int piece; uint32_t cp; float x; } cui__md_probe_glyph;
++static struct { cui__md_probe_glyph *out; int n, cap, piece; float size; } md_pg;
++static cui_color md_probe_fx(cui_ctx *ui, void *data, int byte, float x, float line_y, float *dy, cui_color c) {
++    (void)data; (void)line_y; (void)dy;
++    if (md_pg.n < md_pg.cap && md_probe_drawn) {
++        cui__md_probe_glyph *g = &md_pg.out[md_pg.n++];
++        uint32_t cp = 0;
++        (void)ui;
++        cui__utf8_decode(md_probe_drawn + byte, 4, &cp);
++        g->piece = md_pg.piece; g->cp = cp; g->x = x;
++    }
++    return c;
++}
++int cui__md_probe_glyphs(cui_ctx *ui, const char *text, float size, float width, cui__md_probe_glyph *out, int cap) {
++    md_ctx c;
++    memset(&c, 0, sizeof c);
++    c.ui = ui;
++    c.body = size > 0 ? size : ui->theme.text_body;
++    md_font f = md_make_font(&c, c.body, CUI_FONT_BODY, CUI_FONT_MEDIUM, 1.6f);
++    int n = (int)strlen(text);
++    md_inline in = md_parse_inline(ui, text, n, false);
++    md_lay L;
++    md_layout(ui, &in, &f, width, CUI_TEXT_LEFT, &L);
++#ifdef CUI_TEXT_SHAPING
++    if (!md_bidi_lines(ui, &in, &f, width, CUI_TEXT_LEFT, &L)) md_layout(ui, &in, &f, width, CUI_TEXT_LEFT, &L);
++#endif
++    cui__text_fx_fn kfx = ui->text_fx;
++    void *kd = ui->text_fx_data;
++    int kb = ui->text_fx_base;
++    md_pg.out = out; md_pg.n = 0; md_pg.cap = cap;
++    ui->text_fx = md_probe_fx; ui->text_fx_data = NULL; ui->text_fx_base = 0;
++    for (int k = 0; k < L.n; k++) {
++        const md_seg *s = &L.seg[k];
++        cui_font font = md_font_of(&f, s->style);
++        md_pg.piece = k; md_pg.size = md_size_of(&f, s->style);
++        md_probe_drawn = NULL;
++#ifdef CUI_TEXT_SHAPING
++        md_draw_piece(ui, font, md_pg.size, s->x, 0, (cui_color){ 0, 0, 0, 255 }, s);
++#else
++        md_probe_drawn = s->p;
++        cui__draw_text_line(ui, font, md_pg.size, s->x, 0, (cui_color){ 0, 0, 0, 255 }, s->p, s->len, false);
++#endif
++    }
++    ui->text_fx = kfx; ui->text_fx_data = kd; ui->text_fx_base = kb;
++    md_probe_drawn = NULL;
++    return md_pg.n;
++}

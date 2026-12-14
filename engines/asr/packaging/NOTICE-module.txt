@@ -1,0 +1,14 @@
+module.asr - Blueberry Persian ASR engine (asr@1), optional native module package.
+
+bb_asr.dll is built from engines/asr (Blueberry) and statically links, unmodified:
+  - tinyasr (https://github.com/dkaraush/tinyasr) revision 70dc7786290e6481693242ab9f296b6e446576e1,
+    GPL-3.0-or-later (licence text: LICENSE-GPL-3.0.txt). Because tinyasr is GPL-3.0-or-later, bb_asr.dll as a
+    whole is distributed under GPL-3.0-or-later: recipients receive the corresponding source (the Blueberry source
+    revision named in this package's manifest "source" plus the pinned tinyasr revision), may modify and
+    redistribute it under the same licence, and no further restrictions may be imposed.
+  - Rust crates serde_json 1.0.145, flate2 1.1.5 (rust_backend: miniz_oxide 0.8.9, adler2 2.0.1, crc32fast 1.5.6),
+    sha2 0.10.9 (+ digest, block-buffer, crypto-common, generic-array, typenum, cpufeatures, cfg-if),
+    itoa, ryu, memchr, serde_core: MIT OR Apache-2.0 (zlib for adler2 alternatives as declared upstream); and the
+    Rust standard library (MIT OR Apache-2.0). Exact versions: engines/asr/Cargo.lock at the source revision.
+Model weights are NOT part of this package; they are separate, optional model packages whose redistribution is
+not authorised at this stage (G11). Final application licence and GPL distribution obligations: owner decision.

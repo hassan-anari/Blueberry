@@ -1,0 +1,158 @@
+{
+ "schema": 1,
+ "id": "runtime.ffmpeg-min",
+ "version": "8.1.4-bb.4",
+ "kind": "runtime",
+ "title": "Shared minimal FFmpeg runtime",
+ "license": "LGPL-2.1-or-later",
+ "signing_class": "native",
+ "platforms": [
+  "windows-x64"
+ ],
+ "core_api": {
+  "min": 1,
+  "max": 1
+ },
+ "module_abi": 1,
+ "entry": "runtime.manifest.json",
+ "description": "Six FFmpeg n8.1.4 DLLs leased and mapped only by the host (native contract 1.5.0, runtime library package). Not a module.",
+ "source": {
+  "repository": "https://github.com/hassan-anari/Blueberry",
+  "revision": "cc34052a5c1b6e07d7f718be12a8f1acde5d6732",
+  "reissue_script": "integrations/media_asr/packaging/reissue_media.py",
+  "ffmpeg": "n8.1.4 b591b1fc0f69af869a2462963b96ef8aeeb456b6"
+ },
+ "provenance": {
+  "builder": "GitHub Actions windows-2025 (re-issue; FFmpeg bytes from run 48328783730)",
+  "run": "https://github.com/hassan-anari/Blueberry/actions/runs/48573437112",
+  "signing": "test fixture key (engineering only)"
+ },
+ "archive": {
+  "url": "runtime.ffmpeg-min-8.1.4-bb.4.zip",
+  "sha256": "6921126d7b7661fc7f3e318ce9a6fd3ff2e453e59c6bd03303cd5e8316893b50",
+  "bytes": 7916959,
+  "unpacked_bytes": 19779797
+ },
+ "files": [
+  {
+   "path": "bin/avcodec-62.dll",
+   "sha256": "67647544a7b46136036903df8eb3f3990dd047985c96a9d2bf270d31cf2e2253",
+   "bytes": 10433536
+  },
+  {
+   "path": "bin/avfilter-11.dll",
+   "sha256": "6e2b482490fb5f166cda46cf3cbc44341ebfb0b63672743b8c65f434339aa2bc",
+   "bytes": 3560960
+  },
+  {
+   "path": "bin/avformat-62.dll",
+   "sha256": "b6d657357b097537fdd8c198ad603b1a99f4dd6a00c82afb01ee4e0d972a7827",
+   "bytes": 906240
+  },
+  {
+   "path": "bin/avutil-60.dll",
+   "sha256": "d4edb8fab9749ed30d3721a46220a3c8e05c51b60b270ece7a4c3d9e85d9a2f2",
+   "bytes": 2557952
+  },
+  {
+   "path": "bin/swresample-6.dll",
+   "sha256": "12cd2c247472853062c30fb15a71eac13fba7594179fc3347ebb841535c4d92a",
+   "bytes": 176640
+  },
+  {
+   "path": "bin/swscale-9.dll",
+   "sha256": "cb3f8e077a0d197c9b1c16c386dd41e08b89e3343361fcd14d086246f3e5caea",
+   "bytes": 2032128
+  },
+  {
+   "path": "licenses/CONFIGURE_FLAGS.txt",
+   "sha256": "0a7cc01c731790cc67d4c745a06ea63968a9a13f7a7e8adb997c515bc48a3f43",
+   "bytes": 1315
+  },
+  {
+   "path": "licenses/LICENSE-FFmpeg-LGPL-2.1.txt",
+   "sha256": "246041b6ecf9bc32d718a62c57877c78b5eb397b6467e74ed7ae2626ab189c30",
+   "bytes": 26517
+  },
+  {
+   "path": "licenses/LICENSE-amf.txt",
+   "sha256": "eb297397aaa455b5668ab67d216b83828466152dab123fa92384c6ec16b74170",
+   "bytes": 1747
+  },
+  {
+   "path": "licenses/LICENSE-dav1d.txt",
+   "sha256": "dd92c3c2247c5651606fc23a5e2d6a1ebc5ace9a3e49cbde0e12f05ad1cb1ee5",
+   "bytes": 1317
+  },
+  {
+   "path": "licenses/LICENSE-freetype.txt",
+   "sha256": "bd36c8b474855fa294c2ec5c184544478ef3720aad37d65a6296a4f264fd2d3b",
+   "bytes": 2149
+  },
+  {
+   "path": "licenses/LICENSE-fribidi.txt",
+   "sha256": "32434afcc8666ba060e111d715bfdb6c2d5dd8a35fa4d3ab8ad67d8f850d2f2b",
+   "bytes": 26440
+  },
+  {
+   "path": "licenses/LICENSE-harfbuzz.txt",
+   "sha256": "ba8f810f2455c2f08e2d56bb49b72f37fcf68f1f4fade38977cfd7372050ad64",
+   "bytes": 1971
+  },
+  {
+   "path": "licenses/LICENSE-libass.txt",
+   "sha256": "f7e30699d02798351e7f839e3d3bfeb29ce65e44efa7735c225464c4fd7dfe9c",
+   "bytes": 755
+  },
+  {
+   "path": "licenses/LICENSE-libvpl.txt",
+   "sha256": "bf1cfac2e2792b6e1e995ce103d70796aecaf2ec7e4c5fe5474f7acec7b4a677",
+   "bytes": 1074
+  },
+  {
+   "path": "licenses/LICENSE-nv-codec-headers.txt",
+   "sha256": "79ed9bba617ee3d3b1e83caab8d072244c5a5ab28d145a1968dc41f706136a71",
+   "bytes": 1318
+  },
+  {
+   "path": "licenses/LICENSE-zlib.txt",
+   "sha256": "845efc77857d485d91fb3e0b884aaa929368c717ae8186b66fe1ed2495753243",
+   "bytes": 1002
+  },
+  {
+   "path": "licenses/NOTICE.txt",
+   "sha256": "87a18c16edcf2443b26b06056743f6adf09160f3ba09522c00aebe67f9974939",
+   "bytes": 1271
+  },
+  {
+   "path": "licenses/SOURCES.txt",
+   "sha256": "2e831d9c561379fc49909a180153191d0cc16fd68f6a95468b42ea72456c58c9",
+   "bytes": 568
+  },
+  {
+   "path": "licenses/toolchain/LICENSE-GCC-RUNTIME-EXCEPTION-3.1.txt",
+   "sha256": "9d6b43ce4d8de0c878bf16b54d8e7a10d9bd42b75178153e3af6a815bdc90f74",
+   "bytes": 3324
+  },
+  {
+   "path": "licenses/toolchain/LICENSE-GPL-3.0.txt",
+   "sha256": "8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903",
+   "bytes": 35147
+  },
+  {
+   "path": "licenses/toolchain/LICENSE-mingw-w64-winpthreads.txt",
+   "sha256": "63263614cdd29f2f93cba85e992f041b31f9fc7b4033692f31269489a8a1b177",
+   "bytes": 2883
+  },
+  {
+   "path": "licenses/toolchain/README.txt",
+   "sha256": "53117bfe274e8f38932488f539b350b8d24db925800bcfece53bdd1b060cb82a",
+   "bytes": 1871
+  },
+  {
+   "path": "runtime.manifest.json",
+   "sha256": "3b4fa9b6bc30f4405529acf5c1f7abe4910e6357be1ba06ac26801f71199f2a2",
+   "bytes": 1672
+  }
+ ]
+}

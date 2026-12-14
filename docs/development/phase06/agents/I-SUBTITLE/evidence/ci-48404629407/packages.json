@@ -1,0 +1,41 @@
+{
+ "source_sha": "6e6747caad0d2dc36b2becf9b9a58ee7e73bacf6",
+ "packages": [
+  {
+   "id": "bb.subtitle",
+   "version": "1.0.2",
+   "kind": "native_module",
+   "class": "native",
+   "files": 11,
+   "unpacked_bytes": 2871148,
+   "archive": "bb.subtitle-1.0.2.zip",
+   "archive_bytes": 1174237,
+   "archive_sha256": "175e10b2fcaa4d262973608a6e19f2f7a582c8a56de76350e93b9ae85f7b0e2a",
+   "manifest_sha256": "abc859fcef8dc4641563d451ce53c0bcee829a2f0a08bd97fda05049ddece1f1"
+  },
+  {
+   "id": "font.base",
+   "version": "1.0.0",
+   "kind": "font",
+   "class": "data",
+   "files": 12,
+   "unpacked_bytes": 4156173,
+   "archive": "font.base-1.0.0.zip",
+   "archive_bytes": 2313891,
+   "archive_sha256": "6a8db242ca1a9163263ace6a044e36a44bef5c949b41e825391012696b2faa61",
+   "manifest_sha256": "0993ecd5567fa1cab7ec78bba1690c9bad04d50473466776f3652acd547c9ff3"
+  },
+  {
+   "id": "bb.tpl.core",
+   "version": "1.0.0",
+   "kind": "template-pack",
+   "class": "data",
+   "files": 13,
+   "unpacked_bytes": 44721,
+   "archive": "bb.tpl.core-1.0.0.zip",
+   "archive_bytes": 19449,
+   "archive_sha256": "e34e7d08c07fb177e8ade83a1ed1ca55b8c1879d64eb1016a4407e39c3995fc4",
+   "manifest_sha256": "e3a06a25001244317918fef3344483004ac248ba2c92d48fdd878f2cf204fcc3"
+  }
+ ]
+}

@@ -1,0 +1,3 @@
+bb.subtitle-1.0.2: 11 files, 2871148 B unpacked, 1174237 B zip, sha256 175e10b2fcaa4d262973608a6e19f2f7a582c8a56de76350e93b9ae85f7b0e2a
+font.base-1.0.0: 12 files, 4156173 B unpacked, 2313891 B zip, sha256 6a8db242ca1a9163263ace6a044e36a44bef5c949b41e825391012696b2faa61
+bb.tpl.core-1.0.0: 13 files, 44721 B unpacked, 19449 B zip, sha256 e34e7d08c07fb177e8ade83a1ed1ca55b8c1879d64eb1016a4407e39c3995fc4

@@ -1,0 +1,180 @@
+{
+  "schema": "blueberry.template/1",
+  "id": "bb.layered",
+  "version": "1.0.0",
+  "name": {
+    "fa": "تایپوگرافی لایه‌ای",
+    "en": "Layered Typography"
+  },
+  "category": "layered",
+  "description": {
+    "fa": "سه لایه‌ی رنگی جابه‌جا پشت هر واژه، حس عمق و برجستگی می‌سازند.",
+    "en": "Three offset colour layers behind each word create depth and an extruded look."
+  },
+  "languages": [
+    "fa",
+    "en"
+  ],
+  "directions": [
+    "rtl",
+    "ltr"
+  ],
+  "renderer": {
+    "min": "0.1.0",
+    "max": "0.999.0"
+  },
+  "requires": [
+    "text.shaping.arabic",
+    "text.bidi",
+    "text.digits",
+    "text.font_fallback",
+    "layout.safe_area",
+    "style.fill",
+    "layout.phrase",
+    "style.layers",
+    "style.stroke",
+    "anim.pop",
+    "anim.keyframes"
+  ],
+  "provenance": {
+    "author": "Blueberry Phase 01R-D implementation agent (hand-written JSON)",
+    "method": "manual",
+    "license": "CC0-1.0 (template JSON); fonts OFL-1.1",
+    "created": "2026-12-06",
+    "inspired_by": "retro extruded / layered poster type"
+  },
+  "fonts": [
+    {
+      "file": "Lalezar-Regular.ttf",
+      "family": "Lalezar",
+      "license": "OFL-1.1",
+      "source": "package"
+    }
+  ],
+  "typography": {
+    "size": 0.064,
+    "line_height": 1.22,
+    "word_gap": 0.26,
+    "digits": "persian"
+  },
+  "layout": {
+    "mode": "phrase",
+    "align": "center",
+    "x": 0.5,
+    "y": 0.6,
+    "max_width": 0.86,
+    "max_lines": 2,
+    "max_chars": 16
+  },
+  "style": {
+    "fill": "#FFF7E8",
+    "stroke": "#2B1B3D",
+    "stroke_width": 0.04
+  },
+  "layers": [
+    {
+      "dx": 0.05,
+      "dy": 0.05,
+      "color": "#FF6B6B"
+    },
+    {
+      "dx": 0.1,
+      "dy": 0.1,
+      "color": "#4D96FF"
+    },
+    {
+      "dx": 0.15,
+      "dy": 0.15,
+      "color": "#2B1B3D"
+    }
+  ],
+  "semantic": {
+    "highlight_threshold": 1.01
+  },
+  "animation": [
+    {
+      "target": "phrase",
+      "trigger": "in",
+      "primitive": "pop",
+      "from": 0.6,
+      "duration_ms": 240,
+      "easing": "out_back"
+    },
+    {
+      "target": "active",
+      "trigger": "active",
+      "primitive": "keyframes",
+      "property": "dy",
+      "duration_ms": 260,
+      "keys": [
+        {
+          "t": 0,
+          "v": 0
+        },
+        {
+          "t": 0.4,
+          "v": -0.12,
+          "easing": "out_quad"
+        },
+        {
+          "t": 1,
+          "v": 0,
+          "easing": "out_bounce"
+        }
+      ]
+    }
+  ],
+  "params": [
+    {
+      "id": "text",
+      "type": "color",
+      "default": "#FFF7E8",
+      "label": {
+        "fa": "رنگ متن",
+        "en": "Text colour"
+      },
+      "bind": [
+        {
+          "path": "style.fill"
+        }
+      ]
+    },
+    {
+      "id": "size",
+      "type": "number",
+      "default": 1,
+      "label": {
+        "fa": "اندازه",
+        "en": "Size"
+      },
+      "bind": [
+        {
+          "path": "typography.size",
+          "op": "mul"
+        }
+      ],
+      "min": 0.6,
+      "max": 1.6
+    },
+    {
+      "id": "y",
+      "type": "number",
+      "default": 0.6,
+      "label": {
+        "fa": "جای عمودی",
+        "en": "Vertical position"
+      },
+      "bind": [
+        {
+          "path": "layout.y"
+        }
+      ],
+      "min": 0.12,
+      "max": 0.88
+    }
+  ],
+  "previews": {
+    "image": "preview.png",
+    "video": "preview.mp4"
+  }
+}

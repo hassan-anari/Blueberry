@@ -148,7 +148,9 @@ jobs:
           echo "negative_gate_exit=$rc" | tee -a evidence/core-only-gate-negative.txt; test $rc = 1
           for x in blueberry.exe blueberry-launcher.exe; do objdump -p dist/Blueberry-$REL_N-windows-x64/payload/$x | grep "DLL Name" | sed "s/^/$x /"; done | tee evidence/imports.txt
           objdump -p dist/Blueberry-$REL_N-windows-x64/blueberry-setup.exe | grep "DLL Name" | sed "s/^/blueberry-setup.exe /" | tee -a evidence/imports.txt
-          if grep -v -i -E "DLL Name: (KERNEL32|api-ms-win-crt-[a-z0-9-]+|ucrtbase|ADVAPI32|USER32|bcrypt|PSAPI|WS2_32|GDI32|IMM32|OPENGL32|dwmapi|ole32|oleaut32|comdlg32|SHELL32|UxTheme|WINHTTP)\.dll" evidence/imports.txt; then
+          # PRV-INT01: VERSION.dll (Windows system DLL) - PRV-R09-D02 C reads the installed Microsoft VC++ runtime version
+          # (GetFileVersionInfoW) to refuse model preparation truthfully; nothing is bundled
+          if grep -v -i -E "DLL Name: (KERNEL32|api-ms-win-crt-[a-z0-9-]+|ucrtbase|ADVAPI32|USER32|bcrypt|PSAPI|WS2_32|GDI32|IMM32|OPENGL32|dwmapi|ole32|oleaut32|comdlg32|SHELL32|UxTheme|WINHTTP|VERSION)\.dll" evidence/imports.txt; then
             echo "::error::non-system DLL import in the core distribution"; exit 1; fi
           python tools/release/bbrel.py licenses --payload dist/Blueberry-$REL_N-windows-x64/payload --out evidence/license-inventory.json --md evidence/LICENSE_INVENTORY.md
       - name: Fixture N+1 build (same source, release version 0.3.1) + tamper variants + GitHub-shaped release fixture
@@ -263,6 +265,8 @@ jobs:
           sparse-checkout: |
             packaging/distribution
             tools/release/acquire_installer_packages.py
+            tools/release/eng_preflight.py
+            tools/release/requirements-engineering.txt
             .github/workflows/product-i01-integrated.yml
           sparse-checkout-cone-mode: false
       - name: Source SHA
@@ -341,7 +345,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $ErrorActionPreference = 'Stop'
-          python -m pip install --quiet pyyaml cryptography
+          python -m pip install --quiet --require-hashes -r _trusted/tools/release/requirements-engineering.txt   # PRV-003: the pinned set eng_preflight checks
           $dest = Join-Path $env:RUNNER_TEMP "bb-eng-acquired"
           if (Test-Path $dest) { Remove-Item -Recurse -Force $dest }
           python _trusted/tools/release/acquire_installer_packages.py --dest $dest 2>&1 | Tee-Object evidence-p/acquisition.txt
@@ -388,6 +392,8 @@ jobs:
           sparse-checkout: |
             packaging/distribution
             tools/release/acquire_installer_packages.py
+            tools/release/eng_preflight.py
+            tools/release/requirements-engineering.txt
             .github/workflows/product-i01-integrated.yml
             tools/release/acquire_semantic_optional.py
             src/ui/bb_semantic_opt.c
@@ -445,7 +451,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $ErrorActionPreference = 'Stop'
-          python -m pip install --quiet pyyaml cryptography
+          python -m pip install --quiet --require-hashes -r _trusted/tools/release/requirements-engineering.txt   # PRV-003: the pinned set eng_preflight checks
           python _trusted/tools/release/acquire_installer_packages.py --dest (Join-Path $env:RUNNER_TEMP "bb-eng-acquired") 2>&1 | Tee-Object evidence-u/acquisition.txt
           if ($LASTEXITCODE -ne 0) { throw "acquisition failed" }
           # BB-PRODUCT-INT06: the optional Semantic set by the owner procedure (separate from the core-only installer) +

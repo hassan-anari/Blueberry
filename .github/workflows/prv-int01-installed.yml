@@ -1,7 +1,7 @@
 name: prv-int01-installed
 # PRV-INT01 (Issue #136, PM allocation 7682453887): the final corrective integration's combined installed-product gate and
 # its engineering installer. Windows x64, the locked MSYS2 UCRT64 toolchain and dependency lock of phase03-build.
-#   linux-integrated     integrated engineering configuration (Media + Subtitle Studio, TEST trust), -Werror, every CTest
+#   linux-integrated     integrated engineering configuration (Media + Subtitle Studio, TEST trust), every CTest
 #                        integration-affected suite (ui, prep incl. the fixture interpreter fix, provision, media_workflow)
 #   windows-installed    the integrated unified configuration (Director + Media + Subtitle, TEST trust) at REL_N:
 #                        CTest of the integrated tree (ui/prep/provision/packages), the deliverable installer (core only,
@@ -44,7 +44,7 @@ env:
 
 jobs:
   linux-integrated:
-    name: Linux - integrated engineering configuration, -Werror, integration-affected suites
+    name: Linux - integrated engineering configuration, integration-affected suites
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -77,10 +77,10 @@ jobs:
           # PRV-017: permanent deletion stays disabled (header default 0, no build or workflow defines it)
           grep -q "^#define BB_CONTENT_DELETE_ADMITTED 0" src/ui/bb_content_policy.h
           ! grep -rln "BB_CONTENT_DELETE_ADMITTED" CMakeLists.txt cmake src/*/CMakeLists.txt .github/workflows/*.yml | grep -v prv-int01-installed.yml || { echo "::error::permanent deletion admitted somewhere"; exit 1; }
-      - name: Configure + build (integrated engineering configuration, warnings as errors)
+      - name: Configure + build (integrated engineering configuration; Studio Linux convention BB_WERROR=OFF as phase06-subtitle-studio, -Werror in phase03-build / phase06-ma-i01)
         run: |
           set -o pipefail
-          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBB_WERROR=ON -DBB_FETCH_DEPS=ON -DBB_ASSERTS=ON \
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBB_WERROR=OFF -DBB_FETCH_DEPS=ON -DBB_ASSERTS=ON \
             -DBB_ENG_MEDIA_WORKFLOW=ON -DBB_ENG_SUBTITLE_STUDIO=ON -DBB_DEPS_DIR="$PWD/deps-cache" -DBB_SOURCE_SHA=$(git rev-parse HEAD) \
             2>&1 | tee evidence/configure.log
           cmake --build build -j4 2>&1 | tee evidence/build.log
@@ -128,6 +128,8 @@ jobs:
           sparse-checkout: |
             packaging/distribution
             tools/release/acquire_installer_packages.py
+            tools/release/eng_preflight.py
+            tools/release/requirements-engineering.txt
             .github/workflows/product-i01-integrated.yml
             tools/release/acquire_semantic_optional.py
             src/ui/bb_semantic_opt.c
@@ -223,7 +225,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $ErrorActionPreference = 'Stop'
-          python -m pip install --quiet pyyaml cryptography
+          python -m pip install --quiet --require-hashes -r _trusted/tools/release/requirements-engineering.txt   # PRV-003: the pinned set eng_preflight checks
           python _trusted/tools/release/acquire_installer_packages.py --dest (Join-Path $env:RUNNER_TEMP "bb-eng-acquired") 2>&1 | Tee-Object evidence-u/acquisition.txt
           if ($LASTEXITCODE -ne 0) { throw "acquisition failed" }
           $sem = Join-Path $env:RUNNER_TEMP "bb-sem-acquired"

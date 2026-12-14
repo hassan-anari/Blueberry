@@ -276,7 +276,9 @@ jobs:
         # name only; the gate itself is unchanged and every other DLL still fails it.
         run: |
           objdump -p build/stage/Blueberry/blueberry.exe | grep "DLL Name" | tee evidence/imports.txt
-          if grep -v -i -E "DLL Name: (KERNEL32|api-ms-win-crt-[a-z0-9-]+|ucrtbase|ADVAPI32|USER32|bcrypt|PSAPI|WS2_32|GDI32|IMM32|OPENGL32|dwmapi|ole32|oleaut32|comdlg32|SHELL32|UxTheme|WINHTTP)\.dll" evidence/imports.txt; then
+          # PRV-INT01: VERSION.dll (Windows system DLL) - PRV-R09-D02 C reads the installed Microsoft VC++ runtime version
+          # (GetFileVersionInfoW) to refuse model preparation truthfully; nothing is bundled
+          if grep -v -i -E "DLL Name: (KERNEL32|api-ms-win-crt-[a-z0-9-]+|ucrtbase|ADVAPI32|USER32|bcrypt|PSAPI|WS2_32|GDI32|IMM32|OPENGL32|dwmapi|ole32|oleaut32|comdlg32|SHELL32|UxTheme|WINHTTP|VERSION)\.dll" evidence/imports.txt; then
             echo "::error::unexpected DLL import"; exit 1; fi
           if grep -q -i "DLL Name: WINHTTP.dll" evidence/imports.txt; then echo "winhttp_import=present (accepted CR-002 D-01 backend)" | tee -a evidence/imports.txt; else echo "winhttp_import=absent (no production network call linked)" | tee -a evidence/imports.txt; fi
           # final composition (REQ-9): the update check is wired through bbf_net -> the WinHTTP backend, so a real

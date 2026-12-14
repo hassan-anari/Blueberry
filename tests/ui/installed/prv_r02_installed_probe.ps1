@@ -96,6 +96,34 @@ function Press([string]$name, [int]$Sec = 30, [switch]$Prefix) {
     if ($pat -is [System.Windows.Automation.InvokePattern]) { $pat.Invoke() } else { $pat.Select() }
     Start-Sleep -Milliseconds 300
 }
+function EditNamed([string]$name) {   # the field itself (its label is a Text element with the same name)
+    $c = New-Object System.Windows.Automation.AndCondition (New-Object System.Windows.Automation.PropertyCondition ($AE::NameProperty), $name), (New-Object System.Windows.Automation.PropertyCondition ($AE::ControlTypeProperty), ([System.Windows.Automation.ControlType]::Edit))
+    return $script:root.FindFirst($TS::Descendants, $c)
+}
+function TypeInto([string]$name, [string]$text) {
+    $ed = EditNamed $name
+    if (-not $ed) { throw "no edit field named '$name'" }
+    [void][W32]::SetForegroundWindow($script:hwnd); Start-Sleep -Milliseconds 200
+    try { $ed.SetFocus() } catch {
+        $r = $ed.Current.BoundingRectangle
+        [void][W32]::SetCursorPos([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height / 2))
+        [W32]::mouse_event(2, 0, 0, 0, [IntPtr]::Zero); [W32]::mouse_event(4, 0, 0, 0, [IntPtr]::Zero)
+    }
+    Start-Sleep -Milliseconds 300
+    [System.Windows.Forms.SendKeys]::SendWait('^a'); [System.Windows.Forms.SendKeys]::SendWait('{BACKSPACE}')
+    [System.Windows.Forms.SendKeys]::SendWait(($text -replace '([+^%~(){}\[\]])', '{$1}')); Start-Sleep -Milliseconds 300
+}
+# PRV-INT01: with PRV-R01 integrated, a clean profile opens the mandatory workspace setup (workspace + initial Brand,
+# both named by the user) before the shell; later launches reopen the last valid workspace and Brand
+function EnsureWorkspace {
+    if (Find 'Set up your workspace' -Sec 15) {
+        TypeInto 'Workspace name' 'PRV-INT01 probe'
+        TypeInto 'Initial Brand name' 'Probe Brand'
+        Press 'Create and open' 30
+        if (-not (Gone 'Set up your workspace' 30)) { throw 'workspace setup did not complete' }
+        Dump 'workspace-created'
+    }
+}
 function Launch {
     $script:proc = Start-Process -FilePath $Exe -PassThru
     $until = (Get-Date).AddSeconds(90)
@@ -104,6 +132,7 @@ function Launch {
     $script:hwnd = $script:proc.MainWindowHandle
     [void][W32]::ShowWindow($script:hwnd, 3); [void][W32]::SetForegroundWindow($script:hwnd)
     $script:root = $AE::FromHandle($script:hwnd)
+    EnsureWorkspace       # PRV-INT01: R01 asks for the initial workspace + named Brand on a clean profile first
     Press 'Packages' 60   # sidebar entry of SET-02 Packages & resources
     if (-not (Find 'Package folder or manifest' -Sec 20)) {
         Press 'Settings' 30; Press 'Packages & resources' 30

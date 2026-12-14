@@ -153,7 +153,10 @@ static void walk_dir(walk *w, const char *dir, int depth) {
         char p[1300];
         struct stat st;
         if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) continue;
-        snprintf(p, sizeof p, "%s/%s", dir, e->d_name);
+        {   /* PRV-INT01: a truncated path is never examined (and -Wformat-truncation on Linux GCC stays clean) */
+            int n = snprintf(p, sizeof p, "%s/%s", dir, e->d_name);
+            if (n < 0 || (size_t)n >= sizeof p) continue;
+        }
         if (lstat(p, &st) != 0 || S_ISLNK(st.st_mode)) continue;   /* never follow links */
         if (S_ISDIR(st.st_mode)) { if (nsub < 64) cpy(sub[nsub++], sizeof sub[0], e->d_name); }
         else if (S_ISREG(st.st_mode) && ends_with(e->d_name, MANIFEST_SUFFIX)) add_found(w, dir, e->d_name);

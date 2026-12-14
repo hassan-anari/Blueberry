@@ -64,6 +64,7 @@ jobs:
           key: bb-deps-linux-${{ hashFiles('cmake/BBDepsLock.cmake') }}
       - name: Pins and catalogue consistency (provisioning set, recipes, EN/FA catalogue parity)
         run: |
+          set -o pipefail
           python3 tools/release/check_provisioning_set.py 2>&1 | tee evidence/provisioning-set.txt
           python3 tools/prep/gen_prep_recipes.py --check 2>&1 | tee evidence/prep-recipes.txt
           python3 - <<'EOF' 2>&1 | tee evidence/i18n-parity.txt
@@ -78,6 +79,7 @@ jobs:
           ! grep -rln "BB_CONTENT_DELETE_ADMITTED" CMakeLists.txt cmake src/*/CMakeLists.txt .github/workflows/*.yml | grep -v prv-int01-installed.yml || { echo "::error::permanent deletion admitted somewhere"; exit 1; }
       - name: Configure + build (integrated engineering configuration, warnings as errors)
         run: |
+          set -o pipefail
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBB_WERROR=ON -DBB_FETCH_DEPS=ON -DBB_ASSERTS=ON \
             -DBB_ENG_MEDIA_WORKFLOW=ON -DBB_ENG_SUBTITLE_STUDIO=ON -DBB_DEPS_DIR="$PWD/deps-cache" -DBB_SOURCE_SHA=$(git rev-parse HEAD) \
             2>&1 | tee evidence/configure.log

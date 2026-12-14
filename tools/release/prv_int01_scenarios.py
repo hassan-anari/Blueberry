@@ -179,8 +179,11 @@ def main():
     dep = os.path.join(work, "src-no-runtime")
     shutil.rmtree(dep, ignore_errors=True)
     shutil.copytree(eng, dep)
-    for d in glob.glob(os.path.join(dep, "**", "runtime.ffmpeg-min*"), recursive=True):
-        shutil.rmtree(d, ignore_errors=True) if os.path.isdir(d) else os.remove(d)
+    for d in sorted(glob.glob(os.path.join(dep, "**", "runtime.ffmpeg-min*"), recursive=True), key=len):
+        if os.path.isdir(d):
+            shutil.rmtree(d, ignore_errors=True)
+        elif os.path.exists(d):   # a file inside an already removed folder is gone with it
+            os.remove(d)
     rc, out = p.run(exe, "--provision", "install", "--source", dep, "--select", "module.media", timeout=600)
     rd, _ = ready_ids(p.run(exe, "--provision", "status", timeout=120)[1])
     check("P2.dependency_refused_nothing_installed", rc == 5 and ("module.media", "1.1.1") not in rd, f"exit={rc} {out.strip()[-160:]}")
